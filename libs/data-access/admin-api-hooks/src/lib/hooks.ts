@@ -2516,7 +2516,6 @@ export function useCompleteAwakeable(
   } = {},
 ) {
   const { ingressUrl } = useRestateContext();
-  const baseUrl = useAdminBaseUrl();
   const queryClient = useQueryClient();
 
   return useMutation({
