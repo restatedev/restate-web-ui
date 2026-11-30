@@ -1,6 +1,6 @@
 import { useLocation, useSearchParams } from 'react-router';
 import {
-  invalidateInvocationsV2Queries,
+  invalidateInvocationQueries,
   useServiceDetails,
   useServiceOpenApi,
 } from '@restate/data-access-admin-api-hooks';
@@ -225,7 +225,7 @@ export function useApiSpec(service?: string | null) {
             ) {
               return;
             }
-            void invalidateInvocationsV2Queries(queryClient);
+            void invalidateInvocationQueries(queryClient);
           };
           invalidate();
           for (const delay of [2_000, 4_000, 8_000, 16_000, 32_000]) {

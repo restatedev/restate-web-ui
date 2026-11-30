@@ -14,17 +14,31 @@ export function isQueryForPath(
   return query.meta?.['path'] === path && query.meta?.['method'] === method;
 }
 
-export function isInvocationsV2Query(
-  query: Query | QueryCacheNotifyEvent['query'],
-): boolean {
+const INVOCATION_QUERY_PATHS = [
+  '/query/v2/invocations',
+  '/query/invocations/',
+  '/query/virtual-objects/',
+  '/query/workflows/',
+  '/query/vqueues/',
+  '/query/limits/vqueues',
+];
+
+function queryPaths(query: Query | QueryCacheNotifyEvent['query']) {
   const queryPath = Array.isArray(query.queryKey)
     ? query.queryKey[0]
     : undefined;
-  return (
-    (typeof query.meta?.['path'] === 'string' &&
-      query.meta['path'].startsWith('/query/v2/invocations')) ||
-    (typeof queryPath === 'string' &&
-      queryPath.startsWith('/query/v2/invocations'))
+  return [query.meta?.['path'], queryPath].filter(
+    (path): path is string => typeof path === 'string',
+  );
+}
+
+export function isInvocationQuery(
+  query: Query | QueryCacheNotifyEvent['query'],
+): boolean {
+  return queryPaths(query).some(
+    (path) =>
+      !path.includes('/journal/') &&
+      INVOCATION_QUERY_PATHS.some((prefix) => path.startsWith(prefix)),
   );
 }
 
@@ -75,10 +89,10 @@ export function isStateQuery(
   );
 }
 
-export function invalidateInvocationsV2Queries(queryClient: QueryClient) {
+export function invalidateInvocationQueries(queryClient: QueryClient) {
   return queryClient.invalidateQueries({
     refetchType: 'active',
-    predicate: isInvocationsV2Query,
+    predicate: isInvocationQuery,
   });
 }
 

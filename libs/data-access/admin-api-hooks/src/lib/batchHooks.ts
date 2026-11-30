@@ -11,7 +11,7 @@ import { adminApi } from '@restate/data-access-admin-api';
 import { useAdminBaseUrl } from '@restate/data-access-admin-api';
 import type { HookMutationOptions } from '@restate/data-access-admin-api';
 import { useState, useEffect, useRef } from 'react';
-import { invalidateInvocationsV2Queries } from './queryMatchers';
+import { invalidateInvocationQueries } from './queryMatchers';
 
 function toBatchMutationFn<Body extends BatchInvocationsRequestBody>(
   batchSize: number,
@@ -203,12 +203,12 @@ export function useBatchCancelInvocations(
     ...restOptions,
     mutationFn,
     onSuccess(data, variables, context, meta) {
-      void invalidateInvocationsV2Queries(queryClient);
+      void invalidateInvocationQueries(queryClient);
 
       onSuccess?.(data, variables, context, meta);
     },
     onError(error, variables, onMutateResult, context) {
-      void invalidateInvocationsV2Queries(queryClient);
+      void invalidateInvocationQueries(queryClient);
       onError?.(error, variables, onMutateResult, context);
     },
     onSettled(data, error, variables, onMutateResult, context) {
@@ -268,12 +268,12 @@ export function useBatchPurgeInvocations(
     ...restOptions,
     mutationFn,
     onSuccess(data, variables, context, meta) {
-      void invalidateInvocationsV2Queries(queryClient);
+      void invalidateInvocationQueries(queryClient);
 
       onSuccess?.(data, variables, context, meta);
     },
     onError(error, variables, onMutateResult, context) {
-      void invalidateInvocationsV2Queries(queryClient);
+      void invalidateInvocationQueries(queryClient);
       onError?.(error, variables, onMutateResult, context);
     },
     onSettled(data, error, variables, onMutateResult, context) {
@@ -333,12 +333,12 @@ export function useBatchRestateAsNewInvocations(
     ...restOptions,
     mutationFn,
     onSuccess(data, variables, context, meta) {
-      void invalidateInvocationsV2Queries(queryClient);
+      void invalidateInvocationQueries(queryClient);
 
       onSuccess?.(data, variables, context, meta);
     },
     onError(error, variables, onMutateResult, context) {
-      void invalidateInvocationsV2Queries(queryClient);
+      void invalidateInvocationQueries(queryClient);
       onError?.(error, variables, onMutateResult, context);
     },
     onSettled(data, error, variables, onMutateResult, context) {
@@ -398,12 +398,12 @@ export function useBatchKillInvocations(
     ...restOptions,
     mutationFn,
     onSuccess(data, variables, context, meta) {
-      void invalidateInvocationsV2Queries(queryClient);
+      void invalidateInvocationQueries(queryClient);
 
       onSuccess?.(data, variables, context, meta);
     },
     onError(error, variables, onMutateResult, context) {
-      void invalidateInvocationsV2Queries(queryClient);
+      void invalidateInvocationQueries(queryClient);
       onError?.(error, variables, onMutateResult, context);
     },
     onSettled(data, error, variables, onMutateResult, context) {
@@ -463,12 +463,12 @@ export function useBatchPauseInvocations(
     ...restOptions,
     mutationFn,
     onSuccess(data, variables, context, meta) {
-      void invalidateInvocationsV2Queries(queryClient);
+      void invalidateInvocationQueries(queryClient);
 
       onSuccess?.(data, variables, context, meta);
     },
     onError(error, variables, onMutateResult, context) {
-      void invalidateInvocationsV2Queries(queryClient);
+      void invalidateInvocationQueries(queryClient);
       onError?.(error, variables, onMutateResult, context);
     },
     onSettled(data, error, variables, onMutateResult, context) {
@@ -529,12 +529,12 @@ export function useBatchResumeInvocations(
     ...restOptions,
     mutationFn,
     onSuccess(data, variables, context, meta) {
-      void invalidateInvocationsV2Queries(queryClient);
+      void invalidateInvocationQueries(queryClient);
 
       onSuccess?.(data, variables, context, meta);
     },
     onError(error, variables, onMutateResult, context) {
-      void invalidateInvocationsV2Queries(queryClient);
+      void invalidateInvocationQueries(queryClient);
       onError?.(error, variables, onMutateResult, context);
     },
     onSettled(data, error, variables, onMutateResult, context) {

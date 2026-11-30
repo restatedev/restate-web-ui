@@ -50,6 +50,88 @@ describe('queryCacheOnSuccess', () => {
     });
   });
 
+  describe('when a journal poll returns an invocation', () => {
+    const LIST_KEY = ['/query/v2/invocations', { page: 1 }] as const;
+    const JOURNAL_KEY = [
+      '/query/v2/invocations/{invocationId}',
+      { invocationId: 'inv-a' },
+    ] as const;
+
+    async function setup(rows: { id: string; status: string }[]) {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      await queryClient.fetchQuery({
+        queryKey: LIST_KEY,
+        queryFn: async () => ({ rows, limit: 100 }),
+        meta: { method: 'post' },
+      });
+      const journal = { id: 'inv-a', status: 'completed', journal: {} };
+      await queryClient.fetchQuery({
+        queryKey: JOURNAL_KEY,
+        queryFn: async () => journal,
+        meta: { method: 'get' },
+      });
+      const journalQuery = queryClient
+        .getQueryCache()
+        .find({ queryKey: JOURNAL_KEY, exact: true });
+      if (!journalQuery) throw new Error('Expected journal query');
+      const listState = () =>
+        queryClient.getQueryCache().find({ queryKey: LIST_KEY, exact: true })
+          ?.state;
+      const poll = () =>
+        queryCacheOnSuccess(queryClient, journal, journalQuery);
+      return { queryClient, listState, poll };
+    }
+
+    it('updates the row and keeps the fetch time of the list', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const { listState, poll } = await setup([
+        { id: 'inv-a', status: 'running' },
+      ]);
+      const fetchedAt = listState()?.dataUpdatedAt;
+      vi.setSystemTime(Date.now() + 60_000);
+
+      poll();
+
+      expect(listState()?.data).toEqual({
+        rows: [{ id: 'inv-a', status: 'completed' }],
+        limit: 100,
+      });
+      expect(listState()?.dataUpdatedAt).toBe(fetchedAt);
+      vi.useRealTimers();
+    });
+
+    it('leaves lists without the invocation alone', async () => {
+      const { listState, poll } = await setup([
+        { id: 'inv-b', status: 'running' },
+      ]);
+      const before = listState();
+
+      poll();
+
+      expect(listState()).toBe(before);
+    });
+
+    it('leaves invalidated lists for their refetch', async () => {
+      const { queryClient, listState, poll } = await setup([
+        { id: 'inv-a', status: 'running' },
+      ]);
+      await queryClient.invalidateQueries({
+        queryKey: LIST_KEY,
+        refetchType: 'none',
+      });
+
+      poll();
+
+      expect(listState()?.isInvalidated).toBe(true);
+      expect(listState()?.data).toEqual({
+        rows: [{ id: 'inv-a', status: 'running' }],
+        limit: 100,
+      });
+    });
+  });
+
   describe('when the server features change', () => {
     const META_KEY = ['meta', 'https://restate.test'] as const;
     const HANDLER_KEY = ['/query/v2/invocations/summary', { baseUrl: '' }];

@@ -1,6 +1,10 @@
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
-import { isServiceStateQuery, isStateQuery } from './queryMatchers';
+import {
+  isInvocationQuery,
+  isServiceStateQuery,
+  isStateQuery,
+} from './queryMatchers';
 
 async function cachedQuery(path: string, pathParams: Record<string, string>) {
   const queryClient = new QueryClient();
@@ -68,5 +72,37 @@ describe('isStateQuery', () => {
     );
 
     expect(isStateQuery(lock, 'Counter', 'a')).toBe(false);
+  });
+});
+
+describe('isInvocationQuery', () => {
+  it('matches the queries that show an invocation or its status', async () => {
+    for (const path of [
+      '/query/v2/invocations',
+      '/query/v2/invocations/summary',
+      '/query/v2/invocations/inbox',
+      '/query/v2/invocations/{invocationId}',
+      '/query/invocations/statuses',
+      '/query/invocations/{invocationId}/paused-error',
+      '/query/virtual-objects/{service}/instances/{key}/lock',
+      '/query/virtual-objects/{service}/instances/{key}/stats',
+      '/query/workflows/{service}/runs/{workflowId}',
+      '/query/vqueues/{vqueueId}',
+      '/query/limits/vqueues',
+    ]) {
+      expect(isInvocationQuery(await cachedQuery(path, {})), path).toBe(true);
+    }
+  });
+
+  it('ignores journal payloads and unrelated queries', async () => {
+    for (const path of [
+      '/query/invocations/{invocationId}/journal/{entryIndex}/payloads',
+      '/query/invocations/{invocationId}/journal/{entryIndex}/metadata',
+      '/query/services/{name}/keys/{key}/state',
+      '/query/deployments/drained',
+      '/services',
+    ]) {
+      expect(isInvocationQuery(await cachedQuery(path, {})), path).toBe(false);
+    }
   });
 });
