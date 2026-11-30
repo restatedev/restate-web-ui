@@ -127,6 +127,7 @@ export type AttemptEventJson =
 
 export interface AttemptEventRow {
   appended_at?: string | null;
+  lsn?: number | string | null;
   event_type?: string | null;
   event_json?: string | null;
 }
@@ -291,7 +292,7 @@ export function parseAttemptEvents(
     }
     parsed.push({
       at,
-      lsn: toNumber(json['lsn']),
+      lsn: toNumber(row.lsn),
       order,
       attempt,
       event: { ...json, ty } as AttemptEventJson,
