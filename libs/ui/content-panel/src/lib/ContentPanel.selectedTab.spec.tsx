@@ -14,6 +14,7 @@ class ResizeObserverMock implements ResizeObserver {
     this.callback = callback;
   }
   observe(target: Element) {
+    if (this.targets.has(target)) return;
     this.targets.add(target);
     activeObservers.add(this);
     pendingObservers.add(this);
@@ -69,9 +70,11 @@ function layoutRect(element: Element) {
 function nextFrame() {
   act(() => {
     vi.advanceTimersToNextFrame();
-    for (const observer of Array.from(pendingObservers)) {
-      pendingObservers.delete(observer);
-      observer.callback([], observer);
+    for (let depth = 0; pendingObservers.size > 0 && depth < 10; depth++) {
+      for (const observer of Array.from(pendingObservers)) {
+        pendingObservers.delete(observer);
+        observer.callback([], observer);
+      }
     }
   });
 }
@@ -179,6 +182,19 @@ describe('ContentPanel selected tab', () => {
 
   it('keeps the selected tab in view when the tabs get wider', () => {
     render(panel(['a', 'b', 'c', 'd', 'e'], 'e'));
+    nextFrame();
+    expect(selectedTabBounds()).toEqual({ left: 200, right: 300 });
+
+    widenTabs(120);
+
+    expect(selectedTabBounds()).toEqual({ left: 180, right: 300 });
+  });
+
+  it('watches tabs that render after the visible tabs change', () => {
+    const { rerender } = render(panel(['x'], 'e'));
+    nextFrame();
+
+    rerender(panel(['a', 'b', 'c', 'd', 'e'], 'e'));
     nextFrame();
     expect(selectedTabBounds()).toEqual({ left: 200, right: 300 });
 

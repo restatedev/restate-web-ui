@@ -475,6 +475,9 @@ function Tabs({
       followSelectedTabRef.current = false;
     };
     const observer = new ResizeObserver(() => {
+      wrap
+        .querySelectorAll('[role="tab"]')
+        .forEach((tab) => observer.observe(tab));
       if (!followSelectedTabRef.current) return;
       const tabEl = wrap.querySelector<HTMLElement>(
         `[role="tab"][data-key="${CSS.escape(selectedTab)}"]`,
@@ -497,9 +500,6 @@ function Tabs({
       revealedTabRef.current = selectedTab;
     });
     observer.observe(wrap);
-    wrap
-      .querySelectorAll('[role="tab"]')
-      .forEach((tab) => observer.observe(tab));
     wrap.addEventListener('wheel', stopFollowing, { passive: true });
     wrap.addEventListener('touchstart', stopFollowing, { passive: true });
     return () => {
