@@ -446,7 +446,8 @@ function Tabs({
     null,
   );
   const scrollEdges = useScrollEdges(scrollElement, visibleTabs);
-  const isFirstScrollRef = useRef(true);
+  const revealedTabRef = useRef<string>(undefined);
+  const visibleTabIds = JSON.stringify(visibleTabs.map(({ id }) => id));
 
   const scrollByDelta = (delta: number) =>
     scrollElement?.scrollBy({ left: delta, behavior: 'smooth' });
@@ -454,16 +455,19 @@ function Tabs({
   // Auto-scroll the selected tab into view when the selection changes from
   // outside (e.g. a filter activates an off-screen tab). Operates directly on
   // the scroll container's scrollLeft — scrollIntoView would propagate to
-  // ancestor scroll containers and move the page. Wrapped in rAF so the
-  // measurement happens after layout settles.
+  // ancestor scroll containers and move the page.
   //
   // CHEVRON_AREA reserves space at each edge so the active tab doesn't end up
   // tucked under the chevron's fade gradient overlay. We trigger a scroll even
   // when the tab is technically visible but inside that area.
   useEffect(() => {
-    const raf = requestAnimationFrame(() => {
-      const wrap = scrollElement;
-      if (!wrap || !selectedTab) return;
+    const wrap = scrollElement;
+    if (!wrap || !selectedTab) return;
+    const behavior =
+      (revealedTabRef.current ?? selectedTab) === selectedTab
+        ? 'auto'
+        : 'smooth';
+    const observer = new ResizeObserver(() => {
       const tabEl = wrap.querySelector<HTMLElement>(
         `[role="tab"][data-key="${CSS.escape(selectedTab)}"]`,
       );
@@ -471,24 +475,22 @@ function Tabs({
       const wrapRect = wrap.getBoundingClientRect();
       const tabRect = tabEl.getBoundingClientRect();
       const CHEVRON_AREA = 48;
-      const safeLeft = wrapRect.left + CHEVRON_AREA;
-      const safeRight = wrapRect.right - CHEVRON_AREA;
-      let delta = 0;
-      if (tabRect.left < safeLeft) {
-        delta = tabRect.left - safeLeft;
-      } else if (tabRect.right > safeRight) {
-        delta = tabRect.right - safeRight;
-      }
+      const inset = Math.min(
+        CHEVRON_AREA,
+        Math.max(0, (wrapRect.width - tabRect.width) / 2),
+      );
+      const delta = Math.min(
+        Math.max(tabRect.right - wrapRect.right + inset, 0),
+        tabRect.left - wrapRect.left - inset,
+      );
       if (delta !== 0) {
-        wrap.scrollBy({
-          left: delta,
-          behavior: isFirstScrollRef.current ? 'auto' : 'smooth',
-        });
+        wrap.scrollBy({ left: delta, behavior });
       }
-      isFirstScrollRef.current = false;
+      revealedTabRef.current = selectedTab;
     });
-    return () => cancelAnimationFrame(raf);
-  }, [selectedTab, scrollElement]);
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, [selectedTab, visibleTabIds, scrollElement]);
 
   return (
     <div ref={ref} className={wrapperClassName}>
