@@ -2255,7 +2255,7 @@ export function useCancelInvocation(
     }),
     ...options,
     onSettled(data, error, variables, onMutateResult, context) {
-      void refreshAfterInvocationAction(queryClient);
+      void refreshAfterInvocationAction(queryClient, { isAccepted: true });
       return options?.onSettled?.(
         data,
         error,
@@ -2307,7 +2307,7 @@ export function usePauseInvocation(
     }),
     ...options,
     onSettled(data, error, variables, onMutateResult, context) {
-      void refreshAfterInvocationAction(queryClient);
+      void refreshAfterInvocationAction(queryClient, { isAccepted: true });
       return options?.onSettled?.(
         data,
         error,
@@ -2546,7 +2546,7 @@ export function useCompleteAwakeable(
     },
     ...options,
     onSettled(data, error, variables, onMutateResult, context) {
-      void refreshAfterInvocationAction(queryClient);
+      void refreshAfterInvocationAction(queryClient, { isAccepted: true });
       return options?.onSettled?.(
         data,
         error,
@@ -2636,7 +2636,7 @@ export function useSendInvocationSignal(
     },
     ...options,
     onSettled(data, error, variables, onMutateResult, context) {
-      void refreshAfterInvocationAction(queryClient);
+      void refreshAfterInvocationAction(queryClient, { isAccepted: true });
       return options?.onSettled?.(
         data,
         error,

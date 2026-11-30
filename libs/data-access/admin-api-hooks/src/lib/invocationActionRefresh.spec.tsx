@@ -5,7 +5,7 @@ import {
   QueryObserver,
 } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
-import { useKillInvocation } from './hooks';
+import { useCancelInvocation, useKillInvocation } from './hooks';
 
 const { mutationFn } = vi.hoisted(() => ({
   mutationFn: vi.fn<() => Promise<unknown>>(),
@@ -84,18 +84,37 @@ describe('invocation actions', () => {
     }
   });
 
-  it('refetches again while the server applies the action', async () => {
+  it('refetches again while the server applies an accepted action', async () => {
+    mutationFn.mockResolvedValue({});
+    const list = await observe('/query/v2/invocations');
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useCancelInvocation('inv_1'), {
+      wrapper,
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({} as never);
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(list.queryFn).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(list.queryFn).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(list.queryFn).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(list.queryFn).toHaveBeenCalledTimes(4);
+    list.unsubscribe();
+  });
+
+  it('refetches a kill only once', async () => {
     mutationFn.mockResolvedValue({});
     const list = await observe('/query/v2/invocations');
     vi.useFakeTimers();
 
     await kill();
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(10_000);
+
     expect(list.queryFn).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(list.queryFn).toHaveBeenCalledTimes(3);
-    await vi.advanceTimersByTimeAsync(7_000);
-    expect(list.queryFn).toHaveBeenCalledTimes(5);
     list.unsubscribe();
   });
 

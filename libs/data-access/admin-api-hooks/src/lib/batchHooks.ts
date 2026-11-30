@@ -203,12 +203,12 @@ export function useBatchCancelInvocations(
     ...restOptions,
     mutationFn,
     onSuccess(data, variables, context, meta) {
-      void refreshAfterInvocationAction(queryClient);
+      void refreshAfterInvocationAction(queryClient, { isAccepted: true });
 
       onSuccess?.(data, variables, context, meta);
     },
     onError(error, variables, onMutateResult, context) {
-      void refreshAfterInvocationAction(queryClient);
+      void refreshAfterInvocationAction(queryClient, { isAccepted: true });
       onError?.(error, variables, onMutateResult, context);
     },
     onSettled(data, error, variables, onMutateResult, context) {
@@ -463,12 +463,12 @@ export function useBatchPauseInvocations(
     ...restOptions,
     mutationFn,
     onSuccess(data, variables, context, meta) {
-      void refreshAfterInvocationAction(queryClient);
+      void refreshAfterInvocationAction(queryClient, { isAccepted: true });
 
       onSuccess?.(data, variables, context, meta);
     },
     onError(error, variables, onMutateResult, context) {
-      void refreshAfterInvocationAction(queryClient);
+      void refreshAfterInvocationAction(queryClient, { isAccepted: true });
       onError?.(error, variables, onMutateResult, context);
     },
     onSettled(data, error, variables, onMutateResult, context) {

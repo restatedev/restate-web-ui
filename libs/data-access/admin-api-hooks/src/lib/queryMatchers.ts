@@ -37,7 +37,12 @@ const SKIPPED_INVOCATION_QUERY_PATHS = [
   '/query/invocations/ancestors',
 ];
 
-const ACTION_REFRESH_DELAYS = [1_000, 3_000, 8_000];
+const ACCEPTED_ACTION_REFRESH_DELAYS = [1_000, 3_000];
+
+const pendingRefreshes = new WeakMap<
+  QueryClient,
+  ReturnType<typeof setTimeout>[]
+>();
 
 export function isInvocationQuery(
   query: Query | QueryCacheNotifyEvent['query'],
@@ -106,9 +111,28 @@ export function invalidateInvocationQueries(queryClient: QueryClient) {
   });
 }
 
-export function refreshAfterInvocationAction(queryClient: QueryClient) {
-  for (const delay of ACTION_REFRESH_DELAYS) {
-    setTimeout(() => void invalidateInvocationQueries(queryClient), delay);
+export function refreshAfterInvocationAction(
+  queryClient: QueryClient,
+  { isAccepted = false }: { isAccepted?: boolean } = {},
+) {
+  const pending = pendingRefreshes.get(queryClient) ?? [];
+  pending.forEach(clearTimeout);
+  pendingRefreshes.delete(queryClient);
+  if (isAccepted || pending.length > 0) {
+    pendingRefreshes.set(
+      queryClient,
+      ACCEPTED_ACTION_REFRESH_DELAYS.map((delay, index) =>
+        setTimeout(() => {
+          if (index === ACCEPTED_ACTION_REFRESH_DELAYS.length - 1) {
+            pendingRefreshes.delete(queryClient);
+          }
+          void queryClient.invalidateQueries(
+            { refetchType: 'active', predicate: isInvocationQuery },
+            { cancelRefetch: false },
+          );
+        }, delay),
+      ),
+    );
   }
   return invalidateInvocationQueries(queryClient);
 }
