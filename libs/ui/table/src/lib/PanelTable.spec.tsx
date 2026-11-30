@@ -268,13 +268,46 @@ describe('PanelTable', () => {
     expect(spacerHeader?.className).toContain(
       'h-(--panel-table-body-heading-height)',
     );
-    const bodyScroll = caption.closest('[data-panel-table-body-scroll]');
+    const bodyScroll = dataGrid.closest('[data-panel-table-body-scroll]');
     expect(bodyScroll).not.toBeNull();
     expect(bodyScroll?.getAttribute('style')).toContain(
       '--panel-table-body-heading-height: 0px',
     );
-    expect(bodyScroll?.contains(dataGrid)).toBe(true);
+    expect(bodyScroll?.contains(caption)).toBe(false);
     expect(screen.queryByRole('toolbar', { name: 'Items tools' })).toBeNull();
+  });
+
+  it('shows where columns are cut off', () => {
+    render(
+      <PanelTable
+        aria-label="Items"
+        columns={[{ id: 'name', name: 'Name', isRowHeader: true }]}
+        items={[{ id: 'one', name: 'One' }]}
+        renderCell={(row) => <Cell>{row.name}</Cell>}
+      />,
+    );
+    const headerScroll = screen.getByRole('grid', { name: 'Items columns' })
+      .parentElement?.parentElement;
+    const bodyFrame = screen
+      .getByRole('grid', { name: 'Items' })
+      .closest('[data-panel-table-body-scroll]')?.parentElement?.parentElement;
+    if (!headerScroll || !bodyFrame) throw new Error('Table was not rendered');
+    const fades = () => bodyFrame.querySelectorAll(':scope > [aria-hidden]');
+
+    expect(screen.queryByRole('button', { name: 'Scroll right' })).toBeNull();
+    expect(fades()).toHaveLength(0);
+
+    Object.defineProperties(headerScroll, {
+      scrollWidth: { configurable: true, value: 900 },
+      clientWidth: { configurable: true, value: 400 },
+    });
+    act(() => {
+      fireEvent.scroll(headerScroll);
+    });
+
+    expect(screen.getByRole('button', { name: 'Scroll right' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Scroll left' })).toBeNull();
+    expect(fades()).toHaveLength(1);
   });
 
   describe('row ids that match column ids', () => {
@@ -559,7 +592,9 @@ describe('PanelTable', () => {
     );
 
     const headerTable = screen.getByRole('grid', { name: 'Items columns' });
-    const header = observerOf(headerTable);
+    const nameHeader = headerTable.querySelector('th');
+    if (!nameHeader) throw new Error('Name header was not rendered');
+    const header = observerOf(nameHeader);
     const statusHeader = Array.from(headerTable.querySelectorAll('th')).find(
       (th) => th.textContent === 'Status',
     );
@@ -745,7 +780,9 @@ describe('PanelTable', () => {
       fireEvent.pointerDown(resizer, { pointerId: 1, button: 0, clientX: 0 });
       fireEvent.pointerMove(document, { pointerId: 1, clientX: 40 });
     });
-    observerOf(headerTable).notify();
+    const firstHeader = headerTable.querySelector('th');
+    if (!firstHeader) throw new Error('Header cells were not rendered');
+    observerOf(firstHeader).notify();
 
     expect(
       body.querySelector<HTMLElement>('[role=columnheader][aria-colindex="2"]')
