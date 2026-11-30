@@ -447,10 +447,13 @@ function Tabs({
   );
   const scrollEdges = useScrollEdges(scrollElement, visibleTabs);
   const revealedTabRef = useRef<string>(undefined);
+  const followSelectedTabRef = useRef(true);
   const visibleTabIds = JSON.stringify(visibleTabs.map(({ id }) => id));
 
-  const scrollByDelta = (delta: number) =>
+  const scrollByDelta = (delta: number) => {
+    followSelectedTabRef.current = false;
     scrollElement?.scrollBy({ left: delta, behavior: 'smooth' });
+  };
 
   // Auto-scroll the selected tab into view when the selection changes from
   // outside (e.g. a filter activates an off-screen tab). Operates directly on
@@ -467,7 +470,12 @@ function Tabs({
       (revealedTabRef.current ?? selectedTab) === selectedTab
         ? 'auto'
         : 'smooth';
+    followSelectedTabRef.current = true;
+    const stopFollowing = () => {
+      followSelectedTabRef.current = false;
+    };
     const observer = new ResizeObserver(() => {
+      if (!followSelectedTabRef.current) return;
       const tabEl = wrap.querySelector<HTMLElement>(
         `[role="tab"][data-key="${CSS.escape(selectedTab)}"]`,
       );
@@ -489,7 +497,16 @@ function Tabs({
       revealedTabRef.current = selectedTab;
     });
     observer.observe(wrap);
-    return () => observer.disconnect();
+    wrap
+      .querySelectorAll('[role="tab"]')
+      .forEach((tab) => observer.observe(tab));
+    wrap.addEventListener('wheel', stopFollowing, { passive: true });
+    wrap.addEventListener('touchstart', stopFollowing, { passive: true });
+    return () => {
+      observer.disconnect();
+      wrap.removeEventListener('wheel', stopFollowing);
+      wrap.removeEventListener('touchstart', stopFollowing);
+    };
   }, [selectedTab, visibleTabIds, scrollElement]);
 
   return (
