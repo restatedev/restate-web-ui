@@ -106,6 +106,37 @@ describe('invocation actions', () => {
     list.unsubscribe();
   });
 
+  it('sends a new request once a slow refetch settles', async () => {
+    mutationFn.mockResolvedValue({});
+    const list = await observe('/query/v2/invocations');
+    vi.useFakeTimers();
+    const started: number[] = [];
+    list.queryFn.mockImplementation(() => {
+      started.push(Date.now());
+      return new Promise((resolve) =>
+        setTimeout(() => resolve({ rows: [] }), 5_000),
+      );
+    });
+    const actionAt = Date.now();
+    const { result } = renderHook(() => useCancelInvocation('inv_1'), {
+      wrapper,
+    });
+
+    await act(async () => {
+      await result.current.mutateAsync({} as never);
+    });
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(started).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    const [first, second] = started.map((time) => time - actionAt);
+    expect(started).toHaveLength(2);
+    expect(first).toBe(0);
+    expect(second).toBeGreaterThanOrEqual(5_000);
+    expect(second).toBeLessThan(5_100);
+    list.unsubscribe();
+  });
+
   it('refetches a kill only once', async () => {
     mutationFn.mockResolvedValue({});
     const list = await observe('/query/v2/invocations');

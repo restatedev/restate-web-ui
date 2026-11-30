@@ -25,6 +25,17 @@ export function useInvocationSelection(
     }
   }, [runningBatches]);
 
+  useEffect(() => {
+    if (!rows) {
+      return;
+    }
+    const rowIds = new Set(rows.map(({ id }) => id));
+    setSelectedIds((selected) => {
+      const kept = new Set([...selected].filter((id) => rowIds.has(id)));
+      return kept.size === selected.size ? selected : kept;
+    });
+  }, [rows]);
+
   const selectedRowIds = useMemo(
     () =>
       new Set(

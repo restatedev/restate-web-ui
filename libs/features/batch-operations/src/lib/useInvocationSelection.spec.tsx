@@ -43,6 +43,16 @@ describe('useInvocationSelection', () => {
     expect(result.current.selectedIds).toEqual(new Set(['b']));
   });
 
+  it('does not select a row again when it comes back', () => {
+    const { result, rerender } = setup();
+    act(() => result.current.setSelectedIds(new Set(['a', 'b'])));
+
+    rerender({ rows: [{ id: 'b' }], resetKey: 'list' });
+    rerender({ rows: rowsAB, resetKey: 'list' });
+
+    expect(result.current.selectedIds).toEqual(new Set(['b']));
+  });
+
   it('clears the selection when the filters change', () => {
     const { result, rerender } = setup();
     act(() => result.current.setSelectedIds(new Set(['a'])));

@@ -39,10 +39,7 @@ const SKIPPED_INVOCATION_QUERY_PATHS = [
 
 const ACCEPTED_ACTION_REFRESH_DELAYS = [1_000, 3_000];
 
-const pendingRefreshes = new WeakMap<
-  QueryClient,
-  ReturnType<typeof setTimeout>[]
->();
+const pendingRefreshes = new WeakMap<QueryClient, symbol>();
 
 export function isInvocationQuery(
   query: Query | QueryCacheNotifyEvent['query'],
@@ -111,30 +108,47 @@ export function invalidateInvocationQueries(queryClient: QueryClient) {
   });
 }
 
+function wait(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+}
+
+async function refreshUntilApplied(
+  queryClient: QueryClient,
+  run: symbol,
+  firstRefresh: Promise<void>,
+) {
+  const startedAt = Date.now();
+  await firstRefresh;
+  for (const [index, delay] of ACCEPTED_ACTION_REFRESH_DELAYS.entries()) {
+    const nextDelay = ACCEPTED_ACTION_REFRESH_DELAYS[index + 1];
+    if (nextDelay !== undefined && Date.now() - startedAt >= nextDelay) {
+      continue;
+    }
+    await wait(startedAt + delay - Date.now());
+    if (pendingRefreshes.get(queryClient) !== run) {
+      return;
+    }
+    await queryClient.invalidateQueries(
+      { refetchType: 'active', predicate: isInvocationQuery },
+      { cancelRefetch: false },
+    );
+  }
+  if (pendingRefreshes.get(queryClient) === run) {
+    pendingRefreshes.delete(queryClient);
+  }
+}
+
 export function refreshAfterInvocationAction(
   queryClient: QueryClient,
   { isAccepted = false }: { isAccepted?: boolean } = {},
 ) {
-  const pending = pendingRefreshes.get(queryClient) ?? [];
-  pending.forEach(clearTimeout);
-  pendingRefreshes.delete(queryClient);
-  if (isAccepted || pending.length > 0) {
-    pendingRefreshes.set(
-      queryClient,
-      ACCEPTED_ACTION_REFRESH_DELAYS.map((delay, index) =>
-        setTimeout(() => {
-          if (index === ACCEPTED_ACTION_REFRESH_DELAYS.length - 1) {
-            pendingRefreshes.delete(queryClient);
-          }
-          void queryClient.invalidateQueries(
-            { refetchType: 'active', predicate: isInvocationQuery },
-            { cancelRefetch: false },
-          );
-        }, delay),
-      ),
-    );
+  const refresh = invalidateInvocationQueries(queryClient);
+  if (isAccepted || pendingRefreshes.has(queryClient)) {
+    const run = Symbol();
+    pendingRefreshes.set(queryClient, run);
+    void refreshUntilApplied(queryClient, run, refresh);
   }
-  return invalidateInvocationQueries(queryClient);
+  return refresh;
 }
 
 export function isQueryHealthCheckQuery(event: QueryCacheNotifyEvent): boolean {
