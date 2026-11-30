@@ -81,7 +81,7 @@ export function uint8ArrayToUtf8OrBase64(value?: Uint8Array<ArrayBufferLike>) {
 export function uint8ArrayToUtf8OrByteArray(
   value: Uint8Array<ArrayBufferLike>,
 ): string | number[] {
-  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   try {
     return decoder.decode(value);
   } catch {
