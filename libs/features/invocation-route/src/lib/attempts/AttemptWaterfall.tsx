@@ -120,7 +120,7 @@ function barStyle(
 function attemptTone(attempt: Attempt) {
   const key = outcomeKey(attempt);
   if (key === 'returned') {
-    return attempt.ended?.failure ? 'failed' : 'returned';
+    return attempt.ended?.outcome?.failure ? 'failed' : 'returned';
   }
   if (key === 'failed' || key === 'killed') {
     return 'failed';
@@ -383,8 +383,7 @@ function AttemptRow({
         causeLabel(attempt, record),
         `started ${formatOffset(attempt.startAt - record.startAt)} after the invocation was created`,
         `${attempt.isRunning ? 'running for' : 'lasted'} ${formatSpan(attempt.endAt - attempt.startAt)}`,
-        attempt.ended?.reason ? `ended: ${attempt.ended.reason}` : undefined,
-        attempt.ended?.failure?.message,
+        attempt.ended?.outcome?.failure?.message,
       ]}
     />
   );
@@ -663,8 +662,6 @@ function NodeTooltip({
         lines={[
           `attempt ${attempt.attempt}, ${formatOffset(node.startAt - attempt.startAt)} into it`,
           `${formatSpan(node.endAt - node.startAt)}${node.endedBy === 'attempt' ? ', closed when the attempt ended' : node.endedBy === 'running' ? ', still open' : `, ${node.outcome ?? 'ok'}`}`,
-          node.startedInGroup ? 'opened inside an atomic commit' : undefined,
-          node.endedInGroup ? 'closed inside an atomic commit' : undefined,
           node.failure?.message,
         ]}
       />
@@ -675,12 +672,12 @@ function NodeTooltip({
       <TooltipBody
         title={`Result #${node.resultId}`}
         lines={[
-          `${node.variant ?? 'value'}, ${formatOffset(node.at - attempt.startAt)}`,
+          `${node.result?.variant ?? 'value'}, ${formatOffset(node.at - attempt.startAt)}`,
         ]}
       />
     );
   }
-  const target = node.summary.target;
+  const target = node.details.target;
   return (
     <TooltipBody
       title={actionLabel(node)}
@@ -689,10 +686,10 @@ function NodeTooltip({
         target?.service
           ? `${target.service}${target.key ? `/${target.key}` : ''}/${target.handler}`
           : undefined,
-        node.summary.key !== undefined
-          ? `${node.summary.scope ?? 'object'} state: ${node.summary.key}`
+        node.details.key !== undefined
+          ? `${node.details.scope ?? 'object'} state: ${node.details.key}`
           : undefined,
-        node.summary.invocation_id,
+        node.details.invocationId,
         node.result
           ? `${node.result.variant ?? 'result'} after ${formatSpan(node.result.at - node.at)}`
           : node.resultId !== undefined && !isSend(node)

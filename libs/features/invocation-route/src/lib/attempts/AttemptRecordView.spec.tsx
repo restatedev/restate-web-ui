@@ -39,13 +39,18 @@ describe('AttemptRecordView', () => {
     const second = within(groups[1] as HTMLElement);
     expect(first.getByText('First attempt')).toBeTruthy();
     expect(first.getByText('Suspended')).toBeTruthy();
-    expect(first.getByText(/silent while waiting/)).toBeTruthy();
+    expect(first.getByText(/no result in this attempt · #4/)).toBeTruthy();
     expect(
       second.getByText(/Woken by the result of call “reserve”/),
     ).toBeTruthy();
     expect(second.getByText('Returned')).toBeTruthy();
     expect(second.getByText('commit')).toBeTruthy();
     expect(first.queryByText('commit')).toBeNull();
+    expect(second.getByText('{"reserved":true}')).toBeTruthy();
+    expect(container.querySelectorAll('[data-payload="binary"]')).toHaveLength(
+      1,
+    );
+    expect(second.getByText(/binary · 12 B/)).toBeTruthy();
     expect(container.querySelector('[data-gap="suspended"]')).toBeTruthy();
   });
 

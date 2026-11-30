@@ -444,7 +444,8 @@ function Component() {
                   <HoverTooltip content="Raw attempt events">
                     <Link
                       variant="icon"
-                      href={`${baseUrl}/introspection?query=SELECT appended_at, event_type, event_json FROM sys_journal_events WHERE id = '${id}' ORDER BY appended_at`}
+                      aria-label="Raw attempt events"
+                      href={`${baseUrl}/introspection?query=SELECT appended_at, lsn, event_type, event_json FROM sys_journal_events WHERE id = '${id}' ORDER BY lsn`}
                       target="_blank"
                     >
                       <Icon name={IconName.ScanSearch} className="h-4 w-4" />

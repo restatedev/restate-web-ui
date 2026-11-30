@@ -7,6 +7,8 @@ import {
   findActionByResultId,
   hasAttemptRecord,
   parseAttemptEvents,
+  parsePayload,
+  parseResult,
 } from './attemptRecord';
 import { buildWaterfallScale } from './waterfallScale';
 
@@ -44,9 +46,17 @@ describe('parseAttemptEvents', () => {
   it('orders by lsn, not by appended_at', () => {
     const at = '2026-11-24T10:00:00.000Z';
     const events = parseAttemptEvents([
-      row(at, { ty: 'AttemptEnded', attempt: 1, outcome: 'returned' }, 12),
+      row(
+        at,
+        { ty: 'AttemptEnded', attempt: 1, outcome: { kind: 'returned' } },
+        12,
+      ),
       row(at, { ty: 'ActionRecorded', attempt: 1, kind: 'SetState' }, 11),
-      row(at, { ty: 'AttemptStarted', attempt: 1, cause: 'first' }, 10),
+      row(
+        at,
+        { ty: 'AttemptStarted', attempt: 1, cause: { kind: 'first' } },
+        10,
+      ),
     ]);
     expect(events.map((event) => event.event.ty)).toEqual([
       'AttemptStarted',
@@ -66,27 +76,62 @@ describe('parseAttemptEvents', () => {
     expect(events).toHaveLength(1);
   });
 
-  it('accepts the events the server emits today', () => {
+  it('ignores the event type this record replaced', () => {
+    const at = '2026-11-24T10:00:00.000Z';
     const rows = [
-      row('2026-11-24T19:42:42.889Z', {
-        ty: 'AttemptStarted',
-        attempt: 1,
-        deployment_id: 'dp_1',
-        protocol_version: 1,
-      }),
-      row('2026-11-24T19:42:42.913Z', {
-        ty: 'AttemptEnded',
-        attempt: 1,
-        reason: 'end',
-      }),
+      row(at, { ty: 'AttemptStarted', attempt: 1, cause: { kind: 'first' } }),
+      row(at, { ty: 'ResultDelivered', attempt: 1, result_id: 2 }),
     ];
     expect(hasAttemptRecord(rows)).toBe(true);
-    const record = buildAttemptRecord(rows, { isCompleted: true });
-    expect(record.attempts).toHaveLength(1);
-    expect(record.attempts[0]?.endAt).toBeGreaterThan(
-      record.attempts[0]?.startAt ?? 0,
+    expect(parseAttemptEvents(rows)).toHaveLength(1);
+  });
+});
+
+describe('parsePayload and parseResult', () => {
+  it('reads a summary, a text payload and a binary payload', () => {
+    expect(parsePayload({ level: 'summary', length: 41 })).toEqual({
+      level: 'summary',
+      bytes: 41,
+      isBinary: false,
+    });
+    expect(parsePayload({ level: 'full', payload: { text: 'héllo' } })).toEqual(
+      { level: 'full', text: 'héllo', bytes: 6, isBinary: false },
     );
-    expect(record.gaps).toHaveLength(0);
+    expect(
+      parsePayload({ level: 'full', payload: { base64: '/wAB' } }),
+    ).toEqual({ level: 'full', base64: '/wAB', bytes: 3, isBinary: true });
+    expect(
+      parsePayload({ level: 'full', payload: { base64: '/wA=' } })?.bytes,
+    ).toBe(2);
+    expect(parsePayload({})).toBeUndefined();
+  });
+
+  it('reads the three variants of a result', () => {
+    expect(parseResult({ variant: 'void' })).toEqual({ variant: 'void' });
+    expect(
+      parseResult({ variant: 'value', level: 'summary', length: 3 }),
+    ).toEqual({
+      variant: 'value',
+      payload: { level: 'summary', bytes: 3, isBinary: false },
+    });
+    expect(
+      parseResult({
+        variant: 'failure',
+        code: 409,
+        message: 'conflict',
+        stacktrace: 'at handler',
+        metadata: { k: 'v' },
+      }),
+    ).toEqual({
+      variant: 'failure',
+      failure: {
+        code: 409,
+        message: 'conflict',
+        stacktrace: 'at handler',
+        metadata: { k: 'v' },
+      },
+    });
+    expect(parseResult({ variant: 'other' })).toBeUndefined();
   });
 });
 
@@ -119,17 +164,19 @@ describe('buildAttemptRecord', () => {
     expect(call.endAt).toBe(first?.endAt);
   });
 
-  it('runs a call bar to its ResultDelivered', () => {
+  it('runs a call bar to its ResultReceived and keeps what it carried', () => {
     const record = build(fixture('checkout'));
     const second = record.attempts[1];
     const checkout = second?.nodes[0] as SpanNode;
     const reserve = checkout.children[0] as SpanNode;
     const call = reserve.children[0] as ActionNode;
     expect(call.result?.variant).toBe('value');
+    expect(call.result?.payload?.text).toBe('{"reserved":true}');
+    expect(call.payload?.text).toBe('{"sku":"sku-42","qty":2}');
     expect(call.endAt).toBe(call.result?.at);
   });
 
-  it('ends a span inside an atomic group and shows the group members', () => {
+  it('shows the members of an atomic group with their payloads', () => {
     const record = build(fixture('checkout'));
     const second = record.attempts[1];
     const checkout = second?.nodes[0] as SpanNode;
@@ -141,25 +188,37 @@ describe('buildAttemptRecord', () => {
       'SetState',
       'ClearState',
       'SetState',
+      'SetState',
       'Call',
-      'SpanEnd',
     ]);
+    const [order, , progress, receipt, send] = group.members ?? [];
+    expect(order?.payload).toEqual({
+      level: 'summary',
+      bytes: 212,
+      isBinary: false,
+    });
+    expect(progress?.payload?.text).toBe('"committed"');
+    expect(receipt?.payload?.isBinary).toBe(true);
+    expect(send?.resultId).toBeUndefined();
+    expect(send?.details.target?.service).toBe('Mailer');
     expect(reserve.endedBy).toBe('span');
-    expect(reserve.endedInGroup).toBe(group.key);
-    expect(reserve.endAt).toBe(group.at);
+    expect(reserve.outcome).toBe('ok');
+    expect(checkout.value?.text).toBe('{"order":"o-1093"}');
   });
 
-  it('places a span opened in a group beside the group, with its children', () => {
-    const record = build(fixture('cancel'));
-    const fulfil = record.attempts[0]?.nodes[0] as SpanNode;
-    const [group, booking] = fulfil.children;
-    expect(group?.type === 'action' && group.kind).toBe('AtomicGroup');
-    expect(booking?.type).toBe('span');
-    const span = booking as SpanNode;
-    expect(span.startedInGroup).toBe(group?.key);
-    expect((span.children[0] as ActionNode).summary.target?.service).toBe(
-      'Shipping',
-    );
+  it('reads how a span failed and what a signal carried', () => {
+    const retries = build(fixture('retries'));
+    const migrate = retries.attempts[3]?.nodes[0] as SpanNode;
+    expect(migrate.outcome).toBe('failure');
+    expect(migrate.failure?.stacktrace).toBe('at migrate (migrate.ts:42)');
+    const cancel = build(fixture('cancel'));
+    const rollback = cancel.attempts[1]?.nodes.find(
+      (node) => node.type === 'action' && node.kind === 'AtomicGroup',
+    ) as ActionNode;
+    const signal = rollback.members?.[1];
+    expect(signal?.details.signalName).toBe('fulfilment-cancelled');
+    expect(signal?.carried?.variant).toBe('value');
+    expect(signal?.payload?.bytes).toBe(24);
   });
 
   it('describes the gaps between attempts and what woke the invocation', () => {
@@ -167,10 +226,10 @@ describe('buildAttemptRecord', () => {
     expect(record.gaps).toHaveLength(1);
     const gap = record.gaps[0];
     expect(gap?.kind).toBe('suspended');
-    expect(gap?.after.ended?.outstanding?.[0]?.result_id).toBe(4);
+    expect(gap?.before?.started?.cause?.woken_by?.result_id).toBe(4);
     const woken = findActionByResultId(record, 4, 2);
     expect(woken?.attempt).toBe(1);
-    expect(woken?.summary.target?.handler).toBe('reserve');
+    expect(woken?.details.target?.handler).toBe('reserve');
   });
 
   it('tolerates an attempt with an AttemptEnded and no AttemptStarted', () => {
@@ -178,7 +237,9 @@ describe('buildAttemptRecord', () => {
     const third = record.attempts[2];
     expect(third?.attempt).toBe(3);
     expect(third?.started).toBeUndefined();
-    expect(third?.ended?.outcome).toBe('failed');
+    expect(third?.ended?.outcome?.kind).toBe('failed');
+    expect(third?.ended?.outcome?.failure?.code).toBe(503);
+    expect(record.attempts[0]?.ended?.outcome?.retry_at).toBeGreaterThan(0);
     expect(record.gaps.map((gap) => gap.kind)).toEqual([
       'backoff',
       'restart',
@@ -223,23 +284,5 @@ describe('buildWaterfallScale', () => {
     const width = (scale: typeof linear) =>
       scale.x(gap?.to ?? 0) - scale.x(gap?.from ?? 0);
     expect(width(compressed)).toBeLessThan(width(linear));
-  });
-});
-
-describe('today’s minimal events', () => {
-  it('infers the first cause and the outcome from the reason', () => {
-    const record = buildAttemptRecord(
-      [
-        row('2026-11-24T19:42:42.889Z', { ty: 'AttemptStarted', attempt: 1 }),
-        row('2026-11-24T19:42:42.913Z', {
-          ty: 'AttemptEnded',
-          attempt: 1,
-          reason: 'end',
-        }),
-      ],
-      { isCompleted: true },
-    );
-    expect(record.attempts[0]?.started?.cause).toBe('first');
-    expect(record.attempts[0]?.ended?.outcome).toBe('returned');
   });
 });

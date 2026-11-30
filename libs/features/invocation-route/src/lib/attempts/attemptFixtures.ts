@@ -26,6 +26,9 @@ function timeline(base: string, firstLsn: number) {
     at(offsetMs: number) {
       return new Date(start + offsetMs).toISOString();
     },
+    ms(offsetMs: number) {
+      return start + offsetMs;
+    },
     add(offsetMs: number, event: Record<string, unknown>) {
       const ty = String(event['ty']);
       rows.push({
@@ -38,6 +41,9 @@ function timeline(base: string, firstLsn: number) {
   };
 }
 
+const summary = (length: number) => ({ level: 'summary', length });
+const text = (value: string) => ({ level: 'full', payload: { text: value } });
+
 function checkoutFixture(): AttemptFixture {
   const t = timeline('2026-11-24T19:40:00.000Z', 4100);
   const callee = 'inv_1k5Inventory0reserve0sku42Ab';
@@ -48,7 +54,8 @@ function checkoutFixture(): AttemptFixture {
     attempt: 1,
     deployment_id: DEPLOYMENT,
     protocol_version: 1,
-    cause: 'first',
+    cause: { kind: 'first' },
+    scheduled_at: t.ms(2),
   });
   t.add(8, { ty: 'SpanStarted', attempt: 1, span_id: 1, name: 'checkout' });
   t.add(8, {
@@ -57,9 +64,9 @@ function checkoutFixture(): AttemptFixture {
     kind: 'GetState',
     name: 'load cart',
     parent_span_id: 1,
-    level: 'full',
-    summary: { scope: 'object', key: 'cart', bytes: 64 },
-    payload: '{"items":[{"sku":"sku-42","qty":2}],"total":59.8}',
+    scope: 'object',
+    key: 'cart',
+    result_id: 1,
   });
   t.add(11, {
     ty: 'SpanStarted',
@@ -76,20 +83,14 @@ function checkoutFixture(): AttemptFixture {
     parent_span_id: 2,
     result_id: 4,
     invocation_id_result_id: 3,
-    level: 'summary',
-    summary: {
-      target: { service: 'Inventory', handler: 'reserve', key: 'sku-42' },
-      invocation_id: callee,
-      bytes: 41,
-    },
+    target: { service: 'Inventory', handler: 'reserve', key: 'sku-42' },
+    invocation_id: callee,
+    parameter: summary(41),
   });
   t.add(10_031, {
     ty: 'AttemptEnded',
     attempt: 1,
-    reason: 'inactivity timeout',
-    outcome: 'suspended',
-    rule: 6,
-    outstanding: [{ result_id: 4, kind: 'call', label: 'reserve' }],
+    outcome: { kind: 'suspended' },
   });
 
   t.add(14_210, {
@@ -97,8 +98,8 @@ function checkoutFixture(): AttemptFixture {
     attempt: 2,
     deployment_id: DEPLOYMENT,
     protocol_version: 1,
-    cause: 'wake_up',
-    woken_by: { kind: 'result', result_id: 4 },
+    cause: { kind: 'wake_up', woken_by: { kind: 'result', result_id: 4 } },
+    scheduled_at: t.ms(14_205),
   });
   t.add(14_212, {
     ty: 'SpanStarted',
@@ -121,18 +122,15 @@ function checkoutFixture(): AttemptFixture {
     parent_span_id: 2,
     result_id: 6,
     invocation_id_result_id: 5,
-    level: 'summary',
-    summary: {
-      target: { service: 'Inventory', handler: 'reserve', key: 'sku-42' },
-      invocation_id: callee,
-      bytes: 41,
-    },
+    target: { service: 'Inventory', handler: 'reserve', key: 'sku-42' },
+    invocation_id: callee,
+    parameter: text('{"sku":"sku-42","qty":2}'),
   });
   t.add(14_221, {
-    ty: 'ResultDelivered',
+    ty: 'ResultReceived',
     attempt: 2,
     result_id: 6,
-    variant: 'value',
+    result: { variant: 'value', ...text('{"reserved":true}') },
   });
   t.add(14_221, {
     ty: 'SpanStarted',
@@ -149,25 +147,27 @@ function checkoutFixture(): AttemptFixture {
     parent_span_id: 3,
     result_id: 8,
     invocation_id_result_id: 7,
-    level: 'summary',
-    summary: {
-      target: { service: 'Pricing', handler: 'quote' },
-      invocation_id: 'inv_1q2Pricing0quote0Zz7Kk1',
-      bytes: 88,
-    },
+    target: { service: 'Pricing', handler: 'quote' },
+    invocation_id: 'inv_1q2Pricing0quote0Zz7Kk1',
+    parameter: summary(88),
   });
   t.add(14_402, {
-    ty: 'ResultDelivered',
+    ty: 'ResultReceived',
     attempt: 2,
     result_id: 8,
-    variant: 'value',
+    result: { variant: 'value', ...summary(12) },
   });
   t.add(14_403, {
     ty: 'SpanEnded',
     attempt: 2,
     span_id: 3,
-    outcome: 'value',
-    value: '59.8',
+    result: { variant: 'value', ...text('59.8') },
+  });
+  t.add(14_417, {
+    ty: 'SpanEnded',
+    attempt: 2,
+    span_id: 2,
+    result: { variant: 'void' },
   });
   t.add(14_418, {
     ty: 'ActionRecorded',
@@ -175,50 +175,46 @@ function checkoutFixture(): AttemptFixture {
     kind: 'AtomicGroup',
     name: 'commit order',
     parent_span_id: 1,
-    result_id: 13,
-    level: 'summary',
-    summary: {},
     members: [
       {
         kind: 'SetState',
         name: '',
         parent_span_id: 1,
-        level: 'summary',
-        summary: { scope: 'object', key: 'orders/o-1093', bytes: 212 },
+        scope: 'object',
+        key: 'orders/o-1093',
+        value: summary(212),
       },
       {
         kind: 'ClearState',
         name: '',
         parent_span_id: 1,
-        level: 'summary',
-        summary: { scope: 'object', key: 'cart' },
+        scope: 'object',
+        key: 'cart',
       },
       {
         kind: 'SetState',
         name: 'progress',
         parent_span_id: 1,
-        level: 'full',
-        summary: { scope: 'invocation', key: 'step', bytes: 10 },
-        payload: '"committed"',
+        scope: 'invocation',
+        key: 'step',
+        value: text('"committed"'),
+      },
+      {
+        kind: 'SetState',
+        name: 'receipt',
+        parent_span_id: 1,
+        scope: 'object',
+        key: 'receipts/o-1093.pdf',
+        value: { level: 'full', payload: { base64: 'JVBERi0xLjcK/wAB' } },
       },
       {
         kind: 'Call',
         name: 'order confirmation',
         parent_span_id: 1,
         invocation_id_result_id: 12,
-        level: 'summary',
-        summary: {
-          target: { service: 'Mailer', handler: 'notify', key: 'alice' },
-          invocation_id: mailer,
-          bytes: 97,
-        },
-      },
-      {
-        kind: 'SpanEnd',
-        name: 'reserve stock',
-        parent_span_id: 1,
-        level: 'summary',
-        summary: { span_id: 2, outcome: 'ok' },
+        target: { service: 'Mailer', handler: 'notify', key: 'alice' },
+        invocation_id: mailer,
+        parameter: summary(97),
       },
     ],
   });
@@ -226,21 +222,19 @@ function checkoutFixture(): AttemptFixture {
     ty: 'SpanEnded',
     attempt: 2,
     span_id: 1,
-    outcome: 'value',
-    value: '{"order":"o-1093"}',
+    result: { variant: 'value', ...text('{"order":"o-1093"}') },
   });
   t.add(14_433, {
     ty: 'AttemptEnded',
     attempt: 2,
-    reason: 'end',
-    outcome: 'returned',
+    outcome: { kind: 'returned' },
   });
 
   return {
     id: 'checkout',
     title: 'Suspended on a call, woken by its result',
     description:
-      'Attempt 1 calls Inventory/reserve and goes silent: suspended (rule 6). The result wakes the invocation; attempt 2 runs from the first line, calls again, prices the order and commits it atomically with a send.',
+      'Attempt 1 calls Inventory/reserve and goes silent: suspended. The result wakes the invocation; attempt 2 runs from the first line, calls again, prices the order and commits it atomically with a send.',
     invocation: {
       id: 'inv_1cArtAliceCheckout0Session01',
       target: 'Cart/alice/checkout',
@@ -261,7 +255,8 @@ function cancelFixture(): AttemptFixture {
     attempt: 1,
     deployment_id: DEPLOYMENT,
     protocol_version: 1,
-    cause: 'first',
+    cause: { kind: 'first' },
+    scheduled_at: t.ms(1),
   });
   t.add(5, { ty: 'SpanStarted', attempt: 1, span_id: 1, name: 'fulfil' });
   t.add(6, {
@@ -270,24 +265,23 @@ function cancelFixture(): AttemptFixture {
     kind: 'AtomicGroup',
     name: 'start fulfilment',
     parent_span_id: 1,
-    level: 'summary',
-    summary: {},
     members: [
       {
         kind: 'SetState',
         name: '',
         parent_span_id: 1,
-        level: 'summary',
-        summary: { scope: 'invocation', key: 'step', bytes: 9 },
-      },
-      {
-        kind: 'SpanStart',
-        name: 'book shipping',
-        parent_span_id: 1,
-        level: 'summary',
-        summary: { span_id: 2 },
+        scope: 'invocation',
+        key: 'step',
+        value: summary(9),
       },
     ],
+  });
+  t.add(7, {
+    ty: 'SpanStarted',
+    attempt: 1,
+    span_id: 2,
+    parent_span_id: 1,
+    name: 'book shipping',
   });
   t.add(9, {
     ty: 'ActionRecorded',
@@ -297,12 +291,9 @@ function cancelFixture(): AttemptFixture {
     parent_span_id: 2,
     result_id: 6,
     invocation_id_result_id: 5,
-    level: 'summary',
-    summary: {
-      target: { service: 'Shipping', handler: 'book' },
-      invocation_id: shipping,
-      bytes: 120,
-    },
+    target: { service: 'Shipping', handler: 'book' },
+    invocation_id: shipping,
+    parameter: summary(120),
   });
   t.add(10, {
     ty: 'ActionRecorded',
@@ -311,73 +302,64 @@ function cancelFixture(): AttemptFixture {
     name: 'manager approval',
     parent_span_id: 1,
     result_id: 7,
-    level: 'summary',
-    summary: { signal_name: 'approval', signal_index: 0 },
+    signal_name: 'approval',
+    signal_index: 0,
   });
   t.add(10_012, {
     ty: 'AttemptEnded',
     attempt: 1,
-    reason: 'inactivity timeout',
-    outcome: 'suspended',
-    rule: 6,
-    outstanding: [
-      { result_id: 6, kind: 'call', label: 'Shipping/book' },
-      { result_id: 7, kind: 'signal_read', label: 'manager approval' },
-    ],
+    outcome: { kind: 'suspended' },
   });
   t.add(73_500, {
     ty: 'AttemptStarted',
     attempt: 2,
     deployment_id: DEPLOYMENT,
     protocol_version: 1,
-    cause: 'wake_up',
-    woken_by: { kind: 'cancel' },
+    cause: { kind: 'wake_up', woken_by: { kind: 'cancel' } },
+    scheduled_at: t.ms(73_496),
   });
   t.add(73_502, {
     ty: 'ActionRecorded',
     attempt: 2,
     kind: 'CancelInvocation',
     name: 'cancel shipping',
-    level: 'summary',
-    summary: { invocation_id: shipping },
+    invocation_id: shipping,
   });
-  t.add(73_502, {
+  t.add(73_503, {
     ty: 'ActionRecorded',
     attempt: 2,
     kind: 'AtomicGroup',
     name: 'roll back',
-    level: 'summary',
-    summary: {},
     members: [
       {
         kind: 'SetState',
         name: '',
-        level: 'summary',
-        summary: { scope: 'object', key: 'status', bytes: 11 },
+        scope: 'object',
+        key: 'status',
+        value: summary(11),
       },
       {
         kind: 'SendSignal',
         name: 'notify requester',
-        level: 'summary',
-        summary: {
-          invocation_id: 'inv_1rEquester0wAiting0Mm81',
-          signal_name: 'fulfilment-cancelled',
-        },
+        invocation_id: 'inv_1rEquester0wAiting0Mm81',
+        signal_name: 'fulfilment-cancelled',
+        result: { variant: 'value', ...summary(24) },
       },
     ],
   });
   t.add(73_506, {
     ty: 'AttemptEnded',
     attempt: 2,
-    reason: 'end',
-    outcome: 'returned',
-    failure: { code: 409, message: 'cancelled by the requester' },
+    outcome: {
+      kind: 'returned',
+      failure: { code: 409, message: 'cancelled by the requester' },
+    },
   });
   return {
     id: 'cancel',
     title: 'Waiting on a call and a signal, then cancelled',
     description:
-      'Attempt 1 opens a span inside an atomic group, calls Shipping/book and reads a signal; it suspends waiting on both. The cancel signal wakes it; attempt 2 cancels the callee, rolls back and returns a failure.',
+      'Attempt 1 commits a group, opens a span, calls Shipping/book and reads a signal; it suspends waiting on both. The cancel signal wakes it; attempt 2 cancels the callee, rolls back and returns a failure.',
     invocation: {
       id: 'inv_1fulfilOrder0o1093Bb7Cancel',
       target: 'Orders/o-1093/fulfil',
@@ -397,29 +379,34 @@ function retriesFixture(): AttemptFixture {
     attempt: 1,
     deployment_id: DEPLOYMENT,
     protocol_version: 1,
-    cause: 'first',
+    cause: { kind: 'first' },
+    scheduled_at: t.ms(1),
   });
   t.add(5, {
     ty: 'ActionRecorded',
     attempt: 1,
     kind: 'SetState',
     name: '',
-    level: 'summary',
-    summary: { scope: 'invocation', key: 'step', bytes: 7 },
+    scope: 'invocation',
+    key: 'step',
+    value: summary(7),
   });
   t.add(41, {
     ty: 'AttemptEnded',
     attempt: 1,
-    reason: 'ErrorMessage, retry',
-    outcome: 'failed',
-    failure: { code: 500, message: 'connect ECONNREFUSED 10.0.3.7:5432' },
+    outcome: {
+      kind: 'failed',
+      failure: { code: 500, message: 'connect ECONNREFUSED 10.0.3.7:5432' },
+      retry_at: t.ms(541),
+    },
   });
   t.add(545, {
     ty: 'AttemptStarted',
     attempt: 2,
     deployment_id: DEPLOYMENT,
     protocol_version: 1,
-    cause: 'retry',
+    cause: { kind: 'retry' },
+    scheduled_at: t.ms(542),
   });
   t.add(546, { ty: 'SpanStarted', attempt: 2, span_id: 1, name: 'migrate' });
   t.add(548, {
@@ -428,29 +415,30 @@ function retriesFixture(): AttemptFixture {
     kind: 'SetState',
     name: '',
     parent_span_id: 1,
-    level: 'summary',
-    summary: { scope: 'object', key: 'schema/v3', bytes: 2048 },
+    scope: 'object',
+    key: 'schema/v3',
+    value: summary(2048),
   });
   t.add(1_920, {
     ty: 'AttemptEnded',
     attempt: 2,
-    reason: 'node draining',
-    outcome: 'restarted',
-    rule: 1,
+    outcome: { kind: 'restarted' },
   });
   t.add(2_310, {
     ty: 'AttemptEnded',
     attempt: 3,
-    reason: 'deployment unreachable',
-    outcome: 'failed',
-    failure: { code: 503, message: 'deployment unreachable' },
+    outcome: {
+      kind: 'failed',
+      failure: { code: 503, message: 'deployment unreachable' },
+    },
   });
   t.add(3_330, {
     ty: 'AttemptStarted',
     attempt: 4,
     deployment_id: DEPLOYMENT,
     protocol_version: 1,
-    cause: 'retry',
+    cause: { kind: 'retry' },
+    scheduled_at: t.ms(3_326),
   });
   t.add(3_331, { ty: 'SpanStarted', attempt: 4, span_id: 1, name: 'migrate' });
   t.add(3_333, {
@@ -459,28 +447,37 @@ function retriesFixture(): AttemptFixture {
     kind: 'SetState',
     name: '',
     parent_span_id: 1,
-    level: 'summary',
-    summary: { scope: 'object', key: 'schema/v3', bytes: 2048 },
+    scope: 'object',
+    key: 'schema/v3',
+    value: summary(2048),
   });
   t.add(3_380, {
     ty: 'SpanEnded',
     attempt: 4,
     span_id: 1,
-    outcome: 'failure',
-    failure: { code: 500, message: 'constraint violation on accounts.email' },
+    result: {
+      variant: 'failure',
+      code: 500,
+      message: 'constraint violation on accounts.email',
+      stacktrace: 'at migrate (migrate.ts:42)',
+    },
   });
   t.add(3_381, {
     ty: 'AttemptEnded',
     attempt: 4,
-    reason: 'retries exhausted',
-    outcome: 'paused',
-    failure: { code: 500, message: 'constraint violation on accounts.email' },
+    outcome: {
+      kind: 'paused',
+      failure: {
+        code: 500,
+        message: 'constraint violation on accounts.email',
+      },
+    },
   });
   return {
     id: 'retries',
     title: 'Failures, a restart, an attempt that never started, a pause',
     description:
-      'Attempt 1 fails and is retried; attempt 2 is restarted by the runtime (rule 1); attempt 3 fails before it starts (no AttemptStarted); attempt 4 fails inside a span and the invocation is paused.',
+      'Attempt 1 fails and is retried; attempt 2 is restarted by the runtime; attempt 3 fails before it starts (no AttemptStarted); attempt 4 fails inside a span and the invocation is paused.',
     invocation: {
       id: 'inv_1dbMigrate0tenant7Pause0Rr3',
       target: 'Tenants/t-7/migrate',
@@ -499,7 +496,8 @@ function runningFixture(): AttemptFixture {
     attempt: 1,
     deployment_id: DEPLOYMENT,
     protocol_version: 1,
-    cause: 'first',
+    cause: { kind: 'first' },
+    scheduled_at: t.ms(2),
   });
   t.add(7, {
     ty: 'ActionRecorded',
@@ -508,24 +506,22 @@ function runningFixture(): AttemptFixture {
     name: 'warm cache',
     result_id: 2,
     invocation_id_result_id: 1,
-    level: 'summary',
-    summary: {
-      target: { service: 'Cache', handler: 'warm' },
-      invocation_id: 'inv_1cAche0warm0Ll5Tt0Running',
-    },
+    target: { service: 'Cache', handler: 'warm' },
+    invocation_id: 'inv_1cAche0warm0Ll5Tt0Running',
+    parameter: summary(0),
   });
   t.add(250, {
     ty: 'AttemptEnded',
     attempt: 1,
-    reason: 'partition leader changed',
-    outcome: 'lost',
+    outcome: { kind: 'lost' },
   });
   t.add(260, {
     ty: 'AttemptStarted',
     attempt: 2,
     deployment_id: DEPLOYMENT,
     protocol_version: 1,
-    cause: 'restart',
+    cause: { kind: 'restart' },
+    scheduled_at: t.ms(250),
   });
   t.add(262, { ty: 'SpanStarted', attempt: 2, span_id: 1, name: 'index docs' });
   t.add(270, {
@@ -536,18 +532,15 @@ function runningFixture(): AttemptFixture {
     parent_span_id: 1,
     result_id: 4,
     invocation_id_result_id: 3,
-    level: 'summary',
-    summary: {
-      target: { service: 'Embedder', handler: 'embed' },
-      invocation_id: 'inv_1eMbed0batch1Hh2Running0',
-      bytes: 9100,
-    },
+    target: { service: 'Embedder', handler: 'embed' },
+    invocation_id: 'inv_1eMbed0batch1Hh2Running0',
+    parameter: summary(9100),
   });
   t.add(1_870, {
-    ty: 'ResultDelivered',
+    ty: 'ResultReceived',
     attempt: 2,
     result_id: 4,
-    variant: 'value',
+    result: { variant: 'value', ...summary(5120) },
   });
   t.add(1_880, {
     ty: 'ActionRecorded',
@@ -555,8 +548,9 @@ function runningFixture(): AttemptFixture {
     kind: 'SetState',
     name: 'checkpoint',
     parent_span_id: 1,
-    level: 'summary',
-    summary: { scope: 'invocation', key: 'cursor', bytes: 8 },
+    scope: 'invocation',
+    key: 'cursor',
+    value: summary(8),
   });
   t.add(1_884, {
     ty: 'ActionRecorded',
@@ -566,12 +560,9 @@ function runningFixture(): AttemptFixture {
     parent_span_id: 1,
     result_id: 6,
     invocation_id_result_id: 5,
-    level: 'summary',
-    summary: {
-      target: { service: 'Embedder', handler: 'embed' },
-      invocation_id: 'inv_1eMbed0batch2Jj9Running0',
-      bytes: 9230,
-    },
+    target: { service: 'Embedder', handler: 'embed' },
+    invocation_id: 'inv_1eMbed0batch2Jj9Running0',
+    parameter: summary(9230),
   });
   return {
     id: 'running',
