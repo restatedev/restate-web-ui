@@ -11,7 +11,9 @@ export function useInvocationSelection(
   resetKey: string,
 ) {
   const [selectedIds, setSelectedIds] = useState(() => new Set<string>());
-  const runningBatches = useIsMutating({ predicate: isBatchInvocationMutation });
+  const runningBatches = useIsMutating({
+    predicate: isBatchInvocationMutation,
+  });
 
   useEffect(() => {
     setSelectedIds(new Set());
@@ -26,7 +28,9 @@ export function useInvocationSelection(
   const selectedRowIds = useMemo(
     () =>
       new Set(
-        (rows ?? []).filter(({ id }) => selectedIds.has(id)).map(({ id }) => id),
+        (rows ?? [])
+          .filter(({ id }) => selectedIds.has(id))
+          .map(({ id }) => id),
       ),
     [rows, selectedIds],
   );
