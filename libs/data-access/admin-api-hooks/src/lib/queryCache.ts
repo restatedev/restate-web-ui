@@ -36,22 +36,27 @@ export function queryCacheOnSuccess<TError>(
   if (!newInvocation) return;
   const focusedInvocation = newInvocation;
 
-  queryClient.setQueriesData(
-    {
-      predicate: (query) => {
-        return isListInvocationsV2({}, query);
+  for (const listQuery of queryClient.getQueryCache().findAll({
+    predicate: (query) => isListInvocationsV2({}, query),
+  })) {
+    const { status, isInvalidated, dataUpdatedAt } = listQuery.state;
+    if (status !== 'success' || isInvalidated) continue;
+    queryClient.setQueryData(
+      listQuery.queryKey,
+      (oldData: ReturnType<typeof useListInvocationsV2>['data']) => {
+        if (!oldData?.rows.some(({ id }) => id === focusedInvocation.id)) {
+          return undefined;
+        }
+        return {
+          ...oldData,
+          rows: oldData.rows.map((oldInvocation) =>
+            oldInvocation.id === focusedInvocation.id
+              ? focusedInvocation
+              : oldInvocation,
+          ),
+        };
       },
-    },
-    (oldData: ReturnType<typeof useListInvocationsV2>['data']) => {
-      if (!oldData) return oldData;
-      return {
-        ...oldData,
-        rows: oldData.rows.map((oldInvocation) =>
-          oldInvocation.id === focusedInvocation.id
-            ? focusedInvocation
-            : oldInvocation,
-        ),
-      };
-    },
-  );
+      { updatedAt: dataUpdatedAt },
+    );
+  }
 }

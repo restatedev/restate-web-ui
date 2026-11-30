@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  invalidateInvocationsV2Queries,
+  invalidateInvocationQueries,
   useServiceDetails,
 } from '@restate/data-access-admin-api-hooks';
 import {
@@ -49,7 +49,7 @@ export function usePlaygroundFetcher(service: string, handlerName?: string) {
             ) {
               return;
             }
-            void invalidateInvocationsV2Queries(queryClient);
+            void invalidateInvocationQueries(queryClient);
           };
           invalidate();
           for (const delay of INVALIDATION_DELAYS) {

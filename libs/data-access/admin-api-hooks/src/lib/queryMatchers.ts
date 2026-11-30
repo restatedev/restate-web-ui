@@ -14,17 +14,43 @@ export function isQueryForPath(
   return query.meta?.['path'] === path && query.meta?.['method'] === method;
 }
 
-export function isInvocationsV2Query(
-  query: Query | QueryCacheNotifyEvent['query'],
-): boolean {
+const INVOCATION_QUERY_PATHS = [
+  '/query/v2/invocations',
+  '/query/invocations/',
+  '/query/virtual-objects/',
+  '/query/workflows/',
+  '/query/vqueues/',
+  '/query/limits/vqueues',
+];
+
+function queryPaths(query: Query | QueryCacheNotifyEvent['query']) {
   const queryPath = Array.isArray(query.queryKey)
     ? query.queryKey[0]
     : undefined;
-  return (
-    (typeof query.meta?.['path'] === 'string' &&
-      query.meta['path'].startsWith('/query/v2/invocations')) ||
-    (typeof queryPath === 'string' &&
-      queryPath.startsWith('/query/v2/invocations'))
+  return [query.meta?.['path'], queryPath].filter(
+    (path): path is string => typeof path === 'string',
+  );
+}
+
+const SKIPPED_INVOCATION_QUERY_PATHS = [
+  '/query/invocations/statuses',
+  '/query/invocations/ancestors',
+];
+
+const ACCEPTED_ACTION_REFRESH_DELAYS = [1_000, 3_000];
+
+const pendingRefreshes = new WeakMap<QueryClient, symbol>();
+
+export function isInvocationQuery(
+  query: Query | QueryCacheNotifyEvent['query'],
+): boolean {
+  return queryPaths(query).some(
+    (path) =>
+      !path.includes('/journal/') &&
+      !SKIPPED_INVOCATION_QUERY_PATHS.some((prefix) =>
+        path.startsWith(prefix),
+      ) &&
+      INVOCATION_QUERY_PATHS.some((prefix) => path.startsWith(prefix)),
   );
 }
 
@@ -75,11 +101,54 @@ export function isStateQuery(
   );
 }
 
-export function invalidateInvocationsV2Queries(queryClient: QueryClient) {
+export function invalidateInvocationQueries(queryClient: QueryClient) {
   return queryClient.invalidateQueries({
     refetchType: 'active',
-    predicate: isInvocationsV2Query,
+    predicate: isInvocationQuery,
   });
+}
+
+function wait(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+}
+
+async function refreshUntilApplied(
+  queryClient: QueryClient,
+  run: symbol,
+  firstRefresh: Promise<void>,
+) {
+  const startedAt = Date.now();
+  await firstRefresh;
+  for (const [index, delay] of ACCEPTED_ACTION_REFRESH_DELAYS.entries()) {
+    const nextDelay = ACCEPTED_ACTION_REFRESH_DELAYS[index + 1];
+    if (nextDelay !== undefined && Date.now() - startedAt >= nextDelay) {
+      continue;
+    }
+    await wait(startedAt + delay - Date.now());
+    if (pendingRefreshes.get(queryClient) !== run) {
+      return;
+    }
+    await queryClient.invalidateQueries(
+      { refetchType: 'active', predicate: isInvocationQuery },
+      { cancelRefetch: false },
+    );
+  }
+  if (pendingRefreshes.get(queryClient) === run) {
+    pendingRefreshes.delete(queryClient);
+  }
+}
+
+export function refreshAfterInvocationAction(
+  queryClient: QueryClient,
+  { isAccepted = false }: { isAccepted?: boolean } = {},
+) {
+  const refresh = invalidateInvocationQueries(queryClient);
+  if (isAccepted || pendingRefreshes.has(queryClient)) {
+    const run = Symbol();
+    pendingRefreshes.set(queryClient, run);
+    void refreshUntilApplied(queryClient, run, refresh);
+  }
+  return refresh;
 }
 
 export function isQueryHealthCheckQuery(event: QueryCacheNotifyEvent): boolean {

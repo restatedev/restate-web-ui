@@ -100,7 +100,10 @@ import {
   VQueueStageLegend,
   VQueueStageSummaryBar,
 } from '@restate/features-status-chart';
-import { InvocationBatchActions } from '@restate/features-batch-operations';
+import {
+  InvocationBatchActions,
+  useInvocationSelection,
+} from '@restate/features-batch-operations';
 import {
   SERVICE_PLAYGROUND_QUERY_PARAM,
   HANDLER_QUERY_PARAM,
@@ -549,9 +552,10 @@ function Component() {
     { count: effectiveTotal, accuracy: totalAccuracy },
   );
 
-  const [selectedInvocationIds, setSelectedInvocationIds] = useState<
-    Set<string>
-  >(new Set());
+  const {
+    selectedIds: selectedInvocationIds,
+    setSelectedIds: setSelectedInvocationIds,
+  } = useInvocationSelection(data?.rows, JSON.stringify(queryKey));
 
   const tableItems = data?.rows ?? [];
   const hash = 'hash' + tableItems.map(({ id }) => id).join('');
@@ -581,10 +585,6 @@ function Component() {
       ),
     [sortedColumnsList],
   );
-
-  useEffect(() => {
-    setSelectedInvocationIds(new Set());
-  }, [isFetching]);
 
   const navigate = useNavigate();
   const basePath = useHref('/');

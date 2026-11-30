@@ -48,7 +48,7 @@ import { useAPIStatus } from '@restate/data-access-admin-api';
 import { useRestateContext } from '@restate/features-restate-context';
 import { base64ToUint8Array } from '@restate/util-binary';
 import { getAuthToken } from '@restate/util-api-config';
-import { isQueryForPath } from './queryMatchers';
+import { isQueryForPath, refreshAfterInvocationAction } from './queryMatchers';
 import {
   QUERY_ORIGIN_HEADER,
   type QueryOrigin,
@@ -1603,17 +1603,6 @@ function getInvocationV2AdminApi(baseUrl: string, invocationId: string) {
   });
 }
 
-function invalidateInvocationV2Query(
-  queryClient: QueryClient,
-  baseUrl: string,
-  invocationId: string,
-) {
-  return queryClient.invalidateQueries({
-    queryKey: getInvocationV2AdminApi(baseUrl, invocationId).queryKey,
-    exact: true,
-  });
-}
-
 export function useGetInvocationsJournalWithInvocationsV2(
   invocationIds: string[],
   options?: HookQueryOptions<'/query/v2/invocations/{invocationId}', 'get'>,
@@ -2239,9 +2228,15 @@ export function useKillInvocation(
       resolvedPath: `/invocations/${invocation_id}/kill`,
     }),
     ...options,
-    onSuccess(data, variables, context, meta) {
-      void invalidateInvocationV2Query(queryClient, baseUrl, invocation_id);
-      options?.onSuccess?.(data, variables, context, meta);
+    onSettled(data, error, variables, onMutateResult, context) {
+      void refreshAfterInvocationAction(queryClient);
+      return options?.onSettled?.(
+        data,
+        error,
+        variables,
+        onMutateResult,
+        context,
+      );
     },
   });
 }
@@ -2259,9 +2254,15 @@ export function useCancelInvocation(
       resolvedPath: `/invocations/${invocation_id}/cancel`,
     }),
     ...options,
-    onSuccess(data, variables, context, meta) {
-      void invalidateInvocationV2Query(queryClient, baseUrl, invocation_id);
-      options?.onSuccess?.(data, variables, context, meta);
+    onSettled(data, error, variables, onMutateResult, context) {
+      void refreshAfterInvocationAction(queryClient, { isAccepted: true });
+      return options?.onSettled?.(
+        data,
+        error,
+        variables,
+        onMutateResult,
+        context,
+      );
     },
   });
 }
@@ -2279,9 +2280,15 @@ export function usePurgeInvocation(
       resolvedPath: `/invocations/${invocation_id}/purge`,
     }),
     ...options,
-    onSuccess(data, variables, context, meta) {
-      void invalidateInvocationV2Query(queryClient, baseUrl, invocation_id);
-      options?.onSuccess?.(data, variables, context, meta);
+    onSettled(data, error, variables, onMutateResult, context) {
+      void refreshAfterInvocationAction(queryClient);
+      return options?.onSettled?.(
+        data,
+        error,
+        variables,
+        onMutateResult,
+        context,
+      );
     },
   });
 }
@@ -2299,9 +2306,15 @@ export function usePauseInvocation(
       resolvedPath: `/invocations/${invocationId}/pause`,
     }),
     ...options,
-    onSuccess(data, variables, context, meta) {
-      void invalidateInvocationV2Query(queryClient, baseUrl, invocationId);
-      options?.onSuccess?.(data, variables, context, meta);
+    onSettled(data, error, variables, onMutateResult, context) {
+      void refreshAfterInvocationAction(queryClient, { isAccepted: true });
+      return options?.onSettled?.(
+        data,
+        error,
+        variables,
+        onMutateResult,
+        context,
+      );
     },
   });
 }
@@ -2314,6 +2327,7 @@ export function useRestartInvocationAsNew(
   >,
 ) {
   const baseUrl = useAdminBaseUrl();
+  const queryClient = useQueryClient();
 
   return useMutation({
     ...adminApi(
@@ -2326,6 +2340,16 @@ export function useRestartInvocationAsNew(
       },
     ),
     ...options,
+    onSettled(data, error, variables, onMutateResult, context) {
+      void refreshAfterInvocationAction(queryClient);
+      return options?.onSettled?.(
+        data,
+        error,
+        variables,
+        onMutateResult,
+        context,
+      );
+    },
   });
 }
 
@@ -2425,6 +2449,16 @@ export function useRestartWorkflowAsNew(
       });
     },
     ...options,
+    onSettled(data, error, variables, onMutateResult, context) {
+      void refreshAfterInvocationAction(queryClient);
+      return options?.onSettled?.(
+        data,
+        error,
+        variables,
+        onMutateResult,
+        context,
+      );
+    },
   });
 }
 
@@ -2482,7 +2516,6 @@ export function useCompleteAwakeable(
   } = {},
 ) {
   const { ingressUrl } = useRestateContext();
-  const baseUrl = useAdminBaseUrl();
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -2511,9 +2544,15 @@ export function useCompleteAwakeable(
       }
     },
     ...options,
-    onSuccess(data, variables, context, meta) {
-      void invalidateInvocationV2Query(queryClient, baseUrl, invocationId);
-      options?.onSuccess?.(data, variables, context, meta);
+    onSettled(data, error, variables, onMutateResult, context) {
+      void refreshAfterInvocationAction(queryClient, { isAccepted: true });
+      return options?.onSettled?.(
+        data,
+        error,
+        variables,
+        onMutateResult,
+        context,
+      );
     },
   });
 }
@@ -2595,9 +2634,15 @@ export function useSendInvocationSignal(
       );
     },
     ...options,
-    onSuccess(data, variables, context, meta) {
-      void invalidateInvocationV2Query(queryClient, baseUrl, invocationId);
-      options?.onSuccess?.(data, variables, context, meta);
+    onSettled(data, error, variables, onMutateResult, context) {
+      void refreshAfterInvocationAction(queryClient, { isAccepted: true });
+      return options?.onSettled?.(
+        data,
+        error,
+        variables,
+        onMutateResult,
+        context,
+      );
     },
   });
 }
@@ -2615,9 +2660,15 @@ export function useResumeInvocation(
       resolvedPath: `/invocations/${invocationId}/resume`,
     }),
     ...options,
-    onSuccess(data, variables, context, meta) {
-      void invalidateInvocationV2Query(queryClient, baseUrl, invocationId);
-      options?.onSuccess?.(data, variables, context, meta);
+    onSettled(data, error, variables, onMutateResult, context) {
+      void refreshAfterInvocationAction(queryClient);
+      return options?.onSettled?.(
+        data,
+        error,
+        variables,
+        onMutateResult,
+        context,
+      );
     },
   });
 }
