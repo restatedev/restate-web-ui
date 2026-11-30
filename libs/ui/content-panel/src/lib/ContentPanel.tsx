@@ -31,6 +31,7 @@ import {
 } from '@restate/ui-dropdown';
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
+import { useScrollEdges } from '@restate/util-scroll-edges';
 
 type ContentPanelSlotName = 'toolbar' | 'header';
 
@@ -441,45 +442,14 @@ function Tabs({
   // but still arbitrarily wide via long labels) overflow the available
   // tablist width. The More dropdown handles count overflow; this handles
   // width overflow. See scroll-wrapper class comment below.
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [scrollState, setScrollState] = useState({ left: false, right: false });
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const scrollEdges = useScrollEdges(scrollElement, visibleTabs);
   const isFirstScrollRef = useRef(true);
 
-  const updateScroll = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    // Tolerance for subpixel discrepancies between scrollLeft, clientWidth
-    // and scrollWidth. Without it the right chevron can stick around after
-    // a full scroll-to-end (predicate sees scrollWidth as e.g. .5 px wider
-    // than scrollLeft+clientWidth) and clicking it then does nothing.
-    const SCROLL_END_PX = 2;
-    const next = {
-      left: el.scrollLeft > SCROLL_END_PX,
-      right: el.scrollWidth - el.scrollLeft - el.clientWidth > SCROLL_END_PX,
-    };
-    // Bail when nothing changed — otherwise the ResizeObserver fires after
-    // every render and re-emits the same state, causing an infinite loop.
-    setScrollState((prev) =>
-      prev.left === next.left && prev.right === next.right ? prev : next,
-    );
-  }, []);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    updateScroll();
-    el.addEventListener('scroll', updateScroll, { passive: true });
-    const ro = new ResizeObserver(updateScroll);
-    ro.observe(el);
-    for (const child of Array.from(el.children)) ro.observe(child);
-    return () => {
-      el.removeEventListener('scroll', updateScroll);
-      ro.disconnect();
-    };
-  }, [updateScroll, visibleTabs]);
-
   const scrollByDelta = (delta: number) =>
-    scrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
+    scrollElement?.scrollBy({ left: delta, behavior: 'smooth' });
 
   // Auto-scroll the selected tab into view when the selection changes from
   // outside (e.g. a filter activates an off-screen tab). Operates directly on
@@ -492,7 +462,7 @@ function Tabs({
   // when the tab is technically visible but inside that area.
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
-      const wrap = scrollRef.current;
+      const wrap = scrollElement;
       if (!wrap || !selectedTab) return;
       const tabEl = wrap.querySelector<HTMLElement>(
         `[role="tab"][data-key="${CSS.escape(selectedTab)}"]`,
@@ -518,7 +488,7 @@ function Tabs({
       isFirstScrollRef.current = false;
     });
     return () => cancelAnimationFrame(raf);
-  }, [selectedTab]);
+  }, [selectedTab, scrollElement]);
 
   return (
     <div ref={ref} className={wrapperClassName}>
@@ -546,7 +516,7 @@ function Tabs({
             directly on the tablist — it clips the -mb-px and exposes
             cardFrame's top border under the selected tab. */}
         <div
-          ref={scrollRef}
+          ref={setScrollElement}
           className="-mb-px min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto pb-px [&::-webkit-scrollbar]:hidden"
         >
           <AriaTabList className={tabListClassName} aria-label="Tabs">
@@ -566,7 +536,7 @@ function Tabs({
             ))}
           </AriaTabList>
         </div>
-        {scrollState.left && (
+        {scrollEdges.start && (
           <button
             type="button"
             onClick={() => scrollByDelta(-220)}
@@ -578,7 +548,7 @@ function Tabs({
             </span>
           </button>
         )}
-        {scrollState.right && (
+        {scrollEdges.end && (
           <button
             type="button"
             onClick={() => scrollByDelta(220)}

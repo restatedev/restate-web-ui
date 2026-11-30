@@ -23,6 +23,7 @@ import { Cell, Row, type RowDataAttributes } from './Row';
 import { Column, TableHeader, TableBody } from './Table';
 import { getNextSortDescriptor } from './sort';
 import { WindowedTable } from './WindowedTable';
+import { ScrollEdgeButtons, ScrollEdgeFades } from './ScrollEdges';
 import {
   columnKey,
   fromColumnKey,
@@ -125,7 +126,7 @@ const styles = tv({
       'pointer-events-none absolute inset-0 rounded-xl border border-default bg-linear-to-b from-(--sheen-emphasis)/70 to-muted/80 shadow-[inset_0_2px_0_0_--theme(--box-shadow-color-edge/95%),0_2px_5px_-1px_--theme(--box-shadow-color-default/8%),0_4px_10px_-3px_--theme(--box-shadow-color-default/6%)] backdrop-blur-3xl backdrop-saturate-200',
     stickyHeaderContent: 'relative h-full w-full overflow-hidden',
     stickyHeaderScroll:
-      'relative h-full [scrollbar-width:none] overflow-x-auto overflow-y-hidden [&::-webkit-scrollbar]:hidden',
+      'relative h-full [scrollbar-width:none] overflow-x-auto overflow-y-hidden in-data-scroll-end:mask-r-from-[calc(100%-3.5rem)] in-data-scroll-end:mask-r-to-[calc(100%-1.75rem)] in-data-scroll-start:mask-l-from-[calc(100%-3.5rem)] in-data-scroll-start:mask-l-to-[calc(100%-1.75rem)] [&::-webkit-scrollbar]:hidden',
     stickyHeaderTable: 'w-full border-separate border-spacing-0',
     stickyHeaderInner:
       'static z-auto bg-transparent drop-shadow-none backdrop-blur-none backdrop-saturate-100 supports-[-moz-appearance:none]:bg-transparent [&_.checkbox]:border-default! [&_.checkbox]:shadow-[inset_0_0.5px_0.5px_0px_--theme(--box-shadow-color-default/8%)]!',
@@ -136,7 +137,6 @@ const styles = tv({
     dataTableScroll:
       'relative [scrollbar-width:thin] overflow-x-auto overflow-y-hidden',
     dataTableInner: 'w-full border-separate border-spacing-0',
-    dataTableCaption: 'sticky left-0',
     dataTableSpacerHeader:
       'invisible static z-auto h-(--panel-table-body-heading-height) w-[inherit] overflow-hidden bg-transparent drop-shadow-none backdrop-blur-none backdrop-saturate-100 supports-[-moz-appearance:none]:bg-transparent [&_[role=columnheader]]:overflow-hidden [&_[role=columnheader]]:border-0 [&_[role=columnheader]]:p-0 [&_th]:h-(--panel-table-body-heading-height) [&_th]:overflow-hidden [&_th]:border-0 [&_th]:p-0',
   },
@@ -203,7 +203,6 @@ export function PanelTable<
     dataTableScroll,
     dataTableInner,
     dataTableSpacerHeader,
-    dataTableCaption,
   } = styles({ virtualized: isVirtualized });
 
   const [columnWidths, setColumnWidths] = useState<Map<Key, number>>(
@@ -217,6 +216,7 @@ export function PanelTable<
   const isResizingRef = useRef(false);
   const [stickyHeaderScrollEl, setStickyHeaderScrollEl] =
     useState<HTMLDivElement | null>(null);
+  const scrollEdgesElement = items.length > 0 ? stickyHeaderScrollEl : null;
   const [dataTableScrollEl, setDataTableScrollEl] =
     useState<HTMLDivElement | null>(null);
 
@@ -608,7 +608,11 @@ export function PanelTable<
     <>
       <div className={stickyHeaderWrapper()}>
         <div aria-hidden className={stickyHeaderBackdrop()} />
-        <div className={stickyHeaderContent()}>
+        <ScrollEdgeButtons
+          scrollElement={scrollEdgesElement}
+          contentKey={columnWidths}
+          className={stickyHeaderContent()}
+        >
           <div ref={setStickyHeaderScrollEl} className={stickyHeaderScroll()}>
             <ResizableTableContainer
               onResizeStart={handleResizeStart}
@@ -645,7 +649,7 @@ export function PanelTable<
               </AriaTable>
             </ResizableTableContainer>
           </div>
-        </div>
+        </ScrollEdgeButtons>
       </div>
       {toolbar && (
         <div
@@ -661,31 +665,35 @@ export function PanelTable<
           </AriaToolbar>
         </div>
       )}
-      {isVirtualized ? (
-        <ResizableTableContainer>
+      {caption}
+      <ScrollEdgeFades
+        scrollElement={scrollEdgesElement}
+        contentKey={columnWidths}
+      >
+        {isVirtualized ? (
+          <ResizableTableContainer>
+            <div
+              ref={dataTableScrollRef}
+              data-panel-table-body-scroll
+              style={bodyHeadingStyle}
+              className={dataTableScroll({
+                className: bodyContainerClassName,
+              })}
+            >
+              {body}
+            </div>
+          </ResizableTableContainer>
+        ) : (
           <div
             ref={dataTableScrollRef}
             data-panel-table-body-scroll
             style={bodyHeadingStyle}
-            className={dataTableScroll({
-              className: bodyContainerClassName,
-            })}
+            className={dataTableScroll({ className: bodyContainerClassName })}
           >
-            {caption && <div className={dataTableCaption()}>{caption}</div>}
-            {body}
+            <ResizableTableContainer>{body}</ResizableTableContainer>
           </div>
-        </ResizableTableContainer>
-      ) : (
-        <div
-          ref={dataTableScrollRef}
-          data-panel-table-body-scroll
-          style={bodyHeadingStyle}
-          className={dataTableScroll({ className: bodyContainerClassName })}
-        >
-          {caption && <div className={dataTableCaption()}>{caption}</div>}
-          <ResizableTableContainer>{body}</ResizableTableContainer>
-        </div>
-      )}
+        )}
+      </ScrollEdgeFades>
     </>
   );
 }
