@@ -1,8 +1,9 @@
 import { Badge } from '@restate/ui-badge';
 import { Button } from '@restate/ui-button';
+import { Copy } from '@restate/ui-copy';
 import { Icon, IconName } from '@restate/ui-icons';
 import { DateTooltip } from '@restate/ui-tooltip';
-import { formatCompactTime } from '@restate/util-intl';
+import { formatBytes, formatCompactTime } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import { Disclosure, DisclosurePanel, Heading } from 'react-aria-components';
 import type {
@@ -11,6 +12,7 @@ import type {
   AttemptGap,
   AttemptRecord,
   OrphanResultNode,
+  PayloadView,
   RecordNode,
   SpanNode,
 } from './attemptRecord';
@@ -19,7 +21,6 @@ import {
   FailureText,
   GAP_LABEL,
   OutcomeBadge,
-  RULE_TEXT,
   RowIcon,
   actionIcon,
   actionVerb,
@@ -104,9 +105,7 @@ function AttemptCard({
   onExpandedChange: (isExpanded: boolean) => void;
 }) {
   const duration = attempt.endAt - attempt.startAt;
-  const ended = attempt.ended;
-  const rule = ended?.rule;
-  const outstanding = ended?.outstanding ?? [];
+  const failure = attempt.ended?.outcome?.failure;
   return (
     <Disclosure
       isExpanded={isExpanded}
@@ -180,23 +179,9 @@ function AttemptCard({
           </span>
         </div>
       </div>
-      {(ended?.reason || rule !== undefined || ended?.failure) && (
+      {failure && (
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-muted bg-subtle/60 px-3 py-1.5 text-xs group-[:not([data-expanded])]/attempt:border-b-0">
-          {ended?.reason && (
-            <span className="inline-flex min-w-0 items-baseline gap-1.5">
-              <span className="text-subtle">Ended:</span>
-              <span className="truncate text-tertiary">{ended.reason}</span>
-            </span>
-          )}
-          {rule !== undefined && (
-            <span className="inline-flex min-w-0 items-baseline gap-1.5">
-              <span className="text-subtle">Rule {rule}:</span>
-              <span className="text-tertiary">
-                {RULE_TEXT[rule] ?? 'see spec §10.5'}
-              </span>
-            </span>
-          )}
-          <FailureText failure={ended?.failure} />
+          <FailureText failure={failure} />
         </div>
       )}
       <DisclosurePanel>
@@ -209,31 +194,6 @@ function AttemptCard({
             </p>
           ) : (
             <NodeList nodes={attempt.nodes} attempt={attempt} />
-          )}
-          {outstanding.length > 0 && (
-            <div className="mx-1 mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-dashed border-strong bg-subtle px-2.5 py-1.5 text-xs">
-              <Icon name={IconName.Timer} className="h-3.5 w-3.5 text-subtle" />
-              <span className="text-muted">Waiting on</span>
-              {outstanding.map((item, index) => (
-                <Badge
-                  key={`${item.result_id ?? 'x'}-${index}`}
-                  size="xs"
-                  className="gap-1"
-                >
-                  <span className="text-subtle">
-                    {item.kind === 'signal_read' ? 'signal' : item.kind}
-                  </span>
-                  <span className="font-medium text-secondary">
-                    {item.label}
-                  </span>
-                  {item.result_id !== undefined && (
-                    <span className="font-mono text-subtle">
-                      #{item.result_id}
-                    </span>
-                  )}
-                </Badge>
-              ))}
-            </div>
           )}
         </div>
       </DisclosurePanel>
@@ -287,17 +247,6 @@ function SpanRow({ span, attempt }: { span: SpanNode; attempt: Attempt }) {
           <span className="truncate text-sm font-medium text-primary">
             {span.name}
           </span>
-          {span.startedInGroup && (
-            <Badge size="xs" className="gap-1">
-              <Icon name={IconName.Layers} className="h-3 w-3" />
-              opened in a commit
-            </Badge>
-          )}
-          {span.value !== undefined && (
-            <span className="max-w-64 truncate font-mono text-2xs text-tertiary">
-              = {span.value}
-            </span>
-          )}
           <FailureText failure={span.failure} />
         </span>
         <span className={COLUMN_OFFSET}>
@@ -307,6 +256,7 @@ function SpanRow({ span, attempt }: { span: SpanNode; attempt: Attempt }) {
           <SpanStatus span={span} />
         </span>
       </div>
+      {span.value && <Payload payload={span.value} label="span value" />}
       {span.children.length > 0 && (
         <div className="ml-4 border-l border-accent/25 pl-2">
           <NodeList nodes={span.children} attempt={attempt} />
@@ -374,9 +324,7 @@ function ActionRow({ node, attempt }: { node: ActionNode; attempt: Attempt }) {
           <ActionStatus node={node} attempt={attempt} />
         </span>
       </div>
-      {node.payload !== undefined && !isGroup && (
-        <Payload value={node.payload} />
-      )}
+      {!isGroup && <ActionPayloads node={node} />}
       {isGroup && node.members && node.members.length > 0 && (
         <ul className="mt-0.5 mb-1 ml-[1.1rem] flex flex-col rounded-lg border border-tint bg-category-2/5 py-1 pr-1 pl-2">
           {node.members.map((member) => (
@@ -391,15 +339,11 @@ function ActionRow({ node, attempt }: { node: ActionNode; attempt: Attempt }) {
 }
 
 function MemberRow({ node, attempt }: { node: ActionNode; attempt: Attempt }) {
-  const isSpanMarker = node.kind === 'SpanStart' || node.kind === 'SpanEnd';
   return (
     <>
       <div className="flex min-h-7 min-w-0 items-center gap-2 rounded-md px-1 py-0.5 hover:bg-tint-subtle">
         <span className="h-px w-2 shrink-0 bg-strong" />
-        <RowIcon
-          name={actionIcon(node)}
-          tone={isSpanMarker ? 'span' : nodeTone(node)}
-        />
+        <RowIcon name={actionIcon(node)} tone={nodeTone(node)} />
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="shrink-0 text-xs font-medium text-secondary">
             {actionVerb(node)}
@@ -409,46 +353,74 @@ function MemberRow({ node, attempt }: { node: ActionNode; attempt: Attempt }) {
               “{node.name}”
             </span>
           )}
-          {isSpanMarker ? (
-            <>
-              {node.summary.span_id !== undefined && (
-                <span className="font-mono text-2xs text-subtle">
-                  span {node.summary.span_id}
-                </span>
-              )}
-              {node.summary.outcome && (
-                <Badge
-                  size="xs"
-                  variant={
-                    node.summary.outcome === 'failure' ? 'danger' : 'success'
-                  }
-                >
-                  {node.summary.outcome}
-                </Badge>
-              )}
-              <FailureText failure={node.summary.failure} />
-            </>
-          ) : (
-            <ActionSubject node={node} />
-          )}
+          <ActionSubject node={node} />
         </span>
         <span className={COLUMN_STATUS}>
           <ActionStatus node={node} attempt={attempt} />
         </span>
       </div>
-      {node.payload !== undefined && <Payload value={node.payload} />}
+      <ActionPayloads node={node} />
     </>
   );
 }
 
-function Payload({ value }: { value: string }) {
+function ActionPayloads({ node }: { node: ActionNode }) {
   return (
-    <pre
-      title={value}
-      className="mt-0.5 mb-1 ml-9 line-clamp-3 rounded-md border border-inset bg-inset px-2 py-1 font-mono text-2xs break-all whitespace-pre-wrap text-tertiary shadow-[inset_0_1px_2px_0px_var(--box-shadow-color-inset)]"
+    <>
+      {node.carried?.failure && (
+        <div className="mb-1 ml-9">
+          <FailureText failure={node.carried.failure} />
+        </div>
+      )}
+      {node.payload && <Payload payload={node.payload} />}
+      {node.result?.failure && (
+        <div className="mb-1 ml-9">
+          <FailureText failure={node.result.failure} />
+        </div>
+      )}
+      {node.result?.payload && (
+        <Payload payload={node.result.payload} label="result" />
+      )}
+    </>
+  );
+}
+
+const PAYLOAD_PREVIEW_CHARS = 2000;
+
+function Payload({ payload, label }: { payload: PayloadView; label?: string }) {
+  if (payload.level !== 'full') {
+    return null;
+  }
+  const size =
+    payload.bytes === undefined ? undefined : formatBytes(payload.bytes);
+  const text = payload.text ?? '';
+  const isCut = text.length > PAYLOAD_PREVIEW_CHARS;
+  const caption = [
+    label,
+    payload.isBinary ? 'binary' : undefined,
+    size,
+    isCut ? `first ${PAYLOAD_PREVIEW_CHARS} characters shown` : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    <div
+      className="mt-0.5 mb-1 ml-9 flex min-w-0 flex-col gap-0.5"
+      data-payload={payload.isBinary ? 'binary' : 'text'}
     >
-      {value}
-    </pre>
+      <span className="flex items-center gap-1 text-2xs text-muted">
+        <span className="tabular-nums">{caption}</span>
+        <Copy
+          copyText={payload.isBinary ? (payload.base64 ?? '') : text}
+          size="2xs"
+        />
+      </span>
+      {!payload.isBinary && (
+        <pre className="line-clamp-3 rounded-md border border-inset bg-inset px-2 py-1 font-mono text-2xs break-all whitespace-pre-wrap text-tertiary shadow-[inset_0_1px_2px_0px_var(--box-shadow-color-inset)]">
+          {isCut ? `${text.slice(0, PAYLOAD_PREVIEW_CHARS)}…` : text}
+        </pre>
+      )}
+    </div>
   );
 }
 
@@ -521,13 +493,13 @@ function OrphanResultRow({
     <div className={rowStyles()}>
       <RowIcon name={actionIcon(node)} />
       <span className="flex-1 text-xs text-tertiary">
-        result #{node.resultId} delivered
+        result #{node.resultId} received
       </span>
       <span className={COLUMN_OFFSET}>
         {formatOffset(node.at - attempt.startAt)}
       </span>
       <span className={COLUMN_STATUS}>
-        <Badge size="xs">{node.variant ?? 'value'}</Badge>
+        <Badge size="xs">{node.result?.variant ?? 'value'}</Badge>
       </span>
     </div>
   );

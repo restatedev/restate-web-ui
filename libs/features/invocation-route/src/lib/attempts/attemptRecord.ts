@@ -4,13 +4,18 @@ export const ATTEMPT_EVENT_TYPES = [
   'ActionRecorded',
   'SpanStarted',
   'SpanEnded',
-  'ResultDelivered',
+  'ResultReceived',
 ] as const;
 
 export type AttemptEventType = (typeof ATTEMPT_EVENT_TYPES)[number];
 
-export type AttemptCause = 'first' | 'retry' | 'restart' | 'wake_up' | 'resume';
-export type AttemptOutcome =
+export type AttemptCauseKind =
+  | 'first'
+  | 'retry'
+  | 'restart'
+  | 'wake_up'
+  | 'resume';
+export type AttemptOutcomeKind =
   | 'returned'
   | 'failed'
   | 'restarted'
@@ -21,21 +26,38 @@ export type AttemptOutcome =
 export type SpanOutcome = 'ok' | 'value' | 'failure';
 export type ResultVariant = 'value' | 'failure' | 'void';
 
-export interface EventFailure {
+export interface Failure {
   code?: number;
   message?: string;
+  stacktrace?: string;
+  metadata?: Record<string, string>;
 }
 
 export interface WokenBy {
-  kind?: 'result' | 'signal' | 'cancel';
+  kind?: 'result' | 'signal' | 'cancel' | string;
   result_id?: number;
   signal_name?: string;
 }
 
-export interface OutstandingResult {
-  result_id?: number;
-  kind?: 'call' | 'attach' | 'signal_read' | string;
-  label?: string;
+export interface AttemptCauseJson {
+  kind?: AttemptCauseKind | string;
+  woken_by?: WokenBy;
+}
+
+export interface AttemptOutcomeJson {
+  kind?: AttemptOutcomeKind | string;
+  failure?: Failure;
+  retry_at?: number;
+}
+
+export interface PayloadJson {
+  level?: 'summary' | 'full' | string;
+  length?: number;
+  payload?: { text?: string; base64?: string };
+}
+
+export interface RecordedResultJson extends PayloadJson, Failure {
+  variant?: ResultVariant | string;
 }
 
 export interface ActionTarget {
@@ -44,28 +66,21 @@ export interface ActionTarget {
   key?: string;
 }
 
-export interface ActionSummary {
-  scope?: 'object' | 'invocation' | string;
-  key?: string;
-  target?: ActionTarget;
-  invocation_id?: string;
-  signal_name?: string;
-  signal_index?: number;
-  bytes?: number;
-  span_id?: number;
-  outcome?: SpanOutcome;
-  failure?: EventFailure;
-}
-
 export interface RecordedActionJson {
   kind?: string;
   name?: string;
   parent_span_id?: number;
   result_id?: number;
   invocation_id_result_id?: number;
-  level?: 'summary' | 'full' | string;
-  summary?: ActionSummary;
-  payload?: string;
+  scope?: 'object' | 'invocation' | string;
+  key?: string;
+  value?: PayloadJson;
+  target?: ActionTarget;
+  invocation_id?: string;
+  parameter?: PayloadJson;
+  signal_name?: string;
+  signal_index?: number;
+  result?: RecordedResultJson;
   members?: RecordedActionJson[];
 }
 
@@ -74,18 +89,14 @@ export interface AttemptStartedJson {
   attempt?: number;
   deployment_id?: string;
   protocol_version?: number;
-  cause?: AttemptCause | string;
-  woken_by?: WokenBy;
+  cause?: AttemptCauseJson;
+  scheduled_at?: number;
 }
 
 export interface AttemptEndedJson {
   ty: 'AttemptEnded';
   attempt?: number;
-  reason?: string;
-  outcome?: AttemptOutcome | string;
-  rule?: number;
-  failure?: EventFailure;
-  outstanding?: OutstandingResult[];
+  outcome?: AttemptOutcomeJson;
 }
 
 export interface ActionRecordedJson extends RecordedActionJson {
@@ -105,16 +116,14 @@ export interface SpanEndedJson {
   ty: 'SpanEnded';
   attempt?: number;
   span_id?: number;
-  outcome?: SpanOutcome;
-  value?: string;
-  failure?: EventFailure;
+  result?: RecordedResultJson;
 }
 
-export interface ResultDeliveredJson {
-  ty: 'ResultDelivered';
+export interface ResultReceivedJson {
+  ty: 'ResultReceived';
   attempt?: number;
   result_id?: number;
-  variant?: ResultVariant | string;
+  result?: RecordedResultJson;
 }
 
 export type AttemptEventJson =
@@ -123,7 +132,7 @@ export type AttemptEventJson =
   | ActionRecordedJson
   | SpanStartedJson
   | SpanEndedJson
-  | ResultDeliveredJson;
+  | ResultReceivedJson;
 
 export interface AttemptEventRow {
   appended_at?: string | null;
@@ -140,6 +149,29 @@ export interface ParsedAttemptEvent {
   event: AttemptEventJson;
 }
 
+export interface PayloadView {
+  level: 'summary' | 'full';
+  bytes?: number;
+  text?: string;
+  base64?: string;
+  isBinary: boolean;
+}
+
+export interface ResultView {
+  variant: ResultVariant;
+  payload?: PayloadView;
+  failure?: Failure;
+}
+
+export interface ActionDetails {
+  scope?: 'object' | 'invocation' | string;
+  key?: string;
+  target?: ActionTarget;
+  invocationId?: string;
+  signalName?: string;
+  signalIndex?: number;
+}
+
 export interface ActionNode {
   type: 'action';
   key: string;
@@ -150,11 +182,11 @@ export interface ActionNode {
   parentSpanId?: number;
   resultId?: number;
   invocationIdResultId?: number;
-  level?: string;
-  summary: ActionSummary;
-  payload?: string;
+  details: ActionDetails;
+  payload?: PayloadView;
+  carried?: ResultView;
   members?: ActionNode[];
-  result?: { at: number; variant?: string };
+  result?: ResultView & { at: number };
   endAt?: number;
   isAwaiting: boolean;
 }
@@ -170,10 +202,8 @@ export interface SpanNode {
   endAt: number;
   endedBy: 'span' | 'attempt' | 'running';
   outcome?: SpanOutcome;
-  value?: string;
-  failure?: EventFailure;
-  startedInGroup?: string;
-  endedInGroup?: string;
+  value?: PayloadView;
+  failure?: Failure;
   children: RecordNode[];
 }
 
@@ -183,7 +213,7 @@ export interface OrphanResultNode {
   attempt: number;
   at: number;
   resultId?: number;
-  variant?: string;
+  result?: ResultView;
 }
 
 export type RecordNode = ActionNode | SpanNode | OrphanResultNode;
@@ -252,6 +282,78 @@ function toTime(value?: string | null) {
   }
   const time = Date.parse(value);
   return Number.isNaN(time) ? undefined : time;
+}
+
+function utf8Length(text: string) {
+  return new TextEncoder().encode(text).length;
+}
+
+function base64Length(encoded: string) {
+  const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((encoded.length * 3) / 4) - padding);
+}
+
+export function parsePayload(json?: PayloadJson): PayloadView | undefined {
+  if (!json || typeof json !== 'object') {
+    return undefined;
+  }
+  if (json.level === 'summary') {
+    return { level: 'summary', bytes: toNumber(json.length), isBinary: false };
+  }
+  if (json.level !== 'full') {
+    return undefined;
+  }
+  const text = json.payload?.text;
+  if (typeof text === 'string') {
+    return { level: 'full', text, bytes: utf8Length(text), isBinary: false };
+  }
+  const base64 = json.payload?.base64;
+  if (typeof base64 === 'string') {
+    return {
+      level: 'full',
+      base64,
+      bytes: base64Length(base64),
+      isBinary: true,
+    };
+  }
+  return undefined;
+}
+
+export function parseResult(json?: RecordedResultJson): ResultView | undefined {
+  if (!json || typeof json !== 'object') {
+    return undefined;
+  }
+  switch (json.variant) {
+    case 'void':
+      return { variant: 'void' };
+    case 'value':
+      return { variant: 'value', payload: parsePayload(json) };
+    case 'failure':
+      return {
+        variant: 'failure',
+        failure: {
+          code: toNumber(json.code),
+          message: json.message,
+          stacktrace: json.stacktrace,
+          metadata: json.metadata,
+        },
+      };
+    default:
+      return undefined;
+  }
+}
+
+function spanOutcome(result?: ResultView): SpanOutcome | undefined {
+  switch (result?.variant) {
+    case 'void':
+      return 'ok';
+    case 'value':
+      return 'value';
+    case 'failure':
+      return 'failure';
+    default:
+      return undefined;
+  }
 }
 
 export function hasAttemptRecord(rows?: AttemptEventRow[] | null) {
@@ -383,6 +485,7 @@ class AttemptBuilder {
   }
 
   action(json: RecordedActionJson, at: number, isMember: boolean): ActionNode {
+    const carried = parseResult(json.result);
     const node: ActionNode = {
       type: 'action',
       key: this.key(isMember ? 'member' : 'action'),
@@ -393,9 +496,19 @@ class AttemptBuilder {
       parentSpanId: toNumber(json.parent_span_id),
       resultId: toNumber(json.result_id),
       invocationIdResultId: toNumber(json.invocation_id_result_id),
-      level: json.level,
-      summary: json.summary ?? {},
-      payload: json.payload,
+      details: {
+        scope: json.scope,
+        key: json.key,
+        target: json.target,
+        invocationId: json.invocation_id,
+        signalName: json.signal_name,
+        signalIndex: toNumber(json.signal_index),
+      },
+      payload:
+        parsePayload(json.value) ??
+        parsePayload(json.parameter) ??
+        carried?.payload,
+      carried,
       isAwaiting: false,
     };
     if (node.resultId !== undefined) {
@@ -404,36 +517,24 @@ class AttemptBuilder {
     return node;
   }
 
-  endSpan(
-    span: SpanNode,
-    at: number,
-    outcome: SpanOutcome | undefined,
-    value: string | undefined,
-    failure: EventFailure | undefined,
-  ) {
+  endSpan(span: SpanNode, at: number, result: ResultView | undefined) {
     span.endAt = at;
     span.endedBy = 'span';
-    span.outcome = outcome;
-    span.value = value;
-    span.failure = failure;
+    span.outcome = spanOutcome(result);
+    span.value = result?.payload;
+    span.failure = result?.failure;
   }
 
   apply({ at, event }: ParsedAttemptEvent) {
     this.seen(at);
     switch (event.ty) {
       case 'AttemptStarted': {
-        this.started =
-          event.cause === undefined && this.attempt === 1
-            ? { ...event, cause: 'first' }
-            : event;
+        this.started = event;
         this.startAt = at;
         return;
       }
       case 'AttemptEnded': {
-        this.ended =
-          event.outcome === undefined
-            ? { ...event, outcome: inferOutcome(event.reason) }
-            : event;
+        this.ended = event;
         this.endAt = at;
         return;
       }
@@ -461,56 +562,27 @@ class AttemptBuilder {
           span = this.newSpan(spanId, this.startAt ?? at, undefined, undefined);
           this.ensureInserted(span);
         }
-        this.endSpan(span, at, event.outcome, event.value, event.failure);
+        this.endSpan(span, at, parseResult(event.result));
         return;
       }
       case 'ActionRecorded': {
         this.actionCount++;
         const node = this.action(event, at, false);
-        const groupSpans: SpanNode[] = [];
         if (Array.isArray(event.members)) {
-          node.members = event.members.map((member) => {
-            const memberNode = this.action(member, at, true);
-            const spanId = toNumber(memberNode.summary.span_id);
-            if (memberNode.kind === 'SpanStart' && spanId !== undefined) {
-              const span = this.newSpan(
-                spanId,
-                at,
-                memberNode.name,
-                memberNode.parentSpanId,
-              );
-              span.startedInGroup = node.key;
-              groupSpans.push(span);
-            } else if (memberNode.kind === 'SpanEnd' && spanId !== undefined) {
-              const span = this.spans.get(spanId);
-              if (span) {
-                this.endSpan(
-                  span,
-                  at,
-                  memberNode.summary.outcome,
-                  memberNode.payload,
-                  memberNode.summary.failure,
-                );
-                span.endedInGroup = node.key;
-              }
-            }
-            return memberNode;
-          });
+          node.members = event.members.map((member) =>
+            this.action(member, at, true),
+          );
         }
         this.insert(node, node.parentSpanId);
-        for (const span of groupSpans) {
-          if (span.endedInGroup !== node.key) {
-            this.ensureInserted(span);
-          }
-        }
         return;
       }
-      case 'ResultDelivered': {
+      case 'ResultReceived': {
         const resultId = toNumber(event.result_id);
+        const result = parseResult(event.result);
         const target =
           resultId === undefined ? undefined : this.results.get(resultId);
-        if (target) {
-          target.result = { at, variant: event.variant };
+        if (target && result) {
+          target.result = { ...result, at };
         } else {
           this.insert({
             type: 'result',
@@ -518,7 +590,7 @@ class AttemptBuilder {
             attempt: this.attempt,
             at,
             resultId,
-            variant: event.variant,
+            result,
           });
         }
         return;
@@ -563,29 +635,6 @@ class AttemptBuilder {
       spanCount: this.spanCount,
     };
   }
-}
-
-export function inferOutcome(reason?: string): AttemptOutcome | undefined {
-  const text = reason?.toLowerCase().trim() ?? '';
-  if (text === 'end' || text.startsWith('end ')) {
-    return 'returned';
-  }
-  if (text.includes('suspend')) {
-    return 'suspended';
-  }
-  if (text.includes('restart')) {
-    return 'restarted';
-  }
-  if (text.includes('pause')) {
-    return 'paused';
-  }
-  if (text.includes('kill')) {
-    return 'killed';
-  }
-  if (text.includes('error') || text.includes('fail')) {
-    return 'failed';
-  }
-  return undefined;
 }
 
 function gapKind(outcome?: string): GapKind {
@@ -645,7 +694,7 @@ export function buildAttemptRecord(
         key: `gap-${attempt.attempt}`,
         from: attempt.endAt,
         to: Math.max(next.startAt, attempt.endAt),
-        kind: gapKind(attempt.ended?.outcome),
+        kind: gapKind(attempt.ended?.outcome?.kind),
         after: attempt,
         before: next,
         isOngoing: false,
@@ -653,13 +702,13 @@ export function buildAttemptRecord(
     } else if (
       attempt.ended &&
       !options.isCompleted &&
-      !TERMINAL_OUTCOMES.has(String(attempt.ended.outcome))
+      !TERMINAL_OUTCOMES.has(String(attempt.ended.outcome?.kind))
     ) {
       gaps.push({
         key: `gap-${attempt.attempt}`,
         from: attempt.endAt,
         to: Math.max(now, attempt.endAt),
-        kind: gapKind(attempt.ended.outcome),
+        kind: gapKind(attempt.ended.outcome?.kind),
         after: attempt,
         isOngoing: true,
       });

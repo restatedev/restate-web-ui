@@ -10,19 +10,10 @@ import {
   type Attempt,
   type AttemptGap,
   type AttemptRecord,
-  type EventFailure,
+  type Failure,
   type RecordNode,
   findActionByResultId,
 } from './attemptRecord';
-
-export const RULE_TEXT: Record<number, string> = {
-  1: 'shut down for a reason other than inactivity',
-  2: 'the SDK did not answer the shutdown',
-  3: 'the SDK had not processed every notification',
-  4: 'the SDK sent a message after the shutdown',
-  5: 'no external result was outstanding',
-  6: 'silent while waiting on an external result',
-};
 
 export function formatOffset(ms: number) {
   return `+${formatMilliseconds(Math.max(0, Math.round(ms)))}`;
@@ -45,8 +36,6 @@ const KIND_VERBS: Record<string, string> = {
   SendSignal: 'send signal',
   AtomicGroup: 'commit',
   Flush: 'flush',
-  SpanStart: 'open span',
-  SpanEnd: 'close span',
 };
 
 export function isSend(node: ActionNode) {
@@ -85,9 +74,6 @@ export function actionIcon(node: RecordNode): IconName {
       return IconName.Radio;
     case 'AtomicGroup':
       return IconName.Layers;
-    case 'SpanStart':
-    case 'SpanEnd':
-      return IconName.ListTree;
     case 'Flush':
       return IconName.Check;
     default:
@@ -96,7 +82,7 @@ export function actionIcon(node: RecordNode): IconName {
 }
 
 export function targetString(node: ActionNode) {
-  const target = node.summary.target;
+  const target = node.details.target;
   if (!target?.service || !target.handler) {
     return undefined;
   }
@@ -112,10 +98,10 @@ export function actionLabel(node: ActionNode) {
     parts.push(`“${node.name}”`);
   } else if (target) {
     parts.push(target);
-  } else if (node.summary.key) {
-    parts.push(node.summary.key);
-  } else if (node.summary.signal_name) {
-    parts.push(node.summary.signal_name);
+  } else if (node.details.key) {
+    parts.push(node.details.key);
+  } else if (node.details.signalName) {
+    parts.push(node.details.signalName);
   }
   return parts.join(' ');
 }
@@ -138,30 +124,31 @@ export function ActionSubject({
   node: ActionNode;
   compact?: boolean;
 }) {
-  const { summary } = node;
+  const { details } = node;
   const target = targetString(node);
+  const bytes = node.payload?.bytes;
   const items: ReactNode[] = [];
 
-  if (summary.scope || summary.key !== undefined) {
+  if (details.scope || details.key !== undefined) {
     items.push(
       <span key="key" className="inline-flex min-w-0 items-center gap-1">
-        {summary.scope && (
+        {details.scope && (
           <span
             className={scopeStyles({
               scope:
-                summary.scope === 'object' || summary.scope === 'invocation'
-                  ? summary.scope
+                details.scope === 'object' || details.scope === 'invocation'
+                  ? details.scope
                   : 'other',
             })}
           >
-            {summary.scope === 'invocation'
+            {details.scope === 'invocation'
               ? 'invocation state'
               : 'object state'}
           </span>
         )}
-        {summary.key !== undefined && (
+        {details.key !== undefined && (
           <span className="truncate font-mono text-xs text-secondary">
-            {summary.key}
+            {details.key}
           </span>
         )}
       </span>,
@@ -176,27 +163,27 @@ export function ActionSubject({
       />,
     );
   }
-  if (summary.signal_name) {
+  if (details.signalName) {
     items.push(
       <span key="signal" className="font-mono text-xs text-secondary">
-        {summary.signal_name}
-        {summary.signal_index !== undefined && (
-          <span className="text-muted">#{summary.signal_index}</span>
+        {details.signalName}
+        {details.signalIndex !== undefined && (
+          <span className="text-muted">#{details.signalIndex}</span>
         )}
       </span>,
     );
   }
-  if (typeof summary.bytes === 'number' && !compact) {
+  if (typeof bytes === 'number' && !compact) {
     items.push(
       <span key="bytes" className="shrink-0 text-2xs text-muted tabular-nums">
-        {formatBytes(summary.bytes)}
+        {formatBytes(bytes)}
       </span>,
     );
   }
-  if (summary.invocation_id && !compact) {
+  if (details.invocationId && !compact) {
     items.push(
       <span key="invocation" className="inline-flex w-60 max-w-full min-w-0">
-        <InvocationId id={summary.invocation_id} size="sm" />
+        <InvocationId id={details.invocationId} size="sm" />
       </span>,
     );
   }
@@ -210,7 +197,7 @@ export function ActionSubject({
   );
 }
 
-export function FailureText({ failure }: { failure?: EventFailure }) {
+export function FailureText({ failure }: { failure?: Failure }) {
   if (!failure) {
     return null;
   }
@@ -286,7 +273,7 @@ export function outcomeKey(attempt: Attempt): OutcomeKey {
   if (attempt.isRunning) {
     return 'running';
   }
-  const outcome = attempt.ended?.outcome;
+  const outcome = attempt.ended?.outcome?.kind;
   if (outcome && outcome in OUTCOME_LABEL) {
     return outcome as OutcomeKey;
   }
@@ -301,8 +288,7 @@ export function OutcomeBadge({
   size?: 'sm' | 'xs';
 }) {
   const key = outcomeKey(attempt);
-  const returnedFailure = key === 'returned' && attempt.ended?.failure;
-  const rule = attempt.ended?.rule;
+  const returnedFailure = key === 'returned' && attempt.ended?.outcome?.failure;
   return (
     <Badge
       size={size}
@@ -313,15 +299,12 @@ export function OutcomeBadge({
         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-info-vivid" />
       )}
       {returnedFailure ? 'Returned a failure' : OUTCOME_LABEL[key]}
-      {rule !== undefined && (
-        <span className="font-normal opacity-80">· rule {rule}</span>
-      )}
     </Badge>
   );
 }
 
 export function wokenByLabel(attempt: Attempt, record: AttemptRecord) {
-  const woken = attempt.started?.woken_by;
+  const woken = attempt.started?.cause?.woken_by;
   if (!woken) {
     return 'Woken up';
   }
@@ -351,7 +334,7 @@ export function wokenByLabel(attempt: Attempt, record: AttemptRecord) {
 }
 
 export function causeLabel(attempt: Attempt, record: AttemptRecord) {
-  const cause = attempt.started?.cause;
+  const cause = attempt.started?.cause?.kind;
   if (!attempt.started) {
     return 'Start not recorded';
   }
@@ -372,7 +355,7 @@ export function causeLabel(attempt: Attempt, record: AttemptRecord) {
 }
 
 export function causeIcon(attempt: Attempt): IconName {
-  switch (attempt.started?.cause) {
+  switch (attempt.started?.cause?.kind) {
     case 'first':
       return IconName.Play;
     case 'retry':
@@ -398,24 +381,14 @@ export const GAP_LABEL: Record<AttemptGap['kind'], string> = {
 };
 
 export function gapDescription(gap: AttemptGap, record: AttemptRecord) {
-  const outstanding = gap.after.ended?.outstanding ?? [];
-  const parts: string[] = [];
-  if (gap.kind === 'suspended' && outstanding.length > 0) {
-    parts.push(
-      `waiting on ${outstanding
-        .map(
-          (item) =>
-            `${item.kind === 'signal_read' ? 'signal' : (item.kind ?? 'result')} ${item.label ?? ''}${item.result_id !== undefined ? ` (#${item.result_id})` : ''}`,
-        )
-        .join(', ')}`,
-    );
+  const cause = gap.before?.started?.cause?.kind;
+  if (gap.before && cause === 'wake_up') {
+    return wokenByLabel(gap.before, record).toLowerCase();
   }
-  if (gap.before?.started?.cause === 'wake_up') {
-    parts.push(wokenByLabel(gap.before, record).toLowerCase());
-  } else if (gap.before?.started?.cause === 'resume') {
-    parts.push('resumed by an operator');
+  if (cause === 'resume') {
+    return 'resumed by an operator';
   }
-  return parts.join(' · ');
+  return '';
 }
 
 export function RowIcon({

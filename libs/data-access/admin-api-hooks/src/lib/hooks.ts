@@ -2692,7 +2692,7 @@ const INVOCATION_ATTEMPT_EVENT_TYPES = [
   'ActionRecorded',
   'SpanStarted',
   'SpanEnded',
-  'ResultDelivered',
+  'ResultReceived',
 ];
 
 function invocationAttemptEventsQuery(invocationId: string) {
