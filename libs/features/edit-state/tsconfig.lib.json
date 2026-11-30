@@ -53,6 +53,9 @@
       "path": "../../data-access/admin-api/tsconfig.lib.json"
     },
     {
+      "path": "../../util/openapi/tsconfig.lib.json"
+    },
+    {
       "path": "../../ui/badge/tsconfig.lib.json"
     },
     {

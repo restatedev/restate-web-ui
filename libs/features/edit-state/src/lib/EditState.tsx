@@ -40,6 +40,7 @@ import { tv } from '@restate/util-styles';
 import { useQueryClient } from '@tanstack/react-query';
 import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import { Badge } from '@restate/ui-badge';
+import { minifyJson } from '@restate/util-openapi';
 import { useEditState, type EditStateValue } from './useEditState';
 
 const valueFormatStyles = tv({
@@ -217,6 +218,7 @@ function EditStateInner({
     const formData = new FormData(event.currentTarget);
     if (!isPartial && !isDeleting) {
       const state: Record<string, EditStateValue> = {};
+      const keep: string[] = [];
       for (const row of formData.getAll('state-row')) {
         if (typeof row !== 'string') {
           continue;
@@ -229,14 +231,20 @@ function EditStateInner({
           name &&
           typeof fieldValue === 'string'
         ) {
-          state[name] =
-            resolveValueFormat(
-              fieldValue,
-              formData.get(`state-format-${row}`),
-            ) ?? '';
+          const format = formData.get(`state-format-${row}`);
+          const original = decodedValues?.[name];
+          if (
+            original &&
+            original.defaultFormat === format &&
+            isSameValue(original.text, fieldValue)
+          ) {
+            keep.push(name);
+          } else {
+            state[name] = resolveValueFormat(fieldValue, format) ?? '';
+          }
         }
       }
-      mutation.mutate({ state, partial: false });
+      mutation.mutate({ state, keep, partial: false });
       return;
     }
     const value = isDeleting ? '{}' : formData.get('value');
@@ -629,6 +637,10 @@ function ValueFormatSelect({
   );
 }
 
+function isSameValue(original: string, value: string) {
+  return (minifyJson(original) ?? original) === (minifyJson(value) ?? value);
+}
+
 function resolveValueFormat(
   value: string,
   mode: FormDataEntryValue | null,
@@ -636,15 +648,7 @@ function resolveValueFormat(
   if (mode === 'binary') {
     return value ? { base64: value.trim() } : undefined;
   }
-  return minifyJson(value) || undefined;
-}
-
-function minifyJson(value: string) {
-  try {
-    return JSON.stringify(JSON.parse(value));
-  } catch {
-    return value;
-  }
+  return (minifyJson(value) ?? value) || undefined;
 }
 
 function stringifyValues(state: Record<string, unknown>) {

@@ -51,3 +51,30 @@ export function formatJson(text: string, spaces = 2) {
   }
   return out;
 }
+
+export function minifyJson(text: string) {
+  try {
+    JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  let out = '';
+  let inString = false;
+  let isEscaped = false;
+  for (const char of text) {
+    if (inString) {
+      out += char;
+      if (isEscaped) {
+        isEscaped = false;
+      } else if (char === '\\') {
+        isEscaped = true;
+      } else if (char === '"') {
+        inString = false;
+      }
+    } else if (!isJsonWhitespace(char)) {
+      inString = char === '"';
+      out += char;
+    }
+  }
+  return out;
+}

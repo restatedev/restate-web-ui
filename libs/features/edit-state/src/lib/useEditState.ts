@@ -68,6 +68,7 @@ export function useEditState(
     RestateError | Error,
     {
       state: Record<string, EditStateValue>;
+      keep?: string[];
       partial?: boolean;
     }
   > & { enabled?: boolean; resolveCodecMetadata?: boolean } = {},
@@ -117,6 +118,7 @@ export function useEditState(
   const mutate = useCallback(
     async (variables: {
       state: Record<string, EditStateValue>;
+      keep?: string[];
       partial?: boolean;
     }) => {
       if (!version && variables.partial) {
@@ -169,17 +171,19 @@ export function useEditState(
             ...(scope !== undefined && { scope }),
             ...(variables.partial && { version }),
             new_state: {
-              ...(variables.partial &&
-                query.data && {
-                  ...convertStateToObject(
-                    query.data.state.map(({ name, value }) => ({
-                      name,
-                      value: uint8ArrayToUtf8OrByteArray(
-                        base64ToUint8Array(value),
-                      ),
-                    })),
-                  ),
-                }),
+              ...convertStateToObject(
+                (query.data?.state ?? [])
+                  .filter(
+                    ({ name }) =>
+                      variables.partial || variables.keep?.includes(name),
+                  )
+                  .map(({ name, value }) => ({
+                    name,
+                    value: uint8ArrayToUtf8OrByteArray(
+                      base64ToUint8Array(value),
+                    ),
+                  })),
+              ),
               ...encodedVariables,
             },
           },
