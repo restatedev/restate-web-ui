@@ -22,16 +22,11 @@ import {
   useInvocationFilterSchema,
   useInvocationSummary,
 } from '@restate/features-invocations-route';
+import { useInvocationSelection } from '@restate/features-batch-operations';
 import { useRestateContext } from '@restate/features-restate-context';
 import { toFilterParams } from '@restate/util-invocation-links';
 import { formatNumber } from '@restate/util-intl';
-import {
-  type Dispatch,
-  type SetStateAction,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react';
+import { type Dispatch, type SetStateAction, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 type FilterItem = components['schemas']['InvocationV2FilterItem'];
@@ -127,20 +122,9 @@ export function useInvocationsTab(
   );
 
   const { schema } = useInvocationFilterSchema();
-  const [selectedIds, setSelectedIds] = useState(new Set<string>());
-  useEffect(() => {
-    setSelectedIds(new Set());
-  }, [list.isFetching]);
   const rows = list.data?.rows;
-  const selectedInvocationIds = useMemo(
-    () =>
-      new Set(
-        (rows ?? [])
-          .filter(({ id }) => selectedIds.has(id))
-          .map(({ id }) => id),
-      ),
-    [rows, selectedIds],
-  );
+  const { selectedIds: selectedInvocationIds, setSelectedIds } =
+    useInvocationSelection(rows, JSON.stringify(list.queryKey));
   const { statusChangedCount, matchingRowCount } = useMemo(
     () => getListRowCounts(list.data),
     [list.data],
