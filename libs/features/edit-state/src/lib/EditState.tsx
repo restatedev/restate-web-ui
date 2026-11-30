@@ -234,8 +234,9 @@ function EditStateInner({
           const format = formData.get(`state-format-${row}`);
           const original = decodedValues?.[name];
           if (
-            original?.text === fieldValue &&
-            original.defaultFormat === format
+            original &&
+            original.defaultFormat === format &&
+            isSameValue(original.text, fieldValue)
           ) {
             keep.push(name);
           } else {
@@ -634,6 +635,10 @@ function ValueFormatSelect({
       </ListBoxItem>
     </FormFieldSelect>
   );
+}
+
+function isSameValue(original: string, value: string) {
+  return (minifyJson(original) ?? original) === (minifyJson(value) ?? value);
 }
 
 function resolveValueFormat(
