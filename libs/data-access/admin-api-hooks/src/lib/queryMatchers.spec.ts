@@ -82,7 +82,7 @@ describe('isInvocationQuery', () => {
       '/query/v2/invocations/summary',
       '/query/v2/invocations/inbox',
       '/query/v2/invocations/{invocationId}',
-      '/query/invocations/statuses',
+      '/query/invocations/{invocationId}',
       '/query/invocations/{invocationId}/paused-error',
       '/query/virtual-objects/{service}/instances/{key}/lock',
       '/query/virtual-objects/{service}/instances/{key}/stats',
@@ -94,8 +94,11 @@ describe('isInvocationQuery', () => {
     }
   });
 
-  it('ignores journal payloads and unrelated queries', async () => {
+  it('ignores journal payloads, call statuses, ancestors and unrelated queries', async () => {
     for (const path of [
+      '/query/invocations/statuses',
+      '/query/invocations/statuses/latest',
+      '/query/invocations/ancestors',
       '/query/invocations/{invocationId}/journal/{entryIndex}/payloads',
       '/query/invocations/{invocationId}/journal/{entryIndex}/metadata',
       '/query/services/{name}/keys/{key}/state',

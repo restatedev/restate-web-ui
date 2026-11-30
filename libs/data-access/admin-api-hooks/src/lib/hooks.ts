@@ -48,7 +48,7 @@ import { useAPIStatus } from '@restate/data-access-admin-api';
 import { useRestateContext } from '@restate/features-restate-context';
 import { base64ToUint8Array } from '@restate/util-binary';
 import { getAuthToken } from '@restate/util-api-config';
-import { invalidateInvocationQueries, isQueryForPath } from './queryMatchers';
+import { isQueryForPath, refreshAfterInvocationAction } from './queryMatchers';
 import {
   QUERY_ORIGIN_HEADER,
   type QueryOrigin,
@@ -2229,7 +2229,7 @@ export function useKillInvocation(
     }),
     ...options,
     onSettled(data, error, variables, onMutateResult, context) {
-      void invalidateInvocationQueries(queryClient);
+      void refreshAfterInvocationAction(queryClient);
       return options?.onSettled?.(
         data,
         error,
@@ -2255,7 +2255,7 @@ export function useCancelInvocation(
     }),
     ...options,
     onSettled(data, error, variables, onMutateResult, context) {
-      void invalidateInvocationQueries(queryClient);
+      void refreshAfterInvocationAction(queryClient);
       return options?.onSettled?.(
         data,
         error,
@@ -2281,7 +2281,7 @@ export function usePurgeInvocation(
     }),
     ...options,
     onSettled(data, error, variables, onMutateResult, context) {
-      void invalidateInvocationQueries(queryClient);
+      void refreshAfterInvocationAction(queryClient);
       return options?.onSettled?.(
         data,
         error,
@@ -2307,7 +2307,7 @@ export function usePauseInvocation(
     }),
     ...options,
     onSettled(data, error, variables, onMutateResult, context) {
-      void invalidateInvocationQueries(queryClient);
+      void refreshAfterInvocationAction(queryClient);
       return options?.onSettled?.(
         data,
         error,
@@ -2341,7 +2341,7 @@ export function useRestartInvocationAsNew(
     ),
     ...options,
     onSettled(data, error, variables, onMutateResult, context) {
-      void invalidateInvocationQueries(queryClient);
+      void refreshAfterInvocationAction(queryClient);
       return options?.onSettled?.(
         data,
         error,
@@ -2450,7 +2450,7 @@ export function useRestartWorkflowAsNew(
     },
     ...options,
     onSettled(data, error, variables, onMutateResult, context) {
-      void invalidateInvocationQueries(queryClient);
+      void refreshAfterInvocationAction(queryClient);
       return options?.onSettled?.(
         data,
         error,
@@ -2546,7 +2546,7 @@ export function useCompleteAwakeable(
     },
     ...options,
     onSettled(data, error, variables, onMutateResult, context) {
-      void invalidateInvocationQueries(queryClient);
+      void refreshAfterInvocationAction(queryClient);
       return options?.onSettled?.(
         data,
         error,
@@ -2636,7 +2636,7 @@ export function useSendInvocationSignal(
     },
     ...options,
     onSettled(data, error, variables, onMutateResult, context) {
-      void invalidateInvocationQueries(queryClient);
+      void refreshAfterInvocationAction(queryClient);
       return options?.onSettled?.(
         data,
         error,
@@ -2662,7 +2662,7 @@ export function useResumeInvocation(
     }),
     ...options,
     onSettled(data, error, variables, onMutateResult, context) {
-      void invalidateInvocationQueries(queryClient);
+      void refreshAfterInvocationAction(queryClient);
       return options?.onSettled?.(
         data,
         error,

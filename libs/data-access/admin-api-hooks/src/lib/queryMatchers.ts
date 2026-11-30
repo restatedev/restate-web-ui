@@ -32,12 +32,22 @@ function queryPaths(query: Query | QueryCacheNotifyEvent['query']) {
   );
 }
 
+const SKIPPED_INVOCATION_QUERY_PATHS = [
+  '/query/invocations/statuses',
+  '/query/invocations/ancestors',
+];
+
+const ACTION_REFRESH_DELAYS = [1_000, 3_000, 8_000];
+
 export function isInvocationQuery(
   query: Query | QueryCacheNotifyEvent['query'],
 ): boolean {
   return queryPaths(query).some(
     (path) =>
       !path.includes('/journal/') &&
+      !SKIPPED_INVOCATION_QUERY_PATHS.some((prefix) =>
+        path.startsWith(prefix),
+      ) &&
       INVOCATION_QUERY_PATHS.some((prefix) => path.startsWith(prefix)),
   );
 }
@@ -94,6 +104,13 @@ export function invalidateInvocationQueries(queryClient: QueryClient) {
     refetchType: 'active',
     predicate: isInvocationQuery,
   });
+}
+
+export function refreshAfterInvocationAction(queryClient: QueryClient) {
+  for (const delay of ACTION_REFRESH_DELAYS) {
+    setTimeout(() => void invalidateInvocationQueries(queryClient), delay);
+  }
+  return invalidateInvocationQueries(queryClient);
 }
 
 export function isQueryHealthCheckQuery(event: QueryCacheNotifyEvent): boolean {

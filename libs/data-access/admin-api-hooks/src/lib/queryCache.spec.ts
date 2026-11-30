@@ -51,6 +51,10 @@ describe('queryCacheOnSuccess', () => {
   });
 
   describe('when a journal poll returns an invocation', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
     const LIST_KEY = ['/query/v2/invocations', { page: 1 }] as const;
     const JOURNAL_KEY = [
       '/query/v2/invocations/{invocationId}',
@@ -99,7 +103,6 @@ describe('queryCacheOnSuccess', () => {
         limit: 100,
       });
       expect(listState()?.dataUpdatedAt).toBe(fetchedAt);
-      vi.useRealTimers();
     });
 
     it('leaves lists without the invocation alone', async () => {

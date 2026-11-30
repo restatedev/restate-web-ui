@@ -34,6 +34,7 @@ describe('invocation actions', () => {
   afterEach(() => {
     cleanup();
     client.clear();
+    vi.useRealTimers();
   });
 
   function wrapper({ children }: PropsWithChildren) {
@@ -81,6 +82,21 @@ describe('invocation actions', () => {
     for (const { unsubscribe } of [list, inbox, queues, services]) {
       unsubscribe();
     }
+  });
+
+  it('refetches again while the server applies the action', async () => {
+    mutationFn.mockResolvedValue({});
+    const list = await observe('/query/v2/invocations');
+    vi.useFakeTimers();
+
+    await kill();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(list.queryFn).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(list.queryFn).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(list.queryFn).toHaveBeenCalledTimes(5);
+    list.unsubscribe();
   });
 
   it('refetches the lists when the kill fails, too', async () => {
