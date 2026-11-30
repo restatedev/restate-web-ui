@@ -2700,7 +2700,7 @@ function invocationAttemptEventsQuery(invocationId: string) {
   const types = INVOCATION_ATTEMPT_EVENT_TYPES.map((ty) => `'${ty}'`).join(
     ', ',
   );
-  return `SELECT appended_at, event_type, event_json FROM sys_journal_events WHERE id = '${id}' AND event_type IN (${types}) ORDER BY appended_at`;
+  return `SELECT appended_at, lsn, event_type, event_json FROM sys_journal_events WHERE id = '${id}' AND event_type IN (${types}) ORDER BY lsn`;
 }
 
 export function useInvocationAttemptEvents(

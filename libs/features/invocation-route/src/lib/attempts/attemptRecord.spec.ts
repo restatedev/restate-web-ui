@@ -30,9 +30,11 @@ function build(item: AttemptFixture) {
 function row(
   appended_at: string,
   event: Record<string, unknown>,
+  lsn?: number,
 ): AttemptEventRow {
   return {
     appended_at,
+    lsn,
     event_type: String(event['ty']),
     event_json: JSON.stringify(event),
   };
@@ -42,9 +44,9 @@ describe('parseAttemptEvents', () => {
   it('orders by lsn, not by appended_at', () => {
     const at = '2026-11-24T10:00:00.000Z';
     const events = parseAttemptEvents([
-      row(at, { ty: 'AttemptEnded', attempt: 1, lsn: 12, outcome: 'returned' }),
-      row(at, { ty: 'ActionRecorded', attempt: 1, lsn: 11, kind: 'SetState' }),
-      row(at, { ty: 'AttemptStarted', attempt: 1, lsn: 10, cause: 'first' }),
+      row(at, { ty: 'AttemptEnded', attempt: 1, outcome: 'returned' }, 12),
+      row(at, { ty: 'ActionRecorded', attempt: 1, kind: 'SetState' }, 11),
+      row(at, { ty: 'AttemptStarted', attempt: 1, cause: 'first' }, 10),
     ]);
     expect(events.map((event) => event.event.ty)).toEqual([
       'AttemptStarted',

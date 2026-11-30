@@ -30,8 +30,9 @@ function timeline(base: string, firstLsn: number) {
       const ty = String(event['ty']);
       rows.push({
         appended_at: new Date(start + offsetMs).toISOString(),
+        lsn: lsn++,
         event_type: ty,
-        event_json: JSON.stringify({ ...event, lsn: lsn++ }),
+        event_json: JSON.stringify(event),
       });
     },
   };
