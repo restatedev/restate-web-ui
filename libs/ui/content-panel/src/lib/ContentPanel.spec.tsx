@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
 import { ContentPanel, isTabStateParam } from './ContentPanel';
@@ -90,5 +90,42 @@ describe('ContentPanel stateful tabs', () => {
 
     expect(hrefOf('Runs').searchParams.get('filter_status')).toBe('running');
     expect(window.sessionStorage.length).toBe(0);
+  });
+});
+
+describe('ContentPanel tab strip', () => {
+  beforeAll(() => {
+    globalThis.ResizeObserver = ResizeObserverMock;
+  });
+
+  it('shows an arrow on each side that hides tabs', () => {
+    renderPanel('/service');
+    const strip = screen.getByRole('tablist', { name: 'Tabs' }).parentElement;
+    if (!strip) throw new Error('Tabs were not rendered');
+    const metrics = { scrollLeft: 0 };
+    Object.defineProperties(strip, {
+      scrollLeft: { configurable: true, get: () => metrics.scrollLeft },
+      scrollWidth: { configurable: true, value: 600 },
+      clientWidth: { configurable: true, value: 300 },
+    });
+
+    fireEvent.scroll(strip);
+
+    expect(
+      screen.getByRole('button', { name: 'Scroll tabs right' }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Scroll tabs left' }),
+    ).toBeNull();
+
+    metrics.scrollLeft = 300;
+    fireEvent.scroll(strip);
+
+    expect(
+      screen.getByRole('button', { name: 'Scroll tabs left' }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Scroll tabs right' }),
+    ).toBeNull();
   });
 });

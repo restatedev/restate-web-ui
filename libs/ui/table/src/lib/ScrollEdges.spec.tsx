@@ -45,8 +45,12 @@ describe('ScrollEdgeButtons', () => {
       </ScrollEdgeButtons>,
     );
 
-    expect(screen.queryByRole('button', { name: 'Scroll left' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Scroll right' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Scroll table left' }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Scroll table right' }),
+    ).toBeNull();
   });
 
   it('shows a button on each side that hides content', () => {
@@ -58,21 +62,33 @@ describe('ScrollEdgeButtons', () => {
     );
     const root = screen.getByText('Columns').parentElement;
 
-    expect(screen.queryByRole('button', { name: 'Scroll left' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Scroll right' })).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Scroll table left' }),
+    ).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Scroll table right' }),
+    ).toBeTruthy();
     expect(root?.hasAttribute('data-scroll-start')).toBe(false);
     expect(root?.hasAttribute('data-scroll-end')).toBe(true);
 
     scrollTo(300);
 
-    expect(screen.getByRole('button', { name: 'Scroll left' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Scroll right' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Scroll table left' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Scroll table right' }),
+    ).toBeTruthy();
     expect(root?.hasAttribute('data-scroll-start')).toBe(true);
 
     scrollTo(600);
 
-    expect(screen.getByRole('button', { name: 'Scroll left' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Scroll right' })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Scroll table left' }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Scroll table right' }),
+    ).toBeNull();
     expect(root?.hasAttribute('data-scroll-end')).toBe(false);
   });
 
@@ -80,14 +96,14 @@ describe('ScrollEdgeButtons', () => {
     const { element, scrollBy, scrollTo } = createScroller(1000, 400);
     render(<ScrollEdgeButtons scrollElement={element} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Scroll right' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Scroll table right' }));
     expect(scrollBy).toHaveBeenLastCalledWith({
       left: 320,
       behavior: 'smooth',
     });
 
     scrollTo(600);
-    fireEvent.click(screen.getByRole('button', { name: 'Scroll left' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Scroll table left' }));
     expect(scrollBy).toHaveBeenLastCalledWith({
       left: -320,
       behavior: 'smooth',
@@ -104,9 +120,43 @@ describe('ScrollEdgeButtons', () => {
     const { element, scrollBy } = createScroller(1000, 400);
     render(<ScrollEdgeButtons scrollElement={element} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Scroll right' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Scroll table right' }));
 
     expect(scrollBy).toHaveBeenLastCalledWith({ left: 320, behavior: 'auto' });
+  });
+
+  it('moves focus to the other arrow when the focused one goes away', () => {
+    const { element, scrollTo } = createScroller(1000, 400);
+    render(<ScrollEdgeButtons scrollElement={element} />);
+
+    scrollTo(300);
+    screen.getByRole('button', { name: 'Scroll table right' }).focus();
+    scrollTo(600);
+
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Scroll table left' }),
+    );
+
+    scrollTo(0);
+
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Scroll table right' }),
+    );
+  });
+
+  it('leaves focus alone when another element has it', () => {
+    const { element, scrollTo } = createScroller(1000, 400);
+    render(
+      <ScrollEdgeButtons scrollElement={element}>
+        <input aria-label="Filter" />
+      </ScrollEdgeButtons>,
+    );
+    const input = screen.getByRole('textbox', { name: 'Filter' });
+    input.focus();
+
+    scrollTo(600);
+
+    expect(document.activeElement).toBe(input);
   });
 });
 

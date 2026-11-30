@@ -216,6 +216,7 @@ export function PanelTable<
   const isResizingRef = useRef(false);
   const [stickyHeaderScrollEl, setStickyHeaderScrollEl] =
     useState<HTMLDivElement | null>(null);
+  const scrollEdgesElement = items.length > 0 ? stickyHeaderScrollEl : null;
   const [dataTableScrollEl, setDataTableScrollEl] =
     useState<HTMLDivElement | null>(null);
 
@@ -608,7 +609,8 @@ export function PanelTable<
       <div className={stickyHeaderWrapper()}>
         <div aria-hidden className={stickyHeaderBackdrop()} />
         <ScrollEdgeButtons
-          scrollElement={stickyHeaderScrollEl}
+          scrollElement={scrollEdgesElement}
+          contentKey={columnWidths}
           className={stickyHeaderContent()}
         >
           <div ref={setStickyHeaderScrollEl} className={stickyHeaderScroll()}>
@@ -664,7 +666,10 @@ export function PanelTable<
         </div>
       )}
       {caption}
-      <ScrollEdgeFades scrollElement={stickyHeaderScrollEl}>
+      <ScrollEdgeFades
+        scrollElement={scrollEdgesElement}
+        contentKey={columnWidths}
+      >
         {isVirtualized ? (
           <ResizableTableContainer>
             <div

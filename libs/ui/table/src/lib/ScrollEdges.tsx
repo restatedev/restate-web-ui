@@ -1,46 +1,37 @@
-import { type PropsWithChildren, useEffect, useState } from 'react';
+import {
+  type PropsWithChildren,
+  type RefObject,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+} from 'react';
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
+import { useScrollEdges } from '@restate/util-scroll-edges';
 import { tv } from '@restate/util-styles';
 
-const EDGE_TOLERANCE = 2;
 const SCROLL_PAGE = 0.8;
 
-interface Edges {
-  start: boolean;
-  end: boolean;
+type Side = 'start' | 'end';
+
+function useArrowRef(side: Side, lostFocusRef: RefObject<Side | null>) {
+  const elementRef = useRef<HTMLButtonElement | null>(null);
+  const trackElement = useCallback(
+    (element: HTMLButtonElement | null) => {
+      if (!element && elementRef.current === document.activeElement) {
+        lostFocusRef.current = side;
+      }
+      elementRef.current = element;
+    },
+    [side, lostFocusRef],
+  );
+  return [elementRef, trackElement] as const;
 }
 
-const NO_EDGES: Edges = { start: false, end: false };
-
-function useScrollEdges(scrollElement: HTMLElement | null) {
-  const [edges, setEdges] = useState(NO_EDGES);
-
-  useEffect(() => {
-    if (!scrollElement) return;
-    const update = () => {
-      const { scrollLeft, scrollWidth, clientWidth } = scrollElement;
-      const start = scrollLeft > EDGE_TOLERANCE;
-      const end = scrollWidth - clientWidth - scrollLeft > EDGE_TOLERANCE;
-      setEdges((prev) =>
-        prev.start === start && prev.end === end ? prev : { start, end },
-      );
-    };
-    const observer = new ResizeObserver(update);
-    observer.observe(scrollElement);
-    scrollElement
-      .querySelectorAll('table')
-      .forEach((table) => observer.observe(table));
-    scrollElement.addEventListener('scroll', update, { passive: true });
-    update();
-    return () => {
-      observer.disconnect();
-      scrollElement.removeEventListener('scroll', update);
-      setEdges(NO_EDGES);
-    };
-  }, [scrollElement]);
-
-  return edges;
+interface ScrollEdgesProps {
+  scrollElement: HTMLElement | null;
+  contentKey?: unknown;
+  className?: string;
 }
 
 const buttonsStyles = tv({
@@ -56,18 +47,26 @@ const buttonsStyles = tv({
   },
 });
 
-interface ScrollEdgeButtonsProps {
-  scrollElement: HTMLElement | null;
-  className?: string;
-}
-
 export function ScrollEdgeButtons({
   scrollElement,
+  contentKey,
   className,
   children,
-}: PropsWithChildren<ScrollEdgeButtonsProps>) {
-  const edges = useScrollEdges(scrollElement);
+}: PropsWithChildren<ScrollEdgesProps>) {
+  const edges = useScrollEdges(scrollElement, contentKey);
   const { root, button } = buttonsStyles();
+  const lostFocusRef = useRef<Side | null>(null);
+  const [startArrowRef, trackStartArrow] = useArrowRef('start', lostFocusRef);
+  const [endArrowRef, trackEndArrow] = useArrowRef('end', lostFocusRef);
+
+  useLayoutEffect(() => {
+    const side = lostFocusRef.current;
+    lostFocusRef.current = null;
+    if (!side || edges[side]) return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    (side === 'start' ? endArrowRef : startArrowRef).current?.focus();
+  }, [edges, startArrowRef, endArrowRef]);
 
   const scrollByPage = (direction: -1 | 1) => {
     if (!scrollElement) return;
@@ -89,9 +88,10 @@ export function ScrollEdgeButtons({
       {children}
       {edges.start && (
         <Button
+          ref={trackStartArrow}
           variant="icon"
           size="sm"
-          aria-label="Scroll left"
+          aria-label="Scroll table left"
           onClick={() => scrollByPage(-1)}
           className={button({ side: 'start' })}
         >
@@ -100,9 +100,10 @@ export function ScrollEdgeButtons({
       )}
       {edges.end && (
         <Button
+          ref={trackEndArrow}
           variant="icon"
           size="sm"
-          aria-label="Scroll right"
+          aria-label="Scroll table right"
           onClick={() => scrollByPage(1)}
           className={button({ side: 'end' })}
         >
@@ -126,17 +127,13 @@ const fadesStyles = tv({
   },
 });
 
-interface ScrollEdgeFadesProps {
-  scrollElement: HTMLElement | null;
-  className?: string;
-}
-
 export function ScrollEdgeFades({
   scrollElement,
+  contentKey,
   className,
   children,
-}: PropsWithChildren<ScrollEdgeFadesProps>) {
-  const edges = useScrollEdges(scrollElement);
+}: PropsWithChildren<ScrollEdgesProps>) {
+  const edges = useScrollEdges(scrollElement, contentKey);
   const { root, fade } = fadesStyles();
 
   return (
