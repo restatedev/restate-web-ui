@@ -1,32 +1,9 @@
+import { minifyJson } from './json.js';
 import { isJsonContentType, type PlaygroundRequest } from './request.js';
 import type { HandlerMode } from './types.js';
 
 function shellQuote(value: string) {
   return `'${value.replace(/'/g, `'\\''`)}'`;
-}
-
-function minifyJson(text: string) {
-  let out = '';
-  let inString = false;
-  let isEscaped = false;
-  for (const char of text) {
-    if (inString) {
-      out += char;
-      if (isEscaped) {
-        isEscaped = false;
-      } else if (char === '\\') {
-        isEscaped = true;
-      } else if (char === '"') {
-        inString = false;
-      }
-    } else if (char === '"') {
-      inString = true;
-      out += char;
-    } else if (!/\s/.test(char)) {
-      out += char;
-    }
-  }
-  return out;
 }
 
 function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {

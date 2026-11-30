@@ -1,4 +1,4 @@
-import { formatJson } from './json.js';
+import { formatJson, minifyJson } from './json.js';
 
 describe('formatJson', () => {
   it('indents ordinary JSON like JSON.stringify', () => {
@@ -29,5 +29,32 @@ describe('formatJson', () => {
   it('returns nothing for text that is not JSON', () => {
     expect(formatJson('not json')).toBeUndefined();
     expect(formatJson('{"a":')).toBeUndefined();
+  });
+});
+
+describe('minifyJson', () => {
+  it('drops whitespace like JSON.stringify', () => {
+    const text = '{\n  "a": [1, 2, {"b": null}],\n  "c": {}\n}';
+
+    expect(minifyJson(text)).toBe(JSON.stringify(JSON.parse(text)));
+  });
+
+  it('keeps numbers, escapes, key order and duplicate keys as written', () => {
+    expect(
+      minifyJson(
+        '{ "id": 1234567890123456789, "b": 1.10, "c": 1e400, "s": "\\u00e9", "b": 2 }',
+      ),
+    ).toBe('{"id":1234567890123456789,"b":1.10,"c":1e400,"s":"\\u00e9","b":2}');
+  });
+
+  it('keeps whitespace inside strings', () => {
+    expect(minifyJson('[ " a  b ", "q\\" uote" ]')).toBe(
+      '[" a  b ","q\\" uote"]',
+    );
+  });
+
+  it('returns nothing for text that is not JSON', () => {
+    expect(minifyJson('hello world')).toBeUndefined();
+    expect(minifyJson('')).toBeUndefined();
   });
 });
