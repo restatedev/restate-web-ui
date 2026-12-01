@@ -21,7 +21,7 @@ const statuses = (operation: 'IN' | 'NOT_IN', value: string[]) => ({
 const TERMINAL = ['succeeded', 'failed', 'cancelled', 'killed'];
 
 describe('invocation queries on servers with stage columns', () => {
-  const { sql, post } = createInvocationV2QueryTestHarness();
+  const { sql, post, setResponder } = createInvocationV2QueryTestHarness();
 
   it('sorts invocation-status candidates by transition time', async () => {
     const response = await post(
@@ -251,6 +251,181 @@ describe('invocation queries on servers with stage columns', () => {
             FROM sys_invocation_status ss
             WHERE NOT ss.completed
               AND ss.target_handler_name = 'run'",
+      ]
+    `);
+  });
+
+  it('groups the fallback summary by effective status without invocation state', async () => {
+    setResponder(() => [
+      { service_name: 'Greeter', bucket: 'ready', count: 2 },
+      { service_name: 'Greeter', bucket: 'backing-off', count: 3 },
+      { service_name: 'Greeter', bucket: 'running', count: 1 },
+      { service_name: 'Greeter', bucket: 'failed', count: 4 },
+      { service_name: 'Greeter', bucket: 'killed', count: 1 },
+      { service_name: 'Checkout', bucket: 'cancelled', count: 2 },
+      { service_name: 'Checkout', bucket: 'succeeded', count: 5 },
+    ]);
+
+    const response = await post(
+      '/v2/invocations/summary',
+      { filters: [handler('run')], mode: { type: 'exact' } },
+      STAGE_COLUMNS_HEADERS,
+    );
+    const body = await response.json();
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.target_service_name AS service_name,
+              ss.effective_status AS bucket,
+              COUNT(1) AS count
+            FROM sys_invocation_status ss
+            WHERE ss.target_handler_name = 'run'
+            GROUP BY
+              ss.target_service_name,
+              ss.effective_status",
+      ]
+    `);
+    expect(
+      body.statusBuckets.map(
+        ({ key, count }: { key: string; count: number }) => [key, count],
+      ),
+    ).toEqual([
+      ['scheduled', 0],
+      ['new', 0],
+      ['yielded', 0],
+      ['ready', 2],
+      ['backing-off', 3],
+      ['running', 1],
+      ['suspended', 0],
+      ['paused', 0],
+      ['succeeded', 5],
+      ['failed', 4],
+      ['cancelled', 2],
+      ['killed', 1],
+    ]);
+    expect(body.stageBuckets).toEqual([
+      expect.objectContaining({
+        key: 'inbox',
+        count: 5,
+        breakdownCoverage: 'full',
+      }),
+      expect.objectContaining({
+        key: 'running',
+        count: 1,
+        breakdownCoverage: 'full',
+      }),
+      expect.objectContaining({ key: 'suspended', count: 0 }),
+      expect.objectContaining({ key: 'paused', count: 0 }),
+      expect.objectContaining({
+        key: 'finished',
+        count: 12,
+        breakdownCoverage: 'full',
+      }),
+    ]);
+    expect(body.total).toBe(18);
+    expect(body.serviceBuckets[0].service).toBe('Greeter');
+    expect(body.serviceBuckets[0].statusBuckets).toContainEqual(
+      expect.objectContaining({
+        key: 'killed',
+        statuses: ['killed'],
+        count: 1,
+      }),
+    );
+  });
+
+  it('filters the fallback summary by effective status and stage', async () => {
+    await post(
+      '/v2/invocations/summary',
+      {
+        filters: [
+          handler('run'),
+          statuses('IN', ['failed', 'killed']),
+          {
+            field: 'stage',
+            type: 'STRING_LIST',
+            operation: 'NOT_IN',
+            value: ['paused'],
+          },
+        ],
+        mode: { type: 'exact' },
+      },
+      STAGE_COLUMNS_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.target_service_name AS service_name,
+              ss.effective_status AS bucket,
+              COUNT(1) AS count
+            FROM sys_invocation_status ss
+            WHERE ss.effective_status IN ('failed', 'killed')
+              AND ss.target_handler_name = 'run'
+              AND (ss.stage IN ('paused')) IS NOT TRUE
+            GROUP BY
+              ss.target_service_name,
+              ss.effective_status",
+      ]
+    `);
+  });
+
+  it('samples only the columns the effective status summary reads', async () => {
+    await post(
+      '/v2/invocations/summary',
+      {
+        filters: [handler('run'), statuses('IN', ['backing-off'])],
+        mode: { type: 'sampled', sampleSize: 1000 },
+      },
+      STAGE_COLUMNS_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              sampled_invocations.target_service_name AS service_name,
+              sampled_invocations.effective_status AS bucket,
+              COUNT(1) AS count
+            FROM (
+              SELECT
+                target_service_name, effective_status, target_handler_name
+              FROM sys_invocation_status
+              LIMIT 1000
+            ) sampled_invocations
+            WHERE sampled_invocations.effective_status IN ('backing-off')
+              AND sampled_invocations.target_handler_name = 'run'
+            GROUP BY
+              sampled_invocations.target_service_name,
+              sampled_invocations.effective_status",
+      ]
+    `);
+  });
+
+  it('counts invocations by id and live status without invocation state', async () => {
+    await post(
+      '/v2/invocations/summary',
+      {
+        filters: [
+          {
+            field: 'id',
+            type: 'STRING_LIST',
+            operation: 'IN',
+            value: ['inv_1'],
+          },
+          statuses('IN', ['running']),
+        ],
+        view: 'count',
+      },
+      STAGE_COLUMNS_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              COUNT(1) AS count
+            FROM sys_invocation_status ss
+            WHERE ss.effective_status IN ('running')
+              AND ss.id IN ('inv_1')",
       ]
     `);
   });

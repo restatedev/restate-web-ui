@@ -202,7 +202,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Count invocations matching the current filters, combining stored status with live execution state when needed.',
     shape:
-      'SELECT COUNT(1) FROM sys_invocation_status [LEFT JOIN sys_invocation_state ON id] [WHERE <filters>] [sampled: FROM (… LIMIT 1000000)]',
+      'SELECT COUNT(1) FROM sys_invocation_status [LEFT JOIN sys_invocation_state ON id, without stage columns] [WHERE <filters>] [sampled: FROM (… LIMIT 1000000)]',
     tables: ['sys_invocation_status', 'sys_invocation_state'],
   },
   'invocations-v2/count-from-status-planned': {
@@ -284,7 +284,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Group filtered invocation counts by service and status for the invocations summary.',
     shape:
-      'SELECT service, <status CASE>, COUNT(1) FROM sys_invocation_status LEFT JOIN sys_invocation_state ON id [WHERE <filters>] GROUP BY service, bucket [sampled: FROM (… LIMIT 1000000)]',
+      'SELECT service, effective_status | <status CASE>, COUNT(1) FROM sys_invocation_status [LEFT JOIN sys_invocation_state ON id, without stage columns] [WHERE <filters>] GROUP BY service, bucket [sampled: FROM (… LIMIT 1000000)]',
     tables: ['sys_invocation_status', 'sys_invocation_state'],
   },
   'invocations-v2/summary-vqueue-finished': {

@@ -86,21 +86,23 @@ Fields listed in `highlightFields` are omitted from SQL and returned as
 `isIncluded` on the response-defined buckets. Every other filter is applied to
 the aggregate population.
 
-| Scenario                           | Query shape                                                                                                     |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| VQueue stages                      | Exact service/stage counters from `sys_vqueue_meta`                                                             |
-| VQueue stages with service filter  | The same metadata counters with `vm.service_name IN (...)`                                                      |
-| VQueue breakdowns                  | Independent stage-pruned inbox and finished status aggregates from `sys_vqueues`                                |
-| VQueue, sampled scope/limit filter | Exact filtered metadata counters; sampled breakdowns use a bounded metadata-ID semi-join                        |
-| Count-only, VQueue-compatible      | Scalar filtered `COUNT(1)` from `sys_vqueues`, optionally with a bounded metadata-ID semi-join                  |
-| Count-only fallback                | Scalar filtered `COUNT(1)` from `sys_invocation_status`, joining state only for statuses that require it        |
-| Applied service or other filter    | Filtered `sys_invocation_status LEFT JOIN sys_invocation_state`, grouped by service and response-defined bucket |
+| Scenario                           | Query shape                                                                                                                                   |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| VQueue stages                      | Exact service/stage counters from `sys_vqueue_meta`                                                                                           |
+| VQueue stages with service filter  | The same metadata counters with `vm.service_name IN (...)`                                                                                    |
+| VQueue breakdowns                  | Independent stage-pruned inbox and finished status aggregates from `sys_vqueues`                                                              |
+| VQueue, sampled scope/limit filter | Exact filtered metadata counters; sampled breakdowns use a bounded metadata-ID semi-join                                                      |
+| Count-only, VQueue-compatible      | Scalar filtered `COUNT(1)` from `sys_vqueues`, optionally with a bounded metadata-ID semi-join                                                |
+| Count-only fallback                | Scalar filtered `COUNT(1)` from `sys_invocation_status`; without the stage columns, joining state only for statuses that require it           |
+| Applied service or other filter    | Filtered `sys_invocation_status`, grouped by service and response-defined bucket; without the stage columns, `LEFT JOIN sys_invocation_state` |
 
 The response keeps coarse `stageBuckets` separate from `statusBuckets`, so
-exact metadata totals are not reconstructed from rounded status estimates. The
-status/state branch uses `in_flight` for Running and groups the remaining raw
-`invoked` population as Ready/Yielded/Backing off. Sampled mode limits
-invocation status before the join. Each service summary bucket carries the coarse
+exact metadata totals are not reconstructed from rounded status estimates. With
+the stage columns, the status/state branch filters and groups by
+`effective_status`, one bucket per status, and joins no state. Older servers use
+`in_flight` for Running and group the remaining raw `invoked` population as
+Ready/Yielded/Backing off, and every failed outcome as Failed. Sampled mode
+limits invocation status before the join. Each service summary bucket carries the
 breakdown already produced by the same query; VQueue-native service summary buckets use
 Inbox/Running/Suspended/Paused/Completed metadata counters.
 
