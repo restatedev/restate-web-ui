@@ -156,6 +156,7 @@ const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   limit_key: INVOCATION_TABLE_COLUMN_CONFIG.limit_key.defaultWidth,
   created_at: INVOCATION_TABLE_COLUMN_CONFIG.created_at.defaultWidth,
   modified_at: 200,
+  transitioned_at: 110,
   duration: 110,
   scheduled_at: 110,
   scheduled_start_at: 110,
@@ -1221,7 +1222,7 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   }
 
   if (!isColumnValid(params)) {
-    params = setDefaultColumns(params);
+    params = setDefaultColumns(params, transitionSort);
   }
   const userCols = getUserAddedCols();
   if (userCols.length > 0) {

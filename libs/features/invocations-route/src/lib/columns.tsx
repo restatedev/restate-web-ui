@@ -5,6 +5,7 @@ import { useLocation } from 'react-router';
 import { useInvocationSearchParams } from './useInvocationSearchParams';
 import { addUserCol, removeUserCol } from './userPreferences';
 import { INVOCATION_TABLE_COLUMN_CONFIG } from '@restate/features-invocation-ui';
+import type { InvocationTransitionSort } from '@restate/data-access-query';
 
 export const COLUMN_QUERY_PREFIX = 'column';
 
@@ -12,6 +13,7 @@ export const COLUMNS_KEYS = [
   'id',
   'created_at',
   'modified_at',
+  'transitioned_at',
   'duration',
   'scheduled_at',
   'scheduled_start_at',
@@ -44,6 +46,7 @@ export const COLUMN_NAMES: Record<ColumnKey, string> = {
   id: INVOCATION_TABLE_COLUMN_CONFIG.id.name,
   created_at: INVOCATION_TABLE_COLUMN_CONFIG.created_at.name,
   modified_at: 'Modified at',
+  transitioned_at: 'Last transition at',
   duration: 'Duration',
   scheduled_at: 'Scheduled at',
   scheduled_start_at: 'Scheduled to start at',
@@ -103,12 +106,19 @@ const BASE_DEFAULT_COLUMNS: ColumnKey[] = [
   'status',
 ];
 
-export function getDefaultInvocationColumns(): ColumnKey[] {
-  return [...BASE_DEFAULT_COLUMNS];
+export function getDefaultInvocationColumns(
+  transitionSort?: InvocationTransitionSort,
+): ColumnKey[] {
+  return BASE_DEFAULT_COLUMNS.map((column) =>
+    column === 'modified_at' && transitionSort ? 'transitioned_at' : column,
+  );
 }
 
-export function setDefaultColumns(searchParams: URLSearchParams) {
-  return setColumns(searchParams, getDefaultInvocationColumns());
+export function setDefaultColumns(
+  searchParams: URLSearchParams,
+  transitionSort?: InvocationTransitionSort,
+) {
+  return setColumns(searchParams, getDefaultInvocationColumns(transitionSort));
 }
 
 export function isColumnValid(searchParams: URLSearchParams) {

@@ -57,6 +57,28 @@ describe('invocation shortcut sorting', () => {
   });
 });
 
+describe('invocation shortcut columns', () => {
+  function columns(search: string) {
+    return new URLSearchParams(search).getAll('column');
+  }
+
+  it('shows Last transition at instead of Modified at where the transition sort exists', () => {
+    for (const transitionSort of ['stage-columns', 'entry-tables'] as const) {
+      expect(columns(getInvocationPresetSearch('all', transitionSort))).toEqual(
+        ['id', 'created_at', 'transitioned_at', 'duration', 'target', 'status'],
+      );
+    }
+    expect(columns(getInvocationPresetSearch('all', undefined))).toEqual([
+      'id',
+      'created_at',
+      'modified_at',
+      'duration',
+      'target',
+      'status',
+    ]);
+  });
+});
+
 function statusParam(operation: 'IN' | 'NOT_IN', value: string[]) {
   return JSON.stringify({ operation, value });
 }

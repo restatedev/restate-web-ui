@@ -191,7 +191,10 @@ function shortcutSearch(
   }
   if (s.columns) {
     for (const col of s.columns) {
-      params.append('column', col);
+      params.append(
+        'column',
+        col === 'modified_at' && transitionSort ? 'transitioned_at' : col,
+      );
     }
   }
   return params.toString();
