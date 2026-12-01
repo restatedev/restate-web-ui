@@ -60,13 +60,18 @@ describe('getInvocationTransitionSort', () => {
 });
 
 describe('transitionSortSupportsFilters', () => {
-  it('accepts every filter with stage columns', () => {
+  it('needs a status filter with stage columns, alongside any other filter', () => {
     expect(
       transitionSortSupportsFilters('stage-columns', [
         'target_handler_name',
         'invoked_by',
+        'status',
       ]),
     ).toBe(true);
+    expect(
+      transitionSortSupportsFilters('stage-columns', ['target_handler_name']),
+    ).toBe(false);
+    expect(transitionSortSupportsFilters('stage-columns', [])).toBe(false);
   });
 
   it('accepts only entry-table filters with the legacy indexes', () => {

@@ -7,7 +7,6 @@ import {
 } from '@restate/data-access-admin-api';
 import { FeatureFlags } from '@restate/util-feature-flag';
 import {
-  getLastInvocationTransitionSort,
   useInvocationTransitionSort,
   useProgressiveInvocationSummaryV2,
 } from './invocationV2Hooks';
@@ -56,9 +55,6 @@ describe('useInvocationTransitionSort', () => {
   it('sorts by transition with any filter when the server has the stage columns', async () => {
     const { result } = render({ invocation_stage_columns: true });
     await waitFor(() => expect(result.current).toBe('stage-columns'));
-    expect(getLastInvocationTransitionSort()).toEqual({
-      transitionSort: 'stage-columns',
-    });
   });
 
   it('sorts by transition with the entry tables when the flag and the server feature are on', async () => {
@@ -72,9 +68,6 @@ describe('useInvocationTransitionSort', () => {
     const { result } = render({ features: { indexes_v1: false } });
     await new Promise((resolve) => setTimeout(resolve));
     expect(result.current).toBeUndefined();
-    expect(getLastInvocationTransitionSort()).toEqual({
-      transitionSort: undefined,
-    });
   });
 
   it('rejects the transition sort when the flag is off', async () => {

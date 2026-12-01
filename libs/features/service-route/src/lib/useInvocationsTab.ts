@@ -37,6 +37,26 @@ type FilterItem = components['schemas']['InvocationV2FilterItem'];
 export const STATUS_FILTER_QUERY_PARAM = 'filter_status';
 const BREAKDOWN_SAMPLE_SIZE = 1_000_000;
 const NO_SORT: SortSelection = { field: SORT_NONE, order: 'DESC' };
+const TRANSITION_SORT: SortSelection = {
+  field: 'transitioned_at',
+  order: 'DESC',
+};
+
+export function writeInvocationsTabSort(
+  params: URLSearchParams,
+  selection: SortSelection,
+  defaultSort: SortSelection,
+) {
+  const next = new URLSearchParams(params);
+  next.delete(SORT_QUERY_PREFIX + 'field');
+  next.delete(SORT_QUERY_PREFIX + 'order');
+  if (selection.field !== SORT_NONE) {
+    setSort(next, { field: selection.field, order: selection.order });
+  } else if (defaultSort.field !== SORT_NONE) {
+    next.set(SORT_QUERY_PREFIX + 'field', SORT_NONE);
+  }
+  return next;
+}
 
 function parseStatusFilter(value: string | null): StatusFilter {
   if (!value) return undefined;
@@ -82,12 +102,14 @@ export function useInvocationsTab(
     transitionSort,
     filterFields,
   );
+  const defaultSort =
+    canSortByTransition && isTransitionSortDefault(transitionSort, filterFields)
+      ? TRANSITION_SORT
+      : NO_SORT;
   const sortParams = deriveSortFromUrl(
     searchParams,
     canSortByTransition,
-    canSortByTransition && isTransitionSortDefault(transitionSort, filterFields)
-      ? { field: 'transitioned_at', order: 'DESC' }
-      : NO_SORT,
+    defaultSort,
   );
   const sort =
     sortParams.field === SORT_NONE
@@ -95,19 +117,14 @@ export function useInvocationsTab(
       : { field: sortParams.field, order: sortParams.order };
   const setSortParams: Dispatch<SetStateAction<SortSelection>> = (action) => {
     setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        const selection =
+      (prev) =>
+        writeInvocationsTabSort(
+          prev,
           typeof action === 'function'
-            ? action(deriveSortFromUrl(prev, canSortByTransition, NO_SORT))
-            : action;
-        next.delete(SORT_QUERY_PREFIX + 'field');
-        next.delete(SORT_QUERY_PREFIX + 'order');
-        if (selection.field !== SORT_NONE) {
-          setSort(next, { field: selection.field, order: selection.order });
-        }
-        return next;
-      },
+            ? action(deriveSortFromUrl(prev, canSortByTransition, defaultSort))
+            : action,
+          defaultSort,
+        ),
       { preventScrollReset: true },
     );
   };
