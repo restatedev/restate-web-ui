@@ -135,6 +135,50 @@ describe('invocation queries on servers with stage columns', () => {
     `);
   });
 
+  it('picks yielded invocations by their public status on the bounded candidate stream', async () => {
+    await post(
+      '/v2/invocations',
+      {
+        filters: [
+          handler('run'),
+          statuses('IN', ['new', 'backing-off', 'paused', 'ready', 'yielded']),
+        ],
+        sort: TRANSITION_SORT,
+      },
+      STAGE_COLUMNS_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id
+            FROM sys_invocation_status ss
+            WHERE ss.status IN ('inboxed', 'invoked', 'paused')
+              AND ss.target_handler_name = 'run'
+            ORDER BY ss.transitioned_at DESC NULLS LAST
+            LIMIT 500",
+      ]
+    `);
+  });
+
+  it('leaves yielded without a status condition on older servers', async () => {
+    await post('/v2/invocations', {
+      filters: [handler('run'), statuses('IN', ['ready', 'yielded'])],
+      sort: { field: 'created_at', order: 'DESC' },
+    });
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id
+            FROM sys_invocation_status ss
+            WHERE ss.target_handler_name = 'run'
+            ORDER BY ss.created_at DESC NULLS LAST
+            LIMIT 500",
+      ]
+    `);
+  });
+
   it('keeps presets on VQueues', async () => {
     await post(
       '/v2/invocations',
