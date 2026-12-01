@@ -17,11 +17,12 @@ import {
   getInvocationStatusPreset,
   listInvocationPresets,
 } from '@restate/util-sidebar-nav';
+import { useInvocationTransitionSort } from '@restate/data-access-admin-api-hooks';
+import type { InvocationTransitionSort } from '@restate/data-access-query';
 import { COLUMN_QUERY_PREFIX, getDefaultInvocationColumns } from './columns';
 
 const ROW_PRESETS = ['all', 'processing', 'inflight', 'stuck', 'completed'];
 const MORE_PRESETS = ['suspended', 'scheduled', 'notcompleted'];
-const DEFAULT_COLUMNS: readonly string[] = getDefaultInvocationColumns();
 
 const rowStyles = tv({
   slots: {
@@ -42,7 +43,10 @@ export function invocationStatusHref(
   current: URLSearchParams,
   presetSearch: string,
   activeSearch = '',
+  transitionSort?: InvocationTransitionSort,
 ) {
+  const defaultColumns: readonly string[] =
+    getDefaultInvocationColumns(transitionSort);
   const params = new URLSearchParams(current);
   const preset = new URLSearchParams(presetSearch);
   const status = preset.get('filter_status');
@@ -56,7 +60,7 @@ export function invocationStatusHref(
     .getAll(COLUMN_QUERY_PREFIX)
     .filter(
       (column) =>
-        !DEFAULT_COLUMNS.includes(column) && !presetColumns.includes(column),
+        !defaultColumns.includes(column) && !presetColumns.includes(column),
     );
   const selected = params
     .getAll(COLUMN_QUERY_PREFIX)
@@ -68,7 +72,7 @@ export function invocationStatusHref(
     }
   }
   for (const column of presetColumns) {
-    const isDefault = DEFAULT_COLUMNS.includes(column);
+    const isDefault = defaultColumns.includes(column);
     if (!selected.includes(column) && (!isDefault || selected.length === 0)) {
       params.append(COLUMN_QUERY_PREFIX, column);
     }
@@ -89,16 +93,23 @@ export function InvocationStatusRow({
 }) {
   const navigate = useNavigate();
   const search = searchParams.toString();
+  const transitionSort = useInvocationTransitionSort();
   const { row, more, active, custom } = useMemo(() => {
     const current = new URLSearchParams(search);
-    const presets = listInvocationPresets();
+    const presets = listInvocationPresets(transitionSort);
     const active = getInvocationStatusPreset(current);
     const activeSearch = presets.find(({ id }) => id === active)?.search;
     const items = presets.map((preset): StatusItem => ({
       id: preset.id,
       label: preset.label,
       hint: preset.hint,
-      href: invocationStatusHref(baseUrl, current, preset.search, activeSearch),
+      href: invocationStatusHref(
+        baseUrl,
+        current,
+        preset.search,
+        activeSearch,
+        transitionSort,
+      ),
     }));
     const custom: StatusItem | undefined =
       active === 'custom'
@@ -115,7 +126,7 @@ export function InvocationStatusRow({
       active,
       custom,
     };
-  }, [search, baseUrl]);
+  }, [search, baseUrl, transitionSort]);
 
   const go = (href: string) =>
     navigate(href, { flushSync: true, preventScrollReset: true });

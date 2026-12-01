@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import type { InvocationTransitionSort } from '@restate/data-access-query';
 import { listInvocationPresets } from '@restate/util-sidebar-nav';
 import { invocationStatusHref } from './InvocationStatusRow';
 
-function presetSearch(id: string) {
-  const preset = listInvocationPresets('entry-tables').find(
+function presetSearch(id: string, transitionSort: InvocationTransitionSort) {
+  const preset = listInvocationPresets(transitionSort).find(
     (item) => item.id === id,
   );
   if (!preset) throw new Error(`no preset ${id}`);
@@ -14,7 +15,11 @@ function hrefParams(
   current: Record<string, string | string[]>,
   id: string,
   from?: string,
+  isOlderServer = false,
 ) {
+  const transitionSort: InvocationTransitionSort = isOlderServer
+    ? undefined
+    : 'entry-tables';
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(current)) {
     for (const item of [value].flat()) params.append(key, item);
@@ -22,8 +27,9 @@ function hrefParams(
   const href = invocationStatusHref(
     '/ui',
     params,
-    presetSearch(id),
-    from && presetSearch(from),
+    presetSearch(id, transitionSort),
+    from && presetSearch(from, transitionSort),
+    transitionSort,
   );
   return new URLSearchParams(href.split('?')[1]);
 }
@@ -31,7 +37,7 @@ function hrefParams(
 const DEFAULT_COLUMNS = [
   'id',
   'created_at',
-  'modified_at',
+  'transitioned_at',
   'duration',
   'target',
   'status',
@@ -113,6 +119,19 @@ describe('invocationStatusHref', () => {
     const params = hrefParams({}, 'scheduled');
     expect(params.getAll('column')).toEqual([
       ...DEFAULT_COLUMNS,
+      'scheduled_start_at',
+    ]);
+  });
+
+  it('keeps Modified at in the preset columns on older servers', () => {
+    const params = hrefParams({}, 'scheduled', undefined, true);
+    expect(params.getAll('column')).toEqual([
+      'id',
+      'created_at',
+      'modified_at',
+      'duration',
+      'target',
+      'status',
       'scheduled_start_at',
     ]);
   });

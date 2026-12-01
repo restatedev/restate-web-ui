@@ -216,7 +216,7 @@ function InvokedBy({ invocation }: CellProps) {
 function withCell(Component: ComponentType<CellProps>, id: ColumnKey) {
   return function ({ isVisible, ...props }: CellProps) {
     const key: keyof Invocation | undefined =
-      id !== 'actions'
+      id !== 'actions' && id !== 'transitioned_at'
         ? id !== 'deployment'
           ? id
           : 'pinned_deployment_id'
@@ -397,6 +397,15 @@ function ModifiedAtCell({ invocation }: CellProps) {
   );
 }
 
+function TransitionedAtCell({ invocation }: CellProps) {
+  return (
+    <InvocationTableDate
+      value={invocation.vqueue?.transitioned_at}
+      tooltipTitle="Last transition at"
+    />
+  );
+}
+
 function JournalCell({ invocation }: CellProps) {
   const { baseUrl } = useRestateContext();
   const location = useLocation();
@@ -484,6 +493,7 @@ const CELLS: Record<
     'completed_at',
   ),
   modified_at: withCell(ModifiedAtCell, 'modified_at'),
+  transitioned_at: withCell(TransitionedAtCell, 'transitioned_at'),
   scheduled_at: withCell(
     withDate({ field: 'scheduled_at', tooltipTitle: 'Scheduled at' }),
     'scheduled_at',
