@@ -63,7 +63,7 @@ export function createVqueueListQueryPlan(
       : undefined;
 
   const sourcePlans = [
-    createQueryPlanFromSysVqueues(candidateFilters, statuses, sort),
+    createQueryPlanFromSysVqueues(candidateFilters, statuses, sort, features),
     createQueryPlanFromSysVqueueMetaAndSysVqueues(
       candidateFilters,
       statuses,

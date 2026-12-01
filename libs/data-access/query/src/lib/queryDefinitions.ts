@@ -248,9 +248,9 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/inbox-due-for-services': {
     description:
-      'Compute due/not-due inbox counts for selected services from bounded VQueues (inbox breakdown).',
+      'Compute due/not-due inbox counts for selected services from VQueue entries (inbox breakdown).',
     shape:
-      "SELECT COUNT(1) AS total, SUM(CASE WHEN first_runnable_at <= ?) AS due, SUM(CASE WHEN first_runnable_at > ?) AS not_due FROM sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service_name IN (…) AND num_inbox > 0 LIMIT 100000) AND stage = 'inbox'",
+      "SELECT COUNT(1) AS total, SUM(CASE WHEN first_runnable_at <= ?) AS due, SUM(CASE WHEN first_runnable_at > ?) AS not_due FROM sys_vqueues WHERE stage = 'inbox' AND (target_service_name IN (…) | id IN (SELECT id FROM sys_vqueue_meta WHERE service_name IN (…) AND num_inbox > 0 LIMIT 100000), without target columns)",
     tables: ['sys_vqueues', 'sys_vqueue_meta'],
   },
   'invocations-v2/inbox-due-from-vqueues': {
@@ -262,9 +262,9 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/inbox-status-for-services': {
     description:
-      'Break down inbox entry statuses for selected services from bounded VQueues.',
+      'Break down inbox entry statuses for selected services from VQueue entries.',
     shape:
-      "SELECT status, COUNT(1) FROM sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service_name IN (…) AND num_inbox > 0 LIMIT 100000) AND stage = 'inbox' GROUP BY status",
+      "SELECT status, COUNT(1) FROM sys_vqueues WHERE stage = 'inbox' AND (target_service_name IN (…) | id IN (SELECT id FROM sys_vqueue_meta WHERE service_name IN (…) AND num_inbox > 0 LIMIT 100000), without target columns) GROUP BY status",
     tables: ['sys_vqueues', 'sys_vqueue_meta'],
   },
   'invocations-v2/inbox-status-from-vqueues': {
@@ -291,14 +291,14 @@ export const QUERY_DEFINITIONS = {
     description:
       'Break down finished-entry outcomes for the invocations summary’s Completed stage.',
     shape:
-      "SELECT status, COUNT(1) FROM sys_vqueues WHERE stage = 'finished' [AND id IN (SELECT id FROM sys_vqueue_meta WHERE <filters> AND num_finished > 0 LIMIT 100000)] GROUP BY status [sampled: FROM (… LIMIT 1000000)]",
+      "SELECT status, COUNT(1) FROM sys_vqueues WHERE stage = 'finished' [AND scope IN (…), V2 | AND id IN (SELECT id FROM sys_vqueue_meta WHERE <filters> AND num_finished > 0 LIMIT 100000)] GROUP BY status [sampled: FROM (… [AND scope IN (…), V2] LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_meta'],
   },
   'invocations-v2/summary-vqueue-inbox': {
     description:
       'Break down inbox-stage entry statuses for the invocations summary’s Inbox stage.',
     shape:
-      "SELECT status, COUNT(1) FROM sys_vqueues WHERE stage = 'inbox' [AND id IN (SELECT id FROM sys_vqueue_meta WHERE <filters> AND num_inbox > 0 LIMIT 100000)] GROUP BY status [sampled: FROM (… LIMIT 1000000)]",
+      "SELECT status, COUNT(1) FROM sys_vqueues WHERE stage = 'inbox' [AND scope IN (…), V2 | AND id IN (SELECT id FROM sys_vqueue_meta WHERE <filters> AND num_inbox > 0 LIMIT 100000)] GROUP BY status [sampled: FROM (… [AND scope IN (…), V2] LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_meta'],
   },
   'invocations-v2/summary-vqueue-meta': {

@@ -34,7 +34,7 @@ export function queryCandidatesFromSysVqueues(
         ];
   const clauses = [
     ...statusPredicates,
-    ...vqueueFilterClauses(query.filters, 'sys_vqueues', 'v'),
+    ...vqueueFilterClauses(query.filters, 'sys_vqueues', 'v', context.features),
   ];
   const sortColumn = query.sort
     ? vqueueColumnForSort(query.sort.field, 'v')
@@ -45,7 +45,7 @@ export function queryCandidatesFromSysVqueues(
       : '';
   const source =
     mode.type === 'sampled'
-      ? `(\n          SELECT\n            ${vqueueSampleColumns(query.filters, query.statuses, query.sort?.field).join(',\n            ')}\n          FROM sys_vqueues\n          LIMIT ${mode.sampleSize}\n        ) v`
+      ? `(\n          SELECT\n            ${vqueueSampleColumns(query.filters, query.statuses, query.sort?.field, undefined, context.features).join(',\n            ')}\n          FROM sys_vqueues\n          LIMIT ${mode.sampleSize}\n        ) v`
       : 'sys_vqueues v';
 
   return context.query(

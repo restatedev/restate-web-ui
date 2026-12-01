@@ -80,6 +80,21 @@ are complete, so the UI makes it the default for those views only when
 defaults stay as on older servers: `created_at` for the list, no sorting for a
 service's invocations.
 
+### VQueue entries that name their target (1.8.2)
+
+When `sys_vqueues` has `target_service_name`, `scope` and `limit_key` (probed
+together with the stage columns and sent as the `sys_vqueues.target_columns`
+feature), a request whose statuses are all live filters service and scope on the
+entries, with no metadata subquery and no queue count:
+
+`sys_vqueues WHERE <stage/status> AND v.target_service_name IN (...) [AND v.scope = ?] [ORDER BY ...] LIMIT N`
+
+`limit_key` filters entries only when V2 reads complete entry indexes;
+otherwise it stays on `sys_invocation_status`. A request that reads finished
+entries (no status filter, or any terminal status) keeps the plans above: V1
+resolves each entry's target from its queue, so filtering finished entries is
+slower than `sys_invocation_status`, and V2 is no faster.
+
 ## `POST /query/v2/invocations/summary`
 
 Fields listed in `highlightFields` are omitted from SQL and returned as
@@ -92,7 +107,8 @@ the aggregate population.
 | VQueue stages with service filter  | The same metadata counters with `vm.service_name IN (...)`                                                                                    |
 | VQueue breakdowns                  | Independent stage-pruned inbox and finished status aggregates from `sys_vqueues`                                                              |
 | VQueue, sampled scope/limit filter | Exact filtered metadata counters; sampled breakdowns use a bounded metadata-ID semi-join                                                      |
-| Count-only, VQueue-compatible      | Scalar filtered `COUNT(1)` from `sys_vqueues`, optionally with a bounded metadata-ID semi-join                                                |
+| The same on V2, scope `=` or `IN`  | Both breakdowns filter `v.scope` inside the sample, which reads only that scope's partition; exact unless the sample fills                    |
+| Count-only, VQueue-compatible      | Scalar filtered `COUNT(1)` from `sys_vqueues`: entry filters for live statuses when entries name their target, else a bounded semi-join       |
 | Count-only fallback                | Scalar filtered `COUNT(1)` from `sys_invocation_status`; without the stage columns, joining state only for statuses that require it           |
 | Applied service or other filter    | Filtered `sys_invocation_status`, grouped by service and response-defined bucket; without the stage columns, `LEFT JOIN sys_invocation_state` |
 
@@ -118,16 +134,16 @@ only `total`; it does not produce or group breakdown buckets.
 
 `groupBy: 'due'` and `groupBy: 'status'` are separate query shapes.
 
-| Grouping | Scenario                 | Query shape                                                                                                                                                 |
-| -------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Due      | VQueue overall           | `SELECT COUNT(*), SUM(CASE first_runnable_at <= asOf ...) FROM sys_vqueues WHERE stage = 'inbox' AND entry_kind = 'invocation'`                             |
-| Due      | VQueue selected services | Same aggregate with `v.id IN (SELECT vm.id FROM sys_vqueue_meta vm WHERE service_name IN (...) AND num_inbox > 0 LIMIT 100000)`; always reported as partial |
-| Status   | VQueue overall           | Exact: aggregate the `stage = 'inbox'` scan. Sampled: aggregate `SELECT v.status ... LIMIT sampleSize`; saturation reports `isPartial: true`                |
-| Status   | VQueue selected services | Same aggregate with the bounded metadata semi-join above; always reported as partial                                                                        |
+| Grouping | Scenario                 | Query shape                                                                                                                                                                                                                     |
+| -------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Due      | VQueue overall           | `SELECT COUNT(*), SUM(CASE first_runnable_at <= asOf ...) FROM sys_vqueues WHERE stage = 'inbox' AND entry_kind = 'invocation'`                                                                                                 |
+| Due      | VQueue selected services | Same aggregate with `v.target_service_name IN (...)` when entries name their target; otherwise `v.id IN (SELECT vm.id FROM sys_vqueue_meta vm WHERE service_name IN (...) AND num_inbox > 0 LIMIT 100000)`, reported as partial |
+| Status   | VQueue overall           | Exact: aggregate the `stage = 'inbox'` scan. Sampled: aggregate `SELECT v.status ... LIMIT sampleSize`; saturation reports `isPartial: true`                                                                                    |
+| Status   | VQueue selected services | Same aggregate with the same service filter as Due                                                                                                                                                                              |
 
-VQueue service filtering remains bounded. Service-filtered results
-conservatively set `isPartial` and `partial.reason: 'vqueue-limit'` without a
-second metadata scan.
+Without target columns, VQueue service filtering remains bounded.
+Service-filtered results then conservatively set `isPartial` and
+`partial.reason: 'vqueue-limit'` without a second metadata scan.
 
 ## `POST /query/v2/invocations/finished-breakdown`
 
