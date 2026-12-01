@@ -1,4 +1,5 @@
 import { INVOCATION_STATUS_DEFINITIONS } from '../../../invocationStatuses.js';
+import { usesInvocationStageColumns } from '../../../uiFeatures.js';
 import {
   BEST_EFFORT_INVOCATION_CANDIDATE_LIMIT,
   type QueryContext,
@@ -7,6 +8,7 @@ import { INVOCATION_LIST_FIELDS } from '../invocationListFields.js';
 import {
   STATUSES_RESOLVED_FROM_VQUEUE,
   sqlStringList,
+  type InvocationStatusV2,
   type ResolvedInvocationModeV2,
 } from '../shared.js';
 import {
@@ -19,9 +21,22 @@ import type {
   InvocationCandidateRow,
 } from './types.js';
 
-function storedStatusPredicate(query: BestEffortSysInvocationStatusQueryPlan) {
-  const storedStatuses = query.statuses.map(
-    (status) => INVOCATION_STATUS_DEFINITIONS[status].sysInvocationStatus,
+function storedInvocationStatus(
+  status: InvocationStatusV2,
+  features: ReadonlySet<string>,
+) {
+  if (status === 'yielded' && usesInvocationStageColumns({ features })) {
+    return 'invoked';
+  }
+  return INVOCATION_STATUS_DEFINITIONS[status].sysInvocationStatus;
+}
+
+function storedStatusPredicate(
+  query: BestEffortSysInvocationStatusQueryPlan,
+  features: ReadonlySet<string>,
+) {
+  const storedStatuses = query.statuses.map((status) =>
+    storedInvocationStatus(status, features),
   );
   if (storedStatuses.some((status) => status === undefined)) return undefined;
   return `ss.status IN (${sqlStringList([
@@ -101,7 +116,7 @@ export function queryBestEffortCandidatesFromSysInvocationStatus(
     includeInvocationDetails,
   );
   const clauses = [
-    storedStatusPredicate(query),
+    storedStatusPredicate(query, context.features),
     ...invocationStatusFilterClauses(query.filters, 'ss'),
   ].filter((clause): clause is string => Boolean(clause));
   const sortColumn = query.sort

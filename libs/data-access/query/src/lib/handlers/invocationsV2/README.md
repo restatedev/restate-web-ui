@@ -64,12 +64,12 @@ When `sys_invocation_status` has `stage`, `effective_status`, `completed` and
 `sys_invocation_status.stage_columns` feature), invocation-status queries use
 the forms the server's entry indexes read:
 
-| Statuses                  | Predicate                               |
-| ------------------------- | --------------------------------------- |
-| Every non-terminal status | `NOT ss.completed`                      |
-| Every terminal status     | `ss.completed`                          |
-| Other exact sets          | `ss.effective_status IN (...)`          |
-| Granular live statuses    | Best-effort stream, as on older servers |
+| Statuses                  | Predicate                                  |
+| ------------------------- | ------------------------------------------ |
+| Every non-terminal status | `NOT ss.completed`                         |
+| Every terminal status     | `ss.completed`                             |
+| Other exact sets          | `ss.effective_status IN (...)`             |
+| Granular live statuses    | Best-effort stream, `yielded` as `invoked` |
 
 `transitioned_at` then also sorts invocation-owned filters. It reads an index
 only with a status or stage condition, so the UI offers it, and makes it the
