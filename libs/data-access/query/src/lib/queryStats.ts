@@ -26,12 +26,18 @@ export interface QueryMaxExecution {
   page?: string;
   pageHref?: string;
   timedOut: boolean;
+  engine?: string;
 }
 
 export interface QueryPageStat {
   page: string;
   count: number;
   href?: string;
+}
+
+export interface QueryEngineStat {
+  engine: string;
+  count: number;
 }
 
 export interface QueryStat {
@@ -49,6 +55,7 @@ export interface QueryStat {
   aborted: number;
   lastExecutedAt: number;
   pages: QueryPageStat[];
+  engines: QueryEngineStat[];
 }
 
 export interface QueryExecutionEvent {
@@ -59,6 +66,7 @@ export interface QueryExecutionEvent {
   executedAt: number;
   baseUrl?: string;
   page?: QueryPageRef;
+  engine?: string;
 }
 
 interface PageEntry {
@@ -76,6 +84,7 @@ interface QueryStatEntry {
   max: QueryMaxExecution | null;
   lastExecutedAt: number;
   pages: Map<string, PageEntry>;
+  engines: Record<string, number>;
 }
 
 // Percentiles are computed over the most recent samples only; count and max
@@ -253,6 +262,10 @@ function parseBucket(raw: string | null): Map<QueryId, QueryStatEntry> | null {
         pages: new Map(
           Array.isArray(entry.pages) ? entry.pages.slice(0, MAX_PAGES) : [],
         ),
+        engines:
+          entry.engines && typeof entry.engines === 'object'
+            ? entry.engines
+            : {},
       });
     }
     return parsed;
@@ -401,11 +414,7 @@ function foreignEntries(
         if (target) {
           mergeEntryInto(target, entry);
         } else {
-          merged.set(id, {
-            ...entry,
-            samples: [...entry.samples],
-            pages: new Map(entry.pages),
-          });
+          merged.set(id, copyEntry(entry));
         }
       });
     }
@@ -457,7 +466,21 @@ function createEntry(): QueryStatEntry {
     max: null,
     lastExecutedAt: 0,
     pages: new Map(),
+    engines: {},
   };
+}
+
+function copyEntry(entry: QueryStatEntry): QueryStatEntry {
+  return {
+    ...entry,
+    samples: [...entry.samples],
+    pages: new Map(entry.pages),
+    engines: { ...entry.engines },
+  };
+}
+
+function addEngine(entry: QueryStatEntry, engine: string, count = 1) {
+  entry.engines[engine] = (entry.engines[engine] ?? 0) + count;
 }
 
 function addSample(entry: QueryStatEntry, durationMs: number) {
@@ -509,6 +532,9 @@ function mergeEntryInto(target: QueryStatEntry, source: QueryStatEntry) {
   }
   source.pages.forEach((page, key) =>
     addPage(target, key, page.href, page.count),
+  );
+  Object.entries(source.engines).forEach(([engine, count]) =>
+    addEngine(target, engine, count),
   );
 }
 
@@ -631,6 +657,9 @@ export function recordQuery(event: QueryExecutionEvent) {
     entry.count += 1;
     entry.lastExecutedAt = event.executedAt;
     addPage(entry, event.page?.key ?? 'unknown', event.page?.href);
+    if (event.engine) {
+      addEngine(entry, event.engine);
+    }
     switch (event.outcome) {
       case 'aborted':
         // Aborted durations are censored by navigation, not the query; keep
@@ -655,6 +684,7 @@ export function recordQuery(event: QueryExecutionEvent) {
             page: event.page?.key,
             pageHref: event.page?.href,
             timedOut: event.outcome === 'timeout',
+            ...(event.engine ? { engine: event.engine } : {}),
           };
         }
         break;
@@ -687,11 +717,7 @@ export function getQueryStatsSnapshot(baseUrl = ''): QueryStat[] {
         if (target) {
           mergeEntryInto(target, entry);
         } else {
-          merged.set(id, {
-            ...entry,
-            samples: [...entry.samples],
-            pages: new Map(entry.pages),
-          });
+          merged.set(id, copyEntry(entry));
         }
       });
     addAll(state.entries);
@@ -722,6 +748,9 @@ export function getQueryStatsSnapshot(baseUrl = ''): QueryStat[] {
                 count: value.count,
                 ...(value.href ? { href: value.href } : {}),
               })).sort((a, b) => b.count - a.count),
+              engines: Object.entries(entry.engines)
+                .map(([engine, count]) => ({ engine, count }))
+                .sort((a, b) => a.engine.localeCompare(b.engine)),
             };
           });
   }

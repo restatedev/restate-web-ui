@@ -5,9 +5,11 @@ import type {
   UseQueryOptions,
 } from '@tanstack/react-query';
 import {
+  QUERY_ENGINE_V2_DEFAULT_FEATURE,
   STATS_SERVER_FEATURE,
   STATS_TABLES_QUERY_ENGINE_FEATURE,
 } from '@restate/data-access-query';
+import { isQueryEngine, type QueryEngine } from '@restate/util-feature-flag';
 import { adminApi } from './adminApi';
 
 /**
@@ -19,7 +21,7 @@ export interface MetaSnapshot {
   version?: string;
   /** Raw flags; the middleware filters to enabled names when building the header. */
   features?: Record<string, boolean>;
-  query_engine?: { stats_tables?: boolean };
+  query_engine?: { default_engine?: string; stats_tables?: boolean };
 }
 
 function resolveBaseUrl(baseUrl: string): string {
@@ -31,7 +33,14 @@ function resolveBaseUrl(baseUrl: string): string {
 export const metaQueryKey = (baseUrl: string) =>
   ['meta', resolveBaseUrl(baseUrl)] as const;
 
-export function getEnabledFeatures(meta?: MetaSnapshot): string[] {
+export function getServerQueryEngine(
+  meta?: MetaSnapshot,
+): QueryEngine | undefined {
+  const engine = meta?.query_engine?.default_engine;
+  return isQueryEngine(engine) ? engine : undefined;
+}
+
+function getServerFeatures(meta?: MetaSnapshot): string[] {
   const statsTables = meta?.query_engine?.stats_tables;
   const enabled = Object.entries(meta?.features ?? {})
     .filter(([, on]) => on)
@@ -41,6 +50,22 @@ export function getEnabledFeatures(meta?: MetaSnapshot): string[] {
   }
   const others = enabled.filter((name) => name !== STATS_SERVER_FEATURE);
   return statsTables ? [...others, STATS_TABLES_QUERY_ENGINE_FEATURE] : others;
+}
+
+export function getEnabledFeatures(
+  meta?: MetaSnapshot,
+  queryEngine?: QueryEngine,
+): string[] {
+  const features = getServerFeatures(meta);
+  if (!queryEngine || !getServerQueryEngine(meta)) {
+    return features;
+  }
+  const others = features.filter(
+    (name) => name !== QUERY_ENGINE_V2_DEFAULT_FEATURE,
+  );
+  return queryEngine === 'v2'
+    ? [...others, QUERY_ENGINE_V2_DEFAULT_FEATURE]
+    : others;
 }
 
 const lastEnabledFeatures = new WeakMap<QueryClient, Map<string, string>>();

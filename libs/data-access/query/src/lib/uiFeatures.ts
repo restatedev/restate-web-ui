@@ -23,6 +23,7 @@ function usesUiFeature(context: { features: Set<string> }, feature: UiFeature) {
 
 export const STATS_SERVER_FEATURE = 'track_status_gauges';
 export const STATS_TABLES_QUERY_ENGINE_FEATURE = 'query_engine.stats_tables';
+export const QUERY_ENGINE_V2_DEFAULT_FEATURE = 'query_engine_v2_default';
 
 export function usesStatsTables(context: { features: ReadonlySet<string> }) {
   return (

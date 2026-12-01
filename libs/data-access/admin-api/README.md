@@ -15,8 +15,15 @@ into the enabled feature names: every `features` entry that is `true`, plus
 `query_engine.stats_tables` when the server reports it `true`. When the server
 reports `query_engine.stats_tables` at all, it alone decides whether the stats
 tables are read: `track_status_gauges` is then left out of the names, so it
-only decides for older and custom builds that don't send `query_engine`. Two
-consumers read it, at different times:
+only decides for older and custom builds that don't send `query_engine`.
+
+The query engine picked in Restate UI Labs (`setQueryEngine` in
+`@restate/util-feature-flag`) goes to the server as `X-Restate-Query-Engine` on
+`/query` and `/query/*`. On servers that report `query_engine.default_engine`
+(1.8.2 and newer), `getEnabledFeatures` also folds it into the names: V2 adds
+`query_engine_v2_default`, V1 removes it, so features that depend on the
+default engine follow the pick. Older servers ignore the header, and their
+names stay as they are. Two consumers read the names, at different times:
 
 | Consumer                                                                                     | When it reads meta                                                                                          | What it does with it                                                                                                                                                                                                                   |
 | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

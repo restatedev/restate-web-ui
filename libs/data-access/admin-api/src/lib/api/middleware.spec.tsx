@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import { setQueryClient } from '@restate/util-react-query';
-import { setFeatureFlag } from '@restate/util-feature-flag';
+import { setFeatureFlag, setQueryEngine } from '@restate/util-feature-flag';
 import { client } from './client';
 import './middleware';
 
@@ -85,6 +85,50 @@ describe('/query origin headers', () => {
     await client.GET('/version', { baseUrl: 'https://restate.test' });
     const [{ headers }] = fetch.mock.calls[0] as [Request];
     expect(headers.has('X-Restate-Query-Level')).toBe(false);
+  });
+
+  it('leaves the query engine to the server by default', async () => {
+    const headers = await sendQuery();
+    expect(headers.has('X-Restate-Query-Engine')).toBe(false);
+  });
+
+  it('sends the chosen query engine', async () => {
+    setQueryEngine('v2');
+    const headers = await sendQuery();
+    expect(headers.get('X-Restate-Query-Engine')).toBe('v2');
+  });
+
+  it('keeps a query engine the request picked itself', async () => {
+    setQueryEngine('v2');
+    const headers = await sendQuery({ 'X-Restate-Query-Engine': 'v1' });
+    expect(headers.get('X-Restate-Query-Engine')).toBe('v1');
+  });
+
+  it('passes the chosen query engine through the /query/* handler', async () => {
+    setQueryEngine('v2');
+    const fetch = vi
+      .fn()
+      .mockImplementation(async () =>
+        Response.json({ version: '1.8.2', rows: [] }),
+      );
+    vi.stubGlobal('fetch', fetch);
+
+    await client
+      .GET('/query/invocations/{invocationId}/paused-error', {
+        baseUrl: 'https://restate.test',
+        params: { path: { invocationId: 'inv_1' } },
+      })
+      .catch(() => undefined);
+
+    const requests = fetch.mock.calls.map(([request]) => request as Request);
+    const sqlRequest = requests.find(
+      (request) => new URL(request.url).pathname === '/query',
+    );
+    const versionRequest = requests.find(
+      (request) => new URL(request.url).pathname === '/version',
+    );
+    expect(sqlRequest?.headers.get('X-Restate-Query-Engine')).toBe('v2');
+    expect(versionRequest?.headers.has('X-Restate-Query-Engine')).toBe(false);
   });
 });
 

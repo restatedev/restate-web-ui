@@ -2,6 +2,7 @@ import { client, useAdminBaseUrl } from '@restate/data-access-admin-api';
 import {
   clearQueryStats,
   getQueryStatsSnapshot,
+  QUERY_ENGINE_HEADER,
   subscribeToQueryStats,
   type QueryPageStat,
   type QueryStat,
@@ -58,6 +59,7 @@ import { formatSql, SqlText } from './sqlDisplay';
 type StatsColumn =
   | 'query'
   | 'pages'
+  | 'engine'
   | 'count'
   | 'p50'
   | 'p90'
@@ -76,6 +78,7 @@ const STATS_COLUMNS: PanelTableColumn<StatsColumn>[] = [
     minWidth: 280,
   },
   { id: 'pages', name: 'Pages', defaultWidth: '2fr', minWidth: 160 },
+  { id: 'engine', name: 'Engine', width: 80 },
   {
     id: 'count',
     name: 'Count',
@@ -207,6 +210,10 @@ function formatMs(value: number | null | undefined): string {
   );
 }
 
+function formatEngine(engine: string): string {
+  return engine.toUpperCase();
+}
+
 function formatAgo(now: number, timestamp: number): string {
   const elapsed = now - timestamp;
   if (elapsed < 1000) return 'just now';
@@ -222,8 +229,8 @@ function queryTooltipCopyText(stat: QueryStat): string {
     ...(stat.max?.sql
       ? [
           `Slowest recorded query (${formatMs(stat.max.durationMs)}${
-            stat.max.timedOut ? ', timed out' : ''
-          })\n${stat.max.sql}`,
+            stat.max.engine ? `, ${formatEngine(stat.max.engine)}` : ''
+          }${stat.max.timedOut ? ', timed out' : ''})\n${stat.max.sql}`,
         ]
       : []),
   ].join('\n\n');
@@ -252,6 +259,7 @@ function QueryTooltipContent({ stat }: { stat: QueryStat }) {
             </span>
             <span className="text-2xs! text-inverse-subtle! tabular-nums">
               {formatMs(stat.max.durationMs)}
+              {stat.max.engine ? ` · ${formatEngine(stat.max.engine)}` : ''}
               {stat.max.timedOut ? ' · Timed out' : ''}
             </span>
           </div>
@@ -303,6 +311,9 @@ function explainFileContent(
           } on ${max.page ?? 'unknown page'} at ${new Date(
             max.executedAt,
           ).toISOString()}`,
+          ...(max.engine
+            ? [`-- Query engine: ${formatEngine(max.engine)}`]
+            : []),
         ]
       : []),
     '',
@@ -343,6 +354,9 @@ function useExplainAnalyze() {
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',
+          ...(stat.max.engine
+            ? { [QUERY_ENGINE_HEADER]: stat.max.engine }
+            : {}),
         },
         body: { query: `${command} ${stat.max.sql}` },
       });
@@ -538,6 +552,40 @@ function renderStatsCell(
               </HoverTooltip>
             )}
           </div>
+        </Cell>
+      );
+    }
+    case 'engine': {
+      const label = stat.engines
+        .map(({ engine }) => formatEngine(engine))
+        .join(' · ');
+      if (!label) {
+        return (
+          <Cell>
+            <span className="text-faint">–</span>
+          </Cell>
+        );
+      }
+      return (
+        <Cell>
+          {stat.engines.length > 1 ? (
+            <HoverTooltip
+              content={
+                <span className="text-xs">
+                  {stat.engines
+                    .map(
+                      ({ engine, count }) =>
+                        `${formatEngine(engine)}: ${formatNumber(count)}`,
+                    )
+                    .join(', ')}
+                </span>
+              }
+            >
+              <span className={HOVER_INDICATOR_CLASS}>{label}</span>
+            </HoverTooltip>
+          ) : (
+            <span>{label}</span>
+          )}
         </Cell>
       );
     }

@@ -1,9 +1,55 @@
 import { NetworkError } from 'ky';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { clearQueryStats, getQueryStatsSnapshot } from '../queryStats.js';
 import { createQueryContext } from './shared.js';
 
 describe('createQueryContext', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    clearQueryStats('https://restate.test');
+    vi.unstubAllGlobals();
+  });
+
+  it('records the query engine the server reports, also for failed queries', async () => {
+    vi.stubGlobal('window', {
+      location: { origin: 'https://ui.test', pathname: '/ui', search: '' },
+      addEventListener: vi.fn(),
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json(
+            { rows: [] },
+            { headers: { 'X-Restate-Query-Engine': 'v2' } },
+          ),
+        )
+        .mockResolvedValueOnce(
+          Response.json(
+            { message: 'Query engine v2 is not enabled on this node' },
+            { status: 503, headers: { 'X-Restate-Query-Engine': 'V2' } },
+          ),
+        )
+        .mockResolvedValueOnce(Response.json({ rows: [] })),
+    );
+    const context = createQueryContext(
+      'https://restate.test',
+      new Headers({ 'X-Restate-Query-Engine': 'v2' }),
+      new Set(),
+    );
+
+    await expect(
+      context.query('SELECT 1', 'deployments/drained'),
+    ).resolves.toEqual({ rows: [] });
+    await expect(
+      context.query('SELECT 1', 'deployments/drained'),
+    ).rejects.toThrow();
+    await context.query('SELECT 1', 'deployments/drained');
+
+    const [stat] = getQueryStatsSnapshot('https://restate.test');
+    expect(stat).toMatchObject({ count: 3, errors: 1 });
+    expect(stat?.engines).toEqual([{ engine: 'v2', count: 2 }]);
+  });
 
   it('marks downstream SQL queries as built-in UI queries', async () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({ rows: [] }));

@@ -1,13 +1,21 @@
+import { useVersion } from '@restate/data-access-admin-api';
+import { QUERY_ENGINE_HEADER } from '@restate/data-access-query';
+import { useRestateContext } from '@restate/features-restate-context';
 import {
   FEATURE_FLAGS,
   FEATURE_FLAG_METADATA,
+  isQueryEngine,
   setFeatureFlag,
+  setQueryEngine,
   useIsFeatureFlagEnabled,
+  useQueryEngine,
   type FeatureFlag,
+  type QueryEngine,
 } from '@restate/util-feature-flag';
 import { Switch } from '@restate/ui-form-field';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Heading } from '@restate/ui-heading';
+import { SegmentedControl } from '@restate/ui-tabs';
 
 function FeatureFlagRow({ flag }: { flag: FeatureFlag }) {
   const { title, description, serverFeature } = FEATURE_FLAG_METADATA[flag];
@@ -35,6 +43,60 @@ function FeatureFlagRow({ flag }: { flag: FeatureFlag }) {
   );
 }
 
+const QUERY_ENGINE_OPTIONS: {
+  value: QueryEngine | 'default';
+  label: string;
+  hint?: string;
+}[] = [
+  { value: 'default', label: 'Server default' },
+  { value: 'v1', label: 'V1' },
+  {
+    value: 'v2',
+    label: 'V2',
+    hint: 'Experimental. Some tables need V1, and queries over large rows can fail.',
+  },
+];
+
+function QueryEngineRow() {
+  const queryEngine = useQueryEngine();
+  const { status } = useRestateContext();
+  const { data } = useVersion({ enabled: status === 'HEALTHY' });
+  const defaultEngine = data?.query_engine?.default_engine;
+  const isUnsupported = Boolean(data) && !data?.query_engine;
+
+  return (
+    <div className="flex flex-wrap items-start gap-x-4 gap-y-3 px-4 py-3.5">
+      <div className="flex min-w-64 flex-1 flex-col gap-0.5">
+        <span className="text-sm font-medium text-primary">Query engine</span>
+        <p className="text-sm text-muted">
+          {isUnsupported
+            ? 'Needs Restate 1.8.2 or newer. This server runs every query on V1.'
+            : "Run this UI's SQL queries on query engine V1 or the experimental V2."}
+        </p>
+        {isQueryEngine(defaultEngine) && (
+          <p className="text-sm text-muted">
+            Server default: {defaultEngine.toUpperCase()}
+          </p>
+        )}
+        <code className="mt-0.5 font-mono text-2xs text-subtle">
+          {QUERY_ENGINE_HEADER}
+        </code>
+      </div>
+      {!isUnsupported && (
+        <SegmentedControl
+          label="Query engine"
+          options={QUERY_ENGINE_OPTIONS}
+          value={queryEngine ?? 'default'}
+          onChange={(value) =>
+            setQueryEngine(value === 'default' ? undefined : value)
+          }
+          className="mt-1 shrink-0"
+        />
+      )}
+    </div>
+  );
+}
+
 function Component() {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col px-4 py-2 sm:px-6">
@@ -56,6 +118,7 @@ function Component() {
         {FEATURE_FLAGS.map((flag) => (
           <FeatureFlagRow key={flag} flag={flag} />
         ))}
+        <QueryEngineRow />
       </div>
     </div>
   );
