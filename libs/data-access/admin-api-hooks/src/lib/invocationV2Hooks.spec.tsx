@@ -1,10 +1,14 @@
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
-import { metaQueryKey } from '@restate/data-access-admin-api';
+import {
+  metaQueryKey,
+  type MetaSnapshot,
+} from '@restate/data-access-admin-api';
 import { FeatureFlags } from '@restate/util-feature-flag';
 import {
-  useCanSortInvocationsByTransition,
+  getLastInvocationTransitionSort,
+  useInvocationTransitionSort,
   useProgressiveInvocationSummaryV2,
 } from './invocationV2Hooks';
 
@@ -25,7 +29,7 @@ vi.mock('@restate/data-access-admin-api', async (importOriginal) => ({
   }),
 }));
 
-describe('useCanSortInvocationsByTransition', () => {
+describe('useInvocationTransitionSort', () => {
   let client: QueryClient;
 
   beforeEach(() => {
@@ -38,9 +42,9 @@ describe('useCanSortInvocationsByTransition', () => {
     localStorage.clear();
   });
 
-  function render(features: Record<string, boolean>) {
-    client.setQueryData(metaQueryKey(''), { version: '1.8.1', features });
-    return renderHook(() => useCanSortInvocationsByTransition(), {
+  function render(meta: MetaSnapshot) {
+    client.setQueryData(metaQueryKey(''), { version: '1.8.1', ...meta });
+    return renderHook(() => useInvocationTransitionSort(), {
       wrapper: ({ children }: PropsWithChildren) => (
         <QueryClientProvider client={client}>
           <FeatureFlags>{children}</FeatureFlags>
@@ -49,23 +53,34 @@ describe('useCanSortInvocationsByTransition', () => {
     });
   }
 
-  it('allows the transition sort when the flag and the server feature are on', async () => {
+  it('sorts by transition with any filter when the server has the stage columns', async () => {
+    const { result } = render({ invocation_stage_columns: true });
+    await waitFor(() => expect(result.current).toBe('stage-columns'));
+    expect(getLastInvocationTransitionSort()).toEqual({
+      transitionSort: 'stage-columns',
+    });
+  });
+
+  it('sorts by transition with the entry tables when the flag and the server feature are on', async () => {
     localStorage.setItem('FEATURE_INDEXES_V1', 'true');
-    const { result } = render({ indexes_v1: true });
-    await waitFor(() => expect(result.current).toBe(true));
+    const { result } = render({ features: { indexes_v1: true } });
+    await waitFor(() => expect(result.current).toBe('entry-tables'));
   });
 
   it('rejects the transition sort when the server does not report indexes_v1', async () => {
     localStorage.setItem('FEATURE_INDEXES_V1', 'true');
-    const { result } = render({ indexes_v1: false });
+    const { result } = render({ features: { indexes_v1: false } });
     await new Promise((resolve) => setTimeout(resolve));
-    expect(result.current).toBe(false);
+    expect(result.current).toBeUndefined();
+    expect(getLastInvocationTransitionSort()).toEqual({
+      transitionSort: undefined,
+    });
   });
 
   it('rejects the transition sort when the flag is off', async () => {
-    const { result } = render({ indexes_v1: true });
+    const { result } = render({ features: { indexes_v1: true } });
     await new Promise((resolve) => setTimeout(resolve));
-    expect(result.current).toBe(false);
+    expect(result.current).toBeUndefined();
   });
 });
 

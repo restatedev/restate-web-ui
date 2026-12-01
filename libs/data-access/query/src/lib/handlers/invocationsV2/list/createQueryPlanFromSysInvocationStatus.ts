@@ -12,6 +12,7 @@ export function createQueryPlanFromSysInvocationStatus(
   filters: InvocationFilterV2[],
   statuses: InvocationStatusV2[] | undefined,
   sort: InvocationSortV2 | undefined,
+  features?: ReadonlySet<string>,
 ): SysInvocationStatusSourcePlan {
   if (
     filters.some(
@@ -25,6 +26,7 @@ export function createQueryPlanFromSysInvocationStatus(
       !isInvocationListFieldAvailableOnTable(
         sort.field,
         'sys_invocation_status',
+        features,
       ))
   ) {
     return { source: 'sys_invocation_status', coverage: 'none' };

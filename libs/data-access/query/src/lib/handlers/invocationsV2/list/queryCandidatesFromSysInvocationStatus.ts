@@ -1,5 +1,4 @@
 import type { QueryContext } from '../../shared.js';
-import { INVOCATION_LIST_FIELDS } from '../invocationListFields.js';
 import {
   INVOCATIONS_V2_LIMIT,
   type ResolvedInvocationModeV2,
@@ -9,33 +8,26 @@ import {
   invocationStatusColumnName,
   invocationStatusFilterClauses,
   invocationStatusPredicate,
+  invocationStatusPredicateColumns,
 } from './invocationStatusFilters.js';
 import type {
   InvocationCandidateRow,
   SysInvocationStatusQueryPlan,
 } from './types.js';
 
-function columnsNeededFromSample(query: SysInvocationStatusQueryPlan) {
-  const statusField =
-    INVOCATION_LIST_FIELDS.status.tables.sys_invocation_status;
+function columnsNeededFromSample(
+  query: SysInvocationStatusQueryPlan,
+  features: ReadonlySet<string>,
+) {
   const columns = new Set(['id']);
   for (const filter of query.filters) {
     columns.add(invocationStatusColumnName(filter.field));
   }
-  if (query.statuses?.length) columns.add(statusField.column);
-  if (
-    query.statuses?.some((status) =>
-      ['succeeded', 'failed', 'cancelled', 'killed'].includes(status),
-    )
-  ) {
-    columns.add(statusField.supportingColumns.completionResult);
-  }
-  if (
-    query.statuses?.some((status) =>
-      ['failed', 'cancelled', 'killed'].includes(status),
-    )
-  ) {
-    columns.add(statusField.supportingColumns.completionFailure);
+  for (const column of invocationStatusPredicateColumns(
+    query.statuses ?? [],
+    features,
+  )) {
+    columns.add(column);
   }
   if (query.sort) {
     columns.add(invocationStatusColumnName(query.sort.field));
@@ -60,7 +52,7 @@ export function queryCandidatesFromSysInvocationStatus(
       ? undefined
       : query.statuses.length === 0
         ? 'FALSE'
-        : invocationStatusPredicate(query.statuses, 'ss');
+        : invocationStatusPredicate(query.statuses, 'ss', context.features);
   const clauses = [
     statusPredicate,
     ...invocationStatusFilterClauses(query.filters, 'ss'),
@@ -76,7 +68,7 @@ export function queryCandidatesFromSysInvocationStatus(
     : '';
   const source =
     mode.type === 'sampled'
-      ? `(\n          SELECT\n            ${columnsNeededFromSample(query).join(',\n            ')}\n          FROM sys_invocation_status\n          LIMIT ${mode.sampleSize}\n        ) ss`
+      ? `(\n          SELECT\n            ${columnsNeededFromSample(query, context.features).join(',\n            ')}\n          FROM sys_invocation_status\n          LIMIT ${mode.sampleSize}\n        ) ss`
       : 'sys_invocation_status ss';
 
   return context.query(

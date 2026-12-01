@@ -51,6 +51,7 @@ export function resolveInvocationStatusSelection(
 export function createVqueueListQueryPlan(
   filters: InvocationFilterV2[],
   sort: InvocationSortV2 | undefined,
+  features?: ReadonlySet<string>,
 ): VqueueListQueryPlan {
   const statusSelection = resolveInvocationStatusSelection(filters);
   const candidateFilters = filters.filter(
@@ -68,11 +69,17 @@ export function createVqueueListQueryPlan(
       statuses,
       sort,
     ),
-    createQueryPlanFromSysInvocationStatus(candidateFilters, statuses, sort),
+    createQueryPlanFromSysInvocationStatus(
+      candidateFilters,
+      statuses,
+      sort,
+      features,
+    ),
     createBestEffortQueryPlanFromSysInvocationStatus(
       candidateFilters,
       statuses,
       sort,
+      features,
     ),
   ];
 

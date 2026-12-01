@@ -14,7 +14,7 @@ invocation status rather than hiding an existing invocation.
 | Request                                              | Candidate query                                                                                                                                                           |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ID equality/list                                     | Point-read `sys_invocation` and `sys_vqueue_entry_status`                                                                                                                 |
-| Request requiring invocation-status filters/sort     | `sys_invocation_status [status + filters] [ORDER BY created_at/modified_at] LIMIT N`                                                                                      |
+| Request requiring invocation-status filters/sort     | `sys_invocation_status [status + filters] [ORDER BY created_at/transitioned_at] LIMIT N`                                                                                  |
 | Entire request available from VQueues                | `[stage/status-pruned] sys_vqueues [filters] [ORDER BY created_at/transitioned_at] LIMIT N`; omitted statuses means all VQueue entries                                    |
 | Granular live statuses plus queue metadata filter    | `sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service/scope/limit-key + counters LIMIT 100K) ... LIMIT N`                                                |
 | Granular live statuses plus other invocation filters | Read at most 500 ordered IDs from `sys_invocation_status`, point-refine them through `sys_vqueue_entry_status`, and report a full candidate set as partial; no pagination |
@@ -40,9 +40,9 @@ Sampled mode puts `LIMIT S` on the candidate population before request
 predicates. The service branch samples `sys_vqueues` and keeps the bounded
 metadata semi-join.
 
-| Filters                                                                                                                                          | Sorts                                 |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
-| ID/status, target service/type/key/handler, pinned deployment, caller fields, idempotency, created/modified/completed time, scope, and limit key | none, created, modified, transitioned |
+| Filters                                                                                                                                          | Sorts                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| ID/status, target service/type/key/handler, pinned deployment, caller fields, idempotency, created/modified/completed time, scope, and limit key | none, created, transitioned |
 
 `invocationListFields.ts` is the source of truth for API filter/sort exposure
 and the physical column names per table.
@@ -51,10 +51,29 @@ Hydration point-reads `sys_invocation` and `sys_vqueue_entry_status` in
 parallel and rechecks filters/status. Candidate queries return only IDs. The
 hydration query that owns the requested sort applies `ORDER BY`, and its row
 order is preserved while the other result is merged by ID. `created_at` is the
-shared cross-source sort. `modified_at` drives one bounded invocation-status
-query with VQueue point refinement. `transitioned_at` requires the complete
-selected population to come from VQueues; it is rejected for invocation-owned
-filters.
+shared cross-source sort. `modified_at` is a filter only: ordering by it reads
+every partition. `transitioned_at` requires the complete selected population to
+come from VQueues, unless the server has the stage columns below; otherwise it
+is rejected for invocation-owned filters.
+
+### Servers with stage columns (1.8.2)
+
+When `sys_invocation_status` has `stage`, `effective_status`, `completed` and
+`transitioned_at` (probed once per admin URL through
+`information_schema.columns` and sent as the
+`sys_invocation_status.stage_columns` feature), invocation-status queries use
+the forms the server's entry indexes read:
+
+| Statuses                  | Predicate                               |
+| ------------------------- | --------------------------------------- |
+| Every non-terminal status | `NOT ss.completed`                      |
+| Every terminal status     | `ss.completed`                          |
+| Other exact sets          | `ss.effective_status IN (...)`          |
+| Granular live statuses    | Best-effort stream, as on older servers |
+
+`transitioned_at` then also sorts invocation-owned filters. It reads an index
+only with a status or stage condition, so the UI makes it the default only for
+views with a status filter.
 
 ## `POST /query/v2/invocations/summary`
 

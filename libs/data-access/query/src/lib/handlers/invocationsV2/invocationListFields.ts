@@ -1,4 +1,5 @@
 import type { components } from '@restate/data-access-admin-api-spec';
+import { INVOCATION_STAGE_COLUMNS_FEATURE } from '../../uiFeatures.js';
 
 type InvocationFilterField =
   components['schemas']['InvocationV2FilterItem']['field'];
@@ -16,6 +17,7 @@ export type InvocationListTable =
 export type InvocationListTableField = {
   column: string;
   supportingColumns?: Readonly<Record<string, string>>;
+  requiresFeature?: string;
 };
 
 type InvocationListFieldDefinition = {
@@ -220,7 +222,7 @@ export const INVOCATION_LIST_FIELDS = {
   },
   modified_at: {
     filter: 'column',
-    sort: true,
+    sort: false,
     tables: {
       sys_invocation: {
         column: 'modified_at',
@@ -309,6 +311,10 @@ export const INVOCATION_LIST_FIELDS = {
     filter: false,
     sort: true,
     tables: {
+      sys_invocation_status: {
+        column: 'transitioned_at',
+        requiresFeature: INVOCATION_STAGE_COLUMNS_FEATURE,
+      },
       sys_vqueues: {
         column: 'transitioned_at',
       },
@@ -322,10 +328,20 @@ export const INVOCATION_LIST_FIELDS = {
 export function getInvocationListFieldOnTable(
   field: string,
   table: InvocationListTable,
+  features: ReadonlySet<string> = new Set(),
 ): InvocationListTableField | undefined {
   const definition = INVOCATION_LIST_FIELDS[field as InvocationListField];
   if (!definition) return undefined;
-  return (definition.tables as InvocationListFieldDefinition['tables'])[table];
+  const tableField = (
+    definition.tables as InvocationListFieldDefinition['tables']
+  )[table];
+  if (
+    tableField?.requiresFeature &&
+    !features.has(tableField.requiresFeature)
+  ) {
+    return undefined;
+  }
+  return tableField;
 }
 
 export function getInvocationListField(
@@ -337,6 +353,7 @@ export function getInvocationListField(
 export function isInvocationListFieldAvailableOnTable(
   field: string,
   table: InvocationListTable,
+  features?: ReadonlySet<string>,
 ) {
-  return Boolean(getInvocationListFieldOnTable(field, table));
+  return Boolean(getInvocationListFieldOnTable(field, table, features));
 }

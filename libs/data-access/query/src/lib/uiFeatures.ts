@@ -14,7 +14,10 @@ export function getUiFeatures(headers: Headers): string[] {
   return raw ? raw.split(',').filter(Boolean) : [];
 }
 
-function usesUiFeature(context: { features: Set<string> }, feature: UiFeature) {
+function usesUiFeature(
+  context: { features: ReadonlySet<string> },
+  feature: UiFeature,
+) {
   return (
     context.features.has(UI_FEATURE_SERVER_FEATURES[feature]) &&
     context.features.has(`${UI_FEATURE_PREFIX}${feature}`)
@@ -32,8 +35,34 @@ export function usesStatsTables(context: { features: ReadonlySet<string> }) {
   );
 }
 
-export function usesIndexesV1(context: { features: Set<string> }) {
+export function usesIndexesV1(context: { features: ReadonlySet<string> }) {
   return usesUiFeature(context, INDEXES_V1_UI_FEATURE);
+}
+
+export const INVOCATION_STAGE_COLUMNS_FEATURE =
+  'sys_invocation_status.stage_columns';
+
+export const INVOCATION_STAGE_COLUMNS = [
+  'stage',
+  'effective_status',
+  'completed',
+  'transitioned_at',
+] as const;
+
+export const INVOCATION_STAGE_COLUMNS_QUERY = `SELECT column_name FROM information_schema.columns WHERE table_name = 'sys_invocation_status' AND column_name IN (${INVOCATION_STAGE_COLUMNS.map((column) => `'${column}'`).join(', ')})`;
+
+export function hasInvocationStageColumns(rows: unknown): boolean {
+  if (!Array.isArray(rows)) return false;
+  const columns = new Set(
+    rows.map((row) => (row as { column_name?: unknown })?.column_name),
+  );
+  return INVOCATION_STAGE_COLUMNS.every((column) => columns.has(column));
+}
+
+export function usesInvocationStageColumns(context: {
+  features: ReadonlySet<string>;
+}) {
+  return context.features.has(INVOCATION_STAGE_COLUMNS_FEATURE);
 }
 
 export function withUiFeatures(features: Set<string>, uiFeatures: string[]) {

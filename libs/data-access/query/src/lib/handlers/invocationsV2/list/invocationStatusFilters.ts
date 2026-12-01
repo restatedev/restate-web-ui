@@ -1,6 +1,8 @@
 import type { FilterItem } from '@restate/data-access-admin-api-spec';
+import { usesInvocationStageColumns } from '../../../uiFeatures.js';
 import {
   getInvocationListFieldOnTable,
+  INVOCATION_LIST_FIELDS,
   type InvocationListField,
 } from '../invocationListFields.js';
 import {
@@ -95,25 +97,74 @@ function durableStatusClause(status: InvocationStatus, alias: string) {
   return storedStatus ? `${alias}.status = '${storedStatus}'` : 'FALSE';
 }
 
+const NON_TERMINAL_INVOCATION_STATUSES = INVOCATION_STATUSES.filter(
+  (status) => !TERMINAL_INVOCATION_STATUSES.includes(status),
+);
+
+function selectsExactly(
+  statuses: readonly InvocationStatus[],
+  expected: readonly InvocationStatus[],
+) {
+  const selected = new Set(statuses);
+  return (
+    selected.size === expected.length &&
+    expected.every((status) => selected.has(status))
+  );
+}
+
 /** Returns the exact durable-status predicate for one status-class branch. */
 export function invocationStatusPredicate(
   statuses: readonly InvocationStatus[],
   alias: string,
+  features: ReadonlySet<string> = new Set(),
 ): string {
-  const selectedStatuses = new Set(statuses);
-  const nonTerminalStatuses = INVOCATION_STATUSES.filter(
-    (status) => !TERMINAL_INVOCATION_STATUSES.includes(status),
-  );
-  if (
-    selectedStatuses.size === nonTerminalStatuses.length &&
-    nonTerminalStatuses.every((status) => selectedStatuses.has(status))
-  ) {
+  if (usesInvocationStageColumns({ features })) {
+    if (selectsExactly(statuses, NON_TERMINAL_INVOCATION_STATUSES)) {
+      return `NOT ${alias}.completed`;
+    }
+    if (selectsExactly(statuses, TERMINAL_INVOCATION_STATUSES)) {
+      return `${alias}.completed`;
+    }
+    return statuses.length === 0
+      ? 'FALSE'
+      : `${alias}.effective_status IN (${sqlStringList([...new Set(statuses)])})`;
+  }
+  if (selectsExactly(statuses, NON_TERMINAL_INVOCATION_STATUSES)) {
     return `${alias}.status != 'completed'`;
   }
   const clauses = statuses.map((status) => durableStatusClause(status, alias));
   return clauses.length === 1
     ? (clauses[0] ?? 'FALSE')
     : `(${clauses.join(' OR ')})`;
+}
+
+export function invocationStatusPredicateColumns(
+  statuses: readonly InvocationStatus[],
+  features: ReadonlySet<string> = new Set(),
+): string[] {
+  if (statuses.length === 0) return [];
+  if (usesInvocationStageColumns({ features })) {
+    return selectsExactly(statuses, NON_TERMINAL_INVOCATION_STATUSES) ||
+      selectsExactly(statuses, TERMINAL_INVOCATION_STATUSES)
+      ? ['completed']
+      : ['effective_status'];
+  }
+  const statusColumns =
+    INVOCATION_LIST_FIELDS.status.tables.sys_invocation_status;
+  const columns: string[] = [statusColumns.column];
+  if (
+    statuses.some((status) => TERMINAL_INVOCATION_STATUSES.includes(status))
+  ) {
+    columns.push(statusColumns.supportingColumns.completionResult);
+  }
+  if (
+    statuses.some((status) =>
+      ['failed', 'cancelled', 'killed'].includes(status),
+    )
+  ) {
+    columns.push(statusColumns.supportingColumns.completionFailure);
+  }
+  return columns;
 }
 
 export function statusFilterClause(

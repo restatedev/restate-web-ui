@@ -10,32 +10,46 @@ function sort(search: string) {
   return [params.get('sort_field'), params.get('sort_order')];
 }
 
+const STATUS_PRESETS = [
+  'processing',
+  'inflight',
+  'stuck',
+  'completed',
+  'suspended',
+  'scheduled',
+  'notcompleted',
+];
+
 describe('invocation shortcut sorting', () => {
   it('keeps created_at sorts when the transition sort is unavailable', () => {
-    for (const id of ['processing', 'inflight']) {
-      expect(sort(getInvocationPresetSearch(id, false))).toEqual([
+    for (const id of ['processing', 'inflight', 'all']) {
+      expect(sort(getInvocationPresetSearch(id, undefined))).toEqual([
         'created_at',
         'DESC',
       ]);
     }
-    expect(sort(getInvocationPresetSearch('stuck', false))).toEqual([
+    expect(sort(getInvocationPresetSearch('stuck', undefined))).toEqual([
       'created_at',
       'ASC',
     ]);
   });
 
-  it('sorts by last transition descending when the transition sort is available', () => {
-    for (const id of [
-      'processing',
-      'inflight',
-      'stuck',
-      'all',
-      'completed',
-      'suspended',
-      'scheduled',
-      'notcompleted',
-    ]) {
-      expect(sort(getInvocationPresetSearch(id, true))).toEqual([
+  it('sorts status presets by last transition with stage columns, All by creation', () => {
+    for (const id of STATUS_PRESETS) {
+      expect(sort(getInvocationPresetSearch(id, 'stage-columns'))).toEqual([
+        'transitioned_at',
+        'DESC',
+      ]);
+    }
+    expect(sort(getInvocationPresetSearch('all', 'stage-columns'))).toEqual([
+      'created_at',
+      'DESC',
+    ]);
+  });
+
+  it('sorts every preset by last transition with the legacy indexes', () => {
+    for (const id of [...STATUS_PRESETS, 'all']) {
+      expect(sort(getInvocationPresetSearch(id, 'entry-tables'))).toEqual([
         'transitioned_at',
         'DESC',
       ]);
@@ -49,7 +63,7 @@ function statusParam(operation: 'IN' | 'NOT_IN', value: string[]) {
 
 describe('invocation status presets', () => {
   it('lists the rail presets first, then All, then the rest', () => {
-    expect(listInvocationPresets(false).map(({ id }) => id)).toEqual([
+    expect(listInvocationPresets().map(({ id }) => id)).toEqual([
       'processing',
       'inflight',
       'stuck',
@@ -62,7 +76,7 @@ describe('invocation status presets', () => {
   });
 
   it('gives a hint only to the views that need one', () => {
-    const hinted = listInvocationPresets(false)
+    const hinted = listInvocationPresets()
       .filter(({ hint }) => hint)
       .map(({ id }) => id);
     expect(hinted).toEqual([

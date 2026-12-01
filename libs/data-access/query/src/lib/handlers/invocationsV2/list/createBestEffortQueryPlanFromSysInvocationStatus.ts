@@ -16,6 +16,7 @@ export function createBestEffortQueryPlanFromSysInvocationStatus(
   filters: InvocationFilterV2[],
   statuses: InvocationStatusV2[] | undefined,
   sort: InvocationSortV2 | undefined,
+  features?: ReadonlySet<string>,
 ): BestEffortSysInvocationStatusSourcePlan {
   if (
     !statuses?.some((status) => STATUSES_RESOLVED_FROM_VQUEUE.has(status)) ||
@@ -30,6 +31,7 @@ export function createBestEffortQueryPlanFromSysInvocationStatus(
       !isInvocationListFieldAvailableOnTable(
         sort.field,
         'sys_invocation_status',
+        features,
       ))
   ) {
     return {

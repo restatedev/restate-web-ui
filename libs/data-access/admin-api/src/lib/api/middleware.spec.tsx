@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import { setQueryClient } from '@restate/util-react-query';
 import { setFeatureFlag, setQueryEngine } from '@restate/util-feature-flag';
+import { INVOCATION_STAGE_COLUMNS_QUERY } from '@restate/data-access-query';
 import { client } from './client';
 import './middleware';
 
@@ -74,7 +75,11 @@ describe('/query origin headers', () => {
 
     const sqlRequest = fetch.mock.calls
       .map(([request]) => request as Request)
-      .find((request) => new URL(request.url).pathname === '/query');
+      .find(
+        (request) =>
+          new URL(request.url).searchParams.get('name') ===
+          'invocations/paused-error',
+      );
     expect(sqlRequest?.headers.get('X-Restate-Query-Level')).toBe('operator');
   });
 
@@ -143,12 +148,22 @@ describe('/query UI table flags', () => {
     serverFeatures: Record<string, boolean>,
     send: () => Promise<unknown>,
     queryEngine?: Record<string, boolean>,
+    invocationStatusColumns: string[] | Response = [],
   ) {
     const statements: string[] = [];
     const fetch = vi.fn(async (request: Request) => {
       const { pathname } = new URL(request.url);
       if (pathname === '/query') {
         const body = (await request.clone().json()) as { query: string };
+        if (body.query === INVOCATION_STAGE_COLUMNS_QUERY) {
+          return invocationStatusColumns instanceof Response
+            ? invocationStatusColumns
+            : Response.json({
+                rows: invocationStatusColumns.map((column_name) => ({
+                  column_name,
+                })),
+              });
+        }
         statements.push(body.query);
       }
       return pathname === '/version'
@@ -360,5 +375,53 @@ describe('/query UI table flags', () => {
           LIMIT 251",
       ]
     `);
+  });
+
+  describe('invocation stage columns', () => {
+    const handlerTransitionSort = () =>
+      client.POST('/query/v2/invocations', {
+        baseUrl: 'https://restate.test',
+        body: {
+          filters: [
+            {
+              field: 'target_handler_name',
+              type: 'STRING',
+              operation: 'EQUALS',
+              value: 'run',
+            },
+          ],
+          sort: { field: 'transitioned_at', order: 'DESC' },
+        },
+      });
+    const STAGE_COLUMNS = [
+      'stage',
+      'effective_status',
+      'completed',
+      'transitioned_at',
+    ];
+
+    it('sorts by transition time when the server has every stage column', async () => {
+      expect(
+        await handlerSql({}, handlerTransitionSort, undefined, STAGE_COLUMNS),
+      ).toMatchInlineSnapshot(`
+        [
+          "SELECT
+                ss.id AS id
+              FROM sys_invocation_status ss
+              WHERE ss.target_handler_name = 'run'
+              ORDER BY ss.transitioned_at DESC NULLS LAST
+              LIMIT 250",
+        ]
+      `);
+    });
+
+    it.each([
+      ['a column is missing', STAGE_COLUMNS.slice(0, 3)],
+      ['the probe fails', new Response('nope', { status: 400 })],
+    ])('keeps the old queries when %s', async (_, columns) => {
+      expect(
+        await handlerSql({}, handlerTransitionSort, undefined, columns),
+      ).toEqual([]);
+    });
   });
 });

@@ -10,8 +10,8 @@ import {
 import { Icon, IconName } from '@restate/ui-icons';
 import { tv } from '@restate/util-styles';
 import { Dispatch, ReactNode, SetStateAction } from 'react';
-import { entryTablesSupportFilters } from '@restate/data-access-query';
-import { useCanSortInvocationsByTransition } from '@restate/data-access-admin-api-hooks';
+import { transitionSortSupportsFilters } from '@restate/data-access-query';
+import { useInvocationTransitionSort } from '@restate/data-access-admin-api-hooks';
 import {
   isSortFieldAvailable,
   SORT_COLUMN_KEYS,
@@ -91,8 +91,12 @@ export function Sort({
   filterFields?: Iterable<string>;
 }) {
   const isNone = sortParams.field === SORT_NONE;
-  const canSortByTransition = useCanSortInvocationsByTransition();
-  const isTransitionSortUnavailable = !entryTablesSupportFilters(filterFields);
+  const transitionSort = useInvocationTransitionSort();
+  const canSortByTransition = transitionSort !== undefined;
+  const isTransitionSortUnavailable = !transitionSortSupportsFilters(
+    transitionSort,
+    filterFields,
+  );
   return (
     <Dropdown>
       <DropdownTrigger>

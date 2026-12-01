@@ -3,7 +3,9 @@ import { listInvocationPresets } from '@restate/util-sidebar-nav';
 import { invocationStatusHref } from './InvocationStatusRow';
 
 function presetSearch(id: string) {
-  const preset = listInvocationPresets(true).find((item) => item.id === id);
+  const preset = listInvocationPresets('entry-tables').find(
+    (item) => item.id === id,
+  );
   if (!preset) throw new Error(`no preset ${id}`);
   return preset.search;
 }

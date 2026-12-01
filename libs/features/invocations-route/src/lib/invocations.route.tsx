@@ -90,11 +90,11 @@ import {
 } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  useCanSortInvocationsByTransition,
+  getLastInvocationTransitionSort,
+  useInvocationTransitionSort,
   useListDeployments,
   useListInvocationsV2,
 } from '@restate/data-access-admin-api-hooks';
-import { isFeatureEnabled } from '@restate/util-feature-flag';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
   VQueueStageLegend,
@@ -387,7 +387,7 @@ function Component() {
   const submitRef = useSubmitShortcut();
   const { schema, isLoading, listInvocationsParameters } =
     useListInvocationsParameters();
-  const canSortByTransition = useCanSortInvocationsByTransition();
+  const transitionSort = useInvocationTransitionSort();
 
   const [openInvocationId, setOpenInvocationId] = useState('');
 
@@ -930,7 +930,7 @@ function Component() {
       </div>
       <LayoutOutlet zone={LayoutZone.Toolbar}>
         <InvocationsForm
-          key={`${getFormUrlSignature(searchParams)}|${canSortByTransition}`}
+          key={`${getFormUrlSignature(searchParams)}|${transitionSort}`}
           schema={schema}
           isLoading={isLoading}
           selectedColumns={selectedColumns}
@@ -1114,7 +1114,11 @@ function Footnote({
 
 export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   const url = new URL(request.url);
-  const canSortByTransition = isFeatureEnabled('FEATURE_INDEXES_V1');
+  const lastTransitionSort = getLastInvocationTransitionSort();
+  const transitionSort = lastTransitionSort?.transitionSort;
+  const canSortByTransition = lastTransitionSort
+    ? transitionSort !== undefined
+    : true;
   let params = new URLSearchParams(url.searchParams);
   const originalParams = new URLSearchParams(url.searchParams);
   originalParams.sort();
@@ -1138,10 +1142,7 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   if (originalSearch === '') {
     const preset = getDefaultInvocationsPreset();
     if (preset && preset !== 'all') {
-      const presetSearch = getInvocationPresetSearch(
-        preset,
-        canSortByTransition,
-      );
+      const presetSearch = getInvocationPresetSearch(preset, transitionSort);
       if (presetSearch) {
         return redirect(`?${presetSearch}`);
       }
@@ -1210,7 +1211,7 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
         order: userSort.order,
       });
     } else {
-      params = setDefaultSort(params, canSortByTransition);
+      params = setDefaultSort(params, transitionSort);
     }
   }
 

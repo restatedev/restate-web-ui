@@ -4141,7 +4141,7 @@
         "properties": {
           "field": {
             "type": "string",
-            "enum": ["created_at", "modified_at", "transitioned_at"]
+            "enum": ["created_at", "transitioned_at"]
           },
           "order": {
             "type": "string",

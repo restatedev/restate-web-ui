@@ -1,4 +1,3 @@
-import { TERMINAL_INVOCATION_STATUSES } from '../../../invocationStatuses.js';
 import type { QueryContext } from '../../shared.js';
 import type {
   InvocationFilterV2,
@@ -15,6 +14,7 @@ import type {
 import {
   invocationStatusFilterClauses,
   invocationStatusPredicate,
+  invocationStatusPredicateColumns,
 } from '../list/invocationStatusFilters.js';
 import { invocationStatusSampleColumns } from '../list/invocationStatusPlan.js';
 import {
@@ -112,25 +112,14 @@ async function queryCountFromSysVqueueMetaAndSysVqueues(
   };
 }
 
-function invocationStatusRequiredColumns(query: SysInvocationStatusQueryPlan) {
-  const columns = ['id'];
-  if (query.statuses === undefined) return columns;
-  columns.push('status');
-  if (
-    query.statuses.some((status) =>
-      TERMINAL_INVOCATION_STATUSES.includes(status),
-    )
-  ) {
-    columns.push('completion_result');
-  }
-  if (
-    query.statuses.some((status) =>
-      ['failed', 'cancelled', 'killed'].includes(status),
-    )
-  ) {
-    columns.push('completion_failure');
-  }
-  return columns;
+function invocationStatusRequiredColumns(
+  query: SysInvocationStatusQueryPlan,
+  features: ReadonlySet<string>,
+) {
+  return [
+    'id',
+    ...invocationStatusPredicateColumns(query.statuses ?? [], features),
+  ];
 }
 
 async function queryCountFromSysInvocationStatus(
@@ -143,7 +132,7 @@ async function queryCountFromSysInvocationStatus(
       ? undefined
       : query.statuses.length === 0
         ? 'FALSE'
-        : invocationStatusPredicate(query.statuses, 'ss');
+        : invocationStatusPredicate(query.statuses, 'ss', context.features);
   const clauses = [
     statusPredicate,
     ...invocationStatusFilterClauses(query.filters, 'ss'),
@@ -153,7 +142,7 @@ async function queryCountFromSysInvocationStatus(
     : '';
   const source =
     mode.type === 'sampled'
-      ? `(\n        SELECT\n          ${invocationStatusSampleColumns(query.filters, undefined, invocationStatusRequiredColumns(query))}\n        FROM sys_invocation_status\n        LIMIT ${mode.sampleSize}\n      ) ss`
+      ? `(\n        SELECT\n          ${invocationStatusSampleColumns(query.filters, undefined, invocationStatusRequiredColumns(query, context.features))}\n        FROM sys_invocation_status\n        LIMIT ${mode.sampleSize}\n      ) ss`
       : 'sys_invocation_status ss';
   const { rows } = (await context.query(
     `
@@ -197,7 +186,11 @@ export async function queryInvocationCountV2(
     );
   }
 
-  const queryPlan = createVqueueListQueryPlan(filters, undefined);
+  const queryPlan = createVqueueListQueryPlan(
+    filters,
+    undefined,
+    context.features,
+  );
   if (queryPlan.error) return { error: queryPlan.error };
   const selected = sourcePlansToExecute(queryPlan, undefined);
   if ('error' in selected) return selected;

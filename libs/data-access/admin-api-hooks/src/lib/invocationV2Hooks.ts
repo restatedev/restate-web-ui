@@ -8,10 +8,11 @@ import {
 } from '@restate/data-access-admin-api';
 import {
   canSummarizeInvocationsFromStats,
-  usesIndexesV1,
+  getInvocationTransitionSort,
+  type InvocationTransitionSort,
 } from '@restate/data-access-query';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { alignInvocationSummaryBreakdowns } from './invocationSummaryBreakdowns';
 
 type InboxBreakdownData =
@@ -191,8 +192,22 @@ export function useCanSummarizeInvocationsFromStats({
   );
 }
 
-export function useCanSortInvocationsByTransition() {
-  return usesIndexesV1({ features: useQueryHandlerFeatures() });
+let lastInvocationTransitionSort:
+  | { transitionSort: InvocationTransitionSort }
+  | undefined;
+
+export function getLastInvocationTransitionSort() {
+  return lastInvocationTransitionSort;
+}
+
+export function useInvocationTransitionSort(): InvocationTransitionSort {
+  const transitionSort = getInvocationTransitionSort({
+    features: useQueryHandlerFeatures(),
+  });
+  useEffect(() => {
+    lastInvocationTransitionSort = { transitionSort };
+  }, [transitionSort]);
+  return transitionSort;
 }
 
 export function useProgressiveInvocationSummaryV2(

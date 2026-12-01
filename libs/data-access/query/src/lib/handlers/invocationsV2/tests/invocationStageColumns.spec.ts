@@ -1,0 +1,226 @@
+import { describe, expect, it } from 'vitest';
+import { createInvocationV2QueryTestHarness } from './testUtils.js';
+
+const STAGE_COLUMNS_HEADERS = {
+  'content-type': 'application/json',
+  'x-restate-features': 'sys_invocation_status.stage_columns',
+};
+const TRANSITION_SORT = { field: 'transitioned_at', order: 'DESC' };
+const handler = (value: string) => ({
+  field: 'target_handler_name',
+  type: 'STRING',
+  operation: 'EQUALS',
+  value,
+});
+const statuses = (operation: 'IN' | 'NOT_IN', value: string[]) => ({
+  field: 'status',
+  type: 'STRING_LIST',
+  operation,
+  value,
+});
+const TERMINAL = ['succeeded', 'failed', 'cancelled', 'killed'];
+
+describe('invocation queries on servers with stage columns', () => {
+  const { sql, post } = createInvocationV2QueryTestHarness();
+
+  it('sorts invocation-status candidates by transition time', async () => {
+    const response = await post(
+      '/v2/invocations',
+      { filters: [handler('run')], sort: TRANSITION_SORT },
+      STAGE_COLUMNS_HEADERS,
+    );
+
+    expect(response.status).toBe(200);
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id
+            FROM sys_invocation_status ss
+            WHERE ss.target_handler_name = 'run'
+            ORDER BY ss.transitioned_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
+  });
+
+  it('hides completed invocations with completed and sorts by transition time', async () => {
+    await post(
+      '/v2/invocations',
+      {
+        filters: [handler('run'), statuses('NOT_IN', TERMINAL)],
+        sort: TRANSITION_SORT,
+      },
+      STAGE_COLUMNS_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id
+            FROM sys_invocation_status ss
+            WHERE NOT ss.completed
+              AND ss.target_handler_name = 'run'
+            ORDER BY ss.transitioned_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
+  });
+
+  it('picks completed invocations with completed', async () => {
+    await post(
+      '/v2/invocations',
+      {
+        filters: [handler('run'), statuses('IN', TERMINAL)],
+        sort: { field: 'created_at', order: 'DESC' },
+      },
+      STAGE_COLUMNS_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id
+            FROM sys_invocation_status ss
+            WHERE ss.completed
+              AND ss.target_handler_name = 'run'
+            ORDER BY ss.created_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
+  });
+
+  it('picks single outcomes and durable statuses by effective status', async () => {
+    await post(
+      '/v2/invocations',
+      {
+        filters: [handler('run'), statuses('IN', ['paused', 'failed'])],
+        sort: TRANSITION_SORT,
+      },
+      STAGE_COLUMNS_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id
+            FROM sys_invocation_status ss
+            WHERE ss.effective_status IN ('paused', 'failed')
+              AND ss.target_handler_name = 'run'
+            ORDER BY ss.transitioned_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
+  });
+
+  it('keeps live statuses on the bounded candidate stream', async () => {
+    await post(
+      '/v2/invocations',
+      {
+        filters: [handler('run'), statuses('IN', ['running', 'backing-off'])],
+        sort: TRANSITION_SORT,
+      },
+      STAGE_COLUMNS_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id
+            FROM sys_invocation_status ss
+            WHERE ss.status IN ('invoked')
+              AND ss.target_handler_name = 'run'
+            ORDER BY ss.transitioned_at DESC NULLS LAST
+            LIMIT 500",
+      ]
+    `);
+  });
+
+  it('keeps presets on VQueues', async () => {
+    await post(
+      '/v2/invocations',
+      {
+        filters: [statuses('NOT_IN', TERMINAL)],
+        sort: TRANSITION_SORT,
+      },
+      STAGE_COLUMNS_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              v.entry_id AS id
+            FROM sys_vqueues v
+            WHERE v.stage IN ('inbox', 'running', 'suspended', 'paused')
+              AND ((v.stage = 'inbox' AND v.status IN ('new', 'scheduled', 'backing-off', 'started', 'ready', 'yielded')) OR v.stage = 'running' OR v.stage = 'suspended' OR v.stage = 'paused')
+            ORDER BY v.transitioned_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
+  });
+
+  it('samples the stage columns the predicate reads', async () => {
+    await post(
+      '/v2/invocations',
+      {
+        filters: [handler('run'), statuses('IN', ['failed'])],
+        sort: TRANSITION_SORT,
+        mode: { type: 'sampled', sampleSize: 50000 },
+      },
+      STAGE_COLUMNS_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id
+            FROM (
+                SELECT
+                  id,
+                  target_handler_name,
+                  effective_status,
+                  transitioned_at
+                FROM sys_invocation_status
+                LIMIT 50000
+              ) ss
+            WHERE ss.effective_status IN ('failed')
+              AND ss.target_handler_name = 'run'
+            ORDER BY ss.transitioned_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
+  });
+
+  it('counts not completed invocations with completed', async () => {
+    await post(
+      '/v2/invocations/summary',
+      {
+        filters: [handler('run'), statuses('NOT_IN', TERMINAL)],
+        view: 'count',
+      },
+      STAGE_COLUMNS_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              COUNT(1) AS count
+            FROM sys_invocation_status ss
+            WHERE NOT ss.completed
+              AND ss.target_handler_name = 'run'",
+      ]
+    `);
+  });
+
+  it('still rejects the transition sort for invocation filters on older servers', async () => {
+    const response = await post('/v2/invocations', {
+      filters: [handler('run')],
+      sort: TRANSITION_SORT,
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      message: 'transitioned_at cannot be combined with the requested filters',
+    });
+    expect(sql).toEqual([]);
+  });
+});

@@ -3140,7 +3140,7 @@ export interface components {
     };
     InvocationV2Sort: {
       /** @enum {string} */
-      field: 'created_at' | 'modified_at' | 'transitioned_at';
+      field: 'created_at' | 'transitioned_at';
       /** @enum {string} */
       order: 'ASC' | 'DESC';
     };
