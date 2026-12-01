@@ -1,27 +1,55 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   deriveSortFromUrl,
+  getDefaultSort,
   isSortValid,
   setDefaultSort,
 } from './useInvocationsQueryFilters';
 import { getUserLastSort, setUserLastSort } from './userPreferences';
 
+const STATUS_FILTER = `filter_status=${encodeURIComponent(
+  JSON.stringify({ operation: 'IN', value: ['running'] }),
+)}`;
+const HANDLER_FILTER = `filter_target_handler_name=${encodeURIComponent(
+  JSON.stringify({ operation: 'EQUALS', value: 'run' }),
+)}`;
+
 describe('invocation sort defaults', () => {
   afterEach(() => localStorage.clear());
 
   it('defaults to created_at when the transition sort is unavailable', () => {
-    const params = setDefaultSort(new URLSearchParams(), false);
+    const params = setDefaultSort(
+      new URLSearchParams(STATUS_FILTER),
+      undefined,
+    );
     expect(params.get('sort_field')).toBe('created_at');
-    expect(deriveSortFromUrl(new URLSearchParams(), false)).toEqual({
+    expect(params.get('sort_order')).toBe('DESC');
+  });
+
+  it('defaults to transitioned_at with a status filter when the server has the stage columns', () => {
+    const params = setDefaultSort(
+      new URLSearchParams(`${STATUS_FILTER}&${HANDLER_FILTER}`),
+      'stage-columns',
+    );
+    expect(params.get('sort_field')).toBe('transitioned_at');
+    expect(params.get('sort_order')).toBe('DESC');
+  });
+
+  it('keeps created_at without a status filter when the server has the stage columns', () => {
+    expect(getDefaultSort(new URLSearchParams(), 'stage-columns')).toEqual({
       field: 'created_at',
       order: 'DESC',
     });
+    expect(
+      getDefaultSort(new URLSearchParams(HANDLER_FILTER), 'stage-columns'),
+    ).toEqual({ field: 'created_at', order: 'DESC' });
   });
 
-  it('defaults to transitioned_at when the transition sort is available', () => {
-    const params = setDefaultSort(new URLSearchParams(), true);
-    expect(params.get('sort_field')).toBe('transitioned_at');
-    expect(params.get('sort_order')).toBe('DESC');
+  it('keeps the transitioned_at default for every view with the legacy indexes', () => {
+    expect(getDefaultSort(new URLSearchParams(), 'entry-tables')).toEqual({
+      field: 'transitioned_at',
+      order: 'DESC',
+    });
   });
 
   it('offers transitioned_at only while the transition sort is available, created_at always', () => {
@@ -39,10 +67,13 @@ describe('invocation sort defaults', () => {
     const transitioned = new URLSearchParams(
       'sort_field=transitioned_at&sort_order=DESC',
     );
-    expect(deriveSortFromUrl(transitioned, false)).toEqual({
-      field: 'created_at',
-      order: 'DESC',
-    });
+    expect(
+      deriveSortFromUrl(
+        transitioned,
+        false,
+        getDefaultSort(transitioned, undefined),
+      ),
+    ).toEqual({ field: 'created_at', order: 'DESC' });
   });
 
   it('ignores a saved transitioned_at sort when the transition sort is unavailable', () => {

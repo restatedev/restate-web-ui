@@ -41,7 +41,7 @@ describe('POST /query/v2/invocations', () => {
             operation: 'IS NOT NULL',
           },
         ],
-        sort: { field: 'modified_at', order: 'DESC' },
+        sort: { field: 'created_at', order: 'DESC' },
       });
 
       expect(sql).toMatchInlineSnapshot(`
@@ -54,7 +54,7 @@ describe('POST /query/v2/invocations', () => {
                 AND ss.scope = 'global'
                 AND ss.target_service_ty = 'workflow'
                 AND ss.limit_key IS NOT NULL
-              ORDER BY ss.modified_at DESC NULLS LAST
+              ORDER BY ss.created_at DESC NULLS LAST
               LIMIT 250",
         ]
       `);
@@ -539,7 +539,7 @@ describe('POST /query/v2/invocations', () => {
             value: 'global',
           },
         ],
-        sort: { field: 'modified_at', order: 'DESC' },
+        sort: { field: 'created_at', order: 'DESC' },
       });
 
       expect(sql).toMatchInlineSnapshot(`
@@ -551,7 +551,7 @@ describe('POST /query/v2/invocations', () => {
                 AND ss.target_service_name IN ('myService')
                 AND ss.target_handler_name IN ('longPass')
                 AND ss.scope = 'global'
-              ORDER BY ss.modified_at DESC NULLS LAST
+              ORDER BY ss.created_at DESC NULLS LAST
               LIMIT 500",
         ]
       `);
@@ -624,7 +624,7 @@ describe('POST /query/v2/invocations', () => {
       `);
     });
 
-    it('uses one invocation-status stream when modified_at owns the order', async () => {
+    it('uses one invocation-status stream when an invocation filter selects mixed statuses', async () => {
       await post('/v2/invocations', {
         filters: [
           {
@@ -634,13 +634,13 @@ describe('POST /query/v2/invocations', () => {
             value: ['succeeded', 'backing-off'],
           },
           {
-            field: 'target_service_name',
+            field: 'target_handler_name',
             type: 'STRING_LIST',
             operation: 'IN',
-            value: ['myService'],
+            value: ['run'],
           },
         ],
-        sort: { field: 'modified_at', order: 'DESC' },
+        sort: { field: 'created_at', order: 'DESC' },
       });
 
       expect(sql).toMatchInlineSnapshot(`
@@ -649,8 +649,8 @@ describe('POST /query/v2/invocations', () => {
                 ss.id AS id
               FROM sys_invocation_status ss
               WHERE ss.status IN ('invoked', 'completed')
-                AND ss.target_service_name IN ('myService')
-              ORDER BY ss.modified_at DESC NULLS LAST
+                AND ss.target_handler_name IN ('run')
+              ORDER BY ss.created_at DESC NULLS LAST
               LIMIT 500",
         ]
       `);
@@ -1367,7 +1367,7 @@ describe('POST /query/v2/invocations', () => {
       ]);
     });
 
-    it('uses one modified_at-ordered stream and point-refines its statuses', async () => {
+    it('uses one stream for an invocation filter and point-refines its statuses', async () => {
       setResponder((statement) => {
         if (statement.includes('FROM sys_invocation_status ss')) {
           return [{ id: 'inv_live' }, { id: 'inv_finished' }];
@@ -1403,13 +1403,13 @@ describe('POST /query/v2/invocations', () => {
             value: ['succeeded', 'backing-off'],
           },
           {
-            field: 'target_service_name',
+            field: 'target_handler_name',
             type: 'STRING_LIST',
             operation: 'IN',
-            value: ['Greeter'],
+            value: ['run'],
           },
         ],
-        sort: { field: 'modified_at', order: 'DESC' },
+        sort: { field: 'created_at', order: 'DESC' },
       });
       const body = await response.json();
 
@@ -1427,8 +1427,8 @@ describe('POST /query/v2/invocations', () => {
                 ss.id AS id
               FROM sys_invocation_status ss
               WHERE ss.status IN ('invoked', 'completed')
-                AND ss.target_service_name IN ('Greeter')
-              ORDER BY ss.modified_at DESC NULLS LAST
+                AND ss.target_handler_name IN ('run')
+              ORDER BY ss.created_at DESC NULLS LAST
               LIMIT 500",
           "SELECT
                 id,
@@ -1475,8 +1475,8 @@ describe('POST /query/v2/invocations', () => {
         limit_key
               FROM sys_invocation i
               WHERE i.id IN ('inv_live', 'inv_finished')
-                AND i.target_service_name IN ('Greeter')
-              ORDER BY i.modified_at DESC NULLS LAST",
+                AND i.target_handler_name IN ('run')
+              ORDER BY i.created_at DESC NULLS LAST",
           "SELECT
                 v.entry_id,
                 v.entry_kind,
@@ -1520,13 +1520,13 @@ describe('POST /query/v2/invocations', () => {
             value: 'running',
           },
           {
-            field: 'target_service_name',
+            field: 'target_handler_name',
             type: 'STRING_LIST',
             operation: 'IN',
-            value: ['Greeter'],
+            value: ['run'],
           },
         ],
-        sort: { field: 'modified_at', order: 'DESC' },
+        sort: { field: 'created_at', order: 'DESC' },
       });
 
       expect((await response.json()).rows).toEqual([]);
@@ -1621,7 +1621,7 @@ describe('POST /query/v2/invocations', () => {
             value: 'global',
           },
         ],
-        sort: { field: 'modified_at', order: 'DESC' },
+        sort: { field: 'created_at', order: 'DESC' },
         mode: { type: 'sampled', sampleSize: 50000 },
       });
 
@@ -1636,13 +1636,13 @@ describe('POST /query/v2/invocations', () => {
                     status,
                     completion_result,
                     completion_failure,
-                    modified_at
+                    created_at
                   FROM sys_invocation_status
                   LIMIT 50000
                 ) ss
               WHERE (ss.status = 'completed' AND ss.completion_result = 'failure' AND COALESCE(LOWER(ss.completion_failure), '') NOT IN ('[409] killed', '[409] canceled', '[409] cancelled'))
                 AND ss.scope = 'global'
-              ORDER BY ss.modified_at DESC NULLS LAST
+              ORDER BY ss.created_at DESC NULLS LAST
               LIMIT 250",
         ]
       `);
@@ -1845,6 +1845,18 @@ describe('POST /query/v2/invocations', () => {
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({
         message: 'id supports only STRING EQUALS or STRING_LIST IN filters',
+      });
+      expect(sql).toEqual([]);
+    });
+
+    it('rejects modified_at as a sort', async () => {
+      const response = await post('/v2/invocations', {
+        sort: { field: 'modified_at', order: 'DESC' },
+      });
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        message: 'Unsupported invocation sort field: modified_at',
       });
       expect(sql).toEqual([]);
     });

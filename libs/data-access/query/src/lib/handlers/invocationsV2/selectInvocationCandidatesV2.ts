@@ -164,7 +164,7 @@ export async function selectInvocationCandidatesV2(
   );
   if (fieldAvailabilityError) return { error: fieldAvailabilityError };
 
-  const queryPlan = createVqueueListQueryPlan(filters, sort);
+  const queryPlan = createVqueueListQueryPlan(filters, sort, context.features);
   const invocationIds = invocationIdsFromFilters(filters);
   if (invocationIds) {
     return {

@@ -11,7 +11,11 @@ import { useEffect } from 'react';
 import { useRestateContext } from '@restate/features-restate-context';
 import { useInvocationsRecent } from './useInvocationsMemory';
 import { TERMINAL_INVOCATION_STATUSES } from '@restate/data-access-admin-api-spec';
-import { useCanSortInvocationsByTransition } from '@restate/data-access-admin-api-hooks';
+import { useInvocationTransitionSort } from '@restate/data-access-admin-api-hooks';
+import {
+  isTransitionSortDefault,
+  type InvocationTransitionSort,
+} from '@restate/data-access-query';
 import { describeStatusFilter } from './describeStatusFilter';
 
 // ─────────────────────────────────────────────────────────────
@@ -154,19 +158,23 @@ const ALL_INVOCATIONS_SHORTCUT: InvocationShortcut = {
 
 function shortcutSort(
   s: InvocationShortcut,
-  canSortByTransition: boolean,
+  transitionSort: InvocationTransitionSort,
 ): InvocationShortcut['sort'] {
-  return s.sort?.field === 'created_at' && canSortByTransition
+  return s.sort?.field === 'created_at' &&
+    isTransitionSortDefault(
+      transitionSort,
+      s.filters.map(({ id }) => id),
+    )
     ? { field: 'transitioned_at', order: 'DESC' }
     : s.sort;
 }
 
 function shortcutSearch(
   s: InvocationShortcut,
-  canSortByTransition: boolean,
+  transitionSort: InvocationTransitionSort,
 ): string {
   const params = new URLSearchParams();
-  const sort = shortcutSort(s, canSortByTransition);
+  const sort = shortcutSort(s, transitionSort);
   for (const f of s.filters) {
     params.set(
       `filter_${f.id}`,
@@ -192,9 +200,9 @@ function shortcutSearch(
 function shortcutHref(
   path: string,
   s: InvocationShortcut,
-  canSortByTransition: boolean,
+  transitionSort: InvocationTransitionSort,
 ): string {
-  return `${path}?${shortcutSearch(s, canSortByTransition)}`;
+  return `${path}?${shortcutSearch(s, transitionSort)}`;
 }
 
 const FALLBACK_INVOCATIONS_PRESET = 'processing';
@@ -208,13 +216,13 @@ let configuredDefaultInvocationsPreset: string | undefined =
  */
 export function getInvocationPresetSearch(
   id: string,
-  canSortByTransition: boolean,
+  transitionSort: InvocationTransitionSort,
 ): string {
   const shortcut =
     id === ALL_INVOCATIONS_SHORTCUT.id
       ? ALL_INVOCATIONS_SHORTCUT
       : INVOCATION_SHORTCUTS.find((s) => s.id === id);
-  return shortcut ? shortcutSearch(shortcut, canSortByTransition) : '';
+  return shortcut ? shortcutSearch(shortcut, transitionSort) : '';
 }
 
 export interface InvocationPresetDefinition {
@@ -226,7 +234,7 @@ export interface InvocationPresetDefinition {
 }
 
 export function listInvocationPresets(
-  canSortByTransition = false,
+  transitionSort?: InvocationTransitionSort,
 ): InvocationPresetDefinition[] {
   return [
     ...INVOCATION_SHORTCUTS.slice(0, 3),
@@ -237,7 +245,7 @@ export function listInvocationPresets(
     label: shortcut.label,
     hint: shortcut.hint,
     filters: shortcut.filters,
-    search: shortcutSearch(shortcut, canSortByTransition),
+    search: shortcutSearch(shortcut, transitionSort),
   }));
 }
 
@@ -432,7 +440,7 @@ export function InvocationsSidebarItem({
   const path = `${baseUrl}/invocations`;
   const { recent } = useInvocationsRecent();
   const { defaultInvocationsPreset } = useRestateContext();
-  const canSortByTransition = useCanSortInvocationsByTransition();
+  const transitionSort = useInvocationTransitionSort();
   const location = useLocation();
   const shortcuts = INVOCATION_SHORTCUTS;
 
@@ -461,7 +469,7 @@ export function InvocationsSidebarItem({
     classifyInvocationsUrl(path, loc.pathname, loc.searchParams);
 
   const presetSubItems: SidebarSubItem[] = shortcuts.map((s) => ({
-    href: shortcutHref(path, s, canSortByTransition),
+    href: shortcutHref(path, s, transitionSort),
     label: s.label,
     hint: s.hint,
     match: ((loc) => {
@@ -471,7 +479,7 @@ export function InvocationsSidebarItem({
     preserveSearchParams,
   }));
   const allSubItem: SidebarSubItem = {
-    href: shortcutHref(path, ALL_INVOCATIONS_SHORTCUT, canSortByTransition),
+    href: shortcutHref(path, ALL_INVOCATIONS_SHORTCUT, transitionSort),
     label: 'All',
     match: (loc) => classify(loc)?.kind === 'all',
     preserveSearchParams,
@@ -523,7 +531,7 @@ export function InvocationsSidebarItem({
     if (preset) {
       const presetId = preset.id;
       extraSubItems.push({
-        href: shortcutHref(path, preset, canSortByTransition),
+        href: shortcutHref(path, preset, transitionSort),
         label: preset.label,
         match: (loc) => {
           const k = classify(loc);
@@ -555,7 +563,7 @@ export function InvocationsSidebarItem({
 
   return (
     <SidebarNavItem
-      href={shortcutHref(path, defaultShortcut, canSortByTransition)}
+      href={shortcutHref(path, defaultShortcut, transitionSort)}
       icon={IconName.Invocation}
       label="Invocations"
       preserveSearchParams={preserveSearchParams}

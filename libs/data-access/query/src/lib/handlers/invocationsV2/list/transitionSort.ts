@@ -1,4 +1,8 @@
 import {
+  usesIndexesV1,
+  usesInvocationStageColumns,
+} from '../../../uiFeatures.js';
+import {
   INVOCATION_LIST_FIELDS,
   type InvocationListField,
   type InvocationListTable,
@@ -20,5 +24,39 @@ function isOnVqueueTable(field: string) {
 export function entryTablesSupportFilters(filterFields: Iterable<string>) {
   return [...filterFields].every(
     (field) => ENTRY_INDEX_FILTER_FIELDS.has(field) || isOnVqueueTable(field),
+  );
+}
+
+export type InvocationTransitionSort =
+  | 'stage-columns'
+  | 'entry-tables'
+  | undefined;
+
+export function getInvocationTransitionSort(context: {
+  features: ReadonlySet<string>;
+}): InvocationTransitionSort {
+  if (usesInvocationStageColumns(context)) return 'stage-columns';
+  if (usesIndexesV1(context)) return 'entry-tables';
+  return undefined;
+}
+
+export function transitionSortSupportsFilters(
+  transitionSort: InvocationTransitionSort,
+  filterFields: Iterable<string>,
+) {
+  return (
+    transitionSort === 'stage-columns' ||
+    (transitionSort === 'entry-tables' &&
+      entryTablesSupportFilters(filterFields))
+  );
+}
+
+export function isTransitionSortDefault(
+  transitionSort: InvocationTransitionSort,
+  filterFields: Iterable<string>,
+) {
+  return (
+    transitionSort === 'entry-tables' ||
+    (transitionSort === 'stage-columns' && [...filterFields].includes('status'))
   );
 }

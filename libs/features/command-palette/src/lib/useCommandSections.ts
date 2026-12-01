@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import {
-  useCanSortInvocationsByTransition,
+  useInvocationTransitionSort,
   useListDeployments,
   useListServices,
 } from '@restate/data-access-admin-api-hooks';
@@ -234,7 +234,7 @@ export function useCommandSections(
   const queryHistory = useQueryHistory();
   const batch = useBatchOperations();
   const { schema: invocationFilterSchema } = useInvocationFilterSchema();
-  const canSortByTransition = useCanSortInvocationsByTransition();
+  const transitionSort = useInvocationTransitionSort();
   const hasLastQuery = Boolean(getLastQuery());
 
   const toPage = useCallback(
@@ -328,7 +328,7 @@ export function useCommandSections(
     ];
 
     const invocationPages: Command[] = [
-      ...listInvocationPresets(canSortByTransition).map<Command>((preset) => ({
+      ...listInvocationPresets(transitionSort).map<Command>((preset) => ({
         id: `page:invocations:${preset.id}`,
         label: preset.label,
         icon: IconName.Invocation,
@@ -482,7 +482,7 @@ export function useCommandSections(
   }, [
     services,
     baseUrl,
-    canSortByTransition,
+    transitionSort,
     hasLastQuery,
     toPage,
     toHere,
@@ -821,7 +821,7 @@ export function useCommandSections(
     const mentionedServices = serviceList.filter((service) =>
       tokens.includes(service.name.toLowerCase()),
     );
-    const batchActions = listInvocationPresets(canSortByTransition).flatMap(
+    const batchActions = listInvocationPresets(transitionSort).flatMap(
       (preset) =>
         (PRESET_BATCH_ACTIONS[preset.id] ?? [])
           .filter((actionId) => requestedBatchActions.includes(actionId))
@@ -927,7 +927,7 @@ export function useCommandSections(
     toHere,
     batch,
     invocationFilterSchema,
-    canSortByTransition,
+    transitionSort,
     tunnel?.isEnabled,
   ]);
 

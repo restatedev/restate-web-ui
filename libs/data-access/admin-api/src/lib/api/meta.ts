@@ -5,6 +5,9 @@ import type {
   UseQueryOptions,
 } from '@tanstack/react-query';
 import {
+  hasInvocationStageColumns,
+  INVOCATION_STAGE_COLUMNS_FEATURE,
+  INVOCATION_STAGE_COLUMNS_QUERY,
   QUERY_ENGINE_V2_DEFAULT_FEATURE,
   STATS_SERVER_FEATURE,
   STATS_TABLES_QUERY_ENGINE_FEATURE,
@@ -22,6 +25,7 @@ export interface MetaSnapshot {
   /** Raw flags; the middleware filters to enabled names when building the header. */
   features?: Record<string, boolean>;
   query_engine?: { default_engine?: string; stats_tables?: boolean };
+  invocation_stage_columns?: boolean;
 }
 
 function resolveBaseUrl(baseUrl: string): string {
@@ -56,7 +60,12 @@ export function getEnabledFeatures(
   meta?: MetaSnapshot,
   queryEngine?: QueryEngine,
 ): string[] {
-  const features = getServerFeatures(meta);
+  const features = [
+    ...getServerFeatures(meta),
+    ...(meta?.invocation_stage_columns
+      ? [INVOCATION_STAGE_COLUMNS_FEATURE]
+      : []),
+  ];
   if (!queryEngine || !getServerQueryEngine(meta)) {
     return features;
   }
@@ -140,7 +149,25 @@ export function setMetaPersister(p: MetaPersisterFn): void {
   metaPersister = p;
 }
 
+async function fetchInvocationStageColumns(
+  baseUrl: string,
+): Promise<boolean | undefined> {
+  try {
+    const data = await getQueryClient().ensureQueryData(
+      adminApi('query', '/query', 'post', {
+        baseUrl,
+        body: { query: INVOCATION_STAGE_COLUMNS_QUERY },
+        parameters: { query: { name: 'invocation-stage-columns' } },
+      }),
+    );
+    return hasInvocationStageColumns(data?.rows);
+  } catch {
+    return undefined;
+  }
+}
+
 async function fetchMeta(baseUrl: string): Promise<MetaSnapshot> {
+  const invocationStageColumns = fetchInvocationStageColumns(baseUrl);
   try {
     const data = await getQueryClient().ensureQueryData(
       adminApi('query', '/version', 'get', { baseUrl }),
@@ -149,6 +176,7 @@ async function fetchMeta(baseUrl: string): Promise<MetaSnapshot> {
       version: data?.version,
       features: data?.features,
       query_engine: data?.query_engine ?? undefined,
+      invocation_stage_columns: await invocationStageColumns,
     };
   } catch {
     // Network/auth failure — degrade to fallback so callers always

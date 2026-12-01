@@ -1,15 +1,22 @@
 export { query, routes } from './lib/query.js';
 export { resolveRelativeDateFilters } from './lib/convertFilters.js';
-export { entryTablesSupportFilters } from './lib/handlers/invocationsV2/list/transitionSort.js';
+export {
+  getInvocationTransitionSort,
+  isTransitionSortDefault,
+  transitionSortSupportsFilters,
+  type InvocationTransitionSort,
+} from './lib/handlers/invocationsV2/list/transitionSort.js';
 export { canSummarizeInvocationsFromStats } from './lib/handlers/invocationsV2/summary/statsSources.js';
 export {
+  hasInvocationStageColumns,
   INDEXES_V1_UI_FEATURE,
+  INVOCATION_STAGE_COLUMNS_FEATURE,
+  INVOCATION_STAGE_COLUMNS_QUERY,
   QUERY_ENGINE_V2_DEFAULT_FEATURE,
   STATS_SERVER_FEATURE,
   STATS_TABLES_QUERY_ENGINE_FEATURE,
   UI_FEATURE_SERVER_FEATURES,
   UI_FEATURES_HEADER,
-  usesIndexesV1,
   usesStatsTables,
   withUiFeatures,
 } from './lib/uiFeatures.js';

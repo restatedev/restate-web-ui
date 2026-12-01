@@ -13,7 +13,11 @@ import { useSchema } from './useSchema';
 import { COLUMN_QUERY_PREFIX, ColumnKey } from './columns';
 import { setUserLastSort } from './userPreferences';
 import { useInvocationsLastQuery } from '@restate/util-sidebar-nav';
-import { useCanSortInvocationsByTransition } from '@restate/data-access-admin-api-hooks';
+import { useInvocationTransitionSort } from '@restate/data-access-admin-api-hooks';
+import {
+  isTransitionSortDefault,
+  type InvocationTransitionSort,
+} from '@restate/data-access-query';
 
 export const SORT_QUERY_PREFIX = 'sort_';
 
@@ -33,10 +37,25 @@ export function isSortFieldAvailable(
   return field !== 'transitioned_at' || canSortByTransition;
 }
 
-export function getDefaultSortField(
-  canSortByTransition: boolean,
-): InvocationUiSortField {
-  return canSortByTransition ? 'transitioned_at' : 'created_at';
+function urlFilterFields(searchParams: URLSearchParams) {
+  return Array.from(searchParams.keys())
+    .filter((key) => key.startsWith(FILTER_QUERY_PREFIX))
+    .map((key) => key.slice(FILTER_QUERY_PREFIX.length));
+}
+
+export function getDefaultSort(
+  searchParams: URLSearchParams,
+  transitionSort: InvocationTransitionSort,
+): { field: InvocationUiSortField; order: InvocationV2Sort['order'] } {
+  return {
+    field: isTransitionSortDefault(
+      transitionSort,
+      urlFilterFields(searchParams),
+    )
+      ? 'transitioned_at'
+      : 'created_at',
+    order: 'DESC',
+  };
 }
 
 // Sentinel sort field meaning "don't sort": the list query then omits its
@@ -75,21 +94,15 @@ export function setSort(searchParams: URLSearchParams, sort: InvocationV2Sort) {
 
 export function setDefaultSort(
   searchParams: URLSearchParams,
-  canSortByTransition: boolean,
+  transitionSort: InvocationTransitionSort,
 ) {
-  return setSort(searchParams, {
-    field: getDefaultSortField(canSortByTransition),
-    order: 'DESC',
-  });
+  return setSort(searchParams, getDefaultSort(searchParams, transitionSort));
 }
 
 export function deriveSortFromUrl(
   searchParams: URLSearchParams,
   canSortByTransition: boolean,
-  fallback: SortSelection = {
-    field: getDefaultSortField(canSortByTransition),
-    order: 'DESC',
-  },
+  fallback: SortSelection,
 ): SortSelection {
   if (isNoSort(searchParams)) {
     return { field: SORT_NONE, order: 'DESC' };
@@ -110,7 +123,7 @@ export function deriveSortFromUrl(
 export function useListInvocationsParameters() {
   const [searchParams] = useInvocationSearchParams();
   const { schema, isLoading } = useSchema();
-  const canSortByTransition = useCanSortInvocationsByTransition();
+  const transitionSort = useInvocationTransitionSort();
   const searchString = searchParams.toString();
 
   const listInvocationsParameters = useMemo<
@@ -129,13 +142,17 @@ export function useListInvocationsParameters() {
         } as InvocationV2Filter,
       ];
     });
-    const selection = deriveSortFromUrl(searchParams, canSortByTransition);
+    const selection = deriveSortFromUrl(
+      searchParams,
+      transitionSort !== undefined,
+      getDefaultSort(searchParams, transitionSort),
+    );
     const sort =
       selection.field === SORT_NONE
         ? undefined
         : (selection as InvocationV2Sort);
     return { filters, sort };
-  }, [searchString, schema, isLoading, canSortByTransition]);
+  }, [searchString, schema, isLoading, transitionSort]);
 
   return { schema, isLoading, listInvocationsParameters };
 }
@@ -143,7 +160,7 @@ export function useListInvocationsParameters() {
 /**
  * Form state for the invocations query toolbar. Initial state is derived
  * from the URL on mount; callers should re-mount this hook (via a `key`
- * keyed off the URL and `useCanSortInvocationsByTransition`) so the form
+ * keyed off the URL and `useInvocationTransitionSort`) so the form
  * snaps to the current URL whenever it changes externally (e.g. sidebar
  * navigation) or the server's features arrive. Editing inside the form
  * does not change the URL until `commitQuery` is called.
@@ -159,10 +176,14 @@ export function useInvocationsForm({
 }) {
   const [searchParams, setSearchParams] = useInvocationSearchParams();
   const { saveLastQuery } = useInvocationsLastQuery();
-  const canSortByTransition = useCanSortInvocationsByTransition();
+  const transitionSort = useInvocationTransitionSort();
 
   const [sortParams, _setSortParams] = useState<SortSelection>(() =>
-    deriveSortFromUrl(searchParams, canSortByTransition),
+    deriveSortFromUrl(
+      searchParams,
+      transitionSort !== undefined,
+      getDefaultSort(searchParams, transitionSort),
+    ),
   );
   const sortManuallyChangedRef = useRef(false);
   const setSortParams = useCallback<typeof _setSortParams>((value) => {

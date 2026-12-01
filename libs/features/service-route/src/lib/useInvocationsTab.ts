@@ -1,12 +1,15 @@
 import {
-  useCanSortInvocationsByTransition,
+  useInvocationTransitionSort,
   useListInvocationsV2,
 } from '@restate/data-access-admin-api-hooks';
 import {
   normalizeInvocationStatus,
   type components,
 } from '@restate/data-access-admin-api-spec';
-import { entryTablesSupportFilters } from '@restate/data-access-query';
+import {
+  isTransitionSortDefault,
+  transitionSortSupportsFilters,
+} from '@restate/data-access-query';
 import {
   deriveSortFromUrl,
   doInvocationCountsDisagree,
@@ -73,13 +76,18 @@ export function useInvocationsTab(
     ...baseFilters,
     ...(statusFilter ? [statusFilter as FilterItem] : []),
   ];
-  const canSortByTransition =
-    useCanSortInvocationsByTransition() &&
-    entryTablesSupportFilters(filters.map(({ field }) => field));
+  const transitionSort = useInvocationTransitionSort();
+  const filterFields = filters.map(({ field }) => field);
+  const canSortByTransition = transitionSortSupportsFilters(
+    transitionSort,
+    filterFields,
+  );
   const sortParams = deriveSortFromUrl(
     searchParams,
     canSortByTransition,
-    canSortByTransition ? { field: 'transitioned_at', order: 'DESC' } : NO_SORT,
+    canSortByTransition && isTransitionSortDefault(transitionSort, filterFields)
+      ? { field: 'transitioned_at', order: 'DESC' }
+      : NO_SORT,
   );
   const sort =
     sortParams.field === SORT_NONE
