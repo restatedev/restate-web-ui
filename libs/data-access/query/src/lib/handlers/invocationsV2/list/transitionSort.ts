@@ -40,15 +40,22 @@ export function getInvocationTransitionSort(context: {
   return undefined;
 }
 
+function hasStatusFilter(filterFields: Iterable<string>) {
+  return [...filterFields].includes('status');
+}
+
 export function transitionSortSupportsFilters(
   transitionSort: InvocationTransitionSort,
   filterFields: Iterable<string>,
 ) {
-  return (
-    transitionSort === 'stage-columns' ||
-    (transitionSort === 'entry-tables' &&
-      entryTablesSupportFilters(filterFields))
-  );
+  switch (transitionSort) {
+    case 'stage-columns':
+      return hasStatusFilter(filterFields);
+    case 'entry-tables':
+      return entryTablesSupportFilters(filterFields);
+    default:
+      return false;
+  }
 }
 
 export function isTransitionSortDefault(
@@ -57,6 +64,6 @@ export function isTransitionSortDefault(
 ) {
   return (
     transitionSort === 'entry-tables' ||
-    (transitionSort === 'stage-columns' && [...filterFields].includes('status'))
+    (transitionSort === 'stage-columns' && hasStatusFilter(filterFields))
   );
 }

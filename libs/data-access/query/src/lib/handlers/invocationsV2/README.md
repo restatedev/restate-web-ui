@@ -72,8 +72,8 @@ the forms the server's entry indexes read:
 | Granular live statuses    | Best-effort stream, as on older servers |
 
 `transitioned_at` then also sorts invocation-owned filters. It reads an index
-only with a status or stage condition, so the UI makes it the default only for
-views with a status filter.
+only with a status or stage condition, so the UI offers it, and makes it the
+default, only for views with a status filter.
 
 ## `POST /query/v2/invocations/summary`
 

@@ -5,6 +5,7 @@ export {
   getInvocationPreset,
   getInvocationPresetSearch,
   getDefaultInvocationsPreset,
+  getInvocationsTransitionSort,
   setDefaultInvocationsPreset,
   listInvocationPresets,
   getInvocationStatusPreset,

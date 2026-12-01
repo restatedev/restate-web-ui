@@ -34,6 +34,7 @@ import {
   getInvocationPresetSearch,
   getDefaultInvocationsPreset,
   getInvocationsLastQuery,
+  getInvocationsTransitionSort,
   matchesAnyInvocationPreset,
   useInvocationsLastQuery,
   useInvocationsRecent,
@@ -90,11 +91,11 @@ import {
 } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  getLastInvocationTransitionSort,
   useInvocationTransitionSort,
   useListDeployments,
   useListInvocationsV2,
 } from '@restate/data-access-admin-api-hooks';
+import { isFeatureEnabled } from '@restate/util-feature-flag';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
   VQueueStageLegend,
@@ -121,6 +122,7 @@ import {
   setDefaultSort,
   setSort,
   SORT_QUERY_PREFIX,
+  supportsTransitionSort,
   useInvocationsForm,
   useListInvocationsParameters,
 } from './useInvocationsQueryFilters';
@@ -1114,11 +1116,23 @@ function Footnote({
 
 export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   const url = new URL(request.url);
-  const lastTransitionSort = getLastInvocationTransitionSort();
-  const transitionSort = lastTransitionSort?.transitionSort;
-  const canSortByTransition = lastTransitionSort
-    ? transitionSort !== undefined
-    : true;
+  // `request.url` includes the router basename (e.g. web-ui's `/ui`), which
+  // the RestateContext `baseUrl` that the page scopes its saved query by does
+  // not. Strip the basename (Vite's per-app `BASE_URL`) so the loader reads
+  // the same scope bucket the page wrote to.
+  const basename = (
+    import.meta as ImportMeta & { env: { BASE_URL: string } }
+  ).env.BASE_URL.replace(/\/+$/, '');
+  const path = url.pathname.startsWith(basename)
+    ? url.pathname.slice(basename.length)
+    : url.pathname;
+  const scope = path.replace(/\/invocations$/, '');
+  const knownTransitionSort = getInvocationsTransitionSort(scope);
+  const transitionSort = knownTransitionSort
+    ? knownTransitionSort.transitionSort
+    : isFeatureEnabled('FEATURE_INDEXES_V1')
+      ? 'entry-tables'
+      : undefined;
   let params = new URLSearchParams(url.searchParams);
   const originalParams = new URLSearchParams(url.searchParams);
   originalParams.sort();
@@ -1157,19 +1171,7 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   // URL with the restored filter_*/sort_*/column keys.
   if (params.get('restore') === '1') {
     params.delete('restore');
-    // `request.url` includes the router basename (e.g. web-ui's `/ui`), which
-    // the RestateContext `baseUrl` that the page scopes its saved query by does
-    // not. Strip the basename (Vite's per-app `BASE_URL`) so the loader reads
-    // the same scope bucket the page wrote to.
-    const basename = (
-      import.meta as ImportMeta & { env: { BASE_URL: string } }
-    ).env.BASE_URL.replace(/\/+$/, '');
-    const path = url.pathname.startsWith(basename)
-      ? url.pathname.slice(basename.length)
-      : url.pathname;
-    const lastQuery = getInvocationsLastQuery(
-      path.replace(/\/invocations$/, ''),
-    );
+    const lastQuery = getInvocationsLastQuery(scope);
     if (lastQuery) {
       Array.from(lastQuery.keys())
         .filter(
@@ -1203,6 +1205,9 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
     showInfoNotification('Pending is now called New');
   }
 
+  const canSortByTransition = knownTransitionSort
+    ? supportsTransitionSort(params, transitionSort)
+    : true;
   if (!isSortValid(params, canSortByTransition) && !isNoSort(params)) {
     const userSort = getUserLastSort(canSortByTransition);
     if (userSort) {

@@ -12,7 +12,7 @@ import {
   type InvocationTransitionSort,
 } from '@restate/data-access-query';
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { alignInvocationSummaryBreakdowns } from './invocationSummaryBreakdowns';
 
 type InboxBreakdownData =
@@ -192,22 +192,8 @@ export function useCanSummarizeInvocationsFromStats({
   );
 }
 
-let lastInvocationTransitionSort:
-  | { transitionSort: InvocationTransitionSort }
-  | undefined;
-
-export function getLastInvocationTransitionSort() {
-  return lastInvocationTransitionSort;
-}
-
 export function useInvocationTransitionSort(): InvocationTransitionSort {
-  const transitionSort = getInvocationTransitionSort({
-    features: useQueryHandlerFeatures(),
-  });
-  useEffect(() => {
-    lastInvocationTransitionSort = { transitionSort };
-  }, [transitionSort]);
-  return transitionSort;
+  return getInvocationTransitionSort({ features: useQueryHandlerFeatures() });
 }
 
 export function useProgressiveInvocationSummaryV2(

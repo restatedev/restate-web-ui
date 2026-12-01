@@ -261,6 +261,16 @@ export function getDefaultInvocationsPreset(): string | undefined {
   return configuredDefaultInvocationsPreset;
 }
 
+const transitionSortByBaseUrl = new Map<string, InvocationTransitionSort>();
+
+export function getInvocationsTransitionSort(
+  baseUrl: string,
+): { transitionSort: InvocationTransitionSort } | undefined {
+  return transitionSortByBaseUrl.has(baseUrl)
+    ? { transitionSort: transitionSortByBaseUrl.get(baseUrl) }
+    : undefined;
+}
+
 // ─────────────────────────────────────────────────────────────
 // URL classification
 //
@@ -452,6 +462,10 @@ export function InvocationsSidebarItem({
   useEffect(() => {
     setDefaultInvocationsPreset(resolvedDefaultInvocationsPreset);
   }, [resolvedDefaultInvocationsPreset]);
+
+  useEffect(() => {
+    transitionSortByBaseUrl.set(baseUrl, transitionSort);
+  }, [baseUrl, transitionSort]);
 
   // The Invocations nav link lands on the configured preset.
   const defaultShortcut =

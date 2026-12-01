@@ -4,6 +4,7 @@ import {
   getDefaultSort,
   isSortValid,
   setDefaultSort,
+  supportsTransitionSort,
 } from './useInvocationsQueryFilters';
 import { getUserLastSort, setUserLastSort } from './userPreferences';
 
@@ -50,6 +51,33 @@ describe('invocation sort defaults', () => {
       field: 'transitioned_at',
       order: 'DESC',
     });
+  });
+
+  it('supports transitioned_at on 1.8.2 only with a status filter', () => {
+    expect(
+      supportsTransitionSort(
+        new URLSearchParams(STATUS_FILTER),
+        'stage-columns',
+      ),
+    ).toBe(true);
+    expect(
+      supportsTransitionSort(
+        new URLSearchParams(HANDLER_FILTER),
+        'stage-columns',
+      ),
+    ).toBe(false);
+    expect(supportsTransitionSort(new URLSearchParams(), 'stage-columns')).toBe(
+      false,
+    );
+    expect(
+      supportsTransitionSort(
+        new URLSearchParams(HANDLER_FILTER),
+        'entry-tables',
+      ),
+    ).toBe(false);
+    expect(supportsTransitionSort(new URLSearchParams(), 'entry-tables')).toBe(
+      true,
+    );
   });
 
   it('offers transitioned_at only while the transition sort is available, created_at always', () => {

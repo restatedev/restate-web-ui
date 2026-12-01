@@ -16,6 +16,7 @@ import { useInvocationsLastQuery } from '@restate/util-sidebar-nav';
 import { useInvocationTransitionSort } from '@restate/data-access-admin-api-hooks';
 import {
   isTransitionSortDefault,
+  transitionSortSupportsFilters,
   type InvocationTransitionSort,
 } from '@restate/data-access-query';
 
@@ -41,6 +42,16 @@ function urlFilterFields(searchParams: URLSearchParams) {
   return Array.from(searchParams.keys())
     .filter((key) => key.startsWith(FILTER_QUERY_PREFIX))
     .map((key) => key.slice(FILTER_QUERY_PREFIX.length));
+}
+
+export function supportsTransitionSort(
+  searchParams: URLSearchParams,
+  transitionSort: InvocationTransitionSort,
+) {
+  return transitionSortSupportsFilters(
+    transitionSort,
+    urlFilterFields(searchParams),
+  );
 }
 
 export function getDefaultSort(
@@ -144,7 +155,7 @@ export function useListInvocationsParameters() {
     });
     const selection = deriveSortFromUrl(
       searchParams,
-      transitionSort !== undefined,
+      supportsTransitionSort(searchParams, transitionSort),
       getDefaultSort(searchParams, transitionSort),
     );
     const sort =
@@ -181,7 +192,7 @@ export function useInvocationsForm({
   const [sortParams, _setSortParams] = useState<SortSelection>(() =>
     deriveSortFromUrl(
       searchParams,
-      transitionSort !== undefined,
+      supportsTransitionSort(searchParams, transitionSort),
       getDefaultSort(searchParams, transitionSort),
     ),
   );
