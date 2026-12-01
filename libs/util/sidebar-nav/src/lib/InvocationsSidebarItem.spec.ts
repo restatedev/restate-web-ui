@@ -34,16 +34,29 @@ describe('invocation shortcut sorting', () => {
     ]);
   });
 
-  it('sorts status presets by last transition with stage columns, All by creation', () => {
+  it('sorts status presets by last transition with the entry index, All by creation', () => {
     for (const id of STATUS_PRESETS) {
-      expect(sort(getInvocationPresetSearch(id, 'stage-columns'))).toEqual([
+      expect(sort(getInvocationPresetSearch(id, 'stage-index'))).toEqual([
         'transitioned_at',
         'DESC',
       ]);
     }
-    expect(sort(getInvocationPresetSearch('all', 'stage-columns'))).toEqual([
+    expect(sort(getInvocationPresetSearch('all', 'stage-index'))).toEqual([
       'created_at',
       'DESC',
+    ]);
+  });
+
+  it('keeps the created_at sorts when the server scans for the stage columns', () => {
+    for (const id of ['processing', 'inflight', 'all']) {
+      expect(sort(getInvocationPresetSearch(id, 'stage-columns'))).toEqual([
+        'created_at',
+        'DESC',
+      ]);
+    }
+    expect(sort(getInvocationPresetSearch('stuck', 'stage-columns'))).toEqual([
+      'created_at',
+      'ASC',
     ]);
   });
 
@@ -63,7 +76,11 @@ describe('invocation shortcut columns', () => {
   }
 
   it('shows Last transition at instead of Modified at where the transition sort exists', () => {
-    for (const transitionSort of ['stage-columns', 'entry-tables'] as const) {
+    for (const transitionSort of [
+      'stage-index',
+      'stage-columns',
+      'entry-tables',
+    ] as const) {
       expect(columns(getInvocationPresetSearch('all', transitionSort))).toEqual(
         ['id', 'created_at', 'transitioned_at', 'duration', 'target', 'status'],
       );
