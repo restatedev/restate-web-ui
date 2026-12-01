@@ -2,19 +2,34 @@ import {
   type FilterItem,
   getInvocationStatusesForStage,
   INVOCATION_STATUS_DEFINITIONS,
+  INVOCATION_SUMMARY_STAGES,
 } from '@restate/data-access-admin-api-spec';
 import type { InvocationStatus } from '../../../invocationStatuses.js';
+import { usesInvocationStageColumns } from '../../../uiFeatures.js';
 import { quoteSqlString, type QueryContext } from '../../shared.js';
-import type {
-  InvocationFilterV2,
-  ResolvedInvocationModeV2,
+import {
+  sqlStringList,
+  type InvocationFilterV2,
+  type ResolvedInvocationModeV2,
 } from '../shared.js';
-import { invocationStatusClauses } from '../list/invocationStatusFilters.js';
+import { resolveInvocationStatusSelection } from '../list/createVqueueListQueryPlan.js';
+import {
+  invocationStatusClauses,
+  invocationStatusFilterClauses,
+  invocationStatusPredicate,
+  invocationStatusPredicateColumns,
+} from '../list/invocationStatusFilters.js';
 import {
   invocationStatusSampleColumns,
   needsInvocationStateJoin,
 } from '../list/invocationStatusPlan.js';
+import {
+  LIVE_BUCKETS,
+  STAGE_LABELS,
+  TERMINAL_BUCKETS,
+} from './queryInvocationSummaryFromVqueues.js';
 import type {
+  InvocationStageSummaryBucket,
   InvocationStatusSummaryBucket,
   InvocationSummaryQueryResult,
 } from './types.js';
@@ -28,6 +43,43 @@ type SummaryRow = {
 type CountRow = {
   count?: number | string;
 };
+
+type StatusDefinition = Omit<InvocationStatusSummaryBucket, 'count'>;
+
+const STATUS_STAGES = new Map(
+  INVOCATION_STATUS_DEFINITIONS.map(({ key, stage }) => [key, stage]),
+);
+
+const STATUS_DEFINITIONS = Object.fromEntries(
+  INVOCATION_STATUS_DEFINITIONS.map(({ key, label }) => [
+    key,
+    { key, label, statuses: [key] },
+  ]),
+) as Record<InvocationStatus, StatusDefinition>;
+
+const COARSE_STATUS_DEFINITIONS: StatusDefinition[] = [
+  ...(['scheduled', 'new'] as const).map(
+    (status) => STATUS_DEFINITIONS[status],
+  ),
+  {
+    key: 'ready-yielded-backing-off',
+    label: 'Ready, yielded or backing off',
+    statuses: ['ready', 'yielded', 'backing-off'],
+  },
+  ...(['running', 'suspended', 'paused', 'succeeded'] as const).map(
+    (status) => STATUS_DEFINITIONS[status],
+  ),
+  {
+    key: 'failed',
+    label: 'Failed, cancelled or killed',
+    statuses: ['failed', 'cancelled', 'killed'],
+  },
+];
+
+const EFFECTIVE_STATUS_DEFINITIONS: StatusDefinition[] = [
+  ...LIVE_BUCKETS,
+  ...TERMINAL_BUCKETS,
+];
 
 function statusExpression(statusAlias: string, stateAlias: string) {
   return `CASE
@@ -65,6 +117,10 @@ function stageValues(filter: FilterItem) {
       : [];
 }
 
+function isNegative(filter: FilterItem) {
+  return filter.operation === 'NOT_EQUALS' || filter.operation === 'NOT_IN';
+}
+
 function stageFilterClause(
   filter: FilterItem,
   statusAlias: string,
@@ -74,9 +130,15 @@ function stageFilterClause(
     stagePredicate(stage, statusAlias, stateAlias),
   );
   const matches = predicates.length ? `(${predicates.join(' OR ')})` : 'FALSE';
-  return filter.operation === 'NOT_EQUALS' || filter.operation === 'NOT_IN'
-    ? `${matches} IS NOT TRUE`
-    : matches;
+  return isNegative(filter) ? `${matches} IS NOT TRUE` : matches;
+}
+
+function stageColumnFilterClause(filter: FilterItem, alias: string) {
+  const stages = stageValues(filter);
+  const matches = stages.length
+    ? `${alias}.stage IN (${sqlStringList(stages)})`
+    : 'FALSE';
+  return isNegative(filter) ? `(${matches}) IS NOT TRUE` : matches;
 }
 
 function needsStateJoinForStages(filters: InvocationFilterV2[]) {
@@ -89,23 +151,94 @@ function needsStateJoinForStages(filters: InvocationFilterV2[]) {
   );
 }
 
+function selectedStatuses(filters: InvocationFilterV2[]) {
+  const selection = resolveInvocationStatusSelection(filters);
+  return selection.type === 'selected' ? [...selection.statuses] : undefined;
+}
+
+function stageFilters(filters: InvocationFilterV2[]) {
+  return filters.filter(({ field }) => field === 'stage') as FilterItem[];
+}
+
 function summaryFilterClauses(
+  context: QueryContext,
   filters: InvocationFilterV2[],
   statusAlias: string,
   stateAlias: string,
 ) {
+  if (usesInvocationStageColumns(context)) {
+    const statuses = selectedStatuses(filters);
+    return [
+      ...(statuses
+        ? [invocationStatusPredicate(statuses, statusAlias, context.features)]
+        : []),
+      ...invocationStatusFilterClauses(filters, statusAlias),
+      ...stageFilters(filters).map((filter) =>
+        stageColumnFilterClause(filter, statusAlias),
+      ),
+    ];
+  }
   return [
     ...invocationStatusClauses(
       filters.filter(({ field }) => field !== 'stage'),
       statusAlias,
       stateAlias,
     ),
-    ...filters
-      .filter(({ field }) => field === 'stage')
-      .map((filter) =>
-        stageFilterClause(filter as FilterItem, statusAlias, stateAlias),
-      ),
+    ...stageFilters(filters).map((filter) =>
+      stageFilterClause(filter, statusAlias, stateAlias),
+    ),
   ];
+}
+
+function sampleColumns(
+  context: QueryContext,
+  filters: InvocationFilterV2[],
+  columns: string[],
+) {
+  if (!usesInvocationStageColumns(context)) {
+    return invocationStatusSampleColumns(filters, undefined, columns);
+  }
+  return invocationStatusSampleColumns(
+    filters.filter(({ field }) => field !== 'status'),
+    undefined,
+    [
+      ...columns,
+      ...invocationStatusPredicateColumns(
+        selectedStatuses(filters) ?? [],
+        context.features,
+      ),
+      ...(stageFilters(filters).length ? ['stage'] : []),
+    ],
+  );
+}
+
+function stageBuckets(
+  definitions: StatusDefinition[],
+  statusCounts: Map<string, number>,
+  isPartial: boolean,
+): InvocationStageSummaryBucket[] {
+  return INVOCATION_SUMMARY_STAGES.map((stage) => {
+    const stageDefinitions = definitions.filter(
+      ({ statuses }) =>
+        statuses[0] !== undefined && STATUS_STAGES.get(statuses[0]) === stage,
+    );
+    return {
+      key: stage,
+      label: STAGE_LABELS[stage],
+      statuses: getInvocationStatusesForStage(stage),
+      count: stageDefinitions.reduce(
+        (total, { key }) => total + (statusCounts.get(key) ?? 0),
+        0,
+      ),
+      breakdownIsPartial: isPartial && stageDefinitions.length > 1,
+      breakdownCoverage: stageDefinitions.every(
+        ({ statuses }) => statuses.length === 1,
+      )
+        ? 'full'
+        : 'coarse',
+      breakdownCanRefine: false,
+    };
+  });
 }
 
 export async function queryInvocationCountFromInvocationStatusAndState(
@@ -114,16 +247,17 @@ export async function queryInvocationCountFromInvocationStatusAndState(
   mode: ResolvedInvocationModeV2,
 ) {
   const statusAlias = mode.type === 'sampled' ? 'sampled_invocations' : 'ss';
-  const clauses = summaryFilterClauses(filters, statusAlias, 'sis');
+  const clauses = summaryFilterClauses(context, filters, statusAlias, 'sis');
   const where = clauses.length
     ? `\n      WHERE ${clauses.join('\n        AND ')}`
     : '';
   const source =
     mode.type === 'sampled'
-      ? `(\n        SELECT\n          ${invocationStatusSampleColumns(filters, undefined, ['id', 'status'])}\n        FROM sys_invocation_status\n        LIMIT ${mode.sampleSize}\n      ) sampled_invocations`
+      ? `(\n        SELECT\n          ${sampleColumns(context, filters, usesInvocationStageColumns(context) ? ['id'] : ['id', 'status'])}\n        FROM sys_invocation_status\n        LIMIT ${mode.sampleSize}\n      ) sampled_invocations`
       : 'sys_invocation_status ss';
   const stateJoin =
-    needsInvocationStateJoin(filters) || needsStateJoinForStages(filters)
+    !usesInvocationStageColumns(context) &&
+    (needsInvocationStateJoin(filters) || needsStateJoinForStages(filters))
       ? `\n      LEFT JOIN sys_invocation_state sis ON sis.id = ${statusAlias}.id`
       : '';
   const { rows } = (await context.query(
@@ -140,103 +274,104 @@ export async function queryInvocationCountFromInvocationStatusAndState(
   };
 }
 
+function effectiveStatusSummaryQuery(
+  context: QueryContext,
+  filters: InvocationFilterV2[],
+  mode: ResolvedInvocationModeV2,
+) {
+  const alias = mode.type === 'sampled' ? 'sampled_invocations' : 'ss';
+  const clauses = summaryFilterClauses(context, filters, alias, 'sis');
+  const where = clauses.length
+    ? `\n      WHERE ${clauses.join('\n        AND ')}`
+    : '';
+  const source =
+    mode.type === 'sampled'
+      ? `(\n        SELECT\n          ${sampleColumns(context, filters, ['target_service_name', 'effective_status'])}\n        FROM sys_invocation_status\n        LIMIT ${mode.sampleSize}\n      ) sampled_invocations`
+      : 'sys_invocation_status ss';
+  return `
+      SELECT
+        ${alias}.target_service_name AS service_name,
+        ${alias}.effective_status AS bucket,
+        COUNT(1) AS count
+      FROM ${source}${where}
+      GROUP BY
+        ${alias}.target_service_name,
+        ${alias}.effective_status
+    `.trim();
+}
+
+function coarseStatusSummaryQuery(
+  context: QueryContext,
+  filters: InvocationFilterV2[],
+  mode: ResolvedInvocationModeV2,
+) {
+  if (mode.type === 'sampled') {
+    const clauses = summaryFilterClauses(
+      context,
+      filters,
+      'sampled_invocations',
+      'sis',
+    );
+    const where = clauses.length
+      ? `\n        WHERE ${clauses.join('\n          AND ')}`
+      : '';
+    const status = statusExpression('sampled_invocations', 'sis');
+    return `
+      SELECT
+        sampled_invocations.target_service_name AS service_name,
+        ${status} AS bucket,
+        COUNT(1) AS count
+      FROM (
+        SELECT
+          ${sampleColumns(context, filters, ['id', 'target_service_name', 'status', 'completion_result'])}
+        FROM sys_invocation_status
+        LIMIT ${mode.sampleSize}
+      ) sampled_invocations
+      LEFT JOIN sys_invocation_state sis ON sis.id = sampled_invocations.id${where}
+      GROUP BY
+        sampled_invocations.target_service_name,
+        ${status}
+    `.trim();
+  }
+  const clauses = summaryFilterClauses(context, filters, 'ss', 'sis');
+  const where = clauses.length
+    ? `\n      WHERE ${clauses.join('\n        AND ')}`
+    : '';
+  const status = statusExpression('ss', 'sis');
+  return `
+      SELECT
+        ss.target_service_name AS service_name,
+        ${status} AS bucket,
+        COUNT(1) AS count
+      FROM sys_invocation_status ss
+      LEFT JOIN sys_invocation_state sis ON sis.id = ss.id${where}
+      GROUP BY
+        ss.target_service_name,
+        ${status}
+    `.trim();
+}
+
 /**
- * Returns filtered status and per-service summary buckets. Invocation status supplies
- * the durable population and filters; invocation state separates invoker-owned
- * running attempts from the remaining ready, yielded, or backing-off rows.
+ * Returns filtered status and per-service summary buckets from invocation status.
+ * With the stage columns, each effective status is its own bucket. Older servers
+ * join invocation state to separate invoker-owned running attempts from the
+ * remaining ready, yielded, or backing-off rows.
  */
 export async function queryInvocationSummaryFromInvocationStatusAndState(
   context: QueryContext,
   filters: InvocationFilterV2[],
   mode: ResolvedInvocationModeV2,
 ): Promise<InvocationSummaryQueryResult> {
-  const exactClauses = summaryFilterClauses(filters, 'ss', 'sis');
-  const exactWhere = exactClauses.length
-    ? `\n      WHERE ${exactClauses.join('\n        AND ')}`
-    : '';
-  const sampledClauses = summaryFilterClauses(
-    filters,
-    'sampled_invocations',
-    'sis',
-  );
-  const sampledWhere = sampledClauses.length
-    ? `\n        WHERE ${sampledClauses.join('\n          AND ')}`
-    : '';
-  const exactStatus = statusExpression('ss', 'sis');
-  const sampledStatus = statusExpression('sampled_invocations', 'sis');
-  const sampledColumns = invocationStatusSampleColumns(filters, undefined, [
-    'id',
-    'target_service_name',
-    'status',
-    'completion_result',
-  ]);
-
-  const query =
-    mode.type === 'sampled'
-      ? `
-      SELECT
-        sampled_invocations.target_service_name AS service_name,
-        ${sampledStatus} AS bucket,
-        COUNT(1) AS count
-      FROM (
-        SELECT
-          ${sampledColumns}
-        FROM sys_invocation_status
-        LIMIT ${mode.sampleSize}
-      ) sampled_invocations
-      LEFT JOIN sys_invocation_state sis ON sis.id = sampled_invocations.id${sampledWhere}
-      GROUP BY
-        sampled_invocations.target_service_name,
-        ${sampledStatus}
-    `.trim()
-      : `
-      SELECT
-        ss.target_service_name AS service_name,
-        ${exactStatus} AS bucket,
-        COUNT(1) AS count
-      FROM sys_invocation_status ss
-      LEFT JOIN sys_invocation_state sis ON sis.id = ss.id${exactWhere}
-      GROUP BY
-        ss.target_service_name,
-        ${exactStatus}
-    `.trim();
-
+  const usesEffectiveStatus = usesInvocationStageColumns(context);
+  const definitions = usesEffectiveStatus
+    ? EFFECTIVE_STATUS_DEFINITIONS
+    : COARSE_STATUS_DEFINITIONS;
   const { rows } = (await context.query(
-    query,
+    usesEffectiveStatus
+      ? effectiveStatusSummaryQuery(context, filters, mode)
+      : coarseStatusSummaryQuery(context, filters, mode),
     'invocations-v2/summary-from-status-and-state',
   )) as { rows: SummaryRow[] };
-  const waitingStatuses: InvocationStatus[] = [
-    'ready',
-    'yielded',
-    'backing-off',
-  ];
-  const statusDefinitions = Object.fromEntries(
-    INVOCATION_STATUS_DEFINITIONS.map(({ key, label }) => [
-      key,
-      { key, label, statuses: [key] },
-    ]),
-  ) as Record<InvocationStatus, Omit<InvocationStatusSummaryBucket, 'count'>>;
-  const waitingDefinitions: Omit<InvocationStatusSummaryBucket, 'count'>[] = [
-    {
-      key: 'ready-yielded-backing-off',
-      label: 'Ready, yielded or backing off',
-      statuses: waitingStatuses,
-    },
-  ];
-  const definitions: Omit<InvocationStatusSummaryBucket, 'count'>[] = [
-    ...(['scheduled', 'new'] as const).map(
-      (status) => statusDefinitions[status],
-    ),
-    ...waitingDefinitions,
-    ...(['running', 'suspended', 'paused', 'succeeded'] as const).map(
-      (status) => statusDefinitions[status],
-    ),
-    {
-      key: 'failed',
-      label: 'Failed, cancelled or killed',
-      statuses: ['failed', 'cancelled', 'killed'],
-    },
-  ];
 
   const statusCounts = new Map<string, number>();
   const serviceCounts = new Map<string, number>();
@@ -265,61 +400,9 @@ export async function queryInvocationSummaryFromInvocationStatusAndState(
   const isPartial =
     mode.type === 'sampled' &&
     (filters.length > 0 || scannedCount >= mode.sampleSize);
-  const waitingCount = statusCounts.get('ready-yielded-backing-off') ?? 0;
 
   return {
-    stageBuckets: [
-      {
-        key: 'inbox',
-        label: 'Inbox',
-        statuses: ['new', 'scheduled', 'ready', 'yielded', 'backing-off'],
-        count:
-          (statusCounts.get('new') ?? 0) +
-          (statusCounts.get('scheduled') ?? 0) +
-          waitingCount,
-        breakdownIsPartial: isPartial,
-        breakdownCoverage: 'coarse',
-        breakdownCanRefine: false,
-      },
-      {
-        key: 'running',
-        label: 'Running',
-        statuses: ['running'],
-        count: statusCounts.get('running') ?? 0,
-        breakdownIsPartial: false,
-        breakdownCoverage: 'full',
-        breakdownCanRefine: false,
-      },
-      {
-        key: 'suspended',
-        label: 'Suspended',
-        statuses: ['suspended'],
-        count: statusCounts.get('suspended') ?? 0,
-        breakdownIsPartial: false,
-        breakdownCoverage: 'full',
-        breakdownCanRefine: false,
-      },
-      {
-        key: 'paused',
-        label: 'Paused',
-        statuses: ['paused'],
-        count: statusCounts.get('paused') ?? 0,
-        breakdownIsPartial: false,
-        breakdownCoverage: 'full',
-        breakdownCanRefine: false,
-      },
-      {
-        key: 'finished',
-        label: 'Completed',
-        statuses: getInvocationStatusesForStage('finished'),
-        count:
-          (statusCounts.get('succeeded') ?? 0) +
-          (statusCounts.get('failed') ?? 0),
-        breakdownIsPartial: isPartial,
-        breakdownCoverage: 'coarse',
-        breakdownCanRefine: false,
-      },
-    ],
+    stageBuckets: stageBuckets(definitions, statusCounts, isPartial),
     stageCountsArePartial: isPartial,
     statusBuckets: definitions.map((definition) => ({
       ...definition,
