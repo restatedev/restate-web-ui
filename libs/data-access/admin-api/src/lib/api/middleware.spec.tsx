@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import { setQueryClient } from '@restate/util-react-query';
 import { setFeatureFlag, setQueryEngine } from '@restate/util-feature-flag';
-import { INVOCATION_STAGE_COLUMNS_QUERY } from '@restate/data-access-query';
+import { SERVER_COLUMNS_QUERY } from '@restate/data-access-query';
 import { client } from './client';
 import './middleware';
 
@@ -148,20 +148,21 @@ describe('/query UI table flags', () => {
     serverFeatures: Record<string, boolean>,
     send: () => Promise<unknown>,
     queryEngine?: Record<string, boolean>,
-    invocationStatusColumns: string[] | Response = [],
+    serverColumns: Record<string, string[]> | Response = {},
   ) {
     const statements: string[] = [];
     const fetch = vi.fn(async (request: Request) => {
       const { pathname } = new URL(request.url);
       if (pathname === '/query') {
         const body = (await request.clone().json()) as { query: string };
-        if (body.query === INVOCATION_STAGE_COLUMNS_QUERY) {
-          return invocationStatusColumns instanceof Response
-            ? invocationStatusColumns
+        if (body.query === SERVER_COLUMNS_QUERY) {
+          return serverColumns instanceof Response
+            ? serverColumns
             : Response.json({
-                rows: invocationStatusColumns.map((column_name) => ({
-                  column_name,
-                })),
+                rows: Object.entries(serverColumns).flatMap(
+                  ([table_name, columns]) =>
+                    columns.map((column_name) => ({ table_name, column_name })),
+                ),
               });
         }
         statements.push(body.query);
@@ -402,7 +403,9 @@ describe('/query UI table flags', () => {
 
     it('sorts by transition time when the server has every stage column', async () => {
       expect(
-        await handlerSql({}, handlerTransitionSort, undefined, STAGE_COLUMNS),
+        await handlerSql({}, handlerTransitionSort, undefined, {
+          sys_invocation_status: STAGE_COLUMNS,
+        }),
       ).toMatchInlineSnapshot(`
         [
           "SELECT
@@ -416,12 +419,91 @@ describe('/query UI table flags', () => {
     });
 
     it.each([
-      ['a column is missing', STAGE_COLUMNS.slice(0, 3)],
+      [
+        'a column is missing',
+        { sys_invocation_status: STAGE_COLUMNS.slice(0, 3) },
+      ],
+      ['the columns are on another table', { sys_vqueues: STAGE_COLUMNS }],
       ['the probe fails', new Response('nope', { status: 400 })],
     ])('keeps the old queries when %s', async (_, columns) => {
       expect(
         await handlerSql({}, handlerTransitionSort, undefined, columns),
       ).toEqual([]);
+    });
+  });
+
+  describe('VQueue target columns', () => {
+    const runningOfService = () =>
+      client.POST('/query/v2/invocations', {
+        baseUrl: 'https://restate.test',
+        body: {
+          filters: [
+            {
+              field: 'target_service_name',
+              type: 'STRING_LIST',
+              operation: 'IN',
+              value: ['Lab'],
+            },
+            {
+              field: 'status',
+              type: 'STRING_LIST',
+              operation: 'IN',
+              value: ['running'],
+            },
+          ],
+        },
+      });
+    const TARGET_COLUMNS = ['target_service_name', 'scope', 'limit_key'];
+
+    it('filters entries by service when VQueue entries name it', async () => {
+      expect(
+        await handlerSql({}, runningOfService, undefined, {
+          sys_vqueues: TARGET_COLUMNS,
+        }),
+      ).toMatchInlineSnapshot(`
+        [
+          "SELECT
+                v.entry_id AS id
+              FROM sys_vqueues v
+              WHERE v.stage = 'running'
+                AND v.stage = 'running'
+                AND v.target_service_name IN ('Lab')
+              LIMIT 250",
+        ]
+      `);
+    });
+
+    it('bounds the queues through their metadata when a column is missing', async () => {
+      expect(
+        await handlerSql({}, runningOfService, undefined, {
+          sys_vqueues: TARGET_COLUMNS.slice(0, 2),
+        }),
+      ).toMatchInlineSnapshot(`
+        [
+          "SELECT
+                v.entry_id AS id
+              FROM sys_vqueues v
+              WHERE v.id IN (
+                SELECT vm.id
+                FROM sys_vqueue_meta vm
+                WHERE vm.service_name IN ('Lab')
+                  AND (vm.num_running > 0)
+                LIMIT 100000
+              )
+                AND v.stage = 'running'
+                AND v.stage = 'running'
+              LIMIT 250",
+          "SELECT
+                COUNT(1) AS queue_count
+              FROM (
+                SELECT vm.id
+                FROM sys_vqueue_meta vm
+                WHERE vm.service_name IN ('Lab')
+                  AND (vm.num_running > 0)
+                LIMIT 100001
+              ) limited_service_queues",
+        ]
+      `);
     });
   });
 });

@@ -73,10 +73,15 @@ export function vqueueFilterClauses(
     'sys_vqueues' | 'sys_vqueue_entry_status'
   >,
   alias: string,
+  features?: ReadonlySet<string>,
 ) {
   return (filters as FilterItem[]).flatMap((filter) => {
     if (getInvocationListField(filter.field)?.filter !== 'column') return [];
-    const tableField = getInvocationListFieldOnTable(filter.field, table);
+    const tableField = getInvocationListFieldOnTable(
+      filter.field,
+      table,
+      features,
+    );
     if (!tableField) return [];
     const column = `${alias}.${tableField.column}`;
     const clause = filterToSql(filter, column);
@@ -146,6 +151,7 @@ export function vqueueSampleColumns(
   statuses: readonly InvocationStatusV2[] | undefined,
   sortField: InvocationSortV2['field'] | undefined,
   requiredColumns: string[] = ['entry_id'],
+  features?: ReadonlySet<string>,
 ) {
   const columns = new Set(requiredColumns);
   if (statuses) columns.add('stage');
@@ -160,6 +166,7 @@ export function vqueueSampleColumns(
     const tableField = getInvocationListFieldOnTable(
       filter.field,
       'sys_vqueues',
+      features,
     );
     if (tableField) columns.add(tableField.column);
   }

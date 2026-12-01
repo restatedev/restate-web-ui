@@ -49,14 +49,39 @@ export const INVOCATION_STAGE_COLUMNS = [
   'transitioned_at',
 ] as const;
 
-export const INVOCATION_STAGE_COLUMNS_QUERY = `SELECT column_name FROM information_schema.columns WHERE table_name = 'sys_invocation_status' AND column_name IN (${INVOCATION_STAGE_COLUMNS.map((column) => `'${column}'`).join(', ')})`;
+export const VQUEUE_TARGET_COLUMNS_FEATURE = 'sys_vqueues.target_columns';
 
-export function hasInvocationStageColumns(rows: unknown): boolean {
+export const VQUEUE_TARGET_COLUMNS = [
+  'target_service_name',
+  'scope',
+  'limit_key',
+] as const;
+
+const sqlColumnList = (columns: readonly string[]) =>
+  columns.map((column) => `'${column}'`).join(', ');
+
+export const SERVER_COLUMNS_QUERY = `SELECT table_name, column_name FROM information_schema.columns WHERE (table_name = 'sys_invocation_status' AND column_name IN (${sqlColumnList(INVOCATION_STAGE_COLUMNS)})) OR (table_name = 'sys_vqueues' AND column_name IN (${sqlColumnList(VQUEUE_TARGET_COLUMNS)}))`;
+
+function hasColumns(
+  rows: unknown,
+  table: string,
+  expectedColumns: readonly string[],
+) {
   if (!Array.isArray(rows)) return false;
   const columns = new Set(
-    rows.map((row) => (row as { column_name?: unknown })?.column_name),
+    rows
+      .filter((row) => (row as { table_name?: unknown })?.table_name === table)
+      .map((row) => (row as { column_name?: unknown })?.column_name),
   );
-  return INVOCATION_STAGE_COLUMNS.every((column) => columns.has(column));
+  return expectedColumns.every((column) => columns.has(column));
+}
+
+export function hasInvocationStageColumns(rows: unknown): boolean {
+  return hasColumns(rows, 'sys_invocation_status', INVOCATION_STAGE_COLUMNS);
+}
+
+export function hasVqueueTargetColumns(rows: unknown): boolean {
+  return hasColumns(rows, 'sys_vqueues', VQUEUE_TARGET_COLUMNS);
 }
 
 export function usesInvocationStageColumns(context: {
@@ -65,17 +90,28 @@ export function usesInvocationStageColumns(context: {
   return context.features.has(INVOCATION_STAGE_COLUMNS_FEATURE);
 }
 
-const INDEXES_SERVER_FEATURE = 'indexes';
-const QUERY_ENGINE_V2_DEFAULT_FEATURE = 'query_engine_v2_default';
+export function usesVqueueTargetColumns(context: {
+  features: ReadonlySet<string>;
+}) {
+  return context.features.has(VQUEUE_TARGET_COLUMNS_FEATURE);
+}
+
+export function usesQueryEngineV2(context: { features: ReadonlySet<string> }) {
+  return context.features.has(QUERY_ENGINE_V2_DEFAULT_FEATURE);
+}
+
+export const INVOCATION_ENTRY_INDEX_FEATURES = [
+  'indexes',
+  QUERY_ENGINE_V2_DEFAULT_FEATURE,
+  STATS_TABLES_QUERY_ENGINE_FEATURE,
+] as const;
 
 export function readsInvocationEntryIndexes(context: {
   features: ReadonlySet<string>;
 }) {
-  return [
-    INDEXES_SERVER_FEATURE,
-    QUERY_ENGINE_V2_DEFAULT_FEATURE,
-    STATS_TABLES_QUERY_ENGINE_FEATURE,
-  ].every((feature) => context.features.has(feature));
+  return INVOCATION_ENTRY_INDEX_FEATURES.every((feature) =>
+    context.features.has(feature),
+  );
 }
 
 export function withUiFeatures(features: Set<string>, uiFeatures: string[]) {

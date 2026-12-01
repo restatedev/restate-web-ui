@@ -16,6 +16,11 @@ import {
   type ResolvedInvocationModeV2,
 } from '../shared.js';
 import { getInvocationListFieldOnTable } from '../invocationListFields.js';
+import { vqueueFilterClauses } from '../list/vqueueFilters.js';
+import {
+  usesQueryEngineV2,
+  usesVqueueTargetColumns,
+} from '../../../uiFeatures.js';
 import type {
   InvocationStatusSummaryBucket,
   InvocationSummaryQueryResult,
@@ -101,6 +106,38 @@ function metadataWhere(
         )`;
 }
 
+function pinsScopePartitions(filter: FilterItem) {
+  return (
+    filter.field === 'scope' &&
+    ((filter.type === 'STRING' && filter.operation === 'EQUALS') ||
+      (filter.type === 'STRING_LIST' &&
+        filter.operation === 'IN' &&
+        filter.value.length > 0))
+  );
+}
+
+function entryScopeFilters(
+  context: QueryContext,
+  filters: InvocationFilterV2[],
+) {
+  if (!usesVqueueTargetColumns(context) || !usesQueryEngineV2(context)) {
+    return undefined;
+  }
+  const queueFilters = (filters as FilterItem[]).filter((filter) =>
+    Boolean(getInvocationListFieldOnTable(filter.field, 'sys_vqueue_meta')),
+  );
+  if (queueFilters.length === 0 || !queueFilters.every(pinsScopePartitions)) {
+    return undefined;
+  }
+  const clauses = vqueueFilterClauses(
+    queueFilters as InvocationFilterV2[],
+    'sys_vqueues',
+    'v',
+    context.features,
+  );
+  return clauses.length === queueFilters.length ? clauses : undefined;
+}
+
 function matchingQueueFilter(
   filters: InvocationFilterV2[],
   counter: 'num_inbox' | 'num_finished',
@@ -162,18 +199,25 @@ export async function queryInvocationSummaryFromVqueues(
       GROUP BY vm.service_name
     `.trim();
 
-  const sampledInboxQueueFilter = matchingQueueFilter(
-    filters,
-    'num_inbox',
-    'sampled_inbox',
-  );
-  const sampledFinishedQueueFilter = matchingQueueFilter(
-    filters,
-    'num_finished',
-    'sampled_finished',
-  );
-  const inboxQueueFilter = matchingQueueFilter(filters, 'num_inbox', 'v');
-  const finishedQueueFilter = matchingQueueFilter(filters, 'num_finished', 'v');
+  const entryFilters = entryScopeFilters(context, filters);
+  const queueFilter = (
+    counter: 'num_inbox' | 'num_finished',
+    vqueueAlias: string,
+  ) =>
+    entryFilters
+      ? entryFilters.join('\n        AND ')
+      : matchingQueueFilter(filters, counter, vqueueAlias);
+  const sampledEntryFilters = (entryFilters ?? [])
+    .map((clause) => `\n          AND ${clause}`)
+    .join('');
+  const sampledInboxQueueFilter = entryFilters
+    ? ''
+    : matchingQueueFilter(filters, 'num_inbox', 'sampled_inbox');
+  const sampledFinishedQueueFilter = entryFilters
+    ? ''
+    : matchingQueueFilter(filters, 'num_finished', 'sampled_finished');
+  const inboxQueueFilter = queueFilter('num_inbox', 'v');
+  const finishedQueueFilter = queueFilter('num_finished', 'v');
 
   const inboxQuery =
     mode.type === 'sampled'
@@ -186,7 +230,7 @@ export async function queryInvocationSummaryFromVqueues(
           v.id,
           v.status
         FROM sys_vqueues v
-        WHERE v.stage = 'inbox'
+        WHERE v.stage = 'inbox'${sampledEntryFilters}
         LIMIT ${mode.sampleSize}
       ) sampled_inbox${
         sampledInboxQueueFilter
@@ -217,7 +261,7 @@ export async function queryInvocationSummaryFromVqueues(
           v.id,
           v.status
         FROM sys_vqueues v
-        WHERE v.stage = 'finished'
+        WHERE v.stage = 'finished'${sampledEntryFilters}
         LIMIT ${mode.sampleSize}
       ) sampled_finished${
         sampledFinishedQueueFilter
@@ -299,7 +343,7 @@ export async function queryInvocationSummaryFromVqueues(
     inboxPopulation = inboxScanned;
     finishedPopulation = finishedScanned;
   }
-  const queueSelectionIsBounded = filters.length > 0;
+  const queueSelectionIsBounded = !entryFilters && filters.length > 0;
   const inboxIsPartial =
     includesBreakdowns &&
     (queueSelectionIsBounded ||

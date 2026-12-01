@@ -9,15 +9,17 @@ export {
 export { canSummarizeInvocationsFromStats } from './lib/handlers/invocationsV2/summary/statsSources.js';
 export {
   hasInvocationStageColumns,
+  hasVqueueTargetColumns,
   INDEXES_V1_UI_FEATURE,
   INVOCATION_STAGE_COLUMNS_FEATURE,
-  INVOCATION_STAGE_COLUMNS_QUERY,
   QUERY_ENGINE_V2_DEFAULT_FEATURE,
+  SERVER_COLUMNS_QUERY,
   STATS_SERVER_FEATURE,
   STATS_TABLES_QUERY_ENGINE_FEATURE,
   UI_FEATURE_SERVER_FEATURES,
   UI_FEATURES_HEADER,
   usesStatsTables,
+  VQUEUE_TARGET_COLUMNS_FEATURE,
   withUiFeatures,
 } from './lib/uiFeatures.js';
 export {

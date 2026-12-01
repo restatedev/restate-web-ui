@@ -1,5 +1,9 @@
 import type { components } from '@restate/data-access-admin-api-spec';
-import { INVOCATION_STAGE_COLUMNS_FEATURE } from '../../uiFeatures.js';
+import {
+  INVOCATION_ENTRY_INDEX_FEATURES,
+  INVOCATION_STAGE_COLUMNS_FEATURE,
+  VQUEUE_TARGET_COLUMNS_FEATURE,
+} from '../../uiFeatures.js';
 
 type InvocationFilterField =
   components['schemas']['InvocationV2FilterItem']['field'];
@@ -17,7 +21,7 @@ export type InvocationListTable =
 export type InvocationListTableField = {
   column: string;
   supportingColumns?: Readonly<Record<string, string>>;
-  requiresFeature?: string;
+  requiresFeatures?: readonly string[];
 };
 
 type InvocationListFieldDefinition = {
@@ -85,6 +89,10 @@ export const INVOCATION_LIST_FIELDS = {
       },
       sys_vqueue_meta: {
         column: 'service_name',
+      },
+      sys_vqueues: {
+        column: 'target_service_name',
+        requiresFeatures: [VQUEUE_TARGET_COLUMNS_FEATURE],
       },
     },
   },
@@ -257,6 +265,10 @@ export const INVOCATION_LIST_FIELDS = {
       sys_vqueue_meta: {
         column: 'scope',
       },
+      sys_vqueues: {
+        column: 'scope',
+        requiresFeatures: [VQUEUE_TARGET_COLUMNS_FEATURE],
+      },
     },
   },
   vqueue_id: {
@@ -305,6 +317,13 @@ export const INVOCATION_LIST_FIELDS = {
       sys_vqueue_meta: {
         column: 'limit_key',
       },
+      sys_vqueues: {
+        column: 'limit_key',
+        requiresFeatures: [
+          VQUEUE_TARGET_COLUMNS_FEATURE,
+          ...INVOCATION_ENTRY_INDEX_FEATURES,
+        ],
+      },
     },
   },
   transitioned_at: {
@@ -313,7 +332,7 @@ export const INVOCATION_LIST_FIELDS = {
     tables: {
       sys_invocation_status: {
         column: 'transitioned_at',
-        requiresFeature: INVOCATION_STAGE_COLUMNS_FEATURE,
+        requiresFeatures: [INVOCATION_STAGE_COLUMNS_FEATURE],
       },
       sys_vqueues: {
         column: 'transitioned_at',
@@ -335,10 +354,7 @@ export function getInvocationListFieldOnTable(
   const tableField = (
     definition.tables as InvocationListFieldDefinition['tables']
   )[table];
-  if (
-    tableField?.requiresFeature &&
-    !features.has(tableField.requiresFeature)
-  ) {
+  if (tableField?.requiresFeatures?.some((feature) => !features.has(feature))) {
     return undefined;
   }
   return tableField;

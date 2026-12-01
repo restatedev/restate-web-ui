@@ -55,11 +55,11 @@ async function queryCountFromSysVqueues(
 ): Promise<InvocationCountResult> {
   const clauses = [
     ...vqueueStatusPredicates(query.statuses, 'v'),
-    ...vqueueFilterClauses(query.filters, 'sys_vqueues', 'v'),
+    ...vqueueFilterClauses(query.filters, 'sys_vqueues', 'v', context.features),
   ];
   const source =
     mode.type === 'sampled'
-      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, []).join(',\n          ')}\n        FROM sys_vqueues\n        LIMIT ${mode.sampleSize}\n      ) v`
+      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, [], context.features).join(',\n          ')}\n        FROM sys_vqueues\n        LIMIT ${mode.sampleSize}\n      ) v`
       : 'sys_vqueues v';
   const { rows } = (await context.query(
     `

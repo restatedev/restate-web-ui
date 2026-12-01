@@ -6,11 +6,13 @@ import type {
 } from '@tanstack/react-query';
 import {
   hasInvocationStageColumns,
+  hasVqueueTargetColumns,
   INVOCATION_STAGE_COLUMNS_FEATURE,
-  INVOCATION_STAGE_COLUMNS_QUERY,
   QUERY_ENGINE_V2_DEFAULT_FEATURE,
+  SERVER_COLUMNS_QUERY,
   STATS_SERVER_FEATURE,
   STATS_TABLES_QUERY_ENGINE_FEATURE,
+  VQUEUE_TARGET_COLUMNS_FEATURE,
 } from '@restate/data-access-query';
 import { isQueryEngine, type QueryEngine } from '@restate/util-feature-flag';
 import { adminApi } from './adminApi';
@@ -26,6 +28,7 @@ export interface MetaSnapshot {
   features?: Record<string, boolean>;
   query_engine?: { default_engine?: string; stats_tables?: boolean };
   invocation_stage_columns?: boolean;
+  vqueue_target_columns?: boolean;
 }
 
 function resolveBaseUrl(baseUrl: string): string {
@@ -65,6 +68,7 @@ export function getEnabledFeatures(
     ...(meta?.invocation_stage_columns
       ? [INVOCATION_STAGE_COLUMNS_FEATURE]
       : []),
+    ...(meta?.vqueue_target_columns ? [VQUEUE_TARGET_COLUMNS_FEATURE] : []),
   ];
   if (!queryEngine || !getServerQueryEngine(meta)) {
     return features;
@@ -149,25 +153,30 @@ export function setMetaPersister(p: MetaPersisterFn): void {
   metaPersister = p;
 }
 
-async function fetchInvocationStageColumns(
+async function fetchServerColumns(
   baseUrl: string,
-): Promise<boolean | undefined> {
+): Promise<
+  Pick<MetaSnapshot, 'invocation_stage_columns' | 'vqueue_target_columns'>
+> {
   try {
     const data = await getQueryClient().ensureQueryData(
       adminApi('query', '/query', 'post', {
         baseUrl,
-        body: { query: INVOCATION_STAGE_COLUMNS_QUERY },
-        parameters: { query: { name: 'invocation-stage-columns' } },
+        body: { query: SERVER_COLUMNS_QUERY },
+        parameters: { query: { name: 'server-columns' } },
       }),
     );
-    return hasInvocationStageColumns(data?.rows);
+    return {
+      invocation_stage_columns: hasInvocationStageColumns(data?.rows),
+      vqueue_target_columns: hasVqueueTargetColumns(data?.rows),
+    };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
 async function fetchMeta(baseUrl: string): Promise<MetaSnapshot> {
-  const invocationStageColumns = fetchInvocationStageColumns(baseUrl);
+  const serverColumns = fetchServerColumns(baseUrl);
   try {
     const data = await getQueryClient().ensureQueryData(
       adminApi('query', '/version', 'get', { baseUrl }),
@@ -176,7 +185,7 @@ async function fetchMeta(baseUrl: string): Promise<MetaSnapshot> {
       version: data?.version,
       features: data?.features,
       query_engine: data?.query_engine ?? undefined,
-      invocation_stage_columns: await invocationStageColumns,
+      ...(await serverColumns),
     };
   } catch {
     // Network/auth failure — degrade to fallback so callers always
