@@ -57,6 +57,15 @@ describe('useInvocationTransitionSort', () => {
     await waitFor(() => expect(result.current).toBe('stage-columns'));
   });
 
+  it('reads the transition from the entry index with V2 by default and complete indexes', async () => {
+    const { result } = render({
+      invocation_stage_columns: true,
+      features: { indexes: true, query_engine_v2_default: true },
+      query_engine: { stats_tables: true },
+    });
+    await waitFor(() => expect(result.current).toBe('stage-index'));
+  });
+
   it('sorts by transition with the entry tables when the flag and the server feature are on', async () => {
     localStorage.setItem('FEATURE_INDEXES_V1', 'true');
     const { result } = render({ features: { indexes_v1: true } });

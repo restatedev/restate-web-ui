@@ -33,6 +33,26 @@ describe('entryTablesSupportFilters', () => {
 });
 
 describe('getInvocationTransitionSort', () => {
+  const INDEXED = [
+    INVOCATION_STAGE_COLUMNS_FEATURE,
+    'indexes',
+    'query_engine_v2_default',
+    'query_engine.stats_tables',
+  ];
+
+  it('reads the stage columns from the entry index only with V2 by default and complete indexes', () => {
+    expect(getInvocationTransitionSort({ features: new Set(INDEXED) })).toBe(
+      'stage-index',
+    );
+    for (const missing of INDEXED.slice(1)) {
+      expect(
+        getInvocationTransitionSort({
+          features: new Set(INDEXED.filter((feature) => feature !== missing)),
+        }),
+      ).toBe('stage-columns');
+    }
+  });
+
   it('reads the transition sort mode from the features', () => {
     expect(
       getInvocationTransitionSort({
@@ -61,17 +81,19 @@ describe('getInvocationTransitionSort', () => {
 
 describe('transitionSortSupportsFilters', () => {
   it('needs a status filter with stage columns, alongside any other filter', () => {
-    expect(
-      transitionSortSupportsFilters('stage-columns', [
-        'target_handler_name',
-        'invoked_by',
-        'status',
-      ]),
-    ).toBe(true);
-    expect(
-      transitionSortSupportsFilters('stage-columns', ['target_handler_name']),
-    ).toBe(false);
-    expect(transitionSortSupportsFilters('stage-columns', [])).toBe(false);
+    for (const transitionSort of ['stage-index', 'stage-columns'] as const) {
+      expect(
+        transitionSortSupportsFilters(transitionSort, [
+          'target_handler_name',
+          'invoked_by',
+          'status',
+        ]),
+      ).toBe(true);
+      expect(
+        transitionSortSupportsFilters(transitionSort, ['target_handler_name']),
+      ).toBe(false);
+      expect(transitionSortSupportsFilters(transitionSort, [])).toBe(false);
+    }
   });
 
   it('accepts only entry-table filters with the legacy indexes', () => {
@@ -89,17 +111,24 @@ describe('transitionSortSupportsFilters', () => {
 });
 
 describe('isTransitionSortDefault', () => {
-  it('needs a status filter with stage columns', () => {
-    expect(isTransitionSortDefault('stage-columns', ['status'])).toBe(true);
+  it('needs a status filter with the entry index', () => {
+    expect(isTransitionSortDefault('stage-index', ['status'])).toBe(true);
+    expect(
+      isTransitionSortDefault('stage-index', ['target_handler_name', 'status']),
+    ).toBe(true);
+    expect(isTransitionSortDefault('stage-index', [])).toBe(false);
+    expect(
+      isTransitionSortDefault('stage-index', ['target_service_name']),
+    ).toBe(false);
+  });
+
+  it('is never the default when the stage columns are read by a scan', () => {
+    expect(isTransitionSortDefault('stage-columns', ['status'])).toBe(false);
     expect(
       isTransitionSortDefault('stage-columns', [
-        'target_handler_name',
+        'target_service_name',
         'status',
       ]),
-    ).toBe(true);
-    expect(isTransitionSortDefault('stage-columns', [])).toBe(false);
-    expect(
-      isTransitionSortDefault('stage-columns', ['target_service_name']),
     ).toBe(false);
   });
 

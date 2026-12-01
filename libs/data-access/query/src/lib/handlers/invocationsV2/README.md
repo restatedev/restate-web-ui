@@ -72,8 +72,13 @@ the forms the server's entry indexes read:
 | Granular live statuses    | Best-effort stream, `yielded` as `invoked` |
 
 `transitioned_at` then also sorts invocation-owned filters. It reads an index
-only with a status or stage condition, so the UI offers it, and makes it the
-default, only for views with a status filter.
+only with a status or stage condition, so the UI offers it only for views with
+a status filter. Only the V2 engine reads the entry indexes, and only once they
+are complete, so the UI makes it the default for those views only when
+`/version` reports the `indexes` and `query_engine_v2_default` features and
+`query_engine.stats_tables`. Otherwise every sort is a full scan, and the
+defaults stay as on older servers: `created_at` for the list, no sorting for a
+service's invocations.
 
 ## `POST /query/v2/invocations/summary`
 

@@ -65,6 +65,19 @@ export function usesInvocationStageColumns(context: {
   return context.features.has(INVOCATION_STAGE_COLUMNS_FEATURE);
 }
 
+const INDEXES_SERVER_FEATURE = 'indexes';
+const QUERY_ENGINE_V2_DEFAULT_FEATURE = 'query_engine_v2_default';
+
+export function readsInvocationEntryIndexes(context: {
+  features: ReadonlySet<string>;
+}) {
+  return [
+    INDEXES_SERVER_FEATURE,
+    QUERY_ENGINE_V2_DEFAULT_FEATURE,
+    STATS_TABLES_QUERY_ENGINE_FEATURE,
+  ].every((feature) => context.features.has(feature));
+}
+
 export function withUiFeatures(features: Set<string>, uiFeatures: string[]) {
   return new Set([
     ...features,

@@ -27,22 +27,28 @@ describe('invocation sort defaults', () => {
     expect(params.get('sort_order')).toBe('DESC');
   });
 
-  it('defaults to transitioned_at with a status filter when the server has the stage columns', () => {
+  it('defaults to transitioned_at with a status filter when the server reads it from the entry index', () => {
     const params = setDefaultSort(
       new URLSearchParams(`${STATUS_FILTER}&${HANDLER_FILTER}`),
-      'stage-columns',
+      'stage-index',
     );
     expect(params.get('sort_field')).toBe('transitioned_at');
     expect(params.get('sort_order')).toBe('DESC');
   });
 
-  it('keeps created_at without a status filter when the server has the stage columns', () => {
-    expect(getDefaultSort(new URLSearchParams(), 'stage-columns')).toEqual({
+  it('keeps created_at without a status filter when the server reads the entry index', () => {
+    expect(getDefaultSort(new URLSearchParams(), 'stage-index')).toEqual({
       field: 'created_at',
       order: 'DESC',
     });
     expect(
-      getDefaultSort(new URLSearchParams(HANDLER_FILTER), 'stage-columns'),
+      getDefaultSort(new URLSearchParams(HANDLER_FILTER), 'stage-index'),
+    ).toEqual({ field: 'created_at', order: 'DESC' });
+  });
+
+  it('keeps created_at when the server scans for the stage columns', () => {
+    expect(
+      getDefaultSort(new URLSearchParams(STATUS_FILTER), 'stage-columns'),
     ).toEqual({ field: 'created_at', order: 'DESC' });
   });
 
@@ -54,21 +60,23 @@ describe('invocation sort defaults', () => {
   });
 
   it('supports transitioned_at on 1.8.2 only with a status filter', () => {
-    expect(
-      supportsTransitionSort(
-        new URLSearchParams(STATUS_FILTER),
-        'stage-columns',
-      ),
-    ).toBe(true);
-    expect(
-      supportsTransitionSort(
-        new URLSearchParams(HANDLER_FILTER),
-        'stage-columns',
-      ),
-    ).toBe(false);
-    expect(supportsTransitionSort(new URLSearchParams(), 'stage-columns')).toBe(
-      false,
-    );
+    for (const transitionSort of ['stage-index', 'stage-columns'] as const) {
+      expect(
+        supportsTransitionSort(
+          new URLSearchParams(STATUS_FILTER),
+          transitionSort,
+        ),
+      ).toBe(true);
+      expect(
+        supportsTransitionSort(
+          new URLSearchParams(HANDLER_FILTER),
+          transitionSort,
+        ),
+      ).toBe(false);
+      expect(
+        supportsTransitionSort(new URLSearchParams(), transitionSort),
+      ).toBe(false);
+    }
     expect(
       supportsTransitionSort(
         new URLSearchParams(HANDLER_FILTER),

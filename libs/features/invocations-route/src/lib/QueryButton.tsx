@@ -149,9 +149,9 @@ export function Sort({
                 {SORT_FIELD_LABELS[item]}
                 {item === 'transitioned_at' && isTransitionSortUnavailable && (
                   <span className="ml-2 text-xs text-subtle">
-                    {transitionSort === 'stage-columns'
-                      ? 'Needs a status filter'
-                      : 'Not available with these filters'}
+                    {transitionSort === 'entry-tables'
+                      ? 'Not available with these filters'
+                      : 'Needs a status filter'}
                   </span>
                 )}
               </DropdownItem>
