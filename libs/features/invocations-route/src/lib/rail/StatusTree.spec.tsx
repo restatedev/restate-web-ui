@@ -11,6 +11,17 @@ const byStatus: PopulationEntry[] = [
   { name: 'succeeded', count: 133020, statuses: ['succeeded'] },
 ];
 
+const NOT_COMPLETED = [
+  'scheduled',
+  'new',
+  'ready',
+  'yielded',
+  'backing-off',
+  'running',
+  'suspended',
+  'paused',
+];
+
 function renderTree(selected: string[], entries = byStatus) {
   const onChange = vi.fn();
   const tree = (statuses: string[], rows: PopulationEntry[]) => (
@@ -34,13 +45,13 @@ function statusRow(name: RegExp) {
 }
 
 describe('StatusTree', () => {
-  it('hides Ready and Yielded while they are 0 and not selected', () => {
+  it('hides Ready and Yielded while they are 0', () => {
     renderTree([]);
     expect(statusRow(/^Ready/)).toBeNull();
     expect(statusRow(/^Yielded/)).toBeNull();
   });
 
-  it('shows Ready and Yielded while they are selected', () => {
+  it('keeps hidden statuses in a preset without showing them', () => {
     const { onChange } = renderTree([
       'new',
       'backing-off',
@@ -48,8 +59,8 @@ describe('StatusTree', () => {
       'ready',
       'yielded',
     ]);
-    expect(statusRow(/^Ready/)?.checked).toBe(true);
-    expect(statusRow(/^Yielded/)?.checked).toBe(true);
+    expect(statusRow(/^Ready/)).toBeNull();
+    expect(statusRow(/^Not completed/)?.indeterminate).toBe(true);
     fireEvent.click(screen.getByRole('checkbox', { name: /^New/ }));
     expect(onChange).toHaveBeenCalledWith([
       'backing-off',
@@ -59,33 +70,36 @@ describe('StatusTree', () => {
     ]);
   });
 
-  it('keeps Ready and Yielded once they were shown', () => {
+  it('drops hidden statuses once no shown status of their group is left', () => {
+    const { onChange } = renderTree(['paused', 'ready', 'yielded']);
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Paused/ }));
+    expect(onChange).toHaveBeenCalledWith(undefined);
+  });
+
+  it('selects every not completed status from the group without new rows', () => {
+    const { onChange, rerender } = renderTree([]);
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Not completed/ }));
+    expect(onChange).toHaveBeenCalledWith(NOT_COMPLETED);
+    rerender(NOT_COMPLETED);
+    expect(statusRow(/^Not completed/)?.checked).toBe(true);
+    expect(statusRow(/^Ready/)).toBeNull();
+    expect(statusRow(/^Yielded/)).toBeNull();
+  });
+
+  it('shows Ready and Yielded when a filter selects only them', () => {
+    renderTree(['ready', 'yielded']);
+    expect(statusRow(/^Ready/)?.checked).toBe(true);
+    expect(statusRow(/^Yielded/)?.checked).toBe(true);
+  });
+
+  it('shows Ready once it is above 0 and keeps it at 0', () => {
     const { rerender } = renderTree(
       [],
       [...byStatus, { name: 'ready', count: 3, statuses: ['ready'] }],
     );
     expect(statusRow(/^Ready/)).not.toBeNull();
     expect(statusRow(/^Yielded/)).toBeNull();
-    rerender(['yielded'], byStatus);
-    expect(statusRow(/^Ready/)).not.toBeNull();
-    expect(statusRow(/^Yielded/)?.checked).toBe(true);
     rerender([], byStatus);
     expect(statusRow(/^Ready/)?.checked).toBe(false);
-    expect(statusRow(/^Yielded/)?.checked).toBe(false);
-  });
-
-  it('selects every not completed status from the group', () => {
-    const { onChange } = renderTree([]);
-    fireEvent.click(screen.getByRole('checkbox', { name: /^Not completed/ }));
-    expect(onChange).toHaveBeenCalledWith([
-      'scheduled',
-      'new',
-      'ready',
-      'yielded',
-      'backing-off',
-      'running',
-      'suspended',
-      'paused',
-    ]);
   });
 });

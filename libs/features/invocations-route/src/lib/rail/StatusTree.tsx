@@ -1,14 +1,15 @@
 import { useState, type CSSProperties } from 'react';
 import { STATUS_LABELS } from '@restate/features-status-chart';
 import { tv } from '@restate/util-styles';
-import {
-  formatCount,
-  isOptionalStatus,
-  toggleValues,
-  type PopulationEntry,
-} from './model';
+import { formatCount, toggleValues, type PopulationEntry } from './model';
 import { RailCheckRow, RailCount, type RailCountTone } from './RailList';
-import { countTone, splitStatusGroups, StatusBullet } from './statusGroups';
+import {
+  countTone,
+  splitStatusGroups,
+  StatusBullet,
+  statusesToReveal,
+  withoutLoneHiddenStatuses,
+} from './statusGroups';
 
 const LINE_X = 13;
 const CHILD_X = 17;
@@ -40,10 +41,7 @@ function useRevealedStatuses(
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const due = [
-    ...byStatus.filter((entry) => entry.count > 0).map((entry) => entry.name),
-    ...(selected ?? []),
-  ].filter((name) => isOptionalStatus(name) && !revealed.has(name));
+  const due = statusesToReveal(byStatus, selected, revealed);
   if (due.length === 0) return revealed;
   const next = new Set([...revealed, ...due]);
   setRevealed(next);
@@ -84,7 +82,12 @@ export function StatusTree({
   const isTouched = (statuses: string[]) =>
     statuses.some((status) => selected?.has(status));
   const toggle = (statuses: string[], isOn: boolean) =>
-    onChange(toggleValues(selected, statuses, isOn, known));
+    onChange(
+      withoutLoneHiddenStatuses(
+        toggleValues(selected, statuses, isOn, known),
+        groups,
+      ),
+    );
 
   const statusRow = (entry: PopulationEntry) => {
     const isEmpty = !isLoading && !entry.isUnknown && entry.count === 0;

@@ -1,6 +1,11 @@
 import { DEFAULT_STYLE, STATUS_STYLE } from '@restate/features-status-chart';
 import { tv } from '@restate/util-styles';
-import { hiddenStatus, isTerminalStatus, type PopulationEntry } from './model';
+import {
+  hiddenStatus,
+  isOptionalStatus,
+  isTerminalStatus,
+  type PopulationEntry,
+} from './model';
 import type { RailCountTone } from './RailList';
 
 const FACET_ORDER = [
@@ -120,28 +125,81 @@ function statusesWithin(entries: PopulationEntry[], isTerminal: boolean) {
   );
 }
 
+function statusGroup(
+  id: string,
+  label: string,
+  entries: PopulationEntry[],
+  isTerminal: boolean,
+) {
+  const statuses = statusesWithin(entries, isTerminal);
+  const shown = new Set(entries.flatMap((entry) => entry.statuses));
+  return {
+    id,
+    label,
+    entries,
+    statuses,
+    hiddenStatuses: statuses.filter((status) => !shown.has(status)),
+  };
+}
+
+export type StatusGroup = ReturnType<typeof statusGroup>;
+
 export function splitStatusGroups(
   byStatus: PopulationEntry[],
   revealed: ReadonlySet<string>,
-) {
+): StatusGroup[] {
   const ordered = orderedStatuses(
     withFailureRows(withEveryStatus(byStatus)),
     revealed,
   );
-  const notCompleted = ordered.filter((entry) => !isCompleted(entry));
-  const completed = ordered.filter(isCompleted);
   return [
-    {
-      id: 'notcompleted',
-      label: 'Not completed',
-      entries: notCompleted,
-      statuses: statusesWithin(notCompleted, false),
-    },
-    {
-      id: 'completed',
-      label: 'Completed',
-      entries: completed,
-      statuses: statusesWithin(completed, true),
-    },
+    statusGroup(
+      'notcompleted',
+      'Not completed',
+      ordered.filter((entry) => !isCompleted(entry)),
+      false,
+    ),
+    statusGroup('completed', 'Completed', ordered.filter(isCompleted), true),
   ];
+}
+
+export function statusesToReveal(
+  byStatus: PopulationEntry[],
+  selected: ReadonlySet<string> | undefined,
+  revealed: ReadonlySet<string>,
+) {
+  const hasCount = (name: string) =>
+    byStatus.some((entry) => entry.name === name && entry.count > 0);
+  const isShown = (name: string) =>
+    !isOptionalStatus(name) || revealed.has(name) || hasCount(name);
+  const chosen = FACET_ORDER.filter((name) => selected?.has(name));
+  const isAnchored = chosen.some(
+    (name) => !isTerminalStatus(name) && isShown(name),
+  );
+  return FACET_ORDER.filter(
+    (name) =>
+      isOptionalStatus(name) &&
+      !revealed.has(name) &&
+      (hasCount(name) || (!isAnchored && chosen.includes(name))),
+  );
+}
+
+export function withoutLoneHiddenStatuses(
+  values: string[] | undefined,
+  groups: StatusGroup[],
+) {
+  if (!values) return values;
+  const chosen = new Set(values);
+  const lone = new Set(
+    groups
+      .filter(
+        (group) =>
+          !group.entries.some((entry) =>
+            entry.statuses.some((status) => chosen.has(status)),
+          ),
+      )
+      .flatMap((group) => group.hiddenStatuses),
+  );
+  const kept = values.filter((value) => !lone.has(value));
+  return kept.length > 0 ? kept : undefined;
 }
