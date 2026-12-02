@@ -2682,6 +2682,7 @@ export function convertStateToObject<T>(state: { name: string; value: T }[]) {
 
 export interface InvocationAttemptEventRow {
   appended_at?: string | null;
+  lsn?: number | string | null;
   event_type?: string | null;
   event_json?: string | null;
 }

@@ -1813,6 +1813,12 @@ export interface components {
       retry_policy?: components['schemas']['HandlerRetryPolicyMetadata'];
       state_preload_policy?: components['schemas']['StatePreloadPolicy'] | null;
       ty?: components['schemas']['HandlerMetadataType'] | null;
+      /**
+       * @description # Protocol family
+       *
+       *     The protocol family the handler runs on: `DurableExecution` or `ExplicitRecovery`.
+       */
+      protocol_family?: components['schemas']['ProtocolFamily'];
     };
     /** @enum {string} */
     HandlerMetadataType: 'Exclusive' | 'Shared' | 'Workflow';
@@ -2994,6 +3000,13 @@ export interface components {
        */
       version: string;
     };
+    /**
+     * @description The protocol family a handler, and every invocation of it, runs on.
+     *
+     *     The family of an invocation is fixed when the invocation is created.
+     * @enum {string}
+     */
+    ProtocolFamily: 'DurableExecution' | 'ExplicitRecovery';
     ListDrainedDeploymentsResponse: {
       deployment_ids: components['schemas']['DeploymentId'][];
     };

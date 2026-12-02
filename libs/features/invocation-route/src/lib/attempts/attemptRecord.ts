@@ -408,8 +408,25 @@ export function parseAttemptEvents(
     if (a.at !== b.at) {
       return a.at - b.at;
     }
+    const rank = eventRank(a.event.ty) - eventRank(b.event.ty);
+    if (rank !== 0) {
+      return rank;
+    }
     return a.order - b.order;
   });
+}
+
+const EVENT_RANK: Record<string, number> = {
+  AttemptStarted: 0,
+  SpanStarted: 1,
+  ActionRecorded: 2,
+  ResultReceived: 3,
+  SpanEnded: 4,
+  AttemptEnded: 5,
+};
+
+function eventRank(ty: string) {
+  return EVENT_RANK[ty] ?? 3;
 }
 
 function resultKey(attempt: number, resultId: number) {
@@ -427,6 +444,7 @@ class AttemptBuilder {
   endAt?: number;
   firstAt?: number;
   lastAt?: number;
+  lastActivityAt?: number;
   actionCount = 0;
   spanCount = 0;
   private nextKey = 0;
@@ -527,6 +545,9 @@ class AttemptBuilder {
 
   apply({ at, event }: ParsedAttemptEvent) {
     this.seen(at);
+    if (event.ty !== 'AttemptEnded') {
+      this.lastActivityAt = Math.max(this.lastActivityAt ?? at, at);
+    }
     switch (event.ty) {
       case 'AttemptStarted': {
         this.started = event;
@@ -601,7 +622,9 @@ class AttemptBuilder {
   finish(isRunning: boolean, now: number): Attempt {
     const startAt = this.startAt ?? this.firstAt ?? now;
     const endAt = this.ended
-      ? (this.endAt ?? startAt)
+      ? this.ended.outcome?.kind === 'lost'
+        ? (this.lastActivityAt ?? startAt)
+        : (this.endAt ?? startAt)
       : isRunning
         ? Math.max(now, this.lastAt ?? startAt)
         : (this.lastAt ?? startAt);

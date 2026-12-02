@@ -1,6 +1,7 @@
 import {
   useGetInvocationJournalWithInvocationV2,
   useInvocationAttemptEvents,
+  useServiceDetails,
 } from '@restate/data-access-admin-api-hooks';
 import { ErrorBanner } from '@restate/ui-error';
 import { useParams, useSearchParams } from 'react-router';
@@ -49,6 +50,7 @@ import { AttemptRecordView } from './attempts/AttemptRecordView';
 import { HoverTooltip } from '@restate/ui-tooltip';
 
 const INVOCATION_VIEW_PARAM = 'view';
+const ATTEMPT_POLL_INTERVAL = 2000;
 
 const lastFailureContainer = tv({
   base: 'z-20 min-w-0 origin-bottom-right rounded-2xl p-0',
@@ -94,6 +96,7 @@ function Component() {
     isPending,
     error,
     dataUpdatedAt,
+    refetch: refetchInvocation,
   } = useGetInvocationJournalWithInvocationV2(String(id), {
     refetchOnMount: true,
     staleTime: 0,
@@ -101,10 +104,28 @@ function Component() {
   });
 
   const isInvocationCompleted = Boolean(journalAndInvocationData?.completed_at);
-  const attemptEvents = useInvocationAttemptEvents(String(id), {
-    enabled: Boolean(id),
-    refetchInterval: isInvocationCompleted ? false : 2000,
+  const targetService = journalAndInvocationData?.target_service_name;
+  const targetHandler = journalAndInvocationData?.target_handler_name;
+  const serviceDetails = useServiceDetails(String(targetService), {
+    enabled: Boolean(targetService),
   });
+  const isExplicitRecovery =
+    serviceDetails.data?.handlers.find(({ name }) => name === targetHandler)
+      ?.protocol_family === 'ExplicitRecovery';
+  const isFamilyPending = Boolean(targetService) && serviceDetails.isPending;
+  const shouldPollAttempts = isExplicitRecovery && !isInvocationCompleted;
+  const attemptEvents = useInvocationAttemptEvents(String(id), {
+    enabled: Boolean(id) && isExplicitRecovery,
+    refetchInterval: shouldPollAttempts ? ATTEMPT_POLL_INTERVAL : false,
+  });
+  useEffect(() => {
+    if (shouldPollAttempts && attemptEvents.dataUpdatedAt) {
+      void refetchInvocation();
+    }
+  }, [shouldPollAttempts, attemptEvents.dataUpdatedAt, refetchInvocation]);
+  const isAttemptViewPending =
+    isFamilyPending ||
+    (isExplicitRecovery && attemptEvents.isPending && !attemptEvents.isError);
   const hasAttempts = hasAttemptRecord(attemptEvents.data);
   const attemptRecord = useMemo(
     () =>
@@ -416,7 +437,7 @@ function Component() {
           }}
         >
           <ContentPanelBody>
-            {attemptEvents.isPending && !attemptEvents.isError ? (
+            {isAttemptViewPending ? (
               <div className="flex items-center gap-1.5 p-4 text-sm text-muted">
                 <Spinner className="h-4 w-4" />
                 Loading…
@@ -432,7 +453,7 @@ function Component() {
                     <Link
                       variant="icon"
                       aria-label="Raw attempt events"
-                      href={`${baseUrl}/introspection?query=SELECT appended_at, lsn, event_type, event_json FROM sys_journal_events WHERE id = '${id}' ORDER BY lsn`}
+                      href={`${baseUrl}/introspection?query=${encodeURIComponent(`SELECT appended_at, lsn, event_type, event_json FROM sys_journal_events WHERE id = '${id}' ORDER BY lsn`)}`}
                       target="_blank"
                     >
                       <Icon name={IconName.ScanSearch} className="h-4 w-4" />
