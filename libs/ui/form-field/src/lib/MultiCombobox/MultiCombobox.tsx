@@ -121,6 +121,7 @@ export interface MultiSelectProps<T extends object> extends Omit<
   disabled?: boolean;
   multiple?: boolean;
   canRemoveItem?: (key: Key) => boolean;
+  isItemHidden?: (key: Key) => boolean;
   tagsPlacement?: 'inside' | 'outside';
   maxVisibleTags?: number | 'auto';
   tagOverflowStrategy?: 'partial' | 'all';
@@ -216,6 +217,7 @@ export function FormFieldMultiCombobox<
   disabled,
   multiple,
   canRemoveItem,
+  isItemHidden,
   tagsPlacement = 'inside',
   maxVisibleTags,
   tagOverflowStrategy = 'partial',
@@ -232,6 +234,13 @@ export function FormFieldMultiCombobox<
     () => selectedList.items.map((item) => item.id),
     [selectedList.items],
   );
+  const tagItems = useMemo(
+    () =>
+      isItemHidden
+        ? selectedList.items.filter((item) => !isItemHidden(item.id))
+        : selectedList.items,
+    [isItemHidden, selectedList.items],
+  );
   const inputRef = useRef<HTMLInputElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
   useEffect(() => {
@@ -244,7 +253,7 @@ export function FormFieldMultiCombobox<
   const overflowMeasureRef = useRef<HTMLSpanElement | null>(null);
   const tagWidthCacheRef = useRef(new Map<string, number>());
   const [automaticMaxVisibleTags, setAutomaticMaxVisibleTags] = useState(
-    selectedList.items.length,
+    tagItems.length,
   );
   const inputRefObject = useObjectRef(mergeRefs(inputRef, ref));
 
@@ -421,11 +430,11 @@ export function FormFieldMultiCombobox<
         }
       });
 
-    const widths = selectedList.items.map((item) =>
+    const widths = tagItems.map((item) =>
       tagWidthCacheRef.current.get(String(item.id)),
     );
     if (widths.some((width) => width === undefined)) {
-      setAutomaticMaxVisibleTags(selectedList.items.length);
+      setAutomaticMaxVisibleTags(tagItems.length);
       return;
     }
 
@@ -450,7 +459,7 @@ export function FormFieldMultiCombobox<
     setAutomaticMaxVisibleTags((current) =>
       current === nextMaxVisibleTags ? current : nextMaxVisibleTags,
     );
-  }, [maxVisibleTags, selectedList.items, tagOverflowStrategy]);
+  }, [maxVisibleTags, tagItems, tagOverflowStrategy]);
 
   useLayoutEffect(() => {
     updateAutomaticMaxVisibleTags();
@@ -483,7 +492,7 @@ export function FormFieldMultiCombobox<
   const resolvedMaxVisibleTags =
     maxVisibleTags === 'auto' ? automaticMaxVisibleTags : maxVisibleTags;
   const { visibleItems, hiddenItems } = partitionVisibleTags(
-    selectedList.items,
+    tagItems,
     resolvedMaxVisibleTags,
   );
   const areAllTagsCollapsed =
@@ -551,7 +560,7 @@ export function FormFieldMultiCombobox<
               />
             </RemoveTagWithKeyboard>
           ))}
-          {maxVisibleTags === 'auto' && selectedList.items.length > 0 && (
+          {maxVisibleTags === 'auto' && tagItems.length > 0 && (
             <span
               ref={overflowMeasureRef}
               aria-hidden="true"
@@ -561,8 +570,8 @@ export function FormFieldMultiCombobox<
             >
               {overflowPrefix}
               {tagOverflowStrategy === 'partial' ? '+' : ''}
-              {selectedList.items.length} {overflowItemLabel}
-              {selectedList.items.length === 1 ? '' : 's'}
+              {tagItems.length} {overflowItemLabel}
+              {tagItems.length === 1 ? '' : 's'}
               <Icon name={IconName.ChevronsUpDown} size="sm" />
             </span>
           )}

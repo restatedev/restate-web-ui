@@ -110,6 +110,7 @@ export function AddQueryTrigger({
   prefix,
   onInputSubmit,
   onItemRemove,
+  isItemHidden,
   renderOption,
   disabled,
   inputClassName,
@@ -136,6 +137,7 @@ export function AddQueryTrigger({
   MenuTrigger?: ComponentType<unknown>;
   onInputSubmit?: (value: string) => boolean;
   onItemRemove?: (key: Key) => void;
+  isItemHidden?: (key: Key) => boolean;
   renderOption?: (item: QueryClause<QueryClauseType>) => ReactNode;
   disabled?: boolean;
   inputClassName?: string;
@@ -205,6 +207,7 @@ export function AddQueryTrigger({
       onItemRemove={onRemove}
       prefix={prefix}
       canRemoveItem={canRemoveItem}
+      isItemHidden={isItemHidden}
       multiple={multiple}
       onInputSubmit={onInputSubmit}
       renderOption={renderOption}

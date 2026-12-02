@@ -53,6 +53,29 @@ function Harness() {
   );
 }
 
+function HiddenTagHarness() {
+  const selectedList = useListData<Item>({
+    initialItems: [
+      { id: 'alpha', textValue: 'Alpha' },
+      { id: 'beta', textValue: 'Beta' },
+      { id: 'gamma', textValue: 'Gamma' },
+    ],
+  });
+
+  return (
+    <FormFieldMultiCombobox
+      label="Items"
+      items={[]}
+      selectedList={selectedList}
+      isItemHidden={(key) => key === 'alpha'}
+      maxVisibleTags={1}
+      tagOverflowStrategy="partial"
+    >
+      {Tag}
+    </FormFieldMultiCombobox>
+  );
+}
+
 function InlineTagHarness() {
   const selectedList = useListData<Item>({
     initialItems: [{ id: 'alpha', textValue: 'Alpha' }],
@@ -124,6 +147,14 @@ function DynamicItemsHarness({
 }
 
 describe('FormFieldMultiCombobox tag rendering', () => {
+  it('leaves hidden items out of the tags and the overflow count', () => {
+    render(<HiddenTagHarness />);
+
+    expect(screen.queryByRole('button', { name: 'Alpha' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Gamma' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '1 more item' })).toBeTruthy();
+  });
+
   it('keeps tag hooks isolated when a tag is removed', () => {
     render(<Harness />);
 
