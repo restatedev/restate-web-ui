@@ -48,6 +48,10 @@ const lightGroupStyles = tv({
   base: 'min-w-0 text-xs has-[[data-chip-overlay]_button:disabled]:opacity-60 [&>[data-chip]:not(:first-child)]:-ml-1.5',
 });
 
+const lightChipStyles = tv({
+  base: '[&>[data-chip-segment]:not(:last-child)]:shrink-0',
+});
+
 const lightValueStyles = tv({
   base: 'flex min-w-0 items-center gap-1 truncate',
   variants: {
@@ -269,6 +273,7 @@ export function FilterChip({
             left="straight"
             right={hasRemove ? 'angled' : 'straight'}
             size="lg"
+            className={lightChipStyles()}
             overlay={
               <Button
                 autoFocus={isNew}

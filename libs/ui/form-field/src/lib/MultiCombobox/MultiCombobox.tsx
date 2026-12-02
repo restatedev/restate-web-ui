@@ -831,7 +831,7 @@ function RemoveTagWithKeyboard({
   return (
     <div
       data-multi-combobox-tag={String(tagKey)}
-      className="inline-flex min-w-0 shrink-0"
+      className="inline-flex max-w-full min-w-0 shrink-0"
       onKeyDown={onKeyDown}
     >
       {children}
