@@ -22,7 +22,7 @@ type ListInvocationsV2Options = HookQueryOptions<
   '/query/v2/invocations',
   'post'
 > & {
-  onFetchStart?: () => void;
+  onFetchStart?: (queryKey: readonly unknown[]) => void;
 };
 
 export function useListInvocationsV2(
@@ -45,7 +45,7 @@ export function useListInvocationsV2(
     ...queryOptions,
     ...useQueryOptions,
     queryFn: (...args: Parameters<typeof queryFn>) => {
-      onFetchStart?.();
+      onFetchStart?.(args[0].queryKey);
       return queryFn(...args);
     },
     meta: { ...queryOptions.meta, ...useQueryOptions.meta },

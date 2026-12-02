@@ -350,6 +350,15 @@ function Component() {
     enabled: !isLoading,
     withServiceTabs: true,
   });
+  const lastListFetchKey = useRef<string | undefined>(undefined);
+  const refreshSummaryOnRefetch = useCallback(
+    (queryKey: readonly unknown[]) => {
+      const key = JSON.stringify(queryKey);
+      if (lastListFetchKey.current === key) refreshSummary();
+      lastListFetchKey.current = key;
+    },
+    [refreshSummary],
+  );
   const isStageSummaryLoading =
     (isLoading || isStageSummaryQueryLoading) && !healthError;
   const isSummaryError = isSummaryQueryError || Boolean(healthError);
@@ -374,7 +383,7 @@ function Component() {
       refetchOnReconnect: false,
       staleTime: 0,
       refetchOnWindowFocus: false,
-      onFetchStart: refreshSummary,
+      onFetchStart: refreshSummaryOnRefetch,
       enabled: !isLoading,
     },
   );
