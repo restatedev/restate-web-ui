@@ -7,6 +7,7 @@ import {
   findJournalProblems,
   getChildIdsToCheck,
   getInvocationRetryKey,
+  getNestedFailureRowKeys,
   getPastRetries,
   getPausedCommands,
   getProblemRowKey,
@@ -643,6 +644,56 @@ describe('findOwnPauseOrRetry', () => {
     ]) {
       expect(findOwnPauseOrRetry([...steps, pause(fields)])).toBeUndefined();
     }
+  });
+});
+
+describe('getNestedFailureRowKeys', () => {
+  const CHILD = 'inv_child';
+  const steps = [command(0, { type: 'Input' }), command(1)];
+  const child = (status: string, entries: JournalEntryV2[], fields = {}) => ({
+    [CHILD]: { status, journal: { entries }, ...fields },
+  });
+
+  it('marks the next retry of an expanded child that fails before any step', () => {
+    const retrying = lifecycle('Retrying');
+
+    expect(
+      getNestedFailureRowKeys(child('backing-off', [...steps, retrying]), ROOT),
+    ).toEqual([getProblemRowKey(row(retrying, { invocationId: CHILD }))]);
+  });
+
+  it('marks the current pause of an expanded child', () => {
+    const paused = lifecycle('Paused', {
+      index: 9,
+      isPending: true,
+      message: 'connection refused',
+    });
+
+    expect(
+      getNestedFailureRowKeys(child('paused', [...steps, paused]), ROOT),
+    ).toEqual([getProblemRowKey(row(paused, { invocationId: CHILD }))]);
+  });
+
+  it('leaves the page invocation, failing steps and healthy children', () => {
+    const entries = [...steps, lifecycle('Retrying')];
+
+    expect(
+      getNestedFailureRowKeys(
+        { [ROOT]: { status: 'backing-off', journal: { entries } } },
+        ROOT,
+      ),
+    ).toEqual([]);
+    expect(
+      getNestedFailureRowKeys(
+        child('backing-off', entries, {
+          last_failure_related_command_index: 1,
+        }),
+        ROOT,
+      ),
+    ).toEqual([]);
+    expect(getNestedFailureRowKeys(child('suspended', entries), ROOT)).toEqual(
+      [],
+    );
   });
 });
 

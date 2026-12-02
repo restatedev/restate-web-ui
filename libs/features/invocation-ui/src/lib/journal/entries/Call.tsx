@@ -10,6 +10,7 @@ import { LazyJournalEntryPayload } from './LazyJournalEntryPayload';
 import { Value } from '../Value';
 import { useIsFit } from '../fitRows';
 import { FitServiceTarget } from './FitServiceTarget';
+import { useTargetInvocationFailure } from './useTargetInvocationFailure';
 
 const styles = tv({
   base: 'relative flex flex-auto flex-row items-center gap-1.5',
@@ -62,12 +63,17 @@ export function Call({
   Extract<JournalEntryV2, { type?: 'Call'; category?: 'command' }>
 >) {
   const isFit = useIsFit();
+  const { failure: targetFailure, ref: targetRef } = useTargetInvocationFailure(
+    entry.isPending ? entry.invocationId : undefined,
+    invocation?.id,
+  );
   return (
     <>
-      <div className={styles({})}>
+      <div ref={targetRef} className={styles({})}>
         <EntryExpression
           entry={entry}
           invocation={invocation}
+          targetFailure={targetFailure}
           className={expressionStyles({ isFit: isFit })}
           input={
             <>

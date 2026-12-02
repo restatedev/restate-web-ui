@@ -140,6 +140,38 @@ export function findOwnPauseOrRetry(
   });
 }
 
+export function getNestedFailureRowKeys(
+  invocations: Record<
+    string,
+    | {
+        status?: string;
+        last_failure_related_command_index?: number;
+        journal?: { entries?: JournalEntryV2[] };
+      }
+    | undefined
+  >,
+  rootInvocationId: string,
+) {
+  const keys: string[] = [];
+  for (const [invocationId, invocation] of Object.entries(invocations)) {
+    if (
+      invocationId === rootInvocationId ||
+      (invocation?.status !== 'backing-off' && invocation?.status !== 'paused')
+    ) {
+      continue;
+    }
+    const entry = findOwnPauseOrRetry(
+      invocation.journal?.entries,
+      invocation.last_failure_related_command_index,
+    );
+    const key = entry && getProblemRowKey({ invocationId, entry, depth: 1 });
+    if (key) {
+      keys.push(key);
+    }
+  }
+  return keys;
+}
+
 export function getPastRetries(
   row: CombinedJournalEntry,
   retried: ReadonlyMap<string, PastRetries>,

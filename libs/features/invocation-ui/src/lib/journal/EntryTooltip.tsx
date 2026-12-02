@@ -29,7 +29,9 @@ const entryTooltipStyles = tv({
   base: 'flex h-full',
 });
 
-const TARGET_INVOCATION_NOTES: Partial<Record<InvocationStatus, string>> = {
+export const TARGET_INVOCATION_NOTES: Partial<
+  Record<InvocationStatus, string>
+> = {
   suspended: 'Waiting on a suspended invocation',
   paused: 'Waiting on a paused invocation',
   'backing-off': 'Waiting on an invocation that is backing off after a failure',

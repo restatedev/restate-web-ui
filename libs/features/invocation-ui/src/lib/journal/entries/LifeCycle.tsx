@@ -70,19 +70,6 @@ export function LifeCycle({
   const isPaused = entry.type === 'Paused';
 
   if (isPaused) {
-    const commandIndex = entry.relatedCommandIndex;
-    const parentCommand =
-      typeof commandIndex === 'number'
-        ? invocation?.journal?.entries?.find(
-            (e) => e.category === 'command' && e.commandIndex === commandIndex,
-          )
-        : undefined;
-    const CommandComponent = parentCommand?.type
-      ? (ENTRY_COMMANDS_COMPONENTS[
-          parentCommand.type as keyof typeof ENTRY_COMMANDS_COMPONENTS
-        ] as ComponentType<EntryProps<JournalEntryV2>> | undefined)
-      : undefined;
-
     const hasError = Boolean(entry.code || entry.message || entry.error);
     return (
       <div className="-order-1 mr-2 flex items-center gap-2 font-sans text-muted">
@@ -90,60 +77,22 @@ export function LifeCycle({
           {hasError ? ENTRY_EVENTS_ENTRY_LABELS['Paused'] : 'Paused'}
         </span>
         {hasError && (
-          <Badge
-            intent="warning"
-            size="sm"
-            className="gap-0 truncate px-0 font-sans font-normal"
-          >
-            {parentCommand && typeof commandIndex === 'number' && (
-              <Popover>
-                <PopoverTrigger>
-                  <Button
-                    className="-my-1 translate-x-[-0.5px] rounded-md px-1 py-0 font-mono text-xs text-subtle"
-                    variant="secondary"
-                  >
-                    <div className="flex h-5 items-center">#{commandIndex}</div>
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent>
-                  <DropdownSection
-                    className="relative px-3 py-2 pr-8 text-0.5xs"
-                    title={
-                      <span className="text-2xs text-subtle uppercase">{`Command #${commandIndex}`}</span>
-                    }
-                  >
-                    {CommandComponent && (
-                      <EntryCodecProvider
-                        entry={parentCommand}
-                        invocation={invocation}
-                      >
-                        <CommandComponent
-                          entry={parentCommand}
-                          invocation={invocation}
-                        />
-                      </EntryCodecProvider>
-                    )}
-                  </DropdownSection>
-                </PopoverContent>
-              </Popover>
+          <LifeCycleFailure
+            invocation={invocation}
+            commandIndex={entry.relatedCommandIndex}
+            title="Paused after"
+            restateCode={String(
+              entry.relatedRestateErrorCode ||
+                entry.code ||
+                entry?.error?.restateCode ||
+                entry?.error?.code ||
+                '',
             )}
-            <Failure
-              title="Paused after"
-              restate_code={String(
-                entry.relatedRestateErrorCode ||
-                  entry.code ||
-                  entry?.error?.restateCode ||
-                  entry?.error?.code ||
-                  '',
-              )}
-              stacktrace={entry?.stack || entry?.error?.stack}
-              message={[entry.message, entry?.error?.message]
-                .filter(Boolean)
-                .join('\n\n')}
-              isRetrying
-              className="my-[-2px] ml-0 h-5 rounded-md border-none bg-transparent py-0 shadow-none hover:bg-warning-muted pressed:bg-warning-emphasis/50"
-            />
-          </Badge>
+            stacktrace={entry?.stack || entry?.error?.stack}
+            message={[entry.message, entry?.error?.message]
+              .filter(Boolean)
+              .join('\n\n')}
+          />
         )}
         <RelativeTime
           date={entry.start}
@@ -166,6 +115,8 @@ export function LifeCycle({
     Boolean(timeConfig.durationWhenEnded) &&
     !entry.isPending &&
     Boolean(entry.end);
+  const retryFailure =
+    entry.type === 'Retrying' ? invocation?.last_failure : undefined;
 
   return (
     <div className="mr-2 flex items-baseline gap-[0.5ch] font-sans text-muted">
@@ -183,7 +134,21 @@ export function LifeCycle({
           date={date}
           tooltipTitle={ENTRY_EVENTS_TITLES[entry.type as EventEntryType]}
           connector={timeConfig.connector}
+          className={lifeCycleTimeStyles({ isFixed: Boolean(retryFailure) })}
         />
+      )}
+      {retryFailure && (
+        <>
+          <span className="shrink-0">after</span>
+          <LifeCycleFailure
+            invocation={invocation}
+            commandIndex={invocation?.last_failure_related_command_index}
+            title="Last failure"
+            restateCode={invocation?.last_failure_error_code}
+            message={retryFailure}
+            className="self-center"
+          />
+        </>
       )}
       {invocation?.id && (
         <AwaitingOn
@@ -195,6 +160,99 @@ export function LifeCycle({
         />
       )}
     </div>
+  );
+}
+
+const lifeCycleTimeStyles = tv({
+  base: '',
+  variants: {
+    isFixed: {
+      true: 'shrink-0',
+      false: '',
+    },
+  },
+});
+
+const lifeCycleFailureStyles = tv({
+  base: 'gap-0 truncate px-0 font-sans font-normal',
+});
+
+function LifeCycleFailure({
+  invocation,
+  commandIndex,
+  title,
+  restateCode,
+  stacktrace,
+  message,
+  className,
+}: {
+  invocation?: Invocation;
+  commandIndex?: number;
+  title: string;
+  restateCode?: string;
+  stacktrace?: string;
+  message: string;
+  className?: string;
+}) {
+  const parentCommand =
+    typeof commandIndex === 'number'
+      ? invocation?.journal?.entries?.find(
+          (e) => e.category === 'command' && e.commandIndex === commandIndex,
+        )
+      : undefined;
+  const CommandComponent = parentCommand?.type
+    ? (ENTRY_COMMANDS_COMPONENTS[
+        parentCommand.type as keyof typeof ENTRY_COMMANDS_COMPONENTS
+      ] as ComponentType<EntryProps<JournalEntryV2>> | undefined)
+    : undefined;
+
+  return (
+    <Badge
+      intent="warning"
+      size="sm"
+      className={lifeCycleFailureStyles({ className })}
+    >
+      {parentCommand && typeof commandIndex === 'number' && (
+        <Popover>
+          <PopoverTrigger>
+            <Button
+              className="-my-1 translate-x-[-0.5px] rounded-md px-1 py-0 font-mono text-xs text-subtle"
+              variant="secondary"
+            >
+              <div className="flex h-5 items-center">#{commandIndex}</div>
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent>
+            <DropdownSection
+              className="relative px-3 py-2 pr-8 text-0.5xs"
+              title={
+                <span className="text-2xs text-subtle uppercase">{`Command #${commandIndex}`}</span>
+              }
+            >
+              {CommandComponent && (
+                <EntryCodecProvider
+                  entry={parentCommand}
+                  invocation={invocation}
+                >
+                  <CommandComponent
+                    entry={parentCommand}
+                    invocation={invocation}
+                  />
+                </EntryCodecProvider>
+              )}
+            </DropdownSection>
+          </PopoverContent>
+        </Popover>
+      )}
+      <Failure
+        title={title}
+        restate_code={restateCode}
+        stacktrace={stacktrace}
+        message={message}
+        isRetrying
+        className="my-[-2px] ml-0 h-5 rounded-md border-none bg-transparent py-0 shadow-none hover:bg-warning-muted pressed:bg-warning-emphasis/50"
+      />
+    </Badge>
   );
 }
 

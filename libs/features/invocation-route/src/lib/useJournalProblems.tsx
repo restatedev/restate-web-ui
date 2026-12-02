@@ -21,6 +21,7 @@ import {
   findJournalProblems,
   findOwnPauseOrRetry,
   getChildIdsToCheck,
+  getNestedFailureRowKeys,
   getProblemRowKey,
   getProblemTone,
   getRetriedCommands,
@@ -224,6 +225,10 @@ export function useJournalProblems({
     const index = rows.findLastIndex((row) => row.entry === ownFailureEntry);
     return index === -1 ? undefined : index;
   }, [ownFailureEntry, rows]);
+  const nestedFailureRowKeys = useMemo(
+    () => (enabled ? getNestedFailureRowKeys(data, invocationId) : []),
+    [enabled, data, invocationId],
+  );
 
   const [findText, setFindText] = useState('');
   const query = useDeferredValue(findText.trim().toLowerCase());
@@ -354,6 +359,9 @@ export function useJournalProblems({
     if (invocationRowKey && invocationTone) {
       tones.set(invocationRowKey, invocationTone);
     }
+    for (const key of nestedFailureRowKeys) {
+      tones.set(key, 'warning');
+    }
     return tones;
   }, [
     enabled,
@@ -362,6 +370,7 @@ export function useJournalProblems({
     recoveredRows,
     invocationProblemRow,
     invocationTone,
+    nestedFailureRowKeys,
   ]);
 
   const inputKey = `${invocationId}:input`;

@@ -12,6 +12,7 @@ import { isEntryCompletionAmbiguous } from './isEntryCompletionAmbiguous';
 import { useRestateContext } from '@restate/features-restate-context';
 import { useGetInvocationJournalWithInvocationV2 } from '@restate/data-access-admin-api-hooks';
 import { getFailureClassName, useIsFit } from '../fitRows';
+import type { TargetInvocationFailure } from './useTargetInvocationFailure';
 
 const NAME_COMMANDS_COMPONENTS: {
   [K in CommandEntryType]: string;
@@ -101,6 +102,7 @@ export function EntryExpression({
   operationSymbol,
   chain,
   className,
+  targetFailure,
 }: {
   invocation?: ReturnType<
     typeof useGetInvocationJournalWithInvocationV2
@@ -108,6 +110,7 @@ export function EntryExpression({
   entry?: JournalEntryV2;
   input?: ReactNode;
   output?: ReactNode;
+  targetFailure?: TargetInvocationFailure;
   inputParams?: {
     paramName: string;
     placeholderLabel: string;
@@ -192,6 +195,8 @@ export function EntryExpression({
       entry.category === 'command' &&
       invocation?.status !== 'running'
     );
+  const shownTargetFailure =
+    isPending && !entry.error ? targetFailure : undefined;
 
   return (
     <Expression
@@ -234,7 +239,7 @@ export function EntryExpression({
               />
             </HoverTooltip>
           )}
-          {isPending && <Ellipsis />}
+          {isPending && !shownTargetFailure && <Ellipsis />}
           {propOutput}
           {entry.error && entry.resultType !== 'failure' && (
             <Failure
@@ -246,6 +251,20 @@ export function EntryExpression({
               className={getFailureClassName(
                 isFit,
                 entry.error.message,
+                errorStyles({ isFit }),
+              )}
+            />
+          )}
+          {shownTargetFailure && (
+            <Failure
+              title={shownTargetFailure.title}
+              message={shownTargetFailure.message}
+              restate_code={shownTargetFailure.restateCode}
+              stacktrace={shownTargetFailure.stacktrace}
+              isRetrying
+              className={getFailureClassName(
+                isFit,
+                shownTargetFailure.message,
                 errorStyles({ isFit }),
               )}
             />
