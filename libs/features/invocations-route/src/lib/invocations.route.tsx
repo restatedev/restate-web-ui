@@ -362,20 +362,23 @@ function Component() {
   const lastListFetchKey = useRef<string | undefined>(undefined);
   const [listFetchStartedAt, setListFetchStartedAt] = useState(0);
   const [listRefreshCount, setListRefreshCount] = useState(0);
+  const hasSummaryError =
+    isSummaryQueryError || SUMMARY_STAGES.some(isBreakdownError);
   const refreshSummaryOnRefetch = useCallback(
     (queryKey: readonly unknown[]) => {
       const key = JSON.stringify(queryKey);
       const startedAt = Date.now();
       const isRefetch = lastListFetchKey.current === key;
-      const isSummaryOld =
-        summaryUpdatedAt > 0 &&
-        startedAt - summaryUpdatedAt > SUMMARY_MAX_AGE_MS;
-      if (isRefetch || isSummaryOld) refreshSummary();
+      const isSummaryStale =
+        hasSummaryError ||
+        (summaryUpdatedAt > 0 &&
+          startedAt - summaryUpdatedAt > SUMMARY_MAX_AGE_MS);
+      if (isRefetch || isSummaryStale) refreshSummary();
       if (isRefetch) setListRefreshCount((count) => count + 1);
       lastListFetchKey.current = key;
       setListFetchStartedAt(startedAt);
     },
-    [refreshSummary, summaryUpdatedAt],
+    [hasSummaryError, refreshSummary, summaryUpdatedAt],
   );
   const pendingStatuses = statusesInStages(
     SUMMARY_STAGES.filter(isBreakdownLoading),
