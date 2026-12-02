@@ -68,7 +68,11 @@ const lightValueStyles = tv({
   },
   compoundVariants: [
     { isRichValue: false, appearance: 'light', class: 'font-mono' },
-    { isRichValue: false, appearance: 'segments', class: 'font-medium' },
+    {
+      isRichValue: false,
+      appearance: 'segments',
+      class: 'block max-w-56 font-medium',
+    },
   ],
   defaultVariants: { isRichValue: false, appearance: 'light' },
 });
