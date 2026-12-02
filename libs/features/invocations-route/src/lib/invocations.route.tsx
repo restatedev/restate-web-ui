@@ -1133,6 +1133,7 @@ function InvocationsForm({
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { baseUrl } = useRestateContext();
+  const [searchParams] = useInvocationSearchParams();
   const { query, commitQuery } = useInvocationsForm({
     schema,
     isLoading,
@@ -1164,7 +1165,9 @@ function InvocationsForm({
         <InlineFilterInput
           items={query.items}
           railFilters={railFilters}
-          onInvocationId={(id) => navigate(`${baseUrl}/invocations/${id}`)}
+          onInvocationId={(id) =>
+            navigate(invocationRouteLocation(baseUrl, id, searchParams))
+          }
         />
       </FilterBuilder>
       <SubmitButton ref={submitRef} isPending={isFetching} className="sr-only">
