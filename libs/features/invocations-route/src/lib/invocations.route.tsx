@@ -132,6 +132,7 @@ import { hasStatusFilter, renameLegacyStatusFilterParam } from './statusFilter';
 import { showInfoNotification } from '@restate/ui-notification';
 import { groupFilterFields } from './rail/filterGroups';
 import { statusesInStages, withoutFiltersHref } from './rail/model';
+import { useIsRailVisible } from './rail/useIsRailVisible';
 import { Link } from '@restate/ui-link';
 import { InvocationsPanel } from './rail/InvocationsPanel';
 import { useNewQueryId } from '@restate/ui-query-builder';
@@ -289,6 +290,7 @@ function SlowQueryOverlay({
 
 function Component() {
   const [searchParams, setSearchParams] = useInvocationSearchParams();
+  const isRailVisible = useIsRailVisible();
   const navigation = useNavigation();
   const isQueryNavigationPending =
     navigation.state !== 'idle' &&
@@ -938,7 +940,7 @@ function Component() {
             <InvocationsForm
               key={formKey}
               {...formProps}
-              railFilters={RAIL_FILTERS}
+              railFilters={isRailVisible ? RAIL_FILTERS : NO_RAIL_FILTERS}
             />
           }
           toolbarControls={toolbarControls}
@@ -973,6 +975,7 @@ interface InvocationsFormProps {
 }
 
 const RAIL_FILTERS = ['status', 'target_service_name'];
+const NO_RAIL_FILTERS: string[] = [];
 
 const INVOCATION_ID_PATTERN = /^inv_[0-9a-z]+$/i;
 
