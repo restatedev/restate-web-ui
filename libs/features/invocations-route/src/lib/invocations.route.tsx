@@ -20,10 +20,8 @@ import {
 } from './columns';
 import {
   getUserAddedCols,
-  getUserCountMode,
   getUserLastSort,
   setUserLastSort,
-  type CountMode,
 } from './userPreferences';
 import {
   getInvocationPreset,
@@ -73,7 +71,6 @@ import {
   redirect,
   ShouldRevalidateFunctionArgs,
   useHref,
-  useLoaderData,
   useNavigate,
   useNavigation,
 } from 'react-router';
@@ -317,8 +314,6 @@ function Component() {
     useListInvocationsParameters();
   const transitionSort = useInvocationTransitionSort();
 
-  const loaderData = useLoaderData<typeof clientLoader>();
-  const countMode: CountMode = loaderData?.countMode ?? 'estimate';
   const breakdownSampleSize = HERO_BREAKDOWN_SAMPLE_SIZE;
 
   // The table's sampling is its own knob. Until the user picks a mode it
@@ -350,7 +345,7 @@ function Component() {
     matchingCount: summaryMatchingCount,
   } = useInvocationSummary({
     filters: listInvocationsParameters.filters,
-    countMode,
+    countMode: 'estimate',
     breakdownSampleSize,
     enabled: !isLoading,
     withServiceTabs: true,
@@ -1352,7 +1347,7 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
 
   params.sort();
   if (params.toString() === originalSearch) {
-    return { countMode: getUserCountMode() };
+    return null;
   }
   return redirect(`?${params.toString()}`);
 };

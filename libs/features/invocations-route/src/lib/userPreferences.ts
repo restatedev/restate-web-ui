@@ -1,8 +1,3 @@
-import {
-  getUserBreakdownCountMode,
-  setUserBreakdownCountMode,
-  type BreakdownCountMode,
-} from '@restate/features-user-preference';
 import { COLUMNS_KEYS, type ColumnKey } from './columns';
 import {
   isSortFieldAvailable,
@@ -11,8 +6,6 @@ import {
 
 const USER_COLS_KEY = 'invocations-user-cols';
 const USER_SORT_KEY = 'invocations-user-sort';
-export type CountMode = BreakdownCountMode;
-
 function safeParse<T>(raw: string | null): T | null {
   if (!raw) return null;
   try {
@@ -66,12 +59,4 @@ export function getUserLastSort(canSortByTransition: boolean): UserSort | null {
 
 export function setUserLastSort(sort: UserSort) {
   localStorage.setItem(USER_SORT_KEY, JSON.stringify(sort));
-}
-
-export function getUserCountMode(): CountMode {
-  return getUserBreakdownCountMode();
-}
-
-export function setUserCountMode(mode: CountMode) {
-  setUserBreakdownCountMode(mode);
 }
