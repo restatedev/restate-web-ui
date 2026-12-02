@@ -1,4 +1,5 @@
 import type { QueryContext } from '../../shared.js';
+import { vqueueEntriesTable } from '../../vqueue.js';
 import type { ResolvedInvocationModeV2 } from '../shared.js';
 
 /**
@@ -9,6 +10,7 @@ export function queryOverallInboxStatusBreakdownFromVqueues(
   context: QueryContext,
   mode: ResolvedInvocationModeV2,
 ) {
+  const { table } = vqueueEntriesTable(context.features);
   if (mode.type === 'sampled') {
     return context.query(
       `
@@ -18,7 +20,7 @@ export function queryOverallInboxStatusBreakdownFromVqueues(
         FROM (
           SELECT
             v.status
-          FROM sys_vqueues v
+          FROM ${table} v
           WHERE v.stage = 'inbox'
           LIMIT ${mode.sampleSize}
         ) sampled_inbox
@@ -32,7 +34,7 @@ export function queryOverallInboxStatusBreakdownFromVqueues(
       SELECT
         v.status,
         COUNT(1) AS count
-      FROM sys_vqueues v
+      FROM ${table} v
       WHERE v.stage = 'inbox'
       GROUP BY v.status
     `.trim(),

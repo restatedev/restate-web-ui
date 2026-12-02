@@ -17,6 +17,7 @@ import {
 } from '../shared.js';
 import { getInvocationListFieldOnTable } from '../invocationListFields.js';
 import { vqueueFilterClauses } from '../list/vqueueFilters.js';
+import { columnAs, vqueueEntriesTable } from '../../vqueue.js';
 import {
   usesQueryEngineV2,
   usesVqueueTargetColumns,
@@ -131,7 +132,7 @@ function entryScopeFilters(
   }
   const clauses = vqueueFilterClauses(
     queueFilters as InvocationFilterV2[],
-    'sys_vqueues',
+    vqueueEntriesTable(context.features).table,
     'v',
     context.features,
   );
@@ -141,11 +142,11 @@ function entryScopeFilters(
 function matchingQueueFilter(
   filters: InvocationFilterV2[],
   counter: 'num_inbox' | 'num_finished',
-  vqueueAlias: string,
+  queueId: string,
 ) {
   const filtersSql = metadataFilterClauses(filters, 'vm');
   if (filtersSql.length === 0) return '';
-  return `${vqueueAlias}.id IN (
+  return `${queueId} IN (
           SELECT vm.id
           FROM sys_vqueue_meta vm
           WHERE ${filtersSql.join('\n            AND ')}
@@ -199,25 +200,24 @@ export async function queryInvocationSummaryFromVqueues(
       GROUP BY vm.service_name
     `.trim();
 
+  const entries = vqueueEntriesTable(context.features);
   const entryFilters = entryScopeFilters(context, filters);
-  const queueFilter = (
-    counter: 'num_inbox' | 'num_finished',
-    vqueueAlias: string,
-  ) =>
+  const queueFilter = (counter: 'num_inbox' | 'num_finished') =>
     entryFilters
       ? entryFilters.join('\n        AND ')
-      : matchingQueueFilter(filters, counter, vqueueAlias);
+      : matchingQueueFilter(filters, counter, `v.${entries.queueId}`);
   const sampledEntryFilters = (entryFilters ?? [])
     .map((clause) => `\n          AND ${clause}`)
     .join('');
   const sampledInboxQueueFilter = entryFilters
     ? ''
-    : matchingQueueFilter(filters, 'num_inbox', 'sampled_inbox');
+    : matchingQueueFilter(filters, 'num_inbox', 'sampled_inbox.id');
   const sampledFinishedQueueFilter = entryFilters
     ? ''
-    : matchingQueueFilter(filters, 'num_finished', 'sampled_finished');
-  const inboxQueueFilter = queueFilter('num_inbox', 'v');
-  const finishedQueueFilter = queueFilter('num_finished', 'v');
+    : matchingQueueFilter(filters, 'num_finished', 'sampled_finished.id');
+  const inboxQueueFilter = queueFilter('num_inbox');
+  const finishedQueueFilter = queueFilter('num_finished');
+  const sampledQueueId = columnAs(entries.queueId, 'id', 'v');
 
   const inboxQuery =
     mode.type === 'sampled'
@@ -227,9 +227,9 @@ export async function queryInvocationSummaryFromVqueues(
         COUNT(1) AS count
       FROM (
         SELECT
-          v.id,
+          ${sampledQueueId},
           v.status
-        FROM sys_vqueues v
+        FROM ${entries.table} v
         WHERE v.stage = 'inbox'${sampledEntryFilters}
         LIMIT ${mode.sampleSize}
       ) sampled_inbox${
@@ -243,7 +243,7 @@ export async function queryInvocationSummaryFromVqueues(
       SELECT
         v.status,
         COUNT(1) AS count
-      FROM sys_vqueues v
+      FROM ${entries.table} v
       WHERE v.stage = 'inbox'${
         inboxQueueFilter ? `\n        AND ${inboxQueueFilter}` : ''
       }
@@ -258,9 +258,9 @@ export async function queryInvocationSummaryFromVqueues(
         COUNT(1) AS count
       FROM (
         SELECT
-          v.id,
+          ${sampledQueueId},
           v.status
-        FROM sys_vqueues v
+        FROM ${entries.table} v
         WHERE v.stage = 'finished'${sampledEntryFilters}
         LIMIT ${mode.sampleSize}
       ) sampled_finished${
@@ -275,7 +275,7 @@ export async function queryInvocationSummaryFromVqueues(
       SELECT
         v.status,
         COUNT(1) AS count
-      FROM sys_vqueues v
+      FROM ${entries.table} v
       WHERE v.stage = 'finished'${
         finishedQueueFilter ? `\n        AND ${finishedQueueFilter}` : ''
       }

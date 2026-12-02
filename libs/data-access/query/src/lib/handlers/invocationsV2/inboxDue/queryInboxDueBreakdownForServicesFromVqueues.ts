@@ -1,4 +1,5 @@
 import type { QueryContext } from '../../shared.js';
+import { vqueueEntriesTable } from '../../vqueue.js';
 import { usesVqueueTargetColumns } from '../../../uiFeatures.js';
 import {
   sqlString,
@@ -30,11 +31,12 @@ export async function queryInboxDueBreakdownForServicesFromVqueues(
   },
 ) {
   const services = sqlStringList(serviceNames);
+  const entries = vqueueEntriesTable(context.features);
   const filtersByEntryService = usesVqueueTargetColumns(context);
   const where = filtersByEntryService
     ? `WHERE v.stage = 'inbox'
         AND v.target_service_name IN (${services})`
-    : `WHERE v.id IN (
+    : `WHERE v.${entries.queueId} IN (
         SELECT vm.id
         FROM sys_vqueue_meta vm
         WHERE vm.service_name IN (${services})
@@ -58,7 +60,7 @@ export async function queryInboxDueBreakdownForServicesFromVqueues(
             ELSE 1
           END
         ) AS not_due
-      FROM sys_vqueues v
+      FROM ${entries.table} v
       ${where}
     `.trim(),
     'invocations-v2/inbox-due-for-services',

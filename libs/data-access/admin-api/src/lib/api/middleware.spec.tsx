@@ -494,11 +494,11 @@ describe('/query UI table flags', () => {
       });
 
     it.each([
-      ['v1', 'v2', true],
-      ['v2', 'v1', false],
+      ['v1', 'v2', 'sys_vqueues', true],
+      ['v2', 'v1', 'sys_vqueue_entry_status', false],
     ] as const)(
       'follows the %s engine picked in Labs on a %s server for scoped summaries',
-      async (engine, serverEngine, readsQueueMetadata) => {
+      async (engine, serverEngine, entriesTable, readsQueueMetadata) => {
         setQueryEngine(engine);
         const statements = await handlerSql(
           { indexes: true, query_engine_v2_default: serverEngine === 'v2' },
@@ -507,7 +507,7 @@ describe('/query UI table flags', () => {
           { sys_vqueues: TARGET_COLUMNS },
         );
         const breakdowns = statements.filter((statement) =>
-          statement.includes('FROM sys_vqueues v'),
+          statement.includes(`FROM ${entriesTable} v`),
         );
         expect(breakdowns).toHaveLength(2);
         expect(

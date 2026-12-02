@@ -1,4 +1,5 @@
 import type { QueryContext } from '../../shared.js';
+import { vqueueEntriesTable } from '../../vqueue.js';
 import { usesVqueueTargetColumns } from '../../../uiFeatures.js';
 import { sqlStringList, VQUEUE_SERVICE_QUEUE_LIMIT } from '../shared.js';
 
@@ -23,11 +24,12 @@ export async function queryInboxStatusBreakdownForServicesFromVqueues(
   },
 ) {
   const services = sqlStringList(serviceNames);
+  const entries = vqueueEntriesTable(context.features);
   const filtersByEntryService = usesVqueueTargetColumns(context);
   const where = filtersByEntryService
     ? `WHERE v.stage = 'inbox'
         AND v.target_service_name IN (${services})`
-    : `WHERE v.id IN (
+    : `WHERE v.${entries.queueId} IN (
         SELECT vm.id
         FROM sys_vqueue_meta vm
         WHERE vm.service_name IN (${services})
@@ -40,7 +42,7 @@ export async function queryInboxStatusBreakdownForServicesFromVqueues(
       SELECT
         v.status,
         COUNT(1) AS count
-      FROM sys_vqueues v
+      FROM ${entries.table} v
       ${where}
       GROUP BY v.status
     `.trim(),

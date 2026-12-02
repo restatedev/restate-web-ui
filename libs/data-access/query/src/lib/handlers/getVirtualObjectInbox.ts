@@ -1,6 +1,7 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import { isInvocationId, quoteSqlString, type QueryContext } from './shared.js';
 import { queryVirtualObjectLock } from './getVirtualObjectLock.js';
+import { columnAs, vqueueEntriesTable } from './vqueue.js';
 import {
   addEntryDetailsToLock,
   entryDetailsContainLock,
@@ -100,20 +101,21 @@ async function findVqueueInboxEntriesById(
   // Exact VQueue ID narrows the scan to its partition. With the inbox-stage
   // filter, the current storage iterator emits this VQueue's entries in
   // encoded queue order and LIMIT permits early termination.
+  const entries = vqueueEntriesTable(context.features);
   const { rows } = await context.query(
     `SELECT
-      id AS vqueue_id,
+      ${columnAs(entries.queueId, 'vqueue_id')},
       entry_id AS id,
       entry_kind AS kind,
       stage,
       status,
       has_lock,
-      run_at,
+      ${columnAs(entries.runAt, 'run_at')},
       sequence_number,
       created_at,
       transitioned_at
-    FROM sys_vqueues
-    WHERE id = ${quoteSqlString(vqueueId)}
+    FROM ${entries.table}
+    WHERE ${entries.queueId} = ${quoteSqlString(vqueueId)}
       AND stage = 'inbox'
     LIMIT ${INBOX_QUERY_LIMIT}`,
     'vqueues/inbox-entries',
@@ -127,20 +129,21 @@ async function findScopedVirtualObjectInboxEntries(
   key: string,
   scope: string,
 ) {
+  const entries = vqueueEntriesTable(context.features);
   const { rows } = await context.query(
     `SELECT
-      v.id AS vqueue_id,
+      ${columnAs(entries.queueId, 'vqueue_id', 'v')},
       v.entry_id AS id,
       v.entry_kind AS kind,
       v.stage,
       v.status,
       v.has_lock,
-      v.run_at,
+      ${columnAs(entries.runAt, 'run_at', 'v')},
       v.sequence_number,
       v.created_at,
       v.transitioned_at
-    FROM sys_vqueues v
-    WHERE v.id IN (
+    FROM ${entries.table} v
+    WHERE v.${entries.queueId} IN (
       SELECT vm.id
       FROM sys_vqueue_meta vm
       WHERE vm.service_name = ${quoteSqlString(service)}
@@ -150,7 +153,7 @@ async function findScopedVirtualObjectInboxEntries(
       LIMIT ${SCOPED_VQUEUE_QUERY_LIMIT}
     )
       AND v.stage = 'inbox'
-    ORDER BY v.run_at ASC NULLS LAST
+    ORDER BY v.${entries.runAt} ASC NULLS LAST
     LIMIT ${INBOX_QUERY_LIMIT}`,
     'virtual-objects/scoped-inbox-entries',
   );

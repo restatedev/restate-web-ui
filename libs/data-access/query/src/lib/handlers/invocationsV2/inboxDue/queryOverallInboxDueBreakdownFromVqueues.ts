@@ -1,4 +1,5 @@
 import type { QueryContext } from '../../shared.js';
+import { vqueueEntriesTable } from '../../vqueue.js';
 import { sqlString } from '../shared.js';
 
 /**
@@ -25,7 +26,7 @@ export function queryOverallInboxDueBreakdownFromVqueues(
             ELSE 1
           END
         ) AS not_due
-      FROM sys_vqueues v
+      FROM ${vqueueEntriesTable(context.features).table} v
       WHERE v.stage = 'inbox'
     `.trim(),
     'invocations-v2/inbox-due-from-vqueues',

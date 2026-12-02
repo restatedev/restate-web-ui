@@ -1,5 +1,6 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import { quoteSqlString, scopeClause, type QueryContext } from './shared.js';
+import { vqueueEntriesTable } from './vqueue.js';
 
 type VirtualObjectStatsResponse =
   components['schemas']['VirtualObjectStatsResponse'];
@@ -46,6 +47,7 @@ export async function getVirtualObjectStats(
       ? `${column} IS NULL`
       : `${column} = ${quoteSqlString(scope)}`;
   };
+  const entries = vqueueEntriesTable(this.features);
   const [vqueueResult, inboxResult, stateResult] = await Promise.all([
     this.query(
       `SELECT
@@ -62,8 +64,8 @@ export async function getVirtualObjectStats(
     ),
     this.query(
       `SELECT MIN(v.transitioned_at) AS oldest_inboxed_at
-    FROM sys_vqueues v
-    WHERE v.id IN (
+    FROM ${entries.table} v
+    WHERE v.${entries.queueId} IN (
       SELECT vm.id
       FROM sys_vqueue_meta vm
       WHERE vm.service_name = ${quoteSqlString(service)}

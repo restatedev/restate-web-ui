@@ -3,6 +3,7 @@ import type {
   VqueueEntryStage,
 } from '@restate/data-access-admin-api-spec';
 import { quoteSqlString, type QueryContext } from './shared.js';
+import { columnAs, vqueueEntriesTable } from './vqueue.js';
 import {
   getVirtualObjectEntryDetails,
   type VirtualObjectEntryRow,
@@ -32,9 +33,10 @@ export async function getVqueueEntries(
   vqueueId: string,
   stage: VqueueEntryStage,
 ) {
+  const entries = vqueueEntriesTable(this.features);
   const { rows } = await this.query(
     `SELECT
-      id AS vqueue_id,
+      ${columnAs(entries.queueId, 'vqueue_id')},
       entry_id AS id,
       entry_kind AS kind,
       stage,
@@ -52,8 +54,8 @@ export async function getVqueueEntries(
       num_suspensions,
       num_yields,
       deployment
-    FROM sys_vqueues
-    WHERE id = ${quoteSqlString(vqueueId)}
+    FROM ${entries.table}
+    WHERE ${entries.queueId} = ${quoteSqlString(vqueueId)}
       AND stage = ${quoteSqlString(stage)}
     LIMIT ${ENTRY_QUERY_LIMIT}`,
     'vqueues/stage-entries',
