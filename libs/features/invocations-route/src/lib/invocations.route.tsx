@@ -114,11 +114,13 @@ import {
   useListInvocationsParameters,
 } from './useInvocationsQueryFilters';
 import { type SortDescriptor } from 'react-aria-components';
-import { useServiceTabs } from './useServiceTabs';
+import { useServiceTabs, type ListServiceCounts } from './useServiceTabs';
 import { useInvocationSummary } from './useInvocationSummary';
 import {
+  countListRowsByService,
   doInvocationCountsDisagree,
   getListRowCounts,
+  isInvocationListSnapshotComplete,
   resolveInvocationPopulationCount,
 } from './invocationSummaryMatchCount';
 import { RefreshButton } from './RefreshButton';
@@ -129,7 +131,7 @@ import {
   isVqueueEntry,
   VqueueEntryCell,
 } from '@restate/features-invocation-ui';
-import { renameLegacyStatusFilterParam } from './statusFilter';
+import { hasStatusFilter, renameLegacyStatusFilterParam } from './statusFilter';
 import { showInfoNotification } from '@restate/ui-notification';
 import { groupFilterFields } from './rail/filterGroups';
 import { withoutFiltersHref } from './rail/model';
@@ -450,12 +452,81 @@ function Component() {
     listLimit,
     listIsPartial: Boolean(data?.isPartial),
   });
+  const listSnapshotIsComplete = isInvocationListSnapshotComplete({
+    summaryMatchCount: summaryMatchingCount,
+    listIsAvailable: data != null,
+    listRowCount,
+    listLimit,
+    listIsPartial: Boolean(data?.isPartial),
+  });
+  const listFilters = listInvocationsParameters.filters;
+  const serviceFilter = listFilters?.find(
+    ({ field }) => field === 'target_service_name',
+  );
+  const selectedServiceIds =
+    serviceFilter?.type === 'STRING_LIST' && serviceFilter.operation === 'IN'
+      ? serviceFilter.value
+      : undefined;
+  const otherFiltersKey = JSON.stringify(
+    listFilters?.filter(({ field }) => field !== 'target_service_name') ?? [],
+  );
+  const [allServiceCounts, setAllServiceCounts] = useState<{
+    key: string;
+    list: typeof data;
+    byService: Map<string, number>;
+  }>();
+  if (
+    listSnapshotIsComplete &&
+    !serviceFilter &&
+    data &&
+    (allServiceCounts?.key !== otherFiltersKey ||
+      allServiceCounts.list !== data)
+  ) {
+    setAllServiceCounts({
+      key: otherFiltersKey,
+      list: data,
+      byService: countListRowsByService(data),
+    });
+  }
+  const listServiceCounts = useMemo<ListServiceCounts | undefined>(() => {
+    const current = listSnapshotIsComplete
+      ? countListRowsByService(data)
+      : undefined;
+    if (!serviceFilter) return current && { byService: current };
+    if (!selectedServiceIds) return undefined;
+    const selected = new Set(selectedServiceIds);
+    const cached =
+      allServiceCounts?.key === otherFiltersKey
+        ? allServiceCounts.byService
+        : undefined;
+    if (!cached) {
+      return (
+        current && { byService: current, covers: (id) => selected.has(id) }
+      );
+    }
+    const byService = new Map(cached);
+    for (const id of selected) byService.set(id, current?.get(id) ?? 0);
+    return {
+      byService,
+      covers: (id) => current !== undefined || !selected.has(id),
+    };
+  }, [
+    listSnapshotIsComplete,
+    data,
+    serviceFilter,
+    selectedServiceIds,
+    allServiceCounts,
+    otherFiltersKey,
+  ]);
+  const isFilteredListLoading =
+    hasStatusFilter(statusFilter) && isFetching && data == null;
   const serviceTabs = useServiceTabs(
     summaryData,
     deploymentsData,
     statusFilter,
-    isStageSummaryLoading,
+    isStageSummaryLoading || isFilteredListLoading,
     { count: effectiveTotal, accuracy: totalAccuracy },
+    listServiceCounts,
   );
 
   const canSortByLastTransition = supportsTransitionSort(

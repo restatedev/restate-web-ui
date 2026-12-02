@@ -347,12 +347,18 @@ export interface ServiceListEntry {
 
 export const ALL_SERVICES_ID = ALL_TAB_ID;
 
+export interface ListServiceCounts {
+  byService: ReadonlyMap<string, number>;
+  covers?: (id: string) => boolean;
+}
+
 export function useServiceTabs(
   summary: InvocationSummary | undefined,
   deploymentsData: DeploymentsData | undefined,
   statusFilter: StatusFilter,
   isLoading = false,
   currentCount?: InvocationPopulationCount,
+  listCounts?: ListServiceCounts,
 ): ContentPanelTabs & { entries: ServiceListEntry[]; isLoading: boolean } {
   const [searchParams] = useInvocationSearchParams();
   const { baseUrl } = useRestateContext();
@@ -460,8 +466,15 @@ export function useServiceTabs(
       tabTotal,
       isFiltered ? { count: matching, accuracy: matchingAccuracy } : undefined,
     );
+  const listMatch = (id: string) =>
+    isFiltered && listCounts && (!listCounts.covers || listCounts.covers(id))
+      ? (listCounts.byService.get(id) ?? 0)
+      : undefined;
   const serviceMatches = new Map(
-    services.map((service) => [service.id, matchingCount([service])]),
+    services.map((service) => [
+      service.id,
+      listMatch(service.id) ?? matchingCount([service]),
+    ]),
   );
   const badges = new Map<string, TabBadge | undefined>([
     [ALL_TAB_ID, tabBadge(total, globalMatch?.count)],
@@ -472,13 +485,20 @@ export function useServiceTabs(
         selection.services ? matchingCount(selection.services) : undefined,
       ),
     ],
-    ...services.map(
-      ({ id, count }) =>
-        [
-          id,
-          tabBadge({ count, accuracy: total.accuracy }, serviceMatches.get(id)),
-        ] as const,
-    ),
+    ...services.map(({ id, count }) => {
+      const fromList = listMatch(id);
+      const badge: TabBadge | undefined =
+        fromList === undefined
+          ? tabBadge(
+              { count, accuracy: total.accuracy },
+              serviceMatches.get(id),
+            )
+          : {
+              count: formatNumber(fromList, true),
+              total: formatServiceTabCount({ count, accuracy: total.accuracy }),
+            };
+      return [id, badge] as const;
+    }),
   ]);
   const countLabels = Object.fromEntries(
     Array.from(badges, ([id, badge]) => [id, badgeText(badge)]),
@@ -541,6 +561,27 @@ export function useServiceTabs(
     })),
   ];
 
+  const serviceEntries: ServiceListEntry[] = services.map((service) => ({
+    id: service.id,
+    name: service.id,
+    href: serviceHref(baseUrl, searchParams, service.id),
+    badge: badges.get(service.id),
+    previousCount: previousCountLabels[service.id],
+    isEmpty: isFiltered
+      ? serviceMatches.get(service.id) === 0
+      : service.count === 0,
+    statuses: serviceStatuses(service),
+    breakdown: serviceBreakdown(
+      service,
+      baseUrl,
+      searchParams,
+      serviceMatches.get(service.id),
+      isFiltered,
+      matchingIsPartial,
+      isLoading,
+      selection.selectedId === service.id ? displayedCurrentCount : undefined,
+    ),
+  }));
   const entries: ServiceListEntry[] = [
     {
       id: ALL_TAB_ID,
@@ -550,27 +591,7 @@ export function useServiceTabs(
       previousCount: previousCountLabels[ALL_TAB_ID],
       isAll: true,
     },
-    ...services.map((service) => ({
-      id: service.id,
-      name: service.id,
-      href: serviceHref(baseUrl, searchParams, service.id),
-      badge: badges.get(service.id),
-      previousCount: previousCountLabels[service.id],
-      isEmpty: isFiltered
-        ? serviceMatches.get(service.id) === 0
-        : service.count === 0,
-      statuses: serviceStatuses(service),
-      breakdown: serviceBreakdown(
-        service,
-        baseUrl,
-        searchParams,
-        serviceMatches.get(service.id),
-        isFiltered,
-        matchingIsPartial,
-        isLoading,
-        selection.selectedId === service.id ? displayedCurrentCount : undefined,
-      ),
-    })),
+    ...serviceEntries,
   ];
 
   return {

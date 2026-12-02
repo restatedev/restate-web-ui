@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '@restate/data-access-admin-api-spec';
 import {
+  countListRowsByService,
   countMatchingStatusBuckets,
   doInvocationCountsDisagree,
   filterInvocationSummaryByStatus,
@@ -116,6 +117,32 @@ describe('getListRowCounts', () => {
       statusChangedCount: 0,
       matchingRowCount: 0,
     });
+  });
+});
+
+describe('countListRowsByService', () => {
+  it('counts rows per service, skipping rows whose status changed', () => {
+    expect(
+      countListRowsByService({
+        rows: [
+          { id: 'inv_1', target_service_name: 'Billing' },
+          { id: 'inv_2', target_service_name: 'Billing' },
+          { id: 'inv_3', target_service_name: 'Shipping' },
+          { id: 'inv_4', target_service_name: 'Shipping' },
+          { id: 'entry_1' },
+        ],
+        statusChangedInvocationIds: ['inv_4'],
+      }),
+    ).toEqual(
+      new Map([
+        ['Billing', 2],
+        ['Shipping', 1],
+      ]),
+    );
+  });
+
+  it('counts nothing before the list loads', () => {
+    expect(countListRowsByService(undefined)).toEqual(new Map());
   });
 });
 
