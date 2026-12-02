@@ -40,7 +40,10 @@ const styles = tv({
       'sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)-var(--cp-toolbar-tuck,0px)-var(--cp-toolbar-tuck,0px))] flex max-h-[calc(100dvh-var(--cp-toolbar-top,0px)-var(--cp-toolbar-height,0px)+var(--cp-toolbar-tuck,0px)+var(--cp-toolbar-tuck,0px))] w-[var(--invocations-rail-width,16rem)] shrink-0 flex-col self-start',
     rail: 'relative flex min-h-0 [scrollbar-width:thin] flex-col gap-3 overflow-x-hidden overflow-y-auto px-2 pt-[calc(0.5rem+var(--cp-toolbar-tuck,0px))] pb-4',
     main: 'min-w-0 flex-1 pb-32',
-    filter: 'mr-auto flex min-w-0 flex-auto items-center gap-1',
+    toolbar:
+      '@container flex w-full min-w-0 flex-wrap items-end justify-end gap-2',
+    filter:
+      'mr-auto flex min-w-0 flex-1 items-center gap-1 @max-[48rem]:basis-full',
     actions: 'flex items-center gap-1',
     countsError: 'min-w-0 flex-1 truncate text-xs text-muted',
   },
@@ -191,9 +194,11 @@ export function InvocationsPanel({
   return (
     <ContentPanel>
       <ContentPanelToolbar variant="search">
-        <div className={s.filter()}>{filterBar}</div>
-        <ClearFiltersButton baseUrl={baseUrl} searchParams={searchParams} />
-        {toolbarControls}
+        <div className={s.toolbar()}>
+          <div className={s.filter()}>{filterBar}</div>
+          <ClearFiltersButton baseUrl={baseUrl} searchParams={searchParams} />
+          {toolbarControls}
+        </div>
       </ContentPanelToolbar>
       <ContentPanelBody>
         <div ref={splitRef} className={s.split()}>
