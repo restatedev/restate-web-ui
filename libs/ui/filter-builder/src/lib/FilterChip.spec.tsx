@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useMemo, useState } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -210,9 +210,13 @@ describe('FilterChip date editor', () => {
     });
 
     await user.clear(from);
-    await user.type(from, 'now-2d{Enter}');
+    await user.type(from, 'now-2d');
+    expect(onUpdate).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}');
 
-    expect(screen.queryByRole('textbox', { name: 'From' })).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: 'From' })).toBeNull(),
+    );
     expect(String(onUpdate.mock.lastCall?.[0])).toBe(
       '{"operation":"AFTER","value":"now-2d"}',
     );
@@ -226,11 +230,57 @@ describe('FilterChip date editor', () => {
 
     await user.clear(from);
     await user.type(from, '2026-11-25 1');
+    expect(from.getAttribute('aria-invalid')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Done' }));
 
     expect(screen.getByRole('textbox', { name: 'From' })).toBe(from);
     expect(from.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText(/Can't read this/)).toBeTruthy();
+  });
+
+  it('keeps the applied range when an unreadable draft is dismissed', async () => {
+    const start = new Date(2026, 10, 25);
+    const end = new Date(2026, 10, 26, 23, 59, 59, 999);
+    const { user, onUpdate, from } = await openDateChip({
+      operation: 'BETWEEN',
+      value: { start, end },
+    });
+
+    await user.clear(from);
+    await user.type(from, 'x');
+    await user.click(document.body);
+
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: 'From' })).toBeNull(),
+    );
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it('reads now in From as a range that ends before it starts', async () => {
+    const { user, onUpdate, from } = await openDateChip({
+      operation: 'AFTER',
+      value: 'now-1d',
+    });
+    const to = screen.getByRole('textbox', { name: 'To' });
+
+    await user.clear(from);
+    await user.type(from, 'now');
+    await user.type(to, 'now-1h{Enter}');
+
+    expect(screen.getByText('Must be after From.')).toBeTruthy();
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it('fills the field that has focus from the calendar', async () => {
+    const { user } = await openDateChip({
+      operation: 'AFTER',
+      value: 'now-1h',
+    });
+
+    await user.tab();
+    expect(screen.getByRole('application', { name: /^From day/ })).toBeTruthy();
+    await user.tab();
+    expect(screen.getByRole('application', { name: /^To day/ })).toBeTruthy();
   });
 
   it('keeps the end of a picked day when From changes', async () => {
@@ -242,6 +292,7 @@ describe('FilterChip date editor', () => {
 
     await user.clear(from);
     await user.type(from, '2026-11-27');
+    await user.tab();
 
     expect(onUpdate.mock.lastCall?.[0].value.value).toEqual({
       start: new Date(2026, 10, 27),

@@ -62,7 +62,7 @@ export function parseDateInput(
   }
   if (/^\d{4}-\d{2}-\d{2}T.+(Z|[+-]\d{2}:?\d{2})$/.test(value)) {
     const date = new Date(value);
-    return Number.isNaN(date.valueOf())
+    return Number.isNaN(date.valueOf()) || !isRealDay(value)
       ? undefined
       : { kind: 'value', value: date };
   }
@@ -73,22 +73,37 @@ function parseLocalDate(
   [, year, month, day, hours, minutes = '0', seconds = '0']: RegExpExecArray,
   bound: DateRangeBound,
 ): ParsedDateInput | undefined {
-  const time = [Number(hours ?? 0), Number(minutes), Number(seconds)] as const;
-  const date = new Date(Number(year), Number(month) - 1, Number(day), ...time);
-  if (
-    Number.isNaN(date.valueOf()) ||
-    date.getMonth() !== Number(month) - 1 ||
-    date.getDate() !== Number(day) ||
-    time[0] > 23 ||
-    time[1] > 59 ||
-    time[2] > 59
-  ) {
+  const date = new Date(
+    Number(year),
+    Number(month) - 1,
+    Number(day),
+    Number(hours ?? 0),
+    Number(minutes),
+    Number(seconds),
+  );
+  const isSameDay =
+    date.getMonth() === Number(month) - 1 && date.getDate() === Number(day);
+  const isSameTime =
+    hours === undefined ||
+    (date.getHours() === Number(hours) &&
+      date.getMinutes() === Number(minutes) &&
+      date.getSeconds() === Number(seconds));
+  if (!isSameDay || !isSameTime) {
     return undefined;
   }
   return {
     kind: 'value',
     value: hours === undefined && bound === 'end' ? endOfDay(date) : date,
   };
+}
+
+function isRealDay(value: string) {
+  const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})/.exec(value) ?? [];
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  return (
+    date.getUTCMonth() === Number(month) - 1 &&
+    date.getUTCDate() === Number(day)
+  );
 }
 
 function pad(value: number) {

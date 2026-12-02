@@ -67,15 +67,6 @@ const TYPED_PREFIXES: Record<RelativeOperation, RegExp> = {
   BEFORE: /^older\s+than\s+/i,
 };
 
-const submitOnEnter: ComponentProps<typeof FormFieldInput>['onKeyDown'] = (
-  event,
-) => {
-  if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
-    event.preventDefault();
-    event.target.form?.requestSubmit();
-  }
-};
-
 interface DateFilterEditorProps {
   clause: QueryClause<QueryClauseType>;
   onUpdate?: (clause: QueryClause<QueryClauseType>) => void;
@@ -149,8 +140,13 @@ function QuickRanges({
           <Icon name={IconName.Search} size="sm" tone="subtle" />
           <Input
             autoFocus
-            placeholder="Search, or type 45m, 3d…"
+            placeholder="Search or type 45m, 3d"
             className={searchInput()}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+              }
+            }}
           />
         </SearchField>
         <DropdownMenu
@@ -197,6 +193,8 @@ function CustomRange({
   const { custom, note, calendar } = styles();
   const [openedAt] = useState(() => new Date());
   const [editing, setEditing] = useState<DateRangeBound>('start');
+  const [changed, setChanged] = useState<DateRangeBound>('end');
+  const [shown, setShown] = useState({ start: false, end: false });
   const endInputRef = useRef<HTMLInputElement>(null);
   const example = getExampleDate(openedAt);
   const formatted = {
@@ -219,44 +217,76 @@ function CustomRange({
     };
     setEdit({ formatted, texts });
   }
-  const errors = getRangeErrors(texts, range, example);
+  const errors = getRangeErrors(texts, range, example, changed);
   const calendarRange = toCalendarRange(range, openedAt.getTime());
 
-  const update = (bound: DateRangeBound, text: string) => {
-    const nextTexts = { ...texts, [bound]: text };
-    setEditing(bound);
-    setEdit((current) => ({ ...current, texts: nextTexts }));
-    const nextErrors = getRangeErrors(nextTexts, range, example);
-    if (!nextErrors.start && !nextErrors.end) {
-      onChange(getTypedRange(nextTexts, range));
+  const commit = () => {
+    if (
+      !errors.start &&
+      !errors.end &&
+      (texts.start !== formatted.start || texts.end !== formatted.end)
+    ) {
+      onChange(getTypedRange(texts, range));
     }
+  };
+
+  const change = (bound: DateRangeBound, text: string) => {
+    const nextTexts = { ...texts, [bound]: text };
+    const nextErrors = getRangeErrors(nextTexts, range, example, bound);
+    setEdit((current) => ({ ...current, texts: nextTexts }));
+    setChanged(bound);
+    setShown((current) => ({
+      start: current.start && Boolean(nextErrors.start),
+      end: current.end && Boolean(nextErrors.end),
+    }));
+  };
+
+  const fieldProps = (
+    bound: DateRangeBound,
+  ): ComponentProps<typeof FormFieldInput> => {
+    const error = shown[bound] ? errors[bound] : undefined;
+    return {
+      value: texts[bound],
+      isInvalid: Boolean(error),
+      errorMessage: error,
+      onFocus: () => setEditing(bound),
+      onBlur: () => {
+        setShown((current) => ({ ...current, [bound]: true }));
+        commit();
+      },
+      onChange: (text: string) => change(bound, text),
+      onKeyDown: (event) => {
+        if (
+          event.key !== 'Enter' ||
+          !(event.target instanceof HTMLInputElement)
+        ) {
+          return;
+        }
+        event.preventDefault();
+        if (errors.start || errors.end) {
+          setShown({ start: true, end: true });
+          return;
+        }
+        commit();
+        const { form } = event.target;
+        setTimeout(() => form?.requestSubmit());
+      },
+    };
   };
 
   return (
     <div className={custom()}>
-      <div onPointerDown={() => setEditing('start')}>
-        <FormFieldInput
-          label="From"
-          placeholder="Any time"
-          value={texts.start}
-          isInvalid={Boolean(errors.start)}
-          errorMessage={errors.start}
-          onKeyDown={submitOnEnter}
-          onChange={(text) => update('start', text)}
-        />
-      </div>
-      <div onPointerDown={() => setEditing('end')}>
-        <FormFieldInput
-          ref={endInputRef}
-          label="To"
-          placeholder="now"
-          value={texts.end}
-          isInvalid={Boolean(errors.end)}
-          errorMessage={errors.end}
-          onKeyDown={submitOnEnter}
-          onChange={(text) => update('end', text)}
-        />
-      </div>
+      <FormFieldInput
+        label="From"
+        placeholder="Any time"
+        {...fieldProps('start')}
+      />
+      <FormFieldInput
+        ref={endInputRef}
+        label="To"
+        placeholder="now"
+        {...fieldProps('end')}
+      />
       <p className={note()}>
         {`Times in ${Intl.DateTimeFormat().resolvedOptions().timeZone} (${formatTimeZoneName(openedAt, 'shortOffset')})`}
       </p>
@@ -306,22 +336,32 @@ function getRangeErrors(
   texts: RangeTexts,
   range: QueryClauseDateRangeValue,
   example: string,
+  changed: DateRangeBound,
 ): Partial<RangeTexts> {
   const unreadable = `Can't read this. Try now-6h, 3d or ${example}.`;
-  const errors = {
-    start: parseDateInput(texts.start, 'start') ? undefined : unreadable,
-    end: parseDateInput(texts.end, 'end') ? undefined : unreadable,
-  };
-  if (errors.start || errors.end) {
-    return errors;
+  const parsedStart = parseDateInput(texts.start, 'start');
+  const parsedEnd = parseDateInput(texts.end, 'end');
+  if (!parsedStart || !parsedEnd) {
+    return {
+      start: parsedStart ? undefined : unreadable,
+      end: parsedEnd ? undefined : unreadable,
+    };
   }
   const { start, end } = getTypedRange(texts, range);
   const now = Date.now();
-  return start &&
-    end &&
-    resolveDateBound(start, now) >= resolveDateBound(end, now)
-    ? { end: 'Must be after From.' }
-    : {};
+  const startTime =
+    parsedStart.kind === 'now'
+      ? now
+      : start === undefined
+        ? undefined
+        : resolveDateBound(start, now);
+  const endTime = end === undefined ? now : resolveDateBound(end, now);
+  if (startTime === undefined || startTime < endTime) {
+    return {};
+  }
+  return changed === 'start'
+    ? { start: 'Must be before To.' }
+    : { end: 'Must be after From.' };
 }
 
 function getBound(parsed?: ParsedDateInput): DateBound | undefined {

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useSummaryInvocationsV2 } from '@restate/data-access-admin-api-hooks';
+import { resolveRelativeDateFilters } from '@restate/data-access-query';
 import type {
   BatchInvocationsRequestBody,
   BatchInvocationsResponse,
@@ -168,9 +169,13 @@ function Filters({
               fieldValue: filter.field,
             })
           : undefined;
-        const operationLabel = queryClause
-          ? (queryClause.operationLabel ?? '')
-          : friendlyOperationLabel(filter.operation as QueryClauseOperationId);
+        const operationLabel =
+          queryClause?.type === 'DATE'
+            ? ''
+            : (queryClause?.operationLabel ??
+              friendlyOperationLabel(
+                filter.operation as QueryClauseOperationId,
+              ));
 
         return (
           <div
@@ -234,8 +239,15 @@ export function BatchOperationDialog({
     };
   }, [reset]);
 
-  const paramsWithFilters =
-    state.params && 'filters' in state.params ? state.params : undefined;
+  const [openedAt] = useState(() => Date.now());
+  const params =
+    state.params && 'filters' in state.params
+      ? {
+          ...state.params,
+          filters: resolveRelativeDateFilters(state.params.filters, openedAt),
+        }
+      : state.params;
+  const paramsWithFilters = params && 'filters' in params ? params : undefined;
   const summaryFilters = paramsWithFilters
     ? deduplicateFilters(
         paramsWithFilters.filters.map(toInvocationV2SummaryFilter),
@@ -320,13 +332,10 @@ export function BatchOperationDialog({
             | 'Latest'
             | undefined;
 
-          const params =
-            state.type === 'resume'
-              ? { ...state.params, deployment: selectedDeployment }
-              : state.params;
-
           mutation.mutate({
-            body: params as BatchInvocationsRequestBody,
+            body: (state.type === 'resume'
+              ? { ...params, deployment: selectedDeployment }
+              : params) as BatchInvocationsRequestBody,
             id: state.id,
           });
         }}

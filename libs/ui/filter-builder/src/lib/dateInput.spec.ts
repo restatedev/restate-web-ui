@@ -66,6 +66,7 @@ describe('parseDateInput', () => {
     expect(parseDateInput('2026-13-01')).toBeUndefined();
     expect(parseDateInput('2026-12-01 10:60')).toBeUndefined();
     expect(parseDateInput('2026-12-01 24:00')).toBeUndefined();
+    expect(parseDateInput('2026-02-30T12:00:00Z')).toBeUndefined();
     expect(parseDateInput('2026-12-0')).toBeUndefined();
     expect(parseDateInput('yesterday')).toBeUndefined();
   });
