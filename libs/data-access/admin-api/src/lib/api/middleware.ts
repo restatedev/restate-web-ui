@@ -1,11 +1,12 @@
 import { UnauthorizedError, RestateError } from '@restate/util-errors';
 import { getQueryClient } from '@restate/util-react-query';
 import { getAuthToken } from '@restate/util-api-config';
-import { isFeatureEnabled } from '@restate/util-feature-flag';
+import { getQueryEngine, isFeatureEnabled } from '@restate/util-feature-flag';
 import type { Middleware } from 'openapi-fetch';
 import {
   QUERY_CLIENT,
   QUERY_CLIENT_HEADER,
+  QUERY_ENGINE_HEADER,
   QUERY_LEVEL_HEADER,
   QUERY_ORIGIN_HEADER,
   RESTATE_FEATURES_HEADER,
@@ -32,6 +33,11 @@ const authMiddleware: Middleware = {
     ) {
       request.headers.set(QUERY_LEVEL_HEADER, 'operator');
     }
+    const queryEngine =
+      isQuery || isQueryHandler ? getQueryEngine() : undefined;
+    if (queryEngine && !request.headers.has(QUERY_ENGINE_HEADER)) {
+      request.headers.set(QUERY_ENGINE_HEADER, queryEngine);
+    }
 
     if (isQuery) {
       request.headers.set(QUERY_CLIENT_HEADER, QUERY_CLIENT);
@@ -52,7 +58,7 @@ const authMiddleware: Middleware = {
       const meta = await getQueryClient().ensureQueryData(
         metaQueryOptions(baseUrl),
       );
-      const enabled = getEnabledFeatures(meta);
+      const enabled = getEnabledFeatures(meta, queryEngine);
       if (enabled.length > 0) {
         request.headers.set(RESTATE_FEATURES_HEADER, enabled.join(','));
       }

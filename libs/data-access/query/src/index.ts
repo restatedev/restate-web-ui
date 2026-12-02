@@ -3,6 +3,7 @@ export { entryTablesSupportFilters } from './lib/handlers/invocationsV2/list/tra
 export { canSummarizeInvocationsFromStats } from './lib/handlers/invocationsV2/summary/statsSources.js';
 export {
   INDEXES_V1_UI_FEATURE,
+  QUERY_ENGINE_V2_DEFAULT_FEATURE,
   STATS_SERVER_FEATURE,
   STATS_TABLES_QUERY_ENGINE_FEATURE,
   UI_FEATURE_SERVER_FEATURES,
@@ -14,6 +15,7 @@ export {
 export {
   QUERY_CLIENT,
   QUERY_CLIENT_HEADER,
+  QUERY_ENGINE_HEADER,
   QUERY_LEVEL_HEADER,
   QUERY_ORIGIN_HEADER,
   type QueryOrigin,
@@ -33,6 +35,7 @@ export {
   recordQuery,
   resolveQueryStatsBaseUrl,
   subscribeToQueryStats,
+  type QueryEngineStat,
   type QueryExecutionEvent,
   type QueryMaxExecution,
   type QueryOutcome,

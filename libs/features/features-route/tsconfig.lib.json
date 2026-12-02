@@ -38,6 +38,9 @@
   "include": ["src/**/*.js", "src/**/*.jsx", "src/**/*.ts", "src/**/*.tsx"],
   "references": [
     {
+      "path": "../../ui/tabs/tsconfig.lib.json"
+    },
+    {
       "path": "../../ui/heading/tsconfig.lib.json"
     },
     {
@@ -47,7 +50,19 @@
       "path": "../../ui/form-field/tsconfig.lib.json"
     },
     {
+      "path": "../restate-context/tsconfig.lib.json"
+    },
+    {
+      "path": "../../data-access/query/tsconfig.lib.json"
+    },
+    {
+      "path": "../../util/react-query/tsconfig.lib.json"
+    },
+    {
       "path": "../../util/feature-flag/tsconfig.lib.json"
+    },
+    {
+      "path": "../../data-access/admin-api/tsconfig.lib.json"
     }
   ]
 }

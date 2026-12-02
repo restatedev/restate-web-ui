@@ -126,6 +126,71 @@ describe('queryStats route', () => {
     expect(document.body.textContent).toContain('SELECT 2');
   });
 
+  it('shows the query engine each query ran on', async () => {
+    const user = userEvent.setup();
+    const run = {
+      sql: 'SELECT 1',
+      outcome: 'success',
+      durationMs: 50,
+    } as const;
+    recordQuery({ ...run, id: 'invocations/get', executedAt: Date.now() });
+    recordQuery({
+      ...run,
+      id: 'invocations/get',
+      executedAt: Date.now(),
+      engine: 'v2',
+    });
+    recordQuery({
+      ...run,
+      id: 'deployments/drained',
+      executedAt: Date.now(),
+      engine: 'v1',
+    });
+    recordQuery({
+      ...run,
+      id: 'deployments/drained',
+      executedAt: Date.now(),
+      engine: 'v2',
+    });
+    renderRoute();
+
+    expect(
+      screen.getAllByRole('columnheader', { name: 'Engine' }).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText('V2')).toBeTruthy();
+    const mixed = screen.getByText('V1 · V2');
+    await user.hover(mixed);
+    expect(await screen.findByText('V1: 1, V2: 1')).toBeTruthy();
+  });
+
+  it('explains the slowest query on the engine it ran on', async () => {
+    recordQuery({
+      id: 'invocations/get',
+      sql: 'SELECT 1',
+      durationMs: 120,
+      outcome: 'success',
+      executedAt: Date.now(),
+      engine: 'v2',
+    });
+    renderRoute();
+
+    const primaryAction = screen
+      .getAllByRole('button', { name: 'Explain analyze' })
+      .at(-1);
+    if (!primaryAction) throw new Error('No explain action');
+    fireEvent.click(primaryAction);
+
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith(
+        '/query',
+        expect.objectContaining({
+          headers: expect.objectContaining({ 'X-Restate-Query-Engine': 'v2' }),
+          body: { query: 'EXPLAIN ANALYZE SELECT 1' },
+        }),
+      ),
+    );
+  });
+
   it('removes the router base from recorded page hrefs', () => {
     expect(stripRouterBaseFromHref('/ui/invocations', '/ui/')).toBe(
       '/invocations',

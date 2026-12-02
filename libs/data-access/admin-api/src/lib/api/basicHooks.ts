@@ -1,9 +1,11 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { withUiFeatures } from '@restate/data-access-query';
 import {
   useIsFeatureFlagEnabled,
+  useQueryEngine,
   type FeatureFlag,
+  type QueryEngine,
 } from '@restate/util-feature-flag';
 import { useAdminBaseUrl } from '../AdminBaseUrlProvider';
 import { adminApi } from './adminApi';
@@ -17,8 +19,11 @@ import { getEnabledUiFeatures } from './uiFeatures';
 
 const EMPTY_FEATURES: Set<string> = new Set();
 
-function selectEnabledFeatures(meta: MetaSnapshot): Set<string> {
-  const enabled = getEnabledFeatures(meta);
+function selectEnabledFeatures(
+  meta: MetaSnapshot,
+  queryEngine?: QueryEngine,
+): Set<string> {
+  const enabled = getEnabledFeatures(meta, queryEngine);
   return enabled.length === 0 ? EMPTY_FEATURES : new Set(enabled);
 }
 
@@ -40,9 +45,14 @@ export function useVersion(options?: HookQueryOptions<'/version', 'get'>) {
  */
 export function useFeatures(): Set<string> {
   const baseUrl = useAdminBaseUrl();
+  const queryEngine = useQueryEngine();
+  const select = useCallback(
+    (meta: MetaSnapshot) => selectEnabledFeatures(meta, queryEngine),
+    [queryEngine],
+  );
   const { data } = useQuery({
     ...metaQueryOptions(baseUrl),
-    select: selectEnabledFeatures,
+    select,
   });
   return data ?? EMPTY_FEATURES;
 }

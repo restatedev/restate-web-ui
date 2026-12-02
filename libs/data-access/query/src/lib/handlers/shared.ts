@@ -5,6 +5,7 @@ import { UI_FEATURES_HEADER } from '../uiFeatures.js';
 import {
   QUERY_CLIENT,
   QUERY_CLIENT_HEADER,
+  QUERY_ENGINE_HEADER,
   QUERY_ORIGIN_HEADER,
   type QueryOrigin,
 } from '../queryOrigin.js';
@@ -164,15 +165,23 @@ function queryFetcher(
   queryHeaders.set(QUERY_ORIGIN_HEADER, 'built-in' satisfies QueryOrigin);
 
   const url = `${baseUrl}/query?name=${id}`;
-  return ky
-    .post(url, {
-      json: { query },
-      headers: queryHeaders,
-      timeout: QUERY_HANDLER_DOWNSTREAM_TIMEOUT_MS,
-      signal,
-    })
+  const request = ky.post(url, {
+    json: { query },
+    headers: queryHeaders,
+    timeout: QUERY_HANDLER_DOWNSTREAM_TIMEOUT_MS,
+    signal,
+  });
+  return request
     .json<{ rows: any[] }>()
+    .then(async (result) => ({ result, response: await request }))
     .catch(withRequestContext('POST', url));
+}
+
+function queryEngineOf(response?: Response) {
+  return (
+    response?.headers.get(QUERY_ENGINE_HEADER)?.trim().toLowerCase() ||
+    undefined
+  );
 }
 
 function adminApiFetcher<T>(
@@ -234,7 +243,7 @@ export function createQueryContext(
       const page = getCurrentQueryPage();
       const executedAt = Date.now();
       const startedAt = performance.now();
-      const record = (outcome: QueryOutcome) =>
+      const record = (outcome: QueryOutcome, response?: Response) =>
         recordQuery({
           id,
           sql,
@@ -243,18 +252,22 @@ export function createQueryContext(
           executedAt,
           baseUrl,
           page,
+          engine: queryEngineOf(response),
         });
       return queryFetcher(sql, id, {
         baseUrl,
         headers: downstreamHeaders,
         signal,
       }).then(
-        (result) => {
-          record('success');
+        ({ result, response }) => {
+          record('success', response);
           return result;
         },
         (error) => {
-          record(classifyQueryError(error));
+          record(
+            classifyQueryError(error),
+            error instanceof HTTPError ? error.response : undefined,
+          );
           throw error;
         },
       );

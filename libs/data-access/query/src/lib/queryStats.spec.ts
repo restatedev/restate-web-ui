@@ -127,6 +127,20 @@ describe('queryStats', () => {
     ]);
   });
 
+  it('counts executions per query engine and keeps the slowest one', () => {
+    record({ engine: 'v1', durationMs: 100 });
+    record({ engine: 'v2', durationMs: 900 });
+    record({ engine: 'v2', durationMs: 200, outcome: 'error' });
+    record({ durationMs: 50 });
+
+    const [stat] = getQueryStatsSnapshot();
+    expect(stat?.engines).toEqual([
+      { engine: 'v1', count: 1 },
+      { engine: 'v2', count: 2 },
+    ]);
+    expect(stat?.max).toMatchObject({ durationMs: 900, engine: 'v2' });
+  });
+
   it('returns a stable snapshot reference until the next record', () => {
     record();
     const first = getQueryStatsSnapshot();
@@ -323,6 +337,78 @@ describe('persistence', () => {
     expect(stat).toMatchObject({ count: 2, lastExecutedAt: 3_000 });
     expect(stat?.max).toMatchObject({ sql: 'SELECT other', durationMs: 900 });
     expect(stat?.pages).toHaveLength(2);
+  });
+
+  it('merges query engine counts across tabs without changing either tab', async () => {
+    const local = createStorageStub();
+    const event = {
+      id: 'invocations/get',
+      sql: 'SELECT 1',
+      durationMs: 100,
+      outcome: 'success',
+      executedAt: 2_000,
+    } as const;
+
+    const otherTab = await importFreshModule(local, createStorageStub());
+    otherTab.recordQuery({ ...event, engine: 'v2' });
+    otherTab.flushQueryStats();
+
+    const thisTab = await importFreshModule(local, createStorageStub());
+    thisTab.recordQuery({ ...event, engine: 'v2' });
+    thisTab.recordQuery({ ...event, engine: 'v1' });
+
+    const expected = [
+      { engine: 'v1', count: 1 },
+      { engine: 'v2', count: 2 },
+    ];
+    expect(thisTab.getQueryStatsSnapshot()[0]?.engines).toEqual(expected);
+    thisTab.recordQuery({ ...event, engine: 'v1' });
+    expect(thisTab.getQueryStatsSnapshot()[0]?.engines).toEqual([
+      { engine: 'v1', count: 2 },
+      { engine: 'v2', count: 2 },
+    ]);
+  });
+
+  it('reads buckets persisted before query engines were recorded', async () => {
+    const local = createStorageStub();
+    const session = createStorageStub();
+    session.setItem(TAB_ID_KEY, 'tab');
+    local.setItem(
+      bucketKey('http://query-stats.test', 'tab'),
+      JSON.stringify({
+        updatedAt: Date.now(),
+        entries: [
+          [
+            'invocations/get',
+            {
+              samples: [100],
+              sampleCursor: 1,
+              count: 1,
+              timeouts: 0,
+              errors: 0,
+              aborted: 0,
+              max: { durationMs: 100, executedAt: 1_000, timedOut: false },
+              lastExecutedAt: 1_000,
+              pages: [],
+            },
+          ],
+        ],
+      }),
+    );
+
+    const module = await importFreshModule(local, session);
+    module.recordQuery({
+      id: 'invocations/get',
+      sql: 'SELECT 1',
+      durationMs: 100,
+      outcome: 'success',
+      executedAt: 2_000,
+      engine: 'v2',
+    });
+
+    const [stat] = module.getQueryStatsSnapshot();
+    expect(stat).toMatchObject({ count: 2 });
+    expect(stat?.engines).toEqual([{ engine: 'v2', count: 1 }]);
   });
 
   it('keeps persisted buckets isolated by admin base URL', async () => {
