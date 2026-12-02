@@ -132,6 +132,24 @@ describe('StatusTree', () => {
     expect(statusRow(/^Succeeded\s*–$/)).not.toBeNull();
   });
 
+  it('marks a merged row as partly selected', () => {
+    renderTree(
+      ['backing-off'],
+      [
+        {
+          name: 'ready-yielded-backing-off',
+          label: 'Ready, yielded or backing off',
+          count: 15,
+          statuses: ['ready', 'yielded', 'backing-off'],
+        },
+        { name: 'suspended', count: 20020, statuses: ['suspended'] },
+      ],
+    );
+    const merged = statusRow(/^Ready, yielded or backing off/);
+    expect(merged?.checked).toBe(false);
+    expect(merged?.indeterminate).toBe(true);
+  });
+
   it('shows Ready once it is above 0 and keeps it at 0', () => {
     const { rerender } = renderTree(
       [],

@@ -143,6 +143,9 @@ export function StatusTree({
         )}
         leading={<StatusBullet name={entry.name} isEmpty={isEmpty} />}
         isSelected={isChecked(entry.statuses)}
+        isIndeterminate={
+          !isChecked(entry.statuses) && isTouched(entry.statuses)
+        }
         isEmpty={isEmpty}
         onChange={(isOn) => toggle(entry.statuses, isOn)}
       />
