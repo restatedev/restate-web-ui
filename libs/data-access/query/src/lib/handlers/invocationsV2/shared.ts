@@ -6,6 +6,7 @@ import {
   INVOCATION_SUMMARY_STAGES as SHARED_INVOCATION_SUMMARY_STAGES,
   normalizeInvocationStatus,
 } from '@restate/data-access-admin-api-spec';
+import { resolveRelativeTime } from '@restate/util-humantime';
 import {
   INVOCATION_STATUSES,
   type InvocationStatus,
@@ -221,10 +222,10 @@ export function filterToSql(
       filter.value &&
       typeof filter.value === 'object'
     ) {
-      return `(${column} >= ${sqlString(filter.value.start)} AND ${column} < ${sqlString(filter.value.end)})`;
+      return `(${column} >= ${sqlString(resolveRelativeTime(filter.value.start))} AND ${column} < ${sqlString(resolveRelativeTime(filter.value.end))})`;
     }
     if (typeof filter.value === 'string') {
-      return `${column} ${filter.operation === 'AFTER' ? '>' : '<'} ${sqlString(filter.value)}`;
+      return `${column} ${filter.operation === 'AFTER' ? '>' : '<'} ${sqlString(resolveRelativeTime(filter.value))}`;
     }
   }
   if (filter.type === 'NULL') {

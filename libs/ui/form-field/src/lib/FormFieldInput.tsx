@@ -29,10 +29,13 @@ interface InputProps extends Pick<
   | 'autoFocus'
   | 'autoComplete'
   | 'validate'
+  | 'isInvalid'
   | 'pattern'
   | 'maxLength'
   | 'type'
   | 'onChange'
+  | 'onFocus'
+  | 'onBlur'
   | 'onKeyDown'
 > {
   className?: string;

@@ -29,6 +29,9 @@
       "path": "../../features/service-protocol/tsconfig.lib.json"
     },
     {
+      "path": "../../util/humantime/tsconfig.lib.json"
+    },
+    {
       "path": "../admin-api-spec/tsconfig.lib.json"
     }
   ],

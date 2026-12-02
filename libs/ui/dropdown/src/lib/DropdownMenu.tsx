@@ -28,6 +28,7 @@ export interface DropdownMenuProps {
   className?: string;
   autoFocus?: boolean;
   shouldCloseOnSelect?: boolean;
+  escapeKeyBehavior?: 'clearSelection' | 'none';
 }
 
 export type SelectableDropdownMenuProps = Omit<

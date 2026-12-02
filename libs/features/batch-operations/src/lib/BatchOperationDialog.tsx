@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useSummaryInvocationsV2 } from '@restate/data-access-admin-api-hooks';
+import { resolveRelativeDateFilters } from '@restate/data-access-query';
 import type {
   BatchInvocationsRequestBody,
   BatchInvocationsResponse,
@@ -26,6 +27,7 @@ import {
   QueryClauseOperationId,
   QueryClauseType,
   QueryClauseValue,
+  parseDateClauseValue,
 } from '@restate/ui-query-builder';
 import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
@@ -40,13 +42,7 @@ function toQueryClauseValue(
 ): QueryClauseValue<QueryClauseType> | undefined {
   if (!('value' in filter)) return undefined;
   if (filter.type === 'DATE') {
-    if (typeof filter.value === 'string') {
-      return new Date(filter.value);
-    }
-    return {
-      start: new Date(filter.value.start),
-      end: new Date(filter.value.end),
-    };
+    return parseDateClauseValue(filter.value);
   }
   return filter.value;
 }
@@ -174,8 +170,12 @@ function Filters({
             })
           : undefined;
         const operationLabel =
-          queryClause?.operationLabel ??
-          friendlyOperationLabel(filter.operation as QueryClauseOperationId);
+          queryClause?.type === 'DATE'
+            ? ''
+            : (queryClause?.operationLabel ??
+              friendlyOperationLabel(
+                filter.operation as QueryClauseOperationId,
+              ));
 
         return (
           <div
@@ -185,11 +185,14 @@ function Filters({
             <span className="shrink-0 whitespace-nowrap">
               {queryClause?.label || filter.field}
             </span>
-            {operationLabel.split(' ').map((segment) => (
-              <span className="font-mono" key={segment}>
-                {segment}
-              </span>
-            ))}
+            {operationLabel
+              .split(' ')
+              .filter(Boolean)
+              .map((segment) => (
+                <span className="font-mono" key={segment}>
+                  {segment}
+                </span>
+              ))}
             <TruncateWithTooltip>
               <span className="font-semibold">
                 {queryClause &&
@@ -236,8 +239,15 @@ export function BatchOperationDialog({
     };
   }, [reset]);
 
-  const paramsWithFilters =
-    state.params && 'filters' in state.params ? state.params : undefined;
+  const [openedAt] = useState(() => Date.now());
+  const params =
+    state.params && 'filters' in state.params
+      ? {
+          ...state.params,
+          filters: resolveRelativeDateFilters(state.params.filters, openedAt),
+        }
+      : state.params;
+  const paramsWithFilters = params && 'filters' in params ? params : undefined;
   const summaryFilters = paramsWithFilters
     ? deduplicateFilters(
         paramsWithFilters.filters.map(toInvocationV2SummaryFilter),
@@ -322,13 +332,10 @@ export function BatchOperationDialog({
             | 'Latest'
             | undefined;
 
-          const params =
-            state.type === 'resume'
-              ? { ...state.params, deployment: selectedDeployment }
-              : state.params;
-
           mutation.mutate({
-            body: params as BatchInvocationsRequestBody,
+            body: (state.type === 'resume'
+              ? { ...params, deployment: selectedDeployment }
+              : params) as BatchInvocationsRequestBody,
             id: state.id,
           });
         }}

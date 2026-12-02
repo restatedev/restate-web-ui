@@ -12,3 +12,4 @@ export * from './lib/FormFieldCombobox';
 export * from './lib/FormFieldDateTimeInput';
 export * from './lib/FormFieldDateTimeRangeInput';
 export * from './lib/FormFieldCode';
+export * from './lib/DateRangeCalendar';

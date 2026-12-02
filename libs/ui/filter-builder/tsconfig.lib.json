@@ -37,7 +37,25 @@
   "include": ["src/**/*.js", "src/**/*.jsx", "src/**/*.ts", "src/**/*.tsx"],
   "references": [
     {
+      "path": "../chip/tsconfig.lib.json"
+    },
+    {
+      "path": "../button/tsconfig.lib.json"
+    },
+    {
+      "path": "../keyboard/tsconfig.lib.json"
+    },
+    {
       "path": "../../util/styles/tsconfig.lib.json"
+    },
+    {
+      "path": "../../util/intl/tsconfig.lib.json"
+    },
+    {
+      "path": "../../util/humantime/tsconfig.lib.json"
+    },
+    {
+      "path": "../query-builder/tsconfig.lib.json"
     },
     {
       "path": "../icons/tsconfig.lib.json"
@@ -47,18 +65,6 @@
     },
     {
       "path": "../dropdown/tsconfig.lib.json"
-    },
-    {
-      "path": "../chip/tsconfig.lib.json"
-    },
-    {
-      "path": "../button/tsconfig.lib.json"
-    },
-    {
-      "path": "../query-builder/tsconfig.lib.json"
-    },
-    {
-      "path": "../keyboard/tsconfig.lib.json"
     }
   ]
 }

@@ -92,6 +92,9 @@
       "path": "../../data-access/admin-api-spec/tsconfig.lib.json"
     },
     {
+      "path": "../../data-access/query/tsconfig.lib.json"
+    },
+    {
       "path": "../../data-access/admin-api-hooks/tsconfig.lib.json"
     }
   ]

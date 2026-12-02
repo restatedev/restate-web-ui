@@ -6,6 +6,7 @@ import type {
   FilterStringListItem,
   FilterNullItem,
 } from '@restate/data-access-admin-api-spec';
+import { resolveRelativeTime } from '@restate/util-humantime';
 import { quoteSqlString } from './handlers/shared.js';
 
 function convertFilterNumberToSqlClause(
@@ -63,12 +64,12 @@ function convertFilterDateToSqlClause(
 ) {
   switch (filter.operation) {
     case 'AFTER':
-      return `${filter.field} > ${quoteSqlString(String(filter.value))}`;
+      return `${filter.field} > ${quoteSqlString(resolveRelativeTime(String(filter.value)))}`;
     case 'BEFORE':
-      return `${filter.field} < ${quoteSqlString(String(filter.value))}`;
+      return `${filter.field} < ${quoteSqlString(resolveRelativeTime(String(filter.value)))}`;
     case 'BETWEEN':
       if (filter.value != null && typeof filter.value === 'object') {
-        return `(${filter.field} >= ${quoteSqlString(filter.value.start)} AND ${filter.field} < ${quoteSqlString(filter.value.end)})`;
+        return `(${filter.field} >= ${quoteSqlString(resolveRelativeTime(filter.value.start))} AND ${filter.field} < ${quoteSqlString(resolveRelativeTime(filter.value.end))})`;
       }
   }
   return undefined;
@@ -102,6 +103,32 @@ function convertFilterToSqlClause(filter: FilterItem) {
     case 'NULL':
       return convertFilterNullToSqlClause(filter);
   }
+}
+
+export function resolveRelativeDateFilters<Filter extends FilterItem>(
+  filters: Filter[],
+  now = Date.now(),
+): Filter[] {
+  return filters.map((filter) => {
+    const item: FilterItem = filter;
+    if (item.type !== 'DATE') {
+      return filter;
+    }
+    const { value } = item;
+    if (typeof value === 'string') {
+      return { ...filter, value: resolveRelativeTime(value, now) };
+    }
+    if (value && typeof value === 'object' && 'start' in value) {
+      return {
+        ...filter,
+        value: {
+          start: resolveRelativeTime(value.start, now),
+          end: resolveRelativeTime(value.end, now),
+        },
+      };
+    }
+    return filter;
+  });
 }
 
 export function convertFilters(filters: FilterItem[]) {

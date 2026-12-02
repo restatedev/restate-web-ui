@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Form } from 'react-aria-components';
 import {
+  DateRangeCalendar,
   FormFieldInput,
   FormFieldNumberInput,
   FormFieldTextarea,
@@ -82,6 +83,17 @@ export const DateTime: Story = {
       name="from"
       label="From"
       placeholderValue="2026-11-23T10:00:00Z"
+    />
+  ),
+};
+
+export const DateRange: Story = {
+  render: () => (
+    <DateRangeCalendar
+      aria-label="To day"
+      value={new Date(2026, 10, 26)}
+      range={{ start: new Date(2026, 10, 24), end: new Date(2026, 10, 26) }}
+      maxValue={new Date(2026, 11, 2)}
     />
   ),
 };

@@ -167,6 +167,13 @@ const valueTypeClauses = [
 
 const noClauses: QueryClause<QueryClauseType>[] = [];
 
+const dateClauses = [
+  new QueryClause(schemaFor('created_at'), {
+    operation: 'AFTER',
+    value: 'now-7d',
+  }),
+];
+
 function FilterScope({
   clauses,
   children,
@@ -363,6 +370,18 @@ export const EditingAFilter: Story = {
     await userEvent.click(
       await within(canvasElement).findByRole('button', {
         name: 'Edit Status filter',
+      }),
+    );
+  },
+};
+
+export const EditingADateFilter: Story = {
+  decorators: onList,
+  parameters: { filterClauses: dateClauses },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole('button', {
+        name: 'Edit Created filter',
       }),
     );
   },
