@@ -67,6 +67,9 @@ const styles = tv({
   },
 });
 
+const ID_TOOLTIP_OPEN_DELAY = 900;
+const ID_TOOLTIP_CLOSE_DELAY = 250;
+
 interface InvocationIdProps {
   id: Invocation['id'];
   className?: string;
@@ -140,6 +143,8 @@ export function InvocationId({
               triggerRef={link ? linkRef : undefined}
               tooltipContent={id}
               alwaysShow={truncateInMiddle}
+              delay={ID_TOOLTIP_OPEN_DELAY}
+              closeDelay={ID_TOOLTIP_CLOSE_DELAY}
             >
               {idText}
             </TruncateWithTooltip>
