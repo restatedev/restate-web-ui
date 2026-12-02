@@ -1,7 +1,12 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { STATUS_LABELS } from '@restate/features-status-chart';
 import { tv } from '@restate/util-styles';
-import { formatCount, toggleValues, type PopulationEntry } from './model';
+import {
+  formatCount,
+  isOptionalStatus,
+  toggleValues,
+  type PopulationEntry,
+} from './model';
 import { RailCheckRow, RailCount, type RailCountTone } from './RailList';
 import { countTone, splitStatusGroups, StatusBullet } from './statusGroups';
 
@@ -28,6 +33,23 @@ function withHint(entry: PopulationEntry): PopulationEntry {
   };
 }
 
+function useRevealedStatuses(
+  byStatus: PopulationEntry[],
+  selected: Set<string> | undefined,
+) {
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const due = [
+    ...byStatus.filter((entry) => entry.count > 0).map((entry) => entry.name),
+    ...(selected ?? []),
+  ].filter((name) => isOptionalStatus(name) && !revealed.has(name));
+  if (due.length === 0) return revealed;
+  const next = new Set([...revealed, ...due]);
+  setRevealed(next);
+  return next;
+}
+
 export function StatusTree({
   byStatus,
   selected,
@@ -41,7 +63,8 @@ export function StatusTree({
   isRefreshing?: boolean;
   onChange: (statuses: string[] | undefined) => void;
 }) {
-  const groups = splitStatusGroups(byStatus);
+  const revealed = useRevealedStatuses(byStatus, selected);
+  const groups = splitStatusGroups(byStatus, revealed);
   const known = new Set(groups.flatMap((group) => group.statuses));
   const rootStyle = {
     '--line-x': `${LINE_X}px`,

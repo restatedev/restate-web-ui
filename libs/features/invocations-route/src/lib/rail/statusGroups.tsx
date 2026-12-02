@@ -58,13 +58,16 @@ export function StatusBullet({
   );
 }
 
-export function orderedStatuses(byStatus: PopulationEntry[]) {
+export function orderedStatuses(
+  byStatus: PopulationEntry[],
+  revealed: ReadonlySet<string>,
+) {
   const position = (name: string) => {
     const index = FACET_ORDER.indexOf(name);
     return index === -1 ? FACET_ORDER.length : index;
   };
   return byStatus
-    .filter((entry) => !hiddenStatus(entry))
+    .filter((entry) => !hiddenStatus(entry, revealed))
     .sort((a, b) => position(a.name) - position(b.name));
 }
 
@@ -117,8 +120,14 @@ function statusesWithin(entries: PopulationEntry[], isTerminal: boolean) {
   );
 }
 
-export function splitStatusGroups(byStatus: PopulationEntry[]) {
-  const ordered = orderedStatuses(withFailureRows(withEveryStatus(byStatus)));
+export function splitStatusGroups(
+  byStatus: PopulationEntry[],
+  revealed: ReadonlySet<string>,
+) {
+  const ordered = orderedStatuses(
+    withFailureRows(withEveryStatus(byStatus)),
+    revealed,
+  );
   const notCompleted = ordered.filter((entry) => !isCompleted(entry));
   const completed = ordered.filter(isCompleted);
   return [

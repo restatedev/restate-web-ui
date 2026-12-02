@@ -113,8 +113,19 @@ export function isTerminalStatus(status: string) {
   );
 }
 
-export function hiddenStatus(entry: PopulationEntry) {
+const OPTIONAL_STATUSES = ['ready', 'yielded'];
+
+export function isOptionalStatus(name: string) {
+  return OPTIONAL_STATUSES.includes(name);
+}
+
+export function hiddenStatus(
+  entry: PopulationEntry,
+  revealed: ReadonlySet<string>,
+) {
   return (
-    entry.count === 0 && (entry.name === 'ready' || entry.name === 'yielded')
+    entry.count === 0 &&
+    isOptionalStatus(entry.name) &&
+    !revealed.has(entry.name)
   );
 }
