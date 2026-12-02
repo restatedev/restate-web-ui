@@ -986,7 +986,12 @@ const NO_RAIL_FILTERS: string[] = [];
 const INVOCATION_ID_PATTERN = /^inv_[0-9a-zA-Z]+$/;
 
 function isShownInRail(item: FilterChipProps['item'], railFilters: string[]) {
-  if (!railFilters.includes(item.id) || item.isNothingSelected) {
+  const values = item.value.value;
+  if (
+    !railFilters.includes(item.id) ||
+    !Array.isArray(values) ||
+    values.length === 0
+  ) {
     return false;
   }
   if (item.id === 'target_service_name') {
@@ -1170,7 +1175,10 @@ function InvocationsForm({
         query={query}
         schema={menuSchema}
         multiple
-        canRemoveItem={(key) => !railFilters.includes(String(key))}
+        canRemoveItem={(key) => {
+          const item = query.items.find(({ id }) => id === key);
+          return !item || !isShownInRail(item, railFilters);
+        }}
       >
         <InlineFilterInput
           items={query.items}
