@@ -9,9 +9,11 @@ import {
   TERMINAL_INVOCATION_STATUSES,
   type components,
 } from '@restate/data-access-admin-api-spec';
+import { countMatchingGlobalStatuses } from './invocationSummaryMatchCount';
 import { useInvocationSummary } from './useInvocationSummary';
 
 type Filter = components['schemas']['InvocationV2FilterItem'];
+type InvocationStatus = components['schemas']['InvocationStatus'];
 type SummaryRequest = components['schemas']['SummaryInvocationsV2RequestBody'];
 
 const api = vi.hoisted(() => ({
@@ -116,6 +118,16 @@ function filters(
   ];
 }
 
+function withStatuses(
+  statuses: InvocationStatus[],
+  service?: string,
+): Filter[] {
+  return [
+    ...filters('all', service),
+    { field: 'status', type: 'STRING_LIST', operation: 'IN', value: statuses },
+  ];
+}
+
 function usePage(
   selectedFilters: Filter[],
   countMode: 'exact' | 'estimate' = 'exact',
@@ -124,6 +136,7 @@ function usePage(
     filters: selectedFilters,
     countMode,
     breakdownSampleSize: 1000,
+    withServiceTabs: true,
   });
   const list = useListInvocationsV2({
     filters: selectedFilters,
@@ -303,7 +316,7 @@ describe('invocation page query composition', () => {
       }
       return execute(path, body);
     });
-    const { result } = renderHook(() => usePage(filters('completed')), {
+    const { result } = renderHook(() => usePage(withStatuses(['succeeded'])), {
       wrapper: Wrapper,
     });
     await waitFor(() =>
@@ -312,6 +325,9 @@ describe('invocation page query composition', () => {
           ?.count,
       ).toBe(30),
     );
+    expect(
+      api.request.mock.calls.some(([, body]) => body.view === 'breakdowns'),
+    ).toBe(true);
     expect(result.current.summary.isBreakdownLoading('finished')).toBe(false);
     await act(async () => gate.resolve());
     await waitFor(() => expect(result.current.summary.isFetching).toBe(false));
@@ -518,5 +534,69 @@ describe('invocation page query composition', () => {
       result.current.summary.byStatus.find(({ name }) => name === 'succeeded')
         ?.count,
     ).toBe(7);
+  });
+
+  it.each([
+    {
+      selection: 'a service',
+      selected: filters('all'),
+      withServiceTabs: true,
+      requested: false,
+    },
+    {
+      selection: 'a service and a whole stage',
+      selected: filters('completed'),
+      withServiceTabs: true,
+      requested: false,
+    },
+    {
+      selection: 'a service and part of a stage',
+      selected: withStatuses(['succeeded']),
+      withServiceTabs: true,
+      requested: true,
+    },
+    {
+      selection: 'a service and part of a stage without service tabs',
+      selected: withStatuses(['succeeded']),
+      withServiceTabs: false,
+      requested: false,
+    },
+    {
+      selection: 'no service',
+      selected: [],
+      withServiceTabs: false,
+      requested: true,
+    },
+  ])(
+    'requests the all-services breakdown for $selection: $requested',
+    async ({ selected, withServiceTabs, requested }) => {
+      const { result } = renderHook(
+        () =>
+          useInvocationSummary({
+            filters: selected,
+            countMode: 'exact',
+            breakdownSampleSize: 1000,
+            withServiceTabs,
+          }),
+        { wrapper: Wrapper },
+      );
+      await waitFor(() => expect(result.current.matchingCount).toBeDefined());
+      await waitFor(() => expect(result.current.isFetching).toBe(false));
+      expect(
+        api.request.mock.calls.some(([, body]) => body.view === 'breakdowns'),
+      ).toBe(requested);
+    },
+  );
+
+  it('counts every service for a status that splits a stage', async () => {
+    const { result } = renderHook(() => usePage(withStatuses(['succeeded'])), {
+      wrapper: Wrapper,
+    });
+    await waitFor(() => expect(result.current.summary.isFetching).toBe(false));
+    const { data, statusFilter } = result.current.summary;
+    expect(data && countMatchingGlobalStatuses(data, statusFilter)).toEqual({
+      count: 37,
+      isPartial: false,
+    });
   });
 });
