@@ -138,6 +138,7 @@ function statusGroup(
     label,
     entries,
     statuses,
+    isTerminal,
     hiddenStatuses: statuses.filter((status) => !shown.has(status)),
   };
 }

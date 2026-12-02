@@ -341,6 +341,7 @@ function Component() {
 
   const {
     data: summaryData,
+    byStage,
     byStatus,
     statusFilter,
     isLoading: isStageSummaryQueryLoading,
@@ -948,6 +949,7 @@ function Component() {
           table={tableElement}
           onboarding={onboardingElement}
           services={serviceTabs}
+          byStage={byStage}
           byStatus={byStatus}
           pendingStatuses={pendingStatuses}
           unavailableStatuses={unavailableStatuses}

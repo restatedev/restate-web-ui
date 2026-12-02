@@ -45,7 +45,7 @@ const styles = tv({
     filter:
       'mr-auto flex min-w-0 flex-1 items-center gap-1 @max-[48rem]:basis-full',
     actions: 'flex items-center gap-1',
-    countsError: 'min-w-0 flex-1 truncate text-xs text-muted',
+    countsError: 'px-2 py-1 text-xs text-muted',
   },
 });
 
@@ -89,6 +89,7 @@ export function InvocationsPanel({
   table,
   onboarding,
   services,
+  byStage,
   byStatus,
   pendingStatuses,
   unavailableStatuses,
@@ -104,6 +105,7 @@ export function InvocationsPanel({
   table: ReactNode;
   onboarding: ReactNode;
   services: { entries: ServiceListEntry[]; isLoading: boolean };
+  byStage: PopulationEntry[];
   byStatus: PopulationEntry[];
   pendingStatuses: ReadonlySet<string>;
   unavailableStatuses: ReadonlySet<string>;
@@ -122,6 +124,7 @@ export function InvocationsPanel({
   const isStatusPending =
     isSummaryLoading || (isSummaryFetching && statusTotal === 0);
   const heldByStatus = useHeld(byStatus, isStatusPending);
+  const heldByStage = useHeld(byStage, isStatusPending);
   const isStatusRefreshing = isStatusPending && heldByStatus !== byStatus;
   const heldServices = useHeld(services.entries, services.isLoading);
   const isServicesRefreshing =
@@ -145,13 +148,15 @@ export function InvocationsPanel({
       count: entry.count,
     })),
   );
-  const statusBar = countsError ? (
-    <span role="status" className={s.countsError()}>
-      {countsError === 'load'
-        ? 'Could not load counts'
-        : 'Could not refresh counts'}
-    </span>
-  ) : (
+  const countsMessage =
+    countsError === 'load'
+      ? 'Could not load counts'
+      : countsError === 'refresh'
+        ? 'Could not refresh counts'
+        : unavailableStatuses.size > 0
+          ? 'Could not load some counts'
+          : undefined;
+  const statusBar = countsMessage ? undefined : (
     <StackedStatusBar
       total={heldStatusTotal}
       statuses={statusEntries}
@@ -211,8 +216,14 @@ export function InvocationsPanel({
                   summary={statusBar}
                   action={clearStatuses}
                 >
+                  {countsMessage && (
+                    <p role="status" className={s.countsError()}>
+                      {countsMessage}
+                    </p>
+                  )}
                   <StatusTree
                     byStatus={heldByStatus}
+                    byStage={heldByStage}
                     pendingStatuses={pendingStatuses}
                     unavailableStatuses={unavailableStatuses}
                     selected={filters.statuses}

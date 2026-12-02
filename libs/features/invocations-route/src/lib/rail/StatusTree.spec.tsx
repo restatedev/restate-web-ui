@@ -109,6 +109,29 @@ describe('StatusTree', () => {
     expect(statusRow(/^Suspended\s*20/)).not.toBeNull();
   });
 
+  it('keeps a group total from stage counts when its rows are unknown', () => {
+    render(
+      <StatusTree
+        byStatus={byStatus}
+        byStage={[
+          { name: 'suspended', count: 20020, statuses: ['suspended'] },
+          {
+            name: 'finished',
+            count: 133260,
+            statuses: ['succeeded', 'failed', 'cancelled', 'killed'],
+          },
+        ]}
+        unavailableStatuses={
+          new Set(['succeeded', 'failed', 'cancelled', 'killed'])
+        }
+        isLoading={false}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(statusRow(/^Completed\s*133\.26K$/)).not.toBeNull();
+    expect(statusRow(/^Succeeded\s*–$/)).not.toBeNull();
+  });
+
   it('shows Ready once it is above 0 and keeps it at 0', () => {
     const { rerender } = renderTree(
       [],

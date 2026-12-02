@@ -1,7 +1,12 @@
 import { useState, type CSSProperties } from 'react';
 import { STATUS_LABELS } from '@restate/features-status-chart';
 import { tv } from '@restate/util-styles';
-import { formatCount, toggleValues, type PopulationEntry } from './model';
+import {
+  formatCount,
+  isTerminalStatus,
+  toggleValues,
+  type PopulationEntry,
+} from './model';
 import { RailCheckRow, RailCount, type RailCountTone } from './RailList';
 import {
   countTone,
@@ -52,6 +57,7 @@ const NO_STATUSES: ReadonlySet<string> = new Set();
 
 export function StatusTree({
   byStatus,
+  byStage = [],
   pendingStatuses = NO_STATUSES,
   unavailableStatuses = NO_STATUSES,
   selected,
@@ -60,6 +66,7 @@ export function StatusTree({
   onChange,
 }: {
   byStatus: PopulationEntry[];
+  byStage?: PopulationEntry[];
   pendingStatuses?: ReadonlySet<string>;
   unavailableStatuses?: ReadonlySet<string>;
   selected?: Set<string>;
@@ -97,6 +104,13 @@ export function StatusTree({
         isLoading={isCountPending}
       />
     );
+  };
+  const stageTotal = (isTerminal: boolean) => {
+    const stages = byStage.filter(
+      ({ name }) => isTerminalStatus(name) === isTerminal,
+    );
+    if (isLoading || stages.length === 0) return undefined;
+    return stages.reduce((sum, stage) => sum + stage.count, 0);
   };
   const isChecked = (statuses: string[]) =>
     statuses.every((status) => selected?.has(status));
@@ -143,7 +157,14 @@ export function StatusTree({
     >
       {groups.map((group) => {
         const entries = group.entries.map(withHint);
-        const groupTotal = entries.reduce((sum, entry) => sum + entry.count, 0);
+        const isPartlyKnown = entries.some(
+          (entry) => isPending(entry) || isUnavailable(entry),
+        );
+        const knownTotal = isPartlyKnown
+          ? stageTotal(group.isTerminal)
+          : undefined;
+        const groupTotal =
+          knownTotal ?? entries.reduce((sum, entry) => sum + entry.count, 0);
         const isSelected =
           entries.length > 0 &&
           entries.every((entry) => isChecked(entry.statuses));
@@ -151,7 +172,11 @@ export function StatusTree({
           <div key={group.id} className={s.item()}>
             <RailCheckRow
               label={group.label}
-              count={count(groupTotal, 'neutral', entries)}
+              count={count(
+                groupTotal,
+                'neutral',
+                knownTotal === undefined ? entries : [],
+              )}
               isSelected={isSelected}
               isIndeterminate={
                 !isSelected &&
