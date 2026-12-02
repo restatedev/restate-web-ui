@@ -92,7 +92,8 @@ export function QueryBuilder({
         newId,
         setNewId,
         multiple,
-        canRemoveItem,
+        canRemoveItem:
+          canRemoveItem && ((key: Key) => key === newId || canRemoveItem(key)),
       }}
     >
       {children}
