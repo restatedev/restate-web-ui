@@ -147,7 +147,7 @@ describe('/query UI table flags', () => {
   async function handlerSql(
     serverFeatures: Record<string, boolean>,
     send: () => Promise<unknown>,
-    queryEngine?: Record<string, boolean>,
+    queryEngine?: Record<string, boolean | string>,
     serverColumns: Record<string, string[]> | Response = {},
   ) {
     const statements: string[] = [];
@@ -472,6 +472,45 @@ describe('/query UI table flags', () => {
         ]
       `);
     });
+
+    const scopeSummary = () =>
+      client.POST('/query/v2/invocations/summary', {
+        baseUrl: 'https://restate.test',
+        body: {
+          filters: [
+            {
+              field: 'scope',
+              type: 'STRING',
+              operation: 'EQUALS',
+              value: 'acme',
+            },
+          ],
+          mode: { type: 'sampled', sampleSize: 10 },
+        },
+      });
+
+    it.each([
+      ['v1', 'v2', true],
+      ['v2', 'v1', false],
+    ] as const)(
+      'follows the %s engine picked in Labs on a %s server for scoped summaries',
+      async (engine, serverEngine, readsQueueMetadata) => {
+        setQueryEngine(engine);
+        const statements = await handlerSql(
+          { indexes: true, query_engine_v2_default: serverEngine === 'v2' },
+          scopeSummary,
+          { default_engine: serverEngine, stats_tables: true },
+          { sys_vqueues: TARGET_COLUMNS },
+        );
+        const breakdowns = statements.filter((statement) =>
+          statement.includes('FROM sys_vqueues v'),
+        );
+        expect(breakdowns).toHaveLength(2);
+        expect(
+          breakdowns.map((statement) => statement.includes('sys_vqueue_meta')),
+        ).toEqual([readsQueueMetadata, readsQueueMetadata]);
+      },
+    );
 
     it('bounds the queues through their metadata when a column is missing', async () => {
       expect(
