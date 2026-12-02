@@ -172,6 +172,14 @@ const popoverStyles = tv({
   base: 'w-(--trigger-width) min-w-fit bg-overlay/90 p-0',
 });
 
+function getEditedTag(tagGroup: HTMLElement) {
+  return (
+    tagGroup
+      .querySelector('[data-multi-combobox-tag] [aria-expanded=true]')
+      ?.closest<HTMLElement>('[data-multi-combobox-tag]') ?? undefined
+  );
+}
+
 const inputStyles = tv({
   base: 'min-h-8.5 w-full min-w-0 border-0! bg-transparent py-1.5 pr-2 pl-0 text-sm text-current shadow-none! ring-0! outline-none!',
 });
@@ -252,6 +260,10 @@ export function FormFieldMultiCombobox<
   const comboBoxRef = useRef<HTMLDivElement | null>(null);
   const overflowMeasureRef = useRef<HTMLSpanElement | null>(null);
   const tagWidthCacheRef = useRef(new Map<string, number>());
+  const [editedTag, setEditedTag] = useState<{
+    key: string;
+    maxWidth: number;
+  }>();
   const [automaticMaxVisibleTags, setAutomaticMaxVisibleTags] = useState(
     tagItems.length,
   );
@@ -455,10 +467,22 @@ export function FormFieldMultiCombobox<
       tagGap,
       tagOverflowStrategy,
     );
-    const editedKey = tagGroup
-      .querySelector('[data-multi-combobox-tag] [aria-expanded=true]')
-      ?.closest<HTMLElement>('[data-multi-combobox-tag]')
-      ?.dataset.multiComboboxTag;
+    const editedElement = getEditedTag(tagGroup);
+    const editedKey = editedElement?.dataset.multiComboboxTag;
+    const editedMaxWidth = editedElement
+      ? Math.floor(
+          availableWidth -
+            tagGroup.getBoundingClientRect().width +
+            editedElement.getBoundingClientRect().width,
+        )
+      : undefined;
+    setEditedTag((current) =>
+      editedKey === undefined || editedMaxWidth === undefined
+        ? undefined
+        : current?.key === editedKey && current.maxWidth === editedMaxWidth
+          ? current
+          : { key: editedKey, maxWidth: editedMaxWidth },
+    );
     const editedIndex = tagItems.findIndex(
       (item) => String(item.id) === editedKey,
     );
@@ -474,7 +498,7 @@ export function FormFieldMultiCombobox<
 
   useLayoutEffect(() => {
     updateAutomaticMaxVisibleTags();
-  }, [automaticMaxVisibleTags, updateAutomaticMaxVisibleTags]);
+  }, [automaticMaxVisibleTags, editedTag, updateAutomaticMaxVisibleTags]);
 
   useEffect(() => {
     if (maxVisibleTags !== 'auto') {
@@ -567,6 +591,11 @@ export function FormFieldMultiCombobox<
             <RemoveTagWithKeyboard
               key={item.id}
               tagKey={item.id}
+              maxWidth={
+                editedTag?.key === String(item.id)
+                  ? editedTag.maxWidth
+                  : undefined
+              }
               onRemove={onRemove.bind(null, item.id)}
             >
               <MultiSelectTag
@@ -819,7 +848,12 @@ function RemoveTagWithKeyboard({
   children,
   onRemove,
   tagKey,
-}: PropsWithChildren<{ onRemove?: VoidFunction; tagKey: Key }>) {
+  maxWidth,
+}: PropsWithChildren<{
+  onRemove?: VoidFunction;
+  tagKey: Key;
+  maxWidth?: number;
+}>) {
   const onKeyDown = (e: KeyboardEvent) => {
     switch (e.key) {
       case 'Backspace':
@@ -832,6 +866,7 @@ function RemoveTagWithKeyboard({
     <div
       data-multi-combobox-tag={String(tagKey)}
       className="inline-flex max-w-full min-w-0 shrink-0"
+      style={maxWidth === undefined ? undefined : { maxWidth }}
       onKeyDown={onKeyDown}
     >
       {children}

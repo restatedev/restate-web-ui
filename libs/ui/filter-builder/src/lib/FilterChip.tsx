@@ -52,6 +52,10 @@ const lightChipStyles = tv({
   base: '[&>[data-chip-segment]:not(:last-child)]:shrink-0',
 });
 
+const removeChipStyles = tv({
+  base: 'shrink-0',
+});
+
 const lightValueStyles = tv({
   base: 'flex min-w-0 items-center gap-1 truncate',
   variants: {
@@ -327,7 +331,12 @@ export function FilterChip({
           </Chip>
         </EditFilterTrigger>
         {hasRemove && onRemove && (
-          <Chip left="angled" right="straight" size="lg">
+          <Chip
+            left="angled"
+            right="straight"
+            size="lg"
+            containerClassName={removeChipStyles()}
+          >
             <ChipSegment className="p-0">
               <Button
                 type="button"
