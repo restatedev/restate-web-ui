@@ -154,6 +154,7 @@ function QuickRanges({
           aria-label={`${label} time ranges`}
           selectedItems={selectedKeys}
           shouldCloseOnSelect={false}
+          escapeKeyBehavior="none"
           onSelect={(key) => {
             const value = parseKey(key);
             if (value) {
@@ -251,7 +252,10 @@ function CustomRange({
       errorMessage: error,
       onFocus: () => setEditing(bound),
       onBlur: () => {
-        setShown((current) => ({ ...current, [bound]: true }));
+        setShown((current) => ({
+          ...current,
+          [bound]: Boolean(errors[bound]),
+        }));
         commit();
       },
       onChange: (text: string) => change(bound, text),
@@ -260,11 +264,12 @@ function CustomRange({
           event.key !== 'Enter' ||
           !(event.target instanceof HTMLInputElement)
         ) {
+          event.continuePropagation();
           return;
         }
         event.preventDefault();
         if (errors.start || errors.end) {
-          setShown({ start: true, end: true });
+          setShown({ start: Boolean(errors.start), end: Boolean(errors.end) });
           return;
         }
         commit();
@@ -347,14 +352,13 @@ function getRangeErrors(
       end: parsedEnd ? undefined : unreadable,
     };
   }
+  if (parsedStart.kind === 'now') {
+    return { start: 'Must be before now.' };
+  }
   const { start, end } = getTypedRange(texts, range);
   const now = Date.now();
   const startTime =
-    parsedStart.kind === 'now'
-      ? now
-      : start === undefined
-        ? undefined
-        : resolveDateBound(start, now);
+    start === undefined ? undefined : resolveDateBound(start, now);
   const endTime = end === undefined ? now : resolveDateBound(end, now);
   if (startTime === undefined || startTime < endTime) {
     return {};

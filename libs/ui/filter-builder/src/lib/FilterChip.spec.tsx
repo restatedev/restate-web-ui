@@ -256,7 +256,7 @@ describe('FilterChip date editor', () => {
     expect(onUpdate).not.toHaveBeenCalled();
   });
 
-  it('reads now in From as a range that ends before it starts', async () => {
+  it('does not start a range at now', async () => {
     const { user, onUpdate, from } = await openDateChip({
       operation: 'AFTER',
       value: 'now-1d',
@@ -265,10 +265,58 @@ describe('FilterChip date editor', () => {
 
     await user.clear(from);
     await user.type(from, 'now');
-    await user.type(to, 'now-1h{Enter}');
+    await user.type(to, '2099-01-01{Enter}');
+
+    expect(screen.getByText('Must be before now.')).toBeTruthy();
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it('says which bound is out of order', async () => {
+    const { user, onUpdate } = await openDateChip({
+      operation: 'AFTER',
+      value: 'now-1d',
+    });
+    const to = screen.getByRole('textbox', { name: 'To' });
+
+    await user.type(to, 'now-2d{Enter}');
 
     expect(screen.getByText('Must be after From.')).toBeTruthy();
     expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it('closes on Escape from the search box and from From', async () => {
+    const first = await openDateChip({ operation: 'AFTER', value: 'now-1h' });
+    await first.user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: 'From' })).toBeNull(),
+    );
+
+    await first.user.click(
+      screen.getByRole('button', { name: 'Edit Created filter' }),
+    );
+    const from = await screen.findByRole('textbox', { name: 'From' });
+    await first.user.click(from);
+    await first.user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: 'From' })).toBeNull(),
+    );
+  });
+
+  it('shows no error while retyping a field that was left before', async () => {
+    const { user, from } = await openDateChip({
+      operation: 'AFTER',
+      value: 'now-1h',
+    });
+    const to = screen.getByRole('textbox', { name: 'To' });
+
+    await user.click(from);
+    await user.click(to);
+    await user.click(from);
+    await user.clear(from);
+    await user.type(from, '2026-11-25 1');
+
+    expect(from.getAttribute('aria-invalid')).toBeNull();
   });
 
   it('fills the field that has focus from the calendar', async () => {

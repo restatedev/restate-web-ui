@@ -82,7 +82,9 @@ function parseLocalDate(
     Number(seconds),
   );
   const isSameDay =
-    date.getMonth() === Number(month) - 1 && date.getDate() === Number(day);
+    date.getFullYear() === Number(year) &&
+    date.getMonth() === Number(month) - 1 &&
+    date.getDate() === Number(day);
   const isSameTime =
     hours === undefined ||
     (date.getHours() === Number(hours) &&
