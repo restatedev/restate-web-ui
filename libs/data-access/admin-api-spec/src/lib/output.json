@@ -5946,6 +5946,10 @@
                 "type": "null"
               }
             ]
+          },
+          "protocol_family": {
+            "$ref": "#/components/schemas/ProtocolFamily",
+            "description": "# Protocol family\n\nThe protocol family the handler runs on: `DurableExecution` or `ExplicitRecovery`."
           }
         }
       },
@@ -7299,6 +7303,11 @@
             "description": "# Admin server version\n\nVersion of the admin server"
           }
         }
+      },
+      "ProtocolFamily": {
+        "type": "string",
+        "description": "The protocol family a handler, and every invocation of it, runs on.\n\nThe family of an invocation is fixed when the invocation is created.",
+        "enum": ["DurableExecution", "ExplicitRecovery"]
       },
       "ListDrainedDeploymentsResponse": {
         "type": "object",

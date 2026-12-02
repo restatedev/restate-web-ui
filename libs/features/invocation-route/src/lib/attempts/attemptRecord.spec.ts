@@ -65,6 +65,81 @@ describe('parseAttemptEvents', () => {
     ]);
   });
 
+  it('orders the events of one log record by their type', () => {
+    const at = '2026-11-24T10:00:00.000Z';
+    const events = parseAttemptEvents([
+      row(
+        at,
+        { ty: 'AttemptEnded', attempt: 1, outcome: { kind: 'failed' } },
+        20,
+      ),
+      row(at, { ty: 'SpanEnded', attempt: 1, span_id: 1 }, 20),
+      row(at, { ty: 'ResultReceived', attempt: 1, result_id: 2 }, 20),
+      row(
+        at,
+        { ty: 'ActionRecorded', attempt: 1, kind: 'Call', result_id: 2 },
+        20,
+      ),
+      row(at, { ty: 'SpanStarted', attempt: 1, span_id: 1 }, 20),
+      row(
+        at,
+        { ty: 'AttemptStarted', attempt: 1, cause: { kind: 'first' } },
+        19,
+      ),
+    ]);
+    expect(events.map((event) => event.event.ty)).toEqual([
+      'AttemptStarted',
+      'SpanStarted',
+      'ActionRecorded',
+      'ResultReceived',
+      'SpanEnded',
+      'AttemptEnded',
+    ]);
+
+    const record = buildAttemptRecord(
+      [
+        row(
+          at,
+          { ty: 'AttemptStarted', attempt: 1, cause: { kind: 'first' } },
+          1,
+        ),
+        row(
+          at,
+          {
+            ty: 'ResultReceived',
+            attempt: 1,
+            result_id: 2,
+            result: {
+              variant: 'value',
+              level: 'full',
+              payload: { text: '"ok"' },
+            },
+          },
+          2,
+        ),
+        row(
+          at,
+          {
+            ty: 'ActionRecorded',
+            attempt: 1,
+            kind: 'Call',
+            result_id: 2,
+            parent_span_id: 1,
+          },
+          2,
+        ),
+        row(at, { ty: 'SpanStarted', attempt: 1, span_id: 1, name: 'step' }, 2),
+      ],
+      { now: Date.parse(at) },
+    );
+    const [span] = record.attempts[0]?.nodes ?? [];
+    expect(span?.type).toBe('span');
+    const call = (span as SpanNode).children[0] as ActionNode;
+    expect(call.kind).toBe('Call');
+    expect(call.result?.payload).toBeDefined();
+    expect(record.attempts[0]?.nodes).toHaveLength(1);
+  });
+
   it('skips malformed and unrelated rows', () => {
     const at = '2026-11-24T10:00:00.000Z';
     const events = parseAttemptEvents([
@@ -247,6 +322,53 @@ describe('buildAttemptRecord', () => {
       'paused',
     ]);
     expect(record.gaps.at(-1)?.isOngoing).toBe(true);
+  });
+
+  it('ends a lost attempt at its last event, not when the loss was recorded', () => {
+    const record = buildAttemptRecord(
+      [
+        row(
+          '2026-11-24T10:00:00.000Z',
+          { ty: 'AttemptStarted', attempt: 1, cause: { kind: 'first' } },
+          1,
+        ),
+        row(
+          '2026-11-24T10:00:00.100Z',
+          { ty: 'SpanStarted', attempt: 1, span_id: 1, name: 'work' },
+          2,
+        ),
+        row(
+          '2026-11-24T10:00:00.200Z',
+          {
+            ty: 'ActionRecorded',
+            attempt: 1,
+            kind: 'SetState',
+            parent_span_id: 1,
+          },
+          3,
+        ),
+        row(
+          '2026-11-24T12:00:00.000Z',
+          { ty: 'AttemptEnded', attempt: 1, outcome: { kind: 'lost' } },
+          4,
+        ),
+        row(
+          '2026-11-24T12:00:00.010Z',
+          { ty: 'AttemptStarted', attempt: 2, cause: { kind: 'restart' } },
+          5,
+        ),
+      ],
+      { now: Date.parse('2026-11-24T12:00:01.000Z') },
+    );
+    const [lost] = record.attempts;
+    expect(lost?.endAt).toBe(Date.parse('2026-11-24T10:00:00.200Z'));
+    const span = lost?.nodes[0] as SpanNode | undefined;
+    expect(span?.endAt).toBe(Date.parse('2026-11-24T10:00:00.200Z'));
+    expect(record.gaps[0]).toMatchObject({
+      kind: 'lost',
+      from: Date.parse('2026-11-24T10:00:00.200Z'),
+      to: Date.parse('2026-11-24T12:00:00.010Z'),
+    });
   });
 
   it('keeps the last attempt open while the invocation runs', () => {
