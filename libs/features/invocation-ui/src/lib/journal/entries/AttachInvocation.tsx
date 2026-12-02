@@ -18,13 +18,13 @@ export function AttachInvocation({
 }: EntryProps<
   Extract<JournalEntryV2, { type?: 'AttachInvocation'; category?: 'command' }>
 >) {
-  const targetFailure = useTargetInvocationFailure(
+  const { failure: targetFailure, ref: targetRef } = useTargetInvocationFailure(
     entry.isPending ? entry.invocationId : undefined,
     invocation?.id,
   );
   return (
     <>
-      <div className={styles({ className })}>
+      <div ref={targetRef} className={styles({ className })}>
         <EntryExpression
           entry={entry}
           invocation={invocation}

@@ -63,13 +63,13 @@ export function Call({
   Extract<JournalEntryV2, { type?: 'Call'; category?: 'command' }>
 >) {
   const isFit = useIsFit();
-  const targetFailure = useTargetInvocationFailure(
+  const { failure: targetFailure, ref: targetRef } = useTargetInvocationFailure(
     entry.isPending ? entry.invocationId : undefined,
     invocation?.id,
   );
   return (
     <>
-      <div className={styles({})}>
+      <div ref={targetRef} className={styles({})}>
         <EntryExpression
           entry={entry}
           invocation={invocation}

@@ -1,8 +1,11 @@
-import { renderHook } from '@testing-library/react';
-import type { PropsWithChildren } from 'react';
+import { act, renderHook } from '@testing-library/react';
+import type { PropsWithChildren, ReactNode } from 'react';
 import { JournalEntriesContext } from '../JournalContext';
 import { COMPACT_DETAIL } from '../useJournalDetail';
-import { useTargetInvocationFailure } from './useTargetInvocationFailure';
+import {
+  TARGET_FAILURE_SETTLE_MS,
+  useTargetInvocationFailure,
+} from './useTargetInvocationFailure';
 
 const apiHooks = vi.hoisted(() => ({
   useGetInvocationStatusDetails: vi.fn(),
@@ -17,9 +20,36 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   ...apiHooks,
 }));
 
+let notifyVisibility: IntersectionObserverCallback | undefined;
+const observed = new Set<Element>();
+
+class FakeIntersectionObserver {
+  constructor(callback: IntersectionObserverCallback) {
+    notifyVisibility = callback;
+  }
+  observe(element: Element) {
+    observed.add(element);
+  }
+  unobserve(element: Element) {
+    observed.delete(element);
+  }
+  disconnect() {
+    observed.clear();
+  }
+}
+
 let targetStatus: string | undefined;
 
+beforeAll(() => {
+  vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
+
 beforeEach(() => {
+  vi.useFakeTimers();
   targetStatus = undefined;
   apiHooks.useGetInvocationStatusDetails.mockImplementation(
     (invocationId?: string) => ({
@@ -42,29 +72,83 @@ beforeEach(() => {
   );
 });
 
-it('returns the last transient error of a backing-off target', () => {
-  targetStatus = 'backing-off';
+afterEach(() => {
+  vi.useRealTimers();
+});
 
-  const { result } = renderHook(() =>
-    useTargetInvocationFailure('inv_child', 'inv_parent'),
+function renderOnRow(wrapper?: (props: PropsWithChildren) => ReactNode) {
+  const row = document.createElement('div');
+  const hook = renderHook(
+    () => useTargetInvocationFailure('inv_child', 'inv_parent'),
+    { wrapper },
   );
+  act(() => hook.result.current.ref(row));
+  return { ...hook, row };
+}
 
-  expect(result.current).toEqual({
+function setVisible(row: Element, isIntersecting: boolean) {
+  act(() =>
+    notifyVisibility?.(
+      [{ target: row, isIntersecting } as IntersectionObserverEntry],
+      {} as IntersectionObserver,
+    ),
+  );
+}
+
+function wait(ms: number) {
+  act(() => {
+    vi.advanceTimersByTime(ms);
+  });
+}
+
+it('loads the error once the row has stayed on screen', () => {
+  targetStatus = 'backing-off';
+  const { result, row } = renderOnRow();
+
+  setVisible(row, true);
+  wait(TARGET_FAILURE_SETTLE_MS - 1);
+  expect(result.current.failure).toBeUndefined();
+
+  wait(1);
+  expect(result.current.failure).toEqual({
     title: 'Waiting on an invocation that is backing off after a failure',
     message: 'Connection refused',
     restateCode: 'RT0010',
     stacktrace: undefined,
   });
+  expect(apiHooks.useGetTransientError).toHaveBeenLastCalledWith(
+    'inv_child',
+    expect.objectContaining({
+      enabled: true,
+      refetchOnWindowFocus: false,
+    }),
+  );
 });
 
-it('returns the error that paused the target', () => {
-  targetStatus = 'paused';
+it('loads nothing for rows that scroll past', () => {
+  targetStatus = 'backing-off';
+  const { result, row } = renderOnRow();
 
-  const { result } = renderHook(() =>
-    useTargetInvocationFailure('inv_child', 'inv_parent'),
+  setVisible(row, true);
+  wait(TARGET_FAILURE_SETTLE_MS / 2);
+  setVisible(row, false);
+  wait(TARGET_FAILURE_SETTLE_MS * 4);
+
+  expect(result.current.failure).toBeUndefined();
+  expect(apiHooks.useGetTransientError).not.toHaveBeenCalledWith(
+    'inv_child',
+    expect.objectContaining({ enabled: true }),
   );
+});
 
-  expect(result.current).toEqual({
+it('loads the error that paused the target', () => {
+  targetStatus = 'paused';
+  const { result, row } = renderOnRow();
+
+  setVisible(row, true);
+  wait(TARGET_FAILURE_SETTLE_MS);
+
+  expect(result.current.failure).toEqual({
     title: 'Waiting on a paused invocation',
     message: 'Gave up after 10 attempts',
     restateCode: undefined,
@@ -72,14 +156,12 @@ it('returns the error that paused the target', () => {
   });
 });
 
-it('loads no error while the target has no problem', () => {
+it('does not watch rows whose target has no problem', () => {
   targetStatus = 'suspended';
+  const { result, row } = renderOnRow();
 
-  const { result } = renderHook(() =>
-    useTargetInvocationFailure('inv_child', 'inv_parent'),
-  );
-
-  expect(result.current).toBeUndefined();
+  expect(observed.has(row)).toBe(false);
+  expect(result.current.failure).toBeUndefined();
   expect(apiHooks.useGetTransientError).toHaveBeenLastCalledWith(
     'inv_child',
     expect.objectContaining({ enabled: false }),
@@ -100,9 +182,7 @@ it('reads the target status checked for the journal page', () => {
     </JournalEntriesContext.Provider>
   );
 
-  renderHook(() => useTargetInvocationFailure('inv_child', 'inv_parent'), {
-    wrapper,
-  });
+  renderOnRow(wrapper);
 
   expect(apiHooks.useGetInvocationStatusDetails).toHaveBeenLastCalledWith(
     'inv_child',
