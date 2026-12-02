@@ -156,14 +156,15 @@ const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
 const COMPACT_COLUMN_WIDTH: Partial<
   Record<ColumnKey, PanelTableColumn<ColumnKey>['defaultWidth']>
 > = {
-  id: 200,
+  id: 168,
   modified_at: 100,
   duration: 72,
   target: '2fr',
+  status: '3fr',
 };
 const COMPACT_MIN_COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   duration: 56,
-  target: 180,
+  target: 120,
   status: 150,
 };
 const SUMMARY_MAX_AGE_MS = 30_000;
@@ -1067,7 +1068,7 @@ const inlineFilterStyles = tv({
   slots: {
     form: 'relative flex min-w-0 flex-auto items-center [&_[data-multi-combobox-tag]:empty]:hidden',
     tagGroup: '',
-    input: 'max-w-none flex-[1_1_24ch]',
+    input: 'max-w-none min-w-24 flex-[1_1_24ch]',
   },
   variants: {
     hasChips: {
@@ -1105,10 +1106,9 @@ function InlineFilterInput({
       variant="toolbar"
       placeholder="Filter, or paste an invocation ID…"
       title="Filters"
-      className="justify-start"
+      className="min-w-0 justify-start"
       inputClassName={s.input()}
       tagGroupClassName={s.tagGroup()}
-      chipOverflowStrategy="partial"
       onInputSubmit={(value) => {
         const id = value.trim();
         if (!INVOCATION_ID_PATTERN.test(id)) return false;
