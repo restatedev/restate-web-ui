@@ -3,7 +3,11 @@ import {
   useProgressiveInvocationSummaryV2,
   useSummaryInvocationsV2,
 } from '@restate/data-access-admin-api-hooks';
-import type { components } from '@restate/data-access-admin-api-spec';
+import {
+  getInvocationStatusesForStage,
+  INVOCATION_SUMMARY_STAGES,
+  type components,
+} from '@restate/data-access-admin-api-spec';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import {
@@ -46,11 +50,13 @@ export function useInvocationSummary({
   countMode,
   breakdownSampleSize,
   enabled = true,
+  withServiceTabs = false,
 }: {
   filters: InvocationFilter[] | undefined;
   countMode: 'estimate' | 'exact';
   breakdownSampleSize: number;
   enabled?: boolean;
+  withServiceTabs?: boolean;
 }) {
   const queryClient = useQueryClient();
   const statusFilter = getStatusFilter(filters);
@@ -58,6 +64,19 @@ export function useInvocationSummary({
   const hasServiceFilter = Boolean(
     appliedFilters?.some(({ field }) => field === 'target_service_name'),
   );
+  const selectedStatuses = new Set(statusFilter?.value ?? []);
+  const statusIsIncluded = (statuses: InvocationStatus[]) =>
+    !statusFilter ||
+    statuses.some((status) =>
+      statusFilter.operation === 'IN'
+        ? selectedStatuses.has(status)
+        : !selectedStatuses.has(status),
+    );
+  const selectsPartOfAStage = INVOCATION_SUMMARY_STAGES.some((stage) => {
+    const statuses = getInvocationStatusesForStage(stage);
+    const included = statuses.filter((status) => statusIsIncluded([status]));
+    return included.length > 0 && included.length < statuses.length;
+  });
   const mode =
     countMode === 'estimate'
       ? ({ type: 'sampled', sampleSize: breakdownSampleSize } as const)
@@ -69,6 +88,10 @@ export function useInvocationSummary({
       mode,
     },
     { enabled, refetchOnWindowFocus: false },
+    {
+      withBreakdowns:
+        !hasServiceFilter || (withServiceTabs && selectsPartOfAStage),
+    },
   );
   const isFromStats = summary.isFromStats;
   const usesContextualRequest = hasServiceFilter && !isFromStats;
@@ -111,14 +134,6 @@ export function useInvocationSummary({
       : contextualBreakdown.data,
     contextualInboxStatusBreakdown,
   );
-  const selectedStatuses = new Set(statusFilter?.value ?? []);
-  const statusIsIncluded = (statuses: InvocationStatus[]) =>
-    !statusFilter ||
-    statuses.some((status) =>
-      statusFilter.operation === 'IN'
-        ? selectedStatuses.has(status)
-        : !selectedStatuses.has(status),
-    );
   const notCompletedStatuses = stageBuckets
     .filter(({ key }) => key !== 'finished')
     .flatMap(({ statuses }) => statuses);

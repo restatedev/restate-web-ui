@@ -443,6 +443,7 @@ function Component() {
     countMode,
     breakdownSampleSize,
     enabled: !isLoading,
+    withServiceTabs: true,
   });
   const isStageSummaryLoading = isStageSummaryQueryLoading && !healthError;
   const isSummaryError = isSummaryQueryError || Boolean(healthError);

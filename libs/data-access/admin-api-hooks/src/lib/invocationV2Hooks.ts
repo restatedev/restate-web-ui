@@ -198,8 +198,10 @@ export function useCanSortInvocationsByTransition() {
 export function useProgressiveInvocationSummaryV2(
   body: Omit<components['schemas']['SummaryInvocationsV2RequestBody'], 'view'>,
   options?: HookQueryOptions<'/query/v2/invocations/summary', 'post'>,
+  { withBreakdowns = true }: { withBreakdowns?: boolean } = {},
 ) {
   const isFromStats = useCanSummarizeInvocationsFromStats(body);
+  const requestsBreakdowns = withBreakdowns && !isFromStats;
   const stages = useSummaryInvocationsV2(
     isFromStats
       ? { ...body, mode: { type: 'exact' }, view: 'all' }
@@ -208,26 +210,26 @@ export function useProgressiveInvocationSummaryV2(
   );
   const refinableStageNames = useMemo(
     () =>
-      isFromStats
-        ? []
-        : (stages.data?.stageBuckets
+      requestsBreakdowns
+        ? (stages.data?.stageBuckets
             .filter((stage) => stage.breakdownCanRefine)
-            .map((stage) => stage.key) ?? []),
-    [isFromStats, stages.data?.stageBuckets],
+            .map((stage) => stage.key) ?? [])
+        : [],
+    [requestsBreakdowns, stages.data?.stageBuckets],
   );
   const breakdowns = useSummaryInvocationsV2(
     { ...body, view: 'breakdowns' },
     {
       ...options,
-      enabled: options?.enabled !== false && !isFromStats,
+      enabled: options?.enabled !== false && requestsBreakdowns,
     },
   );
   const data = useMemo(
     () =>
-      isFromStats
-        ? stages.data
-        : mergeInvocationSummaryBreakdowns(stages.data, breakdowns.data),
-    [breakdowns.data, isFromStats, stages.data],
+      requestsBreakdowns
+        ? mergeInvocationSummaryBreakdowns(stages.data, breakdowns.data)
+        : stages.data,
+    [breakdowns.data, requestsBreakdowns, stages.data],
   );
   const isBreakdownLoading = useCallback(
     (stage: string) =>
@@ -254,9 +256,9 @@ export function useProgressiveInvocationSummaryV2(
     isStageFetching: stages.isFetching,
     isBreakdownLoading,
     isBreakdownError,
-    queryKeys: isFromStats
-      ? [stages.queryKey]
-      : [stages.queryKey, breakdowns.queryKey],
+    queryKeys: requestsBreakdowns
+      ? [stages.queryKey, breakdowns.queryKey]
+      : [stages.queryKey],
   };
 }
 
