@@ -315,6 +315,7 @@ function Component() {
     availableColumnNames,
   } = useColumns();
   const submitRef = useSubmitShortcut();
+  const refocusFilterRef = useRef(false);
   const { schema, isLoading, listInvocationsParameters } =
     useListInvocationsParameters();
   const transitionSort = useInvocationTransitionSort();
@@ -930,6 +931,7 @@ function Component() {
     isFetching,
     submitRef,
     queryKey,
+    refocusFilterRef,
   };
   const formKey = `${getFormUrlSignature(searchParams)}|${transitionSort}`;
 
@@ -977,10 +979,12 @@ interface InvocationsFormProps {
   isFetching: boolean;
   submitRef: RefObject<HTMLButtonElement | null>;
   queryKey: readonly unknown[];
+  refocusFilterRef: RefObject<boolean>;
   railFilters: string[];
 }
 
 const RAIL_FILTERS = ['status', 'target_service_name'];
+const FILTER_INPUT = 'input[role=combobox]';
 const NO_RAIL_FILTERS: string[] = [];
 
 const INVOCATION_ID_PATTERN = /^inv_[0-9a-zA-Z]+$/;
@@ -1101,10 +1105,12 @@ function hasInlineChips(
 function InlineFilterInput({
   items,
   railFilters,
+  onItemRemove,
   onInvocationId,
 }: {
   items: FilterChipProps['item'][];
   railFilters: string[];
+  onItemRemove: () => void;
   onInvocationId: (id: string) => void;
 }) {
   const newId = useNewQueryId();
@@ -1119,6 +1125,7 @@ function InlineFilterInput({
       className="min-w-0 justify-start"
       inputClassName={s.input()}
       tagGroupClassName={s.tagGroup()}
+      onItemRemove={onItemRemove}
       onInputSubmit={(value) => {
         const id = value.trim();
         if (!INVOCATION_ID_PATTERN.test(id)) return false;
@@ -1138,6 +1145,7 @@ function InvocationsForm({
   isFetching,
   submitRef,
   queryKey,
+  refocusFilterRef,
   railFilters,
 }: InvocationsFormProps) {
   const queryClient = useQueryClient();
@@ -1151,9 +1159,25 @@ function InvocationsForm({
     leadingFilters: RAIL_FILTERS,
   });
   const menuSchema = useMemo(() => groupFilterFields(schema), [schema]);
+  const formRef = useRef<HTMLFormElement>(null);
+  const submitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const submitSoon = useCallback(() => {
+    clearTimeout(submitTimer.current);
+    submitTimer.current = setTimeout(() => {
+      refocusFilterRef.current =
+        document.activeElement?.matches(FILTER_INPUT) ?? false;
+      formRef.current?.requestSubmit();
+    });
+  }, [refocusFilterRef]);
+  useEffect(() => {
+    if (!refocusFilterRef.current) return;
+    refocusFilterRef.current = false;
+    formRef.current?.querySelector<HTMLInputElement>(FILTER_INPUT)?.focus();
+  }, [refocusFilterRef]);
 
   return (
     <Form
+      ref={formRef}
       action="/query/v2/invocations"
       method="POST"
       className={inlineFilterStyles({
@@ -1165,6 +1189,7 @@ function InvocationsForm({
           (event.nativeEvent as SubmitEvent).submitter,
         );
         const changed = commitQuery();
+        if (!changed) refocusFilterRef.current = false;
         if (changed || !isExplicitSubmit) {
           return;
         }
@@ -1183,6 +1208,7 @@ function InvocationsForm({
         <InlineFilterInput
           items={query.items}
           railFilters={railFilters}
+          onItemRemove={submitSoon}
           onInvocationId={(id) =>
             navigate(invocationRouteLocation(baseUrl, id, searchParams))
           }
