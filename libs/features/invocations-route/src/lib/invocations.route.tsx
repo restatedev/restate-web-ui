@@ -362,7 +362,6 @@ function Component() {
     countMode: 'estimate',
     breakdownSampleSize,
     enabled: !isLoading,
-    withServiceTabs: true,
   });
   const lastListFetchKey = useRef<string | undefined>(undefined);
   const [listFetchStartedAt, setListFetchStartedAt] = useState(0);
