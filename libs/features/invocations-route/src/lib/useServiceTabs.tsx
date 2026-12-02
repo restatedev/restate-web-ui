@@ -8,6 +8,7 @@ import { HoverTooltip } from '@restate/ui-tooltip';
 import {
   buildStatusEntries,
   InvocationsBreakdownTooltipContent,
+  type StatusBarEntry,
 } from '@restate/features-status-chart';
 import {
   countMatchingGlobalStatuses,
@@ -243,6 +244,64 @@ function serviceTotalHref(
   return `${baseUrl}/invocations${query ? `?${query}` : ''}`;
 }
 
+function serviceStatuses(service: ServiceRow) {
+  return buildStatusEntries(
+    service.statusBuckets.map((bucket) => ({
+      status: bucket.key,
+      label: bucket.label,
+      count: bucket.count,
+    })),
+  );
+}
+
+function serviceBreakdown(
+  service: ServiceRow,
+  baseUrl: string,
+  searchParams: URLSearchParams,
+  matching: number | undefined,
+  isFiltered: boolean,
+  matchingIsPartial: boolean,
+  isLoading: boolean,
+  currentCount?: InvocationPopulationCount,
+) {
+  if (isLoading || service.count === undefined) return undefined;
+
+  const buckets = new Map(
+    service.statusBuckets.map((bucket) => [bucket.key, bucket]),
+  );
+  const statuses = serviceStatuses(service);
+  return (
+    <InvocationsBreakdownTooltipContent
+      title={
+        <div className="text-base! leading-7 font-medium text-inverse-tertiary!">
+          {service.id}
+        </div>
+      }
+      total={service.count}
+      filteredTotal={
+        isFiltered ||
+        (currentCount !== undefined && currentCount.count !== service.count)
+          ? (currentCount?.count ?? matching)
+          : undefined
+      }
+      totalLink={serviceTotalHref(baseUrl, searchParams, service.id)}
+      statuses={statuses}
+      getStatusLink={(statusName) =>
+        serviceStatusHref(
+          baseUrl,
+          searchParams,
+          service.id,
+          buckets.get(statusName)?.statuses ?? [],
+        )
+      }
+      isStatusDimmed={(statusName) =>
+        buckets.get(statusName)?.isIncluded === false
+      }
+      isSampled={matchingIsPartial}
+    />
+  );
+}
+
 function serviceTabLabel(
   service: ServiceRow,
   baseUrl: string,
@@ -256,56 +315,37 @@ function serviceTabLabel(
   previousCount?: string,
 ) {
   const label = tabLabel(service.id, badge, isLoading, previousCount);
-  if (isLoading || service.count === undefined) return label;
-
-  const buckets = new Map(
-    service.statusBuckets.map((bucket) => [bucket.key, bucket]),
+  const breakdown = serviceBreakdown(
+    service,
+    baseUrl,
+    searchParams,
+    matching,
+    isFiltered,
+    matchingIsPartial,
+    isLoading,
+    currentCount,
   );
-  const statuses = buildStatusEntries(
-    service.statusBuckets.map((bucket) => ({
-      status: bucket.key,
-      label: bucket.label,
-      count: bucket.count,
-    })),
-  );
+  if (!breakdown) return label;
   return (
-    <HoverTooltip
-      content={
-        <InvocationsBreakdownTooltipContent
-          title={
-            <div className="text-base! leading-7 font-medium text-inverse-tertiary!">
-              {service.id}
-            </div>
-          }
-          total={service.count}
-          filteredTotal={
-            isFiltered ||
-            (currentCount !== undefined && currentCount.count !== service.count)
-              ? (currentCount?.count ?? matching)
-              : undefined
-          }
-          totalLink={serviceTotalHref(baseUrl, searchParams, service.id)}
-          statuses={statuses}
-          getStatusLink={(statusName) =>
-            serviceStatusHref(
-              baseUrl,
-              searchParams,
-              service.id,
-              buckets.get(statusName)?.statuses ?? [],
-            )
-          }
-          isStatusDimmed={(statusName) =>
-            buckets.get(statusName)?.isIncluded === false
-          }
-          isSampled={matchingIsPartial}
-        />
-      }
-      size="lg"
-    >
+    <HoverTooltip content={breakdown} size="lg">
       {label}
     </HoverTooltip>
   );
 }
+
+export interface ServiceListEntry {
+  id: string;
+  name: string;
+  href: string;
+  badge?: TabBadge;
+  previousCount?: string;
+  isAll?: boolean;
+  isEmpty?: boolean;
+  statuses?: StatusBarEntry[];
+  breakdown?: ReactNode;
+}
+
+export const ALL_SERVICES_ID = ALL_TAB_ID;
 
 export function useServiceTabs(
   summary: InvocationSummary | undefined,
@@ -313,7 +353,7 @@ export function useServiceTabs(
   statusFilter: StatusFilter,
   isLoading = false,
   currentCount?: InvocationPopulationCount,
-): ContentPanelTabs {
+): ContentPanelTabs & { entries: ServiceListEntry[]; isLoading: boolean } {
   const [searchParams] = useInvocationSearchParams();
   const { baseUrl } = useRestateContext();
   const [tabLayout, setTabLayout] = useState<{
@@ -501,8 +541,42 @@ export function useServiceTabs(
     })),
   ];
 
+  const entries: ServiceListEntry[] = [
+    {
+      id: ALL_TAB_ID,
+      name: 'All services',
+      href: serviceHref(baseUrl, searchParams),
+      badge: badges.get(ALL_TAB_ID),
+      previousCount: previousCountLabels[ALL_TAB_ID],
+      isAll: true,
+    },
+    ...services.map((service) => ({
+      id: service.id,
+      name: service.id,
+      href: serviceHref(baseUrl, searchParams, service.id),
+      badge: badges.get(service.id),
+      previousCount: previousCountLabels[service.id],
+      isEmpty: isFiltered
+        ? serviceMatches.get(service.id) === 0
+        : service.count === 0,
+      statuses: serviceStatuses(service),
+      breakdown: serviceBreakdown(
+        service,
+        baseUrl,
+        searchParams,
+        serviceMatches.get(service.id),
+        isFiltered,
+        matchingIsPartial,
+        isLoading,
+        selection.selectedId === service.id ? displayedCurrentCount : undefined,
+      ),
+    })),
+  ];
+
   return {
     items,
+    entries,
+    isLoading,
     maxVisible: MAX_VISIBLE_SERVICE_TABS,
     selectedId: selection.selectedId,
   };

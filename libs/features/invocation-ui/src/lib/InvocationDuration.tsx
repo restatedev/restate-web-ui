@@ -3,12 +3,23 @@ import { Badge } from '@restate/ui-badge';
 import { HoverTooltip } from '@restate/ui-tooltip';
 import { Ellipsis } from '@restate/ui-loading';
 import {
+  durationToMilliseconds,
   formatDateTime,
   formatDurations,
   formatRange,
+  formatRoundedDuration,
   normaliseDuration,
   parseISODuration,
 } from '@restate/util-intl';
+import { tv } from '@restate/util-styles';
+import { useInvocationTableLook } from './InvocationTableLook';
+
+const durationTextStyles = tv({
+  base: 'w-full truncate',
+  variants: {
+    isOngoing: { true: 'font-normal text-muted', false: '' },
+  },
+});
 
 export interface InvocationDurationProps {
   invocation: Pick<Invocation, 'duration' | 'created_at' | 'completed_at'>;
@@ -16,6 +27,7 @@ export interface InvocationDurationProps {
 
 // Extracted from the main invocation table for reuse by tenant view.
 export function InvocationDuration({ invocation }: InvocationDurationProps) {
+  const look = useInvocationTableLook();
   if (!invocation.duration) {
     return null;
   }
@@ -23,6 +35,10 @@ export function InvocationDuration({ invocation }: InvocationDurationProps) {
     parseISODuration(invocation.duration),
   );
   const formatted = formatDurations(durationObject);
+  const isCompact = look === 'compact';
+  const shown = isCompact
+    ? formatRoundedDuration(durationToMilliseconds(durationObject))
+    : formatted;
   const createdAt = new Date(invocation.created_at);
   const completedAt = invocation.completed_at
     ? new Date(invocation.completed_at)
@@ -53,8 +69,12 @@ export function InvocationDuration({ invocation }: InvocationDurationProps) {
           </div>
         }
       >
-        <span className="w-full truncate">
-          {formatted} {!isCompleted && <Ellipsis />}
+        <span
+          className={durationTextStyles({
+            isOngoing: isCompact && !isCompleted,
+          })}
+        >
+          {shown} {!isCompleted && !isCompact && <Ellipsis />}
         </span>
       </HoverTooltip>
     </Badge>

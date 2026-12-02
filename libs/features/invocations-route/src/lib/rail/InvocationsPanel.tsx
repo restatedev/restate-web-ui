@@ -1,0 +1,196 @@
+import { useId, type ReactNode } from 'react';
+import { Button } from '@restate/ui-button';
+import {
+  ContentPanel,
+  ContentPanelBody,
+  ContentPanelSection,
+  ContentPanelToolbar,
+} from '@restate/ui-content-panel';
+import { tv } from '@restate/util-styles';
+import {
+  buildStatusEntries,
+  InvocationsBreakdownTooltipContent,
+  StackedStatusBar,
+} from '@restate/features-status-chart';
+import type { ServiceListEntry } from '../useServiceTabs';
+import { ClearFiltersButton } from './ClearFiltersButton';
+import type { PopulationEntry } from './model';
+import { RailSection } from './RailList';
+import { RailResizer, useRailWidth } from './RailResizer';
+import {
+  ServiceList,
+  ServiceSearchButton,
+  useServiceSearch,
+} from './ServiceList';
+import { StatusTree } from './StatusTree';
+import { useFilterNavigation } from './useFilterNavigation';
+import { useHeld } from './useHeld';
+
+const styles = tv({
+  slots: {
+    split: 'flex min-h-0 flex-1',
+    railColumn: 'flex shrink-0 border-r border-default/80 max-md:hidden',
+    railFrame:
+      'sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)-var(--cp-toolbar-tuck,0px)-var(--cp-toolbar-tuck,0px))] flex max-h-[calc(100dvh-var(--cp-toolbar-top,0px)-var(--cp-toolbar-height,0px)+var(--cp-toolbar-tuck,0px))] w-[var(--invocations-rail-width,16rem)] shrink-0 flex-col self-start',
+    rail: 'flex min-h-0 [scrollbar-width:thin] flex-col gap-3 overflow-x-hidden overflow-y-auto px-2 pt-[calc(0.5rem+var(--cp-toolbar-tuck,0px))] pb-4',
+    main: 'min-w-0 flex-1 pb-32',
+    filter: 'mr-auto flex min-w-0 flex-auto items-center gap-1',
+    actions: 'flex items-center gap-1',
+  },
+});
+
+function serviceCount(entries: ServiceListEntry[]) {
+  return entries.filter(({ isAll }) => !isAll).length;
+}
+
+export function InvocationsPanel({
+  filterBar,
+  toolbarControls,
+  table,
+  onboarding,
+  services,
+  byStatus,
+  isSummaryLoading,
+  isSummaryFetching,
+  countsArePartial,
+  searchParams,
+  baseUrl,
+}: {
+  filterBar: ReactNode;
+  toolbarControls: ReactNode;
+  table: ReactNode;
+  onboarding: ReactNode;
+  services: { entries: ServiceListEntry[]; isLoading: boolean };
+  byStatus: PopulationEntry[];
+  isSummaryLoading: boolean;
+  isSummaryFetching: boolean;
+  countsArePartial: boolean;
+  searchParams: URLSearchParams;
+  baseUrl: string;
+}) {
+  const railId = useId();
+  const railWidth = useRailWidth();
+  const s = styles();
+  const filters = useFilterNavigation(baseUrl, searchParams);
+  const statusTotal = byStatus.reduce((sum, { count }) => sum + count, 0);
+  const isStatusPending =
+    isSummaryLoading || (isSummaryFetching && statusTotal === 0);
+  const heldByStatus = useHeld(byStatus, isStatusPending);
+  const isStatusRefreshing = isStatusPending && heldByStatus !== byStatus;
+  const heldServices = useHeld(services.entries, services.isLoading);
+  const isServicesRefreshing =
+    services.isLoading && heldServices !== services.entries;
+  const serviceSearch = useServiceSearch(heldServices);
+  const servicesTitle = services.isLoading
+    ? 'Services'
+    : `Services · ${serviceCount(services.entries)}`;
+
+  const heldStatusTotal = heldByStatus.reduce(
+    (sum, { count }) => sum + count,
+    0,
+  );
+  const statusEntries = buildStatusEntries(
+    heldByStatus.map((entry) => ({
+      status: entry.statuses[0] ?? entry.name,
+      label: entry.label,
+      count: entry.count,
+    })),
+  );
+  const statusBar = (
+    <StackedStatusBar
+      total={heldStatusTotal}
+      statuses={statusEntries}
+      isLoading={isStatusPending}
+      ariaLabel="Invocations by status"
+      className="min-w-0 flex-1"
+      tooltipContent={
+        <InvocationsBreakdownTooltipContent
+          title="Status"
+          total={heldStatusTotal}
+          statuses={statusEntries}
+          isSampled={countsArePartial}
+        />
+      }
+    />
+  );
+
+  const estimated = countsArePartial
+    ? 'Counts are estimated from a sample of invocations'
+    : undefined;
+  const clearStatuses = filters.statuses && (
+    <Button
+      variant="ghost"
+      size="xs"
+      onClick={() => filters.setStatuses(undefined)}
+    >
+      Clear
+    </Button>
+  );
+  const clearServices = filters.services && (
+    <Button
+      variant="ghost"
+      size="xs"
+      onClick={() => filters.setServices(undefined)}
+    >
+      Clear
+    </Button>
+  );
+
+  return (
+    <ContentPanel>
+      <ContentPanelToolbar variant="search">
+        <div className={s.filter()}>{filterBar}</div>
+        <ClearFiltersButton baseUrl={baseUrl} searchParams={searchParams} />
+        {toolbarControls}
+      </ContentPanelToolbar>
+      <ContentPanelBody>
+        <div className={s.split()}>
+          <div className={s.railColumn()}>
+            <div ref={railWidth.frameRef} className={s.railFrame()}>
+              <aside id={railId} className={s.rail()} aria-label="Filters">
+                <RailSection
+                  title="Status"
+                  info={estimated}
+                  summary={statusBar}
+                  action={clearStatuses}
+                >
+                  <StatusTree
+                    byStatus={heldByStatus}
+                    selected={filters.statuses}
+                    isLoading={isStatusPending && !isStatusRefreshing}
+                    isRefreshing={isStatusRefreshing}
+                    onChange={filters.setStatuses}
+                  />
+                </RailSection>
+                <RailSection
+                  title={servicesTitle}
+                  info={estimated}
+                  action={
+                    <span className={s.actions()}>
+                      {clearServices}
+                      <ServiceSearchButton search={serviceSearch} />
+                    </span>
+                  }
+                >
+                  <ServiceList
+                    entries={heldServices}
+                    selectedIds={filters.services}
+                    isLoading={services.isLoading && !isServicesRefreshing}
+                    isRefreshing={isServicesRefreshing}
+                    search={serviceSearch}
+                    onChange={filters.setServices}
+                  />
+                </RailSection>
+              </aside>
+              <RailResizer rail={railWidth} controls={railId} />
+            </div>
+          </div>
+          <div className={s.main()}>
+            <ContentPanelSection flush>{table}</ContentPanelSection>
+            {onboarding}
+          </div>
+        </div>
+      </ContentPanelBody>
+    </ContentPanel>
+  );
+}

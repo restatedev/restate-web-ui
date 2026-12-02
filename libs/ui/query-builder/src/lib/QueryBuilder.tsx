@@ -227,6 +227,10 @@ export function AddQueryTrigger({
   );
 }
 
+export function useQuerySchema() {
+  return use(QueryBuilderContext).schema;
+}
+
 export function useNewQueryId() {
   const { newId } = use(QueryBuilderContext);
   return newId;

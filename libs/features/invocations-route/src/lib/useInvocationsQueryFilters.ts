@@ -180,10 +180,12 @@ export function useInvocationsForm({
   schema,
   isLoading,
   selectedColumns,
+  trailingFilters = [],
 }: {
   schema: QueryClauseSchema<QueryClauseType>[];
   isLoading: boolean;
   selectedColumns: ColumnKey[];
+  trailingFilters?: string[];
 }) {
   const [searchParams, setSearchParams] = useInvocationSearchParams();
   const { saveLastQuery } = useInvocationsLastQuery();
@@ -205,10 +207,15 @@ export function useInvocationsForm({
   // Re-derived when isLoading flips so the form picks up the URL state once
   // the schema is ready (chips depend on schema options). URL changes after
   // mount are handled by the parent re-mounting via `key`.
-  const initialClauses = useMemo(
-    () => readFilterClauses(searchParams, schema),
-    [isLoading, schema],
-  );
+  const trailingKey = trailingFilters.join(',');
+  const initialClauses = useMemo(() => {
+    const clauses = readFilterClauses(searchParams, schema);
+    const trailing = trailingKey.split(',');
+    return [...clauses].sort(
+      (a, b) =>
+        Number(trailing.includes(a.id)) - Number(trailing.includes(b.id)),
+    );
+  }, [isLoading, schema, trailingKey]);
 
   const query = useFilterBuilder(initialClauses, isLoading);
 

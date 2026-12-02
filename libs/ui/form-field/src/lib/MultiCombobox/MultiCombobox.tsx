@@ -189,6 +189,7 @@ export function FormFieldMultiCombobox<
     textValue: string;
     allowCustomValue?: boolean;
     disabled?: boolean;
+    group?: string;
   },
 >({
   label,
@@ -488,20 +489,33 @@ export function FormFieldMultiCombobox<
   const areAllTagsCollapsed =
     hiddenItems.length > 0 && visibleItems.length === 0;
   const renderTag = children;
-  const optionItems = availableItems
-    .filter((item) => !item.allowCustomValue || availableItems.length === 1)
-    .map((item) => (
-      <ListBoxItem
-        value={String(item.id)}
-        key={item.id}
-        disabled={item.disabled}
-        className={optionClassName}
-      >
-        {item.allowCustomValue
-          ? fieldState.inputValue
-          : (renderOption?.(item) ?? item.textValue)}
-      </ListBoxItem>
-    ));
+  const optionList = availableItems.filter(
+    (item) => !item.allowCustomValue || availableItems.length === 1,
+  );
+  const renderOptionItem = (item: T) => (
+    <ListBoxItem
+      value={String(item.id)}
+      key={item.id}
+      disabled={item.disabled}
+      className={optionClassName}
+    >
+      {item.allowCustomValue
+        ? fieldState.inputValue
+        : (renderOption?.(item) ?? item.textValue)}
+    </ListBoxItem>
+  );
+  const optionItems = optionList.map(renderOptionItem);
+  const optionGroups = optionList.some((item) => item.group)
+    ? optionList.reduce<{ title?: string; items: T[] }[]>((groups, item) => {
+        const last = groups.at(-1);
+        if (last && last.title === item.group) {
+          last.items.push(item);
+        } else {
+          groups.push({ title: item.group, items: [item] });
+        }
+        return groups;
+      }, [])
+    : undefined;
 
   return (
     <FocusScope>
@@ -645,10 +659,19 @@ export function FormFieldMultiCombobox<
                 <ListBox
                   multiple
                   selectable
-                  className="max-h-[inherit] overflow-auto border-none p-1 outline-0"
+                  className="max-h-[inherit] overflow-auto overscroll-contain border-none p-1 outline-0"
                   ref={listBoxRef}
                 >
-                  {showSectionTitle ? (
+                  {optionGroups ? (
+                    optionGroups.map((group, index) => (
+                      <ListBoxSection
+                        key={group.title ?? index}
+                        title={group.title}
+                      >
+                        {group.items.map(renderOptionItem)}
+                      </ListBoxSection>
+                    ))
+                  ) : showSectionTitle ? (
                     <ListBoxSection title={label}>{optionItems}</ListBoxSection>
                   ) : (
                     optionItems
@@ -753,7 +776,13 @@ function TagFocusManager({
   };
 
   return (
-    <div ref={ref} onKeyDown={onKeyDown} id={id} className={className}>
+    <div
+      ref={ref}
+      onKeyDown={onKeyDown}
+      id={id}
+      className={className}
+      data-multi-combobox-tags=""
+    >
       {children}
     </div>
   );

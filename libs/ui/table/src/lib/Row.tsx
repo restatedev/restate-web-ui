@@ -16,6 +16,8 @@ import type { Key } from 'react-aria-components';
 import { internalCellKey } from './keys';
 import { WindowedCellsContext } from './window/WindowedCellsContext';
 
+const spacerCellStyles = tv({ base: 'p-0 last:pr-0' });
+
 const rowStyles = tv({
   extend: focusRing,
   base: 'group/row relative transform cursor-default text-sm text-primary -outline-offset-2 transition [content-visibility:auto] hover:bg-muted disabled:text-faint selected:bg-accent-subtle selected:hover:bg-accent-muted',
@@ -76,7 +78,12 @@ export function Row<T extends { id?: string }>({
       {...dataAttributes}
       className={rowStyles({ className })}
     >
-      {hasLeadingCell && <Cell id={internalCellKey(id, 'leading')} />}
+      {hasLeadingCell && (
+        <Cell
+          id={internalCellKey(id, 'leading')}
+          className={spacerCellStyles()}
+        />
+      )}
       {allowsDragging && (
         <Cell id={internalCellKey(id, 'drag')}>
           <Button slot="drag">≡</Button>

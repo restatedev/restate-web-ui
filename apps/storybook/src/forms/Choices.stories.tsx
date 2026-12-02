@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import {
+  Checkbox as PlainCheckbox,
   FormFieldCheckbox,
   FormFieldCombobox,
   FormFieldLabel,
@@ -70,6 +71,20 @@ export const Checkbox: Story = {
       <FormFieldCheckbox name="disabled" value="true" disabled>
         Disabled
       </FormFieldCheckbox>
+    </div>
+  ),
+};
+
+export const SmallCheckbox: Story = {
+  render: () => (
+    <div className="flex w-56 flex-col gap-1">
+      <PlainCheckbox size="sm" isIndeterminate>
+        Completed
+      </PlainCheckbox>
+      <PlainCheckbox size="sm" defaultSelected>
+        Succeeded
+      </PlainCheckbox>
+      <PlainCheckbox size="sm">Failed</PlainCheckbox>
     </div>
   ),
 };

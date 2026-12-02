@@ -1,8 +1,10 @@
 import { DurationFormat } from '@formatjs/intl-durationformat';
 import {
+  durationToMilliseconds,
   formatCompactISODuration,
   formatDurations,
   formatMilliseconds,
+  formatRoundedDuration,
 } from './formatDuration';
 
 describe('formatDurations', () => {
@@ -72,5 +74,42 @@ describe('formatMilliseconds', () => {
     [90000, '1m 30s'],
   ])('formats %d milliseconds as %s', (milliseconds, expected) => {
     expect(formatMilliseconds(milliseconds)).toBe(expected);
+  });
+});
+
+describe('formatRoundedDuration', () => {
+  const second = 1000;
+  const minute = 60 * second;
+  const hour = 60 * minute;
+
+  it.each([
+    [487, '487ms'],
+    [1354, '1.4s'],
+    [9960, '10s'],
+    [12_487, '12s'],
+    [59_600, '1m'],
+    [5 * minute + 13 * second, '5m'],
+    [59 * minute + 40 * second, '1h'],
+    [22 * hour + 59 * minute, '23h'],
+    [23 * hour + 40 * minute, '1d'],
+    [-(3 * hour), '3h'],
+  ])('rounds %d ms to %s', (milliseconds, expected) => {
+    expect(formatRoundedDuration(milliseconds)).toBe(expected);
+  });
+
+  it.each([
+    [300, '1s'],
+    [1354, '1s'],
+    [21 * hour + 11 * minute, '21h'],
+  ])('rounds %d ms ago to %s', (milliseconds, expected) => {
+    expect(formatRoundedDuration(milliseconds, { relative: true })).toBe(
+      expected,
+    );
+  });
+
+  it('turns duration parts into milliseconds', () => {
+    expect(durationToMilliseconds({ hours: 1, minutes: 2, seconds: 3.5 })).toBe(
+      hour + 2 * minute + 3500,
+    );
   });
 });

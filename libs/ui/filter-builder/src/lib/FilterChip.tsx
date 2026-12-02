@@ -10,6 +10,7 @@ import {
 } from '@restate/ui-dropdown';
 import { FormFieldInput, FormFieldNumberInput } from '@restate/ui-form-field';
 import { Icon, IconName } from '@restate/ui-icons';
+import { SegmentedControl } from '@restate/ui-tabs';
 import {
   QueryClause,
   QueryClauseOperationId,
@@ -58,15 +59,78 @@ const lightValueStyles = tv({
         '[&_[data-chip]_[data-chip-segment]:first-child_[data-chip-segment-inner]]:pl-0.5',
         '[&_[data-chip]_[data-chip-segment]:first-child_[data-chip-segment-inner]:has(svg)]:pl-1.5',
       ],
-      false: 'max-w-28 font-mono text-primary',
+      false: 'max-w-28 text-primary',
+    },
+    appearance: {
+      light: '',
+      segments: '',
     },
   },
-  defaultVariants: { isRichValue: false },
+  compoundVariants: [
+    { isRichValue: false, appearance: 'light', class: 'font-mono' },
+    { isRichValue: false, appearance: 'segments', class: 'font-medium' },
+  ],
+  defaultVariants: { isRichValue: false, appearance: 'light' },
+});
+
+const lightOperationStyles = tv({
+  base: 'gap-0.5 bg-subtle',
+  variants: {
+    appearance: {
+      light: 'px-1.5 font-mono text-subtle',
+      segments: 'text-muted',
+    },
+  },
+  defaultVariants: { appearance: 'light' },
 });
 
 const chipPopoverStyles = tv({
   base: 'min-w-xs!',
 });
+
+const operationHeaderStyles = tv({
+  base: 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 pt-1 pb-1.5',
+});
+
+const selectAllStyles = tv({
+  base: 'text-xs',
+  variants: {
+    isInHeader: {
+      true: 'px-2',
+      false: 'mr-2 ml-auto',
+    },
+  },
+});
+
+const compactChipStyles = tv({
+  slots: {
+    root: 'flex min-w-0 items-center text-xs',
+    trigger:
+      'flex min-w-0 items-center border-0 shadow-none outline-offset-2 hover:bg-transparent pressed:bg-transparent',
+    key: 'shrink-0 whitespace-nowrap',
+    operation: 'shrink-0 whitespace-nowrap',
+    value: 'max-w-48 min-w-0 truncate',
+    remove:
+      'h-5 w-5 shrink-0 rounded-md p-0 text-subtle shadow-none hover:bg-danger-subtle hover:text-danger pressed:bg-danger-muted',
+  },
+  variants: {
+    appearance: {
+      soft: {
+        root: 'h-6.5 rounded-lg border border-tint bg-surface pr-0.5 shadow-xs',
+        trigger: 'h-full gap-1 rounded-lg bg-transparent py-0 pr-1 pl-2',
+        key: 'text-muted',
+        operation: 'text-subtle',
+        value: 'font-medium text-primary',
+      },
+    },
+  },
+});
+
+function readableValue(value: ReactNode) {
+  return typeof value === 'string'
+    ? value.replace(/https?:\/\//g, '').replace(/\/(?=,|\s|$)/g, '')
+    : value;
+}
 
 export interface FilterChipProps {
   item: QueryClause<QueryClauseType>;
@@ -74,9 +138,10 @@ export interface FilterChipProps {
   onUpdate?: (item: QueryClause<QueryClauseType>) => void;
   formRef?: RefObject<HTMLFormElement | null>;
   emptyValueLabel?: string;
-  appearance?: 'dark' | 'light';
+  appearance?: 'dark' | 'light' | 'segments' | 'soft';
   showRemove?: boolean;
   popoverPlacement?: 'top' | 'bottom';
+  operationPicker?: 'menu' | 'tabs';
   disabled?: boolean;
   className?: string;
   buttonClassName?: string;
@@ -98,6 +163,7 @@ export function FilterChip({
   appearance = 'dark',
   showRemove = false,
   popoverPlacement = 'top',
+  operationPicker = 'menu',
   disabled = false,
   className,
   buttonClassName,
@@ -126,7 +192,61 @@ export function FilterChip({
           : '');
   const hasValue = Boolean(valueContent);
 
-  if (appearance === 'light') {
+  if (appearance === 'soft') {
+    const s = compactChipStyles({ appearance });
+    const value = hasValue ? readableValue(valueContent) : undefined;
+    return (
+      <div className={s.root({ className })}>
+        <EditFilterTrigger
+          clause={item}
+          onRemove={onRemove}
+          onUpdate={onUpdate}
+          onClose={close}
+          isNew={isNew}
+          popoverPlacement={popoverPlacement}
+          operationPicker={operationPicker}
+          popoverClassName={popoverClassName}
+          renderOption={renderOption}
+        >
+          <Button
+            autoFocus={isNew}
+            data-filter-id={item.id}
+            variant="secondary"
+            disabled={disabled}
+            aria-label={`Edit ${item.label} filter`}
+            className={s.trigger({ className: buttonClassName })}
+          >
+            <span className={s.key()}>{item.label}</span>
+            {item.operationLabel && (
+              <span className={s.operation()}>{item.operationLabel}</span>
+            )}
+            {(value ||
+              queryClauseOperationRequiresValue(item.value.operation)) && (
+              <span className={s.value({ className: valueClassName })}>
+                {value ?? emptyValueLabel ?? '?'}
+              </span>
+            )}
+          </Button>
+        </EditFilterTrigger>
+        {showRemove && onRemove && (
+          <Button
+            type="button"
+            variant="icon"
+            aria-label={`Remove ${item.label} filter`}
+            className={s.remove()}
+            onClick={() => {
+              onRemove();
+              submit();
+            }}
+          >
+            <Icon name={IconName.X} size="xs" />
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  if (appearance === 'light' || appearance === 'segments') {
     const hasRemove = Boolean(showRemove && onRemove);
     return (
       <ChipGroup className={lightGroupStyles({ className })}>
@@ -137,6 +257,7 @@ export function FilterChip({
           onClose={close}
           isNew={isNew}
           popoverPlacement={popoverPlacement}
+          operationPicker={operationPicker}
           popoverClassName={popoverClassName}
           renderOption={renderOption}
         >
@@ -169,7 +290,7 @@ export function FilterChip({
               </span>
             </ChipSegment>
             {item.operationLabel && (
-              <ChipSegment className="gap-0.5 bg-subtle px-1.5 font-mono text-subtle">
+              <ChipSegment className={lightOperationStyles({ appearance })}>
                 {item.operationLabel}
                 {!hasValue && (
                   <Icon
@@ -185,6 +306,7 @@ export function FilterChip({
                 <span
                   className={lightValueStyles({
                     isRichValue: Boolean(renderValue),
+                    appearance,
                     className: valueClassName,
                   })}
                 >
@@ -226,6 +348,7 @@ export function FilterChip({
         onClose={close}
         isNew={isNew}
         popoverPlacement={popoverPlacement}
+        operationPicker={operationPicker}
         popoverClassName={popoverClassName}
         renderOption={renderOption}
       >
@@ -283,6 +406,7 @@ function EditFilterTrigger({
   isNew,
   onClose,
   popoverPlacement,
+  operationPicker,
   popoverClassName,
   renderOption,
 }: PropsWithChildren<{
@@ -292,6 +416,7 @@ function EditFilterTrigger({
   isNew?: boolean;
   onClose?: VoidFunction;
   popoverPlacement: 'top' | 'bottom';
+  operationPicker: 'menu' | 'tabs';
   popoverClassName?: string;
   renderOption?: (
     option: QueryClauseOption,
@@ -326,6 +451,40 @@ function EditFilterTrigger({
   };
 
   const canChangeOperation = clause.operations.length > 1;
+  const changeOperation = (operation: QueryClauseOperationId) => {
+    const requiresValue = queryClauseOperationRequiresValue(operation);
+    const newClause = new QueryClause(clause.schema, {
+      operation,
+      ...(requiresValue && {
+        value: clause.value.value,
+      }),
+      fieldValue: clause.value.fieldValue,
+    });
+    Promise.resolve(newClause.schema.loadOptions?.()).then(() =>
+      onUpdate?.(newClause),
+    );
+  };
+  const operationTabs = operationPicker === 'tabs' && canChangeOperation;
+  const selectAll = clause.type === 'STRING_LIST' &&
+    Number(clause.options?.length) > 1 && (
+      <Button
+        variant="icon"
+        className={selectAllStyles({ isInHeader: operationTabs })}
+        onClick={() => {
+          const value = clause.isAllSelected
+            ? []
+            : clause.options?.map(({ value }) => value) || [];
+          onUpdate?.(
+            new QueryClause(
+              { ...clause.schema, options: clause.options },
+              { ...clause.value, value },
+            ),
+          );
+        }}
+      >
+        {clause.isAllSelected ? 'Deselect all' : 'Select all'}
+      </Button>
+    );
   const title = canChangeOperation ? (
     clause.label
   ) : (
@@ -369,65 +528,52 @@ function EditFilterTrigger({
             />
           ) : (
             <>
-              <DropdownSection title={title}>
-                {canChangeOperation && (
-                  <DropdownMenu
-                    selectable
-                    multiple
-                    selectedItems={selectedOperations}
-                    autoFocus={false}
-                    onSelect={(operations) => {
-                      if (operations instanceof Set && operations.size > 0) {
-                        const operation = Array.from(operations).at(
-                          -1,
-                        ) as QueryClauseOperationId;
-                        const requiresValue =
-                          queryClauseOperationRequiresValue(operation);
-                        const newClause = new QueryClause(clause.schema, {
-                          operation,
-                          ...(requiresValue && {
-                            value: clause.value.value,
-                          }),
-                          fieldValue: clause.value.fieldValue,
-                        });
-                        Promise.resolve(newClause.schema.loadOptions?.()).then(
-                          () => onUpdate?.(newClause),
-                        );
-                      }
-                    }}
-                  >
-                    {clause.operations.map((operation) => (
-                      <DropdownItem
-                        value={operation.value}
-                        key={operation.value}
-                      >
-                        {operation.label}
-                        {operation.description}
-                      </DropdownItem>
-                    ))}
-                  </DropdownMenu>
-                )}
-              </DropdownSection>
-              {clause.type === 'STRING_LIST' &&
-                Number(clause.options?.length) > 1 && (
-                  <Button
-                    variant="icon"
-                    className="mr-2 ml-auto text-xs"
-                    onClick={() => {
-                      const value = clause.isAllSelected
-                        ? []
-                        : clause.options?.map(({ value }) => value) || [];
-                      onUpdate?.(
-                        new QueryClause(
-                          { ...clause.schema, options: clause.options },
-                          { ...clause.value, value },
-                        ),
-                      );
-                    }}
-                  >
-                    {clause.isAllSelected ? 'Deselect all' : 'Select all'}
-                  </Button>
-                )}
+              {operationTabs ? (
+                <div className={operationHeaderStyles()}>
+                  <SegmentedControl
+                    label={`${clause.label} operator`}
+                    value={clause.value.operation ?? null}
+                    options={clause.operations.map((operation) => ({
+                      value: operation.value,
+                      label: operation.label,
+                      hint: operation.description,
+                    }))}
+                    onChange={changeOperation}
+                  />
+                  {selectAll}
+                </div>
+              ) : (
+                <DropdownSection title={title}>
+                  {canChangeOperation && (
+                    <DropdownMenu
+                      selectable
+                      multiple
+                      selectedItems={selectedOperations}
+                      autoFocus={false}
+                      onSelect={(operations) => {
+                        if (operations instanceof Set && operations.size > 0) {
+                          changeOperation(
+                            Array.from(operations).at(
+                              -1,
+                            ) as QueryClauseOperationId,
+                          );
+                        }
+                      }}
+                    >
+                      {clause.operations.map((operation) => (
+                        <DropdownItem
+                          value={operation.value}
+                          key={operation.value}
+                        >
+                          {operation.label}
+                          {operation.description}
+                        </DropdownItem>
+                      ))}
+                    </DropdownMenu>
+                  )}
+                </DropdownSection>
+              )}
+              {!operationTabs && selectAll}
               <DropdownSection>
                 <ValueSelector
                   clause={clause}
