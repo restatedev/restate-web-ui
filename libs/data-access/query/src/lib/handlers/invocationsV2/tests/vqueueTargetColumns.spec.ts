@@ -57,7 +57,6 @@ describe('VQueue queries on servers whose entries name their target', () => {
               v.entry_id AS id
             FROM sys_vqueues v
             WHERE v.stage = 'suspended'
-              AND v.stage = 'suspended'
               AND v.target_service_name IN ('Lab')
             ORDER BY v.created_at DESC NULLS LAST
             LIMIT 250",
@@ -136,6 +135,52 @@ describe('VQueue queries on servers whose entries name their target', () => {
     `);
   });
 
+  it('reads handlers from invocation status without complete V2 indexes', async () => {
+    await post(
+      '/v2/invocations',
+      {
+        filters: [filter('target_handler_name', 'run'), statuses(['paused'])],
+        sort: CREATED_SORT,
+      },
+      V1_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id
+            FROM sys_invocation_status ss
+            WHERE ss.effective_status IN ('paused')
+              AND ss.target_handler_name = 'run'
+            ORDER BY ss.created_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
+  });
+
+  it('filters handlers on entries when V2 reads complete indexes', async () => {
+    await post(
+      '/v2/invocations',
+      {
+        filters: [filter('target_handler_name', 'run'), statuses(['paused'])],
+        sort: CREATED_SORT,
+      },
+      V2_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              v.entry_id AS id
+            FROM sys_vqueues v
+            WHERE v.stage = 'paused'
+              AND v.target_handler_name = 'run'
+            ORDER BY v.created_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
+  });
+
   it('selects the filtered target columns in a sampled page', async () => {
     await post(
       '/v2/invocations',
@@ -157,11 +202,11 @@ describe('VQueue queries on servers whose entries name their target', () => {
                   stage,
                   target_service_name,
                   created_at
-                FROM sys_vqueues
+                FROM sys_vqueues v
+                WHERE v.stage = 'suspended'
                 LIMIT 1000
               ) v
             WHERE v.stage = 'suspended'
-              AND v.stage = 'suspended'
               AND v.target_service_name IN ('Lab')
             ORDER BY v.created_at DESC NULLS LAST
             LIMIT 250",

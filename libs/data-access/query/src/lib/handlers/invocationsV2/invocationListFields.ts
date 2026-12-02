@@ -118,6 +118,13 @@ export const INVOCATION_LIST_FIELDS = {
       sys_invocation_status: {
         column: 'target_handler_name',
       },
+      sys_vqueues: {
+        column: 'target_handler_name',
+        requiresFeatures: [
+          VQUEUE_TARGET_COLUMNS_FEATURE,
+          ...INVOCATION_ENTRY_INDEX_FEATURES,
+        ],
+      },
     },
   },
   target_service_ty: {

@@ -53,6 +53,7 @@ export const VQUEUE_TARGET_COLUMNS_FEATURE = 'sys_vqueues.target_columns';
 
 export const VQUEUE_TARGET_COLUMNS = [
   'target_service_name',
+  'target_handler_name',
   'scope',
   'limit_key',
 ] as const;

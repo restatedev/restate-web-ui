@@ -296,10 +296,12 @@ describe('POST /query/v2/invocations/summary', () => {
                 SELECT
                   stage,
                   status
-                FROM sys_vqueues
+                FROM sys_vqueues v
+                WHERE v.stage = 'inbox'
                 LIMIT 1000000
               ) v
-              WHERE (v.stage = 'inbox' AND v.status IN ('backing-off'))",
+              WHERE v.stage = 'inbox'
+                AND (v.stage = 'inbox' AND v.status IN ('backing-off'))",
         ]
       `);
       expect(body).toMatchObject({
@@ -352,7 +354,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   id,
                   stage,
                   status
-                FROM sys_vqueues
+                FROM sys_vqueues v
+                WHERE v.stage = 'inbox'
                 LIMIT 1000000
               ) v
               WHERE v.id IN (
@@ -361,6 +364,7 @@ describe('POST /query/v2/invocations/summary', () => {
                 WHERE vm.service_name IN ('FlowControlUiStateService')
                   AND (vm.num_inbox > 0)
               )
+                AND v.stage = 'inbox'
                 AND (v.stage = 'inbox' AND v.status IN ('backing-off'))",
         ]
       `);
@@ -405,6 +409,7 @@ describe('POST /query/v2/invocations/summary', () => {
                 WHERE vm.service_name IN ('FlowControlUiStateService')
                   AND (vm.num_inbox > 0)
               )
+                AND v.stage = 'inbox'
                 AND (v.stage = 'inbox' AND v.status IN ('backing-off'))",
         ]
       `);

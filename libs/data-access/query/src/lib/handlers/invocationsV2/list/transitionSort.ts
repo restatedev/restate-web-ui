@@ -4,8 +4,7 @@ import {
   usesInvocationStageColumns,
 } from '../../../uiFeatures.js';
 import {
-  INVOCATION_LIST_FIELDS,
-  type InvocationListField,
+  isInvocationListFieldAvailableOnTable,
   type InvocationListTable,
 } from '../invocationListFields.js';
 import { ENTRY_INDEX_FILTER_FIELDS } from './indexedInvocationCandidates.js';
@@ -17,9 +16,9 @@ const VQUEUE_TABLES: InvocationListTable[] = [
 ];
 
 function isOnVqueueTable(field: string) {
-  const tables: Partial<Record<InvocationListTable, unknown>> | undefined =
-    INVOCATION_LIST_FIELDS[field as InvocationListField]?.tables;
-  return VQUEUE_TABLES.some((table) => tables?.[table]);
+  return VQUEUE_TABLES.some((table) =>
+    isInvocationListFieldAvailableOnTable(field, table),
+  );
 }
 
 export function entryTablesSupportFilters(filterFields: Iterable<string>) {

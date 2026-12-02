@@ -65,6 +65,29 @@ export function vqueueStagePredicate(
     : `${alias}.stage IN (${sqlStringList(stages)})`;
 }
 
+export function vqueueStatusPredicates(
+  statuses: readonly InvocationStatusV2[] | undefined,
+  alias: string,
+) {
+  return statuses
+    ? [
+        ...new Set([
+          vqueueStagePredicate(statuses, alias),
+          vqueueStatusPredicate(statuses, alias),
+        ]),
+      ]
+    : [];
+}
+
+export function vqueueSampleStagePin(
+  statuses: readonly InvocationStatusV2[] | undefined,
+  indent: string,
+) {
+  return statuses
+    ? ` v\n${indent}WHERE ${vqueueStagePredicate(statuses, 'v')}`
+    : '';
+}
+
 /** Returns predicates owned by VQueue entries. */
 export function vqueueFilterClauses(
   filters: InvocationFilterV2[],
