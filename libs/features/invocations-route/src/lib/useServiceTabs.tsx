@@ -352,6 +352,11 @@ export interface ListServiceCounts {
   covers?: (id: string) => boolean;
 }
 
+function matchRank(count: number | undefined) {
+  if (count === undefined) return 1;
+  return count > 0 ? 0 : 2;
+}
+
 export function useServiceTabs(
   summary: InvocationSummary | undefined,
   deploymentsData: DeploymentsData | undefined,
@@ -582,6 +587,15 @@ export function useServiceTabs(
       selection.selectedId === service.id ? displayedCurrentCount : undefined,
     ),
   }));
+  if (isFiltered) {
+    serviceEntries.sort((a, b) => {
+      const countA = serviceMatches.get(a.id);
+      const countB = serviceMatches.get(b.id);
+      return (
+        matchRank(countA) - matchRank(countB) || (countB ?? 0) - (countA ?? 0)
+      );
+    });
+  }
   const entries: ServiceListEntry[] = [
     {
       id: ALL_TAB_ID,
