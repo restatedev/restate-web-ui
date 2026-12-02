@@ -1,4 +1,5 @@
 export { query, routes } from './lib/query.js';
+export { resolveRelativeDateFilters } from './lib/convertFilters.js';
 export { entryTablesSupportFilters } from './lib/handlers/invocationsV2/list/transitionSort.js';
 export { canSummarizeInvocationsFromStats } from './lib/handlers/invocationsV2/summary/statsSources.js';
 export {

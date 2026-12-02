@@ -29,6 +29,7 @@ interface InputProps extends Pick<
   | 'autoFocus'
   | 'autoComplete'
   | 'validate'
+  | 'isInvalid'
   | 'pattern'
   | 'maxLength'
   | 'type'

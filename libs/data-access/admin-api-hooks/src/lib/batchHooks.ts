@@ -11,7 +11,21 @@ import { adminApi } from '@restate/data-access-admin-api';
 import { useAdminBaseUrl } from '@restate/data-access-admin-api';
 import type { HookMutationOptions } from '@restate/data-access-admin-api';
 import { useState, useEffect, useRef } from 'react';
+import { resolveRelativeDateFilters } from '@restate/data-access-query';
 import { refreshAfterInvocationAction } from './queryMatchers';
+
+function freezeRelativeDates<Body extends BatchInvocationsRequestBody>(
+  body?: Body,
+): Body | undefined {
+  const request: BatchInvocationsRequestBody | undefined = body;
+  if (!request || !('filters' in request)) {
+    return body;
+  }
+  return {
+    ...request,
+    filters: resolveRelativeDateFilters(request.filters),
+  } as Body;
+}
 
 function toBatchMutationFn<Body extends BatchInvocationsRequestBody>(
   batchSize: number,
@@ -30,8 +44,9 @@ function toBatchMutationFn<Body extends BatchInvocationsRequestBody>(
     const baseMutationFn = _mutationFn as (args: {
       body?: Body;
     }) => ReturnType<typeof _mutationFn>;
+    const body = freezeRelativeDates(args.body);
     const response = await baseMutationFn({
-      body: { ...args.body, pageSize: batchSize } as Body,
+      body: { ...body, pageSize: batchSize } as Body,
     });
 
     if (!response) {
@@ -42,7 +57,7 @@ function toBatchMutationFn<Body extends BatchInvocationsRequestBody>(
     const operationId = args.id;
 
     if (
-      'filters' in (args.body ?? {}) &&
+      'filters' in (body ?? {}) &&
       response.hasMore &&
       response.lastCreatedAt
     ) {
@@ -63,7 +78,7 @@ function toBatchMutationFn<Body extends BatchInvocationsRequestBody>(
         const nextResponse = await baseMutationFn({
           ...args,
           body: {
-            ...(args.body as Body),
+            ...(body as Body),
             createdAfter: currentLastCreatedAt,
             pageSize: batchSize,
           },

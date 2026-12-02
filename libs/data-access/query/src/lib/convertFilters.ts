@@ -105,6 +105,32 @@ function convertFilterToSqlClause(filter: FilterItem) {
   }
 }
 
+export function resolveRelativeDateFilters<Filter extends FilterItem>(
+  filters: Filter[],
+  now = Date.now(),
+): Filter[] {
+  return filters.map((filter) => {
+    const item: FilterItem = filter;
+    if (item.type !== 'DATE') {
+      return filter;
+    }
+    const { value } = item;
+    if (typeof value === 'string') {
+      return { ...filter, value: resolveRelativeTime(value, now) };
+    }
+    if (value && typeof value === 'object' && 'start' in value) {
+      return {
+        ...filter,
+        value: {
+          start: resolveRelativeTime(value.start, now),
+          end: resolveRelativeTime(value.end, now),
+        },
+      };
+    }
+    return filter;
+  });
+}
+
 export function convertFilters(filters: FilterItem[]) {
   const mappedFilters = filters.map(convertFilterToSqlClause).filter(Boolean);
 

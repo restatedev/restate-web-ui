@@ -334,6 +334,9 @@ function parseDateBound(value?: string): QueryClauseDateBound | undefined {
 export function parseDateClauseValue(
   value: unknown,
 ): QueryClauseValue<'DATE'> | undefined {
+  if (value instanceof Date) {
+    return isValidDate(value) ? value : undefined;
+  }
   if (typeof value === 'string') {
     return parseDateBound(value);
   }
@@ -373,6 +376,9 @@ function isValidDateClauseValue(
       !isValidDateBound(value.end)
     ) {
       return false;
+    }
+    if (value.start instanceof Date !== value.end instanceof Date) {
+      return true;
     }
     const now = Date.now();
     return (

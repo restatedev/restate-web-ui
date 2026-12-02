@@ -38,7 +38,10 @@ export function parseDurationInput(text: string): RelativeTime | undefined {
   return `now-${amount}m`;
 }
 
-export function parseDateInput(text: string): ParsedDateInput | undefined {
+export function parseDateInput(
+  text: string,
+  bound: DateRangeBound = 'start',
+): ParsedDateInput | undefined {
   const value = text.trim();
   if (!value) {
     return { kind: 'empty' };
@@ -55,19 +58,7 @@ export function parseDateInput(text: string): ParsedDateInput | undefined {
   }
   const local = LOCAL_DATE_TIME_REGEXP.exec(value);
   if (local) {
-    const [, year, month, day, hours = '0', minutes = '0', seconds = '0'] =
-      local;
-    const date = new Date(
-      Number(year),
-      Number(month) - 1,
-      Number(day),
-      Number(hours),
-      Number(minutes),
-      Number(seconds),
-    );
-    return Number.isNaN(date.valueOf()) || date.getDate() !== Number(day)
-      ? undefined
-      : { kind: 'value', value: date };
+    return parseLocalDate(local, bound);
   }
   if (/^\d{4}-\d{2}-\d{2}T.+(Z|[+-]\d{2}:?\d{2})$/.test(value)) {
     const date = new Date(value);
@@ -76,6 +67,28 @@ export function parseDateInput(text: string): ParsedDateInput | undefined {
       : { kind: 'value', value: date };
   }
   return undefined;
+}
+
+function parseLocalDate(
+  [, year, month, day, hours, minutes = '0', seconds = '0']: RegExpExecArray,
+  bound: DateRangeBound,
+): ParsedDateInput | undefined {
+  const time = [Number(hours ?? 0), Number(minutes), Number(seconds)] as const;
+  const date = new Date(Number(year), Number(month) - 1, Number(day), ...time);
+  if (
+    Number.isNaN(date.valueOf()) ||
+    date.getMonth() !== Number(month) - 1 ||
+    date.getDate() !== Number(day) ||
+    time[0] > 23 ||
+    time[1] > 59 ||
+    time[2] > 59
+  ) {
+    return undefined;
+  }
+  return {
+    kind: 'value',
+    value: hours === undefined && bound === 'end' ? endOfDay(date) : date,
+  };
 }
 
 function pad(value: number) {

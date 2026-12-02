@@ -25,7 +25,7 @@ import {
 } from '@restate/util-humantime';
 import { formatTimeZoneName } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
-import { useRef, useState } from 'react';
+import { type ComponentProps, useRef, useState } from 'react';
 import { Autocomplete, Input, SearchField } from 'react-aria-components';
 import {
   type DateBound,
@@ -57,20 +57,24 @@ const styles = tv({
     empty: 'px-3 py-3 text-xs text-muted',
     custom:
       'flex flex-col gap-2 border-t p-3 sm:w-62 sm:border-t-0 sm:border-l',
+    note: 'text-xs text-muted',
     calendar: 'mt-1',
   },
 });
 
-const noteStyles = tv({
-  base: 'text-xs',
-  variants: {
-    isError: {
-      true: 'text-danger',
-      false: 'text-muted',
-    },
-  },
-  defaultVariants: { isError: false },
-});
+const TYPED_PREFIXES: Record<RelativeOperation, RegExp> = {
+  AFTER: /^(?:last|past)\s+/i,
+  BEFORE: /^older\s+than\s+/i,
+};
+
+const submitOnEnter: ComponentProps<typeof FormFieldInput>['onKeyDown'] = (
+  event,
+) => {
+  if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
+    event.preventDefault();
+    event.target.form?.requestSubmit();
+  }
+};
 
 interface DateFilterEditorProps {
   clause: QueryClause<QueryClauseType>;
@@ -190,7 +194,7 @@ function CustomRange({
   range: QueryClauseDateRangeValue;
   onChange: (range: QueryClauseDateRangeValue) => void;
 }) {
-  const { custom, calendar } = styles();
+  const { custom, note, calendar } = styles();
   const [openedAt] = useState(() => new Date());
   const [editing, setEditing] = useState<DateRangeBound>('start');
   const endInputRef = useRef<HTMLInputElement>(null);
@@ -206,48 +210,55 @@ function CustomRange({
     edit.formatted.end !== formatted.end
   ) {
     texts = {
-      start: isSameText(edit.texts.start, formatted.start)
+      start: isSameText(edit.texts.start, formatted.start, 'start')
         ? edit.texts.start
         : formatted.start,
-      end: isSameText(edit.texts.end, formatted.end)
+      end: isSameText(edit.texts.end, formatted.end, 'end')
         ? edit.texts.end
         : formatted.end,
     };
     setEdit({ formatted, texts });
   }
-  const error = getRangeError(texts, example);
+  const errors = getRangeErrors(texts, range, example);
   const calendarRange = toCalendarRange(range, openedAt.getTime());
 
-  const update = (nextTexts: RangeTexts) => {
+  const update = (bound: DateRangeBound, text: string) => {
+    const nextTexts = { ...texts, [bound]: text };
+    setEditing(bound);
     setEdit((current) => ({ ...current, texts: nextTexts }));
-    if (!getRangeError(nextTexts, example)) {
-      onChange({
-        start: getBound(parseDateInput(nextTexts.start)),
-        end: getBound(parseDateInput(nextTexts.end)),
-      });
+    const nextErrors = getRangeErrors(nextTexts, range, example);
+    if (!nextErrors.start && !nextErrors.end) {
+      onChange(getTypedRange(nextTexts, range));
     }
   };
 
   return (
     <div className={custom()}>
-      <FormFieldInput
-        label="From"
-        placeholder="Any time"
-        value={texts.start}
-        onFocus={() => setEditing('start')}
-        onChange={(text) => update({ ...texts, start: text })}
-      />
-      <FormFieldInput
-        ref={endInputRef}
-        label="To"
-        placeholder="now"
-        value={texts.end}
-        onFocus={() => setEditing('end')}
-        onChange={(text) => update({ ...texts, end: text })}
-      />
-      <p className={noteStyles({ isError: Boolean(error) })}>
-        {error ??
-          `Times in ${Intl.DateTimeFormat().resolvedOptions().timeZone} (${formatTimeZoneName(openedAt, 'shortOffset')})`}
+      <div onPointerDown={() => setEditing('start')}>
+        <FormFieldInput
+          label="From"
+          placeholder="Any time"
+          value={texts.start}
+          isInvalid={Boolean(errors.start)}
+          errorMessage={errors.start}
+          onKeyDown={submitOnEnter}
+          onChange={(text) => update('start', text)}
+        />
+      </div>
+      <div onPointerDown={() => setEditing('end')}>
+        <FormFieldInput
+          ref={endInputRef}
+          label="To"
+          placeholder="now"
+          value={texts.end}
+          isInvalid={Boolean(errors.end)}
+          errorMessage={errors.end}
+          onKeyDown={submitOnEnter}
+          onChange={(text) => update('end', text)}
+        />
+      </div>
+      <p className={note()}>
+        {`Times in ${Intl.DateTimeFormat().resolvedOptions().timeZone} (${formatTimeZoneName(openedAt, 'shortOffset')})`}
       </p>
       <DateRangeCalendar
         aria-label={editing === 'start' ? 'From day' : 'To day'}
@@ -273,33 +284,44 @@ function getTypedRange(
   texts: RangeTexts,
   range: QueryClauseDateRangeValue,
 ): QueryClauseDateRangeValue {
-  const start = parseDateInput(texts.start);
-  const end = parseDateInput(texts.end);
   return {
-    start: start ? getBound(start) : range.start,
-    end: end ? getBound(end) : range.end,
+    start: readBound(texts.start, 'start', range.start),
+    end: readBound(texts.end, 'end', range.end),
   };
 }
 
-function isSameText(text: string, formatted: string) {
-  return formatDateInput(getBound(parseDateInput(text))) === formatted;
+function readBound(text: string, bound: DateRangeBound, current?: DateBound) {
+  const parsed = parseDateInput(text, bound);
+  if (!parsed || text.trim() === formatDateInput(current)) {
+    return current;
+  }
+  return getBound(parsed);
 }
 
-function getRangeError({ start, end }: RangeTexts, example: string) {
-  const parsedStart = parseDateInput(start);
-  const parsedEnd = parseDateInput(end);
-  if (!parsedStart || !parsedEnd) {
-    return `Can't read “${(parsedStart ? end : start).trim()}”. Try now-6h, 3d or ${example}.`;
+function isSameText(text: string, formatted: string, bound: DateRangeBound) {
+  return formatDateInput(getBound(parseDateInput(text, bound))) === formatted;
+}
+
+function getRangeErrors(
+  texts: RangeTexts,
+  range: QueryClauseDateRangeValue,
+  example: string,
+): Partial<RangeTexts> {
+  const unreadable = `Can't read this. Try now-6h, 3d or ${example}.`;
+  const errors = {
+    start: parseDateInput(texts.start, 'start') ? undefined : unreadable,
+    end: parseDateInput(texts.end, 'end') ? undefined : unreadable,
+  };
+  if (errors.start || errors.end) {
+    return errors;
   }
-  const startValue = getBound(parsedStart);
-  const endValue = getBound(parsedEnd);
-  if (startValue && endValue) {
-    const now = Date.now();
-    if (resolveDateBound(startValue, now) >= resolveDateBound(endValue, now)) {
-      return 'From must be before To.';
-    }
-  }
-  return undefined;
+  const { start, end } = getTypedRange(texts, range);
+  const now = Date.now();
+  return start &&
+    end &&
+    resolveDateBound(start, now) >= resolveDateBound(end, now)
+    ? { end: 'Must be after From.' }
+    : {};
 }
 
 function getBound(parsed?: ParsedDateInput): DateBound | undefined {
@@ -331,8 +353,15 @@ function parseKey(key: string): RelativeValue | undefined {
   return undefined;
 }
 
-function getTypedValues(query: string): RelativeTime[] | undefined {
-  const text = query.trim();
+function getTypedValues(
+  operation: RelativeOperation,
+  query: string,
+): RelativeTime[] | undefined {
+  const other = operation === 'AFTER' ? 'BEFORE' : 'AFTER';
+  if (TYPED_PREFIXES[other].test(query.trim())) {
+    return undefined;
+  }
+  const text = query.trim().replace(TYPED_PREFIXES[operation], '');
   const amount = Number(text);
   if (/^\d+$/.test(text) && Number.isSafeInteger(amount) && amount > 0) {
     return [`now-${amount}m`, `now-${amount}h`, `now-${amount}d`];
@@ -346,7 +375,7 @@ function getQuickValues(
   query: string,
   current?: RelativeValue,
 ) {
-  const typed = getTypedValues(query);
+  const typed = getTypedValues(operation, query);
   if (typed) {
     return typed;
   }

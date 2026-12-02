@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   QueryClause,
   formatRelativeDateFilter,
+  parseDateClauseValue,
   type QueryClauseSchema,
 } from './Query';
 
@@ -133,6 +134,36 @@ describe('DATE clauses', () => {
         },
       }).valueLabel.replace(/\s/g, ' '),
     ).toBe('Nov 24 – 26');
+  });
+
+  it('keeps a range that mixes relative and absolute bounds as time passes', () => {
+    expect(
+      fromUrl({
+        operation: 'BETWEEN',
+        value: {
+          start: 'now-7d',
+          end: new Date('2026-11-20T00:00:00').toISOString(),
+        },
+      }).isValid,
+    ).toBe(true);
+    expect(
+      fromUrl({
+        operation: 'BETWEEN',
+        value: { start: 'now-1d', end: 'now-2d' },
+      }).isValid,
+    ).toBe(false);
+  });
+
+  it('reads Date values that filters already hold', () => {
+    const date = new Date('2026-11-01T00:00:00');
+    expect(parseDateClauseValue(date)).toBe(date);
+    expect(parseDateClauseValue(new Date(Number.NaN))).toBeUndefined();
+    expect(
+      new QueryClause(created, {
+        operation: 'AFTER',
+        value: parseDateClauseValue(date),
+      }).valueLabel,
+    ).toBe('since Nov 1');
   });
 
   it('rejects values that do not fit the operation', () => {

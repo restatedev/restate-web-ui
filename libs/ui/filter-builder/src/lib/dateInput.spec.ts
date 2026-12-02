@@ -50,8 +50,22 @@ describe('parseDateInput', () => {
     });
   });
 
+  it('reads a day without a time in To as the end of that day', () => {
+    expect(parseDateInput('2026-12-01', 'end')).toEqual({
+      kind: 'value',
+      value: new Date(2026, 11, 1, 23, 59, 59, 999),
+    });
+    expect(parseDateInput('2026-12-01 10:30', 'end')).toEqual({
+      kind: 'value',
+      value: new Date(2026, 11, 1, 10, 30),
+    });
+  });
+
   it('rejects dates that do not exist', () => {
     expect(parseDateInput('2026-02-30')).toBeUndefined();
+    expect(parseDateInput('2026-13-01')).toBeUndefined();
+    expect(parseDateInput('2026-12-01 10:60')).toBeUndefined();
+    expect(parseDateInput('2026-12-01 24:00')).toBeUndefined();
     expect(parseDateInput('2026-12-0')).toBeUndefined();
     expect(parseDateInput('yesterday')).toBeUndefined();
   });
