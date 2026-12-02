@@ -455,9 +455,20 @@ export function FormFieldMultiCombobox<
       tagGap,
       tagOverflowStrategy,
     );
+    const editedKey = tagGroup
+      .querySelector('[data-multi-combobox-tag] [aria-expanded=true]')
+      ?.closest<HTMLElement>('[data-multi-combobox-tag]')
+      ?.dataset.multiComboboxTag;
+    const editedIndex = tagItems.findIndex(
+      (item) => String(item.id) === editedKey,
+    );
+    const hidesEditedTag =
+      editedIndex !== -1 && nextMaxVisibleTags < tagItems.length - editedIndex;
 
     setAutomaticMaxVisibleTags((current) =>
-      current === nextMaxVisibleTags ? current : nextMaxVisibleTags,
+      current === nextMaxVisibleTags || hidesEditedTag
+        ? current
+        : nextMaxVisibleTags,
     );
   }, [maxVisibleTags, tagItems, tagOverflowStrategy]);
 
@@ -472,21 +483,28 @@ export function FormFieldMultiCombobox<
 
     const root = rootRef.current;
     const tagGroup = tagGroupRef.current;
-    const ResizeObserverConstructor =
-      root?.ownerDocument.defaultView?.ResizeObserver;
-    if (!root || !tagGroup || !ResizeObserverConstructor) {
+    const view = root?.ownerDocument.defaultView;
+    if (!root || !tagGroup || !view?.ResizeObserver) {
       return;
     }
 
-    const observer = new ResizeObserverConstructor(
-      updateAutomaticMaxVisibleTags,
-    );
+    const observer = new view.ResizeObserver(updateAutomaticMaxVisibleTags);
     observer.observe(root);
     observer.observe(tagGroup);
     tagGroup
       .querySelectorAll<HTMLElement>('[data-multi-combobox-tag]')
       .forEach((element) => observer.observe(element));
-    return () => observer.disconnect();
+    const editObserver = new view.MutationObserver(
+      updateAutomaticMaxVisibleTags,
+    );
+    editObserver.observe(tagGroup, {
+      subtree: true,
+      attributeFilter: ['aria-expanded'],
+    });
+    return () => {
+      observer.disconnect();
+      editObserver.disconnect();
+    };
   }, [automaticMaxVisibleTags, maxVisibleTags, updateAutomaticMaxVisibleTags]);
 
   const resolvedMaxVisibleTags =
