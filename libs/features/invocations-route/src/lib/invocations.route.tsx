@@ -1168,12 +1168,11 @@ function InvocationsForm({
   const formRef = useRef<HTMLFormElement>(null);
   const submitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const submitSoon = useCallback(() => {
+    refocusFilterRef.current =
+      document.activeElement?.matches(`${FILTER_INPUT}, :focus-visible`) ??
+      false;
     clearTimeout(submitTimer.current);
-    submitTimer.current = setTimeout(() => {
-      refocusFilterRef.current =
-        document.activeElement?.matches(FILTER_INPUT) ?? false;
-      formRef.current?.requestSubmit();
-    });
+    submitTimer.current = setTimeout(() => formRef.current?.requestSubmit());
   }, [refocusFilterRef]);
   useEffect(() => {
     if (!refocusFilterRef.current) return;
