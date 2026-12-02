@@ -7,7 +7,7 @@ import { hasAnyFilter, withoutFiltersHref } from './model';
 const styles = tv({
   slots: {
     button:
-      'flex shrink-0 items-center gap-1.5 self-end rounded-lg p-0.5 px-2 text-0.5xs max-sm:py-1.25',
+      'flex shrink-0 items-center gap-1.5 self-end rounded-lg p-0.5 px-2 text-0.5xs',
     icon: 'aspect-square opacity-70',
   },
 });
