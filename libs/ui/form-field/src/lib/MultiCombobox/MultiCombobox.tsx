@@ -616,7 +616,7 @@ export function FormFieldMultiCombobox<
                 </Button>
               </PopoverTrigger>
               <PopoverContent
-                placement="bottom end"
+                placement="bottom start"
                 className="w-fit max-w-[calc(100vw-2rem)] p-1"
               >
                 <div className="flex flex-col items-start gap-1.5 p-1">
