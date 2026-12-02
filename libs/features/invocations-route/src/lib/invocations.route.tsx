@@ -513,6 +513,7 @@ function Component() {
     key: string;
     list: typeof data;
     byService: Map<string, number>;
+    takenAt: number;
   }>();
   if (
     listSnapshotIsComplete &&
@@ -525,6 +526,7 @@ function Component() {
       key: otherFiltersKey,
       list: data,
       byService: countListRowsByService(data),
+      takenAt: dataUpdatedAt,
     });
   }
   const listServiceCounts = useMemo<ListServiceCounts | undefined>(() => {
@@ -535,7 +537,8 @@ function Component() {
     if (!selectedServiceIds) return undefined;
     const selected = new Set(selectedServiceIds);
     const cached =
-      allServiceCounts?.key === otherFiltersKey
+      allServiceCounts?.key === otherFiltersKey &&
+      listFetchStartedAt - allServiceCounts.takenAt <= SUMMARY_MAX_AGE_MS
         ? allServiceCounts.byService
         : undefined;
     if (!cached) {
@@ -556,6 +559,7 @@ function Component() {
     selectedServiceIds,
     allServiceCounts,
     otherFiltersKey,
+    listFetchStartedAt,
   ]);
   const isFilteredListLoading =
     hasStatusFilter(statusFilter) && isFetching && data == null;
