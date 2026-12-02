@@ -125,7 +125,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
       [
         "SELECT
               v.entry_id AS id
-            FROM sys_vqueues v
+            FROM sys_vqueue_entry_status v
             WHERE v.stage = 'inbox'
               AND (v.stage = 'inbox' AND v.status IN ('new'))
               AND v.limit_key = 'eu/team-a'
@@ -172,7 +172,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
       [
         "SELECT
               v.entry_id AS id
-            FROM sys_vqueues v
+            FROM sys_vqueue_entry_status v
             WHERE v.stage = 'paused'
               AND v.target_handler_name = 'run'
             ORDER BY v.created_at DESC NULLS LAST
@@ -423,9 +423,9 @@ describe('VQueue queries on servers whose entries name their target', () => {
               COUNT(1) AS count
             FROM (
               SELECT
-                v.id,
+                v.vqueue_id AS id,
                 v.status
-              FROM sys_vqueues v
+              FROM sys_vqueue_entry_status v
               WHERE v.stage = 'inbox'
                 AND v.scope = 'acme'
               LIMIT 10
@@ -436,9 +436,9 @@ describe('VQueue queries on servers whose entries name their target', () => {
               COUNT(1) AS count
             FROM (
               SELECT
-                v.id,
+                v.vqueue_id AS id,
                 v.status
-              FROM sys_vqueues v
+              FROM sys_vqueue_entry_status v
               WHERE v.stage = 'finished'
                 AND v.scope = 'acme'
               LIMIT 10

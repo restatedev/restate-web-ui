@@ -7,6 +7,11 @@ import {
   parseVqueueSchedulingStatus,
 } from './vqueueScheduler.js';
 import { usesIndexesV1 } from '../uiFeatures.js';
+import {
+  columnAs,
+  vqueueEntriesTable,
+  type VqueueEntriesTable,
+} from './vqueue.js';
 import { BUSY_VQUEUE, selectFromIndex } from './indexes/index.js';
 
 const VQUEUE_COLUMNS =
@@ -344,11 +349,11 @@ function whereClause(filters: unknown) {
   }
 }
 
-function workloadDiscoveryQuery(limit: number) {
-  return `SELECT id, COUNT(*) AS workload
-    FROM sys_vqueues
+function workloadDiscoveryQuery(limit: number, entries: VqueueEntriesTable) {
+  return `SELECT ${columnAs(entries.queueId, 'id')}, COUNT(*) AS workload
+    FROM ${entries.table}
     WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
-    GROUP BY id
+    GROUP BY ${entries.queueId}
     ORDER BY workload DESC
     LIMIT ${limit}`;
 }
@@ -481,7 +486,7 @@ export async function listVqueues(
     rows = await listVqueuesFromBusyIndex(this, limit + 1);
   } else if (!args.sort && !hasFilters) {
     const discovery = await this.query(
-      workloadDiscoveryQuery(limit + 1),
+      workloadDiscoveryQuery(limit + 1, vqueueEntriesTable(this.features)),
       'vqueues/workload-discovery',
     );
     const ids = (discovery.rows as VQueueWorkloadRow[]).flatMap((row) => {

@@ -1,4 +1,5 @@
 import type { QueryContext } from '../../shared.js';
+import { vqueueEntriesTable } from '../../vqueue.js';
 import type {
   InvocationFilterV2,
   ResolvedInvocationModeV2,
@@ -45,14 +46,15 @@ async function queryCountFromSysVqueues(
   query: SysVqueuesQueryPlan,
   mode: ResolvedInvocationModeV2,
 ): Promise<InvocationCountResult> {
+  const entries = vqueueEntriesTable(context.features);
   const clauses = [
     ...vqueueStatusPredicates(query.statuses, 'v'),
-    ...vqueueFilterClauses(query.filters, 'sys_vqueues', 'v', context.features),
+    ...vqueueFilterClauses(query.filters, entries.table, 'v', context.features),
   ];
   const source =
     mode.type === 'sampled'
-      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, [], context.features).join(',\n          ')}\n        FROM sys_vqueues${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${mode.sampleSize}\n      ) v`
-      : 'sys_vqueues v';
+      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: [], features: context.features, table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${mode.sampleSize}\n      ) v`
+      : `${entries.table} v`;
   const { rows } = (await context.query(
     `
       SELECT
@@ -77,20 +79,21 @@ async function queryCountFromSysVqueueMetaAndSysVqueues(
     query.statuses,
     'vm',
   );
+  const entries = vqueueEntriesTable(context.features);
   const entryPredicates = [
     ...vqueueStatusPredicates(query.statuses, 'v'),
-    ...vqueueFilterClauses(query.filters, 'sys_vqueues', 'v'),
+    ...vqueueFilterClauses(query.filters, entries.table, 'v'),
   ];
   const source =
     mode.type === 'sampled'
-      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, ['id']).join(',\n          ')}\n        FROM sys_vqueues${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${mode.sampleSize}\n      ) v`
-      : 'sys_vqueues v';
+      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: [entries.queueId], table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${mode.sampleSize}\n      ) v`
+      : `${entries.table} v`;
   const { rows } = (await context.query(
     `
       SELECT
         COUNT(1) AS count
       FROM ${source}
-      WHERE v.id IN (
+      WHERE v.${entries.queueId} IN (
         SELECT vm.id
         FROM sys_vqueue_meta vm
         WHERE ${queuePredicates.join('\n          AND ')}

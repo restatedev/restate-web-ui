@@ -1,8 +1,35 @@
 import type { VqueueStatus } from '../convertInvocation.js';
+import { usesQueryEngineV2 } from '../uiFeatures.js';
 import { chunkIds, type QueryContext, quoteSqlString } from './shared.js';
 
-// Point lookup keyed by entry_id (unique per invocation). List population
-// scans still use sys_vqueues so positive stage predicates can prune keyspaces.
+const VQUEUES = {
+  table: 'sys_vqueues',
+  queueId: 'id',
+  runAt: 'run_at',
+} as const;
+
+const VQUEUE_ENTRY_STATUS = {
+  table: 'sys_vqueue_entry_status',
+  queueId: 'vqueue_id',
+  runAt: 'next_at',
+} as const;
+
+export type VqueueEntriesTable = typeof VQUEUES | typeof VQUEUE_ENTRY_STATUS;
+
+export function vqueueEntriesTable(
+  features: ReadonlySet<string> = new Set(),
+): VqueueEntriesTable {
+  return usesQueryEngineV2({ features }) ? VQUEUE_ENTRY_STATUS : VQUEUES;
+}
+
+export function columnAs(column: string, name: string, alias?: string) {
+  const reference = alias ? `${alias}.${column}` : column;
+  return column === name ? reference : `${reference} AS ${name}`;
+}
+
+// Point lookup keyed by entry_id (unique per invocation). On V1, list
+// population scans use sys_vqueues so positive stage predicates can prune
+// keyspaces.
 export async function fetchVqueueStatuses(
   ctx: QueryContext,
   invocationIds: string[],

@@ -1,4 +1,5 @@
 import type { QueryContext } from '../../shared.js';
+import { vqueueEntriesTable } from '../../vqueue.js';
 import {
   INVOCATIONS_V2_LIMIT,
   type ResolvedInvocationModeV2,
@@ -24,13 +25,14 @@ export function queryCandidatesFromSysVqueues(
   includeInvocationDetails = false,
   limit = INVOCATIONS_V2_LIMIT,
 ) {
+  const entries = vqueueEntriesTable(context.features);
   const statusPredicates = vqueueStatusPredicates(query.statuses, 'v');
   const clauses = [
     ...statusPredicates,
-    ...vqueueFilterClauses(query.filters, 'sys_vqueues', 'v', context.features),
+    ...vqueueFilterClauses(query.filters, entries.table, 'v', context.features),
   ];
   const sortColumn = query.sort
-    ? vqueueColumnForSort(query.sort.field, 'v')
+    ? vqueueColumnForSort(query.sort.field, 'v', entries.table)
     : undefined;
   const orderBy =
     query.sort && sortColumn
@@ -38,8 +40,8 @@ export function queryCandidatesFromSysVqueues(
       : '';
   const source =
     mode.type === 'sampled'
-      ? `(\n          SELECT\n            ${vqueueSampleColumns(query.filters, query.statuses, query.sort?.field, undefined, context.features).join(',\n            ')}\n          FROM sys_vqueues${vqueueSampleStagePin(query.statuses, '          ')}\n          LIMIT ${mode.sampleSize}\n        ) v`
-      : 'sys_vqueues v';
+      ? `(\n          SELECT\n            ${vqueueSampleColumns(query.filters, query.statuses, query.sort?.field, { features: context.features, table: entries.table }).join(',\n            ')}\n          FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '          ')}\n          LIMIT ${mode.sampleSize}\n        ) v`
+      : `${entries.table} v`;
 
   return context.query(
     `

@@ -6,6 +6,7 @@ import {
 import { INVOCATION_STATUS_DEFINITIONS } from '../../../invocationStatuses.js';
 import { VQUEUE_TARGET_COLUMNS_FEATURE } from '../../../uiFeatures.js';
 import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.js';
+import { vqueueEntriesTable } from '../../vqueue.js';
 import type { SysVqueuesSourcePlan } from './types.js';
 
 function featuresForSelectedStages(
@@ -36,22 +37,20 @@ export function createQueryPlanFromSysVqueues(
   features?: ReadonlySet<string>,
 ): SysVqueuesSourcePlan {
   const tableFeatures = featuresForSelectedStages(statuses, features);
+  const { table } = vqueueEntriesTable(features);
   if (
     filters.some(
       (filter) =>
         !isInvocationListFieldAvailableOnTable(
           filter.field,
-          'sys_vqueues',
+          table,
           tableFeatures,
         ),
     )
   ) {
     return { source: 'sys_vqueues', coverage: 'none' };
   }
-  if (
-    sort &&
-    !isInvocationListFieldAvailableOnTable(sort.field, 'sys_vqueues')
-  ) {
+  if (sort && !isInvocationListFieldAvailableOnTable(sort.field, table)) {
     return { source: 'sys_vqueues', coverage: 'none' };
   }
 

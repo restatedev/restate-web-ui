@@ -94,6 +94,10 @@ export const INVOCATION_LIST_FIELDS = {
         column: 'target_service_name',
         requiresFeatures: [VQUEUE_TARGET_COLUMNS_FEATURE],
       },
+      sys_vqueue_entry_status: {
+        column: 'target_service_name',
+        requiresFeatures: [VQUEUE_TARGET_COLUMNS_FEATURE],
+      },
     },
   },
   target_service_key: {
@@ -119,6 +123,13 @@ export const INVOCATION_LIST_FIELDS = {
         column: 'target_handler_name',
       },
       sys_vqueues: {
+        column: 'target_handler_name',
+        requiresFeatures: [
+          VQUEUE_TARGET_COLUMNS_FEATURE,
+          ...INVOCATION_ENTRY_INDEX_FEATURES,
+        ],
+      },
+      sys_vqueue_entry_status: {
         column: 'target_handler_name',
         requiresFeatures: [
           VQUEUE_TARGET_COLUMNS_FEATURE,
@@ -276,6 +287,10 @@ export const INVOCATION_LIST_FIELDS = {
         column: 'scope',
         requiresFeatures: [VQUEUE_TARGET_COLUMNS_FEATURE],
       },
+      sys_vqueue_entry_status: {
+        column: 'scope',
+        requiresFeatures: [VQUEUE_TARGET_COLUMNS_FEATURE],
+      },
     },
   },
   vqueue_id: {
@@ -325,6 +340,13 @@ export const INVOCATION_LIST_FIELDS = {
         column: 'limit_key',
       },
       sys_vqueues: {
+        column: 'limit_key',
+        requiresFeatures: [
+          VQUEUE_TARGET_COLUMNS_FEATURE,
+          ...INVOCATION_ENTRY_INDEX_FEATURES,
+        ],
+      },
+      sys_vqueue_entry_status: {
         column: 'limit_key',
         requiresFeatures: [
           VQUEUE_TARGET_COLUMNS_FEATURE,

@@ -1,4 +1,5 @@
 import type { QueryContext } from '../../shared.js';
+import { vqueueEntriesTable } from '../../vqueue.js';
 import { sqlString } from '../shared.js';
 import {
   buildOutcomes,
@@ -19,6 +20,7 @@ export async function queryFinishedBreakdownFromVqueues(
     endTime?: string;
   },
 ): Promise<Response> {
+  const { table } = vqueueEntriesTable(context.features);
   const timeClauses = [
     startTime ? `transitioned_at >= ${sqlString(startTime)}` : undefined,
     endTime ? `transitioned_at < ${sqlString(endTime)}` : undefined,
@@ -31,7 +33,7 @@ export async function queryFinishedBreakdownFromVqueues(
         COUNT(1) AS count
       FROM (
         SELECT status
-        FROM sys_vqueues
+        FROM ${table}
         WHERE stage = 'finished'${timeClauses
           .map((clause) => `\n          AND ${clause}`)
           .join('')}
@@ -44,7 +46,7 @@ export async function queryFinishedBreakdownFromVqueues(
       SELECT
         status,
         COUNT(1) AS count
-      FROM sys_vqueues
+      FROM ${table}
       WHERE stage = 'finished'${timeClauses
         .map((clause) => `\n        AND ${clause}`)
         .join('')}

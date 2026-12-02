@@ -5,6 +5,12 @@ Query-shape reference for the invocation APIs. `N` is the 250-row page limit;
 
 List, aggregate and point APIs always use VQueues.
 
+On query engine V2, the entry reads below go to `sys_vqueue_entry_status`, of
+which `sys_vqueues` is a view there: the queue is `vqueue_id` instead of `id`,
+and an inbox entry's `run_at` is its `next_at`. V1 keeps `sys_vqueues`: there a
+`sys_vqueue_entry_status` scan isn't pruned by stage, and on a lab with 3.1M
+invocations it took 0.4–4 s where `sys_vqueues` took 3–73 ms.
+
 Status ownership is per invocation. When an entry-status row is available,
 VQueue status is authoritative. If that point lookup returns no row, retain
 invocation status rather than hiding an existing invocation.

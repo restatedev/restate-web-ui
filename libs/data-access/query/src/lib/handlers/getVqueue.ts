@@ -20,6 +20,7 @@ import {
   parseVqueueBlockedResource,
   parseVqueueSchedulingStatus,
 } from './vqueueScheduler.js';
+import { vqueueEntriesTable, type VqueueEntriesTable } from './vqueue.js';
 
 const GATES = [
   'concurrency_rules',
@@ -330,16 +331,20 @@ function focusedInvocationQuery(focusEntryId: string) {
   return `SELECT ${SYS_INVOCATION_SELECT_COLUMNS.join(', ')} FROM sys_invocation WHERE id = ${quoteSqlString(focusEntryId)}`;
 }
 
-function focusEntryPositionQuery(vqueueId: string, focusEntryId: string) {
+function focusEntryPositionQuery(
+  vqueueId: string,
+  focusEntryId: string,
+  entries: VqueueEntriesTable,
+) {
   return `SELECT position
 FROM (
   SELECT
     entry_id,
     ROW_NUMBER() OVER (
-      ORDER BY has_lock DESC, run_at ASC, sequence_number ASC, entry_id ASC
+      ORDER BY has_lock DESC, ${entries.runAt} ASC, sequence_number ASC, entry_id ASC
     ) AS position
-  FROM sys_vqueues
-  WHERE id = ${quoteSqlString(vqueueId)}
+  FROM ${entries.table}
+  WHERE ${entries.queueId} = ${quoteSqlString(vqueueId)}
     AND stage = 'inbox'
 ) ranked
 WHERE entry_id = ${quoteSqlString(focusEntryId)}`;
@@ -447,7 +452,11 @@ export async function getVqueueSnapshot(
   const focusPositionResult =
     focusEntryId && focusEntryBelongs && focusEntryRow?.stage === 'inbox'
       ? await this.query(
-          focusEntryPositionQuery(vqueueId, focusEntryId),
+          focusEntryPositionQuery(
+            vqueueId,
+            focusEntryId,
+            vqueueEntriesTable(this.features),
+          ),
           'vqueues/focus-entry-position',
         )
       : undefined;

@@ -12,6 +12,7 @@ import {
   type InvocationSortV2,
   type InvocationStatusV2,
 } from '../shared.js';
+import type { VqueueEntriesTable } from '../../vqueue.js';
 import type { VqueueStage } from './types.js';
 
 /** Maps API statuses to their VQueue stage/status predicates. */
@@ -121,15 +122,19 @@ export function vqueueFilterClauses(
   });
 }
 
-export function vqueueColumnNameForSort(field: InvocationSortV2['field']) {
-  return getInvocationListFieldOnTable(field, 'sys_vqueues')?.column;
+export function vqueueColumnNameForSort(
+  field: InvocationSortV2['field'],
+  table: VqueueEntriesTable['table'] = 'sys_vqueues',
+) {
+  return getInvocationListFieldOnTable(field, table)?.column;
 }
 
 export function vqueueColumnForSort(
   field: InvocationSortV2['field'],
   alias: string,
+  table: VqueueEntriesTable['table'] = 'sys_vqueues',
 ) {
-  const column = vqueueColumnNameForSort(field);
+  const column = vqueueColumnNameForSort(field, table);
   return column ? `${alias}.${column}` : undefined;
 }
 
@@ -173,8 +178,15 @@ export function vqueueSampleColumns(
   filters: InvocationFilterV2[],
   statuses: readonly InvocationStatusV2[] | undefined,
   sortField: InvocationSortV2['field'] | undefined,
-  requiredColumns: string[] = ['entry_id'],
-  features?: ReadonlySet<string>,
+  {
+    requiredColumns = ['entry_id'],
+    features,
+    table = 'sys_vqueues',
+  }: {
+    requiredColumns?: string[];
+    features?: ReadonlySet<string>;
+    table?: VqueueEntriesTable['table'];
+  } = {},
 ) {
   const columns = new Set(requiredColumns);
   if (statuses) columns.add('stage');
@@ -188,12 +200,14 @@ export function vqueueSampleColumns(
   for (const filter of filters) {
     const tableField = getInvocationListFieldOnTable(
       filter.field,
-      'sys_vqueues',
+      table,
       features,
     );
     if (tableField) columns.add(tableField.column);
   }
-  const sortColumn = sortField ? vqueueColumnNameForSort(sortField) : undefined;
+  const sortColumn = sortField
+    ? vqueueColumnNameForSort(sortField, table)
+    : undefined;
   if (sortColumn) columns.add(sortColumn);
   return [...columns];
 }
