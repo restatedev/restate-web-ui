@@ -109,6 +109,7 @@ import {
   SORT_NONE,
   SORT_QUERY_PREFIX,
   supportsTransitionSort,
+  type SortSelection,
   useInvocationsForm,
   useListInvocationsParameters,
 } from './useInvocationsQueryFilters';
@@ -135,6 +136,7 @@ import { withoutFiltersHref } from './rail/model';
 import { Link } from '@restate/ui-link';
 import { InvocationsPanel } from './rail/InvocationsPanel';
 import { useNewQueryId } from '@restate/ui-query-builder';
+import { Sort } from './QueryButton';
 
 const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   id: INVOCATION_TABLE_COLUMN_CONFIG.id.defaultWidth,
@@ -476,24 +478,30 @@ function Component() {
           direction:
             listSortSelection.order === 'ASC' ? 'ascending' : 'descending',
         };
-  const changeHeaderSort = (descriptor: SortDescriptor | undefined) => {
+  const changeSort = (sort: SortSelection) => {
     const next = new URLSearchParams(searchParams);
-    if (descriptor) {
-      const sort = {
-        field:
-          descriptor.column === 'modified_at'
-            ? 'transitioned_at'
-            : 'created_at',
-        order: descriptor.direction === 'ascending' ? 'ASC' : 'DESC',
-      } as const;
-      setSort(next, sort);
-      setUserLastSort(sort);
-    } else {
+    if (sort.field === SORT_NONE) {
       next.set(SORT_QUERY_PREFIX + 'field', SORT_NONE);
       next.delete(SORT_QUERY_PREFIX + 'order');
+    } else {
+      const selection = { field: sort.field, order: sort.order };
+      setSort(next, selection);
+      setUserLastSort(selection);
     }
     setSearchParams(next, { preventScrollReset: true });
   };
+  const changeHeaderSort = (descriptor: SortDescriptor | undefined) =>
+    changeSort(
+      descriptor
+        ? {
+            field:
+              descriptor.column === 'modified_at'
+                ? 'transitioned_at'
+                : 'created_at',
+            order: descriptor.direction === 'ascending' ? 'ASC' : 'DESC',
+          }
+        : { field: SORT_NONE, order: 'DESC' },
+    );
   const {
     selectedIds: selectedInvocationIds,
     setSelectedIds: setSelectedInvocationIds,
@@ -602,6 +610,18 @@ function Component() {
     listSampled || Boolean(data?.isPartial) ? 'partial' : 'complete';
   const toolbarControls = (
     <>
+      <Sort
+        variant="toolbar"
+        sortParams={listSortSelection}
+        setSortParams={(update) =>
+          changeSort(
+            typeof update === 'function' ? update(listSortSelection) : update,
+          )
+        }
+        filterFields={(listInvocationsParameters.filters ?? []).map(
+          ({ field }) => field,
+        )}
+      />
       <Dropdown>
         <DropdownTrigger>
           <Button
