@@ -1,4 +1,12 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type PointerEvent,
+} from 'react';
 import { Input as AriaInput, Label, SearchField } from 'react-aria-components';
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
@@ -81,6 +89,59 @@ export function useServiceSearch(entries: ServiceListEntry[]) {
 
 export type ServiceSearch = ReturnType<typeof useServiceSearch>;
 
+function selectedFirst(
+  services: ServiceListEntry[],
+  selectedIds: Set<string> | undefined,
+) {
+  if (!selectedIds?.size) return services;
+  return [
+    ...services.filter(({ id }) => selectedIds.has(id)),
+    ...services.filter(({ id }) => !selectedIds.has(id)),
+  ];
+}
+
+function inOrder(services: ServiceListEntry[], ids: string[]) {
+  const rank = new Map(ids.map((id, index) => [id, index]));
+  const rankOf = ({ id }: ServiceListEntry) => rank.get(id) ?? ids.length;
+  return [...services].sort((a, b) => rankOf(a) - rankOf(b));
+}
+
+type Hold = 'pointer' | 'focus';
+
+function useOrderWhileUsed(services: ServiceListEntry[]) {
+  const [frozenIds, setFrozenIds] = useState<string[]>();
+  const holds = useRef(new Set<Hold>());
+  const ordered = useMemo(
+    () => (frozenIds ? inOrder(services, frozenIds) : services),
+    [frozenIds, services],
+  );
+  const hold = (reason: Hold) => {
+    holds.current.add(reason);
+    setFrozenIds((current) => current ?? ordered.map(({ id }) => id));
+  };
+  const release = (reason: Hold) => {
+    holds.current.delete(reason);
+    if (holds.current.size === 0) setFrozenIds(undefined);
+  };
+  return {
+    ordered,
+    listProps: {
+      onPointerEnter: (event: PointerEvent<HTMLElement>) => {
+        if (event.pointerType === 'mouse') hold('pointer');
+      },
+      onPointerLeave: (event: PointerEvent<HTMLElement>) => {
+        if (event.pointerType === 'mouse') release('pointer');
+      },
+      onFocus: () => hold('focus'),
+      onBlur: (event: FocusEvent<HTMLElement>) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          release('focus');
+        }
+      },
+    },
+  };
+}
+
 export function ServiceSearchButton({ search }: { search: ServiceSearch }) {
   const ref = useRef<HTMLButtonElement>(null);
   const { focusRequest } = search;
@@ -127,12 +188,20 @@ export const ServiceList = memo(function ServiceList({
 }) {
   const query = search?.query ?? '';
   const s = styles({ isRefreshing });
-  const services = entries.filter(({ isAll }) => !isAll);
+  const services = useMemo(
+    () =>
+      selectedFirst(
+        entries.filter(({ isAll }) => !isAll),
+        selectedIds,
+      ),
+    [entries, selectedIds],
+  );
+  const { ordered, listProps } = useOrderWhileUsed(services);
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return services;
-    return services.filter(({ name }) => name.toLowerCase().includes(needle));
-  }, [query, services]);
+    if (!needle) return ordered;
+    return ordered.filter(({ name }) => name.toLowerCase().includes(needle));
+  }, [query, ordered]);
   const count = (entry: ServiceListEntry) => (
     <RailCount
       value={entry.badge?.count}
@@ -187,7 +256,7 @@ export const ServiceList = memo(function ServiceList({
           )}
         </SearchField>
       )}
-      <div className={s.list()}>
+      <div className={s.list()} {...listProps}>
         {visible.map(serviceRow)}
         {isLoading &&
           services.length === 0 &&
