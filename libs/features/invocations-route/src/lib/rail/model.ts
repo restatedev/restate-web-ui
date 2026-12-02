@@ -1,4 +1,7 @@
-import { TERMINAL_INVOCATION_STATUSES } from '@restate/data-access-admin-api-spec';
+import {
+  INVOCATION_STATUS_DEFINITIONS,
+  TERMINAL_INVOCATION_STATUSES,
+} from '@restate/data-access-admin-api-spec';
 import { STATUS_ORDER } from '@restate/features-status-chart';
 import { formatNumber } from '@restate/util-intl';
 
@@ -110,6 +113,14 @@ export function isTerminalStatus(status: string) {
   return (
     status === 'finished' ||
     TERMINAL_INVOCATION_STATUSES.includes(status as never)
+  );
+}
+
+export function statusesInStages(stages: string[]): ReadonlySet<string> {
+  return new Set(
+    INVOCATION_STATUS_DEFINITIONS.filter(({ stage }) =>
+      stages.includes(stage),
+    ).map(({ key }) => key),
   );
 }
 

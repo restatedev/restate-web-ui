@@ -92,6 +92,23 @@ describe('StatusTree', () => {
     expect(statusRow(/^Yielded/)?.checked).toBe(true);
   });
 
+  it('shows no zeros for counts that are loading or failed', () => {
+    render(
+      <StatusTree
+        byStatus={byStatus}
+        pendingStatuses={new Set(['succeeded', 'failed', 'cancelled'])}
+        unavailableStatuses={new Set(['new'])}
+        isLoading={false}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(statusRow(/^Failed$/)).not.toBeNull();
+    expect(statusRow(/^Completed$/)).not.toBeNull();
+    expect(statusRow(/^New\s*–$/)).not.toBeNull();
+    expect(statusRow(/^Not completed\s*–$/)).not.toBeNull();
+    expect(statusRow(/^Suspended\s*20/)).not.toBeNull();
+  });
+
   it('shows Ready once it is above 0 and keeps it at 0', () => {
     const { rerender } = renderTree(
       [],

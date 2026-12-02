@@ -48,14 +48,20 @@ function useRevealedStatuses(
   return next;
 }
 
+const NO_STATUSES: ReadonlySet<string> = new Set();
+
 export function StatusTree({
   byStatus,
+  pendingStatuses = NO_STATUSES,
+  unavailableStatuses = NO_STATUSES,
   selected,
   isLoading,
   isRefreshing,
   onChange,
 }: {
   byStatus: PopulationEntry[];
+  pendingStatuses?: ReadonlySet<string>;
+  unavailableStatuses?: ReadonlySet<string>;
   selected?: Set<string>;
   isLoading: boolean;
   isRefreshing?: boolean;
@@ -70,13 +76,28 @@ export function StatusTree({
   } as CSSProperties;
   const s = styles({ isRefreshing });
 
-  const count = (value: number, tone: RailCountTone) => (
-    <RailCount
-      value={formatCount(value)}
-      tone={value === 0 ? 'empty' : tone}
-      isLoading={isLoading}
-    />
-  );
+  const isPending = (entry: PopulationEntry) =>
+    isLoading || entry.statuses.some((status) => pendingStatuses.has(status));
+  const isUnavailable = (entry: PopulationEntry) =>
+    entry.statuses.some((status) => unavailableStatuses.has(status));
+  const count = (
+    value: number,
+    tone: RailCountTone,
+    entries: PopulationEntry[],
+    isUnknown?: boolean,
+  ) => {
+    const isCountPending = entries.some(isPending);
+    if (!isCountPending && (isUnknown || entries.some(isUnavailable))) {
+      return <RailCount value="–" tone="empty" />;
+    }
+    return (
+      <RailCount
+        value={formatCount(value)}
+        tone={value === 0 ? 'empty' : tone}
+        isLoading={isCountPending}
+      />
+    );
+  };
   const isChecked = (statuses: string[]) =>
     statuses.every((status) => selected?.has(status));
   const isTouched = (statuses: string[]) =>
@@ -90,19 +111,22 @@ export function StatusTree({
     );
 
   const statusRow = (entry: PopulationEntry) => {
-    const isEmpty = !isLoading && !entry.isUnknown && entry.count === 0;
+    const isEmpty =
+      !isPending(entry) &&
+      !entry.isUnknown &&
+      !isUnavailable(entry) &&
+      entry.count === 0;
     return (
       <RailCheckRow
         key={entry.name}
         label={entry.label ?? STATUS_LABELS[entry.name] ?? entry.name}
         title={entry.hint}
-        count={
-          entry.isUnknown ? (
-            <RailCount value="–" tone="empty" isLoading={isLoading} />
-          ) : (
-            count(entry.count, countTone(entry.name, entry.count))
-          )
-        }
+        count={count(
+          entry.count,
+          countTone(entry.name, entry.count),
+          [entry],
+          entry.isUnknown,
+        )}
         leading={<StatusBullet name={entry.name} isEmpty={isEmpty} />}
         isSelected={isChecked(entry.statuses)}
         isEmpty={isEmpty}
@@ -127,7 +151,7 @@ export function StatusTree({
           <div key={group.id} className={s.item()}>
             <RailCheckRow
               label={group.label}
-              count={count(groupTotal, 'neutral')}
+              count={count(groupTotal, 'neutral', entries)}
               isSelected={isSelected}
               isIndeterminate={
                 !isSelected &&

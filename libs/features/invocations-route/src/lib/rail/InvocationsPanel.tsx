@@ -42,6 +42,7 @@ const styles = tv({
     main: 'min-w-0 flex-1 pb-32',
     filter: 'mr-auto flex min-w-0 flex-auto items-center gap-1',
     actions: 'flex items-center gap-1',
+    countsError: 'min-w-0 flex-1 truncate text-xs text-muted',
   },
 });
 
@@ -86,6 +87,9 @@ export function InvocationsPanel({
   onboarding,
   services,
   byStatus,
+  pendingStatuses,
+  unavailableStatuses,
+  countsError,
   isSummaryLoading,
   isSummaryFetching,
   countsArePartial,
@@ -98,6 +102,9 @@ export function InvocationsPanel({
   onboarding: ReactNode;
   services: { entries: ServiceListEntry[]; isLoading: boolean };
   byStatus: PopulationEntry[];
+  pendingStatuses: ReadonlySet<string>;
+  unavailableStatuses: ReadonlySet<string>;
+  countsError?: 'load' | 'refresh';
   isSummaryLoading: boolean;
   isSummaryFetching: boolean;
   countsArePartial: boolean;
@@ -135,11 +142,17 @@ export function InvocationsPanel({
       count: entry.count,
     })),
   );
-  const statusBar = (
+  const statusBar = countsError ? (
+    <span role="status" className={s.countsError()}>
+      {countsError === 'load'
+        ? 'Could not load counts'
+        : 'Could not refresh counts'}
+    </span>
+  ) : (
     <StackedStatusBar
       total={heldStatusTotal}
       statuses={statusEntries}
-      isLoading={isStatusPending}
+      isLoading={isStatusPending || pendingStatuses.size > 0}
       ariaLabel="Invocations by status"
       className="min-w-0 flex-1"
       tooltipContent={
@@ -195,6 +208,8 @@ export function InvocationsPanel({
                 >
                   <StatusTree
                     byStatus={heldByStatus}
+                    pendingStatuses={pendingStatuses}
+                    unavailableStatuses={unavailableStatuses}
                     selected={filters.statuses}
                     isLoading={isStatusPending && !isStatusRefreshing}
                     isRefreshing={isStatusRefreshing}

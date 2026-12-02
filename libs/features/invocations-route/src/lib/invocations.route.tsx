@@ -131,7 +131,7 @@ import {
 import { hasStatusFilter, renameLegacyStatusFilterParam } from './statusFilter';
 import { showInfoNotification } from '@restate/ui-notification';
 import { groupFilterFields } from './rail/filterGroups';
-import { withoutFiltersHref } from './rail/model';
+import { statusesInStages, withoutFiltersHref } from './rail/model';
 import { Link } from '@restate/ui-link';
 import { InvocationsPanel } from './rail/InvocationsPanel';
 import { useNewQueryId } from '@restate/ui-query-builder';
@@ -165,6 +165,7 @@ const COMPACT_MIN_COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   target: 180,
   status: 150,
 };
+const SUMMARY_STAGES = ['inbox', 'running', 'suspended', 'paused', 'finished'];
 const MIN_COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   status: INVOCATION_TABLE_COLUMN_CONFIG.status.minWidth,
   target: INVOCATION_TABLE_COLUMN_CONFIG.target.minWidth,
@@ -343,6 +344,8 @@ function Component() {
     isError: isSummaryQueryError,
     refresh: refreshSummary,
     matchingCount: summaryMatchingCount,
+    isBreakdownLoading,
+    isBreakdownError,
   } = useInvocationSummary({
     filters: listInvocationsParameters.filters,
     countMode: 'estimate',
@@ -358,6 +361,14 @@ function Component() {
       lastListFetchKey.current = key;
     },
     [refreshSummary],
+  );
+  const pendingStatuses = statusesInStages(
+    SUMMARY_STAGES.filter(isBreakdownLoading),
+  );
+  const unavailableStatuses = statusesInStages(
+    isSummaryQueryError && !summaryData
+      ? SUMMARY_STAGES
+      : SUMMARY_STAGES.filter(isBreakdownError),
   );
   const isStageSummaryLoading =
     (isLoading || isStageSummaryQueryLoading) && !healthError;
@@ -919,6 +930,11 @@ function Component() {
           onboarding={onboardingElement}
           services={serviceTabs}
           byStatus={byStatus}
+          pendingStatuses={pendingStatuses}
+          unavailableStatuses={unavailableStatuses}
+          countsError={
+            isSummaryQueryError ? (summaryData ? 'refresh' : 'load') : undefined
+          }
           isSummaryLoading={isStageSummaryLoading}
           isSummaryFetching={isSummaryFetching || isQueryNavigationPending}
           countsArePartial={displayedStageCountsArePartial}
