@@ -1143,7 +1143,7 @@ function InvocationsForm({
     schema,
     isLoading,
     selectedColumns,
-    trailingFilters: railFilters,
+    leadingFilters: RAIL_FILTERS,
   });
   const menuSchema = useMemo(() => groupFilterFields(schema), [schema]);
 
@@ -1166,7 +1166,12 @@ function InvocationsForm({
         await queryClient.invalidateQueries({ queryKey });
       }}
     >
-      <FilterBuilder query={query} schema={menuSchema} multiple>
+      <FilterBuilder
+        query={query}
+        schema={menuSchema}
+        multiple
+        canRemoveItem={(key) => !railFilters.includes(String(key))}
+      >
         <InlineFilterInput
           items={query.items}
           railFilters={railFilters}
