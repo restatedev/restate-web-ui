@@ -18,10 +18,12 @@ import {
 import { hasStatusFilter, type StatusFilter } from './statusFilter';
 import { formatNumber } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
+import { FILTER_QUERY_PREFIX } from '@restate/ui-filter-builder';
 
 const ALL_TAB_ID = '__all__';
 const MULTI_TAB_ID = '__multi__';
 const MAX_VISIBLE_SERVICE_TABS = 5;
+const RAIL_PARAMS = new Set(['filter_status', 'filter_target_service_name']);
 
 type StatusBucket = components['schemas']['InvocationStatusSummaryBucketV2'];
 type ServiceBucket = components['schemas']['InvocationServiceSummaryBucketV2'];
@@ -40,6 +42,17 @@ type TabCount = {
   count?: number;
   accuracy?: InvocationPopulationCount['accuracy'];
 };
+
+function countFiltersKey(searchParams: URLSearchParams) {
+  return Array.from(searchParams)
+    .filter(
+      ([name]) =>
+        name.startsWith(FILTER_QUERY_PREFIX) && !RAIL_PARAMS.has(name),
+    )
+    .map(([name, value]) => `${name}=${value}`)
+    .sort()
+    .join('&');
+}
 
 function serviceRows(
   serviceBuckets: ServiceBucket[] | undefined,
@@ -367,11 +380,13 @@ export function useServiceTabs(
 ): ContentPanelTabs & { entries: ServiceListEntry[]; isLoading: boolean } {
   const [searchParams] = useInvocationSearchParams();
   const { baseUrl } = useRestateContext();
+  const orderKey = countFiltersKey(searchParams);
   const [tabLayout, setTabLayout] = useState<{
     baseUrl: string;
+    orderKey: string;
     ids: string[];
     countLabels: Record<string, string | undefined>;
-  }>({ baseUrl, ids: [], countLabels: {} });
+  }>({ baseUrl, orderKey, ids: [], countLabels: {} });
   const summaryCountsArePartial = Boolean(
     summary?.mode === 'sampled' || summary?.isPartial,
   );
@@ -384,7 +399,10 @@ export function useServiceTabs(
       deploymentsData,
       summaryCountsArePartial || !populationIsAvailable,
     );
-    const previousIds = tabLayout.baseUrl === baseUrl ? tabLayout.ids : [];
+    const keepsOrder =
+      tabLayout.baseUrl === baseUrl &&
+      (tabLayout.orderKey === orderKey || isLoading || !populationIsAvailable);
+    const previousIds = keepsOrder ? tabLayout.ids : [];
     const positions = new Map(previousIds.map((id, index) => [id, index]));
     if (!populationIsAvailable) {
       const present = new Set(rows.map(({ id }) => id));
@@ -410,6 +428,8 @@ export function useServiceTabs(
     populationIsAvailable,
     tabLayout,
     baseUrl,
+    orderKey,
+    isLoading,
   ]);
   const selection = selectedServices(
     searchParams.get('filter_target_service_name'),
@@ -512,13 +532,19 @@ export function useServiceTabs(
     populationIsAvailable &&
     !isLoading &&
     (tabLayout.baseUrl !== baseUrl ||
+      tabLayout.orderKey !== orderKey ||
       tabLayout.ids.length !== services.length ||
       services.some(({ id }, index) => tabLayout.ids[index] !== id) ||
       Object.entries(countLabels).some(
         ([id, label]) => tabLayout.countLabels[id] !== label,
       ))
   ) {
-    setTabLayout({ baseUrl, ids: services.map(({ id }) => id), countLabels });
+    setTabLayout({
+      baseUrl,
+      orderKey,
+      ids: services.map(({ id }) => id),
+      countLabels,
+    });
   }
   const previousCountLabels =
     tabLayout.baseUrl === baseUrl ? tabLayout.countLabels : {};

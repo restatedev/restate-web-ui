@@ -209,7 +209,75 @@ function setup(withSummary = false) {
   return { loader, results, navigations, router };
 }
 
+function CountFilterPage() {
+  const [params] = useInvocationSearchParams();
+  const scope = params.has('filter_target_handler_name') ? 'filtered' : 'all';
+  const summary = useQuery({
+    queryKey: ['summary', scope],
+    queryFn: async () => summaryFor(scope),
+  });
+  const { entries } = useServiceTabs(
+    summary.data,
+    deployments,
+    undefined,
+    summary.isPending,
+  );
+  return (
+    <ol aria-label="Services">
+      {entries.map(({ id }) => (
+        <li key={id}>{id}</li>
+      ))}
+    </ol>
+  );
+}
+
 describe('service tab navigation', () => {
+  it('re-sorts services by their new counts once another filter changes', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    clients.push(client);
+    const router = createMemoryRouter(
+      [{ path: '/invocations', element: <CountFilterPage /> }],
+      { basename: '/ui', initialEntries: ['/ui/invocations'] },
+    );
+    routers.push(router);
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const topServices = () =>
+      screen
+        .getAllByRole('listitem')
+        .slice(1, 5)
+        .map((item) => item.textContent);
+    const byTotal = [
+      'NoisyService',
+      'LegacyService',
+      'HealthyService',
+      'AgentSession',
+    ];
+    await waitFor(() => expect(topServices()).toEqual(byTotal));
+
+    await act(() =>
+      router.navigate(
+        '/invocations?filter_target_handler_name=%7B%22operation%22%3A%22IN%22%2C%22value%22%3A%5B%22run%22%5D%7D',
+      ),
+    );
+    await waitFor(() =>
+      expect(topServices()).toEqual([
+        'AgentSession',
+        'NoisyService',
+        'LegacyService',
+        'HealthyService',
+      ]),
+    );
+
+    await act(() => router.navigate('/invocations'));
+    await waitFor(() => expect(topServices()).toEqual(byTotal));
+  });
+
   it('keeps established tab positions through loading and changed counts, including undeployed services', async () => {
     const { loader, results } = setup(true);
     await screen.findByText('all rows');
