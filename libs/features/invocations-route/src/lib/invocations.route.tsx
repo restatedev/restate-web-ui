@@ -156,7 +156,7 @@ const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
 const COMPACT_COLUMN_WIDTH: Partial<
   Record<ColumnKey, PanelTableColumn<ColumnKey>['defaultWidth']>
 > = {
-  id: 168,
+  id: 152,
   modified_at: 100,
   duration: 72,
   target: '2fr',
