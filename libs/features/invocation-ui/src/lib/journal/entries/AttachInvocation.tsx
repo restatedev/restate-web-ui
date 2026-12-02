@@ -5,6 +5,7 @@ import { EntryExpression } from './EntryExpression';
 import { tv } from '@restate/util-styles';
 import { ExpandInvocationButton } from './ExpandInvocationButton';
 import { LazyJournalEntryPayload } from './LazyJournalEntryPayload';
+import { useTargetInvocationFailure } from './useTargetInvocationFailure';
 
 const styles = tv({
   base: 'relative flex flex-auto flex-row items-center gap-1.5',
@@ -17,12 +18,17 @@ export function AttachInvocation({
 }: EntryProps<
   Extract<JournalEntryV2, { type?: 'AttachInvocation'; category?: 'command' }>
 >) {
+  const targetFailure = useTargetInvocationFailure(
+    entry.isPending ? entry.invocationId : undefined,
+    invocation?.id,
+  );
   return (
     <>
       <div className={styles({ className })}>
         <EntryExpression
           entry={entry}
           invocation={invocation}
+          targetFailure={targetFailure}
           input={
             <InvocationId
               id={String(entry.invocationId)}
