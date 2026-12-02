@@ -983,7 +983,7 @@ interface InvocationsFormProps {
 const RAIL_FILTERS = ['status', 'target_service_name'];
 const NO_RAIL_FILTERS: string[] = [];
 
-const INVOCATION_ID_PATTERN = /^inv_[0-9a-z]+$/i;
+const INVOCATION_ID_PATTERN = /^inv_[0-9a-zA-Z]+$/;
 
 function isShownInRail(item: FilterChipProps['item'], railFilters: string[]) {
   if (!railFilters.includes(item.id) || item.isNothingSelected) {
