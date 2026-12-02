@@ -131,11 +131,15 @@ import {
 import { hasStatusFilter, renameLegacyStatusFilterParam } from './statusFilter';
 import { showInfoNotification } from '@restate/ui-notification';
 import { groupFilterFields } from './rail/filterGroups';
-import { statusesInStages, withoutFiltersHref } from './rail/model';
+import {
+  parseServiceIds,
+  parseStatuses,
+  statusesInStages,
+  withoutFiltersHref,
+} from './rail/model';
 import { useIsRailVisible } from './rail/useIsRailVisible';
 import { Link } from '@restate/ui-link';
 import { InvocationsPanel } from './rail/InvocationsPanel';
-import { useNewQueryId } from '@restate/ui-query-builder';
 import { Sort } from './QueryButton';
 
 const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
@@ -993,19 +997,27 @@ const NO_RAIL_FILTERS: string[] = [];
 
 const INVOCATION_ID_PATTERN = /^inv_[0-9a-zA-Z]+$/;
 
-function isShownInRail(item: FilterChipProps['item'], railFilters: string[]) {
-  const values = item.value.value;
-  if (
-    !railFilters.includes(item.id) ||
-    !Array.isArray(values) ||
-    values.length === 0
-  ) {
-    return false;
-  }
-  if (item.id === 'target_service_name') {
-    return !item.value.operation || item.value.operation === 'IN';
-  }
-  return true;
+const RAIL_FILTER_VALUES: Record<
+  string,
+  (value: string | null) => Set<string> | undefined
+> = {
+  status: parseStatuses,
+  target_service_name: parseServiceIds,
+};
+
+function filtersShownInRail(
+  searchParams: URLSearchParams,
+  railFilters: string[],
+) {
+  return new Set(
+    railFilters.filter((id) =>
+      Boolean(
+        RAIL_FILTER_VALUES[id]?.(
+          searchParams.get(`${FILTER_QUERY_PREFIX}${id}`),
+        )?.size,
+      ),
+    ),
+  );
 }
 
 const chipValueStyles = tv({
@@ -1058,16 +1070,9 @@ function chipValue(item: FilterChipProps['item']): ReactNode {
   );
 }
 
-function InlineFilterChip({
-  railFilters,
-  ...props
-}: Pick<FilterChipProps, 'item' | 'onRemove' | 'onUpdate' | 'formRef'> & {
-  railFilters: string[];
-}) {
-  const isNew = useNewQueryId() === props.item.id;
-  if (!isNew && isShownInRail(props.item, railFilters)) {
-    return null;
-  }
+function InlineFilterChip(
+  props: Pick<FilterChipProps, 'item' | 'onRemove' | 'onUpdate' | 'formRef'>,
+) {
   const value = chipValue(props.item);
   return (
     <FilterChip
@@ -1084,7 +1089,7 @@ function InlineFilterChip({
 
 const inlineFilterStyles = tv({
   slots: {
-    form: 'relative flex min-w-0 flex-auto items-center [&_[data-multi-combobox-tag]:empty]:hidden',
+    form: 'relative flex min-w-0 flex-auto items-center',
     tagGroup: '',
     input: 'max-w-none min-w-24 flex-[1_1_24ch]',
   },
@@ -1096,31 +1101,18 @@ const inlineFilterStyles = tv({
   },
 });
 
-function hasInlineChips(
-  items: FilterChipProps['item'][],
-  railFilters: string[],
-  newId?: string,
-) {
-  return items.some(
-    (item) => item.id === newId || !isShownInRail(item, railFilters),
-  );
-}
-
 function InlineFilterInput({
-  items,
-  railFilters,
+  hasChips,
+  isItemHidden,
   onItemRemove,
   onInvocationId,
 }: {
-  items: FilterChipProps['item'][];
-  railFilters: string[];
+  hasChips: boolean;
+  isItemHidden: (key: string | number) => boolean;
   onItemRemove: () => void;
   onInvocationId: (id: string) => void;
 }) {
-  const newId = useNewQueryId();
-  const s = inlineFilterStyles({
-    hasChips: hasInlineChips(items, railFilters, newId),
-  });
+  const s = inlineFilterStyles({ hasChips });
   return (
     <AddFilterTrigger
       variant="toolbar"
@@ -1130,6 +1122,7 @@ function InlineFilterInput({
       inputClassName={s.input()}
       tagGroupClassName={s.tagGroup()}
       onItemRemove={onItemRemove}
+      isItemHidden={isItemHidden}
       onInputSubmit={(value) => {
         const id = value.trim();
         if (!INVOCATION_ID_PATTERN.test(id)) return false;
@@ -1137,7 +1130,7 @@ function InlineFilterInput({
         return true;
       }}
     >
-      {(props) => <InlineFilterChip {...props} railFilters={railFilters} />}
+      {(props) => <InlineFilterChip {...props} />}
     </AddFilterTrigger>
   );
 }
@@ -1163,6 +1156,15 @@ function InvocationsForm({
     leadingFilters: RAIL_FILTERS,
   });
   const menuSchema = useMemo(() => groupFilterFields(schema), [schema]);
+  const hiddenFilters = useMemo(
+    () => filtersShownInRail(searchParams, railFilters),
+    [searchParams, railFilters],
+  );
+  const isItemHidden = useCallback(
+    (key: string | number) => hiddenFilters.has(String(key)),
+    [hiddenFilters],
+  );
+  const hasChips = query.items.some((item) => !hiddenFilters.has(item.id));
   const formRef = useRef<HTMLFormElement>(null);
   const submitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const submitSoon = useCallback(() => {
@@ -1184,9 +1186,7 @@ function InvocationsForm({
       ref={formRef}
       action="/query/v2/invocations"
       method="POST"
-      className={inlineFilterStyles({
-        hasChips: hasInlineChips(query.items, railFilters),
-      }).form()}
+      className={inlineFilterStyles({ hasChips }).form()}
       onSubmit={async (event) => {
         event.preventDefault();
         const isExplicitSubmit = Boolean(
@@ -1204,14 +1204,11 @@ function InvocationsForm({
         query={query}
         schema={menuSchema}
         multiple
-        canRemoveItem={(key) => {
-          const item = query.items.find(({ id }) => id === key);
-          return !item || !isShownInRail(item, railFilters);
-        }}
+        canRemoveItem={(key) => !isItemHidden(key)}
       >
         <InlineFilterInput
-          items={query.items}
-          railFilters={railFilters}
+          hasChips={hasChips}
+          isItemHidden={isItemHidden}
           onItemRemove={submitSoon}
           onInvocationId={(id) =>
             navigate(invocationRouteLocation(baseUrl, id, searchParams))
