@@ -12,7 +12,7 @@ const styles = tv({
   slots: {
     separator:
       'group absolute inset-y-0 right-0 z-10 w-2.5 translate-x-1/2 cursor-col-resize touch-none outline-none',
-    line: 'absolute top-0 bottom-0 left-1/2 w-px -translate-x-1/2 bg-transparent transition-[width,background-color] duration-150 group-hover:w-0.5 group-hover:bg-accent group-hover:delay-1000 group-focus-visible:w-0.5 group-focus-visible:bg-accent group-focus-visible:delay-0 group-active:w-0.5 group-active:bg-accent group-active:delay-0',
+    line: 'absolute top-0 bottom-0 left-1/2 w-px -translate-x-1/2 bg-transparent transition-[width,background-color] duration-150 group-hover:w-0.5 group-hover:bg-accent group-hover:delay-600 group-focus-visible:w-0.5 group-focus-visible:bg-accent group-focus-visible:delay-0 group-active:w-0.5 group-active:bg-accent group-active:delay-0',
   },
 });
 
