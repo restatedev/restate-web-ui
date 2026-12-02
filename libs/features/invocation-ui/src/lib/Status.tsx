@@ -109,17 +109,13 @@ const styles = tv({
       false: '',
       md: 'max-md:pr-2',
     },
-    isCompact: {
-      true: 'min-w-0',
-      false: '',
-    },
   },
 });
 
 const statusRowStyles = tv({
   slots: {
     root: 'flex flex-row items-baseline gap-0.5',
-    timeline: 'shrink-0',
+    timeline: 'flex min-w-0 shrink-[0.01]',
   },
   variants: {
     isCompact: {
@@ -198,7 +194,6 @@ export function InvocationStatusBadge({
         variant,
         mini,
         hasAwaitingOn,
-        isCompact,
       })}
     >
       <Ellipsis visible={status === 'running' && !isCompact}>
