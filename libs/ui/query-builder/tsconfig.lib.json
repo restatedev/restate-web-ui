@@ -47,6 +47,9 @@
     },
     {
       "path": "../../util/intl/tsconfig.lib.json"
+    },
+    {
+      "path": "../../util/humantime/tsconfig.lib.json"
     }
   ]
 }

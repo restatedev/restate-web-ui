@@ -26,6 +26,7 @@ import {
   QueryClauseOperationId,
   QueryClauseType,
   QueryClauseValue,
+  parseDateClauseValue,
 } from '@restate/ui-query-builder';
 import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
@@ -40,13 +41,7 @@ function toQueryClauseValue(
 ): QueryClauseValue<QueryClauseType> | undefined {
   if (!('value' in filter)) return undefined;
   if (filter.type === 'DATE') {
-    if (typeof filter.value === 'string') {
-      return new Date(filter.value);
-    }
-    return {
-      start: new Date(filter.value.start),
-      end: new Date(filter.value.end),
-    };
+    return parseDateClauseValue(filter.value);
   }
   return filter.value;
 }
@@ -173,9 +168,9 @@ function Filters({
               fieldValue: filter.field,
             })
           : undefined;
-        const operationLabel =
-          queryClause?.operationLabel ??
-          friendlyOperationLabel(filter.operation as QueryClauseOperationId);
+        const operationLabel = queryClause
+          ? (queryClause.operationLabel ?? '')
+          : friendlyOperationLabel(filter.operation as QueryClauseOperationId);
 
         return (
           <div
@@ -185,11 +180,14 @@ function Filters({
             <span className="shrink-0 whitespace-nowrap">
               {queryClause?.label || filter.field}
             </span>
-            {operationLabel.split(' ').map((segment) => (
-              <span className="font-mono" key={segment}>
-                {segment}
-              </span>
-            ))}
+            {operationLabel
+              .split(' ')
+              .filter(Boolean)
+              .map((segment) => (
+                <span className="font-mono" key={segment}>
+                  {segment}
+                </span>
+              ))}
             <TruncateWithTooltip>
               <span className="font-semibold">
                 {queryClause &&

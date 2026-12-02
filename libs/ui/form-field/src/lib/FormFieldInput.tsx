@@ -33,6 +33,7 @@ interface InputProps extends Pick<
   | 'maxLength'
   | 'type'
   | 'onChange'
+  | 'onFocus'
   | 'onKeyDown'
 > {
   className?: string;

@@ -6,6 +6,7 @@ import type {
   FilterStringListItem,
   FilterNullItem,
 } from '@restate/data-access-admin-api-spec';
+import { resolveRelativeTime } from '@restate/util-humantime';
 import { quoteSqlString } from './handlers/shared.js';
 
 function convertFilterNumberToSqlClause(
@@ -63,12 +64,12 @@ function convertFilterDateToSqlClause(
 ) {
   switch (filter.operation) {
     case 'AFTER':
-      return `${filter.field} > ${quoteSqlString(String(filter.value))}`;
+      return `${filter.field} > ${quoteSqlString(resolveRelativeTime(String(filter.value)))}`;
     case 'BEFORE':
-      return `${filter.field} < ${quoteSqlString(String(filter.value))}`;
+      return `${filter.field} < ${quoteSqlString(resolveRelativeTime(String(filter.value)))}`;
     case 'BETWEEN':
       if (filter.value != null && typeof filter.value === 'object') {
-        return `(${filter.field} >= ${quoteSqlString(filter.value.start)} AND ${filter.field} < ${quoteSqlString(filter.value.end)})`;
+        return `(${filter.field} >= ${quoteSqlString(resolveRelativeTime(filter.value.start))} AND ${filter.field} < ${quoteSqlString(resolveRelativeTime(filter.value.end))})`;
       }
   }
   return undefined;

@@ -1,0 +1,438 @@
+import {
+  DropdownItem,
+  DropdownMenu,
+  DropdownSection,
+  DropdownSeparator,
+} from '@restate/ui-dropdown';
+import {
+  DateRangeCalendar,
+  type DateRangeCalendarValue,
+  FormFieldInput,
+} from '@restate/ui-form-field';
+import { Icon, IconName } from '@restate/ui-icons';
+import {
+  QueryClause,
+  type QueryClauseDateRangeValue,
+  type QueryClauseType,
+  formatRelativeDateFilter,
+  isValidDateBound,
+  resolveDateBound,
+} from '@restate/ui-query-builder';
+import {
+  isRelativeTime,
+  parseRelativeTime,
+  type RelativeTime,
+} from '@restate/util-humantime';
+import { formatTimeZoneName } from '@restate/util-intl';
+import { tv } from '@restate/util-styles';
+import { useRef, useState } from 'react';
+import { Autocomplete, Input, SearchField } from 'react-aria-components';
+import {
+  type DateBound,
+  type DateRangeBound,
+  type ParsedDateInput,
+  formatDateInput,
+  getLastInstant,
+  parseDateInput,
+  parseDurationInput,
+  pickCalendarDay,
+} from './dateInput';
+
+type RelativeOperation = 'AFTER' | 'BEFORE';
+type RelativeValue = { operation: RelativeOperation; value: RelativeTime };
+type RangeTexts = { start: string; end: string };
+
+const QUICK_RANGES: Record<RelativeOperation, RelativeTime[]> = {
+  AFTER: ['now-15m', 'now-1h', 'now-24h', 'now-7d'],
+  BEFORE: ['now-1h', 'now-1d'],
+};
+
+const styles = tv({
+  slots: {
+    body: 'flex flex-col sm:flex-row',
+    quick: 'flex flex-col sm:w-56',
+    search: 'flex items-center gap-2 border-b px-3',
+    searchInput:
+      'h-10 min-w-0 flex-auto border-0! bg-transparent px-0! text-sm text-primary shadow-none! ring-0! outline-none! placeholder:text-subtle [&::-webkit-search-cancel-button]:hidden',
+    empty: 'px-3 py-3 text-xs text-muted',
+    custom:
+      'flex flex-col gap-2 border-t p-3 sm:w-62 sm:border-t-0 sm:border-l',
+    calendar: 'mt-1',
+  },
+});
+
+const noteStyles = tv({
+  base: 'text-xs',
+  variants: {
+    isError: {
+      true: 'text-danger',
+      false: 'text-muted',
+    },
+  },
+  defaultVariants: { isError: false },
+});
+
+interface DateFilterEditorProps {
+  clause: QueryClause<QueryClauseType>;
+  onUpdate?: (clause: QueryClause<QueryClauseType>) => void;
+  onApply: VoidFunction;
+}
+
+export function DateFilterEditor({
+  clause,
+  onUpdate,
+  onApply,
+}: DateFilterEditorProps) {
+  const { body } = styles();
+
+  return (
+    <DropdownSection title={clause.label}>
+      <div className={body()}>
+        <QuickRanges
+          label={clause.label}
+          current={getRelativeValue(clause)}
+          onPick={({ operation, value }) => {
+            onUpdate?.(
+              new QueryClause(clause.schema, {
+                ...clause.value,
+                operation,
+                value,
+              }),
+            );
+            onApply();
+          }}
+        />
+        <CustomRange
+          range={getRange(clause)}
+          onChange={(range) => onUpdate?.(withRange(clause, range))}
+        />
+      </div>
+    </DropdownSection>
+  );
+}
+
+function QuickRanges({
+  label,
+  current,
+  onPick,
+}: {
+  label: string;
+  current?: RelativeValue;
+  onPick: (value: RelativeValue) => void;
+}) {
+  const { quick, search, searchInput, empty } = styles();
+  const [query, setQuery] = useState('');
+  const groups = (['AFTER', 'BEFORE'] as const)
+    .map((operation) => ({
+      operation,
+      values: getQuickValues(operation, query, current),
+    }))
+    .filter(({ values }) => values.length > 0);
+  const selectedKeys = groups.flatMap(({ operation, values }) =>
+    values
+      .filter(
+        (value) =>
+          current?.operation === operation &&
+          getDuration(value) === getDuration(current.value),
+      )
+      .map((value) => getKey({ operation, value })),
+  );
+
+  return (
+    <div className={quick()}>
+      <Autocomplete inputValue={query} onInputChange={setQuery}>
+        <SearchField aria-label="Search time ranges" className={search()}>
+          <Icon name={IconName.Search} size="sm" tone="subtle" />
+          <Input
+            autoFocus
+            placeholder="Search, or type 45m, 3d…"
+            className={searchInput()}
+          />
+        </SearchField>
+        <DropdownMenu
+          selectable
+          aria-label={`${label} time ranges`}
+          selectedItems={selectedKeys}
+          shouldCloseOnSelect={false}
+          onSelect={(key) => {
+            const value = parseKey(key);
+            if (value) {
+              onPick(value);
+            }
+          }}
+        >
+          {groups.flatMap(({ operation, values }, index) => [
+            ...(index > 0
+              ? [<DropdownSeparator key={`${operation}:separator`} />]
+              : []),
+            ...values.map((value) => (
+              <DropdownItem
+                key={getKey({ operation, value })}
+                value={getKey({ operation, value })}
+              >
+                {formatRelativeDateFilter(operation, value)}
+              </DropdownItem>
+            )),
+          ])}
+        </DropdownMenu>
+        {groups.length === 0 && (
+          <p className={empty()}>No matching range. Try 45m, 6h or 3d.</p>
+        )}
+      </Autocomplete>
+    </div>
+  );
+}
+
+function CustomRange({
+  range,
+  onChange,
+}: {
+  range: QueryClauseDateRangeValue;
+  onChange: (range: QueryClauseDateRangeValue) => void;
+}) {
+  const { custom, calendar } = styles();
+  const [openedAt] = useState(() => new Date());
+  const [editing, setEditing] = useState<DateRangeBound>('start');
+  const endInputRef = useRef<HTMLInputElement>(null);
+  const example = getExampleDate(openedAt);
+  const formatted = {
+    start: formatDateInput(range.start),
+    end: formatDateInput(range.end),
+  };
+  const [edit, setEdit] = useState({ formatted, texts: formatted });
+  let texts = edit.texts;
+  if (
+    edit.formatted.start !== formatted.start ||
+    edit.formatted.end !== formatted.end
+  ) {
+    texts = {
+      start: isSameText(edit.texts.start, formatted.start)
+        ? edit.texts.start
+        : formatted.start,
+      end: isSameText(edit.texts.end, formatted.end)
+        ? edit.texts.end
+        : formatted.end,
+    };
+    setEdit({ formatted, texts });
+  }
+  const error = getRangeError(texts, example);
+  const calendarRange = toCalendarRange(range, openedAt.getTime());
+
+  const update = (nextTexts: RangeTexts) => {
+    setEdit((current) => ({ ...current, texts: nextTexts }));
+    if (!getRangeError(nextTexts, example)) {
+      onChange({
+        start: getBound(parseDateInput(nextTexts.start)),
+        end: getBound(parseDateInput(nextTexts.end)),
+      });
+    }
+  };
+
+  return (
+    <div className={custom()}>
+      <FormFieldInput
+        label="From"
+        placeholder="Any time"
+        value={texts.start}
+        onFocus={() => setEditing('start')}
+        onChange={(text) => update({ ...texts, start: text })}
+      />
+      <FormFieldInput
+        ref={endInputRef}
+        label="To"
+        placeholder="now"
+        value={texts.end}
+        onFocus={() => setEditing('end')}
+        onChange={(text) => update({ ...texts, end: text })}
+      />
+      <p className={noteStyles({ isError: Boolean(error) })}>
+        {error ??
+          `Times in ${Intl.DateTimeFormat().resolvedOptions().timeZone} (${formatTimeZoneName(openedAt, 'shortOffset')})`}
+      </p>
+      <DateRangeCalendar
+        aria-label={editing === 'start' ? 'From day' : 'To day'}
+        value={
+          editing === 'start' || isValidDateBound(range.end)
+            ? calendarRange[editing]
+            : null
+        }
+        range={calendarRange}
+        maxValue={openedAt}
+        onChange={(day) => {
+          onChange(pickCalendarDay(getTypedRange(texts, range), editing, day));
+          setEditing('end');
+          setTimeout(() => endInputRef.current?.focus());
+        }}
+        className={calendar()}
+      />
+    </div>
+  );
+}
+
+function getTypedRange(
+  texts: RangeTexts,
+  range: QueryClauseDateRangeValue,
+): QueryClauseDateRangeValue {
+  const start = parseDateInput(texts.start);
+  const end = parseDateInput(texts.end);
+  return {
+    start: start ? getBound(start) : range.start,
+    end: end ? getBound(end) : range.end,
+  };
+}
+
+function isSameText(text: string, formatted: string) {
+  return formatDateInput(getBound(parseDateInput(text))) === formatted;
+}
+
+function getRangeError({ start, end }: RangeTexts, example: string) {
+  const parsedStart = parseDateInput(start);
+  const parsedEnd = parseDateInput(end);
+  if (!parsedStart || !parsedEnd) {
+    return `Can't read “${(parsedStart ? end : start).trim()}”. Try now-6h, 3d or ${example}.`;
+  }
+  const startValue = getBound(parsedStart);
+  const endValue = getBound(parsedEnd);
+  if (startValue && endValue) {
+    const now = Date.now();
+    if (resolveDateBound(startValue, now) >= resolveDateBound(endValue, now)) {
+      return 'From must be before To.';
+    }
+  }
+  return undefined;
+}
+
+function getBound(parsed?: ParsedDateInput): DateBound | undefined {
+  return parsed?.kind === 'value' ? parsed.value : undefined;
+}
+
+function getExampleDate(value: Date) {
+  const date = new Date(value);
+  date.setHours(9, 0, 0, 0);
+  return formatDateInput(date);
+}
+
+function getDuration(value: RelativeTime) {
+  return parseRelativeTime(value)?.ms ?? 0;
+}
+
+function getKey({ operation, value }: RelativeValue) {
+  return `${operation}:${value}`;
+}
+
+function parseKey(key: string): RelativeValue | undefined {
+  const [operation, value] = key.split(':');
+  if (
+    (operation === 'AFTER' || operation === 'BEFORE') &&
+    isRelativeTime(value)
+  ) {
+    return { operation, value };
+  }
+  return undefined;
+}
+
+function getTypedValues(query: string): RelativeTime[] | undefined {
+  const text = query.trim();
+  const amount = Number(text);
+  if (/^\d+$/.test(text) && Number.isSafeInteger(amount) && amount > 0) {
+    return [`now-${amount}m`, `now-${amount}h`, `now-${amount}d`];
+  }
+  const typed = parseDurationInput(text);
+  return typed ? [typed] : undefined;
+}
+
+function getQuickValues(
+  operation: RelativeOperation,
+  query: string,
+  current?: RelativeValue,
+) {
+  const typed = getTypedValues(query);
+  if (typed) {
+    return typed;
+  }
+  const presets =
+    current?.operation === operation
+      ? [...QUICK_RANGES[operation], current.value]
+      : QUICK_RANGES[operation];
+  const byDuration = new Map<number, RelativeTime>();
+  for (const value of presets) {
+    if (!byDuration.has(getDuration(value))) {
+      byDuration.set(getDuration(value), value);
+    }
+  }
+  const text = query.trim().toLowerCase();
+  return Array.from(byDuration.entries())
+    .sort(([a], [b]) => a - b)
+    .map(([, value]) => value)
+    .filter((value) =>
+      formatRelativeDateFilter(operation, value).toLowerCase().includes(text),
+    );
+}
+
+function getRelativeValue(
+  clause: QueryClause<QueryClauseType>,
+): RelativeValue | undefined {
+  const { operation, value } = clause.value;
+  if (
+    (operation === 'AFTER' || operation === 'BEFORE') &&
+    isRelativeTime(value)
+  ) {
+    return { operation, value };
+  }
+  return undefined;
+}
+
+function getRange(
+  clause: QueryClause<QueryClauseType>,
+): QueryClauseDateRangeValue {
+  const { operation, value } = clause.value;
+  if (value instanceof Date || isRelativeTime(value)) {
+    return operation === 'BEFORE' ? { end: value } : { start: value };
+  }
+  if (
+    value != null &&
+    typeof value === 'object' &&
+    ('start' in value || 'end' in value)
+  ) {
+    return value;
+  }
+  return {};
+}
+
+function withRange(
+  clause: QueryClause<QueryClauseType>,
+  { start, end }: QueryClauseDateRangeValue,
+) {
+  if (start && end) {
+    return new QueryClause(clause.schema, {
+      ...clause.value,
+      operation: 'BETWEEN',
+      value: { start, end },
+    });
+  }
+  if (end) {
+    return new QueryClause(clause.schema, {
+      ...clause.value,
+      operation: 'BEFORE',
+      value: end,
+    });
+  }
+  return new QueryClause(clause.schema, {
+    ...clause.value,
+    operation: 'AFTER',
+    value: start,
+  });
+}
+
+function toCalendarRange(
+  { start, end }: QueryClauseDateRangeValue,
+  now: number,
+): DateRangeCalendarValue {
+  const startDate = isValidDateBound(start)
+    ? new Date(resolveDateBound(start, now))
+    : undefined;
+  if (isValidDateBound(end)) {
+    return { start: startDate, end: new Date(getLastInstant(end, now)) };
+  }
+  return { start: startDate, end: startDate ? new Date(now) : undefined };
+}

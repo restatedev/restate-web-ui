@@ -1,4 +1,17 @@
-import { formatDateRange, formatDateTime } from '@restate/util-intl';
+import {
+  isRelativeTime,
+  parseRelativeTime,
+  type ParsedRelativeTime,
+  type RelativeTime,
+  type RelativeTimeUnit,
+} from '@restate/util-humantime';
+import {
+  formatDateRange,
+  formatDayRange,
+  formatPlurals,
+  formatShortDate,
+  formatShortDateTime,
+} from '@restate/util-intl';
 
 export type QueryClauseType =
   | 'CUSTOM_STRING'
@@ -30,9 +43,11 @@ interface Option<T extends string> {
 
 export type QueryClauseOperation = Option<QueryClauseOperationId>;
 export type QueryClauseOption = Option<string>;
+export type QueryClauseRelativeDateValue = RelativeTime;
+export type QueryClauseDateBound = Date | QueryClauseRelativeDateValue;
 export type QueryClauseDateRangeValue = {
-  start?: Date;
-  end?: Date;
+  start?: QueryClauseDateBound;
+  end?: QueryClauseDateBound;
 };
 export interface QueryClauseSchema<T extends QueryClauseType> {
   id: string;
@@ -54,7 +69,7 @@ export type QueryClauseValue<T extends QueryClauseType> = T extends 'STRING'
         : T extends 'STRING_LIST'
           ? string[]
           : T extends 'DATE'
-            ? Date | QueryClauseDateRangeValue
+            ? Date | QueryClauseDateRangeValue | QueryClauseRelativeDateValue
             : never;
 
 export function queryClauseOperationRequiresValue(
@@ -105,6 +120,9 @@ export class QueryClause<T extends QueryClauseType> {
   }
 
   get operationLabel() {
+    if (this.type === 'DATE') {
+      return undefined;
+    }
     return this.schema.operations.find(
       (op) => op.value === this.value.operation,
     )?.label;
@@ -112,23 +130,15 @@ export class QueryClause<T extends QueryClauseType> {
 
   get valueLabel() {
     const value = this.value.value;
+    if (this.type === 'DATE') {
+      return formatDateClauseValue(
+        this.value.operation,
+        value as QueryClauseValue<'DATE'> | undefined,
+      );
+    }
     if (typeof value === 'number' || typeof value === 'string') {
       const valueOption = this.options?.find((opt) => opt.value === value);
       return valueOption?.label ?? String(value);
-    }
-    if (value instanceof Date) {
-      return formatDateTime(value, 'system');
-    }
-    if (isDateRangeValue(value)) {
-      if (value.start && value.end) {
-        return formatDateRange(value.start, value.end);
-      }
-      if (value.start) {
-        return `${formatDateTime(value.start, 'system')} to ?`;
-      }
-      if (value.end) {
-        return `? to ${formatDateTime(value.end, 'system')}`;
-      }
     }
     if (Array.isArray(value)) {
       return value
@@ -148,19 +158,11 @@ export class QueryClause<T extends QueryClauseType> {
     if (this.type === 'KEY_VALUE' && !this.value.fieldValue) {
       return false;
     }
-    if (isDateRangeValue(this.value.value)) {
-      const start = this.value.value.start;
-      const end = this.value.value.end;
-      return Boolean(
-        start &&
-        end &&
-        isValidDate(start) &&
-        isValidDate(end) &&
-        start.getTime() < end.getTime(),
+    if (this.type === 'DATE') {
+      return isValidDateClauseValue(
+        this.value.operation,
+        this.value.value as QueryClauseValue<'DATE'> | undefined,
       );
-    }
-    if (this.value.value instanceof Date) {
-      return isValidDate(this.value.value);
     }
     if (Array.isArray(this.value.value)) {
       return this.value.value.length > 0;
@@ -309,14 +311,8 @@ function getValue(
   if (type === 'NUMBER' && !isNaN(Number(value))) {
     return Number(value);
   }
-  if (type === 'DATE' && typeof value === 'string') {
-    return new Date(value);
-  }
-  if (type === 'DATE' && isSerializedDateRangeValue(value)) {
-    return {
-      start: value.start ? new Date(value.start) : undefined,
-      end: value.end ? new Date(value.end) : undefined,
-    };
+  if (type === 'DATE') {
+    return parseDateClauseValue(value);
   }
   if (
     type === 'STRING_LIST' &&
@@ -326,4 +322,174 @@ function getValue(
     return value;
   }
   return undefined;
+}
+
+function parseDateBound(value?: string): QueryClauseDateBound | undefined {
+  if (!value) {
+    return undefined;
+  }
+  return isRelativeTime(value) ? value : new Date(value);
+}
+
+export function parseDateClauseValue(
+  value: unknown,
+): QueryClauseValue<'DATE'> | undefined {
+  if (typeof value === 'string') {
+    return parseDateBound(value);
+  }
+  if (isSerializedDateRangeValue(value)) {
+    return {
+      start: parseDateBound(value.start),
+      end: parseDateBound(value.end),
+    };
+  }
+  return undefined;
+}
+
+export function isValidDateBound(
+  value: unknown,
+): value is QueryClauseDateBound {
+  return value instanceof Date ? isValidDate(value) : isRelativeTime(value);
+}
+
+export function resolveDateBound(
+  value: QueryClauseDateBound,
+  now = Date.now(),
+) {
+  if (value instanceof Date) {
+    return value.getTime();
+  }
+  return now - (parseRelativeTime(value)?.ms ?? Number.NaN);
+}
+
+function isValidDateClauseValue(
+  operation?: QueryClauseOperationId,
+  value?: QueryClauseValue<'DATE'>,
+) {
+  if (operation === 'BETWEEN') {
+    if (
+      !isDateRangeValue(value) ||
+      !isValidDateBound(value.start) ||
+      !isValidDateBound(value.end)
+    ) {
+      return false;
+    }
+    const now = Date.now();
+    return (
+      resolveDateBound(value.start, now) < resolveDateBound(value.end, now)
+    );
+  }
+  return isValidDateBound(value);
+}
+
+const RELATIVE_TIME_UNIT_LABELS: Record<
+  RelativeTimeUnit,
+  { one: string; other: string }
+> = {
+  m: { one: 'minute', other: 'minutes' },
+  h: { one: 'hour', other: 'hours' },
+  d: { one: 'day', other: 'days' },
+};
+
+function formatParsedDuration({ amount, unit }: ParsedRelativeTime) {
+  return `${amount} ${formatPlurals(amount, RELATIVE_TIME_UNIT_LABELS[unit])}`;
+}
+
+export function formatRelativeDuration(value: RelativeTime) {
+  const relativeTime = parseRelativeTime(value);
+  return relativeTime ? formatParsedDuration(relativeTime) : '';
+}
+
+export function formatRelativeDateFilter(
+  operation: QueryClauseOperationId | undefined,
+  value: RelativeTime,
+) {
+  const duration = formatRelativeDuration(value);
+  if (!duration) {
+    return '';
+  }
+  return operation === 'BEFORE' ? `Older than ${duration}` : `Last ${duration}`;
+}
+
+function isStartOfDay(value: Date) {
+  return (
+    value.getHours() === 0 &&
+    value.getMinutes() === 0 &&
+    value.getSeconds() === 0 &&
+    value.getMilliseconds() === 0
+  );
+}
+
+function getLastDay(end: Date) {
+  if (isStartOfDay(end)) {
+    return new Date(end.getTime() - 1);
+  }
+  return end.getHours() === 23 && end.getMinutes() === 59 ? end : undefined;
+}
+
+function formatDate(value: Date) {
+  return isStartOfDay(value)
+    ? formatShortDate(value)
+    : formatShortDateTime(value);
+}
+
+function formatDateBound(value: QueryClauseDateBound) {
+  return value instanceof Date
+    ? formatDate(value)
+    : `${formatRelativeDuration(value)} ago`;
+}
+
+function formatRelativeDateValue(
+  operation: QueryClauseOperationId | undefined,
+  value: RelativeTime,
+) {
+  const relativeTime = parseRelativeTime(value);
+  if (!relativeTime) {
+    return '';
+  }
+  if (operation === 'BEFORE') {
+    return `more than ${formatParsedDuration(relativeTime)} ago`;
+  }
+  return relativeTime.amount === 1
+    ? `in the last ${RELATIVE_TIME_UNIT_LABELS[relativeTime.unit].one}`
+    : `in the last ${formatParsedDuration(relativeTime)}`;
+}
+
+export function formatDateClauseValue(
+  operation?: QueryClauseOperationId,
+  value?: QueryClauseValue<'DATE'>,
+) {
+  if (isRelativeTime(value)) {
+    return formatRelativeDateValue(operation, value);
+  }
+  if (value instanceof Date) {
+    const date = formatDate(value);
+    if (!date) {
+      return '';
+    }
+    return operation === 'BEFORE' ? `before ${date}` : `since ${date}`;
+  }
+  if (isDateRangeValue(value)) {
+    const { start, end } = value;
+    if (start instanceof Date && end instanceof Date) {
+      const lastDay = getLastDay(end);
+      return isStartOfDay(start) && lastDay && start < lastDay
+        ? formatDayRange(start, lastDay)
+        : formatDateRange(start, end);
+    }
+    if (start && end) {
+      return `${formatDateBound(start)} – ${formatDateBound(end)}`;
+    }
+    if (start) {
+      return start instanceof Date
+        ? `since ${formatDateBound(start)}`
+        : formatRelativeDateValue('AFTER', start);
+    }
+    if (end) {
+      return end instanceof Date
+        ? `before ${formatDateBound(end)}`
+        : formatRelativeDateValue('BEFORE', end);
+    }
+  }
+  return '';
 }

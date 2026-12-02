@@ -8,16 +8,10 @@ import {
   DropdownSection,
   DropdownTrigger,
 } from '@restate/ui-dropdown';
-import {
-  FormFieldDateTimeInput,
-  FormFieldDateTimeRangeInput,
-  FormFieldInput,
-  FormFieldNumberInput,
-} from '@restate/ui-form-field';
+import { FormFieldInput, FormFieldNumberInput } from '@restate/ui-form-field';
 import { Icon, IconName } from '@restate/ui-icons';
 import {
   QueryClause,
-  QueryClauseDateRangeValue,
   QueryClauseOperationId,
   QueryClauseOption,
   QueryClauseType,
@@ -35,6 +29,7 @@ import {
   useState,
 } from 'react';
 import { Form } from 'react-router';
+import { DateFilterEditor } from './DateFilterEditor';
 
 const darkChipStyles = tv({
   base: 'contents',
@@ -366,69 +361,82 @@ function EditFilterTrigger({
             }
           }}
         >
-          <DropdownSection title={title}>
-            {canChangeOperation && (
-              <DropdownMenu
-                selectable
-                multiple
-                selectedItems={selectedOperations}
-                autoFocus={false}
-                onSelect={(operations) => {
-                  if (operations instanceof Set && operations.size > 0) {
-                    const operation = Array.from(operations).at(
-                      -1,
-                    ) as QueryClauseOperationId;
-                    const requiresValue =
-                      queryClauseOperationRequiresValue(operation);
-                    const newClause = new QueryClause(clause.schema, {
-                      operation,
-                      ...(requiresValue && {
-                        value: getValueForOperation(clause, operation),
-                      }),
-                      fieldValue: clause.value.fieldValue,
-                    });
-                    Promise.resolve(newClause.schema.loadOptions?.()).then(() =>
-                      onUpdate?.(newClause),
-                    );
-                  }
-                }}
-              >
-                {clause.operations.map((operation) => (
-                  <DropdownItem value={operation.value} key={operation.value}>
-                    {operation.label}
-                    {operation.description}
-                  </DropdownItem>
-                ))}
-              </DropdownMenu>
-            )}
-          </DropdownSection>
-          {clause.type === 'STRING_LIST' &&
-            Number(clause.options?.length) > 1 && (
-              <Button
-                variant="icon"
-                className="mr-2 ml-auto text-xs"
-                onClick={() => {
-                  const value = clause.isAllSelected
-                    ? []
-                    : clause.options?.map(({ value }) => value) || [];
-                  onUpdate?.(
-                    new QueryClause(
-                      { ...clause.schema, options: clause.options },
-                      { ...clause.value, value },
-                    ),
-                  );
-                }}
-              >
-                {clause.isAllSelected ? 'Deselect all' : 'Select all'}
-              </Button>
-            )}
-          <DropdownSection>
-            <ValueSelector
+          {clause.type === 'DATE' ? (
+            <DateFilterEditor
               clause={clause}
               onUpdate={onUpdate}
-              renderOption={renderOption}
+              onApply={finish}
             />
-          </DropdownSection>
+          ) : (
+            <>
+              <DropdownSection title={title}>
+                {canChangeOperation && (
+                  <DropdownMenu
+                    selectable
+                    multiple
+                    selectedItems={selectedOperations}
+                    autoFocus={false}
+                    onSelect={(operations) => {
+                      if (operations instanceof Set && operations.size > 0) {
+                        const operation = Array.from(operations).at(
+                          -1,
+                        ) as QueryClauseOperationId;
+                        const requiresValue =
+                          queryClauseOperationRequiresValue(operation);
+                        const newClause = new QueryClause(clause.schema, {
+                          operation,
+                          ...(requiresValue && {
+                            value: clause.value.value,
+                          }),
+                          fieldValue: clause.value.fieldValue,
+                        });
+                        Promise.resolve(newClause.schema.loadOptions?.()).then(
+                          () => onUpdate?.(newClause),
+                        );
+                      }
+                    }}
+                  >
+                    {clause.operations.map((operation) => (
+                      <DropdownItem
+                        value={operation.value}
+                        key={operation.value}
+                      >
+                        {operation.label}
+                        {operation.description}
+                      </DropdownItem>
+                    ))}
+                  </DropdownMenu>
+                )}
+              </DropdownSection>
+              {clause.type === 'STRING_LIST' &&
+                Number(clause.options?.length) > 1 && (
+                  <Button
+                    variant="icon"
+                    className="mr-2 ml-auto text-xs"
+                    onClick={() => {
+                      const value = clause.isAllSelected
+                        ? []
+                        : clause.options?.map(({ value }) => value) || [];
+                      onUpdate?.(
+                        new QueryClause(
+                          { ...clause.schema, options: clause.options },
+                          { ...clause.value, value },
+                        ),
+                      );
+                    }}
+                  >
+                    {clause.isAllSelected ? 'Deselect all' : 'Select all'}
+                  </Button>
+                )}
+              <DropdownSection>
+                <ValueSelector
+                  clause={clause}
+                  onUpdate={onUpdate}
+                  renderOption={renderOption}
+                />
+              </DropdownSection>
+            </>
+          )}
           <div className="mt-1 flex items-center justify-between gap-2 px-2 pb-2">
             {onRemove ? (
               <Button
@@ -452,31 +460,6 @@ function EditFilterTrigger({
       </DropdownPopover>
     </Dropdown>
   );
-}
-
-function isDateRangeValue(value: unknown): value is QueryClauseDateRangeValue {
-  return (
-    value != null &&
-    typeof value === 'object' &&
-    ('start' in value || 'end' in value)
-  );
-}
-
-function getValueForOperation(
-  clause: QueryClause<QueryClauseType>,
-  operation: QueryClauseOperationId,
-) {
-  if (clause.type !== 'DATE') {
-    return clause.value.value;
-  }
-  const value = clause.value.value;
-  if (operation === 'BETWEEN') {
-    return isDateRangeValue(value) ? value : { start: value as Date };
-  }
-  if (isDateRangeValue(value)) {
-    return operation === 'BEFORE' ? value.end : value.start;
-  }
-  return value;
 }
 
 function ValueSelector({
@@ -627,103 +610,5 @@ function ValueSelector({
     );
   }
 
-  if (clause.type === 'DATE') {
-    if (clause.value.operation === 'BETWEEN') {
-      const value = isDateRangeValue(clause.value.value)
-        ? clause.value.value
-        : { start: clause.value.value as Date | undefined };
-      return (
-        <>
-          <FormFieldDateTimeRangeInput
-            autoFocus
-            placeholder={clause.label}
-            placeholderValue={new Date().toISOString()}
-            value={{
-              start: value.start?.toISOString(),
-              end: value.end?.toISOString(),
-            }}
-            onChange={(nextValue) => {
-              const range =
-                nextValue?.start && nextValue.end
-                  ? {
-                      start: new Date(nextValue.start),
-                      end: new Date(nextValue.end),
-                    }
-                  : undefined;
-              onUpdate?.(
-                new QueryClause(clause.schema, {
-                  ...clause.value,
-                  value: range,
-                }),
-              );
-            }}
-            className="m-1 w-[32rem] max-w-[calc(100vw-2rem)]"
-          />
-          <RelativeDateOptions clause={clause} onUpdate={onUpdate} range />
-        </>
-      );
-    }
-    return (
-      <>
-        <FormFieldDateTimeInput
-          placeholder={clause.label}
-          placeholderValue={new Date().toISOString()}
-          value={(clause.value.value as Date)?.toISOString()}
-          onChange={(value) => {
-            onUpdate?.(
-              new QueryClause(clause.schema, {
-                ...clause.value,
-                value: value ? new Date(value) : undefined,
-              }),
-            );
-          }}
-          className="m-1"
-        />
-        <RelativeDateOptions clause={clause} onUpdate={onUpdate} />
-      </>
-    );
-  }
-
   return null;
-}
-
-function RelativeDateOptions({
-  clause,
-  onUpdate,
-  range = false,
-}: {
-  clause: QueryClause<QueryClauseType>;
-  onUpdate?: (item: QueryClause<QueryClauseType>) => void;
-  range?: boolean;
-}) {
-  return (
-    <DropdownMenu
-      autoFocus={!range}
-      shouldCloseOnSelect={false}
-      className={range ? 'border-t border-muted pt-1' : undefined}
-      onSelect={(selectedValue) => {
-        const multiplier: Record<string, number> = {
-          '1m': 1,
-          '1h': 60,
-          '1D': 60 * 24,
-        };
-        const end = new Date();
-        const start = new Date(
-          end.getTime() - 60 * 1000 * (multiplier[String(selectedValue)] ?? 1),
-        );
-        onUpdate?.(
-          new QueryClause(clause.schema, {
-            ...clause.value,
-            value: range ? { start, end } : start,
-          }),
-        );
-      }}
-    >
-      <DropdownItem value="1m">
-        {range ? 'Last minute' : '1min ago'}
-      </DropdownItem>
-      <DropdownItem value="1h">{range ? 'Last hour' : '1h ago'}</DropdownItem>
-      <DropdownItem value="1D">{range ? 'Last day' : '1day ago'}</DropdownItem>
-    </DropdownMenu>
-  );
 }
