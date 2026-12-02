@@ -453,7 +453,12 @@ describe('/query UI table flags', () => {
           ],
         },
       });
-    const TARGET_COLUMNS = ['target_service_name', 'scope', 'limit_key'];
+    const TARGET_COLUMNS = [
+      'target_service_name',
+      'target_handler_name',
+      'scope',
+      'limit_key',
+    ];
 
     it('filters entries by service when VQueue entries name it', async () => {
       expect(
@@ -466,7 +471,6 @@ describe('/query UI table flags', () => {
                 v.entry_id AS id
               FROM sys_vqueues v
               WHERE v.stage = 'running'
-                AND v.stage = 'running'
                 AND v.target_service_name IN ('Lab')
               LIMIT 250",
         ]
@@ -529,7 +533,6 @@ describe('/query UI table flags', () => {
                   AND (vm.num_running > 0)
                 LIMIT 100000
               )
-                AND v.stage = 'running'
                 AND v.stage = 'running'
               LIMIT 250",
           "SELECT

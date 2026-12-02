@@ -1670,7 +1670,8 @@ describe('POST /query/v2/invocations', () => {
                     entry_id,
                     stage,
                     status
-                  FROM sys_vqueues
+                  FROM sys_vqueues v
+                  WHERE v.stage IN ('inbox', 'running')
                   LIMIT 50000
                 ) v
               WHERE v.stage IN ('inbox', 'running')
@@ -1750,7 +1751,8 @@ describe('POST /query/v2/invocations', () => {
                     entry_id,
                     stage,
                     status
-                  FROM sys_vqueues
+                  FROM sys_vqueues v
+                  WHERE v.stage = 'inbox'
                   LIMIT 50000
                 ) v
               WHERE v.id IN (
@@ -1798,7 +1800,8 @@ describe('POST /query/v2/invocations', () => {
                     stage,
                     status,
                     created_at
-                  FROM sys_vqueues
+                  FROM sys_vqueues v
+                  WHERE v.stage IN ('inbox', 'paused')
                   LIMIT 1000
                 ) v
               WHERE v.id IN (

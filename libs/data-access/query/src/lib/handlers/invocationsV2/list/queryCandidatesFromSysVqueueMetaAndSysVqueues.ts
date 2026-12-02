@@ -14,8 +14,8 @@ import {
   vqueueFilterClauses,
   vqueueMetadataPredicates,
   vqueueSampleColumns,
-  vqueueStagePredicate,
-  vqueueStatusPredicate,
+  vqueueSampleStagePin,
+  vqueueStatusPredicates,
 } from './vqueueFilters.js';
 
 /**
@@ -38,14 +38,7 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
     query.statuses,
     'vm',
   );
-  const statusPredicates = !query.statuses
-    ? []
-    : query.statuses.length === 0
-      ? ['FALSE']
-      : [
-          vqueueStagePredicate(query.statuses, 'v'),
-          vqueueStatusPredicate(query.statuses, 'v'),
-        ];
+  const statusPredicates = vqueueStatusPredicates(query.statuses, 'v');
   const entryPredicates = [
     ...statusPredicates,
     ...vqueueFilterClauses(query.filters, 'sys_vqueues', 'v'),
@@ -59,7 +52,7 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
       : '';
   const source =
     mode.type === 'sampled'
-      ? `(\n          SELECT\n            ${['id', ...vqueueSampleColumns(query.filters, query.statuses, query.sort?.field)].join(',\n            ')}\n          FROM sys_vqueues\n          LIMIT ${mode.sampleSize}\n        ) v`
+      ? `(\n          SELECT\n            ${['id', ...vqueueSampleColumns(query.filters, query.statuses, query.sort?.field)].join(',\n            ')}\n          FROM sys_vqueues${vqueueSampleStagePin(query.statuses, '          ')}\n          LIMIT ${mode.sampleSize}\n        ) v`
       : 'sys_vqueues v';
 
   const candidatesPromise = context.query(

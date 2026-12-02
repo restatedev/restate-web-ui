@@ -21,7 +21,8 @@ import {
   vqueueFilterClauses,
   vqueueMetadataPredicates,
   vqueueSampleColumns,
-  vqueueStatusPredicate,
+  vqueueSampleStagePin,
+  vqueueStatusPredicates,
 } from '../list/vqueueFilters.js';
 import { queryInvocationCountFromInvocationStatusAndState } from './queryInvocationSummaryFromInvocationStatusAndState.js';
 
@@ -39,15 +40,6 @@ type CountableSourcePlan = Exclude<
   { source: 'best_effort_sys_invocation_status' }
 >;
 
-function vqueueStatusPredicates(
-  statuses: SysVqueuesQueryPlan['statuses'],
-  alias: string,
-) {
-  if (!statuses) return [];
-  if (statuses.length === 0) return ['FALSE'];
-  return [vqueueStatusPredicate(statuses, alias)];
-}
-
 async function queryCountFromSysVqueues(
   context: QueryContext,
   query: SysVqueuesQueryPlan,
@@ -59,7 +51,7 @@ async function queryCountFromSysVqueues(
   ];
   const source =
     mode.type === 'sampled'
-      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, [], context.features).join(',\n          ')}\n        FROM sys_vqueues\n        LIMIT ${mode.sampleSize}\n      ) v`
+      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, [], context.features).join(',\n          ')}\n        FROM sys_vqueues${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${mode.sampleSize}\n      ) v`
       : 'sys_vqueues v';
   const { rows } = (await context.query(
     `
@@ -91,7 +83,7 @@ async function queryCountFromSysVqueueMetaAndSysVqueues(
   ];
   const source =
     mode.type === 'sampled'
-      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, ['id']).join(',\n          ')}\n        FROM sys_vqueues\n        LIMIT ${mode.sampleSize}\n      ) v`
+      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, ['id']).join(',\n          ')}\n        FROM sys_vqueues${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${mode.sampleSize}\n      ) v`
       : 'sys_vqueues v';
   const { rows } = (await context.query(
     `

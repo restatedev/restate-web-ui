@@ -32,12 +32,13 @@ bounded `sys_vqueue_meta + sys_vqueues`, then best-effort
 `sys_invocation_status`.
 
 The metadata branch runs `COUNT(*)` over the same queue predicates with
-`LIMIT 1,000,001` in parallel. Reaching the sentinel returns
+`LIMIT 100,001` in parallel. Reaching the sentinel returns
 `isPartial: true` and `partial.reason: 'vqueue-limit'`. There is no
 `sys_vqueues`/`sys_invocation_status` population join.
 
 Sampled mode puts `LIMIT S` on the candidate population before request
-predicates. The service branch samples `sys_vqueues` and keeps the bounded
+predicates. A `sys_vqueues` sample keeps only the requested stages, so finished
+entries don't fill the sample of a live status. The service branch samples `sys_vqueues` and keeps the bounded
 metadata semi-join.
 
 | Filters                                                                                                                                          | Sorts                       |
@@ -82,15 +83,17 @@ service's invocations.
 
 ### VQueue entries that name their target (1.8.2)
 
-When `sys_vqueues` has `target_service_name`, `scope` and `limit_key` (probed
+When `sys_vqueues` has `target_service_name`, `target_handler_name`, `scope`
+and `limit_key` (probed
 together with the stage columns and sent as the `sys_vqueues.target_columns`
 feature), a request whose statuses are all live filters service and scope on the
 entries, with no metadata subquery and no queue count:
 
 `sys_vqueues WHERE <stage/status> AND v.target_service_name IN (...) [AND v.scope = ?] [ORDER BY ...] LIMIT N`
 
-`limit_key` filters entries only when V2 reads complete entry indexes;
-otherwise it stays on `sys_invocation_status`. A request that reads finished
+`target_handler_name` and `limit_key` filter entries only when V2 reads
+complete entry indexes, because elsewhere the server looks them up per entry;
+otherwise they stay on `sys_invocation_status`. A request that reads finished
 entries (no status filter, or any terminal status) keeps the plans above: V1
 resolves each entry's target from its queue, so filtering finished entries is
 slower than `sys_invocation_status`, and V2 is no faster.
