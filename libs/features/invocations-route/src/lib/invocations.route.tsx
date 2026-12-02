@@ -165,6 +165,7 @@ const COMPACT_MIN_COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   target: 180,
   status: 150,
 };
+const SUMMARY_MAX_AGE_MS = 30_000;
 const SUMMARY_STAGES = ['inbox', 'running', 'suspended', 'paused', 'finished'];
 const MIN_COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   status: INVOCATION_TABLE_COLUMN_CONFIG.status.minWidth,
@@ -344,6 +345,7 @@ function Component() {
     isError: isSummaryQueryError,
     refresh: refreshSummary,
     matchingCount: summaryMatchingCount,
+    dataUpdatedAt: summaryUpdatedAt,
     isBreakdownLoading,
     isBreakdownError,
   } = useInvocationSummary({
@@ -354,13 +356,22 @@ function Component() {
     withServiceTabs: true,
   });
   const lastListFetchKey = useRef<string | undefined>(undefined);
+  const [listFetchStartedAt, setListFetchStartedAt] = useState(0);
+  const [listRefreshCount, setListRefreshCount] = useState(0);
   const refreshSummaryOnRefetch = useCallback(
     (queryKey: readonly unknown[]) => {
       const key = JSON.stringify(queryKey);
-      if (lastListFetchKey.current === key) refreshSummary();
+      const startedAt = Date.now();
+      const isRefetch = lastListFetchKey.current === key;
+      const isSummaryOld =
+        summaryUpdatedAt > 0 &&
+        startedAt - summaryUpdatedAt > SUMMARY_MAX_AGE_MS;
+      if (isRefetch || isSummaryOld) refreshSummary();
+      if (isRefetch) setListRefreshCount((count) => count + 1);
       lastListFetchKey.current = key;
+      setListFetchStartedAt(startedAt);
     },
-    [refreshSummary],
+    [refreshSummary, summaryUpdatedAt],
   );
   const pendingStatuses = statusesInStages(
     SUMMARY_STAGES.filter(isBreakdownLoading),
@@ -459,7 +470,11 @@ function Component() {
   );
   const countsDisagree = doInvocationCountsDisagree({
     isSettled:
-      !isFetching && !isSummaryFetching && !listError && !isSummaryError,
+      !isFetching &&
+      !isSummaryFetching &&
+      !listError &&
+      !isSummaryError &&
+      summaryUpdatedAt >= listFetchStartedAt,
     statusChangedCount,
     summaryMatchCount: summaryMatchingCount,
     listIsAvailable: data != null,
@@ -482,9 +497,10 @@ function Component() {
     serviceFilter?.type === 'STRING_LIST' && serviceFilter.operation === 'IN'
       ? serviceFilter.value
       : undefined;
-  const otherFiltersKey = JSON.stringify(
+  const otherFiltersKey = JSON.stringify([
     listFilters?.filter(({ field }) => field !== 'target_service_name') ?? [],
-  );
+    listRefreshCount,
+  ]);
   const [allServiceCounts, setAllServiceCounts] = useState<{
     key: string;
     list: typeof data;
