@@ -1,4 +1,10 @@
-import { useId, type ReactNode } from 'react';
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { Button } from '@restate/ui-button';
 import {
   ContentPanel,
@@ -31,8 +37,8 @@ const styles = tv({
     split: 'flex min-h-0 flex-1',
     railColumn: 'flex shrink-0 border-r border-default/80 max-md:hidden',
     railFrame:
-      'sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)-var(--cp-toolbar-tuck,0px)-var(--cp-toolbar-tuck,0px))] flex max-h-[calc(100dvh-var(--cp-toolbar-top,0px)-var(--cp-toolbar-height,0px)+var(--cp-toolbar-tuck,0px))] w-[var(--invocations-rail-width,16rem)] shrink-0 flex-col self-start',
-    rail: 'flex min-h-0 [scrollbar-width:thin] flex-col gap-3 overflow-x-hidden overflow-y-auto px-2 pt-[calc(0.5rem+var(--cp-toolbar-tuck,0px))] pb-4',
+      'sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)-var(--cp-toolbar-tuck,0px)-var(--cp-toolbar-tuck,0px))] flex max-h-[calc(100dvh-var(--cp-toolbar-top,0px)-var(--cp-toolbar-height,0px)+var(--cp-toolbar-tuck,0px)+var(--cp-toolbar-tuck,0px))] w-[var(--invocations-rail-width,16rem)] shrink-0 flex-col self-start',
+    rail: 'relative flex min-h-0 [scrollbar-width:thin] flex-col gap-3 overflow-x-hidden overflow-y-auto px-2 pt-[calc(0.5rem+var(--cp-toolbar-tuck,0px))] pb-4',
     main: 'min-w-0 flex-1 pb-32',
     filter: 'mr-auto flex min-w-0 flex-auto items-center gap-1',
     actions: 'flex items-center gap-1',
@@ -41,6 +47,36 @@ const styles = tv({
 
 function serviceCount(entries: ServiceListEntry[]) {
   return entries.filter(({ isAll }) => !isAll).length;
+}
+
+function resultsKey(searchParams: URLSearchParams) {
+  return Array.from(searchParams)
+    .filter(([key]) => key.startsWith('filter_') || key.startsWith('sort_'))
+    .map(([key, value]) => `${key}=${value}`)
+    .join('&');
+}
+
+function useResultsScrollReset(
+  key: string,
+  splitRef: RefObject<HTMLDivElement | null>,
+  railId: string,
+) {
+  const previousKey = useRef(key);
+  useLayoutEffect(() => {
+    if (previousKey.current === key) return;
+    previousKey.current = key;
+    const split = splitRef.current;
+    if (!split) return;
+    const railFrame = document.getElementById(railId)?.parentElement;
+    const stickyTop = railFrame
+      ? Number.parseFloat(getComputedStyle(railFrame).top) || 0
+      : 0;
+    const top = Math.max(
+      0,
+      split.getBoundingClientRect().top + window.scrollY - stickyTop,
+    );
+    if (window.scrollY > top) window.scrollTo({ top, behavior: 'instant' });
+  }, [key, splitRef, railId]);
 }
 
 export function InvocationsPanel({
@@ -81,9 +117,12 @@ export function InvocationsPanel({
   const isServicesRefreshing =
     services.isLoading && heldServices !== services.entries;
   const serviceSearch = useServiceSearch(heldServices);
-  const servicesTitle = services.isLoading
-    ? 'Services'
-    : `Services · ${serviceCount(services.entries)}`;
+  const servicesTitle =
+    services.isLoading && !isServicesRefreshing
+      ? 'Services'
+      : `Services · ${serviceCount(heldServices)}`;
+  const splitRef = useRef<HTMLDivElement>(null);
+  useResultsScrollReset(resultsKey(searchParams), splitRef, railId);
 
   const heldStatusTotal = heldByStatus.reduce(
     (sum, { count }) => sum + count,
@@ -144,7 +183,7 @@ export function InvocationsPanel({
         {toolbarControls}
       </ContentPanelToolbar>
       <ContentPanelBody>
-        <div className={s.split()}>
+        <div ref={splitRef} className={s.split()}>
           <div className={s.railColumn()}>
             <div ref={railWidth.frameRef} className={s.railFrame()}>
               <aside id={railId} className={s.rail()} aria-label="Filters">
