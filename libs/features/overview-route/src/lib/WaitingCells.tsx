@@ -13,7 +13,7 @@ export function DueNowCell({
   return (
     <Cell>
       {isLoading ? (
-        <Skeleton shape="text" className="w-10" />
+        <Skeleton shape="text" className="h-3 w-10" />
       ) : due ? (
         <span className="tabular-nums">{formatNumber(due)}</span>
       ) : null}
@@ -34,7 +34,7 @@ export function OldestWaitCell({
   return (
     <Cell>
       {isLoading ? (
-        <Skeleton shape="text" className="w-12" />
+        <Skeleton shape="text" className="h-3 w-12" />
       ) : wait ? (
         <span className="tabular-nums">{wait}</span>
       ) : null}

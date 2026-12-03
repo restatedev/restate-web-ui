@@ -34,7 +34,7 @@ const KINDS: Record<
   retrying: {
     icon: IconName.Retry,
     status: 'backing-off',
-    label: 'retrying',
+    label: 'backing off',
     intent: 'warning',
     fallback: 'Waiting for the next attempt after a failure',
   },
@@ -104,7 +104,7 @@ export function NeedsAttentionCard({ className }: { className?: string }) {
       ) : isAttentionLoading ? (
         Array.from({ length: 3 }, (_, index) => (
           <CardRow key={index}>
-            <Skeleton shape="text" className="w-full" />
+            <Skeleton shape="text" className="h-3 w-full" />
           </CardRow>
         ))
       ) : visible.length === 0 ? (
@@ -120,14 +120,10 @@ export function NeedsAttentionCard({ className }: { className?: string }) {
             const kind = KINDS[item.kind];
             const detail = getItemDetail(item, waitingAsOf);
             const count = `${formatNumber(item.count)} ${kind.label}`;
-            const target = item.handler
-              ? `${item.service} / ${item.handler}`
-              : item.service;
             return (
               <CardLinkRow
                 key={`${item.kind}\x00${item.service}\x00${item.handler ?? ''}`}
                 href={getItemHref(baseUrl, item, linkParams)}
-                aria-label={`${target}: ${count}`}
               >
                 <Icon name={kind.icon} size="sm" tone="tertiary" />
                 <span className="flex min-w-0 grow basis-full flex-col py-0.5">

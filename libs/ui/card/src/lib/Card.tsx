@@ -74,11 +74,11 @@ export function Card({
 const cardHeaderStyles = tv({
   slots: {
     base: 'flex min-w-0 items-center gap-2 pr-2 pl-2.5',
-    tab: 'relative z-1 -mb-px flex h-8 min-w-0 shrink-0 items-center gap-1.5 self-end rounded-t-lg border border-b-0 bg-subtle px-2.5',
+    tab: 'relative z-1 -mb-px flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 self-end rounded-t-lg border border-b-0 bg-subtle px-2.5 -outline-offset-2 outline-focus focus-visible:outline-2',
     tabs: 'flex min-w-0 items-end gap-0.5 self-end',
     tabsHeading: 'sr-only',
     otherTab:
-      'relative -mb-px flex h-8 min-w-0 cursor-default items-center self-end rounded-t-lg border border-b-0 border-transparent px-2.5 text-muted outline-offset-[-2px] outline-focus transition-colors hover:bg-emphasis/70 hover:text-secondary focus-visible:outline-2',
+      'relative -mb-px flex h-8 min-w-0 cursor-default items-center self-end rounded-t-lg border border-b-0 border-transparent px-2.5 text-muted -outline-offset-2 outline-focus transition-colors hover:bg-emphasis/70 hover:text-secondary focus-visible:outline-2',
     otherTitle: 'truncate text-xs leading-4 font-semibold',
     icon: 'h-3.5 w-3.5 shrink-0',
     title: 'truncate text-xs leading-4 font-semibold',
@@ -190,12 +190,7 @@ export function CardHeader({
               key={tab.id}
               id={tab.id}
               className={({ isSelected }) =>
-                isSelected
-                  ? styles.tab({
-                      className:
-                        'cursor-default outline-offset-[-2px] outline-focus focus-visible:outline-2',
-                    })
-                  : styles.otherTab()
+                isSelected ? styles.tab() : styles.otherTab()
               }
             >
               {({ isSelected }) => (
