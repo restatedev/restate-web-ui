@@ -123,6 +123,51 @@ describe('POST /query/v2/invocations after a cursor', () => {
     expect(body.next).toEqual({ value: readAt(249), ids: ['inv_249'] });
   });
 
+  it('picks the page by the values the candidate query read', async () => {
+    const ids = Array.from({ length: 300 }, (_, index) => `inv_${index}`);
+    const readAt = (index: number) =>
+      new Date(Date.UTC(2026, 0, 1) + (1000 - index) * 1000).toISOString();
+    setResponder((statement) => {
+      if (statement.includes('FROM sys_invocation_status ss')) {
+        return ids.map((id, index) => ({ id, created_at: readAt(index) }));
+      }
+      if (statement.includes('FROM sys_invocation i')) {
+        return ids.map((id, index) =>
+          rawInvocation(id, {
+            created_at:
+              index === 299 ? '2027-01-01T00:00:00.000Z' : readAt(index),
+          }),
+        );
+      }
+      return ids.map((entry_id) => ({
+        entry_id,
+        stage: 'inbox',
+        status: 'backing-off',
+      }));
+    });
+
+    const response = await post('/v2/invocations', {
+      filters: [
+        status(['backing-off']),
+        {
+          field: 'target_handler_name',
+          type: 'STRING_LIST',
+          operation: 'IN',
+          value: ['run'],
+        },
+      ],
+      sort: { field: 'created_at', order: 'DESC' },
+    });
+    const body = await response.json();
+
+    expect(sql[0]).toContain('LIMIT 500');
+    expect(body.rows).toHaveLength(250);
+    expect(body.rows.map(({ id }: { id: string }) => id)).not.toContain(
+      'inv_299',
+    );
+    expect(body.next).toEqual({ value: readAt(249), ids: ['inv_249'] });
+  });
+
   it('bounds an id filter after hydration', async () => {
     setResponder((statement) => {
       if (statement.includes('FROM sys_invocation i')) {

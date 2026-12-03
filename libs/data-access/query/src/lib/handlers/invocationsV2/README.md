@@ -77,11 +77,12 @@ so its rows are bounded the same way after hydration. Breaking ties with
 `ORDER BY` instead made the Failed view 6× slower (74 → 458 ms on 2.8M
 invocations).
 
-Candidate queries also return the sort value they read, and `next` comes from
-those values. Hydrated rows are ordered by their current sort value, but an
-entry that transitions between the two reads has a newer `transitioned_at`:
-cutting by it would move an `ASC` cursor to now and skip every row in between.
-A page ends at its 250th row when hydration kept more; otherwise where the
+Candidate queries also return the sort value they read. A page is the first
+250 hydrated rows by those values, shown in order of their current value, and
+`next` comes from the read values too. An entry that transitions between the
+two reads has a newer `transitioned_at`, and paging by it would skip rows: an
+`ASC` cursor would jump to now, and a `DESC` page would end at the entry's old
+value. A page ends at its 250th row when hydration kept more; otherwise where the
 candidate query stopped, so the next page doesn't read dropped candidates
 again. In a merged plan, the cursor never passes the point where a capped half
 stopped; rows the other half returned beyond it come again on the next page,

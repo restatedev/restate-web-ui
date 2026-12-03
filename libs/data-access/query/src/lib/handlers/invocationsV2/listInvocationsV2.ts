@@ -61,9 +61,12 @@ export async function listInvocationsV2(
       ? rowsWithinCursor(loaded.rows, sourceSortValues, sort.order, after)
       : loaded.rows;
   const rows = sort
-    ? sortRowsBySortValue(loadedRows, loaded.sortValues, sort.order)
+    ? sortRowsBySortValue(loadedRows, sourceSortValues, sort.order)
     : loadedRows;
-  const limitedRows = rows.slice(0, INVOCATIONS_V2_LIMIT);
+  const pageRows = rows.slice(0, INVOCATIONS_V2_LIMIT);
+  const limitedRows = sort
+    ? sortRowsBySortValue(pageRows, loaded.sortValues, sort.order)
+    : pageRows;
   const limitedRowIds = new Set(limitedRows.map((row) => row.id));
   const statusChangedInvocationIds = loaded.statusChangedInvocationIds.filter(
     (id) => limitedRowIds.has(id),
