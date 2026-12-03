@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Card, CardHeader } from '@restate/ui-card';
 import { Button } from '@restate/ui-button';
@@ -12,6 +13,7 @@ import {
 } from '@restate/ui-charts';
 import { STATUS_LABELS } from '@restate/features-status-chart';
 import { formatNumber } from '@restate/util-intl';
+import { tv } from '@restate/util-styles';
 import { toCompletedInvocationsBucketHref } from '@restate/util-invocation-links';
 import { useOverviewContext } from './OverviewContext';
 import { TimeRangeDropdown } from './TimeRangeToggle';
@@ -19,34 +21,80 @@ import { useCompletedTimeline } from './useCompletedTimeline';
 import {
   COMPLETED_TIMELINE_OUTCOMES,
   COMPLETED_TIMELINE_RANGES,
+  getCompletedBucketOutcome,
   getCompletedTimelineAxis,
+  stackCompletedTimelineRows,
   type CompletedTimelineOutcome,
   type CompletedTimelineRow,
 } from './completedTimeline';
 
 const OUTCOME_COLORS: Record<CompletedTimelineOutcome, string> = {
-  succeeded:
-    'color-mix(in oklab, var(--background-color-success) 70%, var(--background-color-surface))',
-  failed:
-    'color-mix(in oklab, var(--background-color-danger) 85%, var(--background-color-surface))',
+  succeeded: 'var(--background-color-success)',
+  failed: 'var(--background-color-danger)',
   cancelled: 'var(--background-color-neutral)',
   killed: 'var(--background-color-neutral-strong)',
 };
+
+const legendItemStyles = tv({
+  base: 'gap-1.5',
+  variants: {
+    isHidden: {
+      true: 'text-subtle',
+      false: 'text-tertiary',
+    },
+  },
+});
+
+function getLegendDotStyle(
+  outcome: CompletedTimelineOutcome,
+  isHidden: boolean,
+) {
+  const color = OUTCOME_COLORS[outcome];
+  return isHidden
+    ? {
+        boxShadow: `inset 0 0 0 1.5px color-mix(in oklab, ${color} 45%, transparent)`,
+      }
+    : {
+        backgroundColor: `color-mix(in oklab, ${color} 28%, transparent)`,
+        boxShadow: `inset 0 0 0 1.5px ${color}`,
+      };
+}
 
 export function CompletedTimelineCard({ className }: { className?: string }) {
   const { baseUrl, linkParams } = useOverviewContext();
   const navigate = useNavigate();
   const timeline = useCompletedTimeline();
+  const [hiddenOutcomes, setHiddenOutcomes] = useState<
+    CompletedTimelineOutcome[]
+  >([]);
+  const visibleOutcomes = useMemo(
+    () =>
+      COMPLETED_TIMELINE_OUTCOMES.filter(
+        (outcome) => !hiddenOutcomes.includes(outcome),
+      ),
+    [hiddenOutcomes],
+  );
+  const rows = useMemo(
+    () => stackCompletedTimelineRows(timeline.rows, visibleOutcomes),
+    [timeline.rows, visibleOutcomes],
+  );
   const range =
     COMPLETED_TIMELINE_RANGES.find(({ value }) => value === timeline.range) ??
     COMPLETED_TIMELINE_RANGES[1];
   const windowStart = timeline.window.starts[0] ?? timeline.window.end;
-  const axis = getCompletedTimelineAxis(timeline.rows);
+  const axis = getCompletedTimelineAxis(rows);
+  const bucketOutcome = getCompletedBucketOutcome(visibleOutcomes);
   const isEmpty =
     !timeline.isLoading &&
     !timeline.isError &&
     !timeline.needsLoad &&
     timeline.totals.total === 0;
+  const toggleOutcome = (outcome: CompletedTimelineOutcome) =>
+    setHiddenOutcomes((hidden) =>
+      hidden.includes(outcome)
+        ? hidden.filter((hiddenOutcome) => hiddenOutcome !== outcome)
+        : [...hidden, outcome],
+    );
 
   return (
     <Card className={className}>
@@ -83,23 +131,34 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
           </p>
         ) : (
           <>
-            <ul className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 px-1">
-              {COMPLETED_TIMELINE_OUTCOMES.map((outcome) => (
-                <li
-                  key={outcome}
-                  className="flex items-center gap-1.5 text-2xs text-tertiary"
-                >
-                  <span
-                    aria-hidden
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: OUTCOME_COLORS[outcome] }}
-                  />
-                  {STATUS_LABELS[outcome] ?? outcome}
-                </li>
-              ))}
-            </ul>
+            <div
+              role="group"
+              aria-label="Outcomes in the chart"
+              className="flex flex-wrap items-center justify-end gap-0.5"
+            >
+              {COMPLETED_TIMELINE_OUTCOMES.map((outcome) => {
+                const isHidden = hiddenOutcomes.includes(outcome);
+                return (
+                  <Button
+                    key={outcome}
+                    variant="ghost"
+                    size="xs"
+                    aria-pressed={!isHidden}
+                    className={legendItemStyles({ isHidden })}
+                    onClick={() => toggleOutcome(outcome)}
+                  >
+                    <span
+                      aria-hidden
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={getLegendDotStyle(outcome, isHidden)}
+                    />
+                    {STATUS_LABELS[outcome] ?? outcome}
+                  </Button>
+                );
+              })}
+            </div>
             <div className="min-h-44 min-w-0 flex-auto">
-              <ResponsiveChart<CompletedTimelineRow> data={timeline.rows}>
+              <ResponsiveChart<CompletedTimelineRow> data={rows}>
                 <TimeXAxis
                   dataKey="start"
                   min={windowStart}
@@ -114,30 +173,31 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
                 <Tooltip
                   trigger="item"
                   formatValue={(value) => formatNumber(value)}
-                  series={COMPLETED_TIMELINE_OUTCOMES.map((outcome) => ({
+                  series={visibleOutcomes.map((outcome) => ({
                     dataKey: outcome,
                     label: STATUS_LABELS[outcome] ?? outcome,
                     color: OUTCOME_COLORS[outcome],
                   }))}
                 />
-                {COMPLETED_TIMELINE_OUTCOMES.map((outcome) => (
+                {visibleOutcomes.map((outcome) => (
                   <BarTimeSeries<CompletedTimelineRow>
                     key={outcome}
                     id={outcome}
                     name={STATUS_LABELS[outcome] ?? outcome}
-                    variant="flat"
+                    variant="glass"
                     dataKey={outcome}
                     stackStartKey={`${outcome}Start`}
                     stackTotalKey="total"
                     startRangeKey="start"
                     endRangeKey="end"
                     color={OUTCOME_COLORS[outcome]}
-                    liveIndex={timeline.rows.length - 1}
+                    liveIndex={rows.length - 1}
                     onSelect={({ data }) =>
                       navigate(
                         toCompletedInvocationsBucketHref(baseUrl, {
                           start: new Date(data.start),
                           end: new Date(data.end),
+                          outcome: bucketOutcome,
                           existingParams: linkParams,
                         }),
                       )

@@ -163,16 +163,32 @@ export function buildCompletedTimelineRows(
     const row = rows[index];
     if (!row) continue;
     row[bucket.outcome] += bucket.count;
-    row.total += bucket.count;
   }
-  for (const row of rows) {
-    let stack = 0;
-    for (const outcome of COMPLETED_TIMELINE_OUTCOMES) {
-      row[`${outcome}Start`] = stack;
-      stack += row[outcome];
+  return stackCompletedTimelineRows(rows, COMPLETED_TIMELINE_OUTCOMES);
+}
+
+export function stackCompletedTimelineRows(
+  rows: CompletedTimelineRow[],
+  outcomes: readonly CompletedTimelineOutcome[],
+): CompletedTimelineRow[] {
+  return rows.map((row) => {
+    const stacked = { ...row, total: 0 };
+    for (const outcome of outcomes) {
+      stacked[`${outcome}Start`] = stacked.total;
+      stacked.total += row[outcome];
     }
-  }
-  return rows;
+    return stacked;
+  });
+}
+
+export function getCompletedBucketOutcome(
+  outcomes: readonly CompletedTimelineOutcome[],
+) {
+  const [only] = outcomes;
+  if (outcomes.length === 1 && only) return only;
+  return outcomes.length === 0 || outcomes.includes('succeeded')
+    ? 'completed'
+    : 'unsuccessful';
 }
 
 export function sumCompletedTimeline(rows: CompletedTimelineRow[]) {
