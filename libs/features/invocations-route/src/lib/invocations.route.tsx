@@ -2,12 +2,9 @@ import { useInvocationSearchParams } from './useInvocationSearchParams';
 import { Button, SubmitButton } from '@restate/ui-button';
 import { PanelTable, PanelTableColumn } from '@restate/ui-table';
 import {
-  Dropdown,
   DropdownItem,
   DropdownMenu,
-  DropdownPopover,
   DropdownSection,
-  DropdownTrigger,
 } from '@restate/ui-dropdown';
 import { Icon, IconName } from '@restate/ui-icons';
 import {
@@ -118,6 +115,7 @@ import {
   resolveInvocationPopulationCount,
 } from './invocationSummaryMatchCount';
 import { RefreshButton } from './RefreshButton';
+import { ViewMenu } from './ViewMenu';
 import {
   BatchBannerCell,
   type BatchBannerRow,
@@ -787,8 +785,6 @@ function Component() {
       </DropdownMenu>
     </DropdownSection>
   );
-  const scanMode =
-    listSampled || Boolean(data?.isPartial) ? 'partial' : 'complete';
   const toolbarControls = (
     <>
       <Sort
@@ -803,49 +799,12 @@ function Component() {
           ({ field }) => field,
         )}
       />
-      <Dropdown>
-        <DropdownTrigger>
-          <Button
-            variant="secondary"
-            className="flex items-center gap-1.5 self-end rounded-lg p-0.5 px-2 text-0.5xs max-sm:py-1.25"
-          >
-            <Icon
-              name={IconName.TableProperties}
-              size="sm"
-              className="aspect-square opacity-70"
-            />
-            <span className="max-sm:sr-only">View</span>
-          </Button>
-        </DropdownTrigger>
-        <DropdownPopover>
-          <DropdownSection title="Scan">
-            <DropdownMenu
-              selectable
-              selectedItems={[scanMode]}
-              onSelect={(key) => changeListMode(key === 'partial')}
-              aria-label="Scan"
-            >
-              <DropdownItem value="partial">
-                <div className="flex flex-col gap-0.5 whitespace-normal">
-                  <span>Partial</span>
-                  <span className="text-xs font-normal opacity-70">
-                    Loads fast, but may leave some invocations out
-                  </span>
-                </div>
-              </DropdownItem>
-              <DropdownItem value="complete">
-                <div className="flex flex-col gap-0.5 whitespace-normal">
-                  <span>Complete</span>
-                  <span className="text-xs font-normal opacity-70">
-                    Scans every invocation for exact totals and sorting
-                  </span>
-                </div>
-              </DropdownItem>
-            </DropdownMenu>
-          </DropdownSection>
-          {columnsSection}
-        </DropdownPopover>
-      </Dropdown>
+      <ViewMenu
+        scan={listSampled ? 'partial' : 'complete'}
+        onScanChange={(scan) => changeListMode(scan === 'partial')}
+      >
+        {columnsSection}
+      </ViewMenu>
       {/* Share the batch menu with tenant view while preserving the main list's counts and filter schema. */}
       <InvocationBatchActions
         invocationIds={Array.from(selectedInvocationIds)}
