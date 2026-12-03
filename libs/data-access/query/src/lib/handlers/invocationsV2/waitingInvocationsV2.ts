@@ -1,7 +1,7 @@
 import type { components } from '@restate/data-access-admin-api-spec';
-import type { QueryContext } from '../shared.js';
+import { chunkIds, type QueryContext } from '../shared.js';
 import { parseVqueueBlockedResource } from '../vqueueScheduler.js';
-import { sqlString } from './shared.js';
+import { sqlString, sqlStringList } from './shared.js';
 
 export type WaitingInvocationsV2Args =
   components['schemas']['WaitingInvocationsV2RequestBody'];
@@ -14,13 +14,27 @@ type DueRow = {
   oldest_due_at?: unknown;
 };
 
-type BlockedRow = {
-  service_name?: unknown;
+type BlockedQueueRow = {
+  id?: unknown;
   blocked_on?: unknown;
-  queues?: unknown;
-  invocations?: unknown;
-  example?: unknown;
+  num_inbox?: unknown;
+  blocked_on_json?: unknown;
 };
+
+type QueueServiceRow = {
+  id?: unknown;
+  service_name?: unknown;
+};
+
+type BlockedGroup = {
+  service: string;
+  blockedOn: string;
+  queues: number;
+  invocations: number;
+  example?: string;
+};
+
+const MAX_BLOCKED_QUEUES = 10_000;
 
 function stringValue(value: unknown): string | undefined {
   return value === null || value === undefined || value === ''
@@ -56,39 +70,79 @@ function queryDueByService(context: QueryContext, asOf: string) {
   ) as Promise<{ rows: DueRow[] }>;
 }
 
-function queryBlockedByService(context: QueryContext) {
-  return context.query(
+async function queryBlockedByService(context: QueryContext) {
+  const { rows: queues } = (await context.query(
     `
-      SELECT
-        m.service_name,
-        s.blocked_on,
-        COUNT(1) AS queues,
-        SUM(s.num_inbox) AS invocations,
-        MIN(s.blocked_on_json) AS example
-      FROM sys_scheduler s
-      JOIN sys_vqueue_meta m ON m.id = s.id
-      WHERE s.status = 'blocked'
-      GROUP BY m.service_name, s.blocked_on
+      SELECT id, blocked_on, num_inbox, blocked_on_json
+      FROM sys_scheduler
+      WHERE status = 'blocked'
+      LIMIT ${MAX_BLOCKED_QUEUES}
     `.trim(),
-    'invocations-v2/blocked-queues-by-service',
-  ) as Promise<{ rows: BlockedRow[] }>;
+    'invocations-v2/blocked-queues',
+  )) as { rows: BlockedQueueRow[] };
+  const ids = [
+    ...new Set(
+      queues
+        .map((queue) => stringValue(queue.id))
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ];
+  const serviceByQueue = new Map<string, string>();
+  const lookups = await Promise.all(
+    chunkIds(ids).map(
+      (chunk) =>
+        context.query(
+          `SELECT id, service_name FROM sys_vqueue_meta WHERE id IN (${sqlStringList(chunk)})`,
+          'invocations-v2/blocked-queue-services',
+        ) as Promise<{ rows: QueueServiceRow[] }>,
+    ),
+  );
+  for (const { rows } of lookups) {
+    for (const row of rows) {
+      const id = stringValue(row.id);
+      const service = stringValue(row.service_name);
+      if (id && service) serviceByQueue.set(id, service);
+    }
+  }
+  return groupBlocked(queues, serviceByQueue);
 }
 
-function groupBlocked(rows: BlockedRow[]) {
-  const byService = new Map<string, WaitingBlocked[]>();
-  for (const row of rows) {
-    const service = stringValue(row.service_name);
-    const blockedOn = stringValue(row.blocked_on);
+function groupBlocked(
+  queues: BlockedQueueRow[],
+  serviceByQueue: Map<string, string>,
+) {
+  const groups = new Map<string, BlockedGroup>();
+  for (const queue of queues) {
+    const id = stringValue(queue.id);
+    const service = id ? serviceByQueue.get(id) : undefined;
+    const blockedOn = stringValue(queue.blocked_on);
     if (!service || !blockedOn) continue;
-    const example = parseVqueueBlockedResource(row.example);
-    const blocked = byService.get(service) ?? [];
-    blocked.push({
+    const key = `${service}\x00${blockedOn}`;
+    const group = groups.get(key) ?? {
+      service,
       blockedOn,
-      queues: countValue(row.queues),
-      invocations: countValue(row.invocations),
+      queues: 0,
+      invocations: 0,
+    };
+    group.queues += 1;
+    group.invocations += countValue(queue.num_inbox);
+    const example = stringValue(queue.blocked_on_json);
+    if (example && (group.example === undefined || example < group.example)) {
+      group.example = example;
+    }
+    groups.set(key, group);
+  }
+  const byService = new Map<string, WaitingBlocked[]>();
+  for (const group of groups.values()) {
+    const example = parseVqueueBlockedResource(group.example);
+    const blocked = byService.get(group.service) ?? [];
+    blocked.push({
+      blockedOn: group.blockedOn,
+      queues: group.queues,
+      invocations: group.invocations,
       ...(example && { example }),
     });
-    byService.set(service, blocked);
+    byService.set(group.service, blocked);
   }
   for (const blocked of byService.values()) {
     blocked.sort((a, b) => b.invocations - a.invocations);
@@ -101,15 +155,11 @@ export async function waitingInvocationsV2(
 ): Promise<Response> {
   const asOf = new Date().toISOString();
   const startedAt = Date.now();
-  const [due, blocked] = await Promise.all([
+  const [due, blockedByService] = await Promise.all([
     queryDueByService(this, asOf),
-    queryBlockedByService(this).then(
-      ({ rows }) => rows,
-      () => undefined,
-    ),
+    queryBlockedByService(this).catch(() => undefined),
   ]);
   const queryDurationMs = Date.now() - startedAt;
-  const blockedByService = groupBlocked(blocked ?? []);
   const services: WaitingService[] = due.rows
     .map((row) => {
       const service = stringValue(row.service_name);
@@ -119,7 +169,7 @@ export async function waitingInvocationsV2(
             service,
             due: countValue(row.due),
             ...(oldest && { oldestDueAt: oldest }),
-            blocked: blockedByService.get(service) ?? [],
+            blocked: blockedByService?.get(service) ?? [],
           }
         : undefined;
     })
@@ -132,6 +182,6 @@ export async function waitingInvocationsV2(
     asOf,
     services,
     queryDurationMs,
-    ...(blocked === undefined && { blockedIsUnavailable: true }),
+    ...(blockedByService === undefined && { blockedIsUnavailable: true }),
   });
 }

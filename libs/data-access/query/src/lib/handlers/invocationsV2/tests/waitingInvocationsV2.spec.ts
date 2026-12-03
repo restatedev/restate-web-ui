@@ -19,46 +19,71 @@ describe('POST /query/v2/invocations/waiting', () => {
     vi.setSystemTime('2026-01-01T00:10:00.000Z');
   });
 
-  it('groups due entries by the service they name and adds what holds them', async () => {
-    setResponder((statement) =>
-      statement.includes('sys_scheduler')
-        ? [
-            {
-              service_name: 'Ledger',
-              blocked_on: 'lock',
-              queues: 3,
-              invocations: 12,
-              example: LOCK_EXAMPLE,
-            },
-            {
-              service_name: 'Payments',
-              blocked_on: 'invoker-concurrency',
-              queues: 1,
-              invocations: 2,
-              example: null,
-            },
-            {
-              service_name: 'Payments',
-              blocked_on: 'limit-key-concurrency',
-              queues: 1,
-              invocations: '40',
-              example: RULE_EXAMPLE,
-            },
-          ]
-        : [
-            {
-              service_name: 'Ledger',
-              due: 12,
-              oldest_due_at: '2026-01-01T00:00:00Z',
-            },
-            {
-              service_name: 'Payments',
-              due: '40',
-              oldest_due_at: '2026-01-01T00:09:00Z',
-            },
-            { service_name: 'Emails', due: 0, oldest_due_at: null },
-          ],
-    );
+  it('groups due entries by the service they name and adds what holds their queues', async () => {
+    setResponder((statement) => {
+      if (statement.includes('FROM sys_scheduler')) {
+        return [
+          {
+            id: 'vq_l1',
+            blocked_on: 'lock',
+            num_inbox: 4,
+            blocked_on_json: LOCK_EXAMPLE,
+          },
+          {
+            id: 'vq_l2',
+            blocked_on: 'lock',
+            num_inbox: 5,
+            blocked_on_json: LOCK_EXAMPLE,
+          },
+          {
+            id: 'vq_l3',
+            blocked_on: 'lock',
+            num_inbox: 3,
+            blocked_on_json: LOCK_EXAMPLE,
+          },
+          {
+            id: 'vq_p1',
+            blocked_on: 'invoker-concurrency',
+            num_inbox: 2,
+            blocked_on_json: null,
+          },
+          {
+            id: 'vq_p2',
+            blocked_on: 'limit-key-concurrency',
+            num_inbox: '40',
+            blocked_on_json: RULE_EXAMPLE,
+          },
+          {
+            id: 'vq_gone',
+            blocked_on: 'lock',
+            num_inbox: 7,
+            blocked_on_json: LOCK_EXAMPLE,
+          },
+        ];
+      }
+      if (statement.includes('FROM sys_vqueue_meta')) {
+        return [
+          { id: 'vq_l1', service_name: 'Ledger' },
+          { id: 'vq_l2', service_name: 'Ledger' },
+          { id: 'vq_l3', service_name: 'Ledger' },
+          { id: 'vq_p1', service_name: 'Payments' },
+          { id: 'vq_p2', service_name: 'Payments' },
+        ];
+      }
+      return [
+        {
+          service_name: 'Ledger',
+          due: 12,
+          oldest_due_at: '2026-01-01T00:00:00Z',
+        },
+        {
+          service_name: 'Payments',
+          due: '40',
+          oldest_due_at: '2026-01-01T00:09:00Z',
+        },
+        { service_name: 'Emails', due: 0, oldest_due_at: null },
+      ];
+    });
 
     const response = await post('/v2/invocations/waiting', {}, V2);
 
@@ -72,16 +97,11 @@ describe('POST /query/v2/invocations/waiting', () => {
             WHERE stage = 'inbox'
               AND next_at <= '2026-01-01T00:10:00.000Z'
             GROUP BY target_service_name",
-        "SELECT
-              m.service_name,
-              s.blocked_on,
-              COUNT(1) AS queues,
-              SUM(s.num_inbox) AS invocations,
-              MIN(s.blocked_on_json) AS example
-            FROM sys_scheduler s
-            JOIN sys_vqueue_meta m ON m.id = s.id
-            WHERE s.status = 'blocked'
-            GROUP BY m.service_name, s.blocked_on",
+        "SELECT id, blocked_on, num_inbox, blocked_on_json
+            FROM sys_scheduler
+            WHERE status = 'blocked'
+            LIMIT 10000",
+        "SELECT id, service_name FROM sys_vqueue_meta WHERE id IN ('vq_l1', 'vq_l2', 'vq_l3', 'vq_p1', 'vq_p2', 'vq_gone')",
       ]
     `);
     expect(await response.json()).toEqual({
