@@ -6,7 +6,6 @@ import { ServiceList } from './ServiceList';
 const entries: ServiceListEntry[] = ['Alpha', 'Beta', 'Gamma'].map((name) => ({
   id: name,
   name,
-  href: '',
 }));
 
 function renderList(selected: string[]) {

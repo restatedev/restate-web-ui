@@ -6,22 +6,15 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import {
   QueryClient,
   QueryClientProvider,
   useQuery,
 } from '@tanstack/react-query';
+import { useState } from 'react';
 import { flushSync } from 'react-dom';
-import {
-  createMemoryRouter,
-  RouterProvider,
-  useHref,
-  useNavigate,
-} from 'react-router';
-import { RouterProvider as AriaRouterProvider } from 'react-aria-components';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ContentPanel } from '@restate/ui-content-panel';
 import {
   getInvocationStatusesForStage,
   INVOCATION_STATUS_DEFINITIONS,
@@ -133,18 +126,16 @@ function summaryFor(
   };
 }
 
-function setup(withSummary = false) {
+function setup() {
   const loader = deferred();
   const results = deferred();
-  const navigations = vi.fn();
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   clients.push(client);
-  if (withSummary) client.setQueryData(['summary', 'all'], summaryFor('all'));
+  client.setQueryData(['summary', 'all'], summaryFor('all'));
 
   function Page() {
-    const navigate = useNavigate();
     const [params] = useInvocationSearchParams();
     const value = params.get('filter_target_service_name');
     const service: string = value ? JSON.parse(value).value[0] : 'all';
@@ -154,13 +145,12 @@ function setup(withSummary = false) {
         if (service !== 'all') await results.promise;
         return summaryFor(service);
       },
-      enabled: withSummary,
     });
-    const tabs = useServiceTabs(
+    const { entries } = useServiceTabs(
       summary.data,
       deployments,
       undefined,
-      withSummary && summary.isPending,
+      summary.isPending,
     );
     const query = useQuery({
       queryKey: ['invocations', service],
@@ -170,19 +160,18 @@ function setup(withSummary = false) {
       },
     });
     return (
-      <AriaRouterProvider
-        useHref={useHref}
-        navigate={(href, options) => {
-          navigations(href, options);
-          void navigate(href, options);
-        }}
-      >
-        <ContentPanel tabs={tabs}>
-          <output aria-label="Rows">
-            {query.isPending ? 'Loading invocations' : query.data}
-          </output>
-        </ContentPanel>
-      </AriaRouterProvider>
+      <>
+        <ol aria-label="Services">
+          {entries.map(({ id, badge, previousCount }) => (
+            <li key={id} data-id={id}>
+              {`${id} ${badge?.count ?? previousCount ?? ''}`}
+            </li>
+          ))}
+        </ol>
+        <output aria-label="Rows">
+          {query.isPending ? 'Loading invocations' : query.data}
+        </output>
+      </>
     );
   }
 
@@ -212,7 +201,7 @@ function setup(withSummary = false) {
       <RouterProvider router={router} flushSync={flushSync} />
     </QueryClientProvider>,
   );
-  return { loader, results, navigations, router };
+  return { loader, results, router };
 }
 
 function CountFilterPage() {
@@ -238,6 +227,36 @@ function CountFilterPage() {
 }
 
 describe('service tab navigation', () => {
+  it('keeps the same entries when the page re-renders for something else', async () => {
+    const summary = summaryFor('all');
+    const seen: unknown[] = [];
+    function Page() {
+      const [renders, setRenders] = useState(0);
+      const { entries } = useServiceTabs(
+        summary,
+        deployments,
+        undefined,
+        false,
+      );
+      seen.push(entries);
+      return (
+        <button onClick={() => setRenders(renders + 1)}>
+          {`Rendered ${renders}`}
+        </button>
+      );
+    }
+    const router = createMemoryRouter(
+      [{ path: '/invocations', element: <Page /> }],
+      { basename: '/ui', initialEntries: ['/ui/invocations'] },
+    );
+    routers.push(router);
+    render(<RouterProvider router={router} />);
+    const settled = seen.at(-1);
+    fireEvent.click(await screen.findByRole('button'));
+    await screen.findByText('Rendered 1');
+    expect(seen.at(-1)).toBe(settled);
+  });
+
   it('re-sorts services by their new counts once another filter changes', async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },
@@ -284,101 +303,45 @@ describe('service tab navigation', () => {
     await waitFor(() => expect(topServices()).toEqual(byTotal));
   });
 
-  it('keeps established tab positions through loading and changed counts, including undeployed services', async () => {
-    const { loader, results } = setup(true);
+  it('keeps established service positions through loading and changed counts, including undeployed services', async () => {
+    const { loader, results, router } = setup();
     await screen.findByText('all rows');
-    const tabOrder = () =>
-      screen.getAllByRole('tab').map((tab) => tab.getAttribute('data-key'));
-    const before = tabOrder();
+    const order = () =>
+      screen
+        .getAllByRole('listitem')
+        .map((item) => item.getAttribute('data-id'));
+    const before = order();
     expect(before).toEqual([
       '__all__',
       'NoisyService',
       'LegacyService',
       'HealthyService',
       'AgentSession',
+      'OtherA',
+      'OtherB',
+      'OverflowService',
     ]);
-    fireEvent.click(screen.getByRole('tab', { name: /^AgentSession/ }));
+    act(() => {
+      void router.navigate(
+        '/invocations?filter_target_service_name=%7B%22operation%22%3A%22IN%22%2C%22value%22%3A%5B%22AgentSession%22%5D%7D',
+      );
+    });
     expect(screen.getByLabelText('Rows').textContent).toBe(
       'Loading invocations',
     );
-    expect(tabOrder()).toEqual(before);
-    expect(screen.getByRole('tab', { name: 'NoisyService' })).toBeTruthy();
+    expect(order()).toEqual(before);
     await act(async () => loader.resolve());
-    expect(tabOrder()).toEqual(before);
+    expect(order()).toEqual(before);
     await act(async () => results.resolve());
     await waitFor(() =>
       expect(
-        screen.getByRole('tab', { name: /^AgentSession/ }).textContent,
+        screen
+          .getAllByRole('listitem')
+          .find((item) => item.getAttribute('data-id') === 'AgentSession')
+          ?.textContent,
       ).toContain('999'),
     );
-    expect(tabOrder()).toEqual(before);
-  });
-
-  it.each(['inline', 'overflow', 'mobile'] as const)(
-    'updates the %s selection while navigation and results are still pending',
-    async (surface) => {
-      const { loader, results, navigations } = setup();
-      const user = userEvent.setup();
-      await screen.findByText('all rows');
-      const service = surface === 'inline' ? 'AgentSession' : 'OverflowService';
-      if (surface === 'inline') {
-        expect(
-          screen.getByRole('tab', { name: service }).getAttribute('href'),
-        ).toContain('/ui/invocations?');
-        await user.click(screen.getByRole('tab', { name: service }));
-      } else {
-        await user.click(
-          screen.getByRole('button', {
-            name: surface === 'overflow' ? 'More' : 'All services',
-          }),
-        );
-        await user.click(
-          await screen.findByRole('menuitem', { name: service }),
-        );
-      }
-      expect(navigations).toHaveBeenLastCalledWith(expect.any(String), {
-        flushSync: true,
-        preventScrollReset: true,
-      });
-      expect(
-        screen
-          .getByRole('tab', { name: service })
-          .getAttribute('aria-selected'),
-      ).toBe('true');
-      expect(screen.getByLabelText('Rows').textContent).toBe(
-        'Loading invocations',
-      );
-      await act(async () => loader.resolve());
-      expect(screen.getByLabelText('Rows').textContent).toBe(
-        'Loading invocations',
-      );
-      await act(async () => results.resolve());
-      await screen.findByText(`${service} rows`);
-    },
-  );
-
-  it('keeps All services selected when an earlier service request finishes late', async () => {
-    const { loader, results } = setup();
-    await screen.findByText('all rows');
-    fireEvent.click(screen.getByRole('tab', { name: 'AgentSession' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'All services' }));
-    await waitFor(() =>
-      expect(
-        screen
-          .getByRole('tab', { name: 'All services' })
-          .getAttribute('aria-selected'),
-      ).toBe('true'),
-    );
-    await act(async () => {
-      loader.resolve();
-      results.resolve();
-    });
-    expect(
-      screen
-        .getByRole('tab', { name: 'All services' })
-        .getAttribute('aria-selected'),
-    ).toBe('true');
-    expect(screen.getByLabelText('Rows').textContent).toBe('all rows');
+    expect(order()).toEqual(before);
   });
 });
 

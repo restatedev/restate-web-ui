@@ -593,7 +593,6 @@ function Component() {
     deploymentsData,
     statusFilter,
     isStageSummaryLoading || isFilteredListLoading,
-    { count: effectiveTotal, accuracy: totalAccuracy },
     listServiceCounts,
   );
 
