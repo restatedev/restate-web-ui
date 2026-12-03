@@ -96,5 +96,11 @@ describe('InvocationTableCell', () => {
     expect(classes(cell.querySelector('.lucide-chevron-right'))).toContain(
       '@max-[10rem]/id:hidden',
     );
+    expect(classes(cell.querySelector(`a[aria-label="${id}"]`))).toEqual(
+      expect.arrayContaining([
+        '@max-[10rem]/id:outline-none',
+        '@max-[10rem]/id:focus-visible:before:outline-2',
+      ]),
+    );
   });
 });

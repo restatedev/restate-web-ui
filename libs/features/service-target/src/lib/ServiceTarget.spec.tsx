@@ -340,7 +340,7 @@ describe('ServiceTarget', () => {
     expect(group?.getAttribute('class')).toContain('@container/chips');
     expect(screen.queryByText('SCOPE')).toBeNull();
     expect(screen.getByText('tenant-a').getAttribute('class')).toContain(
-      '@max-[16rem]/chips:hidden',
+      '@max-[16rem]/chips:sr-only',
     );
     const chips = container.querySelectorAll('[data-chip]');
     expect(chips).toHaveLength(4);

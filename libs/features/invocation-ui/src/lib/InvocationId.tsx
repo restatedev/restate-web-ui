@@ -64,7 +64,7 @@ const styles = tv({
     isFit: {
       true: {
         icon: '@max-[10rem]/id:mr-1 @max-[10rem]/id:size-5 @max-[10rem]/id:rounded-md @max-[7rem]/id:hidden',
-        link: '@max-[10rem]/id:m-0',
+        link: '@max-[10rem]/id:m-0 @max-[10rem]/id:outline-none @max-[10rem]/id:before:outline-focus @max-[10rem]/id:focus-visible:before:outline-2',
         linkIcon: '@max-[10rem]/id:hidden',
       },
       false: {},

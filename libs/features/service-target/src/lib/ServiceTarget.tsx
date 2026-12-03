@@ -75,7 +75,7 @@ const fitStyles = tv({
     trailingChip: 'min-w-7 flex-[0_1_auto]',
     scopeIcon:
       '-ml-[3.5px] size-3 shrink-0 text-subtle @max-[16rem]/chips:mr-[calc(var(--chip-pr)-3.5px)]',
-    scopeValue: '@max-[16rem]/chips:hidden',
+    scopeValue: '@max-[16rem]/chips:sr-only',
     muted: 'text-muted',
   },
 });
