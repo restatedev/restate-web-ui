@@ -36,6 +36,7 @@ type ServiceRow = {
   id: string;
   count?: number;
   statusBuckets: StatusBucket[];
+  statusBreakdown?: StatusBucket[];
 };
 
 type TabCount = {
@@ -60,10 +61,11 @@ function serviceRows(
   missingCountsAreUnknown: boolean,
 ) {
   const services: ServiceRow[] = (serviceBuckets ?? []).map(
-    ({ service, count, statusBuckets }) => ({
+    ({ service, count, statusBuckets, statusBreakdown }) => ({
       id: service,
       count,
       statusBuckets,
+      statusBreakdown,
     }),
   );
   const seen = new Set(services.map(({ id }) => id));
@@ -475,7 +477,7 @@ export function useServiceTabs(
       if (service.count === undefined) return undefined;
       if (service.count === 0) continue;
       const serviceCount = countMatchingStatusBuckets(
-        service.statusBuckets,
+        service.statusBreakdown ?? service.statusBuckets,
         populationStatuses,
         statusFilter,
       );

@@ -22,9 +22,15 @@ import {
 import { RouterProvider as AriaRouterProvider } from 'react-aria-components';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ContentPanel } from '@restate/ui-content-panel';
-import type { components } from '@restate/data-access-admin-api-spec';
+import {
+  getInvocationStatusesForStage,
+  INVOCATION_STATUS_DEFINITIONS,
+  INVOCATION_SUMMARY_STAGES,
+  type components,
+} from '@restate/data-access-admin-api-spec';
 import { useServiceTabs } from './useServiceTabs';
 import { useInvocationSearchParams } from './useInvocationSearchParams';
+import type { StatusFilter } from './statusFilter';
 
 vi.mock('@restate/features-restate-context', async (importOriginal) => ({
   ...(await importOriginal<
@@ -373,5 +379,129 @@ describe('service tab navigation', () => {
         .getAttribute('aria-selected'),
     ).toBe('true');
     expect(screen.getByLabelText('Rows').textContent).toBe('all rows');
+  });
+});
+
+type Summary = components['schemas']['SummaryInvocationsV2Response'];
+type StatusCounts = Partial<Record<string, number>>;
+
+function stageBuckets(counts: StatusCounts) {
+  return INVOCATION_SUMMARY_STAGES.map((stage) => {
+    const statuses = getInvocationStatusesForStage(stage);
+    return {
+      key: stage,
+      label: stage,
+      statuses,
+      count: statuses.reduce((sum, status) => sum + (counts[status] ?? 0), 0),
+      isIncluded: true,
+    };
+  });
+}
+
+function statusBreakdown(counts: StatusCounts) {
+  return INVOCATION_STATUS_DEFINITIONS.map(({ key, label }) => ({
+    key,
+    label,
+    statuses: [key],
+    count: counts[key] ?? 0,
+    isIncluded: true,
+  }));
+}
+
+function statsSummary(
+  services: Record<string, StatusCounts>,
+  withStatusBreakdown: boolean,
+): Summary {
+  const all: StatusCounts = {};
+  for (const counts of Object.values(services)) {
+    for (const [status, count] of Object.entries(counts)) {
+      all[status] = (all[status] ?? 0) + (count ?? 0);
+    }
+  }
+  const total = Object.values(all).reduce<number>(
+    (sum, count) => sum + (count ?? 0),
+    0,
+  );
+  return {
+    mode: 'exact',
+    isPartial: false,
+    stageCountsArePartial: false,
+    queryDurationMs: 1,
+    appliedFilters: [],
+    total,
+    stageBuckets: stageBuckets(all).map((bucket) => ({
+      ...bucket,
+      breakdownIsPartial: false,
+      breakdownCoverage: 'full',
+      breakdownCanRefine: false,
+    })),
+    statusBuckets: statusBreakdown(all),
+    serviceBuckets: Object.entries(services).map(([service, counts]) => ({
+      service,
+      count: Object.values(counts).reduce<number>(
+        (sum, count) => sum + (count ?? 0),
+        0,
+      ),
+      isIncluded: true,
+      statusBuckets: stageBuckets(counts),
+      ...(withStatusBreakdown && { statusBreakdown: statusBreakdown(counts) }),
+    })),
+  };
+}
+
+const IN_FLIGHT: StatusFilter = {
+  field: 'status',
+  type: 'STRING_LIST',
+  operation: 'NOT_IN',
+  value: ['succeeded', 'failed', 'cancelled', 'killed', 'scheduled'],
+};
+
+function ServiceCounts({ summary }: { summary: Summary }) {
+  const { entries } = useServiceTabs(summary, undefined, IN_FLIGHT);
+  return (
+    <ol aria-label="Services">
+      {entries.map(({ id, badge }) => (
+        <li key={id}>{`${id} ${badge?.count ?? '–'}`}</li>
+      ))}
+    </ol>
+  );
+}
+
+function renderServiceCounts(summary: Summary) {
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/invocations',
+        element: <ServiceCounts summary={summary} />,
+      },
+    ],
+    { basename: '/ui', initialEntries: ['/ui/invocations'] },
+  );
+  routers.push(router);
+  render(<RouterProvider router={router} />);
+  return screen
+    .getAllByRole('listitem')
+    .slice(1)
+    .map((item) => item.textContent);
+}
+
+describe('service status counts', () => {
+  const services = {
+    Checkout: { scheduled: 10, new: 15, 'backing-off': 5, suspended: 20 },
+    Billing: { scheduled: 10, succeeded: 30 },
+  };
+
+  it('counts each service from its per-status breakdown when the summary has one', () => {
+    expect(renderServiceCounts(statsSummary(services, true))).toEqual([
+      'Checkout 40',
+      'Billing 0',
+    ]);
+  });
+
+  it('leaves the count out when a stage bucket only partly matches', () => {
+    expect(renderServiceCounts(statsSummary(services, false))).toEqual([
+      'Checkout –',
+      'Billing –',
+    ]);
   });
 });
