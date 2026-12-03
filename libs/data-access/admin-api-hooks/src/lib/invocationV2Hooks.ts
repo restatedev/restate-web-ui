@@ -374,6 +374,27 @@ export function useWaitingInvocationsV2(
   return { ...result, queryKey: queryOptions.queryKey };
 }
 
+export function useAttentionInvocationsV2(
+  options?: HookQueryOptions<'/query/v2/invocations/attention', 'post'>,
+) {
+  const enabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+  const queryOptions = adminApi(
+    'query',
+    '/query/v2/invocations/attention',
+    'post',
+    { baseUrl, body: {} },
+  );
+  const result = useQuery({
+    ...queryOptions,
+    ...options,
+    meta: { ...queryOptions.meta, ...options?.meta },
+    enabled: options?.enabled !== false && enabled,
+  });
+
+  return { ...result, queryKey: queryOptions.queryKey };
+}
+
 export function useFinishedInvocationsBreakdownV2(
   body: components['schemas']['FinishedInvocationsBreakdownV2RequestBody'],
   options?: HookQueryOptions<

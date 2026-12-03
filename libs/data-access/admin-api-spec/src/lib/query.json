@@ -415,6 +415,47 @@
         }
       }
     },
+    "/query/v2/invocations/attention": {
+      "post": {
+        "tags": ["query-invocations"],
+        "summary": "Count paused and retrying invocations per handler",
+        "description": "Counts the invocations that are paused or wait for a retry after a failure, per service and handler, with the latest error of one of them.",
+        "operationId": "attention_invocations_v2",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttentionInvocationsV2RequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Paused and retrying invocations per handler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttentionInvocationsV2Response"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/query/v2/invocations/completed-timeline": {
       "post": {
         "tags": ["query-invocations"],
@@ -5345,6 +5386,70 @@
           },
           "example": {
             "$ref": "#/components/schemas/VqueueBlockedResource"
+          }
+        }
+      },
+      "AttentionInvocationsV2RequestBody": {
+        "type": "object",
+        "properties": {}
+      },
+      "AttentionInvocationsV2Response": {
+        "type": "object",
+        "required": ["groups", "queryDurationMs"],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttentionInvocationsGroupV2"
+            }
+          },
+          "queryDurationMs": {
+            "type": "integer"
+          }
+        }
+      },
+      "AttentionInvocationsGroupV2": {
+        "type": "object",
+        "required": ["kind", "service", "count"],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["paused", "retrying"],
+            "description": "paused: stopped until someone resumes them. retrying: waiting in the inbox for the next attempt after a failure."
+          },
+          "service": {
+            "type": "string"
+          },
+          "handler": {
+            "type": "string",
+            "description": "Missing when the server's queues do not name the handler."
+          },
+          "count": {
+            "type": "integer"
+          },
+          "error": {
+            "$ref": "#/components/schemas/AttentionInvocationsErrorV2"
+          }
+        }
+      },
+      "AttentionInvocationsErrorV2": {
+        "type": "object",
+        "required": ["message", "invocationId"],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "code": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the error was recorded."
+          },
+          "invocationId": {
+            "type": "string",
+            "description": "The invocation the error comes from, one of the group."
           }
         }
       },

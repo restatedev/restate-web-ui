@@ -35,16 +35,6 @@ export function formatOldestWait(
   return formatDurations(getDuration(Math.floor(waited / SECOND) * SECOND));
 }
 
-export function sortWaitingServices(services: WaitingService[]) {
-  return services.toSorted(
-    (a, b) =>
-      (a.oldestDueAt ? Date.parse(a.oldestDueAt) : Infinity) -
-        (b.oldestDueAt ? Date.parse(b.oldestDueAt) : Infinity) ||
-      b.due - a.due ||
-      a.service.localeCompare(b.service),
-  );
-}
-
 export function getOldestDueAt(oldestDueAts: (string | undefined)[]) {
   return oldestDueAts
     .filter((value): value is string => Boolean(value))

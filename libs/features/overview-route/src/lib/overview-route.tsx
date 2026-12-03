@@ -43,7 +43,7 @@ import { ServicesTable } from './ServicesTable';
 import { DeploymentsTable } from './DeploymentsTable';
 import { CompletionTimeRangeToggle } from './TimeRangeToggle';
 import { CompletedTimelineCard } from './CompletedTimelineCard';
-import { WaitingToRunCard } from './WaitingToRunCard';
+import { NeedsAttentionCard } from './NeedsAttentionCard';
 import { useCompletionChart } from './useCompletionChart';
 import { useInFlightChart } from './useInFlightChart';
 
@@ -772,7 +772,7 @@ function OverviewContent() {
       <div ref={setPanelEl} aria-hidden className="mt-8 h-0 w-full shrink-0" />
       <div className="relative z-30 grid w-full grid-cols-1 gap-3 px-4 @min-[64rem]/hero:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[108rem]/hero:px-8">
         <CompletedTimelineCard />
-        <WaitingToRunCard />
+        <NeedsAttentionCard />
       </div>
 
       <div

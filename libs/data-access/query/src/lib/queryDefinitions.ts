@@ -247,21 +247,49 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/waiting-by-service': {
     description:
-      'Count due inbox entries and the time the longest-waiting one became due, per service, for Waiting to run on Overview, on servers whose entries name their service.',
+      'Count due inbox entries and the time the longest-waiting one became due, per service, for Needs attention and the Due now and Oldest wait columns on Overview, on servers whose entries name their service.',
     shape:
       "SELECT target_service_name, COUNT(1), MIN(CASE WHEN <next_at | run_at> > transitioned_at THEN <next_at | run_at> ELSE transitioned_at END) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'inbox' AND <next_at (V2) | run_at (V1)> <= ? GROUP BY target_service_name",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
   },
   'invocations-v2/waiting-by-queue': {
     description:
-      'Count due inbox entries per service for Waiting to run on servers whose entries do not name their service: per queue first, then joined to the queue metadata.',
+      'Count due inbox entries per service for Overview on servers whose entries do not name their service: per queue first, then joined to the queue metadata.',
     shape:
       "SELECT m.service_name, SUM(d.due), MIN(d.oldest_due_at) FROM (SELECT id, COUNT(1) AS due, MIN(CASE WHEN run_at > transitioned_at THEN run_at ELSE transitioned_at END) AS oldest_due_at FROM sys_vqueues WHERE stage = 'inbox' AND run_at <= ? GROUP BY id) d JOIN sys_vqueue_meta m ON m.id = d.id GROUP BY m.service_name",
     tables: ['sys_vqueues', 'sys_vqueue_meta'],
   },
+  'invocations-v2/attention-by-handler': {
+    description:
+      'Count paused entries and inbox entries backing off after a failure, per service, handler and stage, with one entry of each group, for Needs attention on Overview, on servers whose entries name their service.',
+    shape:
+      "SELECT target_service_name, target_handler_name, stage, COUNT(1), MIN(entry_id) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage IN ('inbox', 'paused') AND (stage = 'paused' OR status = 'backing-off') GROUP BY target_service_name, target_handler_name, stage",
+    tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-by-queue': {
+    description:
+      'Count paused and retrying entries per service for Needs attention on servers whose entries do not name their service: per queue first, then joined to the queue metadata.',
+    shape:
+      "SELECT m.service_name, p.stage, SUM(p.count), MIN(p.sample_id) FROM (SELECT id, stage, COUNT(1) AS count, MIN(entry_id) AS sample_id FROM sys_vqueues WHERE stage IN ('inbox', 'paused') AND (stage = 'paused' OR status = 'backing-off') GROUP BY id, stage) p JOIN sys_vqueue_meta m ON m.id = p.id GROUP BY m.service_name, p.stage",
+    tables: ['sys_vqueues', 'sys_vqueue_meta'],
+  },
+  'invocations-v2/attention-error-times': {
+    description:
+      'Find when one invocation per Needs attention group last recorded a pause or retry error. Reads only times, since a long-retrying invocation can keep tens of thousands of error events.',
+    shape:
+      "SELECT id, MAX(appended_at) FROM sys_journal_events WHERE id IN (…) AND event_type IN ('Paused', 'TransientError') GROUP BY id",
+    tables: ['sys_journal_events'],
+  },
+  'invocations-v2/attention-errors': {
+    description:
+      'Read the latest pause or retry error of one invocation per Needs attention group, by the times found first.',
+    shape:
+      "SELECT id, event_type, appended_at, event_json FROM sys_journal_events WHERE id IN (…) AND event_type IN ('Paused', 'TransientError') AND appended_at IN (…)",
+    tables: ['sys_journal_events'],
+  },
   'invocations-v2/blocked-queues-by-service': {
     description:
-      'Summarize what holds the blocked queues of each service for Waiting to run. The join builds on the blocked scheduler rows.',
+      'Summarize what holds the blocked queues of each service for Needs attention on Overview. The join builds on the blocked scheduler rows.',
     shape:
       "SELECT m.service_name, s.blocked_on, COUNT(1), SUM(s.num_inbox), MIN(s.blocked_on_json) FROM sys_scheduler s JOIN sys_vqueue_meta m ON m.id = s.id WHERE s.status = 'blocked' GROUP BY m.service_name, s.blocked_on",
     tables: ['sys_scheduler', 'sys_vqueue_meta'],

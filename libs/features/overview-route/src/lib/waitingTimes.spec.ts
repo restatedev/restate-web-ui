@@ -3,7 +3,6 @@ import {
   formatOldestWait,
   getOldestDueAt,
   getWaitingReason,
-  sortWaitingServices,
 } from './waitingTimes';
 
 describe('waiting to run', () => {
@@ -42,27 +41,6 @@ describe('waiting to run', () => {
     expect(formatOldestWait('2026-12-03T12:02:06.000Z', asOf)).toBe('4s');
     expect(formatOldestWait('2026-12-03T10:00:00.000Z', asOf)).toBe('2h 2m');
     expect(formatOldestWait(undefined, asOf)).toBeUndefined();
-  });
-
-  it('lists the longest wait first, then the most due', () => {
-    expect(
-      sortWaitingServices([
-        {
-          service: 'Ledger',
-          due: 5,
-          oldestDueAt: '2026-12-03T12:00:00.000Z',
-          blocked: [],
-        },
-        { service: 'Emails', due: 50, blocked: [] },
-        { service: 'Account', due: 9, blocked: [] },
-        {
-          service: 'Payments',
-          due: 1,
-          oldestDueAt: '2026-12-03T11:00:00.000Z',
-          blocked: [],
-        },
-      ]).map(({ service }) => service),
-    ).toEqual(['Payments', 'Ledger', 'Emails', 'Account']);
   });
 
   it('takes the earliest due time of a group of services', () => {

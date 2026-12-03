@@ -13,6 +13,7 @@ import {
   useProgressiveInvocationSummaryV2,
   useServiceCatalog,
   useWaitingInvocationsV2,
+  useAttentionInvocationsV2,
 } from '@restate/data-access-admin-api-hooks';
 import { getOverviewRefreshMeta } from '@restate/data-access-admin-api';
 import {
@@ -110,6 +111,13 @@ export function useOverviewData({
   });
   const inboxCount = getInvocationSummaryStageCount(summary.data, 'inbox');
   const waiting = useWaitingInvocationsV2({
+    refetchInterval: (query) =>
+      getOverviewRefetchInterval(query.state.data?.queryDurationMs ?? 0, false),
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    meta: getOverviewRefreshMeta(),
+  });
+  const attention = useAttentionInvocationsV2({
     refetchInterval: (query) =>
       getOverviewRefetchInterval(query.state.data?.queryDurationMs ?? 0, false),
     refetchOnMount: false,
@@ -302,5 +310,9 @@ export function useOverviewData({
     isWaitingLoading: waiting.isPending,
     isWaitingError: waiting.isError,
     waitingError: waiting.error,
+    attentionGroups: attention.data?.groups,
+    isAttentionLoading: attention.isPending || waiting.isPending,
+    isAttentionError: attention.isError,
+    attentionError: attention.error,
   };
 }

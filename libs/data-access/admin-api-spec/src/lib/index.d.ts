@@ -707,6 +707,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/query/v2/invocations/attention': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Count paused and retrying invocations per handler
+     * @description Counts the invocations that are paused or wait for a retry after a failure, per service and handler, with the latest error of one of them.
+     */
+    post: operations['attention_invocations_v2'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/query/v2/invocations/completed-timeline': {
     parameters: {
       query?: never;
@@ -3645,6 +3665,34 @@ export interface components {
       /** @description Inbox invocations in those queues, due or not. */
       invocations: number;
       example?: components['schemas']['VqueueBlockedResource'];
+    };
+    AttentionInvocationsV2RequestBody: Record<string, never>;
+    AttentionInvocationsV2Response: {
+      groups: components['schemas']['AttentionInvocationsGroupV2'][];
+      queryDurationMs: number;
+    };
+    AttentionInvocationsGroupV2: {
+      /**
+       * @description paused: stopped until someone resumes them. retrying: waiting in the inbox for the next attempt after a failure.
+       * @enum {string}
+       */
+      kind: 'paused' | 'retrying';
+      service: string;
+      /** @description Missing when the server's queues do not name the handler. */
+      handler?: string;
+      count: number;
+      error?: components['schemas']['AttentionInvocationsErrorV2'];
+    };
+    AttentionInvocationsErrorV2: {
+      message: string;
+      code?: number;
+      /**
+       * Format: date-time
+       * @description When the error was recorded.
+       */
+      at?: string;
+      /** @description The invocation the error comes from, one of the group. */
+      invocationId: string;
     };
     CompletedInvocationsTimelineV2RequestBody: {
       /**
@@ -6935,6 +6983,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['WaitingInvocationsV2Response'];
+        };
+      };
+      /** @description Invalid query */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  attention_invocations_v2: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AttentionInvocationsV2RequestBody'];
+      };
+    };
+    responses: {
+      /** @description Paused and retrying invocations per handler */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AttentionInvocationsV2Response'];
         };
       };
       /** @description Invalid query */

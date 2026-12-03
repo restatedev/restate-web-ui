@@ -194,6 +194,25 @@ scheduler query fails, the response keeps the counts and sets
 On query engine V2, `<entries>` is `sys_vqueue_entry_status` and `run_at` is
 `next_at`.
 
+## `POST /query/v2/invocations/attention`
+
+Paused invocations and inbox invocations backing off after a failure, per
+service and handler, for Needs attention on Overview, with the latest error of
+one invocation of each of the ten biggest groups. Retries that a deployment
+handles without the scheduler stay in `running` and are not counted. The error
+read is best effort: when it fails, the counts come back without errors.
+
+| Scenario                     | Query shape                                                                                                                                                                                           |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entries name their service   | `SELECT target_service_name, target_handler_name, stage, COUNT(1), MIN(entry_id) FROM <entries> WHERE stage IN ('inbox', 'paused') AND (stage = 'paused' OR status = 'backing-off') GROUP BY 1, 2, 3` |
+| Entries without target names | The same aggregate per queue `id` and `stage`, then `JOIN sys_vqueue_meta` on `id` and `GROUP BY service_name, stage`; no handler                                                                     |
+| Latest error times           | `SELECT id, MAX(appended_at) FROM sys_journal_events WHERE id IN (samples) AND event_type IN ('Paused', 'TransientError') GROUP BY id`                                                                |
+| Latest errors                | `SELECT id, event_type, appended_at, event_json FROM sys_journal_events WHERE id IN (samples) AND event_type IN (...) AND appended_at IN (latest times)`                                              |
+
+The errors are read in two steps because an invocation that retried for days
+can keep tens of thousands of `TransientError` events (35,000 and 9 MB for one
+invocation on a 1.8.1 lab): the first step returns only times.
+
 ## Point APIs
 
 All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists are split into queries of at most 10,000 IDs (about 420 KB of SQL), so no `/query` body reaches the admin API's 2 MB limit.
