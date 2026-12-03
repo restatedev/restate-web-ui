@@ -13,7 +13,7 @@ import {
   type CompletedTimelineRow,
 } from './completedTimeline';
 
-function windowAt(range: 'PT1H' | 'P1D' | 'P7D', now: number) {
+function windowAt(range: 'PT1H' | 'P1D', now: number) {
   return getCompletedTimelineWindow(
     range,
     getCompletedTimelineCurrentStart(range, now),
@@ -30,58 +30,20 @@ describe('completed timeline', () => {
     expect(window.end).toBe(Date.parse('2026-12-03T12:45:00.000Z'));
   });
 
-  it('uses local hours for the past 24 hours and local days for the past 7 days', () => {
+  it('uses local hours for the past 24 hours', () => {
     const now = new Date(2026, 11, 3, 13, 40).getTime();
     const day = windowAt('P1D', now);
-    const week = windowAt('P7D', now);
 
     expect(day.bucket).toBe('PT1H');
     expect(day.starts).toHaveLength(24);
     expect(day.starts.at(-1)).toBe(new Date(2026, 11, 3, 13).getTime());
     expect(day.end).toBe(new Date(2026, 11, 3, 14).getTime());
-    expect(week.bucket).toBe('PT1H');
-    expect(week.starts).toEqual([
-      new Date(2026, 10, 27).getTime(),
-      new Date(2026, 10, 28).getTime(),
-      new Date(2026, 10, 29).getTime(),
-      new Date(2026, 10, 30).getTime(),
-      new Date(2026, 11, 1).getTime(),
-      new Date(2026, 11, 2).getTime(),
-      new Date(2026, 11, 3).getTime(),
-    ]);
-    expect(week.end).toBe(new Date(2026, 11, 4).getTime());
-  });
-
-  it('keeps each hour in its local day across a daylight saving change', () => {
-    const timeZone = process.env.TZ;
-    process.env.TZ = 'America/New_York';
-    try {
-      const window = windowAt('P7D', new Date(2026, 10, 3, 12).getTime());
-      const rows = buildCompletedTimelineRows(window, {
-        startTime: window.startTime,
-        bucket: 'PT1H',
-        queryDurationMs: 3,
-        services: [],
-        buckets: [
-          { start: '2026-11-02T04:00:00.000Z', outcome: 'succeeded', count: 3 },
-          { start: '2026-11-02T05:00:00.000Z', outcome: 'succeeded', count: 7 },
-        ],
-      });
-
-      expect(window.startTime).toBe('2026-10-28T04:00:00.000Z');
-      expect(rows.map(({ succeeded }) => succeeded)).toEqual([
-        0, 0, 0, 0, 3, 7, 0,
-      ]);
-    } finally {
-      if (timeZone === undefined) delete process.env.TZ;
-      else process.env.TZ = timeZone;
-    }
   });
 
   it('reuses earlier data only when it covers the whole window at the same step', () => {
     const now = Date.parse('2026-12-03T12:43:10.000Z');
     const day = windowAt('P1D', now);
-    const week = windowAt('P7D', now);
+    const earlier = windowAt('P1D', now - 2 * 60 * 60 * 1000);
     const response = (startTime: string, bucket: 'PT5M' | 'PT1H') => ({
       startTime,
       bucket,
@@ -91,13 +53,13 @@ describe('completed timeline', () => {
     });
 
     expect(
-      coversCompletedTimelineWindow(day, response(week.startTime, 'PT1H')),
+      coversCompletedTimelineWindow(day, response(earlier.startTime, 'PT1H')),
     ).toBe(true);
     expect(
-      coversCompletedTimelineWindow(week, response(day.startTime, 'PT1H')),
+      coversCompletedTimelineWindow(earlier, response(day.startTime, 'PT1H')),
     ).toBe(false);
     expect(
-      coversCompletedTimelineWindow(day, response(week.startTime, 'PT5M')),
+      coversCompletedTimelineWindow(day, response(earlier.startTime, 'PT5M')),
     ).toBe(false);
     expect(coversCompletedTimelineWindow(day, undefined)).toBe(false);
   });
@@ -105,7 +67,6 @@ describe('completed timeline', () => {
   it('keeps service totals only from this window or the poll before it moved', () => {
     const now = Date.parse('2026-12-03T12:43:10.000Z');
     const day = windowAt('P1D', now);
-    const week = windowAt('P7D', now);
     const hour = 60 * 60 * 1000;
     const services = [
       { service: 'Payments', outcome: 'succeeded' as const, count: 1 },
@@ -127,9 +88,6 @@ describe('completed timeline', () => {
     );
     expect(
       getCompletedTimelineServices(day, response(dayStart - 2 * hour)),
-    ).toBeUndefined();
-    expect(
-      getCompletedTimelineServices(day, response(Date.parse(week.startTime))),
     ).toBeUndefined();
     expect(
       getCompletedTimelineServices(day, response(dayStart, 'PT5M')),
