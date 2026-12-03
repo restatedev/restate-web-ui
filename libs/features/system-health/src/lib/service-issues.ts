@@ -96,7 +96,9 @@ export function getServiceIssues({
 export function getGlobalIssues(
   globalStatusCounts: Map<string, number>,
 ): ServiceIssue[] {
-  return checkSlaThresholds(globalStatusCounts);
+  return checkSlaThresholds(globalStatusCounts).filter(
+    ({ status }) => status === 'failed',
+  );
 }
 
 export function issuesSortScore(issues: ServiceIssue[]): number {
