@@ -84,13 +84,14 @@ a status filter. The list keeps `created_at`, so picking another status doesn't
 change the sort. The presets about time in a status sort by `transitioned_at`
 where the index serves it (Completed by the latest finish, Held up and
 Suspended by the longest wait), and by `created_at` in the same direction
-elsewhere. Only the V2 engine reads the entry indexes, and only once they are
-complete, so a service's invocations are sorted by `created_at` only when
-`/version` reports the `indexes` and `query_engine_v2_default` features and
-`query_engine.stats_tables`. Otherwise every sort is a full scan, and they stay
-unsorted, as on older servers. A deployment's invocations are sorted only once
-a status is picked: no index holds the pinned deployment, so sorting all of
-them reads every entry and fetches its record.
+elsewhere. Only the V2 engine reads the entry indexes, and only once they are complete.
+A service's or deployment's Invocations tab stays unsorted until a status is
+picked: sorting all of a service's invocations reads every one of them (about
+0.3 s per million on the lab), and no index holds the pinned deployment, so
+sorting those reads every entry and fetches its record. With a status, the tab
+sorts by `created_at` when `/version` reports the `indexes` and
+`query_engine_v2_default` features and `query_engine.stats_tables`; otherwise
+every sort is a full scan, and the tab stays unsorted, as on older servers.
 
 ### VQueue entries that name their target (1.8.2)
 

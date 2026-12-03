@@ -33,7 +33,6 @@ export function useDeploymentInvocationsTab(
   return useInvocationsTab(baseFilters, {
     enabled: Boolean(deploymentId),
     isActive,
-    sortNeedsStatus: true,
   });
 }
 

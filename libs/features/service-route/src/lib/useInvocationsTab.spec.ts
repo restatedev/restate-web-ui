@@ -76,41 +76,30 @@ describe('invocations tab sort', () => {
 });
 
 describe('invocations tab default sort', () => {
-  it('sorts every view by created_at where V2 reads the entry indexes', () => {
-    expect(getInvocationsTabDefaultSort('stage-index', true)).toEqual(CREATED);
-    expect(getInvocationsTabDefaultSort('stage-index', false)).toEqual(CREATED);
-  });
-
-  it('sorts a deployment tab by created_at only once a status is picked', () => {
-    expect(
-      getInvocationsTabDefaultSort('stage-index', true, {
-        hasStatus: true,
-        sortNeedsStatus: true,
-      }),
-    ).toEqual(CREATED);
-    expect(
-      getInvocationsTabDefaultSort('stage-index', false, {
-        sortNeedsStatus: true,
-      }),
-    ).toEqual(NO_SORT);
+  it('sorts by created_at once a status is picked where V2 reads the entry indexes', () => {
+    expect(getInvocationsTabDefaultSort('stage-index', true, true)).toEqual(
+      CREATED,
+    );
+    expect(getInvocationsTabDefaultSort('stage-index', false, false)).toEqual(
+      NO_SORT,
+    );
   });
 
   it('sorts nothing where every sort is a full scan', () => {
     for (const transitionSort of ['stage-columns', undefined] as const) {
-      expect(getInvocationsTabDefaultSort(transitionSort, true)).toEqual(
-        NO_SORT,
-      );
-      expect(getInvocationsTabDefaultSort(transitionSort, false)).toEqual(
-        NO_SORT,
-      );
+      for (const hasStatus of [true, false]) {
+        expect(
+          getInvocationsTabDefaultSort(transitionSort, hasStatus, hasStatus),
+        ).toEqual(NO_SORT);
+      }
     }
   });
 
   it('keeps the legacy index default where its filters allow it', () => {
-    expect(getInvocationsTabDefaultSort('entry-tables', true)).toEqual(
+    expect(getInvocationsTabDefaultSort('entry-tables', true, false)).toEqual(
       TRANSITION,
     );
-    expect(getInvocationsTabDefaultSort('entry-tables', false)).toEqual(
+    expect(getInvocationsTabDefaultSort('entry-tables', false, false)).toEqual(
       NO_SORT,
     );
   });

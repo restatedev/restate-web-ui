@@ -47,15 +47,12 @@ const TRANSITION_SORT: SortSelection = {
 export function getInvocationsTabDefaultSort(
   transitionSort: InvocationTransitionSort,
   canSortByTransition: boolean,
-  { hasStatus = false, sortNeedsStatus = false } = {},
+  hasStatus: boolean,
 ): SortSelection {
   if (canSortByTransition && isTransitionSortDefault(transitionSort)) {
     return TRANSITION_SORT;
   }
-  if (sortNeedsStatus && !hasStatus) {
-    return NO_SORT;
-  }
-  return transitionSort === 'stage-index' ? CREATED_SORT : NO_SORT;
+  return hasStatus && transitionSort === 'stage-index' ? CREATED_SORT : NO_SORT;
 }
 
 export function writeInvocationsTabSort(
@@ -101,11 +98,7 @@ function parseStatusFilter(value: string | null): StatusFilter {
 
 export function useInvocationsTab(
   baseFilters: FilterItem[],
-  {
-    enabled,
-    isActive,
-    sortNeedsStatus = false,
-  }: { enabled: boolean; isActive: boolean; sortNeedsStatus?: boolean },
+  { enabled, isActive }: { enabled: boolean; isActive: boolean },
 ) {
   const { baseUrl } = useRestateContext();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -125,7 +118,7 @@ export function useInvocationsTab(
   const defaultSort = getInvocationsTabDefaultSort(
     transitionSort,
     canSortByTransition,
-    { hasStatus: Boolean(statusFilter), sortNeedsStatus },
+    Boolean(statusFilter),
   );
   const sortParams = deriveSortFromUrl(
     searchParams,
