@@ -121,6 +121,7 @@ export interface MultiSelectProps<T extends object> extends Omit<
   disabled?: boolean;
   multiple?: boolean;
   canRemoveItem?: (key: Key) => boolean;
+  isItemHidden?: (key: Key) => boolean;
   tagsPlacement?: 'inside' | 'outside';
   maxVisibleTags?: number | 'auto';
   tagOverflowStrategy?: 'partial' | 'all';
@@ -171,6 +172,14 @@ const popoverStyles = tv({
   base: 'w-(--trigger-width) min-w-fit bg-overlay/90 p-0',
 });
 
+function getEditedTag(tagGroup: HTMLElement) {
+  return (
+    tagGroup
+      .querySelector('[data-multi-combobox-tag] [aria-expanded=true]')
+      ?.closest<HTMLElement>('[data-multi-combobox-tag]') ?? undefined
+  );
+}
+
 const inputStyles = tv({
   base: 'min-h-8.5 w-full min-w-0 border-0! bg-transparent py-1.5 pr-2 pl-0 text-sm text-current shadow-none! ring-0! outline-none!',
 });
@@ -189,6 +198,7 @@ export function FormFieldMultiCombobox<
     textValue: string;
     allowCustomValue?: boolean;
     disabled?: boolean;
+    group?: string;
   },
 >({
   label,
@@ -215,6 +225,7 @@ export function FormFieldMultiCombobox<
   disabled,
   multiple,
   canRemoveItem,
+  isItemHidden,
   tagsPlacement = 'inside',
   maxVisibleTags,
   tagOverflowStrategy = 'partial',
@@ -231,6 +242,13 @@ export function FormFieldMultiCombobox<
     () => selectedList.items.map((item) => item.id),
     [selectedList.items],
   );
+  const tagItems = useMemo(
+    () =>
+      isItemHidden
+        ? selectedList.items.filter((item) => !isItemHidden(item.id))
+        : selectedList.items,
+    [isItemHidden, selectedList.items],
+  );
   const inputRef = useRef<HTMLInputElement | null>(null);
   const formRef = useRef<HTMLFormElement | null>(null);
   useEffect(() => {
@@ -242,8 +260,12 @@ export function FormFieldMultiCombobox<
   const comboBoxRef = useRef<HTMLDivElement | null>(null);
   const overflowMeasureRef = useRef<HTMLSpanElement | null>(null);
   const tagWidthCacheRef = useRef(new Map<string, number>());
+  const [editedTag, setEditedTag] = useState<{
+    key: string;
+    maxWidth: number;
+  }>();
   const [automaticMaxVisibleTags, setAutomaticMaxVisibleTags] = useState(
-    selectedList.items.length,
+    tagItems.length,
   );
   const inputRefObject = useObjectRef(mergeRefs(inputRef, ref));
 
@@ -420,11 +442,11 @@ export function FormFieldMultiCombobox<
         }
       });
 
-    const widths = selectedList.items.map((item) =>
+    const widths = tagItems.map((item) =>
       tagWidthCacheRef.current.get(String(item.id)),
     );
     if (widths.some((width) => width === undefined)) {
-      setAutomaticMaxVisibleTags(selectedList.items.length);
+      setAutomaticMaxVisibleTags(tagItems.length);
       return;
     }
 
@@ -445,15 +467,38 @@ export function FormFieldMultiCombobox<
       tagGap,
       tagOverflowStrategy,
     );
+    const editedElement = getEditedTag(tagGroup);
+    const editedKey = editedElement?.dataset.multiComboboxTag;
+    const editedMaxWidth = editedElement
+      ? Math.floor(
+          availableWidth -
+            tagGroup.getBoundingClientRect().width +
+            editedElement.getBoundingClientRect().width,
+        )
+      : undefined;
+    setEditedTag((current) =>
+      editedKey === undefined || editedMaxWidth === undefined
+        ? undefined
+        : current?.key === editedKey && current.maxWidth === editedMaxWidth
+          ? current
+          : { key: editedKey, maxWidth: editedMaxWidth },
+    );
+    const editedIndex = tagItems.findIndex(
+      (item) => String(item.id) === editedKey,
+    );
+    const hidesEditedTag =
+      editedIndex !== -1 && nextMaxVisibleTags < tagItems.length - editedIndex;
 
     setAutomaticMaxVisibleTags((current) =>
-      current === nextMaxVisibleTags ? current : nextMaxVisibleTags,
+      current === nextMaxVisibleTags || hidesEditedTag
+        ? current
+        : nextMaxVisibleTags,
     );
-  }, [maxVisibleTags, selectedList.items, tagOverflowStrategy]);
+  }, [maxVisibleTags, tagItems, tagOverflowStrategy]);
 
   useLayoutEffect(() => {
     updateAutomaticMaxVisibleTags();
-  }, [automaticMaxVisibleTags, updateAutomaticMaxVisibleTags]);
+  }, [automaticMaxVisibleTags, editedTag, updateAutomaticMaxVisibleTags]);
 
   useEffect(() => {
     if (maxVisibleTags !== 'auto') {
@@ -462,46 +507,66 @@ export function FormFieldMultiCombobox<
 
     const root = rootRef.current;
     const tagGroup = tagGroupRef.current;
-    const ResizeObserverConstructor =
-      root?.ownerDocument.defaultView?.ResizeObserver;
-    if (!root || !tagGroup || !ResizeObserverConstructor) {
+    const view = root?.ownerDocument.defaultView;
+    if (!root || !tagGroup || !view?.ResizeObserver) {
       return;
     }
 
-    const observer = new ResizeObserverConstructor(
-      updateAutomaticMaxVisibleTags,
-    );
+    const observer = new view.ResizeObserver(updateAutomaticMaxVisibleTags);
     observer.observe(root);
     observer.observe(tagGroup);
     tagGroup
       .querySelectorAll<HTMLElement>('[data-multi-combobox-tag]')
       .forEach((element) => observer.observe(element));
-    return () => observer.disconnect();
+    const editObserver = new view.MutationObserver(
+      updateAutomaticMaxVisibleTags,
+    );
+    editObserver.observe(tagGroup, {
+      subtree: true,
+      attributeFilter: ['aria-expanded'],
+    });
+    return () => {
+      observer.disconnect();
+      editObserver.disconnect();
+    };
   }, [automaticMaxVisibleTags, maxVisibleTags, updateAutomaticMaxVisibleTags]);
 
   const resolvedMaxVisibleTags =
     maxVisibleTags === 'auto' ? automaticMaxVisibleTags : maxVisibleTags;
   const { visibleItems, hiddenItems } = partitionVisibleTags(
-    selectedList.items,
+    tagItems,
     resolvedMaxVisibleTags,
   );
   const areAllTagsCollapsed =
     hiddenItems.length > 0 && visibleItems.length === 0;
   const renderTag = children;
-  const optionItems = availableItems
-    .filter((item) => !item.allowCustomValue || availableItems.length === 1)
-    .map((item) => (
-      <ListBoxItem
-        value={String(item.id)}
-        key={item.id}
-        disabled={item.disabled}
-        className={optionClassName}
-      >
-        {item.allowCustomValue
-          ? fieldState.inputValue
-          : (renderOption?.(item) ?? item.textValue)}
-      </ListBoxItem>
-    ));
+  const optionList = availableItems.filter(
+    (item) => !item.allowCustomValue || availableItems.length === 1,
+  );
+  const renderOptionItem = (item: T) => (
+    <ListBoxItem
+      value={String(item.id)}
+      key={item.id}
+      disabled={item.disabled}
+      className={optionClassName}
+    >
+      {item.allowCustomValue
+        ? fieldState.inputValue
+        : (renderOption?.(item) ?? item.textValue)}
+    </ListBoxItem>
+  );
+  const optionItems = optionList.map(renderOptionItem);
+  const optionGroups = optionList.some((item) => item.group)
+    ? optionList.reduce<{ title?: string; items: T[] }[]>((groups, item) => {
+        const last = groups.at(-1);
+        if (last && last.title === item.group) {
+          last.items.push(item);
+        } else {
+          groups.push({ title: item.group, items: [item] });
+        }
+        return groups;
+      }, [])
+    : undefined;
 
   return (
     <FocusScope>
@@ -526,6 +591,11 @@ export function FormFieldMultiCombobox<
             <RemoveTagWithKeyboard
               key={item.id}
               tagKey={item.id}
+              maxWidth={
+                editedTag?.key === String(item.id)
+                  ? editedTag.maxWidth
+                  : undefined
+              }
               onRemove={onRemove.bind(null, item.id)}
             >
               <MultiSelectTag
@@ -537,7 +607,7 @@ export function FormFieldMultiCombobox<
               />
             </RemoveTagWithKeyboard>
           ))}
-          {maxVisibleTags === 'auto' && selectedList.items.length > 0 && (
+          {maxVisibleTags === 'auto' && tagItems.length > 0 && (
             <span
               ref={overflowMeasureRef}
               aria-hidden="true"
@@ -547,8 +617,8 @@ export function FormFieldMultiCombobox<
             >
               {overflowPrefix}
               {tagOverflowStrategy === 'partial' ? '+' : ''}
-              {selectedList.items.length} {overflowItemLabel}
-              {selectedList.items.length === 1 ? '' : 's'}
+              {tagItems.length} {overflowItemLabel}
+              {tagItems.length === 1 ? '' : 's'}
               <Icon name={IconName.ChevronsUpDown} size="sm" />
             </span>
           )}
@@ -575,7 +645,7 @@ export function FormFieldMultiCombobox<
                 </Button>
               </PopoverTrigger>
               <PopoverContent
-                placement="bottom end"
+                placement="bottom start"
                 className="w-fit max-w-[calc(100vw-2rem)] p-1"
               >
                 <div className="flex flex-col items-start gap-1.5 p-1">
@@ -645,10 +715,19 @@ export function FormFieldMultiCombobox<
                 <ListBox
                   multiple
                   selectable
-                  className="max-h-[inherit] overflow-auto border-none p-1 outline-0"
+                  className="max-h-[inherit] overflow-auto overscroll-contain border-none p-1 outline-0"
                   ref={listBoxRef}
                 >
-                  {showSectionTitle ? (
+                  {optionGroups ? (
+                    optionGroups.map((group, index) => (
+                      <ListBoxSection
+                        key={group.title ?? index}
+                        title={group.title}
+                      >
+                        {group.items.map(renderOptionItem)}
+                      </ListBoxSection>
+                    ))
+                  ) : showSectionTitle ? (
                     <ListBoxSection title={label}>{optionItems}</ListBoxSection>
                   ) : (
                     optionItems
@@ -753,7 +832,13 @@ function TagFocusManager({
   };
 
   return (
-    <div ref={ref} onKeyDown={onKeyDown} id={id} className={className}>
+    <div
+      ref={ref}
+      onKeyDown={onKeyDown}
+      id={id}
+      className={className}
+      data-multi-combobox-tags=""
+    >
       {children}
     </div>
   );
@@ -763,7 +848,12 @@ function RemoveTagWithKeyboard({
   children,
   onRemove,
   tagKey,
-}: PropsWithChildren<{ onRemove?: VoidFunction; tagKey: Key }>) {
+  maxWidth,
+}: PropsWithChildren<{
+  onRemove?: VoidFunction;
+  tagKey: Key;
+  maxWidth?: number;
+}>) {
   const onKeyDown = (e: KeyboardEvent) => {
     switch (e.key) {
       case 'Backspace':
@@ -775,7 +865,8 @@ function RemoveTagWithKeyboard({
   return (
     <div
       data-multi-combobox-tag={String(tagKey)}
-      className="inline-flex min-w-0 shrink-0"
+      className="inline-flex max-w-full min-w-0 shrink-0"
+      style={maxWidth === undefined ? undefined : { maxWidth }}
       onKeyDown={onKeyDown}
     >
       {children}

@@ -141,8 +141,12 @@ const checkboxStyles = tv({
 
 const boxStyles = tv({
   extend: focusRing,
-  base: 'checkbox flex h-5 w-5 shrink-0 items-center justify-center rounded-md border shadow-[inset_0_0.5px_0.5px_0px_--theme(--box-shadow-color-default/8%)] transition',
+  base: 'checkbox flex shrink-0 items-center justify-center border shadow-[inset_0_0.5px_0.5px_0px_--theme(--box-shadow-color-default/8%)] transition',
   variants: {
+    size: {
+      sm: 'h-4 w-4 rounded',
+      md: 'h-5 w-5 rounded-md',
+    },
     isSelected: {
       false:
         'border-default bg-(--color) [--color:var(--checkbox-bg,var(--background-color-muted))] group-pressed:[--color:var(--background-color-emphasis)]',
@@ -155,18 +159,32 @@ const boxStyles = tv({
       true: 'border-muted shadow-none [--color:var(--background-color-muted)]',
     },
   },
+  defaultVariants: {
+    size: 'md',
+  },
 });
 
-const iconStyles =
-  'w-4 h-4 text-inverse group-disabled:text-faint stroke-[3px]';
+const iconStyles = tv({
+  base: 'text-inverse group-disabled:text-faint',
+  variants: {
+    size: {
+      sm: 'h-3 w-3 stroke-[3.5px]',
+      md: 'h-4 w-4 stroke-[3px]',
+    },
+  },
+  defaultVariants: {
+    size: 'md',
+  },
+});
 
 export const Checkbox = forwardRef<
   HTMLInputElement,
   Omit<AriaCheckboxProps, 'children'> & {
     children?: ReactNode;
     boxClassName?: string;
+    size?: 'sm' | 'md';
   }
->(({ children, boxClassName, ...props }, ref) => {
+>(({ children, boxClassName, size, ...props }, ref) => {
   const inputRef = useObjectRef(ref);
 
   return (
@@ -183,13 +201,22 @@ export const Checkbox = forwardRef<
             className={boxStyles({
               isSelected: isSelected || isIndeterminate,
               ...renderProps,
+              size,
               className: boxClassName,
             })}
           >
             {isIndeterminate ? (
-              <Icon aria-hidden className={iconStyles} name={IconName.Minus} />
+              <Icon
+                aria-hidden
+                className={iconStyles({ size })}
+                name={IconName.Minus}
+              />
             ) : isSelected ? (
-              <Icon aria-hidden className={iconStyles} name={IconName.Check} />
+              <Icon
+                aria-hidden
+                className={iconStyles({ size })}
+                name={IconName.Check}
+              />
             ) : null}
           </div>
           {children}

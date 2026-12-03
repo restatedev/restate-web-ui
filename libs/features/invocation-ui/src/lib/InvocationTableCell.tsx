@@ -14,9 +14,12 @@ import {
   TruncateTooltipTrigger,
   TruncateWithTooltip,
 } from '@restate/ui-tooltip';
-import { formatDurations } from '@restate/util-intl';
+import { formatDurations, formatRoundedDuration } from '@restate/util-intl';
 import { useOnboarding } from '@restate/util-feature-flag';
-import { useDurationSinceLastSnapshot } from '@restate/util-snapshot-time';
+import {
+  useDurationSinceLastSnapshot,
+  useSnapshotTime,
+} from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
 import { serviceHref } from '@restate/util-panel';
 import { useRestateContext } from '@restate/features-restate-context';
@@ -24,6 +27,7 @@ import { LimitKey, VQueueId } from '@restate/features-vqueue-ui';
 import { ServiceTarget, Target } from '@restate/features-service-target';
 import { InvocationId } from './InvocationId';
 import { InvocationStatusBadge, Status } from './Status';
+import { useInvocationTableLook } from './InvocationTableLook';
 
 export const INVOCATION_TABLE_COLUMN_CONFIG = {
   id: { name: 'Id', defaultWidth: 170 },
@@ -71,11 +75,15 @@ const invocationIdStyles = tv({
 });
 
 const invocationTableCellStyles = tv({
-  base: 'align-top',
+  base: '',
   variants: {
     isTarget: {
       true: 'pr-2',
       false: '',
+    },
+    isCompact: {
+      true: '',
+      false: 'align-top',
     },
   },
 });
@@ -176,6 +184,18 @@ export function InvocationHandler({
   );
 }
 
+const compactTargetStyles = tv({
+  base: '@container/target flex w-full min-w-0 items-center py-0.5 [&_[data-target-icon]]:size-3 @max-[16rem]/target:[&_[data-target-icon]]:hidden [&_[data-target-link-chevron]]:hidden',
+});
+
+const COMPACT_TARGET_SEGMENTS = {
+  scope: 'min-w-12 flex-[0_4_auto]',
+  service: 'min-w-12 flex-[0_1_auto]',
+  serviceKey: 'min-w-12 flex-[0_3_auto]',
+  handler:
+    'min-w-12 flex-[0_1_auto] @max-[16rem]/target:[&_[data-chip-segment-inner]]:pl-2 @max-[16rem]/target:[&_[data-target-handler-icon]]:hidden',
+};
+
 export function InvocationTableDate({
   value,
   tooltipTitle = 'Created at',
@@ -186,11 +206,18 @@ export function InvocationTableDate({
   pastPrefix?: string;
 }) {
   const durationSinceLastSnapshot = useDurationSinceLastSnapshot();
+  const lastSnapshot = useSnapshotTime();
+  const look = useInvocationTableLook();
   if (!value) {
     return null;
   }
   const { isPast, ...parts } = durationSinceLastSnapshot(value);
-  const duration = formatDurations(parts);
+  const duration =
+    look === 'compact'
+      ? formatRoundedDuration(new Date(value).getTime() - lastSnapshot, {
+          relative: true,
+        })
+      : formatDurations(parts);
   const prefix = isPast ? pastPrefix : 'in ';
 
   return (
@@ -211,7 +238,8 @@ export function InvocationTableDate({
 function visibleCellContent(
   column: InvocationTableColumnKey,
   row: InvocationTableRow,
-  invocation?: Invocation,
+  invocation: Invocation | undefined,
+  isCompact: boolean,
 ) {
   switch (column) {
     case 'id':
@@ -226,7 +254,20 @@ function visibleCellContent(
         />
       ) : null;
     case 'target':
-      return row.target_service_name && row.target_handler_name ? (
+      return row.target_service_name && row.target_handler_name && isCompact ? (
+        <span className={compactTargetStyles()}>
+          <ServiceTarget
+            scope={row.scope}
+            service={row.target_service_name}
+            serviceKey={row.target_service_key}
+            handler={row.target_handler_name}
+            serviceType={row.target_service_ty}
+            density="tight"
+            flat
+            segmentClassNames={COMPACT_TARGET_SEGMENTS}
+          />
+        </span>
+      ) : row.target_service_name && row.target_handler_name ? (
         <ServiceTarget
           scope={row.scope}
           service={row.target_service_name}
@@ -268,15 +309,17 @@ export function InvocationTableCell({
   className?: string;
 }) {
   const value = row[column];
+  const isCompact = useInvocationTableLook() === 'compact';
   return (
     <Cell
       className={invocationTableCellStyles({
         isTarget: column === 'target',
+        isCompact,
         className,
       })}
     >
       {isVisible ? (
-        visibleCellContent(column, row, invocation)
+        visibleCellContent(column, row, invocation, isCompact)
       ) : (
         <div className="min-h-6 w-fit max-w-full truncate rounded-md bg-emphasis/70 text-transparent">
           {value}

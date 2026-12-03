@@ -20,6 +20,7 @@ import {
 } from '../JournalContext';
 import { useMemo } from 'react';
 import { formatPlurals } from '@restate/util-intl';
+import { useInvocationTableLook } from '../../InvocationTableLook';
 
 type Invocation = ReturnType<
   typeof useGetInvocationJournalWithInvocationV2
@@ -250,6 +251,8 @@ const triggerStyles = tv({
   },
 });
 
+const labelStyles = tv({ base: 'min-w-0 truncate' });
+
 export type AwaitingOnState = 'suspended' | 'running';
 
 // Rendered inside the popover body. The journal query only fires when the
@@ -352,20 +355,24 @@ export function AwaitingOn({
   isPending: boolean;
   className?: string;
 }) {
+  const isCompact = useInvocationTableLook() === 'compact';
   if (!future) return null;
   const roots = unwrapCancelWrapper(future);
   const count = roots.reduce((acc, root) => acc + countFutureLeaves(root), 0);
   const countLabel = `${count} ${formatPlurals(count, { one: 'entry', other: 'entries' })}`;
   const label = isPending ? `awaiting ${countLabel}` : `awaited ${countLabel}`;
   const title = isPending ? `Awaiting ${countLabel}` : `Awaited ${countLabel}`;
+  const isShort = isCompact && isPending;
   return (
     <Popover>
       <PopoverTrigger>
         <Button
           variant="secondary"
           className={triggerStyles({ state, className })}
+          aria-label={isShort ? title : undefined}
         >
-          {label}
+          {isShort && <Icon name={IconName.Hourglass} size="xs" />}
+          <span className={labelStyles()}>{isShort ? countLabel : label}</span>
           <Icon name={IconName.ChevronsUpDown} size="xs" tone="muted" />
         </Button>
       </PopoverTrigger>

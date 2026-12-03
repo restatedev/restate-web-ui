@@ -17,6 +17,7 @@ import { tv } from '@restate/util-styles';
 import { formatOrdinals } from '@restate/util-intl';
 import { Ellipsis, Spinner } from '@restate/ui-loading';
 import { StatusTimeline } from './StatusTimeline';
+import { useInvocationTableLook } from './InvocationTableLook';
 import { AwaitingOn } from './journal/entries/AwaitingOn';
 import { type PropsWithChildren, useState } from 'react';
 
@@ -111,6 +112,19 @@ const styles = tv({
   },
 });
 
+const statusRowStyles = tv({
+  slots: {
+    root: 'flex flex-row items-baseline gap-0.5',
+    timeline: 'flex min-w-0 shrink-[0.01]',
+  },
+  variants: {
+    isCompact: {
+      true: { root: 'max-w-full min-w-0 flex-nowrap gap-1' },
+      false: { root: 'flex-wrap' },
+    },
+  },
+});
+
 // Secondary status detail (error chip, awaiting-on, duration). `mini="md"`
 // collapses it below `md` only — shown again at md+ — for tight layouts like
 // the invocation header; the default keeps it always visible so other Status
@@ -167,6 +181,7 @@ export function InvocationStatusBadge({
   mini?: boolean | 'md';
 }>) {
   const variant = getBadgeVariant(status, isRetrying);
+  const isCompact = useInvocationTableLook() === 'compact';
   return (
     <Badge
       intent={variant}
@@ -181,7 +196,9 @@ export function InvocationStatusBadge({
         hasAwaitingOn,
       })}
     >
-      <Ellipsis visible={status === 'running'}>{STATUS_LABEL[status]}</Ellipsis>
+      <Ellipsis visible={status === 'running' && !isCompact}>
+        {STATUS_LABEL[status]}
+      </Ellipsis>
       {children}
     </Badge>
   );
@@ -202,8 +219,10 @@ export function Status({
   const isPaused = status === 'paused';
   const isRetrying = Boolean(invocation.isRetrying);
   const error = getRestateError(invocation);
+  const isCompact = useInvocationTableLook() === 'compact';
+  const row = statusRowStyles({ isCompact });
   return (
-    <div className="flex flex-row flex-wrap items-baseline gap-0.5">
+    <div className={row.root()}>
       <InvocationStatusBadge
         status={status}
         className={className}
@@ -254,7 +273,13 @@ export function Status({
       </InvocationStatusBadge>
       {timeline && (
         <StatusSecondary mini={mini}>
-          <StatusTimeline invocation={invocation} />
+          {isCompact ? (
+            <span className={row.timeline()}>
+              <StatusTimeline invocation={invocation} />
+            </span>
+          ) : (
+            <StatusTimeline invocation={invocation} />
+          )}
         </StatusSecondary>
       )}
     </div>
@@ -280,6 +305,7 @@ function PausedLastError({ invocationId }: { invocationId: string }) {
       )
     : undefined;
   const isManualPause = Boolean(data) && !error;
+  const isCompact = useInvocationTableLook() === 'compact';
 
   return (
     <LastError
@@ -295,7 +321,8 @@ function PausedLastError({ invocationId }: { invocationId: string }) {
           : 'No paused error was recorded.'
       }
       popoverTitle={isManualPause ? 'Paused manually' : 'Paused after'}
-      label="after…"
+      label={isCompact ? undefined : 'after…'}
+      ariaLabel={isCompact ? 'Why it paused' : undefined}
       onOpenChange={setIsOpen}
     />
   );
@@ -411,6 +438,7 @@ export function LastError({
   attemptCount = 0,
   popoverTitle,
   label,
+  ariaLabel,
   queryError,
   isLoading = false,
   loadingMessage,
@@ -423,6 +451,7 @@ export function LastError({
   attemptCount?: number;
   popoverTitle?: string;
   label?: string;
+  ariaLabel?: string;
   queryError?: Error | null;
   isLoading?: boolean;
   loadingMessage?: string;
@@ -446,7 +475,12 @@ export function LastError({
   return (
     <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger>
-        <Button variant="secondary" className={trigger()} disabled={!canOpen}>
+        <Button
+          variant="secondary"
+          className={trigger()}
+          disabled={!canOpen}
+          aria-label={ariaLabel}
+        >
           <Icon
             name={isRetrying ? IconName.TriangleAlert : IconName.CircleX}
             className={errorIcon()}

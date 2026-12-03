@@ -386,7 +386,11 @@ export function ServiceTargetContent({
       aria-label={handlerLink?.ariaLabel}
     >
       <ChipSegment tone="muted" className={handlerStyle()}>
-        <Icon name={IconName.Function} className={handlerIcon()} />
+        <Icon
+          name={IconName.Function}
+          className={handlerIcon()}
+          {...(flat && { 'data-target-handler-icon': true })}
+        />
         <TruncateTooltipTrigger>{handler}()</TruncateTooltipTrigger>
         {handlerLink && <TargetLinkChevron isMarked={flat} />}
         {!hasTrailingContent && endContent && (

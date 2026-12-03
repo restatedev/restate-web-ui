@@ -60,6 +60,23 @@ export function getListRowCounts(
   };
 }
 
+export function countListRowsByService(
+  list:
+    | {
+        rows?: { id: string; target_service_name?: string }[];
+        statusChangedInvocationIds?: string[];
+      }
+    | undefined,
+) {
+  const statusChangedIds = new Set(list?.statusChangedInvocationIds ?? []);
+  const counts = new Map<string, number>();
+  for (const { id, target_service_name: service } of list?.rows ?? []) {
+    if (!service || statusChangedIds.has(id)) continue;
+    counts.set(service, (counts.get(service) ?? 0) + 1);
+  }
+  return counts;
+}
+
 export function doInvocationCountsDisagree({
   isSettled,
   statusChangedCount,

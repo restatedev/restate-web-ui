@@ -69,6 +69,8 @@ export function TruncateWithTooltip({
   containerClassName,
   alwaysShow,
   overflowVisible,
+  delay,
+  closeDelay,
 }: PropsWithChildren<{
   copyText?: string;
   triggerRef?: RefObject<HTMLElement | null>;
@@ -82,6 +84,8 @@ export function TruncateWithTooltip({
   // fires) but the tooltip should still appear.
   alwaysShow?: boolean;
   overflowVisible?: boolean;
+  delay?: number;
+  closeDelay?: number;
 }>) {
   const triggerRef = useRef<HTMLElement>(null);
   const containerRef = useRef<HTMLElement>(null);
@@ -116,6 +120,8 @@ export function TruncateWithTooltip({
     close,
     triggerRef: propTriggerRef ?? containerRef,
     contentRef: tooltipHoverRef,
+    delay,
+    closeDelay,
   });
 
   const tooltipState = useTooltipTriggerState({

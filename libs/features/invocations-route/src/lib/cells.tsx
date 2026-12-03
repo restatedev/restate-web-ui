@@ -45,6 +45,7 @@ import {
   InvocationTableCell,
   InvocationTableDate,
   isInvocationTableColumnKey,
+  useInvocationTableLook,
   type InvocationTableColumnKey,
 } from '@restate/features-invocation-ui';
 import { Target } from '@restate/features-service-target';
@@ -214,7 +215,8 @@ function InvokedBy({ invocation }: CellProps) {
 }
 
 function withCell(Component: ComponentType<CellProps>, id: ColumnKey) {
-  return function ({ isVisible, ...props }: CellProps) {
+  return function InvocationColumnCell({ isVisible, ...props }: CellProps) {
+    const isCompact = useInvocationTableLook() === 'compact';
     const key: keyof Invocation | undefined =
       id !== 'actions' && id !== 'transitioned_at'
         ? id !== 'deployment'
@@ -222,7 +224,7 @@ function withCell(Component: ComponentType<CellProps>, id: ColumnKey) {
           : 'pinned_deployment_id'
         : undefined;
     return (
-      <Cell align="top">
+      <Cell align={isCompact ? 'middle' : 'top'}>
         {isVisible ? (
           <Component {...props} />
         ) : (
@@ -478,6 +480,15 @@ function JournalCell({ invocation }: CellProps) {
   );
 }
 
+function ActionsCell({ invocation }: CellProps) {
+  const isCompact = useInvocationTableLook() === 'compact';
+  return (
+    <Cell align={isCompact ? 'middle' : 'top'} overflow="visible">
+      <Actions invocation={invocation} />
+    </Cell>
+  );
+}
+
 const CELLS: Record<
   Exclude<ColumnKey, InvocationTableColumnKey>,
   ComponentType<CellProps>
@@ -528,11 +539,7 @@ const CELLS: Record<
     withField({ field: 'pinned_service_protocol_version' }),
     'pinned_service_protocol_version',
   ),
-  actions: ({ invocation }) => (
-    <Cell align="top" overflow="visible">
-      <Actions invocation={invocation} />
-    </Cell>
-  ),
+  actions: ActionsCell,
   completion_retention: withCell(
     withRetention({
       field: 'completion_retention',

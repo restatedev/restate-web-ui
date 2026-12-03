@@ -136,10 +136,13 @@ function QuickRanges({
   return (
     <div className={quick()}>
       <Autocomplete inputValue={query} onInputChange={setQuery}>
-        <SearchField aria-label="Search time ranges" className={search()}>
+        <SearchField
+          autoFocus
+          aria-label="Search time ranges"
+          className={search()}
+        >
           <Icon name={IconName.Search} size="sm" tone="subtle" />
           <Input
-            autoFocus
             placeholder="Search or type 45m, 3d"
             className={searchInput()}
             onKeyDown={(event) => {

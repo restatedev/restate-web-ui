@@ -54,6 +54,7 @@ export interface QueryClauseSchema<T extends QueryClauseType> {
   label: string;
   operations: QueryClauseOperation[];
   type: T;
+  group?: string;
   loadOptions?: () => Promise<QueryClauseOption[]>;
   options?: QueryClauseOption[];
   metadata?: Record<string, unknown>;
@@ -117,6 +118,10 @@ export class QueryClause<T extends QueryClauseType> {
 
   get operations() {
     return this.schema.operations;
+  }
+
+  get group() {
+    return this.schema.group;
   }
 
   get operationLabel() {

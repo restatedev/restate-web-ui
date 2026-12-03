@@ -108,6 +108,53 @@ export function formatMilliseconds(milliseconds: number) {
   return formatDurations(normaliseDuration({ milliseconds }));
 }
 
+const MILLISECONDS_IN_SECOND = 1000;
+const MILLISECONDS_IN_MINUTE = 60 * MILLISECONDS_IN_SECOND;
+const MILLISECONDS_IN_HOUR = 60 * MILLISECONDS_IN_MINUTE;
+const MILLISECONDS_IN_DAY = 24 * MILLISECONDS_IN_HOUR;
+
+export function durationToMilliseconds(duration: DurationInput) {
+  return (
+    (duration.weeks ?? 0) * 7 * MILLISECONDS_IN_DAY +
+    (duration.days ?? 0) * MILLISECONDS_IN_DAY +
+    (duration.hours ?? 0) * MILLISECONDS_IN_HOUR +
+    (duration.minutes ?? 0) * MILLISECONDS_IN_MINUTE +
+    (duration.seconds ?? 0) * MILLISECONDS_IN_SECOND +
+    (duration.milliseconds ?? 0) +
+    (duration.microseconds ?? 0) / 1000 +
+    (duration.nanoseconds ?? 0) / 1_000_000
+  );
+}
+
+export function formatRoundedDuration(
+  milliseconds: number,
+  { relative = false }: { relative?: boolean } = {},
+) {
+  const value = Math.abs(milliseconds);
+  if (!Number.isFinite(value)) {
+    return '';
+  }
+  if (!relative && value < MILLISECONDS_IN_SECOND) {
+    return `${formatNumber(Math.round(value))}ms`;
+  }
+  if (!relative && value < 10 * MILLISECONDS_IN_SECOND) {
+    return `${formatNumber(Math.round(value / 100) / 10)}s`;
+  }
+  const seconds = Math.max(1, Math.round(value / MILLISECONDS_IN_SECOND));
+  if (seconds < 60) {
+    return `${seconds}s`;
+  }
+  const minutes = Math.round(value / MILLISECONDS_IN_MINUTE);
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  const hours = Math.round(value / MILLISECONDS_IN_HOUR);
+  if (hours < 24) {
+    return `${hours}h`;
+  }
+  return `${formatNumber(Math.round(value / MILLISECONDS_IN_DAY))}d`;
+}
+
 export function parseISODuration(iso: string) {
   return parseDuration(iso);
 }

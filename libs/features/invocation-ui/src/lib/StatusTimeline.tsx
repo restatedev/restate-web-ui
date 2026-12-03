@@ -1,11 +1,15 @@
 import { Invocation } from '@restate/data-access-admin-api-spec';
 import { Badge } from '@restate/ui-badge';
 import { DateTooltip } from '@restate/ui-tooltip';
-import { formatDurations } from '@restate/util-intl';
-import { useDurationSinceLastSnapshot } from '@restate/util-snapshot-time';
+import { formatDurations, formatRoundedDuration } from '@restate/util-intl';
+import {
+  useDurationSinceLastSnapshot,
+  useSnapshotTime,
+} from '@restate/util-snapshot-time';
 import { ComponentType } from 'react';
 import { Retention } from './Retention';
 import { tv } from '@restate/util-styles';
+import { useInvocationTableLook } from './InvocationTableLook';
 
 const styles = tv({
   base: 'max-w-full truncate border-none bg-transparent py-0 text-2xs font-normal text-subtle',
@@ -24,7 +28,13 @@ export function Duration({
   className?: string;
 }) {
   const durationSinceLastSnapshot = useDurationSinceLastSnapshot();
-  const duration = formatDurations(durationSinceLastSnapshot(date));
+  const lastSnapshot = useSnapshotTime();
+  const isCompact = useInvocationTableLook() === 'compact';
+  const duration = isCompact
+    ? formatRoundedDuration(new Date(date).getTime() - lastSnapshot, {
+        relative: true,
+      })
+    : formatDurations(durationSinceLastSnapshot(date));
 
   return (
     <Badge size="sm" className={styles({ className })}>
@@ -42,6 +52,7 @@ function withStatusTimeline(
   params: {
     suffix?: string;
     prefix?: string;
+    compactPrefix?: string;
     tooltipTitle: string;
     field: keyof Invocation;
     condition?: (inv: Invocation) => boolean;
@@ -49,6 +60,7 @@ function withStatusTimeline(
   showRetention?: boolean,
 ) {
   return (props: { invocation: Invocation }) => {
+    const isCompact = useInvocationTableLook() === 'compact';
     const index = params.findIndex(
       ({ field, condition }) =>
         props.invocation[field] && (!condition || condition(props.invocation)),
@@ -57,7 +69,9 @@ function withStatusTimeline(
     if (!param) {
       return null;
     }
-    const { prefix, suffix, field, tooltipTitle } = param;
+    const { suffix, field, tooltipTitle } = param;
+    const prefix =
+      isCompact && param.compactPrefix ? param.compactPrefix : param.prefix;
     const value = props.invocation[field];
     if (typeof value !== 'string') {
       return null;
@@ -72,7 +86,7 @@ function withStatusTimeline(
           date={value}
           className="shrink-0"
         />
-        {showRetention && (
+        {showRetention && !isCompact && (
           <Retention
             invocation={props.invocation}
             type="completion"
@@ -139,6 +153,7 @@ const STATUS_TIMELINE_COMPONENTS: Partial<
   running: withStatusTimeline([
     {
       prefix: 'Current attempt in progress for',
+      compactPrefix: 'attempt for',
       field: 'last_start_at',
       tooltipTitle: 'Current attempt in progress since',
       condition: (inv) => Boolean(inv.retry_count && inv.retry_count > 1),

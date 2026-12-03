@@ -118,6 +118,8 @@ function toNumericWidths(widths: Map<Key, number | string>) {
   return numericWidths;
 }
 
+const spacerCellStyles = tv({ base: 'p-0 last:pr-0' });
+
 const styles = tv({
   slots: {
     stickyHeaderWrapper:
@@ -425,7 +427,7 @@ export function PanelTable<
       >
         {(col) => {
           if (col.id === RIGHT_SPACER_ID) {
-            return <Cell key={col.id} />;
+            return <Cell key={col.id} className={spacerCellStyles()} />;
           }
           return renderCell(item, col as PanelTableColumn<TColId>);
         }}

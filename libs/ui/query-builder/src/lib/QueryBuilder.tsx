@@ -92,7 +92,8 @@ export function QueryBuilder({
         newId,
         setNewId,
         multiple,
-        canRemoveItem,
+        canRemoveItem:
+          canRemoveItem && ((key: Key) => key === newId || canRemoveItem(key)),
       }}
     >
       {children}
@@ -109,6 +110,7 @@ export function AddQueryTrigger({
   prefix,
   onInputSubmit,
   onItemRemove,
+  isItemHidden,
   renderOption,
   disabled,
   inputClassName,
@@ -135,6 +137,7 @@ export function AddQueryTrigger({
   MenuTrigger?: ComponentType<unknown>;
   onInputSubmit?: (value: string) => boolean;
   onItemRemove?: (key: Key) => void;
+  isItemHidden?: (key: Key) => boolean;
   renderOption?: (item: QueryClause<QueryClauseType>) => ReactNode;
   disabled?: boolean;
   inputClassName?: string;
@@ -204,6 +207,7 @@ export function AddQueryTrigger({
       onItemRemove={onRemove}
       prefix={prefix}
       canRemoveItem={canRemoveItem}
+      isItemHidden={isItemHidden}
       multiple={multiple}
       onInputSubmit={onInputSubmit}
       renderOption={renderOption}
@@ -225,6 +229,10 @@ export function AddQueryTrigger({
       overflowClassName="border-default bg-subtle font-medium text-secondary shadow-xs hover:bg-muted pressed:bg-emphasis"
     />
   );
+}
+
+export function useQuerySchema() {
+  return use(QueryBuilderContext).schema;
 }
 
 export function useNewQueryId() {
