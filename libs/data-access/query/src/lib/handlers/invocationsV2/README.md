@@ -85,7 +85,9 @@ picking another status doesn't change the sort. Only the V2 engine reads the
 entry indexes, and only once they are complete, so a service's invocations are
 sorted by `created_at` only when `/version` reports the `indexes` and
 `query_engine_v2_default` features and `query_engine.stats_tables`. Otherwise
-every sort is a full scan, and they stay unsorted, as on older servers.
+every sort is a full scan, and they stay unsorted, as on older servers. A
+deployment's invocations stay unsorted even with the indexes: none holds the
+pinned deployment, so sorting them reads every entry and fetches its record.
 
 ### VQueue entries that name their target (1.8.2)
 
