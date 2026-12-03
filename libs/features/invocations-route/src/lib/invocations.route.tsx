@@ -121,6 +121,7 @@ import {
   resolveInvocationPopulationCount,
 } from './invocationSummaryMatchCount';
 import { RefreshButton } from './RefreshButton';
+import { LoadMore, type LoadMoreState } from './LoadMore';
 import { CountsDisagreeEmptyState } from './resultsNotice';
 import {
   INVOCATION_TABLE_COLUMN_CONFIG,
@@ -405,7 +406,12 @@ function Component() {
     errorUpdatedAt,
     error,
     data,
-    isFetching,
+    firstPage,
+    isFetching: isFetchingAnyPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    hasNextPage,
+    fetchNextPage,
     queryKey,
     refetch,
   } = useListInvocationsV2(
@@ -421,7 +427,9 @@ function Component() {
       enabled: !isLoading,
     },
   );
-  const listError = error ?? healthError;
+  const isFetching = isFetchingAnyPage && !isFetchingNextPage;
+  const pageError = isFetchNextPageError ? null : error;
+  const listError = pageError ?? healthError;
   const changeListMode = useCallback(
     (sampled: boolean) => {
       if (sampled === listSampled) {
@@ -433,12 +441,12 @@ function Component() {
     [listSampled, refetch],
   );
 
-  const dataUpdate = error ? errorUpdatedAt : dataUpdatedAt;
+  const dataUpdate = pageError ? errorUpdatedAt : dataUpdatedAt;
   const listSort = listInvocationsParameters.sort;
   const isTransitionSortError =
     listSort?.field === 'transitioned_at' &&
-    error instanceof Error &&
-    error.message.includes('transitioned_at');
+    pageError instanceof Error &&
+    pageError.message.includes('transitioned_at');
   const sortByCreatedAt = () =>
     setSearchParams(
       setSort(new URLSearchParams(searchParams), {
@@ -623,7 +631,20 @@ function Component() {
   } = useInvocationSelection(data?.rows, JSON.stringify(queryKey));
 
   const tableItems = data?.rows ?? [];
-  const hash = 'hash' + tableItems.map(({ id }) => id).join('');
+  const hash = 'hash' + (firstPage?.rows ?? []).map(({ id }) => id).join('');
+  const loadMoreState: LoadMoreState | undefined = hasNextPage
+    ? {
+        isAvailable: true,
+        isLoading: isFetchingNextPage,
+        error: isFetchNextPageError ? error : null,
+      }
+    : !data || data.rows.length < data.limit
+      ? undefined
+      : !listSort
+        ? { isAvailable: false, reason: 'Sort the list to load more' }
+        : listSampled
+          ? { isAvailable: false, reason: 'Run a complete scan to load more' }
+          : undefined;
   const entryRowIds = tableItems
     .filter((row) => isVqueueEntry(row))
     .map(({ id }) => id);
@@ -910,7 +931,14 @@ function Component() {
         hasActiveFilters={hasActiveFilters}
         statusChangedCount={statusChangedCount}
         key={dataUpdate}
-      />
+      >
+        {loadMoreState && (
+          <LoadMore
+            state={loadMoreState}
+            onLoadMore={() => void fetchNextPage()}
+          />
+        )}
+      </Footnote>
     </InvocationTableLookContext.Provider>
   );
   const onboardingElement = (
@@ -1224,12 +1252,14 @@ function Footnote({
   totalAccuracy,
   hasActiveFilters,
   statusChangedCount,
+  children,
 }: {
   data?: ReturnType<typeof useListInvocationsV2>['data'];
   totalCount: number;
   totalAccuracy: 'exact' | 'estimate' | 'lower-bound';
   hasActiveFilters: boolean;
   statusChangedCount: number;
+  children?: ReactNode;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const durationSinceLastSnapshot = useDurationSinceLastSnapshot();
@@ -1325,6 +1355,7 @@ function Footnote({
           )}
         </div>
       )}
+      {data && children}
     </div>
   );
 }

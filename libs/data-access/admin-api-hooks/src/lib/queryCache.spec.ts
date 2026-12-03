@@ -6,14 +6,18 @@ describe('queryCacheOnSuccess', () => {
   it('replaces the matching invocation row from a VQueue snapshot', async () => {
     const queryClient = new QueryClient();
     const listQueryKey = ['/query/v2/invocations', { page: 1 }] as const;
-    const list = {
-      rows: [
-        { id: 'inv-a', status: 'scheduled' },
-        { id: 'inv-b', status: 'running' },
-      ],
+    const page = (rows: { id: string; status: string }[]) => ({
+      rows,
       limit: 100,
       mode: 'exact',
       isPartial: false,
+    });
+    const list = {
+      pages: [
+        page([{ id: 'inv-b', status: 'running' }]),
+        page([{ id: 'inv-a', status: 'scheduled' }]),
+      ],
+      pageParams: [undefined, { value: '2026-01-01T00:00:00.000Z', ids: [] }],
     };
     await queryClient.fetchQuery({
       queryKey: listQueryKey,
@@ -43,10 +47,7 @@ describe('queryCacheOnSuccess', () => {
 
     expect(queryClient.getQueryData(listQueryKey)).toEqual({
       ...list,
-      rows: [
-        { id: 'inv-a', status: 'running' },
-        { id: 'inv-b', status: 'running' },
-      ],
+      pages: [list.pages[0], page([{ id: 'inv-a', status: 'running' }])],
     });
   });
 
@@ -67,7 +68,10 @@ describe('queryCacheOnSuccess', () => {
       });
       await queryClient.fetchQuery({
         queryKey: LIST_KEY,
-        queryFn: async () => ({ rows, limit: 100 }),
+        queryFn: async () => ({
+          pages: [{ rows, limit: 100 }],
+          pageParams: [undefined],
+        }),
         meta: { method: 'post' },
       });
       const journal = { id: 'inv-a', status: 'completed', journal: {} };
@@ -99,8 +103,8 @@ describe('queryCacheOnSuccess', () => {
       poll();
 
       expect(listState()?.data).toEqual({
-        rows: [{ id: 'inv-a', status: 'completed' }],
-        limit: 100,
+        pages: [{ rows: [{ id: 'inv-a', status: 'completed' }], limit: 100 }],
+        pageParams: [undefined],
       });
       expect(listState()?.dataUpdatedAt).toBe(fetchedAt);
     });
@@ -129,8 +133,8 @@ describe('queryCacheOnSuccess', () => {
 
       expect(listState()?.isInvalidated).toBe(true);
       expect(listState()?.data).toEqual({
-        rows: [{ id: 'inv-a', status: 'running' }],
-        limit: 100,
+        pages: [{ rows: [{ id: 'inv-a', status: 'running' }], limit: 100 }],
+        pageParams: [undefined],
       });
     });
   });

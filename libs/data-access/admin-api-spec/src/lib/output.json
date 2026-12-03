@@ -7755,9 +7755,30 @@
           "mode": {
             "$ref": "#/components/schemas/InvocationQueryModeV2"
           },
+          "after": {
+            "$ref": "#/components/schemas/InvocationListCursorV2",
+            "description": "The previous page's `next`. Returns the rows that follow it in the requested sort. Requires a sort and exact mode."
+          },
           "includeFlowControl": {
             "type": "boolean",
             "description": "When true, enriches VQueue-backed rows with batched queue and scheduler context for flow-control presentation. Omitted is equivalent to false."
+          }
+        }
+      },
+      "InvocationListCursorV2": {
+        "type": "object",
+        "required": ["value", "ids"],
+        "properties": {
+          "value": {
+            "type": "string",
+            "description": "Sort value (an RFC 3339 timestamp) of the last row already shown."
+          },
+          "ids": {
+            "type": "array",
+            "description": "IDs already shown at that value; rows at the value whose IDs aren't listed come next.",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -8464,6 +8485,10 @@
                 }
               }
             ]
+          },
+          "next": {
+            "$ref": "#/components/schemas/InvocationListCursorV2",
+            "description": "Present when more rows may follow in the requested sort; send it as `after` to load them."
           }
         }
       },

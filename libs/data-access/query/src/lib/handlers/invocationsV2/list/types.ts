@@ -1,5 +1,6 @@
 import type {
   InvocationFilterV2,
+  InvocationListCursorV2,
   InvocationSortV2,
   InvocationStatusV2,
 } from '../shared.js';
@@ -30,6 +31,7 @@ type CandidateQuery = {
   filters: InvocationFilterV2[];
   statuses: InvocationStatusV2[] | undefined;
   sort: InvocationSortV2 | undefined;
+  after?: InvocationListCursorV2;
 };
 
 export type SysInvocationStatusQueryPlan = CandidateQuery & {

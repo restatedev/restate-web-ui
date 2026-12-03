@@ -1,6 +1,7 @@
 import type { QueryContext } from '../../shared.js';
 import {
   INVOCATIONS_V2_LIMIT,
+  sortBoundClauses,
   type ResolvedInvocationModeV2,
 } from '../shared.js';
 import {
@@ -53,13 +54,14 @@ export function queryCandidatesFromSysInvocationStatus(
       : query.statuses.length === 0
         ? 'FALSE'
         : invocationStatusPredicate(query.statuses, 'ss', context.features);
-  const clauses = [
-    statusPredicate,
-    ...invocationStatusFilterClauses(query.filters, 'ss'),
-  ].filter((clause): clause is string => Boolean(clause));
   const sortColumn = query.sort
     ? invocationStatusColumnForField(query.sort.field, 'ss')
     : undefined;
+  const clauses = [
+    statusPredicate,
+    ...invocationStatusFilterClauses(query.filters, 'ss'),
+    ...sortBoundClauses(query, sortColumn),
+  ].filter((clause): clause is string => Boolean(clause));
   const where = clauses.length
     ? `\n      WHERE ${clauses.join('\n        AND ')}`
     : '';

@@ -19,9 +19,11 @@ import {
   INVOCATIONS_V2_LIMIT,
   resolveInvocationModeV2,
   type InvocationFilterV2,
+  type InvocationListCursorV2,
   type InvocationModeV2,
   type InvocationSortV2,
   type ResolvedInvocationModeV2,
+  validateInvocationCursorV2,
   validateInvocationFieldsForServer,
   validateInvocationFiltersV2,
   validateInvocationSortV2,
@@ -31,6 +33,7 @@ type SelectInvocationCandidatesV2Args = {
   filters?: InvocationFilterV2[];
   sort?: InvocationSortV2;
   mode?: InvocationModeV2;
+  after?: InvocationListCursorV2;
   includeInvocationDetails: boolean;
   limit?: number;
 };
@@ -39,6 +42,7 @@ export type SelectInvocationCandidatesV2Result =
   | {
       rows: InvocationCandidate[];
       limit: number;
+      isCapped: boolean;
       mode: ResolvedInvocationModeV2;
       statusSelection: InvocationStatusSelection;
       partial?: VqueueListPartialResult;
@@ -145,6 +149,7 @@ export async function selectInvocationCandidatesV2(
     filters = [],
     sort,
     mode: requestedMode,
+    after,
     includeInvocationDetails,
     limit = INVOCATIONS_V2_LIMIT,
   }: SelectInvocationCandidatesV2Args,
@@ -156,6 +161,11 @@ export async function selectInvocationCandidatesV2(
 
   const { mode, error: modeError } = resolveInvocationModeV2(requestedMode);
   if (modeError || !mode) return { error: modeError ?? 'Invalid mode' };
+  const cursorError = validateInvocationCursorV2(after, sort, mode);
+  if (cursorError) return { error: cursorError };
+  const shownIds = new Set(after?.ids);
+  const isNew = ({ id }: InvocationCandidate) => !shownIds.has(id);
+  const candidateLimit = limit + shownIds.size;
 
   const fieldAvailabilityError = validateInvocationFieldsForServer(
     filters,
@@ -168,8 +178,9 @@ export async function selectInvocationCandidatesV2(
   const invocationIds = invocationIdsFromFilters(filters);
   if (invocationIds) {
     return {
-      rows: invocationIds.map((id) => ({ id })),
+      rows: invocationIds.map((id) => ({ id })).filter(isNew),
       limit,
+      isCapped: false,
       mode,
       statusSelection: queryPlan.statusSelection,
     };
@@ -178,12 +189,14 @@ export async function selectInvocationCandidatesV2(
     context,
     filters,
     sort,
-    limit,
+    candidateLimit,
+    after,
   );
   if (indexedCandidates) {
     return {
-      rows: indexedCandidates,
+      rows: indexedCandidates.filter(isNew),
       limit,
+      isCapped: indexedCandidates.length >= candidateLimit,
       mode: { type: 'exact' },
       statusSelection: queryPlan.statusSelection,
     };
@@ -193,22 +206,24 @@ export async function selectInvocationCandidatesV2(
     queryPlan,
     sort,
     mode,
-    { includeInvocationDetails, limit },
+    { includeInvocationDetails, limit: candidateLimit, after },
   );
   if ('error' in result) return result;
+  const newCandidates = result.rows.filter(isNew);
   const candidates = includeInvocationDetails
     ? await refineBestEffortCandidates(
         context,
-        result.rows,
+        newCandidates,
         queryPlan.statusSelection,
       )
-    : result.rows;
+    : newCandidates;
   if (includeInvocationDetails && sort?.field === 'created_at') {
     candidates.sort((left, right) => compareCreatedAt(left, right, sort.order));
   }
   return {
     rows: candidates,
     limit,
+    isCapped: result.isCapped,
     mode,
     statusSelection: queryPlan.statusSelection,
     ...(result.partial && { partial: result.partial }),

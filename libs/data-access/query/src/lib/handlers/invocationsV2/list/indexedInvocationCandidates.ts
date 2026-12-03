@@ -11,13 +11,19 @@ import {
   type KeyValue,
 } from '../../indexes/index.js';
 import { quoteSqlString, type QueryContext } from '../../shared.js';
-import type { InvocationFilterV2, InvocationSortV2 } from '../shared.js';
+import {
+  sortBoundClauses,
+  type InvocationFilterV2,
+  type InvocationListCursorV2,
+  type InvocationSortV2,
+} from '../shared.js';
 import { resolveWholeStages, VQUEUE_STAGES } from './wholeStages.js';
 import type { InvocationCandidate } from './types.js';
 
 type EntryIndexPlan = {
   select: (options: {
     sort?: InvocationSortV2;
+    after?: InvocationListCursorV2;
     limit: number;
   }) => Promise<{ entry_id: string }[]>;
   count: () => Promise<number>;
@@ -46,9 +52,13 @@ function entryIndexPlanner<
     sorts: table.sorts ?? {},
     requiresVirtualObjectServices,
     plan: (context, keys) => ({
-      select: ({ sort, limit }) =>
+      select: ({ sort, after, limit }) =>
         selectFromIndex(context, table, {
           keys,
+          clauses: sortBoundClauses(
+            { sort, after },
+            sort && table.sorts?.[sort.field],
+          ),
           columns: ['entry_id'],
           orderBy: sort
             ? `${table.sorts?.[sort.field]} ${sort.order}`
@@ -163,10 +173,11 @@ export async function selectInvocationCandidatesFromIndexes(
   filters: InvocationFilterV2[],
   sort: InvocationSortV2 | undefined,
   limit: number,
+  after?: InvocationListCursorV2,
 ): Promise<InvocationCandidate[] | undefined> {
   const plan = await createEntryIndexPlan(context, filters, sort);
   if (!plan) return undefined;
-  const rows = await plan.select({ sort, limit });
+  const rows = await plan.select({ sort, after, limit });
   return rows.map(({ entry_id }) => ({ id: entry_id }));
 }
 

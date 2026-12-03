@@ -2,6 +2,7 @@ import type { QueryContext } from '../../shared.js';
 import { vqueueEntriesTable } from '../../vqueue.js';
 import {
   INVOCATIONS_V2_LIMIT,
+  sortBoundClauses,
   type ResolvedInvocationModeV2,
   VQUEUE_SERVICE_QUEUE_LIMIT,
 } from '../shared.js';
@@ -41,13 +42,14 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
   );
   const entries = vqueueEntriesTable(context.features);
   const statusPredicates = vqueueStatusPredicates(query.statuses, 'v');
-  const entryPredicates = [
-    ...statusPredicates,
-    ...vqueueFilterClauses(query.filters, entries.table, 'v'),
-  ];
   const sortColumn = query.sort
     ? vqueueColumnForSort(query.sort.field, 'v', entries.table)
     : undefined;
+  const entryPredicates = [
+    ...statusPredicates,
+    ...vqueueFilterClauses(query.filters, entries.table, 'v'),
+    ...sortBoundClauses(query, sortColumn),
+  ];
   const orderBy =
     query.sort && sortColumn
       ? `\n      ORDER BY ${sortColumn} ${query.sort.order} NULLS LAST`
