@@ -382,6 +382,41 @@ describe('ServiceTarget', () => {
     );
   });
 
+  it('keeps trailing content and end content in a fit target', () => {
+    const { container, rerender } = renderTarget(
+      <ServiceTarget
+        service="Greeter"
+        handler="greet"
+        serviceType="Service"
+        density="fit"
+        endContent="end"
+      >
+        trailing
+      </ServiceTarget>,
+    );
+
+    expect(container.querySelectorAll('[data-chip]')).toHaveLength(3);
+    expect(screen.getByText('trailing')).toBeTruthy();
+    expect(
+      screen.getByText('end').hasAttribute('data-service-target-end-content'),
+    ).toBe(true);
+
+    rerender(
+      <MemoryRouter>
+        <ServiceTarget
+          service="Greeter"
+          handler="greet"
+          serviceType="Service"
+          density="fit"
+          endContent="end"
+        />
+      </MemoryRouter>,
+    );
+
+    expect(container.querySelectorAll('[data-chip]')).toHaveLength(2);
+    expect(screen.getByText('end')).toBeTruthy();
+  });
+
   it('renders trailing compatibility content in its own chip', () => {
     renderTarget(
       <ServiceTarget service="Greeter" handler="greet" serviceType="Service">

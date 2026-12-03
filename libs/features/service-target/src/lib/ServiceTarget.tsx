@@ -72,6 +72,7 @@ const fitStyles = tv({
     serviceChip: 'min-w-7 flex-[0_3_auto]',
     keyChip: 'min-w-17 flex-[0_10_auto] @max-[15rem]/chips:hidden',
     handlerChip: 'min-w-7 flex-[0_1_auto]',
+    trailingChip: 'min-w-7 flex-[0_1_auto]',
     scopeIcon:
       '-ml-[3.5px] size-3 shrink-0 text-subtle @max-[16rem]/chips:mr-[calc(var(--chip-pr)-3.5px)]',
     scopeValue: '@max-[16rem]/chips:hidden',
@@ -522,6 +523,11 @@ export function ServiceTargetContent({
           ]
         : []),
     ];
+    const fitEndContent = endContent && (
+      <span className={endContentStyle()} data-service-target-end-content>
+        {endContent}
+      </span>
+    );
     return (
       <span className={fit.root({ className })} data-service-target>
         <TruncateWithTooltip
@@ -536,7 +542,11 @@ export function ServiceTargetContent({
               <Chip
                 key={item.segment}
                 left={index === 0 ? 'straight' : 'angled'}
-                right={index === fitChips.length - 1 ? 'straight' : 'angled'}
+                right={
+                  index === fitChips.length - 1 && !hasTrailingContent
+                    ? 'straight'
+                    : 'angled'
+                }
                 className={fit.chip({ className: chipClassName })}
                 containerClassName={item.containerClassName}
                 href={item.link?.href}
@@ -545,8 +555,22 @@ export function ServiceTargetContent({
                 <ChipSegment tone={item.tone}>{item.content}</ChipSegment>
               </Chip>
             ))}
+            {hasTrailingContent && (
+              <Chip
+                left="angled"
+                right="straight"
+                className={fit.chip({ className: chipClassName })}
+                containerClassName={fit.trailingChip()}
+              >
+                <ChipSegment tone="muted">
+                  {children}
+                  {fitEndContent}
+                </ChipSegment>
+              </Chip>
+            )}
           </ChipGroup>
         </TruncateWithTooltip>
+        {!hasTrailingContent && fitEndContent}
       </span>
     );
   }

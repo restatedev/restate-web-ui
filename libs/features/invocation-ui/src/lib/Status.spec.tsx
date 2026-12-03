@@ -272,6 +272,26 @@ describe('fit density', () => {
     );
   });
 
+  it('uses the short attempt prefix in any table look', () => {
+    render(
+      <Status
+        density="fit"
+        invocation={
+          {
+            id: 'inv-running',
+            status: 'running',
+            retry_count: 2,
+            last_start_at: now,
+            running_at: now,
+          } as Invocation
+        }
+      />,
+    );
+
+    expect(screen.getByText('attempt for')).toBeTruthy();
+    expect(screen.queryByText(/Current attempt/)).toBeNull();
+  });
+
   it('leaves the default status untouched', () => {
     render(
       <Status

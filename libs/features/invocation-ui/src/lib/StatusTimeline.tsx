@@ -91,8 +91,8 @@ function withStatusTimeline(
   showRetention?: boolean,
 ) {
   return (props: { invocation: Invocation }) => {
-    const isCompact = useInvocationTableLook() === 'compact';
     const isFit = useStatusFit();
+    const isCompact = useInvocationTableLook() === 'compact' || isFit;
     const index = params.findIndex(
       ({ field, condition }) =>
         props.invocation[field] && (!condition || condition(props.invocation)),
