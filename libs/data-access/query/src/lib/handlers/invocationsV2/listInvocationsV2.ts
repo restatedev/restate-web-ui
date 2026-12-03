@@ -3,6 +3,7 @@ import type { QueryContext } from '../shared.js';
 import { enrichInvocationFlowControl } from './list/enrichInvocationFlowControl.js';
 import {
   nextInvocationListCursor,
+  rowsWithinCursor,
   sortRowsBySortValue,
 } from './list/invocationListCursor.js';
 import { loadVqueueInvocationsByIds } from './list/loadVqueueInvocationsByIds.js';
@@ -51,9 +52,13 @@ export async function listInvocationsV2(
     sort,
     requestTime,
   );
+  const loadedRows =
+    sort && after && selected.needsCursorBound
+      ? rowsWithinCursor(loaded.rows, loaded.sortValues, sort.order, after)
+      : loaded.rows;
   const rows = sort
-    ? sortRowsBySortValue(loaded.rows, loaded.sortValues, sort.order)
-    : loaded.rows;
+    ? sortRowsBySortValue(loadedRows, loaded.sortValues, sort.order)
+    : loadedRows;
   const limitedRows = rows.slice(0, INVOCATIONS_V2_LIMIT);
   const limitedRowIds = new Set(limitedRows.map((row) => row.id));
   const statusChangedInvocationIds = loaded.statusChangedInvocationIds.filter(

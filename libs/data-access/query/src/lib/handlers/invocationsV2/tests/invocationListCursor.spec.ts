@@ -89,6 +89,46 @@ describe('POST /query/v2/invocations after a cursor', () => {
     expect(body.next).toEqual({ value: AT, ids: ['inv_shown', ...ids] });
   });
 
+  it('bounds an id filter after hydration', async () => {
+    setResponder((statement) => {
+      if (statement.includes('FROM sys_invocation i')) {
+        return [
+          rawInvocation('inv_newer', {
+            created_at: '2026-01-01T00:00:06.000Z',
+          }),
+          rawInvocation('inv_tie', { created_at: AT }),
+          rawInvocation('inv_older', {
+            created_at: '2026-01-01T00:00:04.000Z',
+          }),
+        ];
+      }
+      return [];
+    });
+
+    const response = await post('/v2/invocations', {
+      filters: [
+        {
+          field: 'id',
+          type: 'STRING_LIST',
+          operation: 'IN',
+          value: ['inv_newer', 'inv_shown', 'inv_tie', 'inv_older'],
+        },
+      ],
+      sort: { field: 'created_at', order: 'DESC' },
+      after: { value: AT, ids: ['inv_shown'] },
+    });
+    const body = await response.json();
+
+    expect(body.rows.map(({ id }: { id: string }) => id)).toEqual([
+      'inv_tie',
+      'inv_older',
+    ]);
+    expect(body.next).toBeUndefined();
+    expect(sql[0]).toContain(
+      "WHERE i.id IN ('inv_newer', 'inv_tie', 'inv_older')",
+    );
+  });
+
   it('bounds invocation-status candidates in the requested direction', async () => {
     await post('/v2/invocations', {
       filters: [

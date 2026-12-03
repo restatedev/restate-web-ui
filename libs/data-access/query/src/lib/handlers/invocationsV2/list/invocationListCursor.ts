@@ -23,6 +23,21 @@ export function sortRowsBySortValue<Row extends { id: string }>(
   });
 }
 
+export function rowsWithinCursor<Row extends { id: string }>(
+  rows: Row[],
+  sortValues: SortValues,
+  order: InvocationSortV2['order'],
+  after: InvocationListCursorV2,
+) {
+  const bound = Date.parse(after.value);
+  return rows.filter(({ id }) => {
+    const time = timeOf(sortValues, id);
+    return (
+      time !== undefined && (order === 'ASC' ? time >= bound : time <= bound)
+    );
+  });
+}
+
 export function nextInvocationListCursor({
   rows,
   limit,

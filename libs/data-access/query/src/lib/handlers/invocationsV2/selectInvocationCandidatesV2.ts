@@ -46,6 +46,7 @@ export type SelectInvocationCandidatesV2Result =
       mode: ResolvedInvocationModeV2;
       statusSelection: InvocationStatusSelection;
       partial?: VqueueListPartialResult;
+      needsCursorBound?: boolean;
     }
   | { error: string };
 
@@ -183,6 +184,7 @@ export async function selectInvocationCandidatesV2(
       isCapped: false,
       mode,
       statusSelection: queryPlan.statusSelection,
+      needsCursorBound: true,
     };
   }
   const indexedCandidates = await selectInvocationCandidatesFromIndexes(

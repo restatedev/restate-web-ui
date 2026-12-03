@@ -71,7 +71,9 @@ sort value where it stops and the IDs already shown at that value. Sent back as
 including each half of a merged plan and the entry indexes:
 `<sort column> <= value` for `DESC`, `>= value` for `ASC`. The limit grows by
 the number of shown IDs, which are dropped before hydration, so rows that share
-one millisecond can't stall paging. Breaking ties with `entry_id` in the
+one millisecond can't stall paging. An `id` filter reads no candidate query,
+so its rows are bounded the same way after hydration. Breaking ties with
+`entry_id` in the
 `ORDER BY` instead made the Failed view 6× slower (74 → 458 ms on 2.8M
 invocations).
 
