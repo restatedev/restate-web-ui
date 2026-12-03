@@ -11,7 +11,7 @@ import {
   BatchBannerCell,
   type BatchBannerRow,
   isBatchBannerRow,
-  LoadMoreRetry,
+  LoadMoreButton,
   type LoadMoreState,
   withBatchBanners,
 } from './BatchBanner';
@@ -25,6 +25,7 @@ const available: LoadMoreState = {
   isAvailable: true,
   isLoading: false,
   isBusy: false,
+  isPaused: false,
 };
 
 function banners(items: ({ id: string } | BatchBannerRow)[]) {
@@ -123,22 +124,29 @@ describe('withBatchBanners', () => {
         first: 6,
         last: 7,
         isLoading: false,
+        isPaused: false,
         canLoad: true,
         error: undefined,
       },
     ]);
   });
 
-  it('waits while any page loads and after an error', () => {
+  it('waits while any page loads, after an error and after a short batch', () => {
     const busy = lastBanner([page(['a', 'b'])], { ...available, isBusy: true });
     const failed = lastBanner([page(['a', 'b'])], {
       ...available,
       error: new Error('Query timed out'),
     });
+    const paused = lastBanner([page(['a'])], { ...available, isPaused: true });
 
     expect(busy.batchBanner).toMatchObject({ isLoading: true, canLoad: false });
     expect(failed.batchBanner).toMatchObject({
       isLoading: false,
+      canLoad: false,
+    });
+    expect(paused.batchBanner).toMatchObject({
+      isLoading: false,
+      isPaused: true,
       canLoad: false,
     });
   });
@@ -202,6 +210,16 @@ describe('BatchBannerCell', () => {
     ).toBeTruthy();
   });
 
+  it('leaves the next batch to the button after a short batch', () => {
+    const { onLoadMore } = renderBanner(
+      lastBanner([page(['a'])], { ...available, isPaused: true }),
+    );
+
+    expect(screen.getByText('load with the button below')).toBeTruthy();
+    expect(observers).toHaveLength(0);
+    expect(onLoadMore).not.toHaveBeenCalled();
+  });
+
   it('shows when a batch was loaded', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(10_000);
@@ -219,21 +237,37 @@ describe('BatchBannerCell', () => {
   });
 });
 
-describe('LoadMoreRetry', () => {
-  it('offers to try again only after an error', async () => {
+describe('LoadMoreButton', () => {
+  it('loads more after a short batch and tries again after an error', async () => {
     const onLoadMore = vi.fn();
     const { rerender } = render(
-      <LoadMoreRetry state={available} onLoadMore={onLoadMore} />,
+      <LoadMoreButton state={available} onLoadMore={onLoadMore} />,
     );
     expect(screen.queryByRole('button')).toBeNull();
 
     rerender(
-      <LoadMoreRetry
+      <LoadMoreButton
+        state={{ ...available, isPaused: true, isBusy: true }}
+        onLoadMore={onLoadMore}
+      />,
+    );
+    expect(screen.queryByRole('button')).toBeNull();
+
+    rerender(
+      <LoadMoreButton
+        state={{ ...available, isPaused: true }}
+        onLoadMore={onLoadMore}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
+
+    rerender(
+      <LoadMoreButton
         state={{ ...available, error: new Error('Query timed out') }}
         onLoadMore={onLoadMore}
       />,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(onLoadMore).toHaveBeenCalledTimes(1);
+    expect(onLoadMore).toHaveBeenCalledTimes(2);
   });
 });

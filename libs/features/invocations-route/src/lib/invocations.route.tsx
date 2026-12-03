@@ -122,7 +122,7 @@ import {
   BatchBannerCell,
   type BatchBannerRow,
   isBatchBannerRow,
-  LoadMoreRetry,
+  LoadMoreButton,
   type LoadMoreState,
   withBatchBanners,
 } from './BatchBanner';
@@ -638,6 +638,9 @@ function Component() {
   const listRows = data?.rows;
   const hash = 'hash' + (firstPage?.rows ?? []).map(({ id }) => id).join('');
   const hasListSort = Boolean(listSort);
+  const lastPage = pages?.at(-1);
+  const isLastBatchShort =
+    lastPage !== undefined && lastPage.rows.length < lastPage.limit;
   const loadMoreState = useMemo<LoadMoreState | undefined>(
     () =>
       hasNextPage
@@ -645,6 +648,7 @@ function Component() {
             isAvailable: true,
             isLoading: isFetchingNextPage,
             isBusy: isFetchingAnyPage,
+            isPaused: isLastBatchShort,
             error: isFetchNextPageError ? error : null,
           }
         : !data || data.rows.length < data.limit
@@ -661,6 +665,7 @@ function Component() {
       hasNextPage,
       isFetchingNextPage,
       isFetchingAnyPage,
+      isLastBatchShort,
       isFetchNextPageError,
       error,
       data,
@@ -970,7 +975,7 @@ function Component() {
         key={dataUpdate}
       >
         {loadMoreState && (
-          <LoadMoreRetry state={loadMoreState} onLoadMore={loadNextPage} />
+          <LoadMoreButton state={loadMoreState} onLoadMore={loadNextPage} />
         )}
       </Footnote>
     </InvocationTableLookContext.Provider>

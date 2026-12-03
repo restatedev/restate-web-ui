@@ -11,6 +11,7 @@ export type LoadMoreState =
       isAvailable: true;
       isLoading: boolean;
       isBusy: boolean;
+      isPaused: boolean;
       error?: Error | null;
     }
   | { isAvailable: false; reason: string };
@@ -22,6 +23,7 @@ type BatchBanner =
       first: number;
       last: number;
       isLoading: boolean;
+      isPaused: boolean;
       canLoad: boolean;
       error?: Error | null;
     }
@@ -71,7 +73,8 @@ export function withBatchBanners<T extends { id: string }>(
         first: shown + 1,
         last: shown + pageSize,
         isLoading: state.isLoading || state.isBusy,
-        canLoad: !state.isBusy && !state.error,
+        isPaused: state.isPaused,
+        canLoad: !state.isBusy && !state.isPaused && !state.error,
         error: state.error,
       },
     });
@@ -119,63 +122,67 @@ function BatchBannerContent({
     <div
       ref={ref}
       data-batch-banner={banner.kind}
-      className="absolute inset-0 z-1 flex min-w-0 items-center gap-2.5 border-y bg-muted pr-4 pl-4.5 text-xs font-medium whitespace-nowrap text-secondary"
+      className="absolute inset-0 z-1 border-y bg-muted text-xs font-medium whitespace-nowrap text-secondary"
     >
-      {banner.kind === 'loaded' && (
-        <>
-          <Icon name={IconName.ArrowDown} size="sm" tone="muted" />
-          <span>Rows {rowRange(banner.first, banner.last)}</span>
-          {banner.loadedAt !== undefined && (
-            <span className="ml-auto font-normal text-tertiary">
-              loaded{' '}
-              <RelativeDate
-                date={new Date(banner.loadedAt).toISOString()}
-                title="Loaded at"
-                live
-              />
-            </span>
-          )}
-        </>
-      )}
-      {banner.kind === 'next' &&
-        (banner.isLoading ? (
-          <>
-            <Spinner size="sm" />
-            <span>Loading rows {rowRange(banner.first, banner.last)}…</span>
-          </>
-        ) : banner.error ? (
-          <span className="flex min-w-0 items-center gap-2.5 text-danger">
-            <Icon name={IconName.TriangleAlert} size="sm" />
-            <span className="truncate">
-              Couldn’t load rows {rowRange(banner.first, banner.last)}:{' '}
-              {banner.error.message}
-            </span>
-          </span>
-        ) : (
+      <div className="sticky left-0 flex h-full w-(--panel-table-viewport-width,100%) min-w-0 items-center gap-2.5 pr-4 pl-4.5">
+        {banner.kind === 'loaded' && (
           <>
             <Icon name={IconName.ArrowDown} size="sm" tone="muted" />
             <span>Rows {rowRange(banner.first, banner.last)}</span>
+            {banner.loadedAt !== undefined && (
+              <span className="ml-auto font-normal text-tertiary">
+                loaded{' '}
+                <RelativeDate
+                  date={new Date(banner.loadedAt).toISOString()}
+                  title="Loaded at"
+                  live
+                />
+              </span>
+            )}
+          </>
+        )}
+        {banner.kind === 'next' &&
+          (banner.isLoading ? (
+            <>
+              <Spinner size="sm" />
+              <span>Loading rows {rowRange(banner.first, banner.last)}…</span>
+            </>
+          ) : banner.error ? (
+            <span className="flex min-w-0 items-center gap-2.5 text-danger">
+              <Icon name={IconName.TriangleAlert} size="sm" />
+              <span className="truncate">
+                Couldn’t load rows {rowRange(banner.first, banner.last)}:{' '}
+                {banner.error.message}
+              </span>
+            </span>
+          ) : (
+            <>
+              <Icon name={IconName.ArrowDown} size="sm" tone="muted" />
+              <span>Rows {rowRange(banner.first, banner.last)}</span>
+              <span className="font-normal text-tertiary">
+                {banner.isPaused
+                  ? 'load with the button below'
+                  : 'load when you scroll here'}
+              </span>
+            </>
+          ))}
+        {banner.kind === 'unavailable' && (
+          <>
+            <Icon name={IconName.Info} size="sm" tone="muted" />
+            <span>First {formatNumber(banner.shown)} shown</span>
+            <span className="font-normal text-tertiary">{banner.reason}</span>
+          </>
+        )}
+        {banner.kind === 'end' && (
+          <>
+            <Icon name={IconName.Check} size="sm" tone="muted" />
+            <span>End of the list</span>
             <span className="font-normal text-tertiary">
-              load when you scroll here
+              all {formatNumber(banner.shown)} loaded
             </span>
           </>
-        ))}
-      {banner.kind === 'unavailable' && (
-        <>
-          <Icon name={IconName.Info} size="sm" tone="muted" />
-          <span>First {formatNumber(banner.shown)} shown</span>
-          <span className="font-normal text-tertiary">{banner.reason}</span>
-        </>
-      )}
-      {banner.kind === 'end' && (
-        <>
-          <Icon name={IconName.Check} size="sm" tone="muted" />
-          <span>End of the list</span>
-          <span className="font-normal text-tertiary">
-            all {formatNumber(banner.shown)} loaded
-          </span>
-        </>
-      )}
+        )}
+      </div>
     </div>
   );
 }
@@ -198,17 +205,23 @@ export function BatchBannerCell({
   );
 }
 
-export function LoadMoreRetry({
+export function LoadMoreButton({
   state,
   onLoadMore,
 }: {
   state: LoadMoreState;
   onLoadMore: VoidFunction;
 }) {
-  if (!state.isAvailable || !state.error) return null;
+  if (!state.isAvailable) return null;
+  const label = state.error
+    ? 'Try again'
+    : state.isPaused && !state.isBusy
+      ? 'Load more'
+      : undefined;
+  if (!label) return null;
   return (
     <Button variant="secondary" size="xs" onClick={onLoadMore}>
-      Try again
+      {label}
     </Button>
   );
 }
