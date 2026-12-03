@@ -9,7 +9,7 @@ import {
   isGetVqueue,
   isListInvocationsV2,
 } from './hooks';
-import { useListInvocationsV2 } from './invocationV2Hooks';
+import type { InvocationListPages } from './invocationListPages';
 
 type InvocationDetail =
   operations['get_invocation_journal_v2']['responses']['200']['content']['application/json'];
@@ -43,16 +43,26 @@ export function queryCacheOnSuccess<TError>(
     if (status !== 'success' || isInvalidated) continue;
     queryClient.setQueryData(
       listQuery.queryKey,
-      (oldData: ReturnType<typeof useListInvocationsV2>['data']) => {
-        if (!oldData?.rows.some(({ id }) => id === focusedInvocation.id)) {
+      (oldData: InvocationListPages | undefined) => {
+        if (
+          !oldData?.pages.some((page) =>
+            page?.rows.some(({ id }) => id === focusedInvocation.id),
+          )
+        ) {
           return undefined;
         }
         return {
           ...oldData,
-          rows: oldData.rows.map((oldInvocation) =>
-            oldInvocation.id === focusedInvocation.id
-              ? focusedInvocation
-              : oldInvocation,
+          pages: oldData.pages.map(
+            (page) =>
+              page && {
+                ...page,
+                rows: page.rows.map((oldInvocation) =>
+                  oldInvocation.id === focusedInvocation.id
+                    ? focusedInvocation
+                    : oldInvocation,
+                ),
+              },
           ),
         };
       },

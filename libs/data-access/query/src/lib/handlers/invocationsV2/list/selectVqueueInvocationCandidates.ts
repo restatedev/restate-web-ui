@@ -6,6 +6,7 @@ import {
   INVOCATIONS_V2_LIMIT,
   INVOCATION_STATUSES,
   STATUSES_RESOLVED_FROM_VQUEUE,
+  type InvocationListCursorV2,
   type InvocationSortV2,
   type ResolvedInvocationModeV2,
 } from '../shared.js';
@@ -13,6 +14,7 @@ import { queryBestEffortCandidatesFromSysInvocationStatus } from './queryBestEff
 import { queryCandidatesFromSysInvocationStatus } from './queryCandidatesFromSysInvocationStatus.js';
 import { queryCandidatesFromSysVqueueMetaAndSysVqueues } from './queryCandidatesFromSysVqueueMetaAndSysVqueues.js';
 import { queryCandidatesFromSysVqueues } from './queryCandidatesFromSysVqueues.js';
+import { readUpToSortValue } from './invocationListCursor.js';
 import type {
   ExecutableInvocationCandidateSourcePlan,
   InvocationCandidate,
@@ -86,6 +88,7 @@ async function queryCandidates(
   limit = INVOCATIONS_V2_LIMIT,
 ): Promise<{
   candidates: InvocationCandidate[];
+  isCapped: boolean;
   partial?: VqueueListPartialResult;
 }> {
   switch (query.source) {
@@ -101,12 +104,14 @@ async function queryCandidates(
         includeInvocationDetails,
         candidateLimit,
       );
+      const isCapped = result.rows.length === candidateLimit;
       return {
         candidates: result.rows.map((row) => ({
           ...row,
           refinesStatusFromVqueue: true,
         })),
-        ...(result.rows.length === candidateLimit && {
+        isCapped,
+        ...(isCapped && {
           partial: {
             reason: 'candidate-limit' as const,
             candidateLimit,
@@ -120,10 +125,12 @@ async function queryCandidates(
         context,
         query,
         mode,
-        includeInvocationDetails,
         limit,
       );
-      return { candidates: result.rows };
+      return {
+        candidates: result.rows,
+        isCapped: result.rows.length >= limit,
+      };
     }
 
     case 'sys_vqueues': {
@@ -131,7 +138,6 @@ async function queryCandidates(
         context,
         query,
         mode,
-        includeInvocationDetails,
         limit,
       );
       return {
@@ -140,6 +146,7 @@ async function queryCandidates(
           requiresVqueueEntry: true,
           matchedStatusAtSelection: query.statuses !== undefined,
         })),
+        isCapped: result.rows.length >= limit,
       };
     }
 
@@ -148,7 +155,6 @@ async function queryCandidates(
         context,
         query,
         mode,
-        includeInvocationDetails,
         limit,
       );
       return {
@@ -157,6 +163,7 @@ async function queryCandidates(
           requiresVqueueEntry: true,
           matchedStatusAtSelection: query.statuses !== undefined,
         })),
+        isCapped: result.rows.length >= limit,
         partial: result.partial,
       };
     }
@@ -171,10 +178,17 @@ export async function selectVqueueInvocationCandidates(
   {
     includeInvocationDetails,
     limit = INVOCATIONS_V2_LIMIT,
-  }: { includeInvocationDetails: boolean; limit?: number },
+    after,
+  }: {
+    includeInvocationDetails: boolean;
+    limit?: number;
+    after?: InvocationListCursorV2;
+  },
 ): Promise<
   | {
       rows: InvocationCandidate[];
+      isCapped: boolean;
+      readUpTo?: string;
       partial?: VqueueListPartialResult;
     }
   | { error: string }
@@ -182,13 +196,13 @@ export async function selectVqueueInvocationCandidates(
   if (queryPlan.error) return { error: queryPlan.error };
   const selected = sourcePlansToExecute(queryPlan, sort);
   if ('error' in selected) return selected;
-  if (selected.sourcePlans.length === 0) return { rows: [] };
+  if (selected.sourcePlans.length === 0) return { rows: [], isCapped: false };
 
   const queryResults = await Promise.all(
     selected.sourcePlans.map((sourcePlan) =>
       queryCandidates(
         context,
-        sourcePlan,
+        after ? { ...sourcePlan, after } : sourcePlan,
         mode,
         includeInvocationDetails,
         limit,
@@ -204,8 +218,16 @@ export async function selectVqueueInvocationCandidates(
     }
   }
   const partial = queryResults.find((result) => result.partial)?.partial;
+  const readUpTo = readUpToSortValue(
+    queryResults
+      .filter((result) => result.isCapped)
+      .map((result) => result.candidates),
+    sort,
+  );
   return {
     rows: [...candidatesById.values()],
+    isCapped: queryResults.some((result) => result.isCapped),
+    ...(readUpTo !== undefined && { readUpTo }),
     ...(partial && { partial }),
   };
 }

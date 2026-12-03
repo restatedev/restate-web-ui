@@ -36,7 +36,7 @@ describe('invocation list from entry indexes', () => {
 
     expect(harness.sql).toMatchInlineSnapshot(`
       [
-        "SELECT entry_id
+        "SELECT entry_id, transitioned_at
       FROM _idx_entry_by_stage
       ORDER BY transitioned_at DESC
       LIMIT 250",
@@ -211,7 +211,8 @@ describe('invocation list from entry indexes', () => {
     expect(harness.sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.created_at AS created_at
             FROM sys_invocation_status ss
             WHERE ss.target_service_name = 'Counter'
               AND ss.target_handler_name IN ('add')
@@ -251,7 +252,7 @@ describe('invocation list from entry indexes', () => {
 
     expect(harness.sql).toMatchInlineSnapshot(`
       [
-        "SELECT entry_id
+        "SELECT entry_id, transitioned_at
       FROM _idx_entry_by_stage
       WHERE stage IN ('running', 'paused')
       ORDER BY transitioned_at DESC
@@ -271,7 +272,7 @@ describe('invocation list from entry indexes', () => {
 
     expect(harness.sql).toMatchInlineSnapshot(`
       [
-        "SELECT entry_id
+        "SELECT entry_id, transitioned_at
       FROM _idx_entry_by_service
       WHERE service_name = 'Greeter'
       ORDER BY transitioned_at DESC
@@ -294,7 +295,7 @@ describe('invocation list from entry indexes', () => {
     expect(harness.sql).toMatchInlineSnapshot(`
       [
         "SELECT name FROM sys_service WHERE ty = 'virtual_object' AND name IN ('Counter')",
-        "SELECT entry_id
+        "SELECT entry_id, transitioned_at
       FROM _idx_entry_by_virtual_object
       WHERE service_name = 'Counter'
         AND key = 'k'
@@ -322,7 +323,7 @@ describe('invocation list from entry indexes', () => {
     expect(harness.sql).toMatchInlineSnapshot(`
       [
         "SELECT name FROM sys_service WHERE ty = 'virtual_object' AND name IN ('Counter')",
-        "SELECT entry_id
+        "SELECT entry_id, transitioned_at
       FROM _idx_entry_by_virtual_object
       WHERE service_name = 'Counter'
         AND key = 'k'
@@ -360,7 +361,8 @@ describe('invocation list from entry indexes', () => {
     expect(harness.sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.transitioned_at AS transitioned_at
             FROM sys_vqueues v
             WHERE v.stage = 'inbox'
               AND (v.stage = 'inbox' AND v.status IN ('new'))
@@ -426,7 +428,8 @@ describe('invocation list from entry indexes', () => {
     expect(harness.sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.created_at AS created_at
             FROM sys_vqueues v
             ORDER BY v.created_at DESC NULLS LAST
             LIMIT 250",

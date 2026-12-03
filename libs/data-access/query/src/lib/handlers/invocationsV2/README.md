@@ -17,13 +17,13 @@ invocation status rather than hiding an existing invocation.
 
 ## `POST /query/v2/invocations`
 
-| Request                                              | Candidate query                                                                                                                                                           |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ID equality/list                                     | Point-read `sys_invocation` and `sys_vqueue_entry_status`                                                                                                                 |
-| Request requiring invocation-status filters/sort     | `sys_invocation_status [status + filters] [ORDER BY created_at/transitioned_at] LIMIT N`                                                                                  |
-| Entire request available from VQueues                | `[stage/status-pruned] sys_vqueues [filters] [ORDER BY created_at/transitioned_at] LIMIT N`; omitted statuses means all VQueue entries                                    |
-| Granular live statuses plus queue metadata filter    | `sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service/scope/limit-key + counters LIMIT 100K) ... LIMIT N`                                                |
-| Granular live statuses plus other invocation filters | Read at most 500 ordered IDs from `sys_invocation_status`, point-refine them through `sys_vqueue_entry_status`, and report a full candidate set as partial; no pagination |
+| Request                                              | Candidate query                                                                                                                                            |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ID equality/list                                     | Point-read `sys_invocation` and `sys_vqueue_entry_status`                                                                                                  |
+| Request requiring invocation-status filters/sort     | `sys_invocation_status [status + filters] [ORDER BY created_at/transitioned_at] LIMIT N`                                                                   |
+| Entire request available from VQueues                | `[stage/status-pruned] sys_vqueues [filters] [ORDER BY created_at/transitioned_at] LIMIT N`; omitted statuses means all VQueue entries                     |
+| Granular live statuses plus queue metadata filter    | `sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service/scope/limit-key + counters LIMIT 100K) ... LIMIT N`                                 |
+| Granular live statuses plus other invocation filters | Read at most 500 ordered IDs from `sys_invocation_status`, point-refine them through `sys_vqueue_entry_status`, and report a full candidate set as partial |
 
 Candidate plans are named by their physical source: `sys_invocation_status`,
 best-effort `sys_invocation_status`, `sys_vqueues`, or
@@ -62,6 +62,36 @@ shared cross-source sort. `modified_at` is a filter only: ordering by it reads
 every partition. `transitioned_at` requires the complete selected population to
 come from VQueues, unless the server has the stage columns below; otherwise it
 is rejected for invocation-owned filters.
+
+### Next pages
+
+With a sort in exact mode, a response that may continue carries `next`: the
+sort value where it stops and the IDs already shown at that value. Sent back as
+`after`, it runs the same plan with one more bound on every candidate query,
+including each half of a merged plan and the entry indexes:
+`<sort column> <= value` for `DESC`, `>= value` for `ASC`. The limit grows by
+the number of shown IDs, which are dropped before hydration, so rows that share
+one millisecond can't stall paging. An `id` filter reads no candidate query,
+so its rows are bounded the same way after hydration. Breaking ties with
+`entry_id` in the
+`ORDER BY` instead made the Failed view 6× slower (74 → 458 ms on 2.8M
+invocations).
+
+Candidate queries also return the sort value they read. A page is the first
+250 hydrated rows by those values, shown in order of their current value, and
+`next` comes from the read values too. An entry that transitions between the
+two reads has a newer `transitioned_at`, and paging by it would skip rows: an
+`ASC` cursor would jump to now, and a `DESC` page would end at the entry's old
+value. A page ends at its 250th row when hydration kept more; otherwise where the
+candidate query stopped, so the next page doesn't read dropped candidates
+again. In a merged plan, the cursor never passes the point where a capped half
+stopped; rows the other half returned beyond it come again on the next page,
+and the UI drops repeated IDs. `created_at` never changes, so pages neither
+repeat nor skip rows. An entry that transitions after it was shown moves to the
+top of a `DESC` list (it shows up after a refresh) or comes again at the end of
+an `ASC` one. Without a sort (no stable order) or in sampled mode (the sample
+moves) there is no next page, and rows without a sort value (`NULLS LAST`)
+appear only on the first.
 
 ### Servers with stage columns (1.8.2)
 

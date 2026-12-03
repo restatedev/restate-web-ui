@@ -1,6 +1,7 @@
 import type { QueryContext } from '../../shared.js';
 import {
   INVOCATIONS_V2_LIMIT,
+  sortBoundClauses,
   type ResolvedInvocationModeV2,
 } from '../shared.js';
 import {
@@ -44,7 +45,6 @@ export function queryCandidatesFromSysInvocationStatus(
   context: QueryContext,
   query: SysInvocationStatusQueryPlan,
   mode: ResolvedInvocationModeV2,
-  includeInvocationDetails = false,
   limit = INVOCATIONS_V2_LIMIT,
 ) {
   const statusPredicate =
@@ -53,13 +53,14 @@ export function queryCandidatesFromSysInvocationStatus(
       : query.statuses.length === 0
         ? 'FALSE'
         : invocationStatusPredicate(query.statuses, 'ss', context.features);
-  const clauses = [
-    statusPredicate,
-    ...invocationStatusFilterClauses(query.filters, 'ss'),
-  ].filter((clause): clause is string => Boolean(clause));
   const sortColumn = query.sort
     ? invocationStatusColumnForField(query.sort.field, 'ss')
     : undefined;
+  const clauses = [
+    statusPredicate,
+    ...invocationStatusFilterClauses(query.filters, 'ss'),
+    ...sortBoundClauses(query, sortColumn),
+  ].filter((clause): clause is string => Boolean(clause));
   const where = clauses.length
     ? `\n      WHERE ${clauses.join('\n        AND ')}`
     : '';
@@ -75,8 +76,8 @@ export function queryCandidatesFromSysInvocationStatus(
     `
       SELECT
         ss.id AS id${
-          includeInvocationDetails && query.sort?.field === 'created_at'
-            ? ',\n        ss.created_at AS created_at'
+          query.sort && sortColumn
+            ? `,\n        ${sortColumn} AS ${query.sort.field}`
             : ''
         }
       FROM ${source}${where}${orderBy}

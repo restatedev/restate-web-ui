@@ -69,21 +69,21 @@ export const QUERY_DEFINITIONS = {
     description:
       'List a service’s entries by most recent stage transition from the per-service index.',
     shape:
-      'SELECT entry_id FROM _idx_entry_by_service WHERE [stage IN (…) AND] service_name IN (…) [ORDER BY transitioned_at DESC] LIMIT ?',
+      'SELECT entry_id[, transitioned_at] FROM _idx_entry_by_service WHERE [stage IN (…) AND] service_name IN (…) [AND transitioned_at <=|>= ?] [ORDER BY transitioned_at DESC] LIMIT ?',
     tables: ['_idx_entry_by_service'],
   },
   'indexes/entries-by-stage': {
     description:
       'List entries in a stage by most recent transition from the per-stage index.',
     shape:
-      'SELECT entry_id FROM _idx_entry_by_stage [WHERE stage IN (…)] [ORDER BY transitioned_at DESC] LIMIT ?',
+      'SELECT entry_id[, transitioned_at] FROM _idx_entry_by_stage [WHERE [stage IN (…)] [AND transitioned_at <=|>= ?]] [ORDER BY transitioned_at DESC] LIMIT ?',
     tables: ['_idx_entry_by_stage'],
   },
   'indexes/entries-by-virtual-object': {
     description:
       'List a virtual object’s entries by most recent stage transition from the per-object index.',
     shape:
-      'SELECT entry_id FROM _idx_entry_by_virtual_object WHERE service_name = ? [AND scope …] AND key = ? [AND stage IN (…)] [ORDER BY transitioned_at DESC] LIMIT ?',
+      'SELECT entry_id[, transitioned_at] FROM _idx_entry_by_virtual_object WHERE service_name = ? [AND scope …] AND key = ? [AND stage IN (…)] [AND transitioned_at <=|>= ?] [ORDER BY transitioned_at DESC] LIMIT ?',
     tables: ['_idx_entry_by_virtual_object'],
   },
   'indexes/entries-next-at-by-virtual-object': {
@@ -165,7 +165,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Select coarse invocation candidates for the invocations list when VQueue-owned statuses cannot be resolved from one source.',
     shape:
-      'SELECT id FROM sys_invocation_status WHERE status IN (…) [AND <filters>] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
+      'SELECT id[, <sort>] FROM sys_invocation_status WHERE status IN (…) [AND <filters>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
     tables: ['sys_invocation_status'],
   },
   'invocations-v2/candidate-queue-count': {
@@ -186,21 +186,21 @@ export const QUERY_DEFINITIONS = {
     description:
       'Select terminal-status invocation candidates from the status table within a VQueue-planned invocations list.',
     shape:
-      'SELECT id FROM sys_invocation_status WHERE <status predicate> [AND <filters>] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
+      'SELECT id[, <sort>] FROM sys_invocation_status WHERE <status predicate> [AND <filters>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
     tables: ['sys_invocation_status'],
   },
   'invocations-v2/candidates-from-vqueue-meta': {
     description:
       'Select invocation candidates for the invocations list from VQueues bounded by queue-level metadata filters.',
     shape:
-      'SELECT entry_id FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters> LIMIT 100000) [AND <stage/status>] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000',
+      'SELECT entry_id[, <sort>] FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters> LIMIT 100000) [AND <stage/status>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000',
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'invocations-v2/candidates-from-vqueues': {
     description:
       'Select invocation candidates for the invocations list directly from VQueue entries (preferred source).',
     shape:
-      'SELECT entry_id FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> [WHERE <stage/status> AND <filters>] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
+      'SELECT entry_id[, <sort>] FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> [WHERE <stage/status> AND <filters> [AND <sort> <=|>= ?]] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
     tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
   },
   'invocations-v2/count-from-status-and-state': {

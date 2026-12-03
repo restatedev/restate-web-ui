@@ -11,15 +11,21 @@ import {
   type KeyValue,
 } from '../../indexes/index.js';
 import { quoteSqlString, type QueryContext } from '../../shared.js';
-import type { InvocationFilterV2, InvocationSortV2 } from '../shared.js';
+import {
+  sortBoundClauses,
+  type InvocationFilterV2,
+  type InvocationListCursorV2,
+  type InvocationSortV2,
+} from '../shared.js';
 import { resolveWholeStages, VQUEUE_STAGES } from './wholeStages.js';
 import type { InvocationCandidate } from './types.js';
 
 type EntryIndexPlan = {
   select: (options: {
     sort?: InvocationSortV2;
+    after?: InvocationListCursorV2;
     limit: number;
-  }) => Promise<{ entry_id: string }[]>;
+  }) => Promise<InvocationCandidate[]>;
   count: () => Promise<number>;
 };
 
@@ -46,16 +52,25 @@ function entryIndexPlanner<
     sorts: table.sorts ?? {},
     requiresVirtualObjectServices,
     plan: (context, keys) => ({
-      select: ({ sort, limit }) =>
-        selectFromIndex(context, table, {
+      select: async ({ sort, after, limit }) => {
+        const sortColumn = sort && table.sorts?.[sort.field];
+        const rows = await selectFromIndex(context, table, {
           keys,
-          columns: ['entry_id'],
-          orderBy: sort
-            ? `${table.sorts?.[sort.field]} ${sort.order}`
-            : undefined,
+          clauses: sortBoundClauses({ sort, after }, sortColumn),
+          columns: sortColumn ? ['entry_id', sortColumn] : ['entry_id'],
+          orderBy: sort ? `${sortColumn} ${sort.order}` : undefined,
           limit,
           id: ids.select,
-        }),
+        });
+        return rows.map((row) => {
+          const sortValue = sortColumn ? row[sortColumn] : undefined;
+          return {
+            id: row.entry_id,
+            ...(sort &&
+              typeof sortValue === 'string' && { [sort.field]: sortValue }),
+          };
+        });
+      },
       count: () => countFromIndex(context, table, { keys, id: ids.count }),
     }),
   };
@@ -163,11 +178,11 @@ export async function selectInvocationCandidatesFromIndexes(
   filters: InvocationFilterV2[],
   sort: InvocationSortV2 | undefined,
   limit: number,
+  after?: InvocationListCursorV2,
 ): Promise<InvocationCandidate[] | undefined> {
   const plan = await createEntryIndexPlan(context, filters, sort);
   if (!plan) return undefined;
-  const rows = await plan.select({ sort, limit });
-  return rows.map(({ entry_id }) => ({ id: entry_id }));
+  return plan.select({ sort, after, limit });
 }
 
 export async function countInvocationsFromIndexes(

@@ -40,6 +40,8 @@ export type InvocationFilterV2 =
   components['schemas']['InvocationV2FilterItem'];
 export type InvocationSortV2 = components['schemas']['InvocationV2Sort'];
 export type InvocationModeV2 = components['schemas']['InvocationQueryModeV2'];
+export type InvocationListCursorV2 =
+  components['schemas']['InvocationListCursorV2'];
 
 export type ResolvedInvocationModeV2 =
   | { type: 'exact' }
@@ -145,6 +147,31 @@ export function validateInvocationSortV2(
     return 'sort.order must be ASC or DESC';
   }
   return undefined;
+}
+
+export function validateInvocationCursorV2(
+  after: InvocationListCursorV2 | undefined,
+  sort: InvocationSortV2 | undefined,
+  mode: ResolvedInvocationModeV2,
+): string | undefined {
+  if (!after) return undefined;
+  if (!sort || mode.type !== 'exact') {
+    return 'after requires a sort and exact mode';
+  }
+  if (Number.isNaN(Date.parse(after.value))) {
+    return 'after.value must be a timestamp';
+  }
+  return undefined;
+}
+
+export function sortBoundClauses(
+  { sort, after }: { sort?: InvocationSortV2; after?: InvocationListCursorV2 },
+  column: string | undefined,
+): string[] {
+  if (!sort || !after || !column) return [];
+  return [
+    `${column} ${sort.order === 'ASC' ? '>=' : '<='} ${sqlString(after.value)}`,
+  ];
 }
 
 export function validateInvocationFieldsForServer(

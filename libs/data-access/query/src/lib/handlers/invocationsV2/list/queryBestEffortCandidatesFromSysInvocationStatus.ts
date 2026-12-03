@@ -7,6 +7,7 @@ import {
 import { INVOCATION_LIST_FIELDS } from '../invocationListFields.js';
 import {
   STATUSES_RESOLVED_FROM_VQUEUE,
+  sortBoundClauses,
   sqlStringList,
   type InvocationStatusV2,
   type ResolvedInvocationModeV2,
@@ -115,13 +116,14 @@ export function queryBestEffortCandidatesFromSysInvocationStatus(
     query,
     includeInvocationDetails,
   );
-  const clauses = [
-    storedStatusPredicate(query, context.features),
-    ...invocationStatusFilterClauses(query.filters, 'ss'),
-  ].filter((clause): clause is string => Boolean(clause));
   const sortColumn = query.sort
     ? invocationStatusColumnForField(query.sort.field, 'ss')
     : undefined;
+  const clauses = [
+    storedStatusPredicate(query, context.features),
+    ...invocationStatusFilterClauses(query.filters, 'ss'),
+    ...sortBoundClauses(query, sortColumn),
+  ].filter((clause): clause is string => Boolean(clause));
   const where = clauses.length
     ? `\n      WHERE ${clauses.join('\n        AND ')}`
     : '';
@@ -137,8 +139,8 @@ export function queryBestEffortCandidatesFromSysInvocationStatus(
     `
       SELECT
         ss.id AS id${
-          includeInvocationDetails && query.sort?.field === 'created_at'
-            ? ',\n        ss.created_at AS created_at'
+          query.sort && sortColumn
+            ? `,\n        ${sortColumn} AS ${query.sort.field}`
             : ''
         }${
           fallbackColumns.length > 0

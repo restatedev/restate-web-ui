@@ -98,6 +98,7 @@ export function InvocationsPanel({
   isSummaryFetching,
   countsArePartial,
   searchParams,
+  listResets = 0,
   baseUrl,
 }: {
   filterBar: ReactNode;
@@ -114,6 +115,7 @@ export function InvocationsPanel({
   isSummaryFetching: boolean;
   countsArePartial: boolean;
   searchParams: URLSearchParams;
+  listResets?: number;
   baseUrl: string;
 }) {
   const railId = useId();
@@ -135,7 +137,11 @@ export function InvocationsPanel({
       ? 'Services'
       : `Services · ${serviceCount(heldServices)}`;
   const splitRef = useRef<HTMLDivElement>(null);
-  useResultsScrollReset(resultsKey(searchParams), splitRef, railId);
+  useResultsScrollReset(
+    `${resultsKey(searchParams)}#${listResets}`,
+    splitRef,
+    railId,
+  );
 
   const heldStatusTotal = heldByStatus.reduce(
     (sum, { count }) => sum + count,
