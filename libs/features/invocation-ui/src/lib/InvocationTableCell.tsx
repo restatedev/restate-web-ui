@@ -104,6 +104,7 @@ function InvocationTableId({
       size={size}
       truncateInMiddle
       popover={false}
+      density="fit"
     />
   );
 }
@@ -134,16 +135,16 @@ function InvocationTableStatus({
   invocation?: Invocation;
 }) {
   if (invocation) {
-    return <Status invocation={invocation} />;
+    return <Status invocation={invocation} density="fit" />;
   }
   if (!row.status) {
     return null;
   }
   const status = canonicalInvocationStatus(row);
   if (status) {
-    return <InvocationStatusBadge status={status} />;
+    return <InvocationStatusBadge status={status} density="fit" />;
   }
-  return <Badge>{fallbackStatusLabel(row.status)}</Badge>;
+  return <Badge size="sm">{fallbackStatusLabel(row.status)}</Badge>;
 }
 
 export function InvocationHandler({
@@ -183,18 +184,6 @@ export function InvocationHandler({
     </span>
   );
 }
-
-const compactTargetStyles = tv({
-  base: '@container/target flex w-full min-w-0 items-center py-0.5 [&_[data-target-icon]]:size-3 @max-[16rem]/target:[&_[data-target-icon]]:hidden [&_[data-target-link-chevron]]:hidden',
-});
-
-const COMPACT_TARGET_SEGMENTS = {
-  scope: 'min-w-12 flex-[0_4_auto]',
-  service: 'min-w-12 flex-[0_1_auto]',
-  serviceKey: 'min-w-12 flex-[0_3_auto]',
-  handler:
-    'min-w-12 flex-[0_1_auto] @max-[16rem]/target:[&_[data-chip-segment-inner]]:pl-2 @max-[16rem]/target:[&_[data-target-handler-icon]]:hidden',
-};
 
 export function InvocationTableDate({
   value,
@@ -239,7 +228,6 @@ function visibleCellContent(
   column: InvocationTableColumnKey,
   row: InvocationTableRow,
   invocation: Invocation | undefined,
-  isCompact: boolean,
 ) {
   switch (column) {
     case 'id':
@@ -254,30 +242,18 @@ function visibleCellContent(
         />
       ) : null;
     case 'target':
-      return row.target_service_name && row.target_handler_name && isCompact ? (
-        <span className={compactTargetStyles()}>
-          <ServiceTarget
-            scope={row.scope}
-            service={row.target_service_name}
-            serviceKey={row.target_service_key}
-            handler={row.target_handler_name}
-            serviceType={row.target_service_ty}
-            density="tight"
-            flat
-            segmentClassNames={COMPACT_TARGET_SEGMENTS}
-          />
-        </span>
-      ) : row.target_service_name && row.target_handler_name ? (
+      return row.target_service_name && row.target_handler_name ? (
         <ServiceTarget
           scope={row.scope}
           service={row.target_service_name}
           serviceKey={row.target_service_key}
           handler={row.target_handler_name}
           serviceType={row.target_service_ty}
+          density="fit"
           className="w-full"
         />
       ) : row.target ? (
-        <Target target={row.target} className="w-full" />
+        <Target target={row.target} density="fit" className="w-full" />
       ) : null;
     case 'target_handler_name':
       return (
@@ -319,7 +295,7 @@ export function InvocationTableCell({
       })}
     >
       {isVisible ? (
-        visibleCellContent(column, row, invocation, isCompact)
+        visibleCellContent(column, row, invocation)
       ) : (
         <div className="min-h-6 w-fit max-w-full truncate rounded-md bg-emphasis/70 text-transparent">
           {value}

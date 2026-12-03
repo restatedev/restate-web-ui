@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Chip, ChipGroup, ChipSegment } from '@restate/ui-chip';
+import { Chip, ChipGroup, ChipSegment, ChipText } from '@restate/ui-chip';
 import { Icon, IconName } from '@restate/ui-icons';
 
 const meta = {
@@ -70,6 +70,42 @@ export const Target: Story = {
         <ChipSegment tone="muted">process()</ChipSegment>
       </Chip>
     </ChipGroup>
+  ),
+};
+
+export const Fit: Story = {
+  render: () => (
+    <div className="flex flex-col gap-3">
+      {[120, 170, 300].map((width) => (
+        <div key={width} style={{ width }}>
+          <ChipGroup density="fit">
+            <Chip
+              left="straight"
+              right="angled"
+              containerClassName="min-w-7 flex-[0_3_auto]"
+            >
+              <ChipSegment tone="raised">PaymentProcessingService</ChipSegment>
+            </Chip>
+            <Chip
+              left="angled"
+              right="angled"
+              containerClassName="min-w-17 flex-[0_10_auto]"
+            >
+              <ChipSegment tone="subtle">
+                <ChipText fade={false}>acct-1042</ChipText>
+              </ChipSegment>
+            </Chip>
+            <Chip
+              left="angled"
+              right="straight"
+              containerClassName="min-w-7 flex-[0_1_auto]"
+            >
+              <ChipSegment tone="muted">chargePaymentMethod()</ChipSegment>
+            </Chip>
+          </ChipGroup>
+        </div>
+      ))}
+    </div>
   ),
 };
 

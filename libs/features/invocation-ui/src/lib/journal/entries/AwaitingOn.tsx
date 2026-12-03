@@ -21,6 +21,7 @@ import {
 import { useMemo } from 'react';
 import { formatPlurals } from '@restate/util-intl';
 import { useInvocationTableLook } from '../../InvocationTableLook';
+import { statusFitStyles, useStatusFit } from '../../StatusFit';
 
 type Invocation = ReturnType<
   typeof useGetInvocationJournalWithInvocationV2
@@ -356,24 +357,44 @@ export function AwaitingOn({
   className?: string;
 }) {
   const isCompact = useInvocationTableLook() === 'compact';
+  const isFit = useStatusFit();
   if (!future) return null;
   const roots = unwrapCancelWrapper(future);
   const count = roots.reduce((acc, root) => acc + countFutureLeaves(root), 0);
-  const countLabel = `${count} ${formatPlurals(count, { one: 'entry', other: 'entries' })}`;
+  const countWord = formatPlurals(count, { one: 'entry', other: 'entries' });
+  const countLabel = `${count} ${countWord}`;
   const label = isPending ? `awaiting ${countLabel}` : `awaited ${countLabel}`;
   const title = isPending ? `Awaiting ${countLabel}` : `Awaited ${countLabel}`;
-  const isShort = isCompact && isPending;
+  const isShort = (isCompact || isFit) && isPending;
+  const fit = statusFitStyles();
   return (
     <Popover>
       <PopoverTrigger>
         <Button
           variant="secondary"
-          className={triggerStyles({ state, className })}
+          className={triggerStyles({
+            state,
+            className: [className, isFit ? fit.detail() : undefined],
+          })}
           aria-label={isShort ? title : undefined}
         >
           {isShort && <Icon name={IconName.Hourglass} size="xs" />}
-          <span className={labelStyles()}>{isShort ? countLabel : label}</span>
-          <Icon name={IconName.ChevronsUpDown} size="xs" tone="muted" />
+          {isShort && isFit ? (
+            <span className={fit.detailCount()}>
+              {count}
+              <span className={fit.detailWord()}> {countWord}</span>
+            </span>
+          ) : (
+            <span className={labelStyles()}>
+              {isShort ? countLabel : label}
+            </span>
+          )}
+          <Icon
+            name={IconName.ChevronsUpDown}
+            size="xs"
+            tone="muted"
+            className={isFit ? fit.detailChevrons() : undefined}
+          />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="max-w-2xl">

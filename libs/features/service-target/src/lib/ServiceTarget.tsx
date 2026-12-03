@@ -9,11 +9,14 @@ import {
   Chip,
   ChipGroup,
   ChipSegment,
+  ChipText,
   type ChipGroupDensity,
   type ChipGroupVariant,
+  type ChipSegmentTone,
 } from '@restate/ui-chip';
 import { Icon, IconName } from '@restate/ui-icons';
 import {
+  TruncateMiddle,
   TruncateTooltipTrigger,
   TruncateWithTooltip,
 } from '@restate/ui-tooltip';
@@ -59,6 +62,23 @@ const styles = tv({
 });
 
 const flatStyles = tv({ base: 'contents' });
+
+const fitStyles = tv({
+  slots: {
+    root: 'flex w-full min-w-0 items-center',
+    chip: 'max-w-full text-xs font-medium text-tertiary',
+    scopeChip:
+      'min-w-6 flex-[0_40_auto] @max-[16rem]/chips:min-w-0 @max-[16rem]/chips:flex-none',
+    serviceChip: 'min-w-7 flex-[0_3_auto]',
+    keyChip: 'min-w-17 flex-[0_10_auto] @max-[12rem]/chips:hidden',
+    handlerChip: 'min-w-7 flex-[0_1_auto]',
+    trailingChip: 'min-w-7 flex-[0_1_auto]',
+    scopeIcon:
+      '-ml-[3.5px] size-3 shrink-0 text-subtle @max-[16rem]/chips:mr-[calc(var(--chip-pr)-3.5px)]',
+    scopeValue: '@max-[16rem]/chips:sr-only',
+    muted: 'text-muted',
+  },
+});
 
 const flatSegmentStyles = tv({
   base: 'min-w-0',
@@ -439,6 +459,121 @@ export function ServiceTargetContent({
       </ChipSegment>
     </Chip>
   ) : null;
+
+  if (density === 'fit') {
+    const fit = fitStyles();
+    const fitChips: {
+      segment: ServiceTargetSegment;
+      tone: ChipSegmentTone;
+      containerClassName: string;
+      link?: ServiceTargetLink;
+      content: ReactNode;
+    }[] = [
+      ...(hasVisibleScope
+        ? [
+            {
+              segment: 'scope' as const,
+              tone: 'subtle' as const,
+              containerClassName: fit.scopeChip(),
+              link: scopeLink,
+              content: (
+                <>
+                  <Icon name={IconName.Scope} className={fit.scopeIcon()} />
+                  <ChipText className={fit.scopeValue()}>{scope}</ChipText>
+                </>
+              ),
+            },
+          ]
+        : []),
+      {
+        segment: 'service',
+        tone: 'raised',
+        containerClassName: fit.serviceChip(),
+        link: serviceLink,
+        content: service,
+      },
+      ...(hasServiceKey
+        ? [
+            {
+              segment: 'serviceKey' as const,
+              tone: 'subtle' as const,
+              containerClassName: fit.keyChip(),
+              link: serviceKeyLink,
+              content: (
+                <ChipText fade={false} className={fit.muted()}>
+                  {serviceKey ? (
+                    <TruncateMiddle text={serviceKey} start={6} end={4} />
+                  ) : (
+                    <>&nbsp;</>
+                  )}
+                </ChipText>
+              ),
+            },
+          ]
+        : []),
+      ...(hasVisibleHandler
+        ? [
+            {
+              segment: 'handler' as const,
+              tone: 'muted' as const,
+              containerClassName: fit.handlerChip(),
+              link: handlerLink,
+              content: <ChipText className={fit.muted()}>{handler}()</ChipText>,
+            },
+          ]
+        : []),
+    ];
+    const fitEndContent = endContent && (
+      <span className={endContentStyle()} data-service-target-end-content>
+        {endContent}
+      </span>
+    );
+    return (
+      <span className={fit.root({ className })} data-service-target>
+        <TruncateWithTooltip
+          tooltipContent={tooltipContent}
+          copyText={target}
+          containerClassName="min-w-0 flex-auto"
+          overflowVisible
+          alwaysShow
+        >
+          <ChipGroup variant={variant} density="fit">
+            {fitChips.map((item, index) => (
+              <Chip
+                key={item.segment}
+                left={index === 0 ? 'straight' : 'angled'}
+                right={
+                  index === fitChips.length - 1 && !hasTrailingContent
+                    ? 'straight'
+                    : 'angled'
+                }
+                className={fit.chip({ className: chipClassName })}
+                containerClassName={item.containerClassName}
+                href={item.link?.href}
+                aria-label={item.link?.ariaLabel}
+              >
+                <ChipSegment tone={item.tone}>{item.content}</ChipSegment>
+              </Chip>
+            ))}
+            {hasTrailingContent && (
+              <Chip
+                left="angled"
+                right="straight"
+                className={fit.chip({ className: chipClassName })}
+                containerClassName={fit.trailingChip()}
+              >
+                <ChipSegment tone="muted">
+                  {children}
+                  {fitEndContent}
+                </ChipSegment>
+              </Chip>
+            )}
+          </ChipGroup>
+        </TruncateWithTooltip>
+        {!hasTrailingContent && fitEndContent}
+      </span>
+    );
+  }
 
   if (flat) {
     const flatChips: [ServiceTargetSegment, ReactNode][] = [
