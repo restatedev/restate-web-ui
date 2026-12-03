@@ -2,9 +2,9 @@ import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Spinner } from '@restate/ui-loading';
 import { Cell } from '@restate/ui-table';
-import { DateTooltip } from '@restate/ui-tooltip';
-import { formatNumber, formatRoundedDuration } from '@restate/util-intl';
-import { useEffect, useRef, useState } from 'react';
+import { RelativeDate } from '@restate/ui-tooltip';
+import { formatNumber } from '@restate/util-intl';
+import { useEffect, useRef } from 'react';
 
 export type LoadMoreState =
   | {
@@ -90,28 +90,6 @@ function rowRange(first: number, last: number) {
   return `${formatNumber(first)}–${formatNumber(last)}`;
 }
 
-function LoadedAgo({ loadedAt }: { loadedAt: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  const age = Math.max(0, now - loadedAt);
-  useEffect(() => {
-    const step = age < 60_000 ? 10_000 : 60_000;
-    const timeout = setTimeout(() => setNow(Date.now()), step - (age % step));
-    return () => clearTimeout(timeout);
-  }, [age]);
-  const isNew = age < 10_000;
-  return (
-    <span className="ml-auto font-normal text-tertiary">
-      loaded{' '}
-      <DateTooltip date={new Date(loadedAt)} title="Loaded at">
-        {isNew
-          ? 'just now'
-          : formatRoundedDuration(age - (age % 10_000), { relative: true })}
-      </DateTooltip>
-      {!isNew && ' ago'}
-    </span>
-  );
-}
-
 function BatchBannerContent({
   banner,
   onLoadMore,
@@ -148,7 +126,14 @@ function BatchBannerContent({
           <Icon name={IconName.ArrowDown} size="sm" tone="muted" />
           <span>Rows {rowRange(banner.first, banner.last)}</span>
           {banner.loadedAt !== undefined && (
-            <LoadedAgo loadedAt={banner.loadedAt} />
+            <span className="ml-auto font-normal text-tertiary">
+              loaded{' '}
+              <RelativeDate
+                date={new Date(banner.loadedAt).toISOString()}
+                title="Loaded at"
+                live
+              />
+            </span>
           )}
         </>
       )}

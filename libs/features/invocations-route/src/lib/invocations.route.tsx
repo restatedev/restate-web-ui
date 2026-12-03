@@ -37,7 +37,7 @@ import {
 import { InvocationCell } from './cells';
 import {
   SnapshotTimeProvider,
-  useDurationSinceLastSnapshot,
+  useSnapshotTime,
 } from '@restate/util-snapshot-time';
 import {
   ReactNode,
@@ -49,11 +49,8 @@ import {
   useState,
 } from 'react';
 import { useSubmitShortcut } from '@restate/ui-keyboard';
-import {
-  formatDurations,
-  formatNumber,
-  formatPlurals,
-} from '@restate/util-intl';
+import { RelativeDate } from '@restate/ui-tooltip';
+import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import { ListPageHeader } from '@restate/ui-layout';
 import { EmptyState } from '@restate/ui-empty-state';
@@ -1298,26 +1295,7 @@ function Footnote({
   statusChangedCount: number;
   children?: ReactNode;
 }) {
-  const [now, setNow] = useState(() => Date.now());
-  const durationSinceLastSnapshot = useDurationSinceLastSnapshot();
-
-  useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | null = null;
-    setNow(Date.now());
-
-    if (data) {
-      interval = setInterval(() => {
-        setNow(Date.now());
-      }, 30_000);
-    }
-
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [data]);
-
-  const duration = formatDurations(durationSinceLastSnapshot(now));
-
+  const lastSnapshot = useSnapshotTime();
   const visibleCount = data?.rows?.length ?? 0;
   const isTruncated = visibleCount > 0 && visibleCount < totalCount;
   const partialScanHint = data?.isPartial
@@ -1377,7 +1355,14 @@ function Footnote({
               })}
             </>
           )}{' '}
-          as of <span className="font-medium text-muted">{duration} ago</span>
+          as of{' '}
+          <span className="font-medium">
+            <RelativeDate
+              date={new Date(lastSnapshot).toISOString()}
+              title="Loaded at"
+              live
+            />
+          </span>
           {partialScanHint && (
             <>
               {' · '}
