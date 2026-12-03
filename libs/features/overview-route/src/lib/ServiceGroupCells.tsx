@@ -16,12 +16,14 @@ import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import type { ReactElement } from 'react';
 import { NotCompletedInvocationsCell } from './NotCompletedInvocationsCell';
+import { DueNowCell, OldestWaitCell } from './WaitingCells';
+import { getOldestDueAt } from './waitingTimes';
 import {
   getMetadataGroupKey,
   type ServiceGroup,
   type ServiceGroupBy,
 } from './serviceGroups';
-import type { OverviewService } from './sortServices';
+import type { OverviewService, ServiceWaiting } from './sortServices';
 
 export interface ServiceGroupTableRow<T extends OverviewService> {
   id: string;
@@ -77,6 +79,9 @@ export function renderServiceGroupCell<T extends OverviewService>({
   deploymentsMap,
   stageCounts,
   serviceIssuesMap,
+  waitingByService,
+  waitingAsOf,
+  isWaitingLoading,
   isLoading,
   isError,
 }: {
@@ -88,6 +93,9 @@ export function renderServiceGroupCell<T extends OverviewService>({
   deploymentsMap?: Map<string, Deployment>;
   stageCounts: Map<string, { name: string; count: number }[]>;
   serviceIssuesMap: Map<string, ServiceIssue[]>;
+  waitingByService: Map<string, ServiceWaiting>;
+  waitingAsOf?: string;
+  isWaitingLoading: boolean;
   isLoading: boolean;
   isError: boolean;
 }): ReactElement {
@@ -165,6 +173,28 @@ export function renderServiceGroupCell<T extends OverviewService>({
           tooltipContent={`${formatNumber(total)} not completed in ${label}`}
         />
       </NotCompletedInvocationsCell>
+    );
+  }
+
+  if (column.id === 'due') {
+    const due = group.services.reduce(
+      (sum, service) => sum + (waitingByService.get(service.name)?.due ?? 0),
+      0,
+    );
+    return <DueNowCell due={due} isLoading={isWaitingLoading} />;
+  }
+
+  if (column.id === 'oldest_wait') {
+    return (
+      <OldestWaitCell
+        oldestDueAt={getOldestDueAt(
+          group.services.map(
+            (service) => waitingByService.get(service.name)?.oldestDueAt,
+          ),
+        )}
+        asOf={waitingAsOf}
+        isLoading={isWaitingLoading}
+      />
     );
   }
 

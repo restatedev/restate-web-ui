@@ -15,3 +15,7 @@ export {
   finishedInvocationsBreakdownV2,
   type FinishedInvocationsBreakdownV2Args,
 } from './finishedInvocationsBreakdownV2.js';
+export {
+  waitingInvocationsV2,
+  type WaitingInvocationsV2Args,
+} from './waitingInvocationsV2.js';
