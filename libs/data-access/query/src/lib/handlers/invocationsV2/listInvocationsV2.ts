@@ -2,6 +2,7 @@ import type { components } from '@restate/data-access-admin-api-spec';
 import type { QueryContext } from '../shared.js';
 import { enrichInvocationFlowControl } from './list/enrichInvocationFlowControl.js';
 import {
+  candidateSortValues,
   nextInvocationListCursor,
   rowsWithinCursor,
   sortRowsBySortValue,
@@ -52,9 +53,12 @@ export async function listInvocationsV2(
     sort,
     requestTime,
   );
+  const sourceSortValues = sort
+    ? candidateSortValues(selected.rows, sort.field, loaded.sortValues)
+    : loaded.sortValues;
   const loadedRows =
     sort && after && selected.needsCursorBound
-      ? rowsWithinCursor(loaded.rows, loaded.sortValues, sort.order, after)
+      ? rowsWithinCursor(loaded.rows, sourceSortValues, sort.order, after)
       : loaded.rows;
   const rows = sort
     ? sortRowsBySortValue(loadedRows, loaded.sortValues, sort.order)
@@ -77,10 +81,10 @@ export async function listInvocationsV2(
       ? nextInvocationListCursor({
           rows,
           limit: INVOCATIONS_V2_LIMIT,
-          sortValues: loaded.sortValues,
+          sortValues: sourceSortValues,
           order: sort.order,
           after,
-          isCapped: selected.isCapped,
+          readUpTo: selected.readUpTo,
         })
       : undefined;
   const enrichedRows = includeFlowControl

@@ -29,7 +29,6 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
   context: QueryContext,
   query: SysVqueueMetaAndVqueuesQueryPlan,
   mode: ResolvedInvocationModeV2,
-  includeInvocationDetails = false,
   limit = INVOCATIONS_V2_LIMIT,
 ): Promise<{
   rows: InvocationCandidateRow[];
@@ -63,8 +62,8 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
     `
       SELECT
         v.entry_id AS id${
-          includeInvocationDetails && query.sort?.field === 'created_at'
-            ? ',\n        v.created_at AS created_at'
+          query.sort && sortColumn
+            ? `,\n        ${sortColumn} AS ${query.sort.field}`
             : ''
         }
       FROM ${source}

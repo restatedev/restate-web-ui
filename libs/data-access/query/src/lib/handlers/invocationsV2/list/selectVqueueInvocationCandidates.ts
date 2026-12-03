@@ -14,6 +14,7 @@ import { queryBestEffortCandidatesFromSysInvocationStatus } from './queryBestEff
 import { queryCandidatesFromSysInvocationStatus } from './queryCandidatesFromSysInvocationStatus.js';
 import { queryCandidatesFromSysVqueueMetaAndSysVqueues } from './queryCandidatesFromSysVqueueMetaAndSysVqueues.js';
 import { queryCandidatesFromSysVqueues } from './queryCandidatesFromSysVqueues.js';
+import { readUpToSortValue } from './invocationListCursor.js';
 import type {
   ExecutableInvocationCandidateSourcePlan,
   InvocationCandidate,
@@ -120,13 +121,7 @@ async function queryCandidates(
     }
 
     case 'sys_invocation_status': {
-      const result = await queryCandidatesFromSysInvocationStatus(
-        context,
-        query,
-        mode,
-        includeInvocationDetails,
-        limit,
-      );
+      const result = await queryCandidatesFromSysInvocationStatus(context, query, mode, limit);
       return {
         candidates: result.rows,
         isCapped: result.rows.length >= limit,
@@ -134,13 +129,7 @@ async function queryCandidates(
     }
 
     case 'sys_vqueues': {
-      const result = await queryCandidatesFromSysVqueues(
-        context,
-        query,
-        mode,
-        includeInvocationDetails,
-        limit,
-      );
+      const result = await queryCandidatesFromSysVqueues(context, query, mode, limit);
       return {
         candidates: result.rows.map((row) => ({
           ...row,
@@ -152,13 +141,7 @@ async function queryCandidates(
     }
 
     case 'sys_vqueue_meta_and_sys_vqueues': {
-      const result = await queryCandidatesFromSysVqueueMetaAndSysVqueues(
-        context,
-        query,
-        mode,
-        includeInvocationDetails,
-        limit,
-      );
+      const result = await queryCandidatesFromSysVqueueMetaAndSysVqueues(context, query, mode, limit);
       return {
         candidates: result.rows.map((row) => ({
           ...row,
@@ -190,6 +173,7 @@ export async function selectVqueueInvocationCandidates(
   | {
       rows: InvocationCandidate[];
       isCapped: boolean;
+      readUpTo?: string;
       partial?: VqueueListPartialResult;
     }
   | { error: string }
@@ -219,9 +203,16 @@ export async function selectVqueueInvocationCandidates(
     }
   }
   const partial = queryResults.find((result) => result.partial)?.partial;
+  const readUpTo = readUpToSortValue(
+    queryResults
+      .filter((result) => result.isCapped)
+      .map((result) => result.candidates),
+    sort,
+  );
   return {
     rows: [...candidatesById.values()],
     isCapped: queryResults.some((result) => result.isCapped),
+    ...(readUpTo !== undefined && { readUpTo }),
     ...(partial && { partial }),
   };
 }

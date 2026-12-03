@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { nextInvocationListCursor } from '../list/invocationListCursor.js';
+import {
+  nextInvocationListCursor,
+  readUpToSortValue,
+} from '../list/invocationListCursor.js';
 import {
   createInvocationV2QueryTestHarness,
   rawInvocation,
@@ -48,7 +51,8 @@ describe('POST /query/v2/invocations after a cursor', () => {
     expect(body.next).toBeUndefined();
     expect(sql[0]).toMatchInlineSnapshot(`
       "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.created_at AS created_at
             FROM sys_vqueues v
             WHERE v.stage = 'paused'
               AND v.created_at <= '2026-01-01T00:00:05.000Z'
@@ -64,7 +68,7 @@ describe('POST /query/v2/invocations after a cursor', () => {
     const ids = Array.from({ length: 250 }, (_, index) => `inv_${index}`);
     setResponder((statement) => {
       if (statement.includes('FROM sys_vqueues v')) {
-        return ['inv_shown', ...ids].map((id) => ({ id }));
+        return ['inv_shown', ...ids].map((id) => ({ id, created_at: AT }));
       }
       if (statement.includes('FROM sys_invocation i')) {
         return ids.map((id) => rawInvocation(id, { created_at: AT }));
@@ -87,6 +91,36 @@ describe('POST /query/v2/invocations after a cursor', () => {
     expect(body.rows).toHaveLength(250);
     expect(body.isPartial).toBe(false);
     expect(body.next).toEqual({ value: AT, ids: ['inv_shown', ...ids] });
+  });
+
+  it('continues from the sort values the candidate query read', async () => {
+    const ids = Array.from({ length: 250 }, (_, index) => `inv_${index}`);
+    const readAt = (index: number) =>
+      new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString();
+    setResponder((statement) => {
+      if (statement.includes('FROM sys_vqueues v')) {
+        return ids.map((id, index) => ({ id, transitioned_at: readAt(index) }));
+      }
+      if (statement.includes('FROM sys_invocation i')) {
+        return ids.map((id) => rawInvocation(id));
+      }
+      return ids.map((entry_id, index) => ({
+        entry_id,
+        stage: 'paused',
+        status: 'paused',
+        transitioned_at:
+          index === 0 ? '2026-01-02T00:00:00.000Z' : readAt(index),
+      }));
+    });
+
+    const response = await post('/v2/invocations', {
+      filters: [status(['paused'])],
+      sort: { field: 'transitioned_at', order: 'ASC' },
+    });
+    const body = await response.json();
+
+    expect(body.rows.at(-1).id).toBe('inv_0');
+    expect(body.next).toEqual({ value: readAt(249), ids: ['inv_249'] });
   });
 
   it('bounds an id filter after hydration', async () => {
@@ -147,7 +181,8 @@ describe('POST /query/v2/invocations after a cursor', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.created_at AS created_at
             FROM sys_invocation_status ss
             WHERE (ss.status = 'completed' AND ss.completion_result = 'failure' AND COALESCE(LOWER(ss.completion_failure), '') NOT IN ('[409] killed', '[409] canceled', '[409] cancelled'))
               AND ss.invoked_by = 'ingress'
@@ -175,7 +210,8 @@ describe('POST /query/v2/invocations after a cursor', () => {
 
     expect(sql[0]).toMatchInlineSnapshot(`
       "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.transitioned_at AS transitioned_at
             FROM sys_vqueues v
             WHERE v.id IN (
               SELECT vm.id
@@ -209,7 +245,8 @@ describe('POST /query/v2/invocations after a cursor', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.created_at AS created_at
             FROM sys_invocation_status ss
             WHERE ss.status IN ('invoked')
               AND ss.target_handler_name IN ('run')
@@ -237,7 +274,7 @@ describe('POST /query/v2/invocations after a cursor', () => {
 
     expect(sql).toMatchInlineSnapshot(`
       [
-        "SELECT entry_id
+        "SELECT entry_id, transitioned_at
       FROM _idx_entry_by_stage
       WHERE stage = 'paused'
         AND transitioned_at <= '2026-01-01T00:00:05.000Z'
@@ -287,15 +324,9 @@ describe('nextInvocationListCursor', () => {
   ]);
   const rows = ['inv_a', 'inv_b', 'inv_c', 'inv_d'].map((id) => ({ id }));
 
-  it('continues after the last row shown, or after every examined candidate', () => {
+  it('continues after the last row shown, or where the sources stopped', () => {
     expect(
-      nextInvocationListCursor({
-        rows,
-        limit: 3,
-        sortValues,
-        order: 'DESC',
-        isCapped: false,
-      }),
+      nextInvocationListCursor({ rows, limit: 3, sortValues, order: 'DESC' }),
     ).toEqual({ value: '2026-01-01T00:00:04Z', ids: ['inv_b', 'inv_c'] });
     expect(
       nextInvocationListCursor({
@@ -303,17 +334,35 @@ describe('nextInvocationListCursor', () => {
         limit: 4,
         sortValues,
         order: 'DESC',
-        isCapped: true,
+        readUpTo: '2026-01-01T00:00:03.000Z',
       }),
     ).toEqual({ value: '2026-01-01T00:00:03.000Z', ids: ['inv_dropped'] });
     expect(
+      nextInvocationListCursor({ rows, limit: 4, sortValues, order: 'DESC' }),
+    ).toBeUndefined();
+  });
+
+  it('never continues past a source that stopped earlier', () => {
+    expect(
       nextInvocationListCursor({
         rows,
-        limit: 4,
+        limit: 3,
         sortValues,
         order: 'DESC',
-        isCapped: false,
+        readUpTo: '2026-01-01T00:00:05.000Z',
       }),
-    ).toBeUndefined();
+    ).toEqual({ value: '2026-01-01T00:00:05.000Z', ids: ['inv_a'] });
+    expect(
+      readUpToSortValue(
+        [
+          [
+            { id: 'inv_a', created_at: '2026-01-01T00:00:05.000Z' },
+            { id: 'inv_b', created_at: '2026-01-01T00:00:03.000Z' },
+          ],
+          [{ id: 'inv_c', created_at: '2026-01-01T00:00:04.000Z' }],
+        ],
+        { field: 'created_at', order: 'DESC' },
+      ),
+    ).toBe('2026-01-01T00:00:04.000Z');
   });
 });

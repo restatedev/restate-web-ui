@@ -54,7 +54,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.created_at AS created_at
             FROM sys_vqueues v
             WHERE v.stage = 'suspended'
               AND v.target_service_name IN ('Lab')
@@ -77,7 +78,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.created_at AS created_at
             FROM sys_vqueues v
             WHERE v.stage = 'inbox'
               AND (v.stage = 'inbox' AND v.status IN ('new'))
@@ -101,7 +103,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.created_at AS created_at
             FROM sys_invocation_status ss
             WHERE ss.effective_status IN ('new')
               AND ss.limit_key = 'eu/team-a'
@@ -124,7 +127,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.created_at AS created_at
             FROM sys_vqueue_entry_status v
             WHERE v.stage = 'inbox'
               AND (v.stage = 'inbox' AND v.status IN ('new'))
@@ -148,7 +152,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.created_at AS created_at
             FROM sys_invocation_status ss
             WHERE ss.effective_status IN ('paused')
               AND ss.target_handler_name = 'run'
@@ -171,7 +176,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.created_at AS created_at
             FROM sys_vqueue_entry_status v
             WHERE v.stage = 'paused'
               AND v.target_handler_name = 'run'
@@ -195,7 +201,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.created_at AS created_at
             FROM (
                 SELECT
                   entry_id,
@@ -305,13 +312,15 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.created_at AS created_at
             FROM sys_invocation_status ss
             WHERE ss.target_service_name IN ('Lab')
             ORDER BY ss.created_at DESC NULLS LAST
             LIMIT 250",
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.created_at AS created_at
             FROM sys_vqueues v
             WHERE v.id IN (
               SELECT vm.id

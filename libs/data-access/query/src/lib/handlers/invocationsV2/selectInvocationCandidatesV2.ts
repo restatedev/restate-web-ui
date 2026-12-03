@@ -10,6 +10,7 @@ import { createVqueueListQueryPlan } from './list/createVqueueListQueryPlan.js';
 import { selectVqueueInvocationCandidates } from './list/selectVqueueInvocationCandidates.js';
 import { queryVqueueCandidateStatusesByIds } from './list/queryVqueueCandidateStatusesByIds.js';
 import { selectInvocationCandidatesFromIndexes } from './list/indexedInvocationCandidates.js';
+import { readUpToSortValue } from './list/invocationListCursor.js';
 import type {
   InvocationCandidate,
   InvocationStatusSelection,
@@ -45,6 +46,7 @@ export type SelectInvocationCandidatesV2Result =
       isCapped: boolean;
       mode: ResolvedInvocationModeV2;
       statusSelection: InvocationStatusSelection;
+      readUpTo?: string;
       partial?: VqueueListPartialResult;
       needsCursorBound?: boolean;
     }
@@ -195,10 +197,15 @@ export async function selectInvocationCandidatesV2(
     after,
   );
   if (indexedCandidates) {
+    const isCapped = indexedCandidates.length >= candidateLimit;
+    const readUpTo = isCapped
+      ? readUpToSortValue([indexedCandidates], sort)
+      : undefined;
     return {
       rows: indexedCandidates.filter(isNew),
       limit,
-      isCapped: indexedCandidates.length >= candidateLimit,
+      isCapped,
+      ...(readUpTo !== undefined && { readUpTo }),
       mode: { type: 'exact' },
       statusSelection: queryPlan.statusSelection,
     };
@@ -226,6 +233,7 @@ export async function selectInvocationCandidatesV2(
     rows: candidates,
     limit,
     isCapped: result.isCapped,
+    ...(result.readUpTo !== undefined && { readUpTo: result.readUpTo }),
     mode,
     statusSelection: queryPlan.statusSelection,
     ...(result.partial && { partial: result.partial }),

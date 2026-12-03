@@ -47,7 +47,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                ss.id AS id
+                ss.id AS id,
+                ss.created_at AS created_at
               FROM sys_invocation_status ss
               WHERE (ss.status = 'paused' OR (ss.status = 'completed' AND ss.completion_result = 'failure' AND COALESCE(LOWER(ss.completion_failure), '') NOT IN ('[409] killed', '[409] canceled', '[409] cancelled')))
                 AND ss.target_service_name IN ('myService')
@@ -173,7 +174,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                v.entry_id AS id
+                v.entry_id AS id,
+                v.created_at AS created_at
               FROM sys_vqueues v
               WHERE v.id = 'vq_orders'
                 AND v.stage = 'inbox'
@@ -199,7 +201,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                v.entry_id AS id
+                v.entry_id AS id,
+                v.transitioned_at AS transitioned_at
               FROM sys_vqueues v
               WHERE v.stage IN ('inbox', 'paused')
                 AND ((v.stage = 'inbox' AND v.status IN ('new', 'backing-off', 'started', 'ready', 'yielded')) OR v.stage = 'paused')
@@ -225,7 +228,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                v.entry_id AS id
+                v.entry_id AS id,
+                v.created_at AS created_at
               FROM sys_vqueues v
               WHERE v.stage IN ('inbox', 'running', 'suspended', 'paused')
                 AND ((v.stage = 'inbox' AND v.status IN ('new', 'backing-off', 'started', 'ready', 'yielded')) OR v.stage = 'running' OR v.stage = 'suspended' OR v.stage = 'paused')
@@ -315,7 +319,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                v.entry_id AS id
+                v.entry_id AS id,
+                v.transitioned_at AS transitioned_at
               FROM sys_vqueues v
               WHERE v.id IN (
                 SELECT vm.id
@@ -545,7 +550,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                ss.id AS id
+                ss.id AS id,
+                ss.created_at AS created_at
               FROM sys_invocation_status ss
               WHERE ss.status IN ('invoked')
                 AND ss.target_service_name IN ('myService')
@@ -646,7 +652,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                ss.id AS id
+                ss.id AS id,
+                ss.created_at AS created_at
               FROM sys_invocation_status ss
               WHERE ss.status IN ('invoked', 'completed')
                 AND ss.target_handler_name IN ('run')
@@ -672,7 +679,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                v.entry_id AS id
+                v.entry_id AS id,
+                v.created_at AS created_at
               FROM sys_vqueues v
               WHERE v.stage IN ('inbox', 'finished')
                 AND ((v.stage = 'inbox' AND v.status IN ('new', 'backing-off')) OR (v.stage = 'finished' AND v.status IN ('succeeded')))
@@ -785,7 +793,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                v.entry_id AS id
+                v.entry_id AS id,
+                v.transitioned_at AS transitioned_at
               FROM sys_vqueues v
               ORDER BY v.transitioned_at DESC NULLS LAST
               LIMIT 250",
@@ -1424,7 +1433,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                ss.id AS id
+                ss.id AS id,
+                ss.created_at AS created_at
               FROM sys_invocation_status ss
               WHERE ss.status IN ('invoked', 'completed')
                 AND ss.target_handler_name IN ('run')
@@ -1628,7 +1638,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                ss.id AS id
+                ss.id AS id,
+                ss.created_at AS created_at
               FROM (
                   SELECT
                     id,
@@ -1704,7 +1715,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                ss.id AS id
+                ss.id AS id,
+                ss.created_at AS created_at
               FROM (
                   SELECT
                     id,
@@ -1792,7 +1804,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                v.entry_id AS id
+                v.entry_id AS id,
+                v.created_at AS created_at
               FROM (
                   SELECT
                     id,

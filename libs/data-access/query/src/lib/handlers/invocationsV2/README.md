@@ -77,13 +77,20 @@ so its rows are bounded the same way after hydration. Breaking ties with
 `ORDER BY` instead made the Failed view 6× slower (74 → 458 ms on 2.8M
 invocations).
 
-Hydrated rows are ordered by their sort value. A page ends at its 250th row
-when hydration kept more; otherwise at the last candidate it examined, so the
-next page doesn't read dropped candidates again. `created_at` never changes, so
-pages neither repeat nor skip rows. An entry that transitions moves above a
-`transitioned_at` cursor: it shows up after a refresh, never twice. Without a
-sort (no stable order) or in sampled mode (the sample moves) there is no next
-page, and rows without a sort value (`NULLS LAST`) appear only on the first.
+Candidate queries also return the sort value they read, and `next` comes from
+those values. Hydrated rows are ordered by their current sort value, but an
+entry that transitions between the two reads has a newer `transitioned_at`:
+cutting by it would move an `ASC` cursor to now and skip every row in between.
+A page ends at its 250th row when hydration kept more; otherwise where the
+candidate query stopped, so the next page doesn't read dropped candidates
+again. In a merged plan, the cursor never passes the point where a capped half
+stopped; rows the other half returned beyond it come again on the next page,
+and the UI drops repeated IDs. `created_at` never changes, so pages neither
+repeat nor skip rows. An entry that transitions after it was shown moves to the
+top of a `DESC` list (it shows up after a refresh) or comes again at the end of
+an `ASC` one. Without a sort (no stable order) or in sampled mode (the sample
+moves) there is no next page, and rows without a sort value (`NULLS LAST`)
+appear only on the first.
 
 ### Servers with stage columns (1.8.2)
 

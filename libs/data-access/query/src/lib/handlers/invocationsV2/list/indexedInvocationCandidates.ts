@@ -25,7 +25,7 @@ type EntryIndexPlan = {
     sort?: InvocationSortV2;
     after?: InvocationListCursorV2;
     limit: number;
-  }) => Promise<{ entry_id: string }[]>;
+  }) => Promise<InvocationCandidate[]>;
   count: () => Promise<number>;
 };
 
@@ -52,20 +52,25 @@ function entryIndexPlanner<
     sorts: table.sorts ?? {},
     requiresVirtualObjectServices,
     plan: (context, keys) => ({
-      select: ({ sort, after, limit }) =>
-        selectFromIndex(context, table, {
+      select: async ({ sort, after, limit }) => {
+        const sortColumn = sort && table.sorts?.[sort.field];
+        const rows = await selectFromIndex(context, table, {
           keys,
-          clauses: sortBoundClauses(
-            { sort, after },
-            sort && table.sorts?.[sort.field],
-          ),
-          columns: ['entry_id'],
-          orderBy: sort
-            ? `${table.sorts?.[sort.field]} ${sort.order}`
-            : undefined,
+          clauses: sortBoundClauses({ sort, after }, sortColumn),
+          columns: sortColumn ? ['entry_id', sortColumn] : ['entry_id'],
+          orderBy: sort ? `${sortColumn} ${sort.order}` : undefined,
           limit,
           id: ids.select,
-        }),
+        });
+        return rows.map((row) => {
+          const sortValue = sortColumn ? row[sortColumn] : undefined;
+          return {
+            id: row.entry_id,
+            ...(sort &&
+              typeof sortValue === 'string' && { [sort.field]: sortValue }),
+          };
+        });
+      },
       count: () => countFromIndex(context, table, { keys, id: ids.count }),
     }),
   };
@@ -177,8 +182,7 @@ export async function selectInvocationCandidatesFromIndexes(
 ): Promise<InvocationCandidate[] | undefined> {
   const plan = await createEntryIndexPlan(context, filters, sort);
   if (!plan) return undefined;
-  const rows = await plan.select({ sort, after, limit });
-  return rows.map(({ entry_id }) => ({ id: entry_id }));
+  return plan.select({ sort, after, limit });
 }
 
 export async function countInvocationsFromIndexes(

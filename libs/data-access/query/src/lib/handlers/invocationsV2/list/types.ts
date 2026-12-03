@@ -12,6 +12,7 @@ export type { VqueueStage } from '../../../invocationStatuses.js';
 export type InvocationCandidateRow = {
   id: string;
   created_at?: string;
+  transitioned_at?: string;
   raw_status?: string;
   completion_result?: string;
   completion_failure?: string;

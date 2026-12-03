@@ -45,7 +45,6 @@ export function queryCandidatesFromSysInvocationStatus(
   context: QueryContext,
   query: SysInvocationStatusQueryPlan,
   mode: ResolvedInvocationModeV2,
-  includeInvocationDetails = false,
   limit = INVOCATIONS_V2_LIMIT,
 ) {
   const statusPredicate =
@@ -77,8 +76,8 @@ export function queryCandidatesFromSysInvocationStatus(
     `
       SELECT
         ss.id AS id${
-          includeInvocationDetails && query.sort?.field === 'created_at'
-            ? ',\n        ss.created_at AS created_at'
+          query.sort && sortColumn
+            ? `,\n        ${sortColumn} AS ${query.sort.field}`
             : ''
         }
       FROM ${source}${where}${orderBy}
