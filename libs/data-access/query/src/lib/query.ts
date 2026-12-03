@@ -24,6 +24,7 @@ import {
   type InboxInvocationsBreakdownV2Args,
   finishedInvocationsBreakdownV2,
   type FinishedInvocationsBreakdownV2Args,
+  waitingInvocationsV2,
   getInvocation,
   getInvocationJournalV2,
   getJournalEntryPayloads,
@@ -74,6 +75,7 @@ type BoundHandlers = {
   finishedInvocationsBreakdownV2: (
     args: FinishedInvocationsBreakdownV2Args,
   ) => Promise<Response>;
+  waitingInvocationsV2: () => Promise<Response>;
   getInvocationsStatus: (invocationIds: string[]) => Promise<Response>;
   getStateStorageSize: () => Promise<Response>;
   listLimitRules: (
@@ -190,6 +192,7 @@ function bindHandlers(context: QueryContext): BoundHandlers {
     inboxInvocationsBreakdownV2: inboxInvocationsBreakdownV2.bind(context),
     finishedInvocationsBreakdownV2:
       finishedInvocationsBreakdownV2.bind(context),
+    waitingInvocationsV2: waitingInvocationsV2.bind(context),
     getInvocationsStatus: getInvocationsStatus.bind(context),
     getStateStorageSize: getStateStorageSize.bind(context),
     listLimitRules: listLimitRules.bind(context),
@@ -335,6 +338,7 @@ export const routes = createRoutes('/query', {
       method: 'POST',
       pattern: '/v2/invocations/finished-breakdown',
     },
+    waiting: { method: 'POST', pattern: '/v2/invocations/waiting' },
     get: { method: 'GET', pattern: '/v2/invocations/:invocationId' },
   },
   virtualObjects: {
@@ -518,6 +522,10 @@ router.map(routes.invocationsV2, {
       const body =
         (await ctx.request.json()) as FinishedInvocationsBreakdownV2Args;
       return finishedInvocationsBreakdownV2(body);
+    },
+    async waiting(ctx) {
+      const { waitingInvocationsV2 } = ctx.get(handlersKey);
+      return waitingInvocationsV2();
     },
     async get(ctx) {
       const { getInvocationJournalV2 } = ctx.get(handlersKey);

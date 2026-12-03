@@ -238,6 +238,27 @@ export const QUERY_DEFINITIONS = {
       "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'finished' [AND transitioned_at >= ? AND < ?] GROUP BY status [sampled: FROM (… LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
   },
+  'invocations-v2/waiting-by-service': {
+    description:
+      'Count due inbox entries and the time the longest-waiting one became due, per service, for Waiting to run on Overview, on servers whose entries name their service.',
+    shape:
+      "SELECT target_service_name, COUNT(1), MIN(CASE WHEN <next_at | run_at> > transitioned_at THEN <next_at | run_at> ELSE transitioned_at END) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'inbox' AND <next_at (V2) | run_at (V1)> <= ? GROUP BY target_service_name",
+    tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
+  },
+  'invocations-v2/waiting-by-queue': {
+    description:
+      'Count due inbox entries per service for Waiting to run on servers whose entries do not name their service: per queue first, then joined to the queue metadata.',
+    shape:
+      "SELECT m.service_name, SUM(d.due), MIN(d.oldest_due_at) FROM (SELECT id, COUNT(1) AS due, MIN(CASE WHEN run_at > transitioned_at THEN run_at ELSE transitioned_at END) AS oldest_due_at FROM sys_vqueues WHERE stage = 'inbox' AND run_at <= ? GROUP BY id) d JOIN sys_vqueue_meta m ON m.id = d.id GROUP BY m.service_name",
+    tables: ['sys_vqueues', 'sys_vqueue_meta'],
+  },
+  'invocations-v2/blocked-queues-by-service': {
+    description:
+      'Summarize what holds the blocked queues of each service for Waiting to run. The join builds on the blocked scheduler rows.',
+    shape:
+      "SELECT m.service_name, s.blocked_on, COUNT(1), SUM(s.num_inbox), MIN(s.blocked_on_json) FROM sys_scheduler s JOIN sys_vqueue_meta m ON m.id = s.id WHERE s.status = 'blocked' GROUP BY m.service_name, s.blocked_on",
+    tables: ['sys_scheduler', 'sys_vqueue_meta'],
+  },
   'invocations-v2/flow-control-meta': {
     description:
       'Hydrate queue counts and stage averages for the VQueues of the listed invocations.',

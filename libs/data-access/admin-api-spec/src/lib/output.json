@@ -2139,6 +2139,47 @@
         }
       }
     },
+    "/query/v2/invocations/waiting": {
+      "post": {
+        "tags": ["query-invocations"],
+        "summary": "Count due inbox invocations per service",
+        "description": "Counts the inbox invocations whose next run time has passed, per service, with when the longest-waiting one first became runnable and what holds the blocked queues of each service.",
+        "operationId": "waiting_invocations_v2",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaitingInvocationsV2RequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Due inbox invocations per service",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitingInvocationsV2Response"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/query/invocations/statuses": {
       "post": {
         "tags": ["query-invocations"],
@@ -8890,6 +8931,79 @@
             "items": {
               "$ref": "#/components/schemas/FinishedInvocationOutcomeBreakdownV2"
             }
+          }
+        }
+      },
+      "WaitingInvocationsV2RequestBody": {
+        "type": "object",
+        "properties": {}
+      },
+      "WaitingInvocationsV2Response": {
+        "type": "object",
+        "required": ["asOf", "services", "queryDurationMs"],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time the due state was evaluated at."
+          },
+          "queryDurationMs": {
+            "type": "integer"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitingInvocationsServiceV2"
+            }
+          },
+          "blockedIsUnavailable": {
+            "type": "boolean",
+            "description": "The scheduler state could not be read, so no service lists what holds it."
+          }
+        }
+      },
+      "WaitingInvocationsServiceV2": {
+        "type": "object",
+        "required": ["service", "due", "blocked"],
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "due": {
+            "type": "integer",
+            "description": "Inbox invocations whose next run time has passed."
+          },
+          "oldestDueAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the longest-waiting due invocation became due: the later of its last move into the inbox and its next run time."
+          },
+          "blocked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitingInvocationsBlockedV2"
+            }
+          }
+        }
+      },
+      "WaitingInvocationsBlockedV2": {
+        "type": "object",
+        "required": ["blockedOn", "queues", "invocations"],
+        "properties": {
+          "blockedOn": {
+            "type": "string",
+            "description": "What the scheduler waits for, as sys_scheduler.blocked_on names it."
+          },
+          "queues": {
+            "type": "integer",
+            "description": "Blocked queues of the service."
+          },
+          "invocations": {
+            "type": "integer",
+            "description": "Inbox invocations in those queues, due or not."
+          },
+          "example": {
+            "$ref": "#/components/schemas/VqueueBlockedResource"
           }
         }
       },

@@ -687,6 +687,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/query/v2/invocations/waiting': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Count due inbox invocations per service
+     * @description Counts the inbox invocations whose next run time has passed, per service, with when the longest-waiting one first became runnable and what holds the blocked queues of each service.
+     */
+    post: operations['waiting_invocations_v2'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/query/invocations/statuses': {
     parameters: {
       query?: never;
@@ -3573,6 +3593,38 @@ export interface components {
       isPartial: boolean;
       scannedCount: number;
       outcomes: components['schemas']['FinishedInvocationOutcomeBreakdownV2'][];
+    };
+    WaitingInvocationsV2RequestBody: Record<string, never>;
+    WaitingInvocationsV2Response: {
+      /**
+       * Format: date-time
+       * @description The time the due state was evaluated at.
+       */
+      asOf: string;
+      queryDurationMs: number;
+      services: components['schemas']['WaitingInvocationsServiceV2'][];
+      /** @description The scheduler state could not be read, so no service lists what holds it. */
+      blockedIsUnavailable?: boolean;
+    };
+    WaitingInvocationsServiceV2: {
+      service: string;
+      /** @description Inbox invocations whose next run time has passed. */
+      due: number;
+      /**
+       * Format: date-time
+       * @description When the longest-waiting due invocation became due: the later of its last move into the inbox and its next run time.
+       */
+      oldestDueAt?: string;
+      blocked: components['schemas']['WaitingInvocationsBlockedV2'][];
+    };
+    WaitingInvocationsBlockedV2: {
+      /** @description What the scheduler waits for, as sys_scheduler.blocked_on names it. */
+      blockedOn: string;
+      /** @description Blocked queues of the service. */
+      queues: number;
+      /** @description Inbox invocations in those queues, due or not. */
+      invocations: number;
+      example?: components['schemas']['VqueueBlockedResource'];
     };
     LimitRuleSort: {
       /** @enum {string} */
@@ -6800,6 +6852,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['FinishedInvocationsBreakdownV2Response'];
+        };
+      };
+      /** @description Invalid query */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  waiting_invocations_v2: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WaitingInvocationsV2RequestBody'];
+      };
+    };
+    responses: {
+      /** @description Due inbox invocations per service */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WaitingInvocationsV2Response'];
         };
       };
       /** @description Invalid query */

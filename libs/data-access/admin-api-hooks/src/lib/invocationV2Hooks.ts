@@ -323,6 +323,27 @@ export function useLazyServiceInboxStatusBreakdownsV2() {
   return { breakdowns, load };
 }
 
+export function useWaitingInvocationsV2(
+  options?: HookQueryOptions<'/query/v2/invocations/waiting', 'post'>,
+) {
+  const enabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+  const queryOptions = adminApi(
+    'query',
+    '/query/v2/invocations/waiting',
+    'post',
+    { baseUrl, body: {} },
+  );
+  const result = useQuery({
+    ...queryOptions,
+    ...options,
+    meta: { ...queryOptions.meta, ...options?.meta },
+    enabled: options?.enabled !== false && enabled,
+  });
+
+  return { ...result, queryKey: queryOptions.queryKey };
+}
+
 export function useFinishedInvocationsBreakdownV2(
   body: components['schemas']['FinishedInvocationsBreakdownV2RequestBody'],
   options?: HookQueryOptions<

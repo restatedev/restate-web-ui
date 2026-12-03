@@ -163,6 +163,23 @@ Sampled is the default mode. Time bounds are applied before `LIMIT S`.
 | VQueue exact   | `SELECT status, COUNT(*) FROM sys_vqueues WHERE stage = 'finished' AND entry_kind = 'invocation' [AND transitioned_at range] GROUP BY status` |
 | VQueue sampled | Aggregate `(SELECT status FROM sys_vqueues WHERE stage = 'finished' AND entry_kind = 'invocation' [AND transitioned_at range] LIMIT S)`       |
 
+## `POST /query/v2/invocations/waiting`
+
+Due inbox entries per service, the time the longest-waiting one became due
+(the later of its last move into the inbox and its next run time), and what the
+scheduler says holds their queues. The two queries run in parallel; when the
+scheduler query fails, the response keeps the counts and sets
+`blockedIsUnavailable`.
+
+| Scenario                     | Query shape                                                                                                                                                                                               |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entries name their service   | `SELECT target_service_name, COUNT(1), MIN(CASE WHEN run_at > transitioned_at THEN run_at ELSE transitioned_at END) FROM <entries> WHERE stage = 'inbox' AND run_at <= asOf GROUP BY target_service_name` |
+| Entries without target names | The same aggregate per queue `id`, then `JOIN sys_vqueue_meta` on `id` and `GROUP BY service_name`; the join only sees queues with due entries                                                            |
+| Held by                      | `SELECT service_name, blocked_on, COUNT(1), SUM(num_inbox), MIN(blocked_on_json) FROM sys_scheduler s JOIN sys_vqueue_meta m ON m.id = s.id WHERE status = 'blocked' GROUP BY 1, 2`                       |
+
+On query engine V2, `<entries>` is `sys_vqueue_entry_status` and `run_at` is
+`next_at`.
+
 ## Point APIs
 
 All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists are split into queries of at most 10,000 IDs (about 420 KB of SQL), so no `/query` body reaches the admin API's 2 MB limit.

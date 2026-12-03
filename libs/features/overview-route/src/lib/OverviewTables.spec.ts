@@ -91,6 +91,29 @@ describe('overview tables', () => {
     expect(rows[0]?.handlers).toHaveLength(2);
   });
 
+  it.each([
+    ['due', ['Ledger', 'Checkout', 'Emails']],
+    ['oldest_wait', ['Checkout', 'Ledger', 'Emails']],
+  ])('sorts services by %s, biggest first', (column, expected) => {
+    const services = ['Checkout', 'Emails', 'Ledger'].map((name) =>
+      service({ name, deploymentId: 'dp_shared', handlers: [] }),
+    );
+    const rows = getServiceTableRows({
+      servicesMap: new Map(services.map((item) => [item.name, item])),
+      deploymentsMap: new Map(),
+      filter: '',
+      sortDescriptor: { column, direction: 'descending' },
+      invocationCounts: new Map(),
+      serviceIssuesMap: new Map(),
+      waitingByService: new Map([
+        ['Checkout', { due: 3, oldestDueAt: '2026-12-03T10:00:00.000Z' }],
+        ['Ledger', { due: 40, oldestDueAt: '2026-12-03T11:00:00.000Z' }],
+      ]),
+    });
+
+    expect(rows.map(({ name }) => name)).toEqual(expected);
+  });
+
   it('shows every handler when the service or deployment matches', () => {
     const checkout = service({
       name: 'Checkout',

@@ -54,7 +54,12 @@ import {
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useOverviewContext } from './OverviewContext';
-import { sortServices, type OverviewService } from './sortServices';
+import {
+  sortServices,
+  type OverviewService,
+  type ServiceWaiting,
+} from './sortServices';
+import { DueNowCell, OldestWaitCell } from './WaitingCells';
 import {
   getMetadataGroupKey,
   getNextCollapsedGroups,
@@ -74,6 +79,8 @@ type ServiceColumn =
   | 'name'
   | 'invocations'
   | 'health'
+  | 'due'
+  | 'oldest_wait'
   | 'created_at'
   | 'deployment';
 
@@ -117,6 +124,22 @@ const COLUMNS: PanelTableColumn<ServiceColumn>[] = [
     defaultWidth: '1.5fr',
     minWidth: 190,
     maxWidth: 240,
+  },
+  {
+    id: 'due',
+    name: 'Due now',
+    allowsSorting: true,
+    preferredSortDirection: 'descending',
+    defaultWidth: '0.75fr',
+    minWidth: 90,
+  },
+  {
+    id: 'oldest_wait',
+    name: 'Oldest wait',
+    allowsSorting: true,
+    preferredSortDirection: 'descending',
+    defaultWidth: '0.75fr',
+    minWidth: 100,
   },
   {
     id: 'created_at',
@@ -200,6 +223,7 @@ export function getServiceTableRows({
   sortDescriptor,
   invocationCounts,
   serviceIssuesMap,
+  waitingByService,
 }: {
   servicesMap?: Map<string, OverviewService>;
   deploymentsMap?: Map<string, Deployment>;
@@ -207,6 +231,7 @@ export function getServiceTableRows({
   sortDescriptor: SortDescriptor;
   invocationCounts: Map<string, number>;
   serviceIssuesMap: Map<string, ServiceIssue[]>;
+  waitingByService?: Map<string, ServiceWaiting>;
 }) {
   const normalizedFilter = filter.trim().toLowerCase();
   const rows = Array.from(servicesMap?.values() ?? []).flatMap((service) => {
@@ -257,6 +282,7 @@ export function getServiceTableRows({
     invocationCounts,
     serviceIssuesMap,
     deploymentsMap,
+    waitingByService,
   );
 }
 
@@ -581,6 +607,9 @@ export function ServicesTable() {
     linkParams,
     resolvedServiceSortDescriptor,
     setServiceSortDescriptor,
+    waitingByService,
+    waitingAsOf,
+    isWaitingLoading,
   } = useOverviewContext();
   const { OnboardingGuide } = useRestateContext();
   const isOnboarding = useOnboarding();
@@ -619,6 +648,7 @@ export function ServicesTable() {
         sortDescriptor: resolvedServiceSortDescriptor,
         invocationCounts: notCompletedInvocationCounts,
         serviceIssuesMap,
+        waitingByService,
       }),
     [
       deploymentsMap,
@@ -627,6 +657,7 @@ export function ServicesTable() {
       resolvedServiceSortDescriptor,
       serviceIssuesMap,
       servicesMap,
+      waitingByService,
     ],
   );
   const [expandedKeys, setExpandedKeys] = useState<Set<Key>>(() => new Set());
@@ -705,6 +736,8 @@ export function ServicesTable() {
     serviceIssuesMap,
     isServiceSummaryLoading,
     isServiceSummaryError,
+    waitingByService,
+    isWaitingLoading,
   ];
   const toggleGroup = (groupId: string) => {
     const next = new Set(collapsedGroups);
@@ -803,6 +836,23 @@ export function ServicesTable() {
             />
           ) : null}
         </Cell>
+      );
+    }
+    if (column.id === 'due') {
+      return (
+        <DueNowCell
+          due={waitingByService.get(row.name)?.due}
+          isLoading={isWaitingLoading}
+        />
+      );
+    }
+    if (column.id === 'oldest_wait') {
+      return (
+        <OldestWaitCell
+          oldestDueAt={waitingByService.get(row.name)?.oldestDueAt}
+          asOf={waitingAsOf}
+          isLoading={isWaitingLoading}
+        />
       );
     }
     if (column.id === 'created_at') {
@@ -913,6 +963,9 @@ export function ServicesTable() {
               deploymentsMap,
               stageCounts: serviceStageCounts,
               serviceIssuesMap,
+              waitingByService,
+              waitingAsOf,
+              isWaitingLoading,
               isLoading: isServiceSummaryLoading,
               isError: isServiceSummaryError,
             })
