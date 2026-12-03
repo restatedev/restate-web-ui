@@ -1,8 +1,6 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import type { QueryContext } from '../shared.js';
-import { columnAs, vqueueEntriesTable } from '../vqueue.js';
 import { parseVqueueBlockedResource } from '../vqueueScheduler.js';
-import { usesVqueueTargetColumns } from '../../uiFeatures.js';
 import { sqlString } from './shared.js';
 
 export type WaitingInvocationsV2Args =
@@ -43,43 +41,18 @@ function dateValue(value: unknown): string | undefined {
 }
 
 function queryDueByService(context: QueryContext, asOf: string) {
-  const entries = vqueueEntriesTable(context.features);
-  const dueAt = `CASE WHEN ${entries.runAt} > transitioned_at THEN ${entries.runAt} ELSE transitioned_at END`;
-  if (usesVqueueTargetColumns(context)) {
-    return context.query(
-      `
-      SELECT
-        target_service_name AS service_name,
-        COUNT(1) AS due,
-        MIN(${dueAt}) AS oldest_due_at
-      FROM ${entries.table}
-      WHERE stage = 'inbox'
-        AND ${entries.runAt} <= ${sqlString(asOf)}
-      GROUP BY target_service_name
-    `.trim(),
-      'invocations-v2/waiting-by-service',
-    ) as Promise<{ rows: DueRow[] }>;
-  }
   return context.query(
     `
       SELECT
-        m.service_name,
-        SUM(d.due) AS due,
-        MIN(d.oldest_due_at) AS oldest_due_at
-      FROM (
-        SELECT
-          ${columnAs(entries.queueId, 'id')},
-          COUNT(1) AS due,
-          MIN(${dueAt}) AS oldest_due_at
-        FROM ${entries.table}
-        WHERE stage = 'inbox'
-          AND ${entries.runAt} <= ${sqlString(asOf)}
-        GROUP BY ${entries.queueId}
-      ) d
-      JOIN sys_vqueue_meta m ON m.id = d.id
-      GROUP BY m.service_name
+        target_service_name AS service_name,
+        COUNT(1) AS due,
+        MIN(CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END) AS oldest_due_at
+      FROM sys_vqueue_entry_status
+      WHERE stage = 'inbox'
+        AND next_at <= ${sqlString(asOf)}
+      GROUP BY target_service_name
     `.trim(),
-    'invocations-v2/waiting-by-queue',
+    'invocations-v2/waiting-by-service',
   ) as Promise<{ rows: DueRow[] }>;
 }
 

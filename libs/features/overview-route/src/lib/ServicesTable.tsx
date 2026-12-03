@@ -152,6 +152,10 @@ const COLUMNS: PanelTableColumn<ServiceColumn>[] = [
   },
 ];
 
+const COLUMNS_WITHOUT_WAITING = COLUMNS.filter(
+  ({ id }) => id !== 'due' && id !== 'oldest_wait',
+);
+
 const tableStyles = tv({
   slots: {
     row: 'cursor-pointer [content-visibility:auto]',
@@ -597,7 +601,9 @@ export function ServicesTable() {
     waitingByService,
     waitingAsOf,
     isWaitingLoading,
+    readsEntryIndexes,
   } = useOverviewContext();
+  const tableColumns = readsEntryIndexes ? COLUMNS : COLUMNS_WITHOUT_WAITING;
   const { OnboardingGuide } = useRestateContext();
   const isOnboarding = useOnboarding();
   const notCompletedInvocationCounts = useMemo(
@@ -867,7 +873,7 @@ export function ServicesTable() {
   return (
     <PanelTable<OverviewTableRow, ServiceColumn>
       aria-label="Services and handlers"
-      columns={COLUMNS}
+      columns={tableColumns}
       allowColumnSelection
       columnWidthsStorageKey="services-user-col-widths"
       items={items}

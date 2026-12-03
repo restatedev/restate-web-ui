@@ -85,10 +85,7 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
   const axis = getCompletedTimelineAxis(rows);
   const bucketOutcome = getCompletedBucketOutcome(visibleOutcomes);
   const isEmpty =
-    !timeline.isLoading &&
-    !timeline.isError &&
-    !timeline.needsLoad &&
-    timeline.totals.total === 0;
+    !timeline.isLoading && !timeline.isError && timeline.totals.total === 0;
   const toggleOutcome = (outcome: CompletedTimelineOutcome) =>
     setHiddenOutcomes((hidden) =>
       hidden.includes(outcome)
@@ -112,17 +109,6 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
       <div className="flex min-h-52 flex-auto flex-col gap-2 px-3 pt-2 pb-3">
         {timeline.isError ? (
           <ErrorBanner error={timeline.error} className="m-1" />
-        ) : timeline.needsLoad ? (
-          <div className="flex flex-auto flex-col items-center justify-center gap-2 px-4 text-center">
-            <p className="text-xs text-muted">
-              {timeline.keptCompleted === undefined
-                ? 'This chart reads every completed invocation this server keeps.'
-                : `This chart reads all ${formatNumber(timeline.keptCompleted, true)} completed invocations this server keeps.`}
-            </p>
-            <Button size="xs" variant="secondary" onClick={timeline.load}>
-              Load chart
-            </Button>
-          </div>
         ) : timeline.isLoading ? (
           <Skeleton shape="block" className="m-1 h-44 w-auto" />
         ) : isEmpty ? (

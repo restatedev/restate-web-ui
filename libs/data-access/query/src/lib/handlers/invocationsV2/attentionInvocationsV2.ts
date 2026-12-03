@@ -1,15 +1,13 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import { quoteSqlString, type QueryContext } from '../shared.js';
-import { columnAs, vqueueEntriesTable } from '../vqueue.js';
-import { usesVqueueTargetColumns } from '../../uiFeatures.js';
 
 type AttentionGroup = components['schemas']['AttentionInvocationsGroupV2'];
 type AttentionError = components['schemas']['AttentionInvocationsErrorV2'];
 
 type GroupRow = {
   service_name?: unknown;
-  handler_name?: unknown;
-  stage?: unknown;
+  handler?: unknown;
+  status?: unknown;
   count?: unknown;
   sample_id?: unknown;
 };
@@ -30,10 +28,11 @@ type EventJson = FailureJson & {
   last_failure?: FailureJson;
 };
 
-const ERROR_SAMPLES = 10;
+type Group = AttentionGroup & { status: string };
 
-const PROBLEM_ENTRIES =
-  "stage IN ('inbox', 'paused') AND (stage = 'paused' OR status = 'backing-off')";
+const ERROR_SAMPLES = 10;
+const RECENT_SAMPLE_MS = 60 * 60_000;
+const PROBLEM_STATUSES = "status IN ('paused', 'backing-off')";
 
 function stringValue(value: unknown): string | undefined {
   return value === null || value === undefined || value === ''
@@ -46,46 +45,82 @@ function countValue(value: unknown): number {
   return Number.isFinite(number) ? number : 0;
 }
 
-function queryGroups(context: QueryContext) {
-  const entries = vqueueEntriesTable(context.features);
-  if (usesVqueueTargetColumns(context)) {
-    return context.query(
-      `
-      SELECT
-        target_service_name AS service_name,
-        target_handler_name AS handler_name,
-        stage,
-        COUNT(1) AS count,
-        MIN(entry_id) AS sample_id
-      FROM ${entries.table}
-      WHERE ${PROBLEM_ENTRIES}
-      GROUP BY target_service_name, target_handler_name, stage
-    `.trim(),
-      'invocations-v2/attention-by-handler',
-    ) as Promise<{ rows: GroupRow[] }>;
-  }
+function groupKey(status: string, service: string, handler?: string) {
+  return [status, service, handler ?? ''].join('\x00');
+}
+
+function queryCounts(context: QueryContext) {
   return context.query(
     `
-      SELECT
-        m.service_name,
-        p.stage,
-        SUM(p.count) AS count,
-        MIN(p.sample_id) AS sample_id
-      FROM (
-        SELECT
-          ${columnAs(entries.queueId, 'id')},
-          stage,
-          COUNT(1) AS count,
-          MIN(entry_id) AS sample_id
-        FROM ${entries.table}
-        WHERE ${PROBLEM_ENTRIES}
-        GROUP BY ${entries.queueId}, stage
-      ) p
-      JOIN sys_vqueue_meta m ON m.id = p.id
-      GROUP BY m.service_name, p.stage
+      SELECT service_name, handler, status, SUM(num_entries) AS count
+      FROM sys_service_stats
+      WHERE ${PROBLEM_STATUSES}
+      GROUP BY service_name, handler, status
     `.trim(),
-    'invocations-v2/attention-by-queue',
+    'invocations-v2/attention-counts-from-stats',
   ) as Promise<{ rows: GroupRow[] }>;
+}
+
+async function queryRecentSamples(context: QueryContext) {
+  const since = new Date(Date.now() - RECENT_SAMPLE_MS).toISOString();
+  const { rows } = (await context.query(
+    `
+      SELECT
+        target_service_name AS service_name,
+        target_handler_name AS handler,
+        status,
+        first_value(entry_id ORDER BY transitioned_at DESC) AS sample_id
+      FROM sys_vqueue_entry_status
+      WHERE ${PROBLEM_STATUSES}
+        AND transitioned_at >= ${quoteSqlString(since)}
+      GROUP BY target_service_name, target_handler_name, status
+    `.trim(),
+    'invocations-v2/attention-recent-samples',
+  )) as { rows: GroupRow[] };
+  const samples = new Map<string, string>();
+  for (const row of rows) {
+    const status = stringValue(row.status);
+    const service = stringValue(row.service_name);
+    const sampleId = stringValue(row.sample_id);
+    if (status && service && sampleId) {
+      samples.set(
+        groupKey(status, service, stringValue(row.handler)),
+        sampleId,
+      );
+    }
+  }
+  return samples;
+}
+
+async function queryAnySample(context: QueryContext, group: Group) {
+  const conditions = [
+    `status = ${quoteSqlString(group.status)}`,
+    `target_service_name = ${quoteSqlString(group.service)}`,
+    ...(group.handler
+      ? [`target_handler_name = ${quoteSqlString(group.handler)}`]
+      : []),
+  ];
+  const { rows } = (await context.query(
+    `
+      SELECT entry_id AS sample_id
+      FROM sys_vqueue_entry_status
+      WHERE ${conditions.join('\n        AND ')}
+      LIMIT 1
+    `.trim(),
+    'invocations-v2/attention-sample',
+  )) as { rows: GroupRow[] };
+  return stringValue(rows[0]?.sample_id);
+}
+
+async function querySampleIds(context: QueryContext, groups: Group[]) {
+  const recent = await queryRecentSamples(context);
+  return Promise.all(
+    groups.map(
+      (group) =>
+        recent.get(groupKey(group.status, group.service, group.handler)) ??
+        queryAnySample(context, group),
+    ),
+  );
 }
 
 function parseError(row: EventRow): AttentionError | undefined {
@@ -150,50 +185,53 @@ async function queryLatestErrors(context: QueryContext, ids: string[]) {
   return errors;
 }
 
+async function queryGroupErrors(context: QueryContext, groups: Group[]) {
+  if (groups.length === 0) return [];
+  const sampleIds = await querySampleIds(context, groups);
+  const errors = await queryLatestErrors(
+    context,
+    sampleIds.flatMap((id) => id ?? []),
+  );
+  return sampleIds.map((id) => (id ? errors.get(id) : undefined));
+}
+
 export async function attentionInvocationsV2(
   this: QueryContext,
 ): Promise<Response> {
   const startedAt = Date.now();
-  const { rows } = await queryGroups(this);
-  const groups = new Map<string, AttentionGroup & { sampleId?: string }>();
-  for (const row of rows) {
-    const service = stringValue(row.service_name);
-    const count = countValue(row.count);
-    if (!service || count <= 0) continue;
-    const kind = row.stage === 'paused' ? 'paused' : 'retrying';
-    const handler = stringValue(row.handler_name);
-    const key = [kind, service, handler ?? ''].join('\x00');
-    const sampleId = stringValue(row.sample_id);
-    const existing = groups.get(key);
-    if (existing) {
-      existing.count += count;
-      continue;
-    }
-    groups.set(key, {
-      kind,
-      service,
-      ...(handler && { handler }),
-      count,
-      ...(sampleId && { sampleId }),
-    });
-  }
-  const sorted = [...groups.values()].sort(
-    (a, b) =>
-      b.count - a.count ||
-      a.service.localeCompare(b.service) ||
-      (a.handler ?? '').localeCompare(b.handler ?? ''),
-  );
-  const sampleIds = sorted
-    .slice(0, ERROR_SAMPLES)
-    .flatMap(({ sampleId }) => (sampleId ? [sampleId] : []));
-  const errors = await queryLatestErrors(this, sampleIds).catch(
-    () => new Map<string, AttentionError>(),
-  );
+  const { rows } = await queryCounts(this);
+  const groups = rows
+    .flatMap((row): Group[] => {
+      const service = stringValue(row.service_name);
+      const status = stringValue(row.status);
+      const count = countValue(row.count);
+      if (!service || !status || count <= 0) return [];
+      const handler = stringValue(row.handler);
+      return [
+        {
+          kind: status === 'paused' ? 'paused' : 'retrying',
+          service,
+          ...(handler && { handler }),
+          count,
+          status,
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        a.service.localeCompare(b.service) ||
+        (a.handler ?? '').localeCompare(b.handler ?? ''),
+    );
+  const errors = await queryGroupErrors(
+    this,
+    groups.slice(0, ERROR_SAMPLES),
+  ).catch(() => []);
   const queryDurationMs = Date.now() - startedAt;
 
   return Response.json({
-    groups: sorted.map(({ sampleId, ...group }) => {
-      const error = sampleId ? errors.get(sampleId) : undefined;
+    groups: groups.map(({ status: _status, ...group }, index) => {
+      const error = errors[index];
       return error ? { ...group, error } : group;
     }),
     queryDurationMs,

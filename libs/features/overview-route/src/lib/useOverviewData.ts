@@ -14,6 +14,7 @@ import {
   useServiceCatalog,
   useWaitingInvocationsV2,
   useAttentionInvocationsV2,
+  useReadsInvocationEntryIndexes,
 } from '@restate/data-access-admin-api-hooks';
 import { getOverviewRefreshMeta } from '@restate/data-access-admin-api';
 import {
@@ -119,7 +120,9 @@ export function useOverviewData({
     meta: getOverviewRefreshMeta(),
   });
   const inboxCount = getInvocationSummaryStageCount(summary.data, 'inbox');
+  const readsEntryIndexes = useReadsInvocationEntryIndexes();
   const waiting = useWaitingInvocationsV2({
+    enabled: readsEntryIndexes,
     refetchInterval: (query) =>
       getOverviewRefetchInterval(query.state.data?.queryDurationMs ?? 0, false),
     refetchOnMount: false,
@@ -127,6 +130,7 @@ export function useOverviewData({
     meta: getOverviewRefreshMeta(),
   });
   const attention = useAttentionInvocationsV2({
+    enabled: readsEntryIndexes,
     refetchInterval: (query) =>
       getOverviewRefetchInterval(query.state.data?.queryDurationMs ?? 0, false),
     refetchOnMount: false,
@@ -313,6 +317,7 @@ export function useOverviewData({
     isServiceDetailsPending: isHandlersPending,
     isServiceDetailsError: isHandlersError,
     metadataKeys,
+    readsEntryIndexes,
     waitingServices: waiting.data?.services,
     waitingByService,
     waitingAsOf: waiting.data?.asOf,
@@ -321,7 +326,7 @@ export function useOverviewData({
     waitingError: waiting.error,
     attentionGroups: attention.data?.groups,
     isAttentionLoading: attention.isPending || waiting.isPending,
-    isAttentionError: attention.isError,
-    attentionError: attention.error,
+    isAttentionError: attention.isError || waiting.isError,
+    attentionError: attention.error ?? waiting.error,
   };
 }

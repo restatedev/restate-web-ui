@@ -404,7 +404,7 @@ export function useLazyServiceInboxStatusBreakdownsV2() {
   return { breakdowns, load };
 }
 
-export function useReadsCompletedTimelineFromIndexes() {
+export function useReadsInvocationEntryIndexes() {
   return readsInvocationEntryIndexes({ features: useQueryHandlerFeatures() });
 }
 

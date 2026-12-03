@@ -220,8 +220,6 @@ export function getCompletedTimelineRefetchInterval(
   );
 }
 
-export const COMPLETED_TIMELINE_AUTO_LOAD_LIMIT = 2_000_000;
-
 const AXIS_STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
 
 export function getCompletedTimelineAxis(rows: CompletedTimelineRow[]) {
