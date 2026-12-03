@@ -590,16 +590,11 @@ function Component() {
   ]);
   const isFilteredListLoading =
     hasStatusFilter(statusFilter) && isFetching && data == null;
-  const currentCount = useMemo(
-    () => ({ count: effectiveTotal, accuracy: totalAccuracy }),
-    [effectiveTotal, totalAccuracy],
-  );
   const serviceTabs = useServiceTabs(
     summaryData,
     deploymentsData,
     statusFilter,
     isStageSummaryLoading || isFilteredListLoading,
-    currentCount,
     listServiceCounts,
   );
 

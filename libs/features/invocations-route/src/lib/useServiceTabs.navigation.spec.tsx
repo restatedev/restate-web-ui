@@ -229,7 +229,6 @@ function CountFilterPage() {
 describe('service tab navigation', () => {
   it('keeps the same entries when the page re-renders for something else', async () => {
     const summary = summaryFor('all');
-    const currentCount = { count: 850, accuracy: 'exact' as const };
     const seen: unknown[] = [];
     function Page() {
       const [renders, setRenders] = useState(0);
@@ -238,7 +237,6 @@ describe('service tab navigation', () => {
         deployments,
         undefined,
         false,
-        currentCount,
       );
       seen.push(entries);
       return (

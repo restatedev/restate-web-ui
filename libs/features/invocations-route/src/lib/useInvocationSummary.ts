@@ -9,7 +9,7 @@ import {
   type components,
 } from '@restate/data-access-admin-api-spec';
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useCallback } from 'react';
 import {
   getInvocationSummaryFacets,
   summarizeIncludedServices,
@@ -59,7 +59,7 @@ export function useInvocationSummary({
   withServiceTabs?: boolean;
 }) {
   const queryClient = useQueryClient();
-  const statusFilter = useMemo(() => getStatusFilter(filters), [filters]);
+  const statusFilter = getStatusFilter(filters);
   const appliedFilters = filters?.filter(({ field }) => field !== 'status');
   const hasServiceFilter = Boolean(
     appliedFilters?.some(({ field }) => field === 'target_service_name'),
