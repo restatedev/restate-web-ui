@@ -165,13 +165,12 @@ Sampled is the default mode. Time bounds are applied before `LIMIT S`.
 
 ## `POST /query/v2/invocations/completed-timeline`
 
-Counts completions per bucket for the Overview chart: `bucket` is `PT5M`,
-`PT1H` or `P1D`, at most 1,000 buckets from `startTime`. Paused entries are
-counted by their stage, since 1.8.1 stores them with status `backing-off`.
+Counts completions per bucket and outcome for the Overview chart: `bucket` is
+`PT5M`, `PT1H` or `P1D`, at most 1,000 buckets from `startTime`.
 
-| Scenario | Query shape                                                                                                                                                                           |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| VQueue   | `SELECT date_bin(bucket, transitioned_at, startTime), stage, status, COUNT(1) FROM <entries> WHERE stage IN ('finished', 'paused') AND transitioned_at >= startTime GROUP BY 1, 2, 3` |
+| Scenario | Query shape                                                                                                                                                    |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| VQueue   | `SELECT date_bin(bucket, transitioned_at, startTime), status, COUNT(1) FROM <entries> WHERE stage = 'finished' AND transitioned_at >= startTime GROUP BY 1, 2` |
 
 `<entries>` is `sys_vqueue_entry_status` on query engine V2, where the
 `transitioned_at` range reads an index, and `sys_vqueues` otherwise, where it

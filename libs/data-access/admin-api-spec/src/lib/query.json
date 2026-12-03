@@ -418,8 +418,8 @@
     "/query/v2/invocations/completed-timeline": {
       "post": {
         "tags": ["query-invocations"],
-        "summary": "Count completed and paused invocations per time bucket",
-        "description": "Counts the kept invocations that completed or paused in each bucket since startTime, by outcome, from their VQueue transition time.",
+        "summary": "Count completed invocations per time bucket",
+        "description": "Counts the kept invocations that completed in each bucket since startTime, by outcome, from their VQueue transition time.",
         "operationId": "completed_invocations_timeline_v2",
         "security": [],
         "requestBody": {
@@ -434,7 +434,7 @@
         },
         "responses": {
           "200": {
-            "description": "Completed and paused invocations per bucket",
+            "description": "Completed invocations per bucket",
             "content": {
               "application/json": {
                 "schema": {
@@ -5398,7 +5398,7 @@
           },
           "outcome": {
             "type": "string",
-            "enum": ["succeeded", "failed", "cancelled", "killed", "paused"]
+            "enum": ["succeeded", "failed", "cancelled", "killed"]
           },
           "count": {
             "type": "integer"

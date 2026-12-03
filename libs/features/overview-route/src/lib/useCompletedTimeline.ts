@@ -9,6 +9,7 @@ import { useOverviewContext } from './OverviewContext';
 import {
   buildCompletedTimelineRows,
   COMPLETED_TIMELINE_AUTO_LOAD_LIMIT,
+  coversCompletedTimelineWindow,
   getCompletedTimelineCurrentStart,
   getCompletedTimelineRefetchInterval,
   getCompletedTimelineWindow,
@@ -55,7 +56,9 @@ export function useCompletedTimeline() {
     },
   );
 
-  const data = query.data?.bucket === window.bucket ? query.data : undefined;
+  const data = coversCompletedTimelineWindow(window, query.data)
+    ? query.data
+    : undefined;
   const rows = useMemo(
     () => buildCompletedTimelineRows(window, data),
     [data, window],

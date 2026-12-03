@@ -26,17 +26,14 @@ const FINISHED_OUTCOMES = new Set<string>([
 
 type TimelineRow = {
   bucket_start?: unknown;
-  stage?: unknown;
   status?: unknown;
   count?: unknown;
 };
 
-function toOutcome(stage: unknown, status: unknown): Outcome | undefined {
-  if (stage === 'paused') return 'paused';
-  if (stage === 'finished' && FINISHED_OUTCOMES.has(String(status))) {
-    return status as Outcome;
-  }
-  return undefined;
+function toOutcome(status: unknown): Outcome | undefined {
+  return FINISHED_OUTCOMES.has(String(status))
+    ? (status as Outcome)
+    : undefined;
 }
 
 export async function completedInvocationsTimelineV2(
@@ -59,13 +56,12 @@ export async function completedInvocationsTimelineV2(
     `
       SELECT
         date_bin(INTERVAL '${size.interval}', transitioned_at, TIMESTAMP ${sqlString(startIso)}) AS bucket_start,
-        stage,
         status,
         COUNT(1) AS count
       FROM ${table}
-      WHERE stage IN ('finished', 'paused')
+      WHERE stage = 'finished'
         AND transitioned_at >= ${sqlString(startIso)}
-      GROUP BY 1, 2, 3
+      GROUP BY 1, 2
     `.trim(),
     'invocations-v2/completed-timeline-from-vqueues',
   )) as { rows: TimelineRow[] };
@@ -73,7 +69,7 @@ export async function completedInvocationsTimelineV2(
 
   const counts = new Map<string, TimelineBucket>();
   for (const row of rows) {
-    const outcome = toOutcome(row.stage, row.status);
+    const outcome = toOutcome(row.status);
     const bucketStart = new Date(String(row.bucket_start ?? ''));
     const count = Number(row.count);
     if (!outcome || !Number.isFinite(bucketStart.getTime())) continue;

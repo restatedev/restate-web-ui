@@ -717,8 +717,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Count completed and paused invocations per time bucket
-     * @description Counts the kept invocations that completed or paused in each bucket since startTime, by outcome, from their VQueue transition time.
+     * Count completed invocations per time bucket
+     * @description Counts the kept invocations that completed in each bucket since startTime, by outcome, from their VQueue transition time.
      */
     post: operations['completed_invocations_timeline_v2'];
     delete?: never;
@@ -3673,7 +3673,7 @@ export interface components {
        */
       start: string;
       /** @enum {string} */
-      outcome: 'succeeded' | 'failed' | 'cancelled' | 'killed' | 'paused';
+      outcome: 'succeeded' | 'failed' | 'cancelled' | 'killed';
       count: number;
     };
     LimitRuleSort: {
@@ -6961,7 +6961,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Completed and paused invocations per bucket */
+      /** @description Completed invocations per bucket */
       200: {
         headers: {
           [name: string]: unknown;

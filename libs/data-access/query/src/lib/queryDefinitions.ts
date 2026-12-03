@@ -240,9 +240,9 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/completed-timeline-from-vqueues': {
     description:
-      'Count entries that completed or paused per time bucket for the Completed chart on Overview.',
+      'Count entries that completed per time bucket and outcome for the Completed chart on Overview.',
     shape:
-      "SELECT date_bin(INTERVAL ?, transitioned_at, TIMESTAMP ?), stage, status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage IN ('finished', 'paused') AND transitioned_at >= ? GROUP BY 1, 2, 3",
+      "SELECT date_bin(INTERVAL ?, transitioned_at, TIMESTAMP ?), status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'finished' AND transitioned_at >= ? GROUP BY 1, 2",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
   },
   'invocations-v2/waiting-by-service': {
