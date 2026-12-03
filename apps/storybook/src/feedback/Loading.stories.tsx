@@ -61,6 +61,19 @@ export const StatusDots: Story = {
   ),
 };
 
+export const StatusDotSizes: Story = {
+  render: () => (
+    <div className="flex items-center gap-4 text-sm text-secondary">
+      {(['md', 'xs'] as const).map((size) => (
+        <span key={size} className="flex items-center gap-2">
+          <StatusDot intent="warning" size={size} />
+          {size}
+        </span>
+      ))}
+    </div>
+  ),
+};
+
 export const StatusDotWithIcon: Story = {
   render: () => (
     <span className="flex items-center gap-2 text-sm text-secondary">

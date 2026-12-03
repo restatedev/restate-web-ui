@@ -31,7 +31,7 @@ export function ViewMenu({
         <Button
           variant="secondary"
           aria-label={isPartial ? 'View, partial scan' : undefined}
-          className="flex items-center gap-1.5 self-end rounded-lg p-0.5 px-2 text-0.5xs max-sm:py-1.25"
+          className="relative flex items-center gap-1.5 self-end rounded-lg p-0.5 px-2 text-0.5xs max-sm:py-1.25"
         >
           <Icon
             name={IconName.TableProperties}
@@ -39,7 +39,13 @@ export function ViewMenu({
             className="aspect-square opacity-70"
           />
           <span className="max-sm:sr-only">View</span>
-          {isPartial && <StatusDot intent="warning" />}
+          {isPartial && (
+            <StatusDot
+              intent="warning"
+              size="xs"
+              className="absolute -top-0.75 -right-0.75"
+            />
+          )}
         </Button>
       </DropdownTrigger>
       <DropdownPopover>
