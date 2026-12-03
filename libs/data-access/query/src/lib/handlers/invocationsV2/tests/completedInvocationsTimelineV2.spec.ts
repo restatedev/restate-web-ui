@@ -9,7 +9,7 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
     vi.setSystemTime('2026-01-02T00:30:00.000Z');
   });
 
-  it('buckets finished entries by outcome', async () => {
+  it('buckets finished entries by outcome and sums them per service and handler in the same query', async () => {
     setResponder(() => [
       {
         bucket_start: '2026-01-01T01:00:00Z',
@@ -31,6 +31,27 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
         status: 'future-status',
         count: 9,
       },
+      {
+        bucket_start: null,
+        service_name: 'Payments',
+        handler_name: 'charge',
+        status: 'succeeded',
+        count: 40,
+      },
+      {
+        bucket_start: null,
+        service_name: 'Payments',
+        handler_name: 'charge',
+        status: 'failed',
+        count: '3',
+      },
+      {
+        bucket_start: null,
+        service_name: 'Ledger',
+        handler_name: null,
+        status: 'killed',
+        count: 1,
+      },
     ]);
 
     const response = await post('/v2/invocations/completed-timeline', {
@@ -42,12 +63,17 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
       [
         "SELECT
               date_bin(INTERVAL '1 hour', transitioned_at, TIMESTAMP '2026-01-01T00:00:00.000Z') AS bucket_start,
+              target_service_name AS service_name,
+              target_handler_name AS handler_name,
               status,
               COUNT(1) AS count
             FROM sys_vqueue_entry_status
             WHERE stage = 'finished'
               AND transitioned_at >= '2026-01-01T00:00:00.000Z'
-            GROUP BY 1, 2",
+            GROUP BY GROUPING SETS (
+              (date_bin(INTERVAL '1 hour', transitioned_at, TIMESTAMP '2026-01-01T00:00:00.000Z'), status),
+              (target_service_name, target_handler_name, status)
+            )",
       ]
     `);
     expect(await response.json()).toMatchObject({
@@ -57,6 +83,16 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
         { start: '2026-01-01T00:00:00.000Z', outcome: 'killed', count: 1 },
         { start: '2026-01-01T01:00:00.000Z', outcome: 'failed', count: 3 },
         { start: '2026-01-01T01:00:00.000Z', outcome: 'succeeded', count: 40 },
+      ],
+      services: [
+        { service: 'Ledger', outcome: 'killed', count: 1 },
+        { service: 'Payments', handler: 'charge', outcome: 'failed', count: 3 },
+        {
+          service: 'Payments',
+          handler: 'charge',
+          outcome: 'succeeded',
+          count: 40,
+        },
       ],
     });
   });

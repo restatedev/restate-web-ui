@@ -28,6 +28,7 @@ import {
   type CompletedInvocationsTimelineV2Args,
   waitingInvocationsV2,
   attentionInvocationsV2,
+  busiestKeysV2,
   getInvocation,
   getInvocationJournalV2,
   getJournalEntryPayloads,
@@ -83,6 +84,7 @@ type BoundHandlers = {
   ) => Promise<Response>;
   waitingInvocationsV2: () => Promise<Response>;
   attentionInvocationsV2: () => Promise<Response>;
+  busiestKeysV2: () => Promise<Response>;
   getInvocationsStatus: (invocationIds: string[]) => Promise<Response>;
   getStateStorageSize: () => Promise<Response>;
   listLimitRules: (
@@ -203,6 +205,7 @@ function bindHandlers(context: QueryContext): BoundHandlers {
       completedInvocationsTimelineV2.bind(context),
     waitingInvocationsV2: waitingInvocationsV2.bind(context),
     attentionInvocationsV2: attentionInvocationsV2.bind(context),
+    busiestKeysV2: busiestKeysV2.bind(context),
     getInvocationsStatus: getInvocationsStatus.bind(context),
     getStateStorageSize: getStateStorageSize.bind(context),
     listLimitRules: listLimitRules.bind(context),
@@ -354,6 +357,7 @@ export const routes = createRoutes('/query', {
     },
     waiting: { method: 'POST', pattern: '/v2/invocations/waiting' },
     attention: { method: 'POST', pattern: '/v2/invocations/attention' },
+    busiestKeys: { method: 'POST', pattern: '/v2/invocations/busiest-keys' },
     get: { method: 'GET', pattern: '/v2/invocations/:invocationId' },
   },
   virtualObjects: {
@@ -551,6 +555,10 @@ router.map(routes.invocationsV2, {
     async attention(ctx) {
       const { attentionInvocationsV2 } = ctx.get(handlersKey);
       return attentionInvocationsV2();
+    },
+    async busiestKeys(ctx) {
+      const { busiestKeysV2 } = ctx.get(handlersKey);
+      return busiestKeysV2();
     },
     async get(ctx) {
       const { getInvocationJournalV2 } = ctx.get(handlersKey);

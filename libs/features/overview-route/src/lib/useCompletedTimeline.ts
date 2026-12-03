@@ -8,6 +8,7 @@ import {
   getCompletedTimelineCurrentStart,
   getCompletedTimelineRefetchInterval,
   getCompletedTimelineWindow,
+  getCompletionsByService,
   sumCompletedTimeline,
   type CompletedTimelineRange,
 } from './completedTimeline';
@@ -15,7 +16,7 @@ import {
 const OVERVIEW_REFRESH_META = getOverviewRefreshMeta();
 const CLOCK_INTERVAL = 30_000;
 
-export function useCompletedTimeline() {
+export function useCompletedTimeline({ enabled }: { enabled: boolean }) {
   const [range, setRange] = useState<CompletedTimelineRange>('P1D');
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -31,6 +32,7 @@ export function useCompletedTimeline() {
   const query = useCompletedInvocationsTimelineV2(
     { startTime: window.startTime, bucket: window.bucket },
     {
+      enabled,
       placeholderData: keepPreviousData,
       refetchInterval: (query) =>
         getCompletedTimelineRefetchInterval(query.state.data?.queryDurationMs),
@@ -47,15 +49,25 @@ export function useCompletedTimeline() {
     [data, window],
   );
   const totals = useMemo(() => sumCompletedTimeline(rows), [rows]);
+  const byService = useMemo(
+    () => getCompletionsByService(data?.services),
+    [data?.services],
+  );
 
-  return {
-    range,
-    setRange,
-    window,
-    rows,
-    totals,
-    isLoading: !data && !query.isError,
-    isError: query.isError,
-    error: query.error,
-  };
+  const isLoading = !data && !query.isError;
+  const { isError, error } = query;
+  return useMemo(
+    () => ({
+      range,
+      setRange,
+      window,
+      rows,
+      totals,
+      byService,
+      isLoading,
+      isError,
+      error,
+    }),
+    [range, window, rows, totals, byService, isLoading, isError, error],
+  );
 }

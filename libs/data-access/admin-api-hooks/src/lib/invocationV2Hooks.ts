@@ -10,6 +10,7 @@ import {
   canSummarizeInvocationsFromStats,
   getInvocationTransitionSort,
   readsInvocationEntryIndexes,
+  readsMostActiveTargets,
   type InvocationTransitionSort,
 } from '@restate/data-access-query';
 import { useQueries, useQuery } from '@tanstack/react-query';
@@ -326,6 +327,31 @@ export function useLazyServiceInboxStatusBreakdownsV2() {
 
 export function useReadsInvocationEntryIndexes() {
   return readsInvocationEntryIndexes({ features: useQueryHandlerFeatures() });
+}
+
+export function useReadsBusiestKeys() {
+  return readsMostActiveTargets({ features: useQueryHandlerFeatures() });
+}
+
+export function useBusiestKeysV2(
+  options?: HookQueryOptions<'/query/v2/invocations/busiest-keys', 'post'>,
+) {
+  const enabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+  const queryOptions = adminApi(
+    'query',
+    '/query/v2/invocations/busiest-keys',
+    'post',
+    { baseUrl, body: {} },
+  );
+  const result = useQuery({
+    ...queryOptions,
+    ...options,
+    meta: { ...queryOptions.meta, ...options?.meta },
+    enabled: options?.enabled !== false && enabled,
+  });
+
+  return { ...result, queryKey: queryOptions.queryKey };
 }
 
 export function useCompletedInvocationsTimelineV2(

@@ -15,14 +15,16 @@ const styles = tv({
   },
 });
 
-export function NotCompletedInvocationsCell({
+export function InvocationCountCell({
   label,
+  noun,
   count,
   isLoading,
   isError,
   children,
 }: PropsWithChildren<{
   label: string;
+  noun: string;
   count: number;
   isLoading: boolean;
   isError: boolean;
@@ -31,7 +33,7 @@ export function NotCompletedInvocationsCell({
   return (
     <Cell className={cell()}>
       <div
-        aria-label={`${formatNumber(count)} not-completed invocations for ${label}`}
+        aria-label={`${formatNumber(count)} ${noun} for ${label}`}
         className={content()}
       >
         {isLoading ? (

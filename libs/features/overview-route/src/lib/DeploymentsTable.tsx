@@ -47,7 +47,7 @@ import { tv } from '@restate/util-styles';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useOverviewContext } from './OverviewContext';
-import { NotCompletedInvocationsCell } from './NotCompletedInvocationsCell';
+import { InvocationCountCell } from './InvocationCountCell';
 import { OVERVIEW_ROW_WAVE } from './overviewWave';
 import { getNotCompletedInvocationCount } from './ServicesTable';
 import {
@@ -469,8 +469,9 @@ export function DeploymentsTable() {
               ),
             ).filter(({ name }) => name !== 'finished');
             return (
-              <NotCompletedInvocationsCell
+              <InvocationCountCell
                 label={deployment.id}
+                noun="not-completed invocations"
                 count={invocationCounts.get(deployment.id) ?? 0}
                 isLoading={deploymentInvocations.isLoading}
                 isError={deploymentInvocations.isError}
@@ -485,7 +486,7 @@ export function DeploymentsTable() {
                   ariaLabel={`Not-completed invocation status for ${deployment.id}`}
                   totalLink={href}
                 />
-              </NotCompletedInvocationsCell>
+              </InvocationCountCell>
             );
           }
           if (column.id === 'actions') {
