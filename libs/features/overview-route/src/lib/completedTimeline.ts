@@ -38,7 +38,6 @@ export const COMPLETED_TIMELINE_OUTCOMES = [
   'failed',
   'cancelled',
   'killed',
-  'paused',
 ] as const;
 
 export type CompletedTimelineOutcome =
@@ -115,7 +114,7 @@ export function getCompletedTimelineWindow(
   );
   return {
     startTime: new Date(starts[0] ?? currentStart).toISOString(),
-    bucket: 'P1D',
+    bucket: 'PT1H',
     starts,
     end: addLocalDays(midnight, 1).getTime(),
   };
@@ -127,6 +126,16 @@ function findBucketIndex(starts: number[], end: number, time: number) {
     if (time >= (starts[index] ?? Infinity)) return index;
   }
   return -1;
+}
+
+export function coversCompletedTimelineWindow(
+  window: CompletedTimelineWindow,
+  response: TimelineResponse | undefined,
+) {
+  return (
+    response?.bucket === window.bucket &&
+    Date.parse(response.startTime) <= Date.parse(window.startTime)
+  );
 }
 
 export function buildCompletedTimelineRows(
@@ -173,7 +182,6 @@ export function sumCompletedTimeline(rows: CompletedTimelineRow[]) {
     failed: 0,
     cancelled: 0,
     killed: 0,
-    paused: 0,
   };
   for (const row of rows) {
     totals.total += row.total;

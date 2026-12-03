@@ -14,41 +14,25 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
     vi.setSystemTime('2026-01-02T00:30:00.000Z');
   });
 
-  it('buckets finished and paused entries from sys_vqueues on V1', async () => {
+  it('buckets finished entries by outcome from sys_vqueues on V1', async () => {
     setResponder(() => [
       {
         bucket_start: '2026-01-01T01:00:00Z',
-        stage: 'finished',
         status: 'succeeded',
         count: 40,
       },
       {
         bucket_start: '2026-01-01T01:00:00Z',
-        stage: 'finished',
         status: 'failed',
         count: '3',
       },
       {
-        bucket_start: '2026-01-01T01:00:00Z',
-        stage: 'paused',
-        status: 'paused',
-        count: 1,
-      },
-      {
-        bucket_start: '2026-01-01T01:00:00Z',
-        stage: 'paused',
-        status: 'backing-off',
-        count: 2,
-      },
-      {
         bucket_start: '2026-01-01T00:00:00Z',
-        stage: 'finished',
         status: 'killed',
         count: 1,
       },
       {
         bucket_start: '2026-01-01T00:00:00Z',
-        stage: 'finished',
         status: 'future-status',
         count: 9,
       },
@@ -63,13 +47,12 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
       [
         "SELECT
               date_bin(INTERVAL '1 hour', transitioned_at, TIMESTAMP '2026-01-01T00:00:00.000Z') AS bucket_start,
-              stage,
               status,
               COUNT(1) AS count
             FROM sys_vqueues
-            WHERE stage IN ('finished', 'paused')
+            WHERE stage = 'finished'
               AND transitioned_at >= '2026-01-01T00:00:00.000Z'
-            GROUP BY 1, 2, 3",
+            GROUP BY 1, 2",
       ]
     `);
     expect(await response.json()).toMatchObject({
@@ -78,7 +61,6 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
       buckets: [
         { start: '2026-01-01T00:00:00.000Z', outcome: 'killed', count: 1 },
         { start: '2026-01-01T01:00:00.000Z', outcome: 'failed', count: 3 },
-        { start: '2026-01-01T01:00:00.000Z', outcome: 'paused', count: 3 },
         { start: '2026-01-01T01:00:00.000Z', outcome: 'succeeded', count: 40 },
       ],
     });
@@ -95,13 +77,12 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
       [
         "SELECT
               date_bin(INTERVAL '5 minutes', transitioned_at, TIMESTAMP '2026-01-02T00:00:00.000Z') AS bucket_start,
-              stage,
               status,
               COUNT(1) AS count
             FROM sys_vqueue_entry_status
-            WHERE stage IN ('finished', 'paused')
+            WHERE stage = 'finished'
               AND transitioned_at >= '2026-01-02T00:00:00.000Z'
-            GROUP BY 1, 2, 3",
+            GROUP BY 1, 2",
       ]
     `);
   });

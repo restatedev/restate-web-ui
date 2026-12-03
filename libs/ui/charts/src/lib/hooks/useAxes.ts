@@ -61,10 +61,10 @@ export function useAxes<T extends object>(
         year: '{yyyy}',
         month: '{d} {MMM}',
         day: '{d} {MMM}',
-        hour: '{hh}:{mm} {A}',
-        minute: '{hh}:{mm}',
-        second: '{hh}:{mm}:{ss}',
-        millisecond: '{hh}:{mm}:{ss} {SSS}',
+        hour: '{HH}:{mm}',
+        minute: '{HH}:{mm}',
+        second: '{HH}:{mm}:{ss}',
+        millisecond: '{HH}:{mm}:{ss} {SSS}',
       };
     }
 

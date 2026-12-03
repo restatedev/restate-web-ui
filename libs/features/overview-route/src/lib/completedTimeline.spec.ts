@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCompletedTimelineRows,
+  coversCompletedTimelineWindow,
   getCompletedTimelineAxis,
   getCompletedTimelineCurrentStart,
   getCompletedTimelineWindow,
@@ -34,7 +35,7 @@ describe('completed timeline', () => {
     expect(day.starts).toHaveLength(24);
     expect(day.starts.at(-1)).toBe(new Date(2026, 11, 3, 13).getTime());
     expect(day.end).toBe(new Date(2026, 11, 3, 14).getTime());
-    expect(week.bucket).toBe('P1D');
+    expect(week.bucket).toBe('PT1H');
     expect(week.starts).toEqual([
       new Date(2026, 10, 27).getTime(),
       new Date(2026, 10, 28).getTime(),
@@ -47,6 +48,54 @@ describe('completed timeline', () => {
     expect(week.end).toBe(new Date(2026, 11, 4).getTime());
   });
 
+  it('keeps each hour in its local day across a daylight saving change', () => {
+    const timeZone = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      const window = windowAt('P7D', new Date(2026, 10, 3, 12).getTime());
+      const rows = buildCompletedTimelineRows(window, {
+        startTime: window.startTime,
+        bucket: 'PT1H',
+        queryDurationMs: 3,
+        buckets: [
+          { start: '2026-11-02T04:00:00.000Z', outcome: 'succeeded', count: 3 },
+          { start: '2026-11-02T05:00:00.000Z', outcome: 'succeeded', count: 7 },
+        ],
+      });
+
+      expect(window.startTime).toBe('2026-10-28T04:00:00.000Z');
+      expect(rows.map(({ succeeded }) => succeeded)).toEqual([
+        0, 0, 0, 0, 3, 7, 0,
+      ]);
+    } finally {
+      if (timeZone === undefined) delete process.env.TZ;
+      else process.env.TZ = timeZone;
+    }
+  });
+
+  it('reuses earlier data only when it covers the whole window at the same step', () => {
+    const now = Date.parse('2026-12-03T12:43:10.000Z');
+    const day = windowAt('P1D', now);
+    const week = windowAt('P7D', now);
+    const response = (startTime: string, bucket: 'PT5M' | 'PT1H') => ({
+      startTime,
+      bucket,
+      buckets: [],
+      queryDurationMs: 1,
+    });
+
+    expect(
+      coversCompletedTimelineWindow(day, response(week.startTime, 'PT1H')),
+    ).toBe(true);
+    expect(
+      coversCompletedTimelineWindow(week, response(day.startTime, 'PT1H')),
+    ).toBe(false);
+    expect(
+      coversCompletedTimelineWindow(day, response(week.startTime, 'PT5M')),
+    ).toBe(false);
+    expect(coversCompletedTimelineWindow(day, undefined)).toBe(false);
+  });
+
   it('places buckets by start time, fills the gaps and stacks the outcomes', () => {
     const window = windowAt('PT1H', Date.parse('2026-12-03T12:43:10.000Z'));
     const rows = buildCompletedTimelineRows(window, {
@@ -56,7 +105,6 @@ describe('completed timeline', () => {
       buckets: [
         { start: '2026-12-03T12:40:00.000Z', outcome: 'succeeded', count: 10 },
         { start: '2026-12-03T12:40:00.000Z', outcome: 'failed', count: 2 },
-        { start: '2026-12-03T12:40:00.000Z', outcome: 'paused', count: 1 },
         { start: '2026-12-03T11:45:00.000Z', outcome: 'killed', count: 4 },
         { start: '2026-12-03T10:00:00.000Z', outcome: 'succeeded', count: 99 },
       ],
@@ -70,21 +118,18 @@ describe('completed timeline', () => {
       end: Date.parse('2026-12-03T12:45:00.000Z'),
       succeeded: 10,
       failed: 2,
-      paused: 1,
-      total: 13,
+      total: 12,
       succeededStart: 0,
       failedStart: 10,
       cancelledStart: 12,
       killedStart: 12,
-      pausedStart: 12,
     });
     expect(sumCompletedTimeline(rows)).toEqual({
-      total: 17,
+      total: 16,
       succeeded: 10,
       failed: 2,
       cancelled: 0,
       killed: 4,
-      paused: 1,
     });
   });
 

@@ -50,6 +50,7 @@ export const seriesBuilders: Record<'bar' | 'bar-time', SeriesBuilder> = {
         y: series.dataKey,
       },
       selectedMode: 'single',
+      ...(series.variant === 'flat' && { animation: false }),
       clip: series.clip ?? true,
       cursor: series.cursor ?? (series.onSelect ? 'pointer' : undefined),
 
@@ -84,6 +85,72 @@ export const seriesBuilders: Record<'bar' | 'bar-time', SeriesBuilder> = {
           typeof series.barWidth === 'number'
             ? Math.min(width, series.barWidth)
             : width - 2 * gap;
+
+        if (series.variant === 'flat') {
+          const flatGap = series.gap ?? Math.max(1, width * 0.12);
+          const flatWidth =
+            typeof series.barWidth === 'number'
+              ? Math.min(width, series.barWidth)
+              : width - 2 * flatGap;
+          if (!hasValue || Number(val) === 0 || flatWidth <= 0) return;
+          const total = series.stackTotalKey
+            ? Number(api.value(series.stackTotalKey))
+            : stackEnd;
+          const isOuter = !(Math.abs(stackEnd) < Math.abs(total));
+          const segmentGap = numericStackStart === 0 ? 0 : 1;
+          const segmentHeight = Math.max(1, Math.abs(yv - y0) - segmentGap);
+          const segmentTop = down
+            ? y0 + segmentGap
+            : y0 - segmentGap - segmentHeight;
+          const segmentX = x0 + (width - flatWidth) / 2;
+          const corner = isOuter
+            ? Math.min(2, flatWidth / 2, segmentHeight / 2)
+            : 0;
+          const isLiveSegment =
+            series.liveIndex != null && params.dataIndex === series.liveIndex;
+          const segmentFill = String(
+            series.fillColor ?? series.color ?? api.visual('color'),
+          );
+          return {
+            type: 'group',
+            children: [
+              {
+                type: 'rect',
+                name: 'hit-area',
+                shape: {
+                  x: segmentX,
+                  y: down ? y0 : coordY,
+                  width: flatWidth,
+                  height: down
+                    ? Math.max(0, coordBottom - y0)
+                    : Math.max(0, y0 - coordY),
+                },
+                style: { fill: 'transparent' },
+              },
+              {
+                type: 'rect',
+                name: 'segment',
+                shape: {
+                  x: segmentX,
+                  y: segmentTop,
+                  width: flatWidth,
+                  height: segmentHeight,
+                  r: down ? [0, 0, corner, corner] : [corner, corner, 0, 0],
+                },
+                style: {
+                  fill: segmentFill,
+                  opacity: isLiveSegment ? 0.6 : 1,
+                },
+                emphasis: {
+                  style: {
+                    fill: segmentFill,
+                    opacity: isLiveSegment ? 0.75 : 0.85,
+                  },
+                },
+              },
+            ],
+          };
+        }
         const baseline = down ? y0 + baselineGap : y0 - baselineGap;
         const directionDistance = down ? yv - baseline : baseline - yv;
         const height =
