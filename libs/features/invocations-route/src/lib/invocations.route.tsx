@@ -121,7 +121,14 @@ import {
   resolveInvocationPopulationCount,
 } from './invocationSummaryMatchCount';
 import { RefreshButton } from './RefreshButton';
-import { LoadMore, type LoadMoreState } from './LoadMore';
+import {
+  BatchBannerCell,
+  type BatchBannerRow,
+  isBatchBannerRow,
+  LoadMoreRetry,
+  type LoadMoreState,
+  withBatchBanners,
+} from './BatchBanner';
 import { CountsDisagreeEmptyState } from './resultsNotice';
 import {
   INVOCATION_TABLE_COLUMN_CONFIG,
@@ -407,6 +414,7 @@ function Component() {
     error,
     data,
     firstPage,
+    pages,
     isFetching: isFetchingAnyPage,
     isFetchingNextPage,
     isFetchNextPageError,
@@ -630,25 +638,50 @@ function Component() {
     setSelectedIds: setSelectedInvocationIds,
   } = useInvocationSelection(data?.rows, JSON.stringify(queryKey));
 
-  const tableItems = data?.rows ?? [];
+  const listRows = data?.rows;
   const hash = 'hash' + (firstPage?.rows ?? []).map(({ id }) => id).join('');
-  const loadMoreState: LoadMoreState | undefined = hasNextPage
-    ? {
-        isAvailable: true,
-        isLoading: isFetchingNextPage,
-        error: isFetchNextPageError ? error : null,
-      }
-    : !data || data.rows.length < data.limit
-      ? undefined
-      : !listSort
-        ? { isAvailable: false, reason: 'Sort the list to load more' }
-        : listSampled
-          ? { isAvailable: false, reason: 'Run a complete scan to load more' }
-          : undefined;
+  const hasListSort = Boolean(listSort);
+  const loadMoreState = useMemo<LoadMoreState | undefined>(
+    () =>
+      hasNextPage
+        ? {
+            isAvailable: true,
+            isLoading: isFetchingNextPage,
+            isBusy: isFetchingAnyPage,
+            error: isFetchNextPageError ? error : null,
+          }
+        : !data || data.rows.length < data.limit
+          ? undefined
+          : !hasListSort
+            ? { isAvailable: false, reason: 'Sort the list to load more' }
+            : listSampled
+              ? {
+                  isAvailable: false,
+                  reason: 'Run a complete scan to load more',
+                }
+              : undefined,
+    [
+      hasNextPage,
+      isFetchingNextPage,
+      isFetchingAnyPage,
+      isFetchNextPageError,
+      error,
+      data,
+      hasListSort,
+      listSampled,
+    ],
+  );
+  const tableItems = useMemo<
+    (NonNullable<typeof listRows>[number] | BatchBannerRow)[]
+  >(() => withBatchBanners(pages, loadMoreState), [pages, loadMoreState]);
   const entryRowIds = tableItems
-    .filter((row) => isVqueueEntry(row))
+    .filter((row) => isBatchBannerRow(row) || isVqueueEntry(row))
     .map(({ id }) => id);
-  const firstInvocation = tableItems.find((row) => !isVqueueEntry(row));
+  const firstInvocation = listRows?.find((row) => !isVqueueEntry(row));
+  const firstColumnId = sortedColumnsList[0]?.id;
+  const loadNextPage = useCallback(() => {
+    void fetchNextPage({ cancelRefetch: false });
+  }, [fetchNextPage]);
 
   const panelColumns = useMemo<PanelTableColumn<ColumnKey>[]>(
     () =>
@@ -912,12 +945,19 @@ function Component() {
           )
         }
         rowClassName={(row) =>
-          isVqueueEntry(row)
+          isBatchBannerRow(row) || isVqueueEntry(row)
             ? 'cursor-default bg-transparent [content-visibility:auto]'
             : 'bg-transparent [content-visibility:auto]'
         }
         renderCell={(row, { id }) =>
-          isVqueueEntry(row) ? (
+          isBatchBannerRow(row) ? (
+            <BatchBannerCell
+              key={id}
+              banner={row.batchBanner}
+              hasContent={id === firstColumnId}
+              onLoadMore={loadNextPage}
+            />
+          ) : isVqueueEntry(row) ? (
             <VqueueEntryCell key={id} entry={row} column={id} />
           ) : (
             <InvocationCell key={id} column={id} invocation={row} isVisible />
@@ -933,10 +973,7 @@ function Component() {
         key={dataUpdate}
       >
         {loadMoreState && (
-          <LoadMore
-            state={loadMoreState}
-            onLoadMore={() => void fetchNextPage()}
-          />
+          <LoadMoreRetry state={loadMoreState} onLoadMore={loadNextPage} />
         )}
       </Footnote>
     </InvocationTableLookContext.Provider>

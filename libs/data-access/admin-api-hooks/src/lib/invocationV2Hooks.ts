@@ -108,6 +108,7 @@ export function useListInvocationsV2(
     ...result,
     data,
     firstPage,
+    pages: pages?.pages,
     dataUpdatedAt: firstPage?.fetchedAt ?? result.dataUpdatedAt,
     refetch: refetchFirstPage,
     queryKey,
