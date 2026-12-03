@@ -10,20 +10,24 @@ import { ComponentType } from 'react';
 import { Retention } from './Retention';
 import { tv } from '@restate/util-styles';
 import { useInvocationTableLook } from './InvocationTableLook';
-import { statusFitStyles, useStatusFit } from './StatusFit';
+import { useStatusFit } from './StatusFit';
 
 const styles = tv({
   slots: {
     root: 'max-w-full truncate border-none bg-transparent py-0 text-2xs font-normal text-subtle',
     text: '',
+    value: '',
+    prefix: '',
   },
   variants: {
     isFit: {
       true: {
         root: 'min-w-0 overflow-visible pr-0',
-        text: 'block min-w-0 overflow-hidden [mask-image:linear-gradient(to_right,#000_calc(100%-0.5rem),transparent)] pr-2 whitespace-nowrap',
+        text: 'flex h-lh min-w-0 flex-wrap-reverse content-end overflow-hidden [mask-image:linear-gradient(to_right,#000_calc(100%-0.5rem),transparent)] pr-2 whitespace-nowrap',
+        value: 'min-w-[3.5ch] tabular-nums',
+        prefix: 'whitespace-pre',
       },
-      false: {},
+      false: { text: 'truncate' },
     },
   },
 });
@@ -46,8 +50,7 @@ export function Duration({
   const lastSnapshot = useSnapshotTime();
   const isCompact = useInvocationTableLook() === 'compact';
   const isFit = useStatusFit();
-  const { root, text } = styles({ isFit });
-  const fit = statusFitStyles();
+  const { root, text, value, prefix: prefixStyle } = styles({ isFit });
   const duration = isCompact
     ? formatRoundedDuration(new Date(date).getTime() - lastSnapshot, {
         relative: true,
@@ -56,18 +59,28 @@ export function Duration({
 
   return (
     <Badge size="sm" className={root({ className })}>
-      <span className={text()}>
-        {prefix &&
-          (isFit && !keepPrefix ? (
-            <span className={fit.timePrefix()}>{prefix} </span>
-          ) : (
-            `${prefix} `
-          ))}
-        <DateTooltip date={new Date(date)} title={tooltipTitle}>
-          <span className="font-medium text-muted">{duration}</span>
-        </DateTooltip>
-        {suffix && ` ${suffix}`}
-      </span>
+      {isFit ? (
+        <span className={text()}>
+          {prefix && !keepPrefix && (
+            <span className={prefixStyle()}>{`${prefix} `}</span>
+          )}
+          <span className={value()}>
+            {keepPrefix && prefix && `${prefix} `}
+            <DateTooltip date={new Date(date)} title={tooltipTitle}>
+              <span className="font-medium text-muted">{duration}</span>
+            </DateTooltip>
+            {suffix && ` ${suffix}`}
+          </span>
+        </span>
+      ) : (
+        <span className={text()}>
+          {prefix && `${prefix} `}
+          <DateTooltip date={new Date(date)} title={tooltipTitle}>
+            <span className="font-medium text-muted">{duration}</span>
+          </DateTooltip>
+          {suffix && ` ${suffix}`}
+        </span>
+      )}
     </Badge>
   );
 }

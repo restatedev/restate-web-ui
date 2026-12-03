@@ -198,7 +198,7 @@ function classes(element: Element | null | undefined) {
 describe('fit density', () => {
   const now = new Date().toISOString();
 
-  it('keeps the status on one 24px line and drops detail words, chevrons and "for" as the cell narrows', () => {
+  it('keeps the status on one 24px line, drops detail words and chevrons as the cell narrows, and wraps "for" away only when it does not fit', () => {
     const { container } = render(
       <Status
         density="fit"
@@ -231,7 +231,11 @@ describe('fit density', () => {
       '@max-[15rem]/status:hidden',
     );
     const prefix = screen.getByText('for');
-    expect(classes(prefix)).toContain('@max-[12rem]/status:hidden');
+    expect(classes(prefix)).toContain('whitespace-pre');
+    expect(prefix.nextElementSibling?.textContent).toMatch(/\d/);
+    expect(classes(prefix.parentElement)).toEqual(
+      expect.arrayContaining(['flex-wrap-reverse', 'content-end', 'h-lh']),
+    );
     expect(classes(prefix.parentElement)).not.toContain('truncate');
     expect(prefix.parentElement?.className).toContain('mask-image');
   });
@@ -265,7 +269,7 @@ describe('fit density', () => {
       </>,
     );
 
-    expect(container.querySelector('span[class*="@max-[12rem]"]')).toBeNull();
+    expect(container.querySelector('.whitespace-pre')).toBeNull();
     expect(container.textContent).toContain('in ');
     expect(classes(screen.getByText('500'))).toContain(
       '@max-[10rem]/status:hidden',
