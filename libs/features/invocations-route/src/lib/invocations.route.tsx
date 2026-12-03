@@ -1002,7 +1002,7 @@ function Component() {
     selectedColumns,
     isFetching,
     submitRef,
-    queryKey,
+    onRefresh: refetch,
     refocusFilterRef,
   };
   const formKey = `${getFormUrlSignature(searchParams)}|${transitionSort}`;
@@ -1050,7 +1050,7 @@ interface InvocationsFormProps {
   selectedColumns: ReturnType<typeof useColumns>['selectedColumns'];
   isFetching: boolean;
   submitRef: RefObject<HTMLButtonElement | null>;
-  queryKey: readonly unknown[];
+  onRefresh: () => Promise<unknown>;
   refocusFilterRef: RefObject<boolean>;
   railFilters: string[];
 }
@@ -1205,11 +1205,10 @@ function InvocationsForm({
   selectedColumns,
   isFetching,
   submitRef,
-  queryKey,
+  onRefresh,
   refocusFilterRef,
   railFilters,
 }: InvocationsFormProps) {
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { baseUrl } = useRestateContext();
   const [searchParams] = useInvocationSearchParams();
@@ -1260,7 +1259,7 @@ function InvocationsForm({
         if (changed || !isExplicitSubmit) {
           return;
         }
-        await queryClient.invalidateQueries({ queryKey });
+        await onRefresh();
       }}
     >
       <FilterBuilder
