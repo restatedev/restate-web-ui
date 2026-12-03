@@ -20,6 +20,7 @@ export {
   waitingInvocationsV2,
   type WaitingInvocationsV2Args,
   attentionInvocationsV2,
+  busiestKeysV2,
 } from './invocationsV2/index.js';
 export { getInvocation } from './getInvocation.js';
 export { getVirtualObjectLock } from './getVirtualObjectLock.js';

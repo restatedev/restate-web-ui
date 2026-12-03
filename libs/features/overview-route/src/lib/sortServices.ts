@@ -30,6 +30,7 @@ export function sortServices<T extends ServiceSummary>(
   serviceIssuesMap?: Map<string, ServiceIssue[]>,
   deploymentsMap?: Map<string, Deployment>,
   waitingByService?: Map<string, ServiceWaiting>,
+  completedByService?: Map<string, { total: number }>,
 ): T[] {
   const { column, direction } = descriptor;
   const modifier = direction === 'descending' ? -1 : 1;
@@ -56,6 +57,12 @@ export function sortServices<T extends ServiceSummary>(
           modifier *
           ((invocationCounts?.get(a.name) ?? 0) -
             (invocationCounts?.get(b.name) ?? 0))
+        );
+      case 'completed':
+        return (
+          modifier *
+          ((completedByService?.get(a.name)?.total ?? 0) -
+            (completedByService?.get(b.name)?.total ?? 0))
         );
       case 'health':
         return (

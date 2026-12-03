@@ -40,7 +40,7 @@ import { toServiceAndHandlerInvocationsHref } from '@restate/util-invocation-lin
 import { useOnboarding } from '@restate/util-feature-flag';
 import { serviceHref } from '@restate/util-panel';
 import { tv } from '@restate/util-styles';
-import { NotCompletedInvocationsCell } from './NotCompletedInvocationsCell';
+import { InvocationCountCell } from './InvocationCountCell';
 import { OVERVIEW_ROW_WAVE } from './overviewWave';
 import {
   Collection,
@@ -55,6 +55,11 @@ import {
   type ServiceWaiting,
 } from './sortServices';
 import { DueNowCell, OldestWaitCell } from './WaitingCells';
+import {
+  CompletedInvocationsCell,
+  type CompletedColumn,
+} from './CompletedInvocationsCell';
+import { getCompletedTimelineRange } from './completedTimeline';
 import {
   getMetadataGroupKey,
   getNextCollapsedGroups,
@@ -73,6 +78,7 @@ import {
 type ServiceColumn =
   | 'name'
   | 'invocations'
+  | 'completed'
   | 'health'
   | 'due'
   | 'oldest_wait'
@@ -121,6 +127,15 @@ const COLUMNS: PanelTableColumn<ServiceColumn>[] = [
     maxWidth: 240,
   },
   {
+    id: 'completed',
+    name: 'Completed',
+    allowsSorting: true,
+    preferredSortDirection: 'descending',
+    defaultWidth: '1.5fr',
+    minWidth: 190,
+    maxWidth: 240,
+  },
+  {
     id: 'due',
     name: 'Due now',
     allowsSorting: true,
@@ -152,8 +167,8 @@ const COLUMNS: PanelTableColumn<ServiceColumn>[] = [
   },
 ];
 
-const COLUMNS_WITHOUT_WAITING = COLUMNS.filter(
-  ({ id }) => id !== 'due' && id !== 'oldest_wait',
+const COLUMNS_WITHOUT_ENTRY_INDEXES = COLUMNS.filter(
+  ({ id }) => id !== 'completed' && id !== 'due' && id !== 'oldest_wait',
 );
 
 const tableStyles = tv({
@@ -222,6 +237,7 @@ export function getServiceTableRows({
   invocationCounts,
   serviceIssuesMap,
   waitingByService,
+  completedByService,
 }: {
   servicesMap?: Map<string, OverviewService>;
   deploymentsMap?: Map<string, Deployment>;
@@ -230,6 +246,7 @@ export function getServiceTableRows({
   invocationCounts: Map<string, number>;
   serviceIssuesMap: Map<string, ServiceIssue[]>;
   waitingByService?: Map<string, ServiceWaiting>;
+  completedByService?: Map<string, { total: number }>;
 }) {
   const normalizedFilter = filter.trim().toLowerCase();
   const rows = Array.from(servicesMap?.values() ?? []).flatMap((service) => {
@@ -281,6 +298,7 @@ export function getServiceTableRows({
     serviceIssuesMap,
     deploymentsMap,
     waitingByService,
+    completedByService,
   );
 }
 
@@ -429,6 +447,7 @@ function renderHandlerCell({
   baseUrl,
   linkParams,
   handlerInvocations,
+  completed,
   isGrouped,
 }: {
   service: OverviewService;
@@ -437,9 +456,21 @@ function renderHandlerCell({
   baseUrl: string;
   linkParams?: URLSearchParams;
   handlerInvocations: HandlerInvocations;
+  completed: CompletedColumn;
   isGrouped: boolean;
 }) {
   const styles = tableStyles();
+  if (column.id === 'completed') {
+    return (
+      <CompletedInvocationsCell
+        serviceName={service.name}
+        handlerName={row.handler.name}
+        completed={completed}
+        baseUrl={baseUrl}
+        linkParams={linkParams}
+      />
+    );
+  }
   if (column.id === 'name') {
     return (
       <Cell className={styles.identityCell()}>
@@ -462,8 +493,9 @@ function renderHandlerCell({
       handlerInvocations.serviceTotals.get(service.name) ?? 0;
     const share = serviceTotal > 0 ? Math.min(1, count / serviceTotal) : 0;
     return (
-      <NotCompletedInvocationsCell
+      <InvocationCountCell
         label={label}
+        noun="not-completed invocations"
         count={count}
         isLoading={handlerInvocations.isLoading}
         isError={handlerInvocations.isError}
@@ -488,7 +520,7 @@ function renderHandlerCell({
             })}
           />
         </div>
-      </NotCompletedInvocationsCell>
+      </InvocationCountCell>
     );
   }
   if (column.id === 'invocations') {
@@ -527,6 +559,7 @@ function HandlerRows({
   baseUrl,
   linkParams,
   handlerInvocations,
+  completed,
   isGrouped,
 }: {
   service: OverviewServiceTableRow;
@@ -534,6 +567,7 @@ function HandlerRows({
   baseUrl: string;
   linkParams?: URLSearchParams;
   handlerInvocations: HandlerInvocations;
+  completed: CompletedColumn;
   isGrouped: boolean;
 }) {
   const styles = tableStyles();
@@ -550,6 +584,7 @@ function HandlerRows({
         baseUrl,
         linkParams,
         handlerInvocations,
+        completed,
         isGrouped,
       ]}
     >
@@ -569,6 +604,7 @@ function HandlerRows({
               baseUrl,
               linkParams,
               handlerInvocations,
+              completed,
               isGrouped,
             })
           }
@@ -602,8 +638,37 @@ export function ServicesTable() {
     waitingAsOf,
     isWaitingLoading,
     readsEntryIndexes,
+    completedTimeline,
   } = useOverviewContext();
-  const tableColumns = readsEntryIndexes ? COLUMNS : COLUMNS_WITHOUT_WAITING;
+  const completedRange = getCompletedTimelineRange(completedTimeline.range);
+  const tableColumns = useMemo(
+    () =>
+      readsEntryIndexes
+        ? COLUMNS.map((column) =>
+            column.id === 'completed'
+              ? { ...column, name: `Completed · ${completedRange.label}` }
+              : column,
+          )
+        : COLUMNS_WITHOUT_ENTRY_INDEXES,
+    [completedRange.label, readsEntryIndexes],
+  );
+  const completed = useMemo<CompletedColumn>(
+    () => ({
+      byService: completedTimeline.byService,
+      start: completedTimeline.window.starts[0] ?? completedTimeline.window.end,
+      end: completedTimeline.window.end,
+      rangeLabel: `Completed in the ${completedRange.contextLabel.toLowerCase()}`,
+      isLoading: completedTimeline.isLoading,
+      isError: completedTimeline.isError,
+    }),
+    [
+      completedRange.contextLabel,
+      completedTimeline.byService,
+      completedTimeline.isError,
+      completedTimeline.isLoading,
+      completedTimeline.window,
+    ],
+  );
   const { OnboardingGuide } = useRestateContext();
   const isOnboarding = useOnboarding();
   const notCompletedInvocationCounts = useMemo(
@@ -641,8 +706,10 @@ export function ServicesTable() {
         invocationCounts: notCompletedInvocationCounts,
         serviceIssuesMap,
         waitingByService,
+        completedByService: completedTimeline.byService,
       }),
     [
+      completedTimeline.byService,
       deploymentsMap,
       filter,
       notCompletedInvocationCounts,
@@ -730,6 +797,7 @@ export function ServicesTable() {
     isServiceSummaryError,
     waitingByService,
     isWaitingLoading,
+    completed,
   ];
   const toggleGroup = (groupId: string) => {
     const next = new Set(collapsedGroups);
@@ -750,6 +818,7 @@ export function ServicesTable() {
       baseUrl={baseUrl}
       linkParams={linkParams}
       handlerInvocations={handlerInvocations}
+      completed={completed}
       isGrouped={isGrouped}
     />
   );
@@ -785,8 +854,9 @@ export function ServicesTable() {
       });
       const issues = serviceIssuesMap.get(row.name) ?? [];
       return (
-        <NotCompletedInvocationsCell
+        <InvocationCountCell
           label={row.name}
+          noun="not-completed invocations"
           count={invocationCount}
           isLoading={isServiceSummaryLoading}
           isError={isServiceSummaryError}
@@ -806,7 +876,17 @@ export function ServicesTable() {
               }
             }}
           />
-        </NotCompletedInvocationsCell>
+        </InvocationCountCell>
+      );
+    }
+    if (column.id === 'completed') {
+      return (
+        <CompletedInvocationsCell
+          serviceName={row.name}
+          completed={completed}
+          baseUrl={baseUrl}
+          linkParams={linkParams}
+        />
       );
     }
     if (column.id === 'health') {
@@ -954,6 +1034,7 @@ export function ServicesTable() {
               waitingByService,
               waitingAsOf,
               isWaitingLoading,
+              completed,
               isLoading: isServiceSummaryLoading,
               isError: isServiceSummaryError,
             })

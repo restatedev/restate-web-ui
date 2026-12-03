@@ -17,11 +17,11 @@ import { tv } from '@restate/util-styles';
 import { toCompletedInvocationsBucketHref } from '@restate/util-invocation-links';
 import { useOverviewContext } from './OverviewContext';
 import { TimeRangeDropdown } from './TimeRangeToggle';
-import { useCompletedTimeline } from './useCompletedTimeline';
 import {
   COMPLETED_TIMELINE_OUTCOMES,
   COMPLETED_TIMELINE_RANGES,
   getCompletedTimelineAxis,
+  getCompletedTimelineRange,
   stackCompletedTimelineRows,
   type CompletedTimelineOutcome,
   type CompletedTimelineRow,
@@ -60,9 +60,12 @@ function getLegendDotStyle(
 }
 
 export function CompletedTimelineCard({ className }: { className?: string }) {
-  const { baseUrl, linkParams } = useOverviewContext();
+  const {
+    baseUrl,
+    linkParams,
+    completedTimeline: timeline,
+  } = useOverviewContext();
   const navigate = useNavigate();
-  const timeline = useCompletedTimeline();
   const [hiddenOutcomes, setHiddenOutcomes] = useState<
     CompletedTimelineOutcome[]
   >([]);
@@ -77,9 +80,7 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
     () => stackCompletedTimelineRows(timeline.rows, visibleOutcomes),
     [timeline.rows, visibleOutcomes],
   );
-  const range =
-    COMPLETED_TIMELINE_RANGES.find(({ value }) => value === timeline.range) ??
-    COMPLETED_TIMELINE_RANGES[1];
+  const range = getCompletedTimelineRange(timeline.range);
   const windowStart = timeline.window.starts[0] ?? timeline.window.end;
   const axis = getCompletedTimelineAxis(rows);
   const isEmpty =

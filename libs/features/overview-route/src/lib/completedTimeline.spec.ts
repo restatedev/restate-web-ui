@@ -5,6 +5,7 @@ import {
   getCompletedTimelineAxis,
   getCompletedTimelineCurrentStart,
   getCompletedTimelineWindow,
+  getCompletionsByService,
   stackCompletedTimelineRows,
   sumCompletedTimeline,
   type CompletedTimelineRow,
@@ -58,6 +59,7 @@ describe('completed timeline', () => {
         startTime: window.startTime,
         bucket: 'PT1H',
         queryDurationMs: 3,
+        services: [],
         buckets: [
           { start: '2026-11-02T04:00:00.000Z', outcome: 'succeeded', count: 3 },
           { start: '2026-11-02T05:00:00.000Z', outcome: 'succeeded', count: 7 },
@@ -82,6 +84,7 @@ describe('completed timeline', () => {
       startTime,
       bucket,
       buckets: [],
+      services: [],
       queryDurationMs: 1,
     });
 
@@ -97,12 +100,50 @@ describe('completed timeline', () => {
     expect(coversCompletedTimelineWindow(day, undefined)).toBe(false);
   });
 
+  it('sums the outcomes of each service and of each of its handlers', () => {
+    const byService = getCompletionsByService([
+      {
+        service: 'Payments',
+        handler: 'charge',
+        outcome: 'succeeded',
+        count: 8,
+      },
+      { service: 'Payments', handler: 'charge', outcome: 'failed', count: 2 },
+      { service: 'Payments', handler: 'refund', outcome: 'killed', count: 1 },
+      { service: 'Ledger', outcome: 'succeeded', count: 5 },
+    ]);
+
+    expect(byService.get('Payments')).toEqual({
+      total: 11,
+      outcomes: { succeeded: 8, failed: 2, cancelled: 0, killed: 1 },
+      handlers: new Map([
+        [
+          'charge',
+          {
+            total: 10,
+            outcomes: { succeeded: 8, failed: 2, cancelled: 0, killed: 0 },
+          },
+        ],
+        [
+          'refund',
+          {
+            total: 1,
+            outcomes: { succeeded: 0, failed: 0, cancelled: 0, killed: 1 },
+          },
+        ],
+      ]),
+    });
+    expect(byService.get('Ledger')?.total).toBe(5);
+    expect(byService.get('Ledger')?.handlers.size).toBe(0);
+  });
+
   it('places buckets by start time, fills the gaps and stacks the outcomes', () => {
     const window = windowAt('PT1H', Date.parse('2026-12-03T12:43:10.000Z'));
     const rows = buildCompletedTimelineRows(window, {
       startTime: window.startTime,
       bucket: 'PT5M',
       queryDurationMs: 12,
+      services: [],
       buckets: [
         { start: '2026-12-03T12:40:00.000Z', outcome: 'succeeded', count: 10 },
         { start: '2026-12-03T12:40:00.000Z', outcome: 'failed', count: 2 },
@@ -140,6 +181,7 @@ describe('completed timeline', () => {
       startTime: window.startTime,
       bucket: 'PT5M',
       queryDurationMs: 12,
+      services: [],
       buckets: [
         { start: '2026-12-03T11:45:00.000Z', outcome: 'succeeded', count: 90 },
         { start: '2026-12-03T11:45:00.000Z', outcome: 'failed', count: 6 },

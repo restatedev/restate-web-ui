@@ -33,6 +33,13 @@ export const COMPLETED_TIMELINE_RANGES = [
   title: string;
 }[];
 
+export function getCompletedTimelineRange(value: CompletedTimelineRange) {
+  return (
+    COMPLETED_TIMELINE_RANGES.find((range) => range.value === value) ??
+    COMPLETED_TIMELINE_RANGES[1]
+  );
+}
+
 export const COMPLETED_TIMELINE_OUTCOMES = [
   'succeeded',
   'failed',
@@ -126,6 +133,52 @@ function findBucketIndex(starts: number[], end: number, time: number) {
     if (time >= (starts[index] ?? Infinity)) return index;
   }
   return -1;
+}
+
+export type CompletedOutcomeCounts = {
+  total: number;
+  outcomes: Record<CompletedTimelineOutcome, number>;
+};
+
+export type ServiceCompletions = CompletedOutcomeCounts & {
+  handlers: Map<string, CompletedOutcomeCounts>;
+};
+
+function emptyOutcomeCounts(): CompletedOutcomeCounts {
+  return {
+    total: 0,
+    outcomes: { succeeded: 0, failed: 0, cancelled: 0, killed: 0 },
+  };
+}
+
+function addOutcome(
+  counts: CompletedOutcomeCounts,
+  outcome: CompletedTimelineOutcome,
+  count: number,
+) {
+  counts.total += count;
+  counts.outcomes[outcome] += count;
+}
+
+export function getCompletionsByService(
+  services: TimelineResponse['services'] = [],
+) {
+  const byService = new Map<string, ServiceCompletions>();
+  for (const { service, handler, outcome, count } of services) {
+    const completions = byService.get(service) ?? {
+      ...emptyOutcomeCounts(),
+      handlers: new Map(),
+    };
+    addOutcome(completions, outcome, count);
+    if (handler) {
+      const handlerCounts =
+        completions.handlers.get(handler) ?? emptyOutcomeCounts();
+      addOutcome(handlerCounts, outcome, count);
+      completions.handlers.set(handler, handlerCounts);
+    }
+    byService.set(service, completions);
+  }
+  return byService;
 }
 
 export function coversCompletedTimelineWindow(

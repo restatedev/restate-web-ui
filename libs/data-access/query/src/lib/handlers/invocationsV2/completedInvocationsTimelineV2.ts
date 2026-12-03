@@ -6,6 +6,8 @@ export type CompletedInvocationsTimelineV2Args =
   components['schemas']['CompletedInvocationsTimelineV2RequestBody'];
 type TimelineBucket =
   components['schemas']['CompletedInvocationsTimelineBucketV2'];
+type TimelineService =
+  components['schemas']['CompletedInvocationsTimelineServiceV2'];
 type Outcome = TimelineBucket['outcome'];
 
 const BUCKETS = {
@@ -25,9 +27,17 @@ const FINISHED_OUTCOMES = new Set<string>([
 
 type TimelineRow = {
   bucket_start?: unknown;
+  service_name?: unknown;
+  handler_name?: unknown;
   status?: unknown;
   count?: unknown;
 };
+
+function stringValue(value: unknown): string | undefined {
+  return value === null || value === undefined || value === ''
+    ? undefined
+    : String(value);
+}
 
 function toOutcome(status: unknown): Outcome | undefined {
   return FINISHED_OUTCOMES.has(String(status))
@@ -49,30 +59,46 @@ export async function completedInvocationsTimelineV2(
     return badRequest(`The range can span at most ${MAX_BUCKETS} buckets`);
   }
   const startIso = start.toISOString();
+  const bucketStart = `date_bin(INTERVAL '${size.interval}', transitioned_at, TIMESTAMP ${sqlString(startIso)})`;
   const startedAt = Date.now();
   const { rows } = (await this.query(
     `
       SELECT
-        date_bin(INTERVAL '${size.interval}', transitioned_at, TIMESTAMP ${sqlString(startIso)}) AS bucket_start,
+        ${bucketStart} AS bucket_start,
+        target_service_name AS service_name,
+        target_handler_name AS handler_name,
         status,
         COUNT(1) AS count
       FROM sys_vqueue_entry_status
       WHERE stage = 'finished'
         AND transitioned_at >= ${sqlString(startIso)}
-      GROUP BY 1, 2
+      GROUP BY GROUPING SETS (
+        (${bucketStart}, status),
+        (target_service_name, target_handler_name, status)
+      )
     `.trim(),
     'invocations-v2/completed-timeline-from-vqueues',
   )) as { rows: TimelineRow[] };
   const queryDurationMs = Date.now() - startedAt;
 
   const counts = new Map<string, TimelineBucket>();
+  const services: TimelineService[] = [];
   for (const row of rows) {
     const outcome = toOutcome(row.status);
-    const bucketStart = new Date(String(row.bucket_start ?? ''));
     const count = Number(row.count);
-    if (!outcome || !Number.isFinite(bucketStart.getTime())) continue;
-    if (!Number.isFinite(count) || count <= 0) continue;
-    const start = bucketStart.toISOString();
+    if (!outcome || !Number.isFinite(count) || count <= 0) continue;
+    const bucketStart = stringValue(row.bucket_start);
+    if (!bucketStart) {
+      const service = stringValue(row.service_name);
+      const handler = stringValue(row.handler_name);
+      if (service) {
+        services.push({ service, ...(handler && { handler }), outcome, count });
+      }
+      continue;
+    }
+    const bucketDate = new Date(bucketStart);
+    if (!Number.isFinite(bucketDate.getTime())) continue;
+    const start = bucketDate.toISOString();
     const key = `${start}\x00${outcome}`;
     const existing = counts.get(key);
     if (existing) {
@@ -85,11 +111,18 @@ export async function completedInvocationsTimelineV2(
     (a, b) =>
       a.start.localeCompare(b.start) || a.outcome.localeCompare(b.outcome),
   );
+  services.sort(
+    (a, b) =>
+      a.service.localeCompare(b.service) ||
+      (a.handler ?? '').localeCompare(b.handler ?? '') ||
+      a.outcome.localeCompare(b.outcome),
+  );
 
   return Response.json({
     startTime: startIso,
     bucket,
     buckets,
+    services,
     queryDurationMs,
   });
 }

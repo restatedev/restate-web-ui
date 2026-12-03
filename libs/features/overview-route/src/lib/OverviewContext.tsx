@@ -27,6 +27,7 @@ import {
   PLAYGROUND_HANDLER_QUERY_PARAM,
 } from '@restate/util-panel';
 import { useOverviewData } from './useOverviewData';
+import { useCompletedTimeline } from './useCompletedTimeline';
 import {
   getOverviewMode,
   OVERVIEW_MODE_PARAM,
@@ -41,6 +42,7 @@ const PRESERVE_PARAMS = [
 ] as const;
 
 type OverviewContextValue = ReturnType<typeof useOverviewData> & {
+  completedTimeline: ReturnType<typeof useCompletedTimeline>;
   baseUrl: string;
   filter: string;
   setFilter: (value: string) => void;
@@ -77,6 +79,9 @@ export function OverviewProvider({ children }: { children: ReactNode }) {
   const mode = getOverviewMode(searchParams.get(OVERVIEW_MODE_PARAM));
   const overviewData = useOverviewData({
     deploymentStatusEnabled: mode === 'deployments',
+  });
+  const completedTimeline = useCompletedTimeline({
+    enabled: overviewData.readsEntryIndexes,
   });
   const { baseUrl } = useRestateContext();
   const queryClient = useQueryClient();
@@ -144,6 +149,7 @@ export function OverviewProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       ...overviewData,
+      completedTimeline,
       isSummaryLoading,
       baseUrl,
       filter,
@@ -158,6 +164,7 @@ export function OverviewProvider({ children }: { children: ReactNode }) {
     }),
     [
       overviewData,
+      completedTimeline,
       isSummaryLoading,
       baseUrl,
       filter,
