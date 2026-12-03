@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  COMPLETED_TIMELINE_OUTCOMES,
   buildCompletedTimelineRows,
   coversCompletedTimelineWindow,
   getCompletedTimelineAxis,
@@ -100,41 +101,40 @@ describe('completed timeline', () => {
     expect(coversCompletedTimelineWindow(day, undefined)).toBe(false);
   });
 
-  it('sums the outcomes of each service and of each of its handlers', () => {
-    const byService = getCompletionsByService([
+  it('sums the shown outcomes per service, busiest first', () => {
+    const services = [
+      { service: 'Payments', outcome: 'succeeded', count: 8 },
+      { service: 'Payments', outcome: 'failed', count: 2 },
+      { service: 'Ledger', outcome: 'succeeded', count: 20 },
+      { service: 'Ledger', outcome: 'killed', count: 1 },
+      { service: 'Audit', outcome: 'succeeded', count: 4 },
+    ] as const;
+
+    expect(
+      getCompletionsByService([...services], COMPLETED_TIMELINE_OUTCOMES).map(
+        ({ service, total }) => [service, total],
+      ),
+    ).toEqual([
+      ['Ledger', 21],
+      ['Payments', 10],
+      ['Audit', 4],
+    ]);
+    expect(
+      getCompletionsByService([...services], ['failed', 'killed']),
+    ).toEqual([
       {
         service: 'Payments',
-        handler: 'charge',
-        outcome: 'succeeded',
-        count: 8,
+        total: 2,
+        all: 10,
+        outcomes: { succeeded: 8, failed: 2, cancelled: 0, killed: 0 },
       },
-      { service: 'Payments', handler: 'charge', outcome: 'failed', count: 2 },
-      { service: 'Payments', handler: 'refund', outcome: 'killed', count: 1 },
-      { service: 'Ledger', outcome: 'succeeded', count: 5 },
+      {
+        service: 'Ledger',
+        total: 1,
+        all: 21,
+        outcomes: { succeeded: 20, failed: 0, cancelled: 0, killed: 1 },
+      },
     ]);
-
-    expect(byService.get('Payments')).toEqual({
-      total: 11,
-      outcomes: { succeeded: 8, failed: 2, cancelled: 0, killed: 1 },
-      handlers: new Map([
-        [
-          'charge',
-          {
-            total: 10,
-            outcomes: { succeeded: 8, failed: 2, cancelled: 0, killed: 0 },
-          },
-        ],
-        [
-          'refund',
-          {
-            total: 1,
-            outcomes: { succeeded: 0, failed: 0, cancelled: 0, killed: 1 },
-          },
-        ],
-      ]),
-    });
-    expect(byService.get('Ledger')?.total).toBe(5);
-    expect(byService.get('Ledger')?.handlers.size).toBe(0);
   });
 
   it('places buckets by start time, fills the gaps and stacks the outcomes', () => {

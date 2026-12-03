@@ -28,7 +28,6 @@ const FINISHED_OUTCOMES = new Set<string>([
 type TimelineRow = {
   bucket_start?: unknown;
   service_name?: unknown;
-  handler_name?: unknown;
   status?: unknown;
   count?: unknown;
 };
@@ -66,7 +65,6 @@ export async function completedInvocationsTimelineV2(
       SELECT
         ${bucketStart} AS bucket_start,
         target_service_name AS service_name,
-        target_handler_name AS handler_name,
         status,
         COUNT(1) AS count
       FROM sys_vqueue_entry_status
@@ -74,7 +72,7 @@ export async function completedInvocationsTimelineV2(
         AND transitioned_at >= ${sqlString(startIso)}
       GROUP BY GROUPING SETS (
         (${bucketStart}, status),
-        (target_service_name, target_handler_name, status)
+        (target_service_name, status)
       )
     `.trim(),
     'invocations-v2/completed-timeline-from-vqueues',
@@ -90,9 +88,8 @@ export async function completedInvocationsTimelineV2(
     const bucketStart = stringValue(row.bucket_start);
     if (!bucketStart) {
       const service = stringValue(row.service_name);
-      const handler = stringValue(row.handler_name);
       if (service) {
-        services.push({ service, ...(handler && { handler }), outcome, count });
+        services.push({ service, outcome, count });
       }
       continue;
     }
@@ -113,9 +110,7 @@ export async function completedInvocationsTimelineV2(
   );
   services.sort(
     (a, b) =>
-      a.service.localeCompare(b.service) ||
-      (a.handler ?? '').localeCompare(b.handler ?? '') ||
-      a.outcome.localeCompare(b.outcome),
+      a.service.localeCompare(b.service) || a.outcome.localeCompare(b.outcome),
   );
 
   return Response.json({
