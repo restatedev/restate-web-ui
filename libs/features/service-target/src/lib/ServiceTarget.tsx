@@ -70,7 +70,7 @@ const fitStyles = tv({
     scopeChip:
       'min-w-6 flex-[0_40_auto] @max-[16rem]/chips:min-w-0 @max-[16rem]/chips:flex-none',
     serviceChip: 'min-w-7 flex-[0_3_auto]',
-    keyChip: 'min-w-17 flex-[0_10_auto] @max-[15rem]/chips:hidden',
+    keyChip: 'min-w-17 flex-[0_10_auto] @max-[12rem]/chips:hidden',
     handlerChip: 'min-w-7 flex-[0_1_auto]',
     trailingChip: 'min-w-7 flex-[0_1_auto]',
     scopeIcon:

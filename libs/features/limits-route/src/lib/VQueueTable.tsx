@@ -522,7 +522,6 @@ function renderCell(
                   ariaLabel: `Open service ${row.service_name}`,
                 },
               }}
-              density="fit"
               className="w-full"
             />
           ) : (

@@ -347,7 +347,7 @@ describe('ServiceTarget', () => {
     expect(chips[0]?.getAttribute('class')).toContain('flex-[0_40_auto]');
     expect(chips[1]?.getAttribute('class')).toContain('flex-[0_3_auto]');
     expect(chips[2]?.getAttribute('class')).toContain(
-      '@max-[15rem]/chips:hidden',
+      '@max-[12rem]/chips:hidden',
     );
     expect(chips[3]?.getAttribute('class')).toContain('flex-[0_1_auto]');
     expect(
