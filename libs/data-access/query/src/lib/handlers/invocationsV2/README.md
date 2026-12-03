@@ -163,6 +163,21 @@ Sampled is the default mode. Time bounds are applied before `LIMIT S`.
 | VQueue exact   | `SELECT status, COUNT(*) FROM sys_vqueues WHERE stage = 'finished' AND entry_kind = 'invocation' [AND transitioned_at range] GROUP BY status` |
 | VQueue sampled | Aggregate `(SELECT status FROM sys_vqueues WHERE stage = 'finished' AND entry_kind = 'invocation' [AND transitioned_at range] LIMIT S)`       |
 
+## `POST /query/v2/invocations/completed-timeline`
+
+Counts completions per bucket for the Overview chart: `bucket` is `PT5M`,
+`PT1H` or `P1D`, at most 1,000 buckets from `startTime`. Paused entries are
+counted by their stage, since 1.8.1 stores them with status `backing-off`.
+
+| Scenario | Query shape                                                                                                                                                                           |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| VQueue   | `SELECT date_bin(bucket, transitioned_at, startTime), stage, status, COUNT(1) FROM <entries> WHERE stage IN ('finished', 'paused') AND transitioned_at >= startTime GROUP BY 1, 2, 3` |
+
+`<entries>` is `sys_vqueue_entry_status` on query engine V2, where the
+`transitioned_at` range reads an index, and `sys_vqueues` otherwise, where it
+scans every kept finished entry. The Overview loads the chart by itself only on
+V2 with entry indexes or when at most 2,000,000 completed invocations are kept.
+
 ## `POST /query/v2/invocations/waiting`
 
 Due inbox entries per service, the time the longest-waiting one became due

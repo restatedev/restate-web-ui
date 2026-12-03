@@ -707,6 +707,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/query/v2/invocations/completed-timeline': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Count completed and paused invocations per time bucket
+     * @description Counts the kept invocations that completed or paused in each bucket since startTime, by outcome, from their VQueue transition time.
+     */
+    post: operations['completed_invocations_timeline_v2'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/query/invocations/statuses': {
     parameters: {
       query?: never;
@@ -3625,6 +3645,36 @@ export interface components {
       /** @description Inbox invocations in those queues, due or not. */
       invocations: number;
       example?: components['schemas']['VqueueBlockedResource'];
+    };
+    CompletedInvocationsTimelineV2RequestBody: {
+      /**
+       * Format: date-time
+       * @description Start of the first bucket. Buckets are aligned to it.
+       */
+      startTime: string;
+      /**
+       * @description Bucket length.
+       * @enum {string}
+       */
+      bucket: 'PT5M' | 'PT1H' | 'P1D';
+    };
+    CompletedInvocationsTimelineV2Response: {
+      /** Format: date-time */
+      startTime: string;
+      /** @enum {string} */
+      bucket: 'PT5M' | 'PT1H' | 'P1D';
+      buckets: components['schemas']['CompletedInvocationsTimelineBucketV2'][];
+      queryDurationMs: number;
+    };
+    CompletedInvocationsTimelineBucketV2: {
+      /**
+       * Format: date-time
+       * @description Start of the bucket.
+       */
+      start: string;
+      /** @enum {string} */
+      outcome: 'succeeded' | 'failed' | 'cancelled' | 'killed' | 'paused';
+      count: number;
     };
     LimitRuleSort: {
       /** @enum {string} */
@@ -6885,6 +6935,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['WaitingInvocationsV2Response'];
+        };
+      };
+      /** @description Invalid query */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  completed_invocations_timeline_v2: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CompletedInvocationsTimelineV2RequestBody'];
+      };
+    };
+    responses: {
+      /** @description Completed and paused invocations per bucket */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CompletedInvocationsTimelineV2Response'];
         };
       };
       /** @description Invalid query */

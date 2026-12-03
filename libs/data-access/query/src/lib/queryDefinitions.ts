@@ -238,6 +238,13 @@ export const QUERY_DEFINITIONS = {
       "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'finished' [AND transitioned_at >= ? AND < ?] GROUP BY status [sampled: FROM (… LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
   },
+  'invocations-v2/completed-timeline-from-vqueues': {
+    description:
+      'Count entries that completed or paused per time bucket for the Completed chart on Overview.',
+    shape:
+      "SELECT date_bin(INTERVAL ?, transitioned_at, TIMESTAMP ?), stage, status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage IN ('finished', 'paused') AND transitioned_at >= ? GROUP BY 1, 2, 3",
+    tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
+  },
   'invocations-v2/waiting-by-service': {
     description:
       'Count due inbox entries and the time the longest-waiting one became due, per service, for Waiting to run on Overview, on servers whose entries name their service.',

@@ -415,6 +415,47 @@
         }
       }
     },
+    "/query/v2/invocations/completed-timeline": {
+      "post": {
+        "tags": ["query-invocations"],
+        "summary": "Count completed and paused invocations per time bucket",
+        "description": "Counts the kept invocations that completed or paused in each bucket since startTime, by outcome, from their VQueue transition time.",
+        "operationId": "completed_invocations_timeline_v2",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletedInvocationsTimelineV2RequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Completed and paused invocations per bucket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletedInvocationsTimelineV2Response"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/query/invocations/statuses": {
       "post": {
         "tags": ["query-invocations"],
@@ -5304,6 +5345,63 @@
           },
           "example": {
             "$ref": "#/components/schemas/VqueueBlockedResource"
+          }
+        }
+      },
+      "CompletedInvocationsTimelineV2RequestBody": {
+        "type": "object",
+        "required": ["startTime", "bucket"],
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start of the first bucket. Buckets are aligned to it."
+          },
+          "bucket": {
+            "type": "string",
+            "enum": ["PT5M", "PT1H", "P1D"],
+            "description": "Bucket length."
+          }
+        }
+      },
+      "CompletedInvocationsTimelineV2Response": {
+        "type": "object",
+        "required": ["startTime", "bucket", "buckets", "queryDurationMs"],
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "bucket": {
+            "type": "string",
+            "enum": ["PT5M", "PT1H", "P1D"]
+          },
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompletedInvocationsTimelineBucketV2"
+            }
+          },
+          "queryDurationMs": {
+            "type": "integer"
+          }
+        }
+      },
+      "CompletedInvocationsTimelineBucketV2": {
+        "type": "object",
+        "required": ["start", "outcome", "count"],
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start of the bucket."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": ["succeeded", "failed", "cancelled", "killed", "paused"]
+          },
+          "count": {
+            "type": "integer"
           }
         }
       },
