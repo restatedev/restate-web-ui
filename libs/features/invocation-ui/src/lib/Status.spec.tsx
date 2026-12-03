@@ -190,3 +190,106 @@ it('says a pause without a failure was manual', async () => {
   expect(await screen.findByText('Paused manually')).toBeTruthy();
   expect(screen.getByText('No failure led to this pause.')).toBeTruthy();
 });
+
+function classes(element: Element | null | undefined) {
+  return element?.getAttribute('class')?.split(/\s+/) ?? [];
+}
+
+describe('fit density', () => {
+  const now = new Date().toISOString();
+
+  it('keeps the status on one 20px line and drops detail words, chevrons and "for" as the cell narrows', () => {
+    const { container } = render(
+      <Status
+        density="fit"
+        invocation={
+          {
+            id: 'inv-suspended',
+            status: 'suspended',
+            modified_at: now,
+            suspended_waiting_future_json: { Single: { CompletionId: 1 } },
+          } as Invocation
+        }
+      />,
+    );
+
+    expect(classes(container.firstElementChild)).toContain('@container/status');
+    expect(classes(screen.getByText('Suspended').closest('.badge'))).toEqual(
+      expect.arrayContaining(['h-5', 'pr-px']),
+    );
+    const awaiting = screen.getByRole('button', { name: 'Awaiting 1 entry' });
+    expect(classes(awaiting)).toEqual(
+      expect.arrayContaining(['h-4', 'border-transparent']),
+    );
+    expect(
+      classes(awaiting.querySelector('.lucide-chevrons-up-down')),
+    ).toContain('@max-[15rem]/status:hidden');
+    const count = awaiting.querySelector('[class*="@max-[10rem]"]');
+    expect(count?.textContent).toBe('1 entry');
+    expect(classes(count?.querySelector('span'))).toContain(
+      '@max-[15rem]/status:hidden',
+    );
+    const prefix = screen.getByText('for');
+    expect(classes(prefix)).toContain('@max-[12rem]/status:hidden');
+    expect(classes(prefix.parentElement)).not.toContain('truncate');
+    expect(prefix.parentElement?.className).toContain('mask-image');
+  });
+
+  it('keeps the "in" of a scheduled time and the error code until the narrowest width', () => {
+    const { container } = render(
+      <>
+        <Status
+          density="fit"
+          invocation={
+            {
+              id: 'inv-scheduled',
+              status: 'scheduled',
+              scheduled_start_at: new Date(
+                Date.now() + 3_600_000,
+              ).toISOString(),
+            } as Invocation
+          }
+        />
+        <Status
+          density="fit"
+          invocation={
+            {
+              id: 'inv-failed',
+              status: 'failed',
+              completed_at: now,
+              completion_failure: '[500] boom',
+            } as Invocation
+          }
+        />
+      </>,
+    );
+
+    expect(container.querySelector('[class*="@max-[12rem]"]')).toBeNull();
+    expect(container.textContent).toContain('in ');
+    expect(classes(screen.getByText('500'))).toContain(
+      '@max-[10rem]/status:hidden',
+    );
+  });
+
+  it('leaves the default status untouched', () => {
+    render(
+      <Status
+        invocation={
+          {
+            id: 'inv-suspended',
+            status: 'suspended',
+            suspended_waiting_future_json: { Single: { CompletionId: 1 } },
+          } as Invocation
+        }
+        timeline={false}
+      />,
+    );
+
+    expect(
+      classes(screen.getByText('Suspended').closest('.badge')),
+    ).not.toContain('h-5');
+    expect(
+      classes(screen.getByRole('button', { name: /awaiting 1 entry/ })),
+    ).not.toContain('h-4');
+  });
+});

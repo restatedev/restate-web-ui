@@ -200,7 +200,11 @@ function InvokedBy({ invocation }: CellProps) {
   } else if (invocation.invoked_by_target) {
     return (
       <div className="flex w-full flex-col items-start gap-0.5 pr-2">
-        <Target target={invocation.invoked_by_target} />
+        <Target
+          target={invocation.invoked_by_target}
+          density="fit"
+          className="w-full"
+        />
         {invocation.invoked_by_id && (
           <InvocationId
             id={invocation.invoked_by_id}

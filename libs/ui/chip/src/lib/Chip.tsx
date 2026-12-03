@@ -1,11 +1,17 @@
-import { Children, PropsWithChildren, type ReactNode } from 'react';
+import {
+  Children,
+  createContext,
+  PropsWithChildren,
+  useContext,
+  type ReactNode,
+} from 'react';
 import { Link } from '@restate/ui-link';
 import { tv } from '@restate/util-styles';
 
 type ChipEdge = 'straight' | 'angled';
 
 export type ChipGroupVariant = 'default' | 'header';
-export type ChipGroupDensity = 'default' | 'compact' | 'tight';
+export type ChipGroupDensity = 'default' | 'compact' | 'tight' | 'fit';
 export type ChipSize = 'sm' | 'md' | 'lg';
 
 const SHAPED_BORDER = [
@@ -93,6 +99,20 @@ const styles = tv({
         link: 'rounded-r-[3px] before:rounded-r-[3px]',
       },
     },
+    fitLeft: {
+      none: {},
+      straight: { outer: '[--chip-pl:calc(var(--chip-gap)-2px)]' },
+      angled: {
+        outer: '[--chip-pl:calc(var(--chip-gap)-1px+var(--chip-slope)/2)]',
+      },
+    },
+    fitRight: {
+      none: {},
+      straight: { outer: '[--chip-pr:calc(var(--chip-gap)-2px)]' },
+      angled: {
+        outer: '[--chip-pr:calc(var(--chip-gap)-1px+var(--chip-slope)/2)]',
+      },
+    },
     size: {
       sm: {
         outer: '[--chip-height:1.25rem] [--chip-slope:5px]',
@@ -145,6 +165,8 @@ const styles = tv({
     left: 'straight',
     right: 'straight',
     size: 'md',
+    fitLeft: 'none',
+    fitRight: 'none',
   },
 });
 
@@ -160,8 +182,40 @@ const segmentStyles = tv({
       subtle: { inner: 'bg-(--raised-subtle)' },
       muted: { inner: 'bg-(--raised-muted)' },
     },
+    isFit: {
+      true: { wrap: 'flex-1', inner: 'pr-0 pl-(--chip-pl)' },
+      false: {},
+    },
   },
-  defaultVariants: { tone: 'inherit' },
+  defaultVariants: { tone: 'inherit', isFit: false },
+});
+
+const textStyles = tv({
+  base: 'block min-w-0 whitespace-nowrap',
+  variants: {
+    isFit: {
+      true: 'pr-(--chip-pr)',
+      false: '',
+    },
+    fade: {
+      true: '',
+      false: 'truncate',
+    },
+  },
+  compoundVariants: [
+    {
+      isFit: true,
+      fade: true,
+      class:
+        'overflow-hidden [mask-image:linear-gradient(to_right,#000_calc(100%-var(--chip-pr)),transparent)]',
+    },
+    {
+      isFit: false,
+      fade: true,
+      class: 'truncate',
+    },
+  ],
+  defaultVariants: { isFit: false, fade: true },
 });
 
 export type ChipSegmentTone = 'inherit' | 'raised' | 'subtle' | 'muted';
@@ -188,6 +242,13 @@ const groupStyles = tv({
         '[&_[data-chip]]:[--chip-height:1.5rem] [&_[data-chip]]:[--chip-slope:5px]',
         '[&>[data-chip]:not(:first-child)]:-ml-0.5 [&>a:not(:first-child)]:-ml-0.5',
       ],
+      fit: [
+        '@container/chips flex w-full',
+        '[&_[data-chip]]:[--chip-gap:8px] [&_[data-chip]]:[--chip-height:1.25rem] [&_[data-chip]]:[--chip-slope:5px]',
+        '@max-[16rem]/chips:[&_[data-chip]]:[--chip-gap:7.5px]',
+        '@max-[11rem]/chips:[&_[data-chip]]:[--chip-gap:7px] @max-[11rem]/chips:[&_[data-chip]]:[--chip-slope:3.5px]',
+        '[&>[data-chip]:not(:first-child)]:-ml-0.5 [&>a:not(:first-child)]:-ml-0.5',
+      ],
     },
     isLink: {
       true: 'no-underline',
@@ -207,6 +268,8 @@ export interface ChipGroupProps extends PropsWithChildren {
   'aria-label'?: string;
 }
 
+const ChipFitContext = createContext(false);
+
 export function ChipGroup({
   children,
   className,
@@ -222,7 +285,7 @@ export function ChipGroup({
     className,
   });
 
-  return href ? (
+  const group = href ? (
     <Link
       href={href}
       aria-label={ariaLabel}
@@ -237,6 +300,12 @@ export function ChipGroup({
       {children}
     </span>
   );
+
+  return (
+    <ChipFitContext.Provider value={density === 'fit'}>
+      {group}
+    </ChipFitContext.Provider>
+  );
 }
 
 export function ChipSegment({
@@ -244,13 +313,18 @@ export function ChipSegment({
   children,
   tone,
 }: PropsWithChildren<{ className?: string; tone?: ChipSegmentTone }>) {
-  const { wrap, inner } = segmentStyles({ tone });
+  const isFit = useContext(ChipFitContext);
+  const { wrap, inner } = segmentStyles({ tone, isFit });
   return (
     <div data-chip-segment className={wrap()}>
       <div data-chip-segment-inner className={inner({ className })}>
         {Children.map(children, (child) =>
           typeof child === 'string' || typeof child === 'number' ? (
-            <span className="min-w-0 truncate">{child}</span>
+            isFit ? (
+              <ChipText>{child}</ChipText>
+            ) : (
+              <span className="min-w-0 truncate">{child}</span>
+            )
           ) : (
             child
           ),
@@ -280,7 +354,14 @@ export function Chip({
   overlay?: ReactNode;
   'aria-label'?: string;
 }>) {
-  const { outer, root, link } = styles({ left, right, size });
+  const isFit = useContext(ChipFitContext);
+  const { outer, root, link } = styles({
+    left,
+    right,
+    size,
+    fitLeft: isFit ? (left ?? 'straight') : 'none',
+    fitRight: isFit ? (right ?? 'straight') : 'none',
+  });
   return (
     <div className={outer({ className: containerClassName })} data-chip>
       <div className={root({ className })} data-chip-root>
@@ -306,5 +387,28 @@ export function Chip({
         </span>
       )}
     </div>
+  );
+}
+
+export interface ChipTextProps {
+  className?: string;
+  /**
+   * In a `density="fit"` group, cut long text with a short fade inside the
+   * segment's end padding instead of an ellipsis. Turn it off for text that
+   * truncates itself, such as a `TruncateMiddle` key.
+   */
+  fade?: boolean;
+}
+
+export function ChipText({
+  children,
+  className,
+  fade = true,
+}: PropsWithChildren<ChipTextProps>) {
+  const isFit = useContext(ChipFitContext);
+  return (
+    <span data-chip-text className={textStyles({ isFit, fade, className })}>
+      {children}
+    </span>
   );
 }

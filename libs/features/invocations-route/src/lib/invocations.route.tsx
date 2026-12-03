@@ -169,8 +169,8 @@ const COMPACT_COLUMN_WIDTH: Partial<
   id: 152,
   modified_at: 100,
   duration: 72,
-  target: '2fr',
-  status: '3fr',
+  target: '3fr',
+  status: '2fr',
 };
 const COMPACT_MIN_COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   duration: 56,

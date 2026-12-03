@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { Chip, ChipGroup, ChipSegment } from './Chip';
+import { Chip, ChipGroup, ChipSegment, ChipText } from './Chip';
 
 describe('Chip', () => {
   it('should render segment content', () => {
@@ -122,6 +122,77 @@ describe('Chip', () => {
     expect(chips[1]?.className).toContain('[--chip-slope:6px]');
     expect(chips[2]?.className).toContain('[--chip-height:1.625rem]');
     expect(chips[2]?.className).toContain('[--chip-slope:6.5px]');
+  });
+
+  it('should size fit groups by their own width and pad each chip by its edges', () => {
+    const { container } = render(
+      <ChipGroup density="fit">
+        <Chip left="straight" right="angled">
+          <ChipSegment>Payments</ChipSegment>
+        </Chip>
+        <Chip left="angled" right="straight">
+          <ChipSegment>
+            <ChipText fade={false}>acct-1001</ChipText>
+          </ChipSegment>
+        </Chip>
+      </ChipGroup>,
+    );
+    const group = container.querySelector('[data-chip-group]');
+    expect(group?.className).toContain('@container/chips');
+    expect(group?.className).toContain('[&_[data-chip]]:[--chip-gap:8px]');
+    expect(group?.className).toContain(
+      '@max-[11rem]/chips:[&_[data-chip]]:[--chip-gap:7px]',
+    );
+    const [first, last] = container.querySelectorAll('[data-chip]');
+    expect(first?.className).toContain('[--chip-pl:calc(var(--chip-gap)-2px)]');
+    expect(first?.className).toContain(
+      '[--chip-pr:calc(var(--chip-gap)-1px+var(--chip-slope)/2)]',
+    );
+    expect(last?.className).toContain(
+      '[--chip-pl:calc(var(--chip-gap)-1px+var(--chip-slope)/2)]',
+    );
+    expect(last?.className).toContain('[--chip-pr:calc(var(--chip-gap)-2px)]');
+    expect(
+      container.querySelector('[data-chip-segment-inner]')?.className,
+    ).toContain('pl-(--chip-pl)');
+  });
+
+  it('should fade cut text inside the end padding of fit chips', () => {
+    render(
+      <ChipGroup density="fit">
+        <Chip>
+          <ChipSegment>chargePaymentMethod()</ChipSegment>
+        </Chip>
+        <Chip>
+          <ChipSegment>
+            <ChipText fade={false}>acct-1001</ChipText>
+          </ChipSegment>
+        </Chip>
+      </ChipGroup>,
+    );
+    const faded = screen.getByText('chargePaymentMethod()');
+    expect(faded.hasAttribute('data-chip-text')).toBe(true);
+    expect(faded.className).toContain('pr-(--chip-pr)');
+    expect(faded.className).toContain('[mask-image:');
+    expect(faded.className).not.toContain('truncate');
+    const plain = screen.getByText('acct-1001');
+    expect(plain.className).toContain('truncate');
+    expect(plain.className).not.toContain('[mask-image:');
+  });
+
+  it('should keep the ellipsis and segment padding outside fit groups', () => {
+    const { container } = render(
+      <Chip left="angled">
+        <ChipSegment>
+          <ChipText>send()</ChipText>
+        </ChipSegment>
+      </Chip>,
+    );
+    expect(screen.getByText('send()').className).toContain('truncate');
+    expect(screen.getByText('send()').className).not.toContain('pr-(');
+    expect(container.querySelector('[data-chip]')?.className).not.toContain(
+      '--chip-pl',
+    );
   });
 
   it('should use the small chip height for tight groups', () => {

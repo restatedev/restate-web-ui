@@ -10,9 +10,22 @@ import { ComponentType } from 'react';
 import { Retention } from './Retention';
 import { tv } from '@restate/util-styles';
 import { useInvocationTableLook } from './InvocationTableLook';
+import { statusFitStyles, useStatusFit } from './StatusFit';
 
 const styles = tv({
-  base: 'max-w-full truncate border-none bg-transparent py-0 text-2xs font-normal text-subtle',
+  slots: {
+    root: 'max-w-full truncate border-none bg-transparent py-0 text-2xs font-normal text-subtle',
+    text: '',
+  },
+  variants: {
+    isFit: {
+      true: {
+        root: 'min-w-0 overflow-visible pr-0',
+        text: 'block min-w-0 overflow-hidden [mask-image:linear-gradient(to_right,#000_calc(100%-0.5rem),transparent)] pr-2 whitespace-nowrap',
+      },
+      false: {},
+    },
+  },
 });
 export function Duration({
   prefix,
@@ -20,16 +33,21 @@ export function Duration({
   date,
   tooltipTitle,
   className,
+  keepPrefix = false,
 }: {
   prefix?: string;
   suffix?: string;
   date: string;
   tooltipTitle: string;
   className?: string;
+  keepPrefix?: boolean;
 }) {
   const durationSinceLastSnapshot = useDurationSinceLastSnapshot();
   const lastSnapshot = useSnapshotTime();
   const isCompact = useInvocationTableLook() === 'compact';
+  const isFit = useStatusFit();
+  const { root, text } = styles({ isFit });
+  const fit = statusFitStyles();
   const duration = isCompact
     ? formatRoundedDuration(new Date(date).getTime() - lastSnapshot, {
         relative: true,
@@ -37,9 +55,14 @@ export function Duration({
     : formatDurations(durationSinceLastSnapshot(date));
 
   return (
-    <Badge size="sm" className={styles({ className })}>
-      <span className="truncate">
-        {prefix && `${prefix} `}
+    <Badge size="sm" className={root({ className })}>
+      <span className={text()}>
+        {prefix &&
+          (isFit && !keepPrefix ? (
+            <span className={fit.timePrefix()}>{prefix} </span>
+          ) : (
+            `${prefix} `
+          ))}
         <DateTooltip date={new Date(date)} title={tooltipTitle}>
           <span className="font-medium text-muted">{duration}</span>
         </DateTooltip>
@@ -48,11 +71,19 @@ export function Duration({
     </Badge>
   );
 }
+const timelineStyles = tv({
+  base: 'item-center inline-flex max-w-full',
+  variants: {
+    isFit: { true: 'min-w-0', false: '' },
+  },
+});
+
 function withStatusTimeline(
   params: {
     suffix?: string;
     prefix?: string;
     compactPrefix?: string;
+    keepPrefix?: boolean;
     tooltipTitle: string;
     field: keyof Invocation;
     condition?: (inv: Invocation) => boolean;
@@ -61,6 +92,7 @@ function withStatusTimeline(
 ) {
   return (props: { invocation: Invocation }) => {
     const isCompact = useInvocationTableLook() === 'compact';
+    const isFit = useStatusFit();
     const index = params.findIndex(
       ({ field, condition }) =>
         props.invocation[field] && (!condition || condition(props.invocation)),
@@ -69,7 +101,7 @@ function withStatusTimeline(
     if (!param) {
       return null;
     }
-    const { suffix, field, tooltipTitle } = param;
+    const { suffix, field, tooltipTitle, keepPrefix } = param;
     const prefix =
       isCompact && param.compactPrefix ? param.compactPrefix : param.prefix;
     const value = props.invocation[field];
@@ -78,13 +110,14 @@ function withStatusTimeline(
     }
 
     return (
-      <div className="item-center inline-flex max-w-full">
+      <div className={timelineStyles({ isFit })}>
         <Duration
           prefix={prefix}
           suffix={suffix}
           tooltipTitle={tooltipTitle}
           date={value}
-          className="shrink-0"
+          keepPrefix={keepPrefix}
+          className={isFit ? 'min-w-0' : 'shrink-0'}
         />
         {showRetention && !isCompact && (
           <Retention
@@ -181,6 +214,7 @@ const STATUS_TIMELINE_COMPONENTS: Partial<
   scheduled: withStatusTimeline([
     {
       prefix: 'in',
+      keepPrefix: true,
       field: 'scheduled_start_at',
       tooltipTitle: 'Scheduled to run at',
     },

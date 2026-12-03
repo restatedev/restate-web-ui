@@ -19,6 +19,7 @@ import { Ellipsis, Spinner } from '@restate/ui-loading';
 import { StatusTimeline } from './StatusTimeline';
 import { useInvocationTableLook } from './InvocationTableLook';
 import { AwaitingOn } from './journal/entries/AwaitingOn';
+import { StatusFitContext, statusFitStyles, useStatusFit } from './StatusFit';
 import { type PropsWithChildren, useState } from 'react';
 
 export function getRestateError(invocation?: Invocation) {
@@ -109,7 +110,33 @@ const styles = tv({
       false: '',
       md: 'max-md:pr-2',
     },
+    isFit: {
+      true: 'h-5 shrink-0 gap-1 rounded-md px-1.5 py-0',
+      false: '',
+    },
   },
+  compoundVariants: [
+    {
+      isFit: true,
+      isRetrying: true,
+      className: 'py-px pr-px',
+    },
+    {
+      isFit: true,
+      hasError: true,
+      className: 'py-px pr-px',
+    },
+    {
+      isFit: true,
+      hasPausedError: true,
+      className: 'py-px pr-px',
+    },
+    {
+      isFit: true,
+      hasAwaitingOn: true,
+      className: 'py-px pr-px',
+    },
+  ],
 });
 
 const statusRowStyles = tv({
@@ -121,6 +148,13 @@ const statusRowStyles = tv({
     isCompact: {
       true: { root: 'max-w-full min-w-0 flex-nowrap gap-1' },
       false: { root: 'flex-wrap' },
+    },
+    isFit: {
+      true: {
+        root: '@container/status w-full items-center gap-1',
+        timeline: 'flex-[0_1_auto]',
+      },
+      false: {},
     },
   },
 });
@@ -162,6 +196,8 @@ const STATUS_LABEL: Record<InvocationComputedStatus2, string> = {
   paused: 'Paused',
 };
 
+export type StatusDensity = 'default' | 'fit';
+
 export function InvocationStatusBadge({
   status,
   className,
@@ -170,6 +206,7 @@ export function InvocationStatusBadge({
   hasPausedError = false,
   hasAwaitingOn = false,
   mini = false,
+  density,
   children,
 }: PropsWithChildren<{
   status: InvocationComputedStatus2;
@@ -179,12 +216,17 @@ export function InvocationStatusBadge({
   hasPausedError?: boolean;
   hasAwaitingOn?: boolean;
   mini?: boolean | 'md';
+  /** `fit` matches the height of fit target chips and keeps one line in a table cell. Defaults to the surrounding `Status` density. */
+  density?: StatusDensity;
 }>) {
   const variant = getBadgeVariant(status, isRetrying);
   const isCompact = useInvocationTableLook() === 'compact';
+  const isInFitStatus = useStatusFit();
+  const isFit = density ? density === 'fit' : isInFitStatus;
   return (
     <Badge
       intent={variant}
+      size={isFit ? 'sm' : undefined}
       className={styles({
         className,
         status,
@@ -194,9 +236,10 @@ export function InvocationStatusBadge({
         variant,
         mini,
         hasAwaitingOn,
+        isFit,
       })}
     >
-      <Ellipsis visible={status === 'running' && !isCompact}>
+      <Ellipsis visible={status === 'running' && !isCompact && !isFit}>
         {STATUS_LABEL[status]}
       </Ellipsis>
       {children}
@@ -209,80 +252,87 @@ export function Status({
   className,
   mini = false,
   timeline = true,
+  density = 'default',
 }: {
   invocation: Invocation;
   className?: string;
   mini?: boolean | 'md';
   timeline?: boolean;
+  /** `fit` keeps the status on one line in a table cell: the detail chip drops its words and the time drops its "for" as the cell narrows, and the time fades out instead of being cut. */
+  density?: StatusDensity;
 }) {
   const { status } = invocation;
   const isPaused = status === 'paused';
   const isRetrying = Boolean(invocation.isRetrying);
   const error = getRestateError(invocation);
-  const isCompact = useInvocationTableLook() === 'compact';
-  const row = statusRowStyles({ isCompact });
+  const isFit = density === 'fit';
+  const isCompact = useInvocationTableLook() === 'compact' || isFit;
+  const row = statusRowStyles({ isCompact, isFit });
   return (
-    <div className={row.root()}>
-      <InvocationStatusBadge
-        status={status}
-        className={className}
-        isRetrying={Boolean(invocation.isRetrying)}
-        hasError={status === 'failed'}
-        hasPausedError={isPaused}
-        mini={mini}
-        hasAwaitingOn={Boolean(
-          (status === 'running' && invocation.last_awaiting_on_future_json) ||
-          (status === 'suspended' && invocation.suspended_waiting_future_json),
-        )}
-      >
-        {/* Secondary detail (error chip, awaiting-on, duration) — hidden
+    <StatusFitContext.Provider value={isFit}>
+      <div className={row.root()}>
+        <InvocationStatusBadge
+          status={status}
+          className={className}
+          isRetrying={Boolean(invocation.isRetrying)}
+          hasError={status === 'failed'}
+          hasPausedError={isPaused}
+          mini={mini}
+          hasAwaitingOn={Boolean(
+            (status === 'running' && invocation.last_awaiting_on_future_json) ||
+            (status === 'suspended' &&
+              invocation.suspended_waiting_future_json),
+          )}
+        >
+          {/* Secondary detail (error chip, awaiting-on, duration) — hidden
             below `md` so the status stays a single compact pill where space
             is tight (e.g. the invocation header). md:contents keeps these as
             inline children of the badge at md+. */}
-        <StatusSecondary mini={mini}>
-          {(status === 'failed' || isRetrying) &&
-            (isRetrying && !invocation.last_failure ? (
-              <TransientLastError invocation={invocation} error={error} />
-            ) : (
-              <LastError
-                isRetrying={isRetrying}
-                isFailed={status === 'failed'}
-                error={error}
-                attemptCount={invocation.retry_count}
+          <StatusSecondary mini={mini}>
+            {(status === 'failed' || isRetrying) &&
+              (isRetrying && !invocation.last_failure ? (
+                <TransientLastError invocation={invocation} error={error} />
+              ) : (
+                <LastError
+                  isRetrying={isRetrying}
+                  isFailed={status === 'failed'}
+                  error={error}
+                  attemptCount={invocation.retry_count}
+                />
+              ))}
+            {isPaused && <PausedLastError invocationId={invocation.id} />}
+            {status === 'running' && (
+              <AwaitingOn
+                future={invocation.last_awaiting_on_future_json}
+                invocationId={invocation.id}
+                state="running"
+                isPending
+                className=""
               />
-            ))}
-          {isPaused && <PausedLastError invocationId={invocation.id} />}
-          {status === 'running' && (
-            <AwaitingOn
-              future={invocation.last_awaiting_on_future_json}
-              invocationId={invocation.id}
-              state="running"
-              isPending
-              className=""
-            />
-          )}
-          {status === 'suspended' && (
-            <AwaitingOn
-              future={invocation.suspended_waiting_future_json}
-              invocationId={invocation.id}
-              state="suspended"
-              isPending
-            />
-          )}
-        </StatusSecondary>
-      </InvocationStatusBadge>
-      {timeline && (
-        <StatusSecondary mini={mini}>
-          {isCompact ? (
-            <span className={row.timeline()}>
+            )}
+            {status === 'suspended' && (
+              <AwaitingOn
+                future={invocation.suspended_waiting_future_json}
+                invocationId={invocation.id}
+                state="suspended"
+                isPending
+              />
+            )}
+          </StatusSecondary>
+        </InvocationStatusBadge>
+        {timeline && (
+          <StatusSecondary mini={mini}>
+            {isCompact ? (
+              <span className={row.timeline()}>
+                <StatusTimeline invocation={invocation} />
+              </span>
+            ) : (
               <StatusTimeline invocation={invocation} />
-            </span>
-          ) : (
-            <StatusTimeline invocation={invocation} />
-          )}
-        </StatusSecondary>
-      )}
-    </div>
+            )}
+          </StatusSecondary>
+        )}
+      </div>
+    </StatusFitContext.Provider>
   );
 }
 
@@ -305,7 +355,9 @@ function PausedLastError({ invocationId }: { invocationId: string }) {
       )
     : undefined;
   const isManualPause = Boolean(data) && !error;
-  const isCompact = useInvocationTableLook() === 'compact';
+  const look = useInvocationTableLook();
+  const isFit = useStatusFit();
+  const isCompact = look === 'compact' || isFit;
 
   return (
     <LastError
@@ -430,6 +482,13 @@ const lastErrorStyles = tv({
   ],
 });
 
+const attemptStyles = tv({
+  base: 'opacity2-80 font-normal',
+  variants: {
+    isFit: { true: '@max-[15rem]/status:hidden', false: '' },
+  },
+});
+
 const ERROR_CODE_REGEXP = /^\[(?<restate_code>\d+)\]/;
 export function LastError({
   isRetrying,
@@ -465,6 +524,8 @@ export function LastError({
     hasStack,
     isLargeError,
   });
+  const fit = statusFitStyles();
+  const isFit = useStatusFit();
   const errorCode =
     error?.restate_code ??
     error?.message.match(ERROR_CODE_REGEXP)?.groups?.restate_code;
@@ -477,7 +538,7 @@ export function LastError({
       <PopoverTrigger>
         <Button
           variant="secondary"
-          className={trigger()}
+          className={trigger({ className: isFit ? fit.detail() : undefined })}
           disabled={!canOpen}
           aria-label={ariaLabel}
         >
@@ -488,15 +549,24 @@ export function LastError({
           {label ? (
             <span className="truncate">{label}</span>
           ) : isFailed ? (
-            errorCode
+            isFit ? (
+              <span className={fit.detailValue()}>{errorCode}</span>
+            ) : (
+              errorCode
+            )
           ) : attemptCount ? (
-            <span className="truncate">
+            <span className={isFit ? fit.detailValue() : 'truncate'}>
               {formatOrdinals(attemptCount)}{' '}
-              <span className="opacity2-80 font-normal">attempt</span>
+              <span className={attemptStyles({ isFit })}>attempt</span>
             </span>
           ) : null}
           {canOpen && (
-            <Icon name={IconName.ChevronsUpDown} size="xs" tone="muted" />
+            <Icon
+              name={IconName.ChevronsUpDown}
+              size="xs"
+              tone="muted"
+              className={isFit ? fit.detailChevrons() : undefined}
+            />
           )}
         </Button>
       </PopoverTrigger>
