@@ -2,9 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useInvocationSearchParams } from './useInvocationSearchParams';
 import { useRestateContext } from '@restate/features-restate-context';
 import type { components } from '@restate/data-access-admin-api-spec';
-import type { ContentPanelTabs } from '@restate/ui-content-panel';
 import { useListDeployments } from '@restate/data-access-admin-api-hooks';
-import { HoverTooltip } from '@restate/ui-tooltip';
 import {
   buildStatusEntries,
   InvocationsBreakdownTooltipContent,
@@ -21,8 +19,6 @@ import { tv } from '@restate/util-styles';
 import { FILTER_QUERY_PREFIX } from '@restate/ui-filter-builder';
 
 const ALL_TAB_ID = '__all__';
-const MULTI_TAB_ID = '__multi__';
-const MAX_VISIBLE_SERVICE_TABS = 5;
 const RAIL_PARAMS = new Set(['filter_status', 'filter_target_service_name']);
 
 type StatusBucket = components['schemas']['InvocationStatusSummaryBucketV2'];
@@ -83,40 +79,22 @@ function serviceRows(
   );
 }
 
-function selectedServices(
-  value: string | null,
-  services: ServiceRow[],
-): { selectedId: string; label?: string; services?: ServiceRow[] } {
-  if (!value) return { selectedId: ALL_TAB_ID };
+function singleSelectedService(value: string | null) {
+  if (!value) return undefined;
   try {
     const filter = JSON.parse(value) as {
       operation?: string;
       value?: unknown;
     };
-    if (!Array.isArray(filter.value)) return { selectedId: ALL_TAB_ID };
-    if (filter.operation === 'IN') {
-      if (filter.value.length === 1 && typeof filter.value[0] === 'string') {
-        return { selectedId: filter.value[0] };
-      }
-      const included = new Set(filter.value);
-      return {
-        selectedId: MULTI_TAB_ID,
-        label: `${filter.value.length} services`,
-        services: services.filter(({ id }) => included.has(id)),
-      };
-    }
-    if (filter.operation === 'NOT_IN') {
-      const excluded = new Set(filter.value);
-      return {
-        selectedId: MULTI_TAB_ID,
-        label: `All except ${filter.value.length}`,
-        services: services.filter(({ id }) => !excluded.has(id)),
-      };
-    }
+    return filter.operation === 'IN' &&
+      Array.isArray(filter.value) &&
+      filter.value.length === 1 &&
+      typeof filter.value[0] === 'string'
+      ? filter.value[0]
+      : undefined;
   } catch {
-    return { selectedId: ALL_TAB_ID };
+    return undefined;
   }
-  return { selectedId: ALL_TAB_ID };
 }
 
 export function formatServiceTabCount({ count, accuracy = 'exact' }: TabCount) {
@@ -183,26 +161,6 @@ export function TabCountBadge({
       data-loading={isLoading || undefined}
     >
       {content}
-    </span>
-  );
-}
-
-function tabLabel(
-  label: string,
-  badge: TabBadge | undefined,
-  isLoading: boolean,
-  previousCount?: string,
-): ReactNode {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span className="truncate [[role=tab]_&]:max-w-[12ch]" title={label}>
-        {label}
-      </span>
-      <TabCountBadge
-        badge={badge}
-        isLoading={isLoading}
-        previousCount={previousCount}
-      />
     </span>
   );
 }
@@ -317,37 +275,6 @@ function serviceBreakdown(
   );
 }
 
-function serviceTabLabel(
-  service: ServiceRow,
-  baseUrl: string,
-  searchParams: URLSearchParams,
-  matching: number | undefined,
-  isFiltered: boolean,
-  matchingIsPartial: boolean,
-  isLoading: boolean,
-  badge: TabBadge | undefined,
-  currentCount?: InvocationPopulationCount,
-  previousCount?: string,
-) {
-  const label = tabLabel(service.id, badge, isLoading, previousCount);
-  const breakdown = serviceBreakdown(
-    service,
-    baseUrl,
-    searchParams,
-    matching,
-    isFiltered,
-    matchingIsPartial,
-    isLoading,
-    currentCount,
-  );
-  if (!breakdown) return label;
-  return (
-    <HoverTooltip content={breakdown} size="lg">
-      {label}
-    </HoverTooltip>
-  );
-}
-
 export interface ServiceListEntry {
   id: string;
   name: string;
@@ -359,8 +286,6 @@ export interface ServiceListEntry {
   statuses?: StatusBarEntry[];
   breakdown?: ReactNode;
 }
-
-export const ALL_SERVICES_ID = ALL_TAB_ID;
 
 export interface ListServiceCounts {
   byService: ReadonlyMap<string, number>;
@@ -379,7 +304,7 @@ export function useServiceTabs(
   isLoading = false,
   currentCount?: InvocationPopulationCount,
   listCounts?: ListServiceCounts,
-): ContentPanelTabs & { entries: ServiceListEntry[]; isLoading: boolean } {
+): { entries: ServiceListEntry[]; isLoading: boolean } {
   const [searchParams] = useInvocationSearchParams();
   const { baseUrl } = useRestateContext();
   const orderKey = countFiltersKey(searchParams);
@@ -433,103 +358,145 @@ export function useServiceTabs(
     orderKey,
     isLoading,
   ]);
-  const selection = selectedServices(
-    searchParams.get('filter_target_service_name'),
-    services,
-  );
-  const total: TabCount = {
-    count:
-      summary &&
-      populationIsAvailable &&
-      !(summaryCountsArePartial && summary.total === 0)
-        ? summary.total
-        : undefined,
-    accuracy: summary?.stageCountsArePartial ? 'estimate' : 'exact',
-  };
-  const selectedTotal: TabCount = {
-    count: selection.services?.every(({ count }) => count !== undefined)
-      ? selection.services.reduce(
-          (sum, service) => sum + (service.count ?? 0),
-          0,
-        )
-      : undefined,
-    accuracy: total.accuracy,
-  };
-  const isFiltered = hasStatusFilter(statusFilter);
-  const displayedCurrentCount =
-    currentCount &&
-    !(currentCount.accuracy === 'estimate' && currentCount.count === 0) &&
-    (isFiltered || currentCount.accuracy === 'exact')
-      ? currentCount
-      : undefined;
-  const populationStatuses =
-    summary?.stageBuckets.flatMap(({ statuses }) => statuses) ?? [];
-  const globalMatch = isFiltered
-    ? summary
-      ? countMatchingGlobalStatuses(summary, statusFilter)
-      : undefined
-    : undefined;
-  const matchingIsPartial = globalMatch?.isPartial ?? false;
-  const matchingCount = (subset: ServiceRow[]) => {
-    if (!isFiltered) return undefined;
-    let count = 0;
-    for (const service of subset) {
-      if (service.count === undefined) return undefined;
-      if (service.count === 0) continue;
-      const serviceCount = countMatchingStatusBuckets(
-        service.statusBreakdown ?? service.statusBuckets,
-        populationStatuses,
-        statusFilter,
-      );
-      if (serviceCount === undefined) return undefined;
-      count += serviceCount;
-    }
-    return matchingIsPartial && count === 0 ? undefined : count;
-  };
-  const matchingAccuracy: TabCount['accuracy'] =
-    matchingIsPartial || total.accuracy === 'estimate' ? 'estimate' : 'exact';
-  const tabBadge = (tabTotal: TabCount, matching: number | undefined) =>
-    formatServiceTabBadge(
-      tabTotal,
-      isFiltered ? { count: matching, accuracy: matchingAccuracy } : undefined,
+  const { entries, countLabels } = useMemo(() => {
+    const selectedId = singleSelectedService(
+      searchParams.get('filter_target_service_name'),
     );
-  const listMatch = (id: string) =>
-    isFiltered && listCounts && (!listCounts.covers || listCounts.covers(id))
-      ? (listCounts.byService.get(id) ?? 0)
-      : undefined;
-  const serviceMatches = new Map(
-    services.map((service) => [
-      service.id,
-      listMatch(service.id) ?? matchingCount([service]),
-    ]),
-  );
-  const badges = new Map<string, TabBadge | undefined>([
-    [ALL_TAB_ID, tabBadge(total, globalMatch?.count)],
-    [
-      MULTI_TAB_ID,
-      tabBadge(
-        selectedTotal,
-        selection.services ? matchingCount(selection.services) : undefined,
+    const total: TabCount = {
+      count:
+        summary &&
+        populationIsAvailable &&
+        !(summaryCountsArePartial && summary.total === 0)
+          ? summary.total
+          : undefined,
+      accuracy: summary?.stageCountsArePartial ? 'estimate' : 'exact',
+    };
+    const isFiltered = hasStatusFilter(statusFilter);
+    const displayedCurrentCount =
+      currentCount &&
+      !(currentCount.accuracy === 'estimate' && currentCount.count === 0) &&
+      (isFiltered || currentCount.accuracy === 'exact')
+        ? currentCount
+        : undefined;
+    const populationStatuses =
+      summary?.stageBuckets.flatMap(({ statuses }) => statuses) ?? [];
+    const globalMatch =
+      isFiltered && summary
+        ? countMatchingGlobalStatuses(summary, statusFilter)
+        : undefined;
+    const matchingIsPartial = globalMatch?.isPartial ?? false;
+    const matchingCount = (service: ServiceRow) => {
+      if (!isFiltered || service.count === undefined) return undefined;
+      const count =
+        service.count === 0
+          ? 0
+          : countMatchingStatusBuckets(
+              service.statusBreakdown ?? service.statusBuckets,
+              populationStatuses,
+              statusFilter,
+            );
+      return matchingIsPartial && count === 0 ? undefined : count;
+    };
+    const matchingAccuracy: TabCount['accuracy'] =
+      matchingIsPartial || total.accuracy === 'estimate' ? 'estimate' : 'exact';
+    const tabBadge = (tabTotal: TabCount, matching: number | undefined) =>
+      formatServiceTabBadge(
+        tabTotal,
+        isFiltered
+          ? { count: matching, accuracy: matchingAccuracy }
+          : undefined,
+      );
+    const listMatch = (id: string) =>
+      isFiltered && listCounts && (!listCounts.covers || listCounts.covers(id))
+        ? (listCounts.byService.get(id) ?? 0)
+        : undefined;
+    const serviceMatches = new Map(
+      services.map((service) => [
+        service.id,
+        listMatch(service.id) ?? matchingCount(service),
+      ]),
+    );
+    const badges = new Map<string, TabBadge | undefined>([
+      [ALL_TAB_ID, tabBadge(total, globalMatch?.count)],
+      ...services.map(({ id, count }) => {
+        const fromList = listMatch(id);
+        const badge: TabBadge | undefined =
+          fromList === undefined
+            ? tabBadge(
+                { count, accuracy: total.accuracy },
+                serviceMatches.get(id),
+              )
+            : {
+                count: formatNumber(fromList, true),
+                total: formatServiceTabCount({
+                  count,
+                  accuracy: total.accuracy,
+                }),
+              };
+        return [id, badge] as const;
+      }),
+    ]);
+    const previousCountLabels =
+      tabLayout.baseUrl === baseUrl ? tabLayout.countLabels : {};
+    const serviceEntries: ServiceListEntry[] = services.map((service) => ({
+      id: service.id,
+      name: service.id,
+      href: serviceHref(baseUrl, searchParams, service.id),
+      badge: badges.get(service.id),
+      previousCount: previousCountLabels[service.id],
+      isEmpty: isFiltered
+        ? serviceMatches.get(service.id) === 0
+        : service.count === 0,
+      statuses: serviceStatuses(service),
+      breakdown: serviceBreakdown(
+        service,
+        baseUrl,
+        searchParams,
+        serviceMatches.get(service.id),
+        isFiltered,
+        matchingIsPartial,
+        isLoading,
+        selectedId === service.id ? displayedCurrentCount : undefined,
       ),
-    ],
-    ...services.map(({ id, count }) => {
-      const fromList = listMatch(id);
-      const badge: TabBadge | undefined =
-        fromList === undefined
-          ? tabBadge(
-              { count, accuracy: total.accuracy },
-              serviceMatches.get(id),
-            )
-          : {
-              count: formatNumber(fromList, true),
-              total: formatServiceTabCount({ count, accuracy: total.accuracy }),
-            };
-      return [id, badge] as const;
-    }),
+    }));
+    if (isFiltered) {
+      serviceEntries.sort((a, b) => {
+        const countA = serviceMatches.get(a.id);
+        const countB = serviceMatches.get(b.id);
+        return (
+          matchRank(countA) - matchRank(countB) || (countB ?? 0) - (countA ?? 0)
+        );
+      });
+    }
+    return {
+      countLabels: Object.fromEntries(
+        Array.from(badges, ([id, badge]) => [id, badgeText(badge)]),
+      ),
+      entries: [
+        {
+          id: ALL_TAB_ID,
+          name: 'All services',
+          href: serviceHref(baseUrl, searchParams),
+          badge: badges.get(ALL_TAB_ID),
+          previousCount: previousCountLabels[ALL_TAB_ID],
+          isAll: true,
+        },
+        ...serviceEntries,
+      ],
+    };
+  }, [
+    searchParams,
+    summary,
+    populationIsAvailable,
+    summaryCountsArePartial,
+    statusFilter,
+    currentCount,
+    listCounts,
+    services,
+    tabLayout,
+    baseUrl,
+    isLoading,
   ]);
-  const countLabels = Object.fromEntries(
-    Array.from(badges, ([id, badge]) => [id, badgeText(badge)]),
-  );
   if (
     populationIsAvailable &&
     !isLoading &&
@@ -548,99 +515,6 @@ export function useServiceTabs(
       countLabels,
     });
   }
-  const previousCountLabels =
-    tabLayout.baseUrl === baseUrl ? tabLayout.countLabels : {};
-  const items = [
-    {
-      id: ALL_TAB_ID,
-      label: tabLabel(
-        'All services',
-        badges.get(ALL_TAB_ID),
-        isLoading,
-        previousCountLabels[ALL_TAB_ID],
-      ),
-      href: serviceHref(baseUrl, searchParams),
-      routerOptions: { flushSync: true, preventScrollReset: true },
-    },
-    ...(selection.services
-      ? [
-          {
-            id: MULTI_TAB_ID,
-            label: tabLabel(
-              selection.label ?? 'Selected services',
-              badges.get(MULTI_TAB_ID),
-              isLoading,
-              previousCountLabels[MULTI_TAB_ID],
-            ),
-          },
-        ]
-      : []),
-    ...services.map((service) => ({
-      id: service.id,
-      label: serviceTabLabel(
-        service,
-        baseUrl,
-        searchParams,
-        serviceMatches.get(service.id),
-        isFiltered,
-        matchingIsPartial,
-        isLoading,
-        badges.get(service.id),
-        selection.selectedId === service.id ? displayedCurrentCount : undefined,
-        previousCountLabels[service.id],
-      ),
-      href: serviceHref(baseUrl, searchParams, service.id),
-      routerOptions: { flushSync: true, preventScrollReset: true },
-    })),
-  ];
 
-  const serviceEntries: ServiceListEntry[] = services.map((service) => ({
-    id: service.id,
-    name: service.id,
-    href: serviceHref(baseUrl, searchParams, service.id),
-    badge: badges.get(service.id),
-    previousCount: previousCountLabels[service.id],
-    isEmpty: isFiltered
-      ? serviceMatches.get(service.id) === 0
-      : service.count === 0,
-    statuses: serviceStatuses(service),
-    breakdown: serviceBreakdown(
-      service,
-      baseUrl,
-      searchParams,
-      serviceMatches.get(service.id),
-      isFiltered,
-      matchingIsPartial,
-      isLoading,
-      selection.selectedId === service.id ? displayedCurrentCount : undefined,
-    ),
-  }));
-  if (isFiltered) {
-    serviceEntries.sort((a, b) => {
-      const countA = serviceMatches.get(a.id);
-      const countB = serviceMatches.get(b.id);
-      return (
-        matchRank(countA) - matchRank(countB) || (countB ?? 0) - (countA ?? 0)
-      );
-    });
-  }
-  const entries: ServiceListEntry[] = [
-    {
-      id: ALL_TAB_ID,
-      name: 'All services',
-      href: serviceHref(baseUrl, searchParams),
-      badge: badges.get(ALL_TAB_ID),
-      previousCount: previousCountLabels[ALL_TAB_ID],
-      isAll: true,
-    },
-    ...serviceEntries,
-  ];
-
-  return {
-    items,
-    entries,
-    isLoading,
-    maxVisible: MAX_VISIBLE_SERVICE_TABS,
-    selectedId: selection.selectedId,
-  };
+  return { entries, isLoading };
 }
