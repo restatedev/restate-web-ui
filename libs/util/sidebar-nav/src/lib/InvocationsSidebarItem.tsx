@@ -40,7 +40,7 @@ interface InvocationShortcut {
 const DEFAULT_PRESET_COLUMNS = [
   'id',
   'created_at',
-  'modified_at',
+  'transitioned_at',
   'duration',
   'target',
   'status',
@@ -161,10 +161,7 @@ function shortcutSort(
   transitionSort: InvocationTransitionSort,
 ): InvocationShortcut['sort'] {
   return s.sort?.field === 'created_at' &&
-    isTransitionSortDefault(
-      transitionSort,
-      s.filters.map(({ id }) => id),
-    )
+    isTransitionSortDefault(transitionSort)
     ? { field: 'transitioned_at', order: 'DESC' }
     : s.sort;
 }
@@ -191,10 +188,7 @@ function shortcutSearch(
   }
   if (s.columns) {
     for (const col of s.columns) {
-      params.append(
-        'column',
-        col === 'modified_at' && transitionSort ? 'transitioned_at' : col,
-      );
+      params.append('column', col);
     }
   }
   return params.toString();

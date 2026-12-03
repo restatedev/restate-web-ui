@@ -9,6 +9,7 @@ import {
 import {
   isTransitionSortDefault,
   transitionSortSupportsFilters,
+  type InvocationTransitionSort,
 } from '@restate/data-access-query';
 import {
   deriveSortFromUrl,
@@ -37,10 +38,21 @@ type FilterItem = components['schemas']['InvocationV2FilterItem'];
 export const STATUS_FILTER_QUERY_PARAM = 'filter_status';
 const BREAKDOWN_SAMPLE_SIZE = 1_000_000;
 const NO_SORT: SortSelection = { field: SORT_NONE, order: 'DESC' };
+const CREATED_SORT: SortSelection = { field: 'created_at', order: 'DESC' };
 const TRANSITION_SORT: SortSelection = {
   field: 'transitioned_at',
   order: 'DESC',
 };
+
+export function getInvocationsTabDefaultSort(
+  transitionSort: InvocationTransitionSort,
+  canSortByTransition: boolean,
+): SortSelection {
+  if (canSortByTransition && isTransitionSortDefault(transitionSort)) {
+    return TRANSITION_SORT;
+  }
+  return transitionSort === 'stage-index' ? CREATED_SORT : NO_SORT;
+}
 
 export function writeInvocationsTabSort(
   params: URLSearchParams,
@@ -102,10 +114,10 @@ export function useInvocationsTab(
     transitionSort,
     filterFields,
   );
-  const defaultSort =
-    canSortByTransition && isTransitionSortDefault(transitionSort, filterFields)
-      ? TRANSITION_SORT
-      : NO_SORT;
+  const defaultSort = getInvocationsTabDefaultSort(
+    transitionSort,
+    canSortByTransition,
+  );
   const sortParams = deriveSortFromUrl(
     searchParams,
     canSortByTransition,

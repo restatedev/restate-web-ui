@@ -80,12 +80,12 @@ the forms the server's entry indexes read:
 
 `transitioned_at` then also sorts invocation-owned filters. It reads an index
 only with a status or stage condition, so the UI offers it only for views with
-a status filter. Only the V2 engine reads the entry indexes, and only once they
-are complete, so the UI makes it the default for those views only when
-`/version` reports the `indexes` and `query_engine_v2_default` features and
-`query_engine.stats_tables`. Otherwise every sort is a full scan, and the
-defaults stay as on older servers: `created_at` for the list, no sorting for a
-service's invocations.
+a status filter, and never as the default: the list keeps `created_at`, so
+picking another status doesn't change the sort. Only the V2 engine reads the
+entry indexes, and only once they are complete, so a service's invocations are
+sorted by `created_at` only when `/version` reports the `indexes` and
+`query_engine_v2_default` features and `query_engine.stats_tables`. Otherwise
+every sort is a full scan, and they stay unsorted, as on older servers.
 
 ### VQueue entries that name their target (1.8.2)
 

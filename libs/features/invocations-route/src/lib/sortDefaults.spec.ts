@@ -27,33 +27,23 @@ describe('invocation sort defaults', () => {
     expect(params.get('sort_order')).toBe('DESC');
   });
 
-  it('defaults to transitioned_at with a status filter when the server reads it from the entry index', () => {
-    const params = setDefaultSort(
-      new URLSearchParams(`${STATUS_FILTER}&${HANDLER_FILTER}`),
-      'stage-index',
-    );
-    expect(params.get('sort_field')).toBe('transitioned_at');
-    expect(params.get('sort_order')).toBe('DESC');
-  });
-
-  it('keeps created_at without a status filter when the server reads the entry index', () => {
-    expect(getDefaultSort(new URLSearchParams(), 'stage-index')).toEqual({
-      field: 'created_at',
-      order: 'DESC',
-    });
-    expect(
-      getDefaultSort(new URLSearchParams(HANDLER_FILTER), 'stage-index'),
-    ).toEqual({ field: 'created_at', order: 'DESC' });
-  });
-
-  it('keeps created_at when the server scans for the stage columns', () => {
-    expect(
-      getDefaultSort(new URLSearchParams(STATUS_FILTER), 'stage-columns'),
-    ).toEqual({ field: 'created_at', order: 'DESC' });
+  it('defaults to created_at on 1.8.2, with or without a status filter', () => {
+    for (const transitionSort of ['stage-index', 'stage-columns'] as const) {
+      const params = setDefaultSort(
+        new URLSearchParams(`${STATUS_FILTER}&${HANDLER_FILTER}`),
+        transitionSort,
+      );
+      expect(params.get('sort_field')).toBe('created_at');
+      expect(params.get('sort_order')).toBe('DESC');
+      expect(getDefaultSort(transitionSort)).toEqual({
+        field: 'created_at',
+        order: 'DESC',
+      });
+    }
   });
 
   it('keeps the transitioned_at default for every view with the legacy indexes', () => {
-    expect(getDefaultSort(new URLSearchParams(), 'entry-tables')).toEqual({
+    expect(getDefaultSort('entry-tables')).toEqual({
       field: 'transitioned_at',
       order: 'DESC',
     });
@@ -104,11 +94,7 @@ describe('invocation sort defaults', () => {
       'sort_field=transitioned_at&sort_order=DESC',
     );
     expect(
-      deriveSortFromUrl(
-        transitioned,
-        false,
-        getDefaultSort(transitioned, undefined),
-      ),
+      deriveSortFromUrl(transitioned, false, getDefaultSort(undefined)),
     ).toEqual({ field: 'created_at', order: 'DESC' });
   });
 

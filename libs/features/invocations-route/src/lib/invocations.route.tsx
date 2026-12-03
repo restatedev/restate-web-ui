@@ -148,7 +148,7 @@ const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   limit_key: INVOCATION_TABLE_COLUMN_CONFIG.limit_key.defaultWidth,
   created_at: INVOCATION_TABLE_COLUMN_CONFIG.created_at.defaultWidth,
   modified_at: 200,
-  transitioned_at: 150,
+  transitioned_at: 112,
   duration: 110,
   scheduled_at: 110,
   scheduled_start_at: 110,
@@ -582,7 +582,7 @@ function Component() {
   const listSortSelection = deriveSortFromUrl(
     searchParams,
     canSortByLastTransition,
-    getDefaultSort(searchParams, transitionSort),
+    getDefaultSort(transitionSort),
   );
   const headerSortDescriptor: SortDescriptor | undefined =
     listSortSelection.field === SORT_NONE
@@ -834,11 +834,11 @@ function Component() {
           isTransitionSortError ? (
             <EmptyState
               icon={IconName.ChevronsUpDown}
-              title="Can’t sort by last transition with these filters"
+              title="Can’t sort by Status since with these filters"
               description="Some filters, such as handler or idempotency key, can only be sorted by creation time."
             >
               <Button variant="secondary" onClick={sortByCreatedAt} size="xs">
-                Sort by created at
+                Sort by Created at
               </Button>
             </EmptyState>
           ) : listError ? (
@@ -1418,7 +1418,7 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   }
 
   if (!isColumnValid(params)) {
-    params = setDefaultColumns(params, transitionSort);
+    params = setDefaultColumns(params);
   }
   const userCols = getUserAddedCols();
   if (userCols.length > 0) {

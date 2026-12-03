@@ -15,8 +15,8 @@ describe('invocation columns', () => {
     expect(searchParams.getAll('column')).not.toContain('limit_key');
   });
 
-  it('shows Last transition at instead of Modified at where the transition sort exists', () => {
-    expect(getDefaultInvocationColumns('stage-columns')).toEqual([
+  it('shows Status since instead of Modified at on every server', () => {
+    expect(getDefaultInvocationColumns()).toEqual([
       'id',
       'created_at',
       'transitioned_at',
@@ -24,12 +24,7 @@ describe('invocation columns', () => {
       'target',
       'status',
     ]);
-    expect(getDefaultInvocationColumns('entry-tables')).toContain(
-      'transitioned_at',
-    );
-    expect(getDefaultInvocationColumns()).toContain('modified_at');
-    expect(getDefaultInvocationColumns()).not.toContain('transitioned_at');
-    expect(COLUMN_NAMES.transitioned_at).toBe('Last transition at');
+    expect(COLUMN_NAMES.transitioned_at).toBe('Status since');
   });
 
   it('labels the journal column without the relocated last entry', () => {

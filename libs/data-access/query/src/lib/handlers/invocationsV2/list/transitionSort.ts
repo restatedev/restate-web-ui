@@ -66,10 +66,6 @@ export function transitionSortSupportsFilters(
 
 export function isTransitionSortDefault(
   transitionSort: InvocationTransitionSort,
-  filterFields: Iterable<string>,
 ) {
-  return (
-    transitionSort === 'entry-tables' ||
-    (transitionSort === 'stage-index' && hasStatusFilter(filterFields))
-  );
+  return transitionSort === 'entry-tables';
 }

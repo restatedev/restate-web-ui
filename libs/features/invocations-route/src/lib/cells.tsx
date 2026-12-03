@@ -403,7 +403,7 @@ function TransitionedAtCell({ invocation }: CellProps) {
   return (
     <InvocationTableDate
       value={invocation.vqueue?.transitioned_at}
-      tooltipTitle="Last transition at"
+      tooltipTitle="Status since"
     />
   );
 }
