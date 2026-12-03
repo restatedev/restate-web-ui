@@ -20,51 +20,37 @@ const STATUS_PRESETS = [
   'notcompleted',
 ];
 
+const STATUS_SINCE_ORDERS: Record<string, string> = {
+  stuck: 'ASC',
+  completed: 'DESC',
+};
+
 describe('invocation shortcut sorting', () => {
-  it('keeps created_at sorts when the transition sort is unavailable', () => {
-    for (const id of ['processing', 'inflight', 'all']) {
-      expect(sort(getInvocationPresetSearch(id, undefined))).toEqual([
-        'created_at',
-        'DESC',
-      ]);
+  it('sorts Completed and Held up by Status since where an index serves it', () => {
+    for (const id of [...STATUS_PRESETS, 'all']) {
+      const order = STATUS_SINCE_ORDERS[id];
+      expect(sort(getInvocationPresetSearch(id, 'stage-index'))).toEqual(
+        order ? ['transitioned_at', order] : ['created_at', 'DESC'],
+      );
     }
-    expect(sort(getInvocationPresetSearch('stuck', undefined))).toEqual([
-      'created_at',
-      'ASC',
-    ]);
   });
 
-  it('sorts status presets by last transition with the entry index, All by creation', () => {
-    for (const id of STATUS_PRESETS) {
-      expect(sort(getInvocationPresetSearch(id, 'stage-index'))).toEqual([
-        'transitioned_at',
-        'DESC',
-      ]);
+  it('sorts by created_at in the same direction where Status since is a full scan', () => {
+    for (const transitionSort of ['stage-columns', undefined] as const) {
+      for (const id of [...STATUS_PRESETS, 'all']) {
+        expect(sort(getInvocationPresetSearch(id, transitionSort))).toEqual([
+          'created_at',
+          STATUS_SINCE_ORDERS[id] ?? 'DESC',
+        ]);
+      }
     }
-    expect(sort(getInvocationPresetSearch('all', 'stage-index'))).toEqual([
-      'created_at',
-      'DESC',
-    ]);
   });
 
-  it('keeps the created_at sorts when the server scans for the stage columns', () => {
-    for (const id of ['processing', 'inflight', 'all']) {
-      expect(sort(getInvocationPresetSearch(id, 'stage-columns'))).toEqual([
-        'created_at',
-        'DESC',
-      ]);
-    }
-    expect(sort(getInvocationPresetSearch('stuck', 'stage-columns'))).toEqual([
-      'created_at',
-      'ASC',
-    ]);
-  });
-
-  it('sorts every preset by last transition with the legacy indexes', () => {
+  it('sorts every preset by Status since with the legacy indexes', () => {
     for (const id of [...STATUS_PRESETS, 'all']) {
       expect(sort(getInvocationPresetSearch(id, 'entry-tables'))).toEqual([
         'transitioned_at',
-        'DESC',
+        STATUS_SINCE_ORDERS[id] ?? 'DESC',
       ]);
     }
   });
@@ -75,24 +61,17 @@ describe('invocation shortcut columns', () => {
     return new URLSearchParams(search).getAll('column');
   }
 
-  it('shows Last transition at instead of Modified at where the transition sort exists', () => {
+  it('shows Status since instead of Modified at on every server', () => {
     for (const transitionSort of [
       'stage-index',
       'stage-columns',
       'entry-tables',
+      undefined,
     ] as const) {
       expect(columns(getInvocationPresetSearch('all', transitionSort))).toEqual(
         ['id', 'created_at', 'transitioned_at', 'duration', 'target', 'status'],
       );
     }
-    expect(columns(getInvocationPresetSearch('all', undefined))).toEqual([
-      'id',
-      'created_at',
-      'modified_at',
-      'duration',
-      'target',
-      'status',
-    ]);
   });
 });
 

@@ -48,11 +48,17 @@ export function RailCount({
 const INFO_OPEN_DELAY = 700;
 const INFO_CLOSE_DELAY = 100;
 
-function InfoButton({ info }: { info: string }) {
+export function InfoButton({
+  info,
+  label = 'About these counts',
+}: {
+  info: string;
+  label?: string;
+}) {
   return (
     <Tooltip delay={INFO_OPEN_DELAY} closeDelay={INFO_CLOSE_DELAY}>
       <TooltipTrigger>
-        <Button variant="icon" size="2xs" aria-label="About these counts">
+        <Button variant="icon" size="2xs" aria-label={label}>
           <Icon name={IconName.Info} size="xs" tone="subtle" />
         </Button>
       </TooltipTrigger>

@@ -3,6 +3,7 @@ export { resolveRelativeDateFilters } from './lib/convertFilters.js';
 export {
   getInvocationTransitionSort,
   isTransitionSortDefault,
+  isTransitionSortIndexed,
   transitionSortSupportsFilters,
   type InvocationTransitionSort,
 } from './lib/handlers/invocationsV2/list/transitionSort.js';
