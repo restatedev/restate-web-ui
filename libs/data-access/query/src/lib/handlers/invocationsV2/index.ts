@@ -23,3 +23,4 @@ export {
   waitingInvocationsV2,
   type WaitingInvocationsV2Args,
 } from './waitingInvocationsV2.js';
+export { attentionInvocationsV2 } from './attentionInvocationsV2.js';
