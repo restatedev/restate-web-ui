@@ -39,7 +39,7 @@ const legendItemStyles = tv({
   base: 'gap-1.5',
   variants: {
     isHidden: {
-      true: 'text-subtle',
+      true: 'text-subtle line-through decoration-1 hover:text-subtle',
       false: 'text-tertiary',
     },
   },
@@ -109,7 +109,7 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
           />
         }
       />
-      <div className="flex min-h-52 flex-auto flex-col gap-1 px-2 pt-2 pb-1">
+      <div className="flex min-h-52 flex-auto flex-col gap-2 px-3 pt-2 pb-3">
         {timeline.isError ? (
           <ErrorBanner error={timeline.error} className="m-1" />
         ) : timeline.needsLoad ? (
