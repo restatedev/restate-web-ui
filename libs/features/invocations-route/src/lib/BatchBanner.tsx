@@ -94,19 +94,20 @@ function LoadedAgo({ loadedAt }: { loadedAt: number }) {
   const [now, setNow] = useState(() => Date.now());
   const age = Math.max(0, now - loadedAt);
   useEffect(() => {
-    const timeout = setTimeout(
-      () => setNow(Date.now()),
-      age < 60_000 ? 1_000 : 30_000,
-    );
+    const step = age < 60_000 ? 10_000 : 60_000;
+    const timeout = setTimeout(() => setNow(Date.now()), step - (age % step));
     return () => clearTimeout(timeout);
   }, [age]);
+  const isNew = age < 10_000;
   return (
     <span className="ml-auto font-normal text-tertiary">
       loaded{' '}
       <DateTooltip date={new Date(loadedAt)} title="Loaded at">
-        {formatRoundedDuration(age, { relative: true })}
-      </DateTooltip>{' '}
-      ago
+        {isNew
+          ? 'just now'
+          : formatRoundedDuration(age - (age % 10_000), { relative: true })}
+      </DateTooltip>
+      {!isNew && ' ago'}
     </span>
   );
 }

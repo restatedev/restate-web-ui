@@ -202,7 +202,7 @@ describe('BatchBannerCell', () => {
     ).toBeTruthy();
   });
 
-  it('shows how long ago a batch was loaded', () => {
+  it('shows when a batch was loaded, in steps of 10 seconds', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(10_000);
     const [, , banner] = withBatchBanners(
@@ -213,11 +213,15 @@ describe('BatchBannerCell', () => {
     renderBanner(banner);
 
     expect(screen.getByText('Rows 3–3')).toBeTruthy();
-    expect(screen.getByText('5s')).toBeTruthy();
-    act(() => vi.advanceTimersByTime(1_000));
-    expect(screen.getByText('6s')).toBeTruthy();
-    act(() => vi.advanceTimersByTime(1_000));
-    expect(screen.getByText('7s')).toBeTruthy();
+    expect(screen.getByText('just now')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(4_999));
+    expect(screen.getByText('just now')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByText('10s')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(9_999));
+    expect(screen.getByText('10s')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByText('20s')).toBeTruthy();
   });
 });
 
