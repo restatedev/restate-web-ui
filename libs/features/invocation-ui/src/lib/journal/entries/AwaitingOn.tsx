@@ -380,7 +380,7 @@ export function AwaitingOn({
         >
           {isShort && <Icon name={IconName.Hourglass} size="xs" />}
           {isShort && isFit ? (
-            <span className={fit.detailValue()}>
+            <span className={fit.detailCount()}>
               {count}
               <span className={fit.detailWord()}> {countWord}</span>
             </span>

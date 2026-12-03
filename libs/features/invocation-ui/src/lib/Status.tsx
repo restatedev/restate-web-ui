@@ -258,7 +258,7 @@ export function Status({
   className?: string;
   mini?: boolean | 'md';
   timeline?: boolean;
-  /** `fit` keeps the status on one line in a table cell: the detail chip drops its words and the time drops its "for" as the cell narrows, and the time fades out instead of being cut. */
+  /** `fit` keeps the status on one line in a table cell: the detail chip drops its words and the time drops its "for" as the cell narrows, and the time hides when it does not fit whole. */
   density?: StatusDensity;
 }) {
   const { status } = invocation;
@@ -540,7 +540,16 @@ export function LastError({
           variant="secondary"
           className={trigger({ className: isFit ? fit.detail() : undefined })}
           disabled={!canOpen}
-          aria-label={ariaLabel}
+          aria-label={
+            ariaLabel ??
+            (isFit
+              ? isFailed
+                ? ['Completion failure', errorCode].filter(Boolean).join(' ')
+                : attemptCount
+                  ? `Last failure, ${formatOrdinals(attemptCount)} attempt`
+                  : 'Last failure'
+              : undefined)
+          }
         >
           <Icon
             name={isRetrying ? IconName.TriangleAlert : IconName.CircleX}

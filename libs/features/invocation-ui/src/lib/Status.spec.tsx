@@ -237,10 +237,13 @@ describe('fit density', () => {
       expect.arrayContaining(['flex-wrap-reverse', 'content-end', 'h-lh']),
     );
     expect(classes(prefix.parentElement)).not.toContain('truncate');
-    expect(prefix.parentElement?.className).toContain('mask-image');
+    expect(prefix.parentElement?.className).not.toContain('mask-image');
+    const anchor = prefix.parentElement?.lastElementChild;
+    expect(anchor?.getAttribute('aria-hidden')).toBe('true');
+    expect(classes(anchor)).toEqual(expect.arrayContaining(['h-lh', 'w-0']));
   });
 
-  it('keeps the "in" of a scheduled time and the error code until the narrowest width', () => {
+  it('keeps the "in" of a scheduled time, names the error chip, and shows the error code down to 8rem', () => {
     const { container } = render(
       <>
         <Status
@@ -272,7 +275,15 @@ describe('fit density', () => {
     expect(container.querySelector('.whitespace-pre')).toBeNull();
     expect(container.textContent).toContain('in ');
     expect(classes(screen.getByText('500'))).toContain(
-      '@max-[10rem]/status:hidden',
+      '@max-[8rem]/status:hidden',
+    );
+    expect(
+      screen.getByRole('button', { name: 'Completion failure 500' }),
+    ).toBeTruthy();
+    const relative = container.querySelector('[class*="min-w-[6.5ch]"]');
+    expect(relative?.textContent).toMatch(/ ago$/);
+    expect(container.querySelectorAll('[class*="min-w-[6.5ch]"]')).toHaveLength(
+      1,
     );
   });
 
@@ -294,6 +305,14 @@ describe('fit density', () => {
 
     expect(screen.getByText('attempt for')).toBeTruthy();
     expect(screen.queryByText(/Current attempt/)).toBeNull();
+  });
+
+  it('names the retrying error chip by its attempt', () => {
+    render(<Status density="fit" invocation={invocation('transient')} />);
+
+    expect(
+      screen.getByRole('button', { name: 'Last failure, 3rd attempt' }),
+    ).toBeTruthy();
   });
 
   it('leaves the default status untouched', () => {

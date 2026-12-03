@@ -18,18 +18,24 @@ const styles = tv({
     text: '',
     value: '',
     prefix: '',
+    anchor: '',
   },
   variants: {
     isFit: {
       true: {
         root: 'min-w-0 overflow-visible pr-0',
-        text: 'flex h-lh min-w-0 flex-wrap-reverse content-end overflow-hidden [mask-image:linear-gradient(to_right,#000_calc(100%-0.5rem),transparent)] pr-2 whitespace-nowrap',
+        text: 'flex h-lh min-w-0 flex-wrap-reverse content-end overflow-hidden whitespace-nowrap',
         value: 'min-w-[3.5ch] tabular-nums',
         prefix: 'whitespace-pre',
+        anchor: 'h-lh w-0',
       },
       false: { text: 'truncate' },
     },
+    hasSuffix: { true: {}, false: {} },
   },
+  compoundVariants: [
+    { isFit: true, hasSuffix: true, class: { value: 'min-w-[6.5ch]' } },
+  ],
 });
 export function Duration({
   prefix,
@@ -50,7 +56,16 @@ export function Duration({
   const lastSnapshot = useSnapshotTime();
   const isCompact = useInvocationTableLook() === 'compact';
   const isFit = useStatusFit();
-  const { root, text, value, prefix: prefixStyle } = styles({ isFit });
+  const {
+    root,
+    text,
+    value,
+    prefix: prefixStyle,
+    anchor,
+  } = styles({
+    isFit,
+    hasSuffix: Boolean(suffix),
+  });
   const duration = isCompact
     ? formatRoundedDuration(new Date(date).getTime() - lastSnapshot, {
         relative: true,
@@ -71,6 +86,7 @@ export function Duration({
             </DateTooltip>
             {suffix && ` ${suffix}`}
           </span>
+          <span aria-hidden className={anchor()} />
         </span>
       ) : (
         <span className={text()}>
