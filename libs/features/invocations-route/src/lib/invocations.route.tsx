@@ -453,6 +453,10 @@ function Component() {
   );
 
   const dataUpdate = pageError ? errorUpdatedAt : dataUpdatedAt;
+  const rowsSnapshot = Math.max(
+    dataUpdate,
+    ...(pages ?? []).map((page) => page?.fetchedAt ?? 0),
+  );
   const listSort = listInvocationsParameters.sort;
   const isTransitionSortError =
     listSort?.field === 'transitioned_at' &&
@@ -859,119 +863,121 @@ function Component() {
   );
   const tableElement = (
     <InvocationTableLookContext.Provider value="compact">
-      <PanelTable
-        aria-label="Invocations"
-        bodyHeadingHeight={36}
-        caption={tableCaption}
-        columns={panelColumns}
-        sortDescriptor={headerSortDescriptor}
-        onSortChange={changeHeaderSort}
-        columnWidthsStorageKey="invocations-user-col-widths"
-        items={tableItems}
-        selectionMode="multiple"
-        selectedKeys={selectedInvocationIds}
-        disabledKeys={entryRowIds}
-        onSelectionChange={(keys) =>
-          setSelectedInvocationIds(keys as Set<string>)
-        }
-        onRowAction={(key) => {
-          const { pathname, search } = invocationRouteLocation(
-            baseUrl,
-            String(key),
-            searchParams,
-          );
-          if (isModifierPressed.current) {
-            const fullPath = `${basePath}${pathname}`.replace('//', '/');
-            window.open(`${fullPath}${search ? `?${search}` : ''}`, '_blank');
-          } else {
-            navigate({ pathname, search });
+      <SnapshotTimeProvider lastSnapshot={rowsSnapshot}>
+        <PanelTable
+          aria-label="Invocations"
+          bodyHeadingHeight={36}
+          caption={tableCaption}
+          columns={panelColumns}
+          sortDescriptor={headerSortDescriptor}
+          onSortChange={changeHeaderSort}
+          columnWidthsStorageKey="invocations-user-col-widths"
+          items={tableItems}
+          selectionMode="multiple"
+          selectedKeys={selectedInvocationIds}
+          disabledKeys={entryRowIds}
+          onSelectionChange={(keys) =>
+            setSelectedInvocationIds(keys as Set<string>)
           }
-        }}
-        bodyKey={hash}
-        bodyDependencies={[selectedColumns, listError]}
-        isLoading={
-          isFetching || isQueryNavigationPending || (isLoading && !listError)
-        }
-        numOfRows={8}
-        emptyPlaceholder={
-          isTransitionSortError ? (
-            <EmptyState
-              icon={IconName.ChevronsUpDown}
-              title="Can’t sort by Status since with these filters"
-              description="Some filters, such as handler or idempotency key, can only be sorted by creation time."
-            >
-              <Button variant="secondary" onClick={sortByCreatedAt} size="xs">
-                Sort by Created at
-              </Button>
-            </EmptyState>
-          ) : listError ? (
-            <EmptyState
-              icon={IconName.TriangleAlert}
-              intent="danger"
-              title="Couldn’t load invocations"
-            >
-              <ErrorBanner error={listError} className="w-full" />
-            </EmptyState>
-          ) : countsDisagree ? (
-            <CountsDisagreeEmptyState />
-          ) : offerCompleteScan ? (
-            <EmptyState
-              icon={IconName.ScanSearch}
-              title="No matches in this partial scan"
-              description="Some invocations match, but this partial scan didn’t surface them. Run a complete scan to search every invocation."
-            >
-              <Button
-                variant="primary"
-                onClick={() => setListSampledOverride(false)}
-                size="xs"
+          onRowAction={(key) => {
+            const { pathname, search } = invocationRouteLocation(
+              baseUrl,
+              String(key),
+              searchParams,
+            );
+            if (isModifierPressed.current) {
+              const fullPath = `${basePath}${pathname}`.replace('//', '/');
+              window.open(`${fullPath}${search ? `?${search}` : ''}`, '_blank');
+            } else {
+              navigate({ pathname, search });
+            }
+          }}
+          bodyKey={hash}
+          bodyDependencies={[selectedColumns, listError]}
+          isLoading={
+            isFetching || isQueryNavigationPending || (isLoading && !listError)
+          }
+          numOfRows={8}
+          emptyPlaceholder={
+            isTransitionSortError ? (
+              <EmptyState
+                icon={IconName.ChevronsUpDown}
+                title="Can’t sort by Status since with these filters"
+                description="Some filters, such as handler or idempotency key, can only be sorted by creation time."
               >
-                Run a complete scan
-              </Button>
-            </EmptyState>
-          ) : (
-            <EmptyState
-              icon={IconName.Invocation}
-              title="No invocations found"
-              description={
-                hasActiveFilters ? (
-                  <>
-                    No invocations match the current filters. Try adjusting them
-                    or{' '}
-                    <Link
-                      href={withoutFiltersHref(baseUrl, searchParams)}
-                      variant="secondary"
-                    >
-                      clear all filters
-                    </Link>
-                    .
-                  </>
-                ) : (
-                  'Invocations will appear here as your services handle requests.'
-                )
-              }
-            />
-          )
-        }
-        rowClassName={(row) =>
-          isBatchBannerRow(row) || isVqueueEntry(row)
-            ? 'cursor-default bg-transparent [content-visibility:auto]'
-            : 'bg-transparent [content-visibility:auto]'
-        }
-        renderCell={(row, { id }) =>
-          isBatchBannerRow(row) ? (
-            <BatchBannerCell
-              key={id}
-              banner={row.batchBanner}
-              hasContent={id === firstColumnId}
-              onLoadMore={loadNextPage}
-            />
-          ) : isVqueueEntry(row) ? (
-            <VqueueEntryCell key={id} entry={row} column={id} />
-          ) : (
-            <InvocationCell key={id} column={id} invocation={row} isVisible />
-          )
-        }
-      />
+                <Button variant="secondary" onClick={sortByCreatedAt} size="xs">
+                  Sort by Created at
+                </Button>
+              </EmptyState>
+            ) : listError ? (
+              <EmptyState
+                icon={IconName.TriangleAlert}
+                intent="danger"
+                title="Couldn’t load invocations"
+              >
+                <ErrorBanner error={listError} className="w-full" />
+              </EmptyState>
+            ) : countsDisagree ? (
+              <CountsDisagreeEmptyState />
+            ) : offerCompleteScan ? (
+              <EmptyState
+                icon={IconName.ScanSearch}
+                title="No matches in this partial scan"
+                description="Some invocations match, but this partial scan didn’t surface them. Run a complete scan to search every invocation."
+              >
+                <Button
+                  variant="primary"
+                  onClick={() => setListSampledOverride(false)}
+                  size="xs"
+                >
+                  Run a complete scan
+                </Button>
+              </EmptyState>
+            ) : (
+              <EmptyState
+                icon={IconName.Invocation}
+                title="No invocations found"
+                description={
+                  hasActiveFilters ? (
+                    <>
+                      No invocations match the current filters. Try adjusting
+                      them or{' '}
+                      <Link
+                        href={withoutFiltersHref(baseUrl, searchParams)}
+                        variant="secondary"
+                      >
+                        clear all filters
+                      </Link>
+                      .
+                    </>
+                  ) : (
+                    'Invocations will appear here as your services handle requests.'
+                  )
+                }
+              />
+            )
+          }
+          rowClassName={(row) =>
+            isBatchBannerRow(row) || isVqueueEntry(row)
+              ? 'cursor-default bg-transparent [content-visibility:auto]'
+              : 'bg-transparent [content-visibility:auto]'
+          }
+          renderCell={(row, { id }) =>
+            isBatchBannerRow(row) ? (
+              <BatchBannerCell
+                key={id}
+                banner={row.batchBanner}
+                hasContent={id === firstColumnId}
+                onLoadMore={loadNextPage}
+              />
+            ) : isVqueueEntry(row) ? (
+              <VqueueEntryCell key={id} entry={row} column={id} />
+            ) : (
+              <InvocationCell key={id} column={id} invocation={row} isVisible />
+            )
+          }
+        />
+      </SnapshotTimeProvider>
       <Footnote
         data={data}
         totalCount={effectiveTotal}
