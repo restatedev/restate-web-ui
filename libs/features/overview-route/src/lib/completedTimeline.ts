@@ -181,16 +181,6 @@ export function stackCompletedTimelineRows(
   });
 }
 
-export function getCompletedBucketOutcome(
-  outcomes: readonly CompletedTimelineOutcome[],
-) {
-  const [only] = outcomes;
-  if (outcomes.length === 1 && only) return only;
-  return outcomes.length === 0 || outcomes.includes('succeeded')
-    ? 'completed'
-    : 'unsuccessful';
-}
-
 export function sumCompletedTimeline(rows: CompletedTimelineRow[]) {
   const totals = {
     total: 0,

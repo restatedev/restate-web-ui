@@ -21,7 +21,6 @@ import { useCompletedTimeline } from './useCompletedTimeline';
 import {
   COMPLETED_TIMELINE_OUTCOMES,
   COMPLETED_TIMELINE_RANGES,
-  getCompletedBucketOutcome,
   getCompletedTimelineAxis,
   stackCompletedTimelineRows,
   type CompletedTimelineOutcome,
@@ -83,7 +82,6 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
     COMPLETED_TIMELINE_RANGES[1];
   const windowStart = timeline.window.starts[0] ?? timeline.window.end;
   const axis = getCompletedTimelineAxis(rows);
-  const bucketOutcome = getCompletedBucketOutcome(visibleOutcomes);
   const isEmpty =
     !timeline.isLoading && !timeline.isError && timeline.totals.total === 0;
   const toggleOutcome = (outcome: CompletedTimelineOutcome) =>
@@ -183,7 +181,7 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
                         toCompletedInvocationsBucketHref(baseUrl, {
                           start: new Date(data.start),
                           end: new Date(data.end),
-                          outcome: bucketOutcome,
+                          outcomes: visibleOutcomes,
                           existingParams: linkParams,
                         }),
                       )

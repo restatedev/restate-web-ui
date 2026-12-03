@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCompletedTimelineRows,
-  COMPLETED_TIMELINE_OUTCOMES,
   coversCompletedTimelineWindow,
-  getCompletedBucketOutcome,
   getCompletedTimelineAxis,
   getCompletedTimelineCurrentStart,
   getCompletedTimelineWindow,
@@ -136,7 +134,7 @@ describe('completed timeline', () => {
     });
   });
 
-  it('stacks only the outcomes left in the legend and links a bar to them', () => {
+  it('stacks only the outcomes left in the legend', () => {
     const window = windowAt('PT1H', Date.parse('2026-12-03T12:43:10.000Z'));
     const rows = buildCompletedTimelineRows(window, {
       startTime: window.startTime,
@@ -162,14 +160,6 @@ describe('completed timeline', () => {
       killedStart: 6,
     });
     expect(rows[0]).toMatchObject({ total: 100, failedStart: 90 });
-    expect(getCompletedBucketOutcome(COMPLETED_TIMELINE_OUTCOMES)).toBe(
-      'completed',
-    );
-    expect(getCompletedBucketOutcome(['failed', 'killed'])).toBe(
-      'unsuccessful',
-    );
-    expect(getCompletedBucketOutcome(['killed'])).toBe('killed');
-    expect(getCompletedBucketOutcome([])).toBe('completed');
   });
 
   it('rounds the value axis up so the tallest stack fits', () => {
