@@ -6,7 +6,6 @@ import { tv } from '@restate/util-styles';
 import { Link } from '@restate/ui-link';
 import { RestateServer } from '@restate/ui-restate-server';
 import { useRestateContext } from '@restate/features-restate-context';
-import { useReadsBusiestKeys } from '@restate/data-access-admin-api-hooks';
 import { PruneDrainedDeploymentsDialog } from '@restate/features-prune-deployments';
 import { useIsMutating } from '@tanstack/react-query';
 import { useFocusShortcut, FocusShortcutKey } from '@restate/ui-keyboard';
@@ -45,7 +44,6 @@ import { DeploymentsTable } from './DeploymentsTable';
 import { CompletionTimeRangeToggle } from './TimeRangeToggle';
 import { CompletedTimelineCard } from './CompletedTimelineCard';
 import { NeedsAttentionCard } from './NeedsAttentionCard';
-import { BusiestKeysCard } from './BusiestKeysCard';
 import { useCompletionChart } from './useCompletionChart';
 import { useInFlightChart } from './useInFlightChart';
 
@@ -468,7 +466,6 @@ function OverviewContent() {
     triggerManualRefresh,
     readsEntryIndexes,
   } = useOverviewContext();
-  const readsBusiestKeys = useReadsBusiestKeys();
   const completionChart = useCompletionChart();
   const inFlightChart = useInFlightChart();
   const showsBreakdownMode =
@@ -782,10 +779,7 @@ function OverviewContent() {
           />
           <div className="relative z-30 grid w-full grid-cols-1 gap-3 px-4 @min-[64rem]/hero:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[108rem]/hero:px-8">
             <CompletedTimelineCard />
-            <div className="flex min-w-0 flex-col gap-3">
-              <NeedsAttentionCard className="flex-auto" />
-              {readsBusiestKeys && <BusiestKeysCard />}
-            </div>
+            <NeedsAttentionCard />
           </div>
         </>
       )}

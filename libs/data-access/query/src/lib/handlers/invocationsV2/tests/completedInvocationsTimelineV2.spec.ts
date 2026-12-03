@@ -9,7 +9,7 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
     vi.setSystemTime('2026-01-02T00:30:00.000Z');
   });
 
-  it('buckets finished entries by outcome and sums them per service and handler in the same query', async () => {
+  it('buckets finished entries by outcome and sums them per service in the same query', async () => {
     setResponder(() => [
       {
         bucket_start: '2026-01-01T01:00:00Z',
@@ -34,21 +34,18 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
       {
         bucket_start: null,
         service_name: 'Payments',
-        handler_name: 'charge',
         status: 'succeeded',
         count: 40,
       },
       {
         bucket_start: null,
         service_name: 'Payments',
-        handler_name: 'charge',
         status: 'failed',
         count: '3',
       },
       {
         bucket_start: null,
         service_name: 'Ledger',
-        handler_name: null,
         status: 'killed',
         count: 1,
       },
@@ -64,7 +61,6 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
         "SELECT
               date_bin(INTERVAL '1 hour', transitioned_at, TIMESTAMP '2026-01-01T00:00:00.000Z') AS bucket_start,
               target_service_name AS service_name,
-              target_handler_name AS handler_name,
               status,
               COUNT(1) AS count
             FROM sys_vqueue_entry_status
@@ -72,7 +68,7 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
               AND transitioned_at >= '2026-01-01T00:00:00.000Z'
             GROUP BY GROUPING SETS (
               (date_bin(INTERVAL '1 hour', transitioned_at, TIMESTAMP '2026-01-01T00:00:00.000Z'), status),
-              (target_service_name, target_handler_name, status)
+              (target_service_name, status)
             )",
       ]
     `);
@@ -86,13 +82,8 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
       ],
       services: [
         { service: 'Ledger', outcome: 'killed', count: 1 },
-        { service: 'Payments', handler: 'charge', outcome: 'failed', count: 3 },
-        {
-          service: 'Payments',
-          handler: 'charge',
-          outcome: 'succeeded',
-          count: 40,
-        },
+        { service: 'Payments', outcome: 'failed', count: 3 },
+        { service: 'Payments', outcome: 'succeeded', count: 40 },
       ],
     });
   });

@@ -101,14 +101,6 @@ export function usesQueryEngineV2(context: { features: ReadonlySet<string> }) {
   return context.features.has(QUERY_ENGINE_V2_DEFAULT_FEATURE);
 }
 
-export const MOST_ACTIVE_TARGETS_FEATURE = 'most_active_targets_table';
-
-export function readsMostActiveTargets(context: {
-  features: ReadonlySet<string>;
-}) {
-  return context.features.has(MOST_ACTIVE_TARGETS_FEATURE);
-}
-
 export const INVOCATION_ENTRY_INDEX_FEATURES = [
   'indexes',
   QUERY_ENGINE_V2_DEFAULT_FEATURE,

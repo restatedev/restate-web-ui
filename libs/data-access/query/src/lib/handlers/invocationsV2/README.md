@@ -166,20 +166,20 @@ Sampled is the default mode. Time bounds are applied before `LIMIT S`.
 ## `POST /query/v2/invocations/completed-timeline`
 
 Counts completions per bucket and outcome for the Overview chart, and per
-service and handler for the Completed column of the services table, in one
-query: `bucket` is `PT5M`, `PT1H` or `P1D`, at most 1,000 buckets from
-`startTime`. Rows of the second grouping set come back without a bucket.
+service for its By service view, in one query: `bucket` is `PT5M`, `PT1H` or
+`P1D`, at most 1,000 buckets from `startTime`. Rows of the second grouping set
+come back without a bucket.
 
-| Scenario              | Query shape                                                                                                                                                                                                                                                                                                 |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| V2 with entry indexes | `SELECT date_bin(bucket, transitioned_at, startTime), target_service_name, target_handler_name, status, COUNT(1) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= startTime GROUP BY GROUPING SETS ((date_bin(…), status), (target_service_name, target_handler_name, status))` |
+| Scenario              | Query shape                                                                                                                                                                                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| V2 with entry indexes | `SELECT date_bin(bucket, transitioned_at, startTime), target_service_name, status, COUNT(1) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= startTime GROUP BY GROUPING SETS ((date_bin(…), status), (target_service_name, status))` |
 
-Overview sends this, `waiting`, `attention` and `busiest-keys` only on query
-engine V2 with entry indexes and stats tables (`readsInvocationEntryIndexes`).
-Other servers keep the Overview without them. The `transitioned_at` range reads
-the status transition index, so the cost follows the completions in the window,
-not everything kept. The grouping sets read the rows once: the per-service
-counts cost about as much as the chart alone.
+Overview sends this, `waiting` and `attention` only on query engine V2 with
+entry indexes and stats tables (`readsInvocationEntryIndexes`). Other servers
+keep the Overview without them. The `transitioned_at` range reads the status
+transition index, so the cost follows the completions in the window, not
+everything kept. The grouping sets read the rows once: the per-service counts
+cost about as much as the chart alone.
 
 ## `POST /query/v2/invocations/waiting`
 
@@ -221,18 +221,6 @@ query without `ORDER BY` stops at its first match.
 The errors are read in two steps because an invocation that retried for days
 can keep tens of thousands of `TransientError` events (35,000 and 9 MB for one
 invocation on a 1.8.1 lab): the first step returns only times.
-
-## `POST /query/v2/invocations/busiest-keys`
-
-The six keyed or scoped targets with the most actions (journal entries) in the
-last full minute, for Busiest keys on Overview. Each partition's leader keeps
-its busiest keys in memory, so the read is small and doesn't grow with the
-data kept. The table exists only with the experimental most-active-targets
-option, which `/version` reports as `most_active_targets_table`.
-
-| Scenario | Query shape                                                                                                                                   |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Keys     | `SELECT scope, service_name, service_key, num_actions, partition_action_share FROM sys_most_active_targets ORDER BY num_actions DESC LIMIT 6` |
 
 ## Point APIs
 

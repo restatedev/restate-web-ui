@@ -28,17 +28,15 @@ describe('toCompletedInvocationsBucketHref', () => {
     });
   });
 
-  it('narrows to a service and its handler', () => {
+  it('narrows to a service', () => {
     const href = toCompletedInvocationsBucketHref('/ui', {
       ...window,
       outcome: 'failed',
       service: 'Payments',
-      handler: 'charge',
     });
 
     expect(filters(href)).toEqual({
       filter_target_service_name: { operation: 'IN', value: ['Payments'] },
-      filter_target_handler_name: { operation: 'IN', value: ['charge'] },
       filter_status: { operation: 'IN', value: ['failed'] },
       filter_completed_at: { operation: 'BETWEEN', value: window },
     });

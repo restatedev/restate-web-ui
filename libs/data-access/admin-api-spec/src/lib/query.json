@@ -456,47 +456,6 @@
         }
       }
     },
-    "/query/v2/invocations/busiest-keys": {
-      "post": {
-        "tags": ["query-invocations"],
-        "summary": "List the busiest keys",
-        "description": "Lists the keyed and scoped targets with the most actions in each partition in the last full minute, from sys_most_active_targets.",
-        "operationId": "busiest_keys_v2",
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BusiestKeysV2RequestBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The busiest keys",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BusiestKeysV2Response"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid query",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/query/v2/invocations/completed-timeline": {
       "post": {
         "tags": ["query-invocations"],
@@ -5449,49 +5408,6 @@
           }
         }
       },
-      "BusiestKeysV2RequestBody": {
-        "type": "object",
-        "properties": {}
-      },
-      "BusiestKeysV2Response": {
-        "type": "object",
-        "required": ["keys", "queryDurationMs"],
-        "properties": {
-          "keys": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BusiestKeyV2"
-            }
-          },
-          "queryDurationMs": {
-            "type": "integer"
-          }
-        }
-      },
-      "BusiestKeyV2": {
-        "type": "object",
-        "required": ["service", "actions", "partitionShare"],
-        "properties": {
-          "service": {
-            "type": "string"
-          },
-          "key": {
-            "type": "string",
-            "description": "The virtual object or workflow key, if the target has one."
-          },
-          "scope": {
-            "type": "string"
-          },
-          "actions": {
-            "type": "integer",
-            "description": "Journal entries written in the minute. Approximate, never higher than the real count."
-          },
-          "partitionShare": {
-            "type": "number",
-            "description": "Share of its partition's actions, from 0 to 1."
-          }
-        }
-      },
       "AttentionInvocationsGroupV2": {
         "type": "object",
         "required": ["kind", "service", "count"],
@@ -5579,7 +5495,7 @@
           },
           "services": {
             "type": "array",
-            "description": "Completions per service and handler over the whole window.",
+            "description": "Completions per service over the whole window.",
             "items": {
               "$ref": "#/components/schemas/CompletedInvocationsTimelineServiceV2"
             }
@@ -5612,9 +5528,6 @@
         "required": ["service", "outcome", "count"],
         "properties": {
           "service": {
-            "type": "string"
-          },
-          "handler": {
             "type": "string"
           },
           "outcome": {

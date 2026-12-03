@@ -240,9 +240,9 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/completed-timeline-from-vqueues': {
     description:
-      'Count entries that completed per time bucket and outcome for the Completed chart on Overview, and per service and handler for the Completed column of the services table, in one read of the window. Overview sends it only on V2 with entry indexes, where the window reads the status transition index.',
+      'Count entries that completed per time bucket and outcome for the Completed chart on Overview, and per service for its By service view, in one read of the window. Overview sends it only on V2 with entry indexes, where the window reads the status transition index.',
     shape:
-      "SELECT date_bin(INTERVAL ?, transitioned_at, TIMESTAMP ?), target_service_name, target_handler_name, status, COUNT(1) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= ? GROUP BY GROUPING SETS ((date_bin(…), status), (target_service_name, target_handler_name, status))",
+      "SELECT date_bin(INTERVAL ?, transitioned_at, TIMESTAMP ?), target_service_name, status, COUNT(1) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= ? GROUP BY GROUPING SETS ((date_bin(…), status), (target_service_name, status))",
     tables: ['sys_vqueue_entry_status'],
   },
   'invocations-v2/waiting-by-service': {
@@ -272,13 +272,6 @@ export const QUERY_DEFINITIONS = {
     shape:
       'SELECT entry_id FROM sys_vqueue_entry_status WHERE status = ? AND target_service_name = ? [AND target_handler_name = ?] LIMIT 1',
     tables: ['sys_vqueue_entry_status'],
-  },
-  'invocations-v2/busiest-keys': {
-    description:
-      'List the keyed and scoped targets with the most actions in the last full minute for Busiest keys on Overview. The table is leader state with at most 4 targets for 25 keys per partition.',
-    shape:
-      'SELECT scope, service_name, service_key, num_actions, partition_action_share FROM sys_most_active_targets ORDER BY num_actions DESC LIMIT 6',
-    tables: ['sys_most_active_targets'],
   },
   'invocations-v2/attention-error-times': {
     description:

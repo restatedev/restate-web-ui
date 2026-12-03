@@ -727,26 +727,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/query/v2/invocations/busiest-keys': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * List the busiest keys
-     * @description Lists the keyed and scoped targets with the most actions in each partition in the last full minute, from sys_most_active_targets.
-     */
-    post: operations['busiest_keys_v2'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/query/v2/invocations/completed-timeline': {
     parameters: {
       query?: never;
@@ -3691,21 +3671,6 @@ export interface components {
       groups: components['schemas']['AttentionInvocationsGroupV2'][];
       queryDurationMs: number;
     };
-    BusiestKeysV2RequestBody: Record<string, never>;
-    BusiestKeysV2Response: {
-      keys: components['schemas']['BusiestKeyV2'][];
-      queryDurationMs: number;
-    };
-    BusiestKeyV2: {
-      service: string;
-      /** @description The virtual object or workflow key, if the target has one. */
-      key?: string;
-      scope?: string;
-      /** @description Journal entries written in the minute. Approximate, never higher than the real count. */
-      actions: number;
-      /** @description Share of its partition's actions, from 0 to 1. */
-      partitionShare: number;
-    };
     AttentionInvocationsGroupV2: {
       /**
        * @description paused: stopped until someone resumes them. retrying: waiting in the inbox for the next attempt after a failure.
@@ -3747,7 +3712,7 @@ export interface components {
       /** @enum {string} */
       bucket: 'PT5M' | 'PT1H' | 'P1D';
       buckets: components['schemas']['CompletedInvocationsTimelineBucketV2'][];
-      /** @description Completions per service and handler over the whole window. */
+      /** @description Completions per service over the whole window. */
       services: components['schemas']['CompletedInvocationsTimelineServiceV2'][];
       queryDurationMs: number;
     };
@@ -3763,7 +3728,6 @@ export interface components {
     };
     CompletedInvocationsTimelineServiceV2: {
       service: string;
-      handler?: string;
       /** @enum {string} */
       outcome: 'succeeded' | 'failed' | 'cancelled' | 'killed';
       count: number;
@@ -7060,39 +7024,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['AttentionInvocationsV2Response'];
-        };
-      };
-      /** @description Invalid query */
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-    };
-  };
-  busiest_keys_v2: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['BusiestKeysV2RequestBody'];
-      };
-    };
-    responses: {
-      /** @description The busiest keys */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['BusiestKeysV2Response'];
         };
       };
       /** @description Invalid query */

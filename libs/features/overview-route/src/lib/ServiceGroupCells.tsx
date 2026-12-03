@@ -15,15 +15,7 @@ import { RelativeDate } from '@restate/ui-tooltip';
 import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import type { ReactElement } from 'react';
-import { InvocationCountCell } from './InvocationCountCell';
-import {
-  getOutcomeEntries,
-  type CompletedColumn,
-} from './CompletedInvocationsCell';
-import {
-  COMPLETED_TIMELINE_OUTCOMES,
-  type CompletedOutcomeCounts,
-} from './completedTimeline';
+import { NotCompletedInvocationsCell } from './NotCompletedInvocationsCell';
 import { DueNowCell, OldestWaitCell } from './WaitingCells';
 import { getOldestDueAt } from './waitingTimes';
 import {
@@ -90,7 +82,6 @@ export function renderServiceGroupCell<T extends OverviewService>({
   waitingByService,
   waitingAsOf,
   isWaitingLoading,
-  completed,
   isLoading,
   isError,
 }: {
@@ -105,7 +96,6 @@ export function renderServiceGroupCell<T extends OverviewService>({
   waitingByService: Map<string, ServiceWaiting>;
   waitingAsOf?: string;
   isWaitingLoading: boolean;
-  completed: CompletedColumn;
   isLoading: boolean;
   isError: boolean;
 }): ReactElement {
@@ -169,9 +159,8 @@ export function renderServiceGroupCell<T extends OverviewService>({
     ).filter(({ name }) => name !== 'finished');
     const total = entries.reduce((sum, entry) => sum + entry.count, 0);
     return (
-      <InvocationCountCell
+      <NotCompletedInvocationsCell
         label={label}
-        noun="not-completed invocations"
         count={total}
         isLoading={isLoading}
         isError={isError}
@@ -183,39 +172,7 @@ export function renderServiceGroupCell<T extends OverviewService>({
           ariaLabel={`Not-completed invocation status for ${label}`}
           tooltipContent={`${formatNumber(total)} not completed in ${label}`}
         />
-      </InvocationCountCell>
-    );
-  }
-
-  if (column.id === 'completed') {
-    const counts: CompletedOutcomeCounts = {
-      total: 0,
-      outcomes: { succeeded: 0, failed: 0, cancelled: 0, killed: 0 },
-    };
-    for (const service of group.services) {
-      const serviceCounts = completed.byService.get(service.name);
-      if (!serviceCounts) continue;
-      counts.total += serviceCounts.total;
-      for (const outcome of COMPLETED_TIMELINE_OUTCOMES) {
-        counts.outcomes[outcome] += serviceCounts.outcomes[outcome];
-      }
-    }
-    return (
-      <InvocationCountCell
-        label={label}
-        noun="completed invocations"
-        count={counts.total}
-        isLoading={completed.isLoading}
-        isError={completed.isError}
-      >
-        <StackedStatusBar
-          total={counts.total}
-          statuses={getOutcomeEntries(counts)}
-          isLoading={completed.isLoading}
-          ariaLabel={`Completed invocation outcomes for ${label}`}
-          tooltipContent={`${formatNumber(counts.total)} completed in ${label}`}
-        />
-      </InvocationCountCell>
+      </NotCompletedInvocationsCell>
     );
   }
 
