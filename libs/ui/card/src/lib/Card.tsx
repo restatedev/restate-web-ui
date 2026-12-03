@@ -1,6 +1,7 @@
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
+import { ToggleButton, ToggleButtonGroup } from 'react-aria-components';
 import { tv, type Intent } from '@restate/util-styles';
 import {
   Children,
@@ -73,8 +74,12 @@ const cardHeaderStyles = tv({
   slots: {
     base: 'flex min-w-0 items-center gap-2 pr-2 pl-2.5',
     tab: 'relative z-1 -mb-px flex h-8 min-w-0 shrink-0 items-center gap-1.5 self-end rounded-t-lg border border-b-0 bg-subtle px-2.5',
+    tabs: 'flex min-w-0 items-end gap-0.5 self-end',
+    otherTab:
+      'relative -mb-px flex h-8 min-w-0 cursor-default items-center self-end rounded-t-lg border border-b-0 border-transparent px-2.5 text-muted outline-offset-[-2px] outline-focus transition-colors hover:bg-emphasis/70 hover:text-secondary focus-visible:outline-2',
+    otherTitle: 'truncate text-xs leading-4 font-semibold',
     icon: 'h-3.5 w-3.5 shrink-0',
-    title: 'truncate text-xs leading-none font-semibold',
+    title: 'truncate text-xs leading-4 font-semibold',
   },
   variants: {
     intent: {
@@ -124,6 +129,9 @@ export function CardHeader({
   icon,
   iconClassName,
   action,
+  tabs,
+  selectedTab,
+  onTabChange,
   className,
   children,
 }: PropsWithChildren<{
@@ -132,22 +140,64 @@ export function CardHeader({
   icon?: IconName;
   iconClassName?: string;
   action?: ReactNode;
+  tabs?: { id: string; title: string }[];
+  selectedTab?: string;
+  onTabChange?: (tab: string) => void;
   className?: string;
 }>) {
   const intent = useContext(CardIntentContext);
   const styles = cardHeaderStyles({ intent });
   return (
     <div className={styles.base({ className })}>
-      <span className={styles.tab()}>
-        {icon && (
-          <Icon
-            name={icon}
-            className={styles.icon({ className: iconClassName })}
-          />
-        )}
-        <h3 className={styles.title()}>{title}</h3>
-        {titleAddon}
-      </span>
+      {tabs ? (
+        <ToggleButtonGroup
+          aria-label={title}
+          selectionMode="single"
+          disallowEmptySelection
+          selectedKeys={selectedTab ? [selectedTab] : []}
+          onSelectionChange={(keys) => {
+            const [key] = keys;
+            if (key !== undefined && key !== selectedTab) {
+              onTabChange?.(String(key));
+            }
+          }}
+          className={styles.tabs()}
+        >
+          {tabs.map((tab) => (
+            <ToggleButton
+              key={tab.id}
+              id={tab.id}
+              className={({ isSelected }) =>
+                isSelected
+                  ? styles.tab({
+                      className:
+                        'cursor-default outline-offset-[-2px] outline-focus focus-visible:outline-2',
+                    })
+                  : styles.otherTab()
+              }
+            >
+              {({ isSelected }) => (
+                <span
+                  className={isSelected ? styles.title() : styles.otherTitle()}
+                >
+                  {tab.title}
+                </span>
+              )}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+      ) : (
+        <span className={styles.tab()}>
+          {icon && (
+            <Icon
+              name={icon}
+              className={styles.icon({ className: iconClassName })}
+            />
+          )}
+          <h3 className={styles.title()}>{title}</h3>
+          {titleAddon}
+        </span>
+      )}
       {children}
       <span className="min-w-2 flex-auto" />
       {action}
