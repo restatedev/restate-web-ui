@@ -12,8 +12,17 @@ const STATUS_COUNTS = new Map([
 ]);
 
 describe('service issues', () => {
-  it('reports only the failure rate globally and every threshold per service', () => {
-    expect(getGlobalIssues(STATUS_COUNTS)).toEqual([
+  it('reports only the failure rate globally next to Needs attention, and every threshold otherwise', () => {
+    expect(getGlobalIssues(STATUS_COUNTS).map(({ status }) => status)).toEqual([
+      'failed',
+      'backing-off',
+      'paused',
+      'new',
+      'ready',
+    ]);
+    expect(
+      getGlobalIssues(STATUS_COUNTS, { showsNeedsAttention: true }),
+    ).toEqual([
       {
         kind: 'sla',
         severity: 'low',

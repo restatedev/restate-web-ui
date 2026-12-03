@@ -464,6 +464,7 @@ function OverviewContent() {
     filter,
     setFilter,
     triggerManualRefresh,
+    readsEntryIndexes,
   } = useOverviewContext();
   const completionChart = useCompletionChart();
   const inFlightChart = useInFlightChart();
@@ -769,11 +770,19 @@ function OverviewContent() {
         </div>
       </div>
 
-      <div ref={setPanelEl} aria-hidden className="mt-8 h-0 w-full shrink-0" />
-      <div className="relative z-30 grid w-full grid-cols-1 gap-3 px-4 @min-[64rem]/hero:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[108rem]/hero:px-8">
-        <CompletedTimelineCard />
-        <NeedsAttentionCard />
-      </div>
+      {readsEntryIndexes && (
+        <>
+          <div
+            ref={setPanelEl}
+            aria-hidden
+            className="mt-8 h-0 w-full shrink-0"
+          />
+          <div className="relative z-30 grid w-full grid-cols-1 gap-3 px-4 @min-[64rem]/hero:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[108rem]/hero:px-8">
+            <CompletedTimelineCard />
+            <NeedsAttentionCard />
+          </div>
+        </>
+      )}
 
       <div
         data-overview-refresh-bounce=""
@@ -782,6 +791,10 @@ function OverviewContent() {
         <IssuesBannerStack />
         <div className="h-5" />
       </div>
+
+      {!readsEntryIndexes && (
+        <div ref={setPanelEl} aria-hidden className="h-0 w-full shrink-0" />
+      )}
 
       <ContentPanel
         className="z-20 w-full"

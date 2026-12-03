@@ -32,81 +32,109 @@ describe('POST /query/v2/invocations/attention', () => {
     vi.setSystemTime('2026-01-01T00:10:00.000Z');
   });
 
-  it('counts paused and retrying entries per handler with the latest error of one of each', async () => {
+  it('counts problems from the service stats and reads the latest error of a recent or any invocation of each', async () => {
     setResponder((statement) => {
+      if (statement.includes('sys_service_stats')) {
+        return [
+          {
+            service_name: 'Imports',
+            handler: 'run',
+            status: 'paused',
+            count: '1695',
+          },
+          {
+            service_name: 'Webhooks',
+            handler: 'deliver',
+            status: 'backing-off',
+            count: 833,
+          },
+          {
+            service_name: 'Archive',
+            handler: 'run',
+            status: 'paused',
+            count: 4,
+          },
+          { service_name: 'Empty', handler: 'run', status: 'paused', count: 0 },
+        ];
+      }
+      if (statement.includes('first_value')) {
+        return [
+          {
+            service_name: 'Imports',
+            handler: 'run',
+            status: 'paused',
+            sample_id: 'inv_paused',
+          },
+          {
+            service_name: 'Webhooks',
+            handler: 'deliver',
+            status: 'backing-off',
+            sample_id: 'inv_retry',
+          },
+        ];
+      }
+      if (statement.includes('LIMIT 1')) {
+        return [{ sample_id: 'inv_archive' }];
+      }
       if (statement.includes('MAX(appended_at)')) {
         return [
           { id: 'inv_paused', appended_at: '2026-01-01T00:01:00.000Z' },
           { id: 'inv_retry', appended_at: '2026-01-01T00:09:00.000Z' },
         ];
       }
-      return statement.includes('sys_journal_events')
-        ? [
-            {
-              id: 'inv_paused',
-              event_type: 'Paused',
-              appended_at: '2026-01-01T00:01:00Z',
-              event_json: PAUSED_EVENT,
-            },
-            {
-              id: 'inv_retry',
-              event_type: 'TransientError',
-              appended_at: '2026-01-01T00:01:00Z',
-              event_json: OLDER_RETRY_EVENT,
-            },
-            {
-              id: 'inv_retry',
-              event_type: 'TransientError',
-              appended_at: '2026-01-01T00:09:00Z',
-              event_json: LATEST_RETRY_EVENT,
-            },
-          ]
-        : [
-            {
-              service_name: 'Imports',
-              handler_name: 'run',
-              stage: 'paused',
-              count: '1695',
-              sample_id: 'inv_paused',
-            },
-            {
-              service_name: 'Webhooks',
-              handler_name: 'deliver',
-              stage: 'inbox',
-              count: 833,
-              sample_id: 'inv_retry',
-            },
-            {
-              service_name: 'Empty',
-              handler_name: 'run',
-              stage: 'inbox',
-              count: 0,
-              sample_id: 'inv_none',
-            },
-          ];
+      return [
+        {
+          id: 'inv_paused',
+          event_type: 'Paused',
+          appended_at: '2026-01-01T00:01:00Z',
+          event_json: PAUSED_EVENT,
+        },
+        {
+          id: 'inv_retry',
+          event_type: 'TransientError',
+          appended_at: '2026-01-01T00:01:00Z',
+          event_json: OLDER_RETRY_EVENT,
+        },
+        {
+          id: 'inv_retry',
+          event_type: 'TransientError',
+          appended_at: '2026-01-01T00:09:00Z',
+          event_json: LATEST_RETRY_EVENT,
+        },
+      ];
     });
 
     const response = await post('/v2/invocations/attention', {}, V2);
 
     expect(sql).toMatchInlineSnapshot(`
       [
+        "SELECT service_name, handler, status, SUM(num_entries) AS count
+            FROM sys_service_stats
+            WHERE status IN ('paused', 'backing-off')
+            GROUP BY service_name, handler, status",
         "SELECT
               target_service_name AS service_name,
-              target_handler_name AS handler_name,
-              stage,
-              COUNT(1) AS count,
-              MIN(entry_id) AS sample_id
+              target_handler_name AS handler,
+              status,
+              first_value(entry_id ORDER BY transitioned_at DESC) AS sample_id
             FROM sys_vqueue_entry_status
-            WHERE stage IN ('inbox', 'paused') AND (stage = 'paused' OR status = 'backing-off')
-            GROUP BY target_service_name, target_handler_name, stage",
+            WHERE status IN ('paused', 'backing-off')
+              AND transitioned_at >= '2025-12-31T23:10:00.000Z'
+            GROUP BY target_service_name, target_handler_name, status",
+        "SELECT entry_id AS sample_id
+            FROM sys_vqueue_entry_status
+            WHERE status = 'paused'
+              AND target_service_name = 'Archive'
+              AND target_handler_name = 'run'
+            LIMIT 1",
         "SELECT id, MAX(appended_at) AS appended_at
             FROM sys_journal_events
-            WHERE id IN ('inv_paused', 'inv_retry')
+            WHERE id IN ('inv_paused', 'inv_retry', 'inv_archive')
               AND event_type IN ('Paused', 'TransientError')
             GROUP BY id",
         "SELECT id, event_type, appended_at, event_json
             FROM sys_journal_events
-            WHERE id IN ('inv_paused', 'inv_retry')
+            WHERE id IN ('inv_paused', 'inv_retry', 'inv_archive')
               AND event_type IN ('Paused', 'TransientError')
               AND appended_at IN ('2026-01-01T00:01:00.000Z', '2026-01-01T00:09:00.000Z')",
       ]
@@ -137,74 +165,19 @@ describe('POST /query/v2/invocations/attention', () => {
             invocationId: 'inv_retry',
           },
         },
+        { kind: 'paused', service: 'Archive', handler: 'run', count: 4 },
       ],
       queryDurationMs: 0,
     });
   });
 
-  it('counts per queue and joins the queue metadata when entries do not name their service', async () => {
-    setResponder((statement) =>
-      statement.includes('sys_journal_events')
-        ? []
-        : [
-            {
-              service_name: 'Ledger',
-              stage: 'paused',
-              count: 4,
-              sample_id: 'inv_a',
-            },
-            {
-              service_name: 'Ledger',
-              stage: 'inbox',
-              count: 9,
-              sample_id: 'inv_b',
-            },
-          ],
-    );
-
-    const response = await post('/v2/invocations/attention', {});
-
-    expect(sql[0]).toMatchInlineSnapshot(`
-      "SELECT
-              m.service_name,
-              p.stage,
-              SUM(p.count) AS count,
-              MIN(p.sample_id) AS sample_id
-            FROM (
-              SELECT
-                id,
-                stage,
-                COUNT(1) AS count,
-                MIN(entry_id) AS sample_id
-              FROM sys_vqueues
-              WHERE stage IN ('inbox', 'paused') AND (stage = 'paused' OR status = 'backing-off')
-              GROUP BY id, stage
-            ) p
-            JOIN sys_vqueue_meta m ON m.id = p.id
-            GROUP BY m.service_name, p.stage"
-    `);
-    expect(await response.json()).toEqual({
-      groups: [
-        { kind: 'retrying', service: 'Ledger', count: 9 },
-        { kind: 'paused', service: 'Ledger', count: 4 },
-      ],
-      queryDurationMs: 0,
-    });
-  });
-
-  it('keeps the counts when the errors cannot be read, and skips the read when nothing needs attention', async () => {
+  it('keeps the counts when the samples cannot be read, and reads nothing else when nothing needs attention', async () => {
     setResponder((statement) => {
-      if (statement.includes('sys_journal_events')) {
+      if (statement.includes('first_value')) {
         throw new Error('rate limited');
       }
       return [
-        {
-          service_name: 'Imports',
-          handler_name: 'run',
-          stage: 'paused',
-          count: 2,
-          sample_id: 'inv_paused',
-        },
+        { service_name: 'Imports', handler: 'run', status: 'paused', count: 2 },
       ];
     });
 

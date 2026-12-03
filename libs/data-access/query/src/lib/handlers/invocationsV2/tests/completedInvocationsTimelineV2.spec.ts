@@ -1,11 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
-const V2 = {
-  'content-type': 'application/json',
-  'x-restate-features': 'sys_vqueues.target_columns,query_engine_v2_default',
-};
-
 describe('POST /query/v2/invocations/completed-timeline', () => {
   const { sql, post, setResponder } = createInvocationV2QueryTestHarness();
 
@@ -14,7 +9,7 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
     vi.setSystemTime('2026-01-02T00:30:00.000Z');
   });
 
-  it('buckets finished entries by outcome from sys_vqueues on V1', async () => {
+  it('buckets finished entries by outcome', async () => {
     setResponder(() => [
       {
         bucket_start: '2026-01-01T01:00:00Z',
@@ -49,7 +44,7 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
               date_bin(INTERVAL '1 hour', transitioned_at, TIMESTAMP '2026-01-01T00:00:00.000Z') AS bucket_start,
               status,
               COUNT(1) AS count
-            FROM sys_vqueues
+            FROM sys_vqueue_entry_status
             WHERE stage = 'finished'
               AND transitioned_at >= '2026-01-01T00:00:00.000Z'
             GROUP BY 1, 2",
@@ -64,27 +59,6 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
         { start: '2026-01-01T01:00:00.000Z', outcome: 'succeeded', count: 40 },
       ],
     });
-  });
-
-  it('reads sys_vqueue_entry_status on query engine V2', async () => {
-    await post(
-      '/v2/invocations/completed-timeline',
-      { startTime: '2026-01-02T00:00:00.000Z', bucket: 'PT5M' },
-      V2,
-    );
-
-    expect(sql).toMatchInlineSnapshot(`
-      [
-        "SELECT
-              date_bin(INTERVAL '5 minutes', transitioned_at, TIMESTAMP '2026-01-02T00:00:00.000Z') AS bucket_start,
-              status,
-              COUNT(1) AS count
-            FROM sys_vqueue_entry_status
-            WHERE stage = 'finished'
-              AND transitioned_at >= '2026-01-02T00:00:00.000Z'
-            GROUP BY 1, 2",
-      ]
-    `);
   });
 
   it('rejects an unknown bucket, a bad start and too many buckets', async () => {

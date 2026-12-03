@@ -5,7 +5,6 @@ const headers = (features: string[]) => ({
   'content-type': 'application/json',
   'x-restate-features': features.join(','),
 });
-const TARGET_COLUMNS = headers(['sys_vqueues.target_columns']);
 const V2 = headers(['sys_vqueues.target_columns', 'query_engine_v2_default']);
 
 const LOCK_EXAMPLE = '{"resource":"lock","lock_name":"Ledger/acct-1"}';
@@ -61,17 +60,17 @@ describe('POST /query/v2/invocations/waiting', () => {
           ],
     );
 
-    const response = await post('/v2/invocations/waiting', {}, TARGET_COLUMNS);
+    const response = await post('/v2/invocations/waiting', {}, V2);
 
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
               target_service_name AS service_name,
               COUNT(1) AS due,
-              MIN(CASE WHEN run_at > transitioned_at THEN run_at ELSE transitioned_at END) AS oldest_due_at
-            FROM sys_vqueues
+              MIN(CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END) AS oldest_due_at
+            FROM sys_vqueue_entry_status
             WHERE stage = 'inbox'
-              AND run_at <= '2026-01-01T00:10:00.000Z'
+              AND next_at <= '2026-01-01T00:10:00.000Z'
             GROUP BY target_service_name",
         "SELECT
               m.service_name,
@@ -126,46 +125,6 @@ describe('POST /query/v2/invocations/waiting', () => {
     });
   });
 
-  it('reads entry statuses by next_at on query engine V2', async () => {
-    await post('/v2/invocations/waiting', {}, V2);
-
-    expect(sql.find((statement) => !statement.includes('sys_scheduler')))
-      .toMatchInlineSnapshot(`
-        "SELECT
-                target_service_name AS service_name,
-                COUNT(1) AS due,
-                MIN(CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END) AS oldest_due_at
-              FROM sys_vqueue_entry_status
-              WHERE stage = 'inbox'
-                AND next_at <= '2026-01-01T00:10:00.000Z'
-              GROUP BY target_service_name"
-      `);
-  });
-
-  it('groups per queue and joins the queue metadata when entries do not name their service', async () => {
-    await post('/v2/invocations/waiting', {});
-
-    expect(sql.find((statement) => !statement.includes('sys_scheduler')))
-      .toMatchInlineSnapshot(`
-        "SELECT
-                m.service_name,
-                SUM(d.due) AS due,
-                MIN(d.oldest_due_at) AS oldest_due_at
-              FROM (
-                SELECT
-                  id,
-                  COUNT(1) AS due,
-                  MIN(CASE WHEN run_at > transitioned_at THEN run_at ELSE transitioned_at END) AS oldest_due_at
-                FROM sys_vqueues
-                WHERE stage = 'inbox'
-                  AND run_at <= '2026-01-01T00:10:00.000Z'
-                GROUP BY id
-              ) d
-              JOIN sys_vqueue_meta m ON m.id = d.id
-              GROUP BY m.service_name"
-      `);
-  });
-
   it('still answers with due counts when the scheduler cannot be read', async () => {
     setResponder((statement) => {
       if (statement.includes('sys_scheduler')) {
@@ -174,7 +133,7 @@ describe('POST /query/v2/invocations/waiting', () => {
       return [{ service_name: 'Ledger', due: 2 }];
     });
 
-    const response = await post('/v2/invocations/waiting', {}, TARGET_COLUMNS);
+    const response = await post('/v2/invocations/waiting', {}, V2);
 
     expect(await response.json()).toEqual({
       asOf: '2026-01-01T00:10:00.000Z',

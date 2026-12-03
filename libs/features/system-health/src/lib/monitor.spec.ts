@@ -1,9 +1,10 @@
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, describe, expect, it } from 'vitest';
 import { issueQueue } from './issue-queue';
 import { createSystemHealthMonitor } from './monitor';
 
 const SUMMARY_PATH = '/query/v2/invocations/summary';
+const ATTENTION_PATH = '/query/v2/invocations/attention';
 
 function stage(key: string, statuses: string[], count: number) {
   return {
@@ -67,6 +68,14 @@ function fetchSummary(client: QueryClient, view: string, data: unknown) {
   });
 }
 
+function showNeedsAttention(client: QueryClient) {
+  return new QueryObserver(client, {
+    queryKey: [ATTENTION_PATH],
+    queryFn: async () => ({ groups: [], queryDurationMs: 0 }),
+    meta: { overviewRefresh: true, path: ATTENTION_PATH, method: 'post' },
+  }).subscribe(() => undefined);
+}
+
 function issueLabels() {
   return issueQueue.visibleToasts.map(({ content }) => content.label);
 }
@@ -91,11 +100,19 @@ describe('createSystemHealthMonitor', () => {
     ]);
   });
 
-  it('leaves paused, retrying and waiting invocations to Needs attention', async () => {
+  it('leaves paused, retrying and waiting invocations to Needs attention while it is shown', async () => {
     const client = new QueryClient();
     cleanup = createSystemHealthMonitor(client).cleanup;
 
     await fetchSummary(client, 'all', SUMMARY_WITH_STUCK_WORK);
+    expect(issueLabels()).toHaveLength(4);
+
+    const hideNeedsAttention = showNeedsAttention(client);
+    await fetchSummary(client, 'all', SUMMARY_WITH_STUCK_WORK);
     expect(issueLabels()).toEqual([]);
+
+    hideNeedsAttention();
+    await fetchSummary(client, 'all', SUMMARY_WITH_STUCK_WORK);
+    expect(issueLabels()).toHaveLength(4);
   });
 });

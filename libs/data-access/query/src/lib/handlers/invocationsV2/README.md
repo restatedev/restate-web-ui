@@ -168,14 +168,15 @@ Sampled is the default mode. Time bounds are applied before `LIMIT S`.
 Counts completions per bucket and outcome for the Overview chart: `bucket` is
 `PT5M`, `PT1H` or `P1D`, at most 1,000 buckets from `startTime`.
 
-| Scenario | Query shape                                                                                                                                                    |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| VQueue   | `SELECT date_bin(bucket, transitioned_at, startTime), status, COUNT(1) FROM <entries> WHERE stage = 'finished' AND transitioned_at >= startTime GROUP BY 1, 2` |
+| Scenario              | Query shape                                                                                                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| V2 with entry indexes | `SELECT date_bin(bucket, transitioned_at, startTime), status, COUNT(1) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= startTime GROUP BY 1, 2` |
 
-`<entries>` is `sys_vqueue_entry_status` on query engine V2, where the
-`transitioned_at` range reads an index, and `sys_vqueues` otherwise, where it
-scans every kept finished entry. The Overview loads the chart by itself only on
-V2 with entry indexes or when at most 2,000,000 completed invocations are kept.
+Overview sends this, `waiting` and `attention` only on query engine V2 with
+entry indexes and stats tables (`readsInvocationEntryIndexes`). Other servers
+keep the Overview without them. The `transitioned_at` range reads the status
+transition index, so the cost follows the completions in the window, not
+everything kept.
 
 ## `POST /query/v2/invocations/waiting`
 
@@ -185,29 +186,34 @@ scheduler says holds their queues. The two queries run in parallel; when the
 scheduler query fails, the response keeps the counts and sets
 `blockedIsUnavailable`.
 
-| Scenario                     | Query shape                                                                                                                                                                                               |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Entries name their service   | `SELECT target_service_name, COUNT(1), MIN(CASE WHEN run_at > transitioned_at THEN run_at ELSE transitioned_at END) FROM <entries> WHERE stage = 'inbox' AND run_at <= asOf GROUP BY target_service_name` |
-| Entries without target names | The same aggregate per queue `id`, then `JOIN sys_vqueue_meta` on `id` and `GROUP BY service_name`; the join only sees queues with due entries                                                            |
-| Held by                      | `SELECT service_name, blocked_on, COUNT(1), SUM(num_inbox), MIN(blocked_on_json) FROM sys_scheduler s JOIN sys_vqueue_meta m ON m.id = s.id WHERE status = 'blocked' GROUP BY 1, 2`                       |
+| Scenario | Query shape                                                                                                                                                                                                                |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Due now  | `SELECT target_service_name, COUNT(1), MIN(CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END) FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND next_at <= asOf GROUP BY target_service_name` |
+| Held by  | `SELECT service_name, blocked_on, COUNT(1), SUM(num_inbox), MIN(blocked_on_json) FROM sys_scheduler s JOIN sys_vqueue_meta m ON m.id = s.id WHERE status = 'blocked' GROUP BY 1, 2`                                        |
 
-On query engine V2, `<entries>` is `sys_vqueue_entry_status` and `run_at` is
-`next_at`.
+The due query reads the whole inbox: no index serves `next_at` yet.
 
 ## `POST /query/v2/invocations/attention`
 
 Paused invocations and inbox invocations backing off after a failure, per
 service and handler, for Needs attention on Overview, with the latest error of
-one invocation of each of the ten biggest groups. Retries that a deployment
-handles without the scheduler stay in `running` and are not counted. The error
-read is best effort: when it fails, the counts come back without errors.
+one invocation of each of the ten biggest groups. Since 1.8.2 an entry's status
+follows from its stage, so `status IN ('paused', 'backing-off')` is exactly the
+paused stage plus the inbox entries backing off. Retries that a deployment
+handles without the scheduler stay `running` and are not counted. Samples and
+errors are best effort: when they fail, the counts come back without errors.
 
-| Scenario                     | Query shape                                                                                                                                                                                           |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Entries name their service   | `SELECT target_service_name, target_handler_name, stage, COUNT(1), MIN(entry_id) FROM <entries> WHERE stage IN ('inbox', 'paused') AND (stage = 'paused' OR status = 'backing-off') GROUP BY 1, 2, 3` |
-| Entries without target names | The same aggregate per queue `id` and `stage`, then `JOIN sys_vqueue_meta` on `id` and `GROUP BY service_name, stage`; no handler                                                                     |
-| Latest error times           | `SELECT id, MAX(appended_at) FROM sys_journal_events WHERE id IN (samples) AND event_type IN ('Paused', 'TransientError') GROUP BY id`                                                                |
-| Latest errors                | `SELECT id, event_type, appended_at, event_json FROM sys_journal_events WHERE id IN (samples) AND event_type IN (...) AND appended_at IN (latest times)`                                              |
+| Scenario           | Query shape                                                                                                                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Counts             | `SELECT service_name, handler, status, SUM(num_entries) FROM sys_service_stats WHERE status IN ('paused', 'backing-off') GROUP BY 1, 2, 3`                                                                                                 |
+| Recent samples     | `SELECT target_service_name, target_handler_name, status, first_value(entry_id ORDER BY transitioned_at DESC) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND transitioned_at >= now - 1 hour GROUP BY 1, 2, 3` |
+| Any sample         | For a group without changes in the last hour: `SELECT entry_id FROM sys_vqueue_entry_status WHERE status = ? AND target_service_name = ? AND target_handler_name = ? LIMIT 1`                                                              |
+| Latest error times | `SELECT id, MAX(appended_at) FROM sys_journal_events WHERE id IN (samples) AND event_type IN ('Paused', 'TransientError') GROUP BY id`                                                                                                     |
+| Latest errors      | `SELECT id, event_type, appended_at, event_json FROM sys_journal_events WHERE id IN (samples) AND event_type IN (...) AND appended_at IN (latest times)`                                                                                   |
+
+Every read is bounded: the stats don't grow with the number of problems, the
+recent samples read only the last hour of the status transition index, and a
+query without `ORDER BY` stops at its first match.
 
 The errors are read in two steps because an invocation that retried for days
 can keep tens of thousands of `TransientError` events (35,000 and 9 MB for one

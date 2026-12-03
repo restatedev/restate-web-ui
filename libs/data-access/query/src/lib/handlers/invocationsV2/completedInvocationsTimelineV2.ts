@@ -1,6 +1,5 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import type { QueryContext } from '../shared.js';
-import { vqueueEntriesTable } from '../vqueue.js';
 import { badRequest, sqlString } from './shared.js';
 
 export type CompletedInvocationsTimelineV2Args =
@@ -50,7 +49,6 @@ export async function completedInvocationsTimelineV2(
     return badRequest(`The range can span at most ${MAX_BUCKETS} buckets`);
   }
   const startIso = start.toISOString();
-  const { table } = vqueueEntriesTable(this.features);
   const startedAt = Date.now();
   const { rows } = (await this.query(
     `
@@ -58,7 +56,7 @@ export async function completedInvocationsTimelineV2(
         date_bin(INTERVAL '${size.interval}', transitioned_at, TIMESTAMP ${sqlString(startIso)}) AS bucket_start,
         status,
         COUNT(1) AS count
-      FROM ${table}
+      FROM sys_vqueue_entry_status
       WHERE stage = 'finished'
         AND transitioned_at >= ${sqlString(startIso)}
       GROUP BY 1, 2
