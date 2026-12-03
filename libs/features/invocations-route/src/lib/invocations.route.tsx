@@ -140,6 +140,7 @@ import {
 import { useIsRailVisible } from './rail/useIsRailVisible';
 import { Link } from '@restate/ui-link';
 import { InvocationsPanel } from './rail/InvocationsPanel';
+import { InfoButton } from './rail/RailList';
 import { Sort } from './QueryButton';
 
 const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
@@ -1252,6 +1253,11 @@ function Footnote({
 
   const visibleCount = data?.rows?.length ?? 0;
   const isTruncated = visibleCount > 0 && visibleCount < totalCount;
+  const partialScanHint = data?.isPartial
+    ? data.mode === 'sampled'
+      ? 'Switch to Complete in View to see every matching invocation'
+      : 'Some matching invocations may be missing'
+    : undefined;
 
   return (
     <div className="flex w-full flex-row-reverse flex-wrap items-center gap-2 pt-3 pr-4 pb-2 pl-2 text-center text-xs text-subtle">
@@ -1305,6 +1311,18 @@ function Footnote({
             </>
           )}{' '}
           as of <span className="font-medium text-muted">{duration} ago</span>
+          {partialScanHint && (
+            <>
+              {' · '}
+              <span className="-my-1 inline-flex items-center gap-0.5">
+                <span className="font-medium text-muted">Partial scan</span>
+                <InfoButton
+                  info={partialScanHint}
+                  label="About the partial scan"
+                />
+              </span>
+            </>
+          )}
         </div>
       )}
     </div>
