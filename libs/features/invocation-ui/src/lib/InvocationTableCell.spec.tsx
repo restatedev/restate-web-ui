@@ -58,4 +58,43 @@ describe('InvocationTableCell', () => {
 
     expect(screen.getByRole('rowheader').textContent).toBe(id);
   });
+
+  it('fits the ID to its cell: keeps the tail, then hides the chevron and the icon as the cell narrows', () => {
+    const id = 'inv_1cta8AuQOSqF3lILAYuDFPveNarXK281ml';
+    render(
+      <MemoryRouter>
+        <Table aria-label="Invocations">
+          <TableHeader>
+            <Column isRowHeader>ID</Column>
+          </TableHeader>
+          <TableBody>
+            <Row>
+              <InvocationTableCell column="id" row={{ id }} />
+            </Row>
+          </TableBody>
+        </Table>
+      </MemoryRouter>,
+    );
+
+    const cell = screen.getByRole('rowheader');
+    const classes = (element: Element | null | undefined) =>
+      element?.getAttribute('class')?.split(/\s+/) ?? [];
+    expect(classes(cell.querySelector('[class*="@container/id"]'))).toContain(
+      '@container/id',
+    );
+    const head = [...cell.querySelectorAll('span')].find(
+      (span) => span.textContent === id.slice(0, -5) && span.style.minWidth,
+    );
+    expect(head?.style.minWidth).toBe('min(7ch, 100%)');
+    expect(head?.nextElementSibling?.textContent).toBe(id.slice(-5));
+    expect(classes(cell.querySelector('[data-invocation-icon]'))).toEqual(
+      expect.arrayContaining([
+        '@max-[10rem]/id:size-5',
+        '@max-[7rem]/id:hidden',
+      ]),
+    );
+    expect(classes(cell.querySelector('.lucide-chevron-right'))).toContain(
+      '@max-[10rem]/id:hidden',
+    );
+  });
 });

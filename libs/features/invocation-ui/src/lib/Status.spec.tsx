@@ -198,7 +198,7 @@ function classes(element: Element | null | undefined) {
 describe('fit density', () => {
   const now = new Date().toISOString();
 
-  it('keeps the status on one 20px line and drops detail words, chevrons and "for" as the cell narrows', () => {
+  it('keeps the status on one 24px line and drops detail words, chevrons and "for" as the cell narrows', () => {
     const { container } = render(
       <Status
         density="fit"
@@ -215,15 +215,16 @@ describe('fit density', () => {
 
     expect(classes(container.firstElementChild)).toContain('@container/status');
     expect(classes(screen.getByText('Suspended').closest('.badge'))).toEqual(
-      expect.arrayContaining(['h-5', 'pr-px']),
+      expect.arrayContaining(['h-6', 'pr-px']),
     );
     const awaiting = screen.getByRole('button', { name: 'Awaiting 1 entry' });
     expect(classes(awaiting)).toEqual(
-      expect.arrayContaining(['h-4', 'border-transparent']),
+      expect.arrayContaining(['h-5', 'border', 'py-0']),
     );
+    expect(classes(awaiting)).not.toContain('border-transparent');
     expect(
       classes(awaiting.querySelector('.lucide-chevrons-up-down')),
-    ).toContain('@max-[15rem]/status:hidden');
+    ).toContain('@max-[12rem]/status:hidden');
     const count = awaiting.querySelector('[class*="@max-[10rem]"]');
     expect(count?.textContent).toBe('1 entry');
     expect(classes(count?.querySelector('span'))).toContain(
@@ -264,7 +265,7 @@ describe('fit density', () => {
       </>,
     );
 
-    expect(container.querySelector('[class*="@max-[12rem]"]')).toBeNull();
+    expect(container.querySelector('span[class*="@max-[12rem]"]')).toBeNull();
     expect(container.textContent).toContain('in ');
     expect(classes(screen.getByText('500'))).toContain(
       '@max-[10rem]/status:hidden',
@@ -290,6 +291,6 @@ describe('fit density', () => {
     ).not.toContain('h-5');
     expect(
       classes(screen.getByRole('button', { name: /awaiting 1 entry/ })),
-    ).not.toContain('h-4');
+    ).not.toContain('py-0');
   });
 });

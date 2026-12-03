@@ -81,22 +81,11 @@ const invocationTableCellStyles = tv({
       true: 'pr-2',
       false: '',
     },
-    isStatus: {
-      true: '',
-      false: '',
-    },
     isCompact: {
       true: '',
       false: 'align-top',
     },
   },
-  compoundVariants: [
-    {
-      isStatus: true,
-      isCompact: false,
-      className: 'pt-2.5',
-    },
-  ],
 });
 
 function InvocationTableId({
@@ -115,6 +104,7 @@ function InvocationTableId({
       size={size}
       truncateInMiddle
       popover={false}
+      density="fit"
     />
   );
 }
@@ -300,7 +290,6 @@ export function InvocationTableCell({
     <Cell
       className={invocationTableCellStyles({
         isTarget: column === 'target',
-        isStatus: column === 'status',
         isCompact,
         className,
       })}

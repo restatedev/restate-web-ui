@@ -111,7 +111,7 @@ const styles = tv({
       md: 'max-md:pr-2',
     },
     isFit: {
-      true: 'h-5 shrink-0 gap-1 rounded-md px-1.5 py-0',
+      true: 'h-6 shrink-0 gap-1 rounded-lg px-2 py-0',
       false: '',
     },
   },

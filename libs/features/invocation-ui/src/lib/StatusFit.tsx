@@ -9,10 +9,10 @@ export function useStatusFit() {
 
 export const statusFitStyles = tv({
   slots: {
-    detail: 'h-4 gap-0.5 rounded-sm border-transparent px-1 py-0 shadow-none',
+    detail: 'py-0',
     detailValue: 'min-w-0 truncate @max-[10rem]/status:hidden',
     detailWord: '@max-[15rem]/status:hidden',
-    detailChevrons: '@max-[15rem]/status:hidden',
+    detailChevrons: '@max-[12rem]/status:hidden',
     timePrefix: '@max-[12rem]/status:hidden',
   },
 });
