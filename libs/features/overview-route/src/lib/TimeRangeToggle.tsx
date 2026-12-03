@@ -15,16 +15,20 @@ const COMPLETION_RANGES = [
   { value: 'ALL', label: 'Overall', contextLabel: 'Overall' },
 ] as const;
 
-export function CompletionTimeRangeToggle({
+export function TimeRangeDropdown<T extends string>({
+  title,
+  ranges,
   value,
   onChange,
 }: {
-  value: CompletionTimeRange;
-  onChange: (value: CompletionTimeRange) => void;
+  title: string;
+  ranges: readonly { value: T; label: string; contextLabel: string }[];
+  value: T;
+  onChange: (value: T) => void;
 }) {
   const contextLabel =
-    COMPLETION_RANGES.find((range) => range.value === value)?.contextLabel ??
-    'Past hour';
+    ranges.find((range) => range.value === value)?.contextLabel ??
+    ranges[0]?.contextLabel;
 
   return (
     <Dropdown>
@@ -32,14 +36,14 @@ export function CompletionTimeRangeToggle({
         <ChartContextTrigger>{contextLabel}</ChartContextTrigger>
       </DropdownTrigger>
       <DropdownPopover>
-        <DropdownSection title="Completed time range">
+        <DropdownSection title={title}>
           <DropdownMenu
             selectable
             selectedItems={[value]}
-            onSelect={(key) => key && onChange(key as CompletionTimeRange)}
-            aria-label="Completed time range"
+            onSelect={(key) => key && onChange(key as T)}
+            aria-label={title}
           >
-            {COMPLETION_RANGES.map((range) => (
+            {ranges.map((range) => (
               <DropdownItem key={range.value} value={range.value}>
                 {range.label}
               </DropdownItem>
@@ -48,5 +52,22 @@ export function CompletionTimeRangeToggle({
         </DropdownSection>
       </DropdownPopover>
     </Dropdown>
+  );
+}
+
+export function CompletionTimeRangeToggle({
+  value,
+  onChange,
+}: {
+  value: CompletionTimeRange;
+  onChange: (value: CompletionTimeRange) => void;
+}) {
+  return (
+    <TimeRangeDropdown
+      title="Completed time range"
+      ranges={COMPLETION_RANGES}
+      value={value}
+      onChange={onChange}
+    />
   );
 }
