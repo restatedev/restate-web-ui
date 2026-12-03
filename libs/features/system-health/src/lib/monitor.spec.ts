@@ -17,14 +17,37 @@ function stage(key: string, statuses: string[], count: number) {
   };
 }
 
-const SUMMARY_WITH_PENDING_BACKLOG = {
+const SUMMARY_WITH_FAILURES = {
+  stageBuckets: [stage('finished', ['succeeded', 'failed'], 200)],
+  statusBuckets: [
+    {
+      key: 'succeeded',
+      label: 'Succeeded',
+      statuses: ['succeeded'],
+      count: 150,
+    },
+    { key: 'failed', label: 'Failed', statuses: ['failed'], count: 50 },
+  ],
+  serviceBuckets: [],
+};
+
+const SUMMARY_WITH_STUCK_WORK = {
   stageBuckets: [
-    stage('inbox', ['new'], 200),
+    stage('inbox', ['new', 'ready', 'backing-off'], 300),
     stage('running', ['running'], 100),
+    stage('paused', ['paused'], 100),
   ],
   statusBuckets: [
-    { key: 'new', label: 'New', statuses: ['new'], count: 200 },
+    { key: 'new', label: 'New', statuses: ['new'], count: 100 },
+    { key: 'ready', label: 'Ready', statuses: ['ready'], count: 100 },
+    {
+      key: 'backing-off',
+      label: 'Backing off',
+      statuses: ['backing-off'],
+      count: 100,
+    },
     { key: 'running', label: 'Running', statuses: ['running'], count: 100 },
+    { key: 'paused', label: 'Paused', statuses: ['paused'], count: 100 },
   ],
   serviceBuckets: [],
 };
@@ -56,15 +79,23 @@ describe('createSystemHealthMonitor', () => {
     const client = new QueryClient();
     cleanup = createSystemHealthMonitor(client).cleanup;
 
-    await fetchSummary(client, 'all', SUMMARY_WITH_PENDING_BACKLOG);
+    await fetchSummary(client, 'all', SUMMARY_WITH_FAILURES);
     expect(issueLabels()).toEqual([
-      "More than 5% of unfinished invocations haven't started yet",
+      'Failure rate above 10% of completed invocations',
     ]);
 
     await fetchSummary(client, 'deployments', DEPLOYMENTS_SUMMARY);
     await fetchSummary(client, 'count', { ...DEPLOYMENTS_SUMMARY, total: 3 });
     expect(issueLabels()).toEqual([
-      "More than 5% of unfinished invocations haven't started yet",
+      'Failure rate above 10% of completed invocations',
     ]);
+  });
+
+  it('leaves paused, retrying and waiting invocations to Needs attention', async () => {
+    const client = new QueryClient();
+    cleanup = createSystemHealthMonitor(client).cleanup;
+
+    await fetchSummary(client, 'all', SUMMARY_WITH_STUCK_WORK);
+    expect(issueLabels()).toEqual([]);
   });
 });
