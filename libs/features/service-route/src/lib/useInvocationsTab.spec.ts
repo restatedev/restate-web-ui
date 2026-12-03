@@ -81,13 +81,18 @@ describe('invocations tab default sort', () => {
     expect(getInvocationsTabDefaultSort('stage-index', false)).toEqual(CREATED);
   });
 
-  it('keeps a deployment tab unsorted for every status', () => {
-    expect(getInvocationsTabDefaultSort('stage-index', true, false)).toEqual(
-      NO_SORT,
-    );
-    expect(getInvocationsTabDefaultSort('stage-index', false, false)).toEqual(
-      NO_SORT,
-    );
+  it('sorts a deployment tab by created_at only once a status is picked', () => {
+    expect(
+      getInvocationsTabDefaultSort('stage-index', true, {
+        hasStatus: true,
+        sortNeedsStatus: true,
+      }),
+    ).toEqual(CREATED);
+    expect(
+      getInvocationsTabDefaultSort('stage-index', false, {
+        sortNeedsStatus: true,
+      }),
+    ).toEqual(NO_SORT);
   });
 
   it('sorts nothing where every sort is a full scan', () => {

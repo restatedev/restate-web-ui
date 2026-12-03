@@ -14,6 +14,7 @@ import { TERMINAL_INVOCATION_STATUSES } from '@restate/data-access-admin-api-spe
 import { useInvocationTransitionSort } from '@restate/data-access-admin-api-hooks';
 import {
   isTransitionSortDefault,
+  isTransitionSortIndexed,
   type InvocationTransitionSort,
 } from '@restate/data-access-query';
 import { describeStatusFilter } from './describeStatusFilter';
@@ -86,12 +87,12 @@ const INVOCATION_SHORTCUTS: InvocationShortcut[] = [
         value: ['new', 'backing-off', 'paused', 'ready', 'yielded'],
       },
     ],
-    sort: { field: 'created_at', order: 'ASC' },
+    sort: { field: 'transitioned_at', order: 'ASC' },
   },
   {
     id: 'completed',
     label: 'Completed',
-    sort: { field: 'created_at', order: 'DESC' },
+    sort: { field: 'transitioned_at', order: 'DESC' },
     filters: [
       {
         id: 'status',
@@ -104,7 +105,7 @@ const INVOCATION_SHORTCUTS: InvocationShortcut[] = [
     id: 'suspended',
     label: 'Suspended',
     hint: 'Waiting for a call, timer, promise or awakeable',
-    sort: { field: 'created_at', order: 'DESC' },
+    sort: { field: 'transitioned_at', order: 'ASC' },
     filters: [{ id: 'status', operation: 'IN', value: ['suspended'] }],
   },
   // {
@@ -160,6 +161,14 @@ function shortcutSort(
   s: InvocationShortcut,
   transitionSort: InvocationTransitionSort,
 ): InvocationShortcut['sort'] {
+  if (s.sort?.field === 'transitioned_at') {
+    return isTransitionSortIndexed(
+      transitionSort,
+      s.filters.map(({ id }) => id),
+    )
+      ? s.sort
+      : { field: 'created_at', order: s.sort.order };
+  }
   return s.sort?.field === 'created_at' &&
     isTransitionSortDefault(transitionSort)
     ? { field: 'transitioned_at', order: 'DESC' }

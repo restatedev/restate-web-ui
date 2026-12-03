@@ -20,26 +20,28 @@ const STATUS_PRESETS = [
   'notcompleted',
 ];
 
+const STATUS_SINCE_ORDERS: Record<string, string> = {
+  stuck: 'ASC',
+  completed: 'DESC',
+  suspended: 'ASC',
+};
+
 describe('invocation shortcut sorting', () => {
-  it('keeps created_at sorts when the transition sort is unavailable', () => {
-    for (const id of ['processing', 'inflight', 'all']) {
-      expect(sort(getInvocationPresetSearch(id, undefined))).toEqual([
-        'created_at',
-        'DESC',
-      ]);
+  it('sorts Completed, Held up and Suspended by Status since where an index serves it', () => {
+    for (const id of [...STATUS_PRESETS, 'all']) {
+      const order = STATUS_SINCE_ORDERS[id];
+      expect(sort(getInvocationPresetSearch(id, 'stage-index'))).toEqual(
+        order ? ['transitioned_at', order] : ['created_at', 'DESC'],
+      );
     }
-    expect(sort(getInvocationPresetSearch('stuck', undefined))).toEqual([
-      'created_at',
-      'ASC',
-    ]);
   });
 
-  it('keeps the created_at sorts on 1.8.2, whatever the status', () => {
-    for (const transitionSort of ['stage-index', 'stage-columns'] as const) {
+  it('sorts by created_at in the same direction where Status since is a full scan', () => {
+    for (const transitionSort of ['stage-columns', undefined] as const) {
       for (const id of [...STATUS_PRESETS, 'all']) {
         expect(sort(getInvocationPresetSearch(id, transitionSort))).toEqual([
           'created_at',
-          id === 'stuck' ? 'ASC' : 'DESC',
+          STATUS_SINCE_ORDERS[id] ?? 'DESC',
         ]);
       }
     }
@@ -49,7 +51,7 @@ describe('invocation shortcut sorting', () => {
     for (const id of [...STATUS_PRESETS, 'all']) {
       expect(sort(getInvocationPresetSearch(id, 'entry-tables'))).toEqual([
         'transitioned_at',
-        'DESC',
+        STATUS_SINCE_ORDERS[id] ?? 'DESC',
       ]);
     }
   });

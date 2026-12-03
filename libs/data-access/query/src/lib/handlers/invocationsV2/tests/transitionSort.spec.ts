@@ -4,6 +4,7 @@ import {
   entryTablesSupportFilters,
   getInvocationTransitionSort,
   isTransitionSortDefault,
+  isTransitionSortIndexed,
   transitionSortSupportsFilters,
 } from '../list/transitionSort.js';
 
@@ -107,6 +108,30 @@ describe('transitionSortSupportsFilters', () => {
 
   it('rejects every filter without a transition sort', () => {
     expect(transitionSortSupportsFilters(undefined, [])).toBe(false);
+  });
+});
+
+describe('isTransitionSortIndexed', () => {
+  it('needs a status filter on the V2 entry indexes', () => {
+    expect(isTransitionSortIndexed('stage-index', ['status'])).toBe(true);
+    expect(
+      isTransitionSortIndexed('stage-index', ['target_service_name']),
+    ).toBe(false);
+  });
+
+  it('is a full scan with the stage columns alone', () => {
+    expect(isTransitionSortIndexed('stage-columns', ['status'])).toBe(false);
+  });
+
+  it('accepts only entry-table filters with the legacy indexes', () => {
+    expect(isTransitionSortIndexed('entry-tables', ['status'])).toBe(true);
+    expect(
+      isTransitionSortIndexed('entry-tables', ['target_handler_name']),
+    ).toBe(false);
+  });
+
+  it('is never indexed without a transition sort', () => {
+    expect(isTransitionSortIndexed(undefined, ['status'])).toBe(false);
   });
 });
 

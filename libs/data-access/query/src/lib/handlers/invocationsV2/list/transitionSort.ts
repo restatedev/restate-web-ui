@@ -64,6 +64,20 @@ export function transitionSortSupportsFilters(
   }
 }
 
+export function isTransitionSortIndexed(
+  transitionSort: InvocationTransitionSort,
+  filterFields: Iterable<string>,
+) {
+  switch (transitionSort) {
+    case 'stage-index':
+      return hasStatusFilter(filterFields);
+    case 'entry-tables':
+      return entryTablesSupportFilters(filterFields);
+    default:
+      return false;
+  }
+}
+
 export function isTransitionSortDefault(
   transitionSort: InvocationTransitionSort,
 ) {
