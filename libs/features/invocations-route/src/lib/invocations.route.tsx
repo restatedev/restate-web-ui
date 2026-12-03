@@ -435,15 +435,21 @@ function Component() {
   const isFetching = isFetchingAnyPage && !isFetchingNextPage;
   const pageError = isFetchNextPageError ? null : error;
   const listError = pageError ?? healthError;
+  const [listResets, setListResets] = useState(0);
+  const loadedPageCount = pages?.length ?? 0;
+  const refreshList = useCallback(() => {
+    if (loadedPageCount > 1) setListResets((count) => count + 1);
+    return refetch();
+  }, [loadedPageCount, refetch]);
   const changeListMode = useCallback(
     (sampled: boolean) => {
       if (sampled === listSampled) {
-        void refetch();
+        void refreshList();
       } else {
         setListSampledOverride(sampled);
       }
     },
-    [listSampled, refetch],
+    [listSampled, refreshList],
   );
 
   const dataUpdate = pageError ? errorUpdatedAt : dataUpdatedAt;
@@ -847,7 +853,7 @@ function Component() {
       <RefreshButton
         isFetching={isFetching || isSummaryFetching}
         label="Refresh invocations"
-        onClick={() => void refetch()}
+        onClick={() => void refreshList()}
       />
     </>
   );
@@ -1002,7 +1008,7 @@ function Component() {
     selectedColumns,
     isFetching,
     submitRef,
-    onRefresh: refetch,
+    onRefresh: refreshList,
     refocusFilterRef,
   };
   const formKey = `${getFormUrlSignature(searchParams)}|${transitionSort}`;
@@ -1037,6 +1043,7 @@ function Component() {
           isSummaryFetching={isSummaryFetching || isQueryNavigationPending}
           countsArePartial={displayedStageCountsArePartial}
           searchParams={searchParams}
+          listResets={listResets}
           baseUrl={baseUrl}
         />
       </div>
