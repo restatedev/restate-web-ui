@@ -105,7 +105,7 @@ const INVOCATION_SHORTCUTS: InvocationShortcut[] = [
     id: 'suspended',
     label: 'Suspended',
     hint: 'Waiting for a call, timer, promise or awakeable',
-    sort: { field: 'transitioned_at', order: 'ASC' },
+    sort: { field: 'created_at', order: 'DESC' },
     filters: [{ id: 'status', operation: 'IN', value: ['suspended'] }],
   },
   // {

@@ -71,6 +71,19 @@ export function writeInvocationsTabSort(
   return next;
 }
 
+export function getInvocationsPageParams(
+  filters: FilterItem[],
+  sort: Parameters<typeof setSort>[1] | undefined,
+) {
+  const params = toFilterParams(filters);
+  if (sort) {
+    setSort(params, sort);
+  } else {
+    params.set(SORT_QUERY_PREFIX + 'field', SORT_NONE);
+  }
+  return params;
+}
+
 function parseStatusFilter(value: string | null): StatusFilter {
   if (!value) return undefined;
   try {
@@ -245,9 +258,7 @@ export function useInvocationsTab(
     return `?${params.toString()}`;
   };
 
-  const invocationsPageParams = toFilterParams(filters);
-  if (sort) setSort(invocationsPageParams, sort);
-  const invocationsPageHref = `${baseUrl}/invocations?${invocationsPageParams.toString()}`;
+  const invocationsPageHref = `${baseUrl}/invocations?${getInvocationsPageParams(filters, sort).toString()}`;
 
   return {
     list,

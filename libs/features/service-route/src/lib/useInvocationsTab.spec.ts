@@ -5,6 +5,7 @@ import {
   type SortSelection,
 } from '@restate/features-invocations-route';
 import {
+  getInvocationsPageParams,
   getInvocationsTabDefaultSort,
   writeInvocationsTabSort,
 } from './useInvocationsTab';
@@ -102,5 +103,26 @@ describe('invocations tab default sort', () => {
     expect(getInvocationsTabDefaultSort('entry-tables', false, false)).toEqual(
       NO_SORT,
     );
+  });
+});
+
+describe('invocations page link', () => {
+  it('carries No sorting when the tab is unsorted', () => {
+    const params = getInvocationsPageParams([], undefined);
+    expect([params.get('sort_field'), params.get('sort_order')]).toEqual([
+      SORT_NONE,
+      null,
+    ]);
+  });
+
+  it('carries the tab sort', () => {
+    const params = getInvocationsPageParams([], {
+      field: 'created_at',
+      order: 'DESC',
+    });
+    expect([params.get('sort_field'), params.get('sort_order')]).toEqual([
+      'created_at',
+      'DESC',
+    ]);
   });
 });

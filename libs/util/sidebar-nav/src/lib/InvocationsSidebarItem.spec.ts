@@ -23,11 +23,10 @@ const STATUS_PRESETS = [
 const STATUS_SINCE_ORDERS: Record<string, string> = {
   stuck: 'ASC',
   completed: 'DESC',
-  suspended: 'ASC',
 };
 
 describe('invocation shortcut sorting', () => {
-  it('sorts Completed, Held up and Suspended by Status since where an index serves it', () => {
+  it('sorts Completed and Held up by Status since where an index serves it', () => {
     for (const id of [...STATUS_PRESETS, 'all']) {
       const order = STATUS_SINCE_ORDERS[id];
       expect(sort(getInvocationPresetSearch(id, 'stage-index'))).toEqual(
