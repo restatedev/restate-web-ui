@@ -185,14 +185,16 @@ cost about as much as the chart alone.
 
 Due inbox entries per service, the time the longest-waiting one became due
 (the later of its last move into the inbox and its next run time), and what the
-scheduler says holds their queues. The two queries run in parallel; when the
-scheduler query fails, the response keeps the counts and sets
-`blockedIsUnavailable`.
+scheduler says holds their queues. The due count and the blocked queues are
+read in parallel; the services of the blocked queues come from point reads of
+`sys_vqueue_meta` by queue id, and the reasons are grouped per service in the
+browser, so no query joins the two tables. When the scheduler can't be read,
+the response keeps the counts and sets `blockedIsUnavailable`.
 
 | Scenario | Query shape                                                                                                                                                                                                                |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Due now  | `SELECT target_service_name, COUNT(1), MIN(CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END) FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND next_at <= asOf GROUP BY target_service_name` |
-| Held by  | `SELECT service_name, blocked_on, COUNT(1), SUM(num_inbox), MIN(blocked_on_json) FROM sys_scheduler s JOIN sys_vqueue_meta m ON m.id = s.id WHERE status = 'blocked' GROUP BY 1, 2`                                        |
+| Held by  | `SELECT id, blocked_on, num_inbox, blocked_on_json FROM sys_scheduler WHERE status = 'blocked' LIMIT 10000`, then `SELECT id, service_name FROM sys_vqueue_meta WHERE id IN (…)`                                           |
 
 The due query reads the whole inbox: no index serves `next_at` yet.
 

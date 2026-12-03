@@ -287,12 +287,18 @@ export const QUERY_DEFINITIONS = {
       "SELECT id, event_type, appended_at, event_json FROM sys_journal_events WHERE id IN (…) AND event_type IN ('Paused', 'TransientError') AND appended_at IN (…)",
     tables: ['sys_journal_events'],
   },
-  'invocations-v2/blocked-queues-by-service': {
+  'invocations-v2/blocked-queues': {
     description:
-      'Summarize what holds the blocked queues of each service for Needs attention on Overview. The join builds on the blocked scheduler rows.',
+      'Read up to 10,000 blocked queues and what holds them, for the reasons in Needs attention on Overview.',
     shape:
-      "SELECT m.service_name, s.blocked_on, COUNT(1), SUM(s.num_inbox), MIN(s.blocked_on_json) FROM sys_scheduler s JOIN sys_vqueue_meta m ON m.id = s.id WHERE s.status = 'blocked' GROUP BY m.service_name, s.blocked_on",
-    tables: ['sys_scheduler', 'sys_vqueue_meta'],
+      "SELECT id, blocked_on, num_inbox, blocked_on_json FROM sys_scheduler WHERE status = 'blocked' LIMIT 10000",
+    tables: ['sys_scheduler'],
+  },
+  'invocations-v2/blocked-queue-services': {
+    description:
+      'Name the service of each blocked queue, so Needs attention can group the reasons by service.',
+    shape: 'SELECT id, service_name FROM sys_vqueue_meta WHERE id IN (…)',
+    tables: ['sys_vqueue_meta'],
   },
   'invocations-v2/flow-control-meta': {
     description:
