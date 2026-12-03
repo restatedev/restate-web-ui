@@ -588,10 +588,7 @@ function Component() {
     listSortSelection.field === SORT_NONE
       ? undefined
       : {
-          column:
-            listSortSelection.field === 'transitioned_at'
-              ? 'modified_at'
-              : 'created_at',
+          column: listSortSelection.field,
           direction:
             listSortSelection.order === 'ASC' ? 'ascending' : 'descending',
         };
@@ -612,7 +609,7 @@ function Component() {
       descriptor
         ? {
             field:
-              descriptor.column === 'modified_at'
+              descriptor.column === 'transitioned_at'
                 ? 'transitioned_at'
                 : 'created_at',
             order: descriptor.direction === 'ascending' ? 'ASC' : 'DESC',
@@ -653,7 +650,7 @@ function Component() {
                 80,
               maxWidth: MAX_COLUMN_WIDTH[col.id],
               ...((col.id === 'created_at' ||
-                (col.id === 'modified_at' && canSortByLastTransition)) && {
+                (col.id === 'transitioned_at' && canSortByLastTransition)) && {
                 allowsSorting: true,
                 preferredSortDirection: 'descending' as const,
               }),
