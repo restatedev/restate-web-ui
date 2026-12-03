@@ -67,7 +67,7 @@ const failedShareStyles = tv({
   variants: {
     hasFailures: {
       true: 'text-tertiary',
-      false: 'text-faint',
+      false: 'text-subtle',
     },
   },
 });
