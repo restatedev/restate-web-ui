@@ -187,8 +187,10 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
   const axis = getCompletedTimelineAxis(rows);
   const isEmpty =
     !timeline.isLoading && !timeline.isError && timeline.totals.total === 0;
+  const isPending =
+    timeline.isLoading || (view === 'service' && !timeline.services);
   const showsServices =
-    view === 'service' && !timeline.isLoading && !timeline.isError && !isEmpty;
+    view === 'service' && !isPending && !timeline.isError && !isEmpty;
   const visibleServices = services.slice(0, VISIBLE_SERVICES);
   const hiddenServices = services.length - visibleServices.length;
   const toggleOutcome = (outcome: CompletedTimelineOutcome) =>
@@ -294,7 +296,7 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
         <div className="flex min-h-52 flex-auto flex-col gap-2 px-3 pt-2 pb-3">
           {timeline.isError ? (
             <ErrorBanner error={timeline.error} className="m-1" />
-          ) : timeline.isLoading ? (
+          ) : isPending ? (
             <Skeleton shape="block" className="m-1 h-44 w-auto" />
           ) : isEmpty ? (
             <p className="flex flex-auto items-center justify-center px-4 text-xs text-muted">

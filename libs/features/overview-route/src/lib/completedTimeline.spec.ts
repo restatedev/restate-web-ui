@@ -3,6 +3,7 @@ import {
   COMPLETED_TIMELINE_OUTCOMES,
   buildCompletedTimelineRows,
   coversCompletedTimelineWindow,
+  getCompletedTimelineServices,
   getCompletedTimelineAxis,
   getCompletedTimelineCurrentStart,
   getCompletedTimelineWindow,
@@ -99,6 +100,41 @@ describe('completed timeline', () => {
       coversCompletedTimelineWindow(day, response(week.startTime, 'PT5M')),
     ).toBe(false);
     expect(coversCompletedTimelineWindow(day, undefined)).toBe(false);
+  });
+
+  it('keeps service totals only from this window or the poll before it moved', () => {
+    const now = Date.parse('2026-12-03T12:43:10.000Z');
+    const day = windowAt('P1D', now);
+    const week = windowAt('P7D', now);
+    const hour = 60 * 60 * 1000;
+    const services = [
+      { service: 'Payments', outcome: 'succeeded' as const, count: 1 },
+    ];
+    const response = (startTime: number, bucket: 'PT5M' | 'PT1H' = 'PT1H') => ({
+      startTime: new Date(startTime).toISOString(),
+      bucket,
+      buckets: [],
+      services,
+      queryDurationMs: 1,
+    });
+    const dayStart = Date.parse(day.startTime);
+
+    expect(getCompletedTimelineServices(day, response(dayStart))).toBe(
+      services,
+    );
+    expect(getCompletedTimelineServices(day, response(dayStart - hour))).toBe(
+      services,
+    );
+    expect(
+      getCompletedTimelineServices(day, response(dayStart - 2 * hour)),
+    ).toBeUndefined();
+    expect(
+      getCompletedTimelineServices(day, response(Date.parse(week.startTime))),
+    ).toBeUndefined();
+    expect(
+      getCompletedTimelineServices(day, response(dayStart, 'PT5M')),
+    ).toBeUndefined();
+    expect(getCompletedTimelineServices(day, undefined)).toBeUndefined();
   });
 
   it('sums the shown outcomes per service, busiest first', () => {

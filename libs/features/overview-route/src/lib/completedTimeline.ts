@@ -167,6 +167,23 @@ export function coversCompletedTimelineWindow(
   );
 }
 
+const BUCKET_LENGTHS: Record<TimelineBucketSize, number> = {
+  PT5M: 5 * MINUTE,
+  PT1H: HOUR,
+  P1D: 24 * HOUR,
+};
+
+export function getCompletedTimelineServices(
+  window: CompletedTimelineWindow,
+  response: TimelineResponse | undefined,
+) {
+  if (response?.bucket !== window.bucket) return undefined;
+  const behind = Date.parse(window.startTime) - Date.parse(response.startTime);
+  return behind >= 0 && behind <= BUCKET_LENGTHS[window.bucket]
+    ? response.services
+    : undefined;
+}
+
 export function buildCompletedTimelineRows(
   window: CompletedTimelineWindow,
   response: TimelineResponse | undefined,
