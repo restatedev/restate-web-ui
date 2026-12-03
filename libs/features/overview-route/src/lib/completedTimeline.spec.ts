@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCompletedTimelineRows,
+  COMPLETED_TIMELINE_OUTCOMES,
   coversCompletedTimelineWindow,
+  getCompletedBucketOutcome,
   getCompletedTimelineAxis,
   getCompletedTimelineCurrentStart,
   getCompletedTimelineWindow,
+  stackCompletedTimelineRows,
   sumCompletedTimeline,
   type CompletedTimelineRow,
 } from './completedTimeline';
@@ -131,6 +134,42 @@ describe('completed timeline', () => {
       cancelled: 0,
       killed: 4,
     });
+  });
+
+  it('stacks only the outcomes left in the legend and links a bar to them', () => {
+    const window = windowAt('PT1H', Date.parse('2026-12-03T12:43:10.000Z'));
+    const rows = buildCompletedTimelineRows(window, {
+      startTime: window.startTime,
+      bucket: 'PT5M',
+      queryDurationMs: 12,
+      buckets: [
+        { start: '2026-12-03T11:45:00.000Z', outcome: 'succeeded', count: 90 },
+        { start: '2026-12-03T11:45:00.000Z', outcome: 'failed', count: 6 },
+        { start: '2026-12-03T11:45:00.000Z', outcome: 'killed', count: 4 },
+      ],
+    });
+
+    const [failures] = stackCompletedTimelineRows(rows, [
+      'failed',
+      'cancelled',
+      'killed',
+    ]);
+    expect(failures).toMatchObject({
+      succeeded: 90,
+      total: 10,
+      failedStart: 0,
+      cancelledStart: 6,
+      killedStart: 6,
+    });
+    expect(rows[0]).toMatchObject({ total: 100, failedStart: 90 });
+    expect(getCompletedBucketOutcome(COMPLETED_TIMELINE_OUTCOMES)).toBe(
+      'completed',
+    );
+    expect(getCompletedBucketOutcome(['failed', 'killed'])).toBe(
+      'unsuccessful',
+    );
+    expect(getCompletedBucketOutcome(['killed'])).toBe('killed');
+    expect(getCompletedBucketOutcome([])).toBe('completed');
   });
 
   it('rounds the value axis up so the tallest stack fits', () => {

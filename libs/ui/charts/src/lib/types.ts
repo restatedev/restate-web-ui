@@ -133,7 +133,7 @@ export type BarTimeSeriesCfg<T extends object = object> = BaseSeriesCfg & {
   clip?: boolean;
   cursor?: string;
   liveIndex?: number;
-  variant?: 'raised' | 'flat';
+  variant?: 'raised' | 'glass';
   stackTotalKey?: string;
   onSelect?: BarTimeSeriesSelectHandler<T>;
 };
