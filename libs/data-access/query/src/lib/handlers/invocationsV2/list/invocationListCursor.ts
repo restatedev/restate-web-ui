@@ -9,10 +9,7 @@ function timeOf(sortValues: SortValues, id: string) {
   return value === undefined ? undefined : Date.parse(value);
 }
 
-function furthestValue(
-  values: Iterable<string | undefined>,
-  order: SortOrder,
-) {
+function furthestValue(values: Iterable<string | undefined>, order: SortOrder) {
   let furthest: { value: string; time: number } | undefined;
   for (const value of values) {
     if (value === undefined) continue;

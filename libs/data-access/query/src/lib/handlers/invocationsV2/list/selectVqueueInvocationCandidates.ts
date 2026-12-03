@@ -121,7 +121,12 @@ async function queryCandidates(
     }
 
     case 'sys_invocation_status': {
-      const result = await queryCandidatesFromSysInvocationStatus(context, query, mode, limit);
+      const result = await queryCandidatesFromSysInvocationStatus(
+        context,
+        query,
+        mode,
+        limit,
+      );
       return {
         candidates: result.rows,
         isCapped: result.rows.length >= limit,
@@ -129,7 +134,12 @@ async function queryCandidates(
     }
 
     case 'sys_vqueues': {
-      const result = await queryCandidatesFromSysVqueues(context, query, mode, limit);
+      const result = await queryCandidatesFromSysVqueues(
+        context,
+        query,
+        mode,
+        limit,
+      );
       return {
         candidates: result.rows.map((row) => ({
           ...row,
@@ -141,7 +151,12 @@ async function queryCandidates(
     }
 
     case 'sys_vqueue_meta_and_sys_vqueues': {
-      const result = await queryCandidatesFromSysVqueueMetaAndSysVqueues(context, query, mode, limit);
+      const result = await queryCandidatesFromSysVqueueMetaAndSysVqueues(
+        context,
+        query,
+        mode,
+        limit,
+      );
       return {
         candidates: result.rows.map((row) => ({
           ...row,
