@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { toCompletedInvocationsBucketHref } from './invocation-links.js';
+
+function filters(href: string) {
+  const params = new URL(href, 'http://localhost').searchParams;
+  return Object.fromEntries(
+    [...params].map(([key, value]) => [key, JSON.parse(value)]),
+  );
+}
+
+describe('toCompletedInvocationsBucketHref', () => {
+  const window = {
+    start: '2026-01-01T00:00:00.000Z',
+    end: '2026-01-01T01:00:00.000Z',
+  };
+
+  it('filters by exactly the outcomes it is given', () => {
+    expect(
+      filters(
+        toCompletedInvocationsBucketHref('/ui', {
+          ...window,
+          outcomes: ['failed', 'killed'],
+        }),
+      ),
+    ).toEqual({
+      filter_status: { operation: 'IN', value: ['failed', 'killed'] },
+      filter_completed_at: { operation: 'BETWEEN', value: window },
+    });
+  });
+
+  it('expands an outcome keyword when no outcomes are given', () => {
+    expect(
+      filters(
+        toCompletedInvocationsBucketHref('/ui', {
+          ...window,
+          outcome: 'unsuccessful',
+          outcomes: [],
+        }),
+      ).filter_status,
+    ).toEqual({ operation: 'IN', value: ['failed', 'cancelled', 'killed'] });
+  });
+});

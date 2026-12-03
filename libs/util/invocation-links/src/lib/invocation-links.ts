@@ -72,6 +72,7 @@ export function toCompletedInvocationsBucketHref(
     start,
     end,
     outcome = 'completed',
+    outcomes,
     existingParams,
   }: {
     start: string | Date;
@@ -83,12 +84,14 @@ export function toCompletedInvocationsBucketHref(
       | 'failed'
       | 'cancelled'
       | 'killed';
+    outcomes?: readonly ('succeeded' | 'failed' | 'cancelled' | 'killed')[];
     existingParams?: URLSearchParams;
   },
 ) {
   const params = buildParams(existingParams);
-  const statusValues =
-    outcome === 'succeeded'
+  const statusValues = outcomes?.length
+    ? [...outcomes]
+    : outcome === 'succeeded'
       ? ['succeeded']
       : outcome === 'unsuccessful'
         ? FAILED_SUBSTATES
