@@ -5,7 +5,7 @@ type TimelineResponse =
 type TimelineBucketSize =
   components['schemas']['CompletedInvocationsTimelineV2RequestBody']['bucket'];
 
-export type CompletedTimelineRange = 'PT1H' | 'P1D' | 'P7D';
+export type CompletedTimelineRange = 'PT1H' | 'P1D';
 
 export const COMPLETED_TIMELINE_RANGES = [
   {
@@ -19,12 +19,6 @@ export const COMPLETED_TIMELINE_RANGES = [
     label: '24h',
     contextLabel: 'Past 24 hours',
     title: 'Completed per hour',
-  },
-  {
-    value: 'P7D',
-    label: '7d',
-    contextLabel: 'Past 7 days',
-    title: 'Completed per day',
   },
 ] as const satisfies readonly {
   value: CompletedTimelineRange;
@@ -60,23 +54,13 @@ export type CompletedTimelineWindow = {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-function addLocalDays(date: Date, days: number) {
-  const next = new Date(date);
-  next.setDate(next.getDate() + days);
-  return next;
-}
-
 export function getCompletedTimelineCurrentStart(
   range: CompletedTimelineRange,
   now: number,
 ) {
   if (range === 'PT1H') return Math.floor(now / (5 * MINUTE)) * 5 * MINUTE;
   const current = new Date(now);
-  if (range === 'P1D') {
-    current.setMinutes(0, 0, 0);
-  } else {
-    current.setHours(0, 0, 0, 0);
-  }
+  current.setMinutes(0, 0, 0);
   return current.getTime();
 }
 
@@ -96,27 +80,15 @@ export function getCompletedTimelineWindow(
       end: currentStart + 5 * MINUTE,
     };
   }
-  if (range === 'P1D') {
-    const starts = Array.from(
-      { length: 24 },
-      (_, index) => currentStart - (23 - index) * HOUR,
-    );
-    return {
-      startTime: new Date(starts[0] ?? currentStart).toISOString(),
-      bucket: 'PT1H',
-      starts,
-      end: currentStart + HOUR,
-    };
-  }
-  const midnight = new Date(currentStart);
-  const starts = Array.from({ length: 7 }, (_, index) =>
-    addLocalDays(midnight, index - 6).getTime(),
+  const starts = Array.from(
+    { length: 24 },
+    (_, index) => currentStart - (23 - index) * HOUR,
   );
   return {
     startTime: new Date(starts[0] ?? currentStart).toISOString(),
     bucket: 'PT1H',
     starts,
-    end: addLocalDays(midnight, 1).getTime(),
+    end: currentStart + HOUR,
   };
 }
 
