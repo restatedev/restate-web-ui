@@ -74,7 +74,7 @@ const cardHeaderStyles = tv({
     base: 'flex min-w-0 items-center gap-2 pr-2 pl-2.5',
     tab: 'relative z-1 -mb-px flex h-8 min-w-0 shrink-0 items-center gap-1.5 self-end rounded-t-lg border border-b-0 bg-subtle px-2.5',
     icon: 'h-3.5 w-3.5 shrink-0',
-    title: 'truncate text-xs leading-none font-semibold',
+    title: 'truncate text-xs leading-4 font-semibold',
   },
   variants: {
     intent: {

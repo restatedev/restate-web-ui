@@ -72,7 +72,7 @@ export const timelineStyles = tv({
       'w-[7px] shrink-0 text-right font-mono text-[0.4375rem] leading-none text-subtle',
     journalBar: 'block h-1 rounded-sm bg-accent-strong/80',
     journalEntry:
-      'truncate font-mono text-[0.5rem] leading-none text-tertiary [&.muted]:text-subtle',
+      'truncate font-mono text-[0.5rem] leading-tight text-tertiary [&.muted]:text-subtle',
     captionReturn:
       'relative z-1 inline-flex w-max items-center gap-1 rounded bg-(--illustration-bg,var(--background-color-surface)) px-[3px] text-[0.65625rem] leading-tight font-medium text-tertiary',
     returnKey:
