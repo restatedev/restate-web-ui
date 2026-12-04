@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import {
   Card,
@@ -70,6 +71,39 @@ export const Hero: Story = {
       <CardRow label="Total value size">2.24 KiB</CardRow>
     </Card>
   ),
+};
+
+function TabsExample() {
+  const [tab, setTab] = useState('time');
+  return (
+    <Card>
+      <CardHeader
+        title="Completed invocations"
+        tabs={[
+          { id: 'time', title: 'Completed per hour' },
+          { id: 'service', title: 'By service' },
+        ]}
+        selectedTab={tab}
+        onTabChange={setTab}
+      />
+      {tab === 'time' ? (
+        <>
+          <CardRow label="Succeeded">1,204</CardRow>
+          <CardRow label="Failed">12</CardRow>
+        </>
+      ) : (
+        <>
+          <CardRow label="Checkout">812</CardRow>
+          <CardRow label="Payments">404</CardRow>
+        </>
+      )}
+    </Card>
+  );
+}
+
+export const Tabs: Story = {
+  decorators: narrow,
+  render: () => <TabsExample />,
 };
 
 export const Warning: Story = {

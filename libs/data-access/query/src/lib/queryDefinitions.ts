@@ -238,6 +238,68 @@ export const QUERY_DEFINITIONS = {
       "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'finished' [AND transitioned_at >= ? AND < ?] GROUP BY status [sampled: FROM (… LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
   },
+  'invocations-v2/completed-timeline-from-vqueues': {
+    description:
+      'Count entries that completed per time bucket and outcome for the Completed chart on Overview, and per service for its By service view, in one read of the window. Overview sends it only on V2 with entry indexes, where the window reads the status transition index.',
+    shape:
+      "SELECT date_bin(INTERVAL ?, transitioned_at, TIMESTAMP ?), target_service_name, status, COUNT(1) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= ? GROUP BY GROUPING SETS ((date_bin(…), status), (target_service_name, status))",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/waiting-by-service': {
+    description:
+      'Count due inbox entries and the time the longest-waiting one became due, per service, for Needs attention and the Due now and Oldest wait columns on Overview (V2 with entry indexes). Reads the whole inbox.',
+    shape:
+      "SELECT target_service_name, COUNT(1), MIN(CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END) FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND next_at <= ? GROUP BY target_service_name",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-counts-from-stats': {
+    description:
+      'Count paused invocations and inbox invocations backing off after a failure, per service and handler, for Needs attention on Overview. Reads the service stats, so the cost does not grow with the number of problems.',
+    shape:
+      "SELECT service_name, handler, status, SUM(num_entries) FROM sys_service_stats WHERE status IN ('paused', 'backing-off') GROUP BY service_name, handler, status",
+    tables: ['sys_service_stats'],
+  },
+  'invocations-v2/attention-recent-samples': {
+    description:
+      'Pick the invocation that paused or started backing off most recently in the last hour, per service, handler and status, as the error sample of each Needs attention group. The time bound keeps the read to the last hour of the status transition index.',
+    shape:
+      "SELECT target_service_name, target_handler_name, status, first_value(entry_id ORDER BY transitioned_at DESC) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND transitioned_at >= ? GROUP BY target_service_name, target_handler_name, status",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-sample': {
+    description:
+      'Pick any invocation of a Needs attention group that had no change in the last hour, as its error sample. Without an ORDER BY the read stops at the first match.',
+    shape:
+      'SELECT entry_id FROM sys_vqueue_entry_status WHERE status = ? AND target_service_name = ? [AND target_handler_name = ?] LIMIT 1',
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-error-times': {
+    description:
+      'Find when one invocation per Needs attention group last recorded a pause or retry error. Reads only times, since a long-retrying invocation can keep tens of thousands of error events.',
+    shape:
+      "SELECT id, MAX(appended_at) FROM sys_journal_events WHERE id IN (…) AND event_type IN ('Paused', 'TransientError') GROUP BY id",
+    tables: ['sys_journal_events'],
+  },
+  'invocations-v2/attention-errors': {
+    description:
+      'Read the latest pause or retry error of one invocation per Needs attention group, by the times found first.',
+    shape:
+      "SELECT id, event_type, appended_at, event_json FROM sys_journal_events WHERE id IN (…) AND event_type IN ('Paused', 'TransientError') AND appended_at IN (…)",
+    tables: ['sys_journal_events'],
+  },
+  'invocations-v2/blocked-queues': {
+    description:
+      'Read up to 10,000 blocked queues and what holds them, for the reasons in Needs attention on Overview.',
+    shape:
+      "SELECT id, blocked_on, num_inbox, blocked_on_json FROM sys_scheduler WHERE status = 'blocked' LIMIT 10000",
+    tables: ['sys_scheduler'],
+  },
+  'invocations-v2/blocked-queue-services': {
+    description:
+      'Name the service of each blocked queue, so Needs attention can group the reasons by service.',
+    shape: 'SELECT id, service_name FROM sys_vqueue_meta WHERE id IN (…)',
+    tables: ['sys_vqueue_meta'],
+  },
   'invocations-v2/flow-control-meta': {
     description:
       'Hydrate queue counts and stage averages for the VQueues of the listed invocations.',

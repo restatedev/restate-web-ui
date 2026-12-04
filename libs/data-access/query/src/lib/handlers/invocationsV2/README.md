@@ -200,6 +200,67 @@ Sampled is the default mode. Time bounds are applied before `LIMIT S`.
 | VQueue exact   | `SELECT status, COUNT(*) FROM sys_vqueues WHERE stage = 'finished' AND entry_kind = 'invocation' [AND transitioned_at range] GROUP BY status` |
 | VQueue sampled | Aggregate `(SELECT status FROM sys_vqueues WHERE stage = 'finished' AND entry_kind = 'invocation' [AND transitioned_at range] LIMIT S)`       |
 
+## `POST /query/v2/invocations/completed-timeline`
+
+Counts completions per bucket and outcome for the Overview chart, and per
+service for its By service view, in one query: `bucket` is `PT5M`, `PT1H` or
+`P1D`, at most 1,000 buckets from `startTime`. Rows of the second grouping set
+come back without a bucket.
+
+| Scenario              | Query shape                                                                                                                                                                                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| V2 with entry indexes | `SELECT date_bin(bucket, transitioned_at, startTime), target_service_name, status, COUNT(1) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= startTime GROUP BY GROUPING SETS ((date_bin(…), status), (target_service_name, status))` |
+
+Overview sends this, `waiting` and `attention` only on query engine V2 with
+entry indexes and stats tables (`readsInvocationEntryIndexes`). Other servers
+keep the Overview without them. The `transitioned_at` range reads the status
+transition index, so the cost follows the completions in the window, not
+everything kept. The grouping sets read the rows once: the per-service counts
+cost about as much as the chart alone.
+
+## `POST /query/v2/invocations/waiting`
+
+Due inbox entries per service, the time the longest-waiting one became due
+(the later of its last move into the inbox and its next run time), and what the
+scheduler says holds their queues. The due count and the blocked queues are
+read in parallel; the services of the blocked queues come from point reads of
+`sys_vqueue_meta` by queue id, and the reasons are grouped per service in the
+browser, so no query joins the two tables. When the scheduler can't be read,
+the response keeps the counts and sets `blockedIsUnavailable`.
+
+| Scenario | Query shape                                                                                                                                                                                                                |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Due now  | `SELECT target_service_name, COUNT(1), MIN(CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END) FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND next_at <= asOf GROUP BY target_service_name` |
+| Held by  | `SELECT id, blocked_on, num_inbox, blocked_on_json FROM sys_scheduler WHERE status = 'blocked' LIMIT 10000`, then `SELECT id, service_name FROM sys_vqueue_meta WHERE id IN (…)`                                           |
+
+The due query reads the whole inbox: no index serves `next_at` yet.
+
+## `POST /query/v2/invocations/attention`
+
+Paused invocations and inbox invocations backing off after a failure, per
+service and handler, for Needs attention on Overview, with the latest error of
+one invocation of each of the ten biggest groups. Since 1.8.2 an entry's status
+follows from its stage, so `status IN ('paused', 'backing-off')` is exactly the
+paused stage plus the inbox entries backing off. Retries that a deployment
+handles without the scheduler stay `running` and are not counted. Samples and
+errors are best effort: when they fail, the counts come back without errors.
+
+| Scenario           | Query shape                                                                                                                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Counts             | `SELECT service_name, handler, status, SUM(num_entries) FROM sys_service_stats WHERE status IN ('paused', 'backing-off') GROUP BY 1, 2, 3`                                                                                                 |
+| Recent samples     | `SELECT target_service_name, target_handler_name, status, first_value(entry_id ORDER BY transitioned_at DESC) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND transitioned_at >= now - 1 hour GROUP BY 1, 2, 3` |
+| Any sample         | For a group without changes in the last hour: `SELECT entry_id FROM sys_vqueue_entry_status WHERE status = ? AND target_service_name = ? AND target_handler_name = ? LIMIT 1`                                                              |
+| Latest error times | `SELECT id, MAX(appended_at) FROM sys_journal_events WHERE id IN (samples) AND event_type IN ('Paused', 'TransientError') GROUP BY id`                                                                                                     |
+| Latest errors      | `SELECT id, event_type, appended_at, event_json FROM sys_journal_events WHERE id IN (samples) AND event_type IN (...) AND appended_at IN (latest times)`                                                                                   |
+
+Every read is bounded: the stats don't grow with the number of problems, the
+recent samples read only the last hour of the status transition index, and a
+query without `ORDER BY` stops at its first match.
+
+The errors are read in two steps because an invocation that retried for days
+can keep tens of thousands of `TransientError` events (35,000 and 9 MB for one
+invocation on a 1.8.1 lab): the first step returns only times.
+
 ## Point APIs
 
 All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists are split into queries of at most 10,000 IDs (about 420 KB of SQL), so no `/query` body reaches the admin API's 2 MB limit.

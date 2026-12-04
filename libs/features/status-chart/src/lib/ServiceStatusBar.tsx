@@ -159,6 +159,7 @@ export function ServiceStatusBar({
   rangeLabel,
   ariaLabel,
   totalLink: totalLinkOverride,
+  getStatusLink: getStatusLinkOverride,
   onOpenChange,
 }: {
   serviceName: string;
@@ -174,6 +175,7 @@ export function ServiceStatusBar({
   // Overrides the default range label in the tooltip header (e.g. "in-flight"
   // for the overview when the summary is scoped to in-flight invocations).
   rangeLabel?: ReactNode;
+  getStatusLink?: (statusName: string) => string;
   onOpenChange?: (isOpen: boolean) => void;
 }) {
   const { baseUrl } = useRestateContext();
@@ -224,18 +226,20 @@ export function ServiceStatusBar({
           existingParams: linkParams,
         }));
 
-  const getStatusLink = (statusName: string) =>
-    handlerName
-      ? toServiceAndHandlerStatusInvocationsHref(
-          baseUrl,
-          serviceName,
-          handlerName,
-          statusName,
-          { existingParams: linkParams },
-        )
-      : toServiceStatusInvocationsHref(baseUrl, serviceName, statusName, {
-          existingParams: linkParams,
-        });
+  const getStatusLink =
+    getStatusLinkOverride ??
+    ((statusName: string) =>
+      handlerName
+        ? toServiceAndHandlerStatusInvocationsHref(
+            baseUrl,
+            serviceName,
+            handlerName,
+            statusName,
+            { existingParams: linkParams },
+          )
+        : toServiceStatusInvocationsHref(baseUrl, serviceName, statusName, {
+            existingParams: linkParams,
+          }));
 
   return (
     <StatusBar

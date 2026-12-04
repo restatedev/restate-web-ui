@@ -12,6 +12,9 @@ import {
   useCanSummarizeInvocationsFromStats,
   useProgressiveInvocationSummaryV2,
   useServiceCatalog,
+  useWaitingInvocationsV2,
+  useAttentionInvocationsV2,
+  useReadsInvocationEntryIndexes,
 } from '@restate/data-access-admin-api-hooks';
 import { getOverviewRefreshMeta } from '@restate/data-access-admin-api';
 import {
@@ -108,6 +111,33 @@ export function useOverviewData({
     meta: getOverviewRefreshMeta(),
   });
   const inboxCount = getInvocationSummaryStageCount(summary.data, 'inbox');
+  const readsEntryIndexes = useReadsInvocationEntryIndexes();
+  const waiting = useWaitingInvocationsV2({
+    enabled: readsEntryIndexes,
+    refetchInterval: (query) =>
+      getOverviewRefetchInterval(query.state.data?.queryDurationMs ?? 0, false),
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    meta: getOverviewRefreshMeta(),
+  });
+  const attention = useAttentionInvocationsV2({
+    enabled: readsEntryIndexes,
+    refetchInterval: (query) =>
+      getOverviewRefetchInterval(query.state.data?.queryDurationMs ?? 0, false),
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    meta: getOverviewRefreshMeta(),
+  });
+  const waitingByService = useMemo(
+    () =>
+      new Map(
+        (waiting.data?.services ?? []).map((service) => [
+          service.service,
+          service,
+        ]),
+      ),
+    [waiting.data?.services],
+  );
 
   const byStatus = useMemo(
     () => getInvocationStatusBreakdownV2(summary.data),
@@ -278,5 +308,16 @@ export function useOverviewData({
     isServiceDetailsPending: isHandlersPending,
     isServiceDetailsError: isHandlersError,
     metadataKeys,
+    readsEntryIndexes,
+    waitingServices: waiting.data?.services,
+    waitingByService,
+    waitingAsOf: waiting.data?.asOf,
+    isWaitingLoading: waiting.isPending,
+    isWaitingError: waiting.isError,
+    waitingError: waiting.error,
+    attentionGroups: attention.data?.groups,
+    isAttentionLoading: attention.isPending || waiting.isPending,
+    isAttentionError: attention.isError || waiting.isError,
+    attentionError: attention.error ?? waiting.error,
   };
 }

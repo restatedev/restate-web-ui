@@ -288,3 +288,78 @@ export const InvocationsPerHour: Story = {
     </div>
   ),
 };
+
+interface OutcomeBucket {
+  start: number;
+  end: number;
+  total: number;
+  succeeded: number;
+  succeededStart: number;
+  failed: number;
+  failedStart: number;
+}
+
+const outcomeBuckets: OutcomeBucket[] = buckets.map(
+  ({ start, end, invocations }, index) => {
+    const failed = index % 5 === 3 ? Math.round(invocations * 0.2) : 1;
+    const succeeded = invocations - failed;
+    return {
+      start,
+      end,
+      total: invocations,
+      succeeded,
+      succeededStart: 0,
+      failed,
+      failedStart: succeeded,
+    };
+  },
+);
+
+const OUTCOMES = [
+  {
+    dataKey: 'succeeded',
+    label: 'Succeeded',
+    color: 'var(--background-color-success)',
+  },
+  {
+    dataKey: 'failed',
+    label: 'Failed',
+    color: 'var(--background-color-danger)',
+  },
+] as const;
+
+export const StackedOutcomesPerHour: Story = {
+  parameters: { layout: 'padded' },
+  render: () => (
+    <div className="h-48 w-full max-w-2xl">
+      <Chart data={outcomeBuckets} width="100%" height="100%">
+        <TimeXAxis dataKey="start" />
+        <ValueYAxis />
+        <Tooltip
+          trigger="item"
+          formatValue={(value) => formatNumber(value)}
+          series={OUTCOMES.map(({ dataKey, label, color }) => ({
+            dataKey,
+            label,
+            color,
+          }))}
+        />
+        {OUTCOMES.map(({ dataKey, label, color }) => (
+          <BarTimeSeries
+            key={dataKey}
+            id={dataKey}
+            name={label}
+            variant="glass"
+            dataKey={dataKey}
+            stackStartKey={`${dataKey}Start`}
+            stackTotalKey="total"
+            startRangeKey="start"
+            endRangeKey="end"
+            color={color}
+            liveIndex={outcomeBuckets.length - 1}
+          />
+        ))}
+      </Chart>
+    </div>
+  ),
+};

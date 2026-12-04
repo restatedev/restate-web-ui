@@ -11,12 +11,25 @@ export type OverviewService = ServiceSummary & {
   metadata?: Record<string, string>;
 };
 
+export type ServiceWaiting = { due: number; oldestDueAt?: string };
+
+function compareNumbers(a: number, b: number) {
+  return a === b ? 0 : a < b ? -1 : 1;
+}
+
+function waitStartedAt(waiting?: ServiceWaiting) {
+  return waiting?.oldestDueAt
+    ? Date.parse(waiting.oldestDueAt)
+    : Number.POSITIVE_INFINITY;
+}
+
 export function sortServices<T extends ServiceSummary>(
   services: T[],
   descriptor: SortDescriptor,
   invocationCounts?: Map<string, number>,
   serviceIssuesMap?: Map<string, ServiceIssue[]>,
   deploymentsMap?: Map<string, Deployment>,
+  waitingByService?: Map<string, ServiceWaiting>,
 ): T[] {
   const { column, direction } = descriptor;
   const modifier = direction === 'descending' ? -1 : 1;
@@ -49,6 +62,20 @@ export function sortServices<T extends ServiceSummary>(
           modifier *
           (issuesSortScore(serviceIssuesMap?.get(a.name) ?? []) -
             issuesSortScore(serviceIssuesMap?.get(b.name) ?? []))
+        );
+      case 'due':
+        return (
+          modifier *
+          ((waitingByService?.get(a.name)?.due ?? 0) -
+            (waitingByService?.get(b.name)?.due ?? 0))
+        );
+      case 'oldest_wait':
+        return (
+          modifier *
+          compareNumbers(
+            waitStartedAt(waitingByService?.get(b.name)),
+            waitStartedAt(waitingByService?.get(a.name)),
+          )
         );
       default:
         return 0;
