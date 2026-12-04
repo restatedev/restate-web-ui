@@ -115,6 +115,14 @@ export function readsInvocationEntryIndexes(context: {
   );
 }
 
+export function readsInvocationStageIndexes(context: {
+  features: ReadonlySet<string>;
+}) {
+  return (
+    usesInvocationStageColumns(context) && readsInvocationEntryIndexes(context)
+  );
+}
+
 export function withUiFeatures(features: Set<string>, uiFeatures: string[]) {
   return new Set([
     ...features,

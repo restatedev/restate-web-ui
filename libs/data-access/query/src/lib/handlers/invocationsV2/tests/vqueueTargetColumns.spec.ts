@@ -351,6 +351,57 @@ describe('VQueue queries on servers whose entries name their target', () => {
     `);
   });
 
+  it('reads statuses that entries can’t serve from invocation status when V2 reads complete indexes', async () => {
+    await post(
+      '/v2/invocations',
+      {
+        filters: [services(['Lab']), statuses(['running', 'succeeded'])],
+        sort: CREATED_SORT,
+      },
+      V2_HEADERS,
+    );
+    await post(
+      '/v2/invocations/summary',
+      {
+        view: 'count',
+        filters: [services(['Lab']), statuses(['running', 'succeeded'])],
+      },
+      V2_HEADERS,
+    );
+    await post(
+      '/v2/invocations',
+      {
+        filters: [filter('idempotency_key', 'order-1'), statuses(['ready'])],
+        sort: CREATED_SORT,
+      },
+      V2_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id,
+              ss.created_at AS created_at
+            FROM sys_invocation_status ss
+            WHERE ss.effective_status IN ('running', 'succeeded')
+              AND ss.target_service_name IN ('Lab')
+            ORDER BY ss.created_at DESC NULLS LAST
+            LIMIT 250",
+        "SELECT service_name, handler, kind, stage, status, num_entries
+      FROM sys_service_stats
+      WHERE service_name IN ('Lab')",
+        "SELECT
+              ss.id AS id,
+              ss.created_at AS created_at
+            FROM sys_invocation_status ss
+            WHERE ss.effective_status IN ('ready')
+              AND ss.idempotency_key = 'order-1'
+            ORDER BY ss.created_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
+  });
+
   const scopedSummary = async (
     scopeFilter: Record<string, unknown>,
     requestHeaders: Record<string, string>,

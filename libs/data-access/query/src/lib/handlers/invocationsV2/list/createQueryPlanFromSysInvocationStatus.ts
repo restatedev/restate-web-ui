@@ -6,6 +6,7 @@ import {
 } from '../shared.js';
 import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.js';
 import type { SysInvocationStatusSourcePlan } from './types.js';
+import { readsInvocationStageIndexes } from '../../../uiFeatures.js';
 
 /** Reports the statuses that invocation status can resolve without VQueue data. */
 export function createQueryPlanFromSysInvocationStatus(
@@ -34,6 +35,7 @@ export function createQueryPlanFromSysInvocationStatus(
 
   const selectedStatuses = statuses ? new Set(statuses) : undefined;
   const requiresVqueueStatusResolution =
+    !readsInvocationStageIndexes({ features: features ?? new Set() }) &&
     selectedStatuses !== undefined &&
     [...STATUSES_RESOLVED_FROM_VQUEUE].some((status) =>
       selectedStatuses.has(status),
