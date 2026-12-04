@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test as base, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const INGRESS = 'http://127.0.0.1:58080';
 const OPENAPI_FIXTURE = join(
@@ -12,19 +12,6 @@ const SERVICE_FIXTURE = join(
   'fixtures/service-Orders.json',
 );
 
-const test = base.extend<{ elementsPage: Page; playgroundPage: Page }>({
-  elementsPage: async ({ browser }, provide) => {
-    const page = await browser.newPage();
-    await provide(page);
-    await page.close();
-  },
-  playgroundPage: async ({ browser }, provide) => {
-    const page = await browser.newPage();
-    await provide(page);
-    await page.close();
-  },
-});
-
 interface CapturedRequest {
   method: string;
   url: string;
@@ -32,11 +19,8 @@ interface CapturedRequest {
   body: string | null;
 }
 
-async function mockServer(page: Page, isNewPlayground: boolean) {
+async function mockServer(page: Page) {
   const captured: CapturedRequest[] = [];
-  await page.addInitScript((enabled) => {
-    localStorage.setItem('FEATURE_NEW_PLAYGROUND', String(enabled));
-  }, isNewPlayground);
   await page.route('**/health', (route) => route.fulfill({ status: 200 }));
   await page.route('**/version', (route) =>
     route.fulfill({
@@ -84,19 +68,8 @@ async function mockServer(page: Page, isNewPlayground: boolean) {
   return captured;
 }
 
-async function sendWithElements(page: Page, operationId: string) {
-  const captured = await mockServer(page, false);
-  await page.goto(
-    `/ui/overview?servicePlayground=Orders#/operations/${operationId}`,
-    { waitUntil: 'domcontentloaded' },
-  );
-  await page.getByRole('button', { name: 'Send API Request' }).click();
-  await expect.poll(() => captured.length).toBe(1);
-  return captured[0] as CapturedRequest;
-}
-
 async function sendWithPlayground(page: Page, handler: string, mode: string) {
-  const captured = await mockServer(page, true);
+  const captured = await mockServer(page);
   await page.goto(
     `/ui/overview?servicePlayground=Orders&playgroundHandler=${handler}`,
     { waitUntil: 'domcontentloaded' },
@@ -138,62 +111,95 @@ function summarize(request: CapturedRequest) {
   };
 }
 
-const CASES = [
-  { handler: 'create', mode: 'call', operationId: 'create' },
-  { handler: 'create', mode: 'send', operationId: 'createSend' },
-  { handler: 'ping', mode: 'call', operationId: 'ping' },
-  { handler: 'classify', mode: 'call', operationId: 'classify' },
+const ORDER_KEYS = [
+  'billingAddress',
+  'counters',
+  'customerEmail',
+  'discount',
+  'extra',
+  'giftMessage',
+  'items',
+  'kind',
+  'notes',
+  'orderId',
+  'placedAt',
+  'priority',
+  'shippingAddress',
+  'status',
 ];
 
-test.describe('playground parity with Stoplight Elements', () => {
+const CASES = [
+  {
+    handler: 'create',
+    mode: 'call',
+    expected: {
+      method: 'POST',
+      url: `${INGRESS}/restate/call/Orders/create`,
+      contentType: 'application/json',
+      hasBody: true,
+      bodyKeys: ORDER_KEYS,
+    },
+  },
+  {
+    handler: 'create',
+    mode: 'send',
+    expected: {
+      method: 'POST',
+      url: `${INGRESS}/restate/send/Orders/create`,
+      contentType: 'application/json',
+      hasBody: true,
+      bodyKeys: ORDER_KEYS,
+    },
+  },
+  {
+    handler: 'ping',
+    mode: 'call',
+    expected: {
+      method: 'POST',
+      url: `${INGRESS}/restate/call/Orders/ping`,
+      contentType: null,
+      hasBody: false,
+      bodyKeys: null,
+    },
+  },
+  {
+    handler: 'classify',
+    mode: 'call',
+    expected: {
+      method: 'POST',
+      url: `${INGRESS}/restate/call/Orders/classify`,
+      contentType: 'application/json',
+      hasBody: true,
+      bodyKeys: ['content', 'type'],
+    },
+  },
+];
+
+test.describe('playground requests', () => {
   test.describe.configure({ timeout: 120_000 });
 
-  for (const { handler, mode, operationId } of CASES) {
-    test(`${handler} (${mode}) sends the same request`, async ({
-      elementsPage,
-      playgroundPage,
+  for (const { handler, mode, expected } of CASES) {
+    test(`${handler} (${mode}) sends the expected request`, async ({
+      page,
     }) => {
-      const fromElements = summarize(
-        await sendWithElements(elementsPage, operationId),
-      );
-      const fromPlayground = summarize(
-        await sendWithPlayground(playgroundPage, handler, mode),
-      );
+      const request = summarize(await sendWithPlayground(page, handler, mode));
 
-      expect(fromPlayground).toEqual(fromElements);
+      expect(request).toEqual(expected);
     });
   }
 
-  test('string bodies are valid JSON (intended difference)', async ({
-    elementsPage,
-    playgroundPage,
-  }) => {
-    const fromElements = await sendWithElements(elementsPage, 'echo');
-    const fromPlayground = await sendWithPlayground(
-      playgroundPage,
-      'echo',
-      'call',
-    );
+  test('string bodies are sent as JSON', async ({ page }) => {
+    const request = await sendWithPlayground(page, 'echo', 'call');
 
-    expect(fromPlayground.url).toBe(fromElements.url);
-    expect(fromElements.body).toBe('string');
-    expect(fromPlayground.body).toBe('"string"');
+    expect(request.url).toBe(`${INGRESS}/restate/call/Orders/echo`);
+    expect(request.body).toBe('"string"');
   });
 
-  test('an empty optional text body is not sent (intended difference)', async ({
-    elementsPage,
-    playgroundPage,
-  }) => {
-    const fromElements = await sendWithElements(elementsPage, 'importCsv');
-    const fromPlayground = await sendWithPlayground(
-      playgroundPage,
-      'importCsv',
-      'call',
-    );
+  test('an empty optional text body is not sent', async ({ page }) => {
+    const request = await sendWithPlayground(page, 'importCsv', 'call');
 
-    expect(fromPlayground.url).toBe(fromElements.url);
-    expect(fromElements.headers['content-type']).toBe('text/*');
-    expect(fromPlayground.headers['content-type']).toBeUndefined();
-    expect(fromPlayground.body).toBeNull();
+    expect(request.url).toBe(`${INGRESS}/restate/call/Orders/importCsv`);
+    expect(request.headers['content-type']).toBeUndefined();
+    expect(request.body).toBeNull();
   });
 });

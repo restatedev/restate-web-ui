@@ -506,8 +506,6 @@ importers:
 
   libs/ui/action-text: {}
 
-  libs/ui/api: {}
-
   libs/ui/badge: {}
 
   libs/ui/breadcrumbs: {}

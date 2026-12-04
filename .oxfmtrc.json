@@ -13,7 +13,6 @@
     "inter.css",
     "merge.mjs",
     "CLAUDE.md",
-    "napkin.md",
-    "libs/ui/api/vendor/**"
+    "napkin.md"
   ]
 }

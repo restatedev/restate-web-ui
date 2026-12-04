@@ -126,7 +126,7 @@ export function HeaderButton({
   );
 }
 
-export function NextServicePlaygroundPanel({ service }: { service: string }) {
+export function ServicePlaygroundPanel({ service }: { service: string }) {
   const { handler, onSelect, setSearchParams } = usePlaygroundSelection(
     PLAYGROUND_HANDLER_QUERY_PARAM,
   );
@@ -171,7 +171,7 @@ export function NextServicePlaygroundPanel({ service }: { service: string }) {
   );
 }
 
-export function NextServicePlaygroundSheet({ service }: { service: string }) {
+export function ServicePlaygroundSheet({ service }: { service: string }) {
   const { handler, onSelect, setSearchParams } = usePlaygroundSelection(
     PLAYGROUND_HANDLER_QUERY_PARAM,
   );
@@ -219,7 +219,7 @@ export function NextServicePlaygroundSheet({ service }: { service: string }) {
   );
 }
 
-export function NextServicePlaygroundEmbed({
+export function ServicePlaygroundEmbed({
   service,
   className,
 }: {

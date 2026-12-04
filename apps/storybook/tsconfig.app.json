@@ -127,9 +127,6 @@
       "path": "../../libs/ui/popover/tsconfig.lib.json"
     },
     {
-      "path": "../../libs/ui/api/tsconfig.lib.json"
-    },
-    {
       "path": "../../libs/ui/dropdown/tsconfig.lib.json"
     },
     {

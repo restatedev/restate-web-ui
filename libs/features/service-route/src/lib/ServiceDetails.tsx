@@ -211,10 +211,7 @@ export function ServiceDetails({
             ) : activeTab === 'deployments' ? (
               <ServiceDeploymentsTable service={service} />
             ) : (
-              <ServicePlaygroundEmbed
-                service={service}
-                handler={selectedHandler}
-              />
+              <ServicePlaygroundEmbed service={service} />
             )}
           </ContentPanelSection>
         </ContentPanelBody>
