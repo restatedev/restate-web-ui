@@ -108,6 +108,13 @@ the forms the server's entry indexes read:
 | Other exact sets          | `ss.effective_status IN (...)`             |
 | Granular live statuses    | Best-effort stream, `yielded` as `invoked` |
 
+On V2 with complete entry indexes, `effective_status` resolves every status,
+live ones included, so a status set that `sys_vqueues` can't serve with the
+request's filters (Running and Succeeded in one service, say, or a live status
+with `idempotency_key`) reads `sys_invocation_status WHERE effective_status IN
+(...)` once, instead of the queue metadata subquery with its queue count or the
+best-effort stream. Elsewhere that scan is slower, and the plans above stay.
+
 `transitioned_at` then also sorts invocation-owned filters. It reads an index
 only with a status or stage condition, so the UI offers it only for views with
 a status filter. The list keeps `created_at`, so picking another status doesn't
@@ -140,13 +147,6 @@ otherwise they stay on `sys_invocation_status`. A request that reads finished
 entries (no status filter, or any terminal status) keeps the plans above: V1
 resolves each entry's target from its queue, so filtering finished entries is
 slower than `sys_invocation_status`, and V2 is no faster.
-
-When V2 reads complete entry indexes, `sys_invocation_status.effective_status`
-resolves every status, live ones included, so a request that mixes live and
-finished statuses (Running and Succeeded, say) reads
-`sys_invocation_status WHERE effective_status IN (...)` once, without the queue
-metadata subquery and the queue count. On V1 that table scan is slower than the
-metadata plan, which stays.
 
 ## `POST /query/v2/invocations/summary`
 
