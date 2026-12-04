@@ -4,7 +4,7 @@ export * from './lib/PlaygroundIconLink';
 export * from './lib/PrivatePlaygroundNote';
 export * from './lib/QuickRunPlayButton';
 export * from './lib/ServicePlayground';
-export * from './lib/ServicePlaygroundEmbed';
+export { ServicePlaygroundEmbed } from './lib/PlaygroundViews';
 export * from './lib/ServicePlaygroundSidebarAction';
 export * from './lib/ServiceType';
 export * from './lib/constants';

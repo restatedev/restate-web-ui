@@ -128,7 +128,7 @@ Use `divide-default` or `divide-muted` between rows.
 
 Placeholders: `placeholder:text-placeholder` (`text-subtle` in light, a little brighter in dark so empty fields stay readable on the darker inset fill). Disabled: `disabled:text-subtle`.
 
-Code uses `text-syntax-key`, `-string`, `-number`, `-keyword`, `-punctuation` and `-comment`. The editors, the playground's code samples and `@restate/ui-code` snippets (highlight.js, themed in `syntaxTheme.css`) are colored from them, so use them for any hand-rendered JSON or SQL too. On inverse panels use `text-inverse-syntax-key`, `-string`, `-number` and `-keyword`, with `text-inverse` for punctuation and `text-inverse-muted` for comments; the Elements Try It panel remaps the syntax tokens to them inside `.sl-inverted`.
+Code uses `text-syntax-key`, `-string`, `-number`, `-keyword`, `-punctuation` and `-comment`. The editors, the playground's code samples and `@restate/ui-code` snippets (highlight.js, themed in `syntaxTheme.css`) are colored from them, so use them for any hand-rendered JSON or SQL too. On inverse panels use `text-inverse-syntax-key`, `-string`, `-number` and `-keyword`, with `text-inverse` for punctuation and `text-inverse-muted` for comments.
 
 ## Inverse surfaces
 
@@ -226,6 +226,5 @@ Every color must come from a token, including the ones handed to charts, editors
 - **Monaco:** create editors with `theme: monaco.MONACO_THEME` from `@restate/ui-editor/monaco` and put `editorColors()` from `@restate/ui-editor` on the wrapper (`editorColors({ surface: 'inverse' })` on inverse panels). The theme only gives every syntax role a stable class (`.mtk1`, `.mtk3`, …), and `editorColors()` colors those classes and Monaco's `--vscode-*` variables with tokens. Add new roles to `monacoTheme.ts` and `editorColors.ts` together. `editorColors()` also colors the suggestion list and hover popups (`--vscode-editorSuggestWidget-*`, `--vscode-list-*`, `--vscode-editorHoverWidget-*`), which otherwise keep the light base theme's colors in dark mode.
 - **Canvas:** read the token with `getComputedStyle(canvas).getPropertyValue('--background-color-accent-vivid')`. Canvas accepts the result, and `color-mix()` / relative colors such as `hsl(from <token> calc(h + 8) 55% 48% / 0.4)` built on it. Re-read it periodically so theme switches apply; the server ferrofluid does this.
 - **Images:** a data-URI SVG can't see the page's variables, so draw only shapes and use it as a `mask-image` on an element painted with a token (see the `PanelTable` skeleton).
-- **Stoplight Elements:** `@restate/ui-api/elements-theme.css` maps Elements' own `--color-*` variables and its code-sample syntax colors to our tokens.
 
 The lint rule also rejects hex, `rgb()`, `hsl()` and `oklch()` literals. The only exemption is `apps/web-ui/app/root.tsx`, for the brand color the OS uses on pinned tabs and tiles.

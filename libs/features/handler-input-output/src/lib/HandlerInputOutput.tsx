@@ -1,6 +1,4 @@
-import { JsonSchemaViewer, preloadElements } from '@restate/ui-api';
 import type { JsonSchema } from '@restate/util-openapi';
-import { useIsFeatureFlagEnabled } from '@restate/util-feature-flag';
 import { Badge } from '@restate/ui-badge';
 import { Button } from '@restate/ui-button';
 import { DropdownSection } from '@restate/ui-dropdown';
@@ -59,14 +57,12 @@ function HandlerInputOutputPopoverShell({
   triggerLabel,
   title,
   renderHeaderAction,
-  onIntent,
   children,
 }: {
   className?: string;
   triggerLabel: string;
   title: string;
   renderHeaderAction?: (close: () => void) => ReactNode;
-  onIntent?: () => void;
   children: ReactNode;
 }) {
   const { base, value } = inputOutputStyles({
@@ -75,7 +71,7 @@ function HandlerInputOutputPopoverShell({
 
   return (
     <div className={base({ className })}>
-      <span className={value()} onPointerEnter={onIntent} onFocus={onIntent}>
+      <span className={value()}>
         <Popover>
           <PopoverTrigger>
             <Button
@@ -119,24 +115,14 @@ function HandlerInputOutputJsonSchemaPopoverContent({
 }: {
   schema: HandlerInputOutputJsonSchemaPopoverView['jsonSchema'];
 }) {
-  const isNewPlayground = useIsFeatureFlagEnabled('FEATURE_NEW_PLAYGROUND');
-
-  if (isNewPlayground) {
-    return (
-      <Suspense fallback={null}>
-        <JsonSchemaTree
-          className="py-2"
-          schema={schema as JsonSchema}
-          mode="standalone"
-        />
-      </Suspense>
-    );
-  }
   return (
-    <JsonSchemaViewer
-      className="font-mono [&_.JsonSchemaViewer>*>[aria-haspopup]]:mt-2 [&_.JsonSchemaViewer>[data-test='property-description']]:mt-2 [&:has([aria-haspopup])]:min-h-32"
-      schema={schema}
-    />
+    <Suspense fallback={null}>
+      <JsonSchemaTree
+        className="py-2"
+        schema={schema as JsonSchema}
+        mode="standalone"
+      />
+    </Suspense>
   );
 }
 
@@ -179,7 +165,6 @@ export function HandlerInputOutput({
   label: HandlerInputOutputLabel;
   renderHeaderAction?: (close: () => void) => ReactNode;
 }) {
-  const isNewPlayground = useIsFeatureFlagEnabled('FEATURE_NEW_PLAYGROUND');
   const view: HandlerInputOutputView = getHandlerInputOutputView({
     jsonSchema,
     contentType,
@@ -198,7 +183,6 @@ export function HandlerInputOutput({
           triggerLabel={view.triggerLabel}
           title={view.title}
           renderHeaderAction={renderHeaderAction}
-          onIntent={isNewPlayground ? undefined : preloadElements}
         >
           <HandlerInputOutputJsonSchemaPopoverContent
             schema={view.jsonSchema}

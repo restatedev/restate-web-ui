@@ -144,9 +144,6 @@
       "path": "./libs/ui/action-text"
     },
     {
-      "path": "./libs/ui/api"
-    },
-    {
       "path": "./libs/ui/badge"
     },
     {

@@ -48,8 +48,7 @@ export function panelHref({
   if (handler) {
     params.set(PLAYGROUND_HANDLER_QUERY_PARAM, handler);
   }
-  const hash = handler ? `#/operations/${handler}` : '';
-  return `?${params.toString()}${hash}`;
+  return `?${params.toString()}`;
 }
 
 export function serviceHref(

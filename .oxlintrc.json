@@ -11,11 +11,7 @@
   "env": {
     "builtin": true
   },
-  "ignorePatterns": [
-    "**/.react-router/**",
-    "apps/web-ui/public/**",
-    "libs/ui/api/vendor/**"
-  ],
+  "ignorePatterns": ["**/.react-router/**", "apps/web-ui/public/**"],
   "rules": {
     "@nx/enforce-module-boundaries": [
       "error",
