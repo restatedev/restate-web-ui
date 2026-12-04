@@ -70,7 +70,7 @@ const fitStyles = tv({
     scopeChip:
       'min-w-6 flex-[0_40_auto] @max-[16rem]/chips:min-w-0 @max-[16rem]/chips:flex-none',
     serviceChip: 'min-w-7 flex-[0_3_auto]',
-    keyChip: 'min-w-17 flex-[0_10_auto] @max-[12rem]/chips:hidden',
+    keyChip: '@max-[12rem]/chips:hidden',
     handlerChip: 'min-w-7 flex-[0_1_auto]',
     trailingChip: 'min-w-7 flex-[0_1_auto]',
     scopeIcon:
@@ -78,7 +78,15 @@ const fitStyles = tv({
     scopeValue: '@max-[16rem]/chips:sr-only',
     muted: 'text-muted',
   },
+  variants: {
+    isShortKey: {
+      true: { keyChip: 'flex-none' },
+      false: { keyChip: 'min-w-19 flex-[0_10_auto]' },
+    },
+  },
 });
+
+const FIT_SHORT_KEY_LENGTH = 9;
 
 const flatSegmentStyles = tv({
   base: 'min-w-0',
@@ -461,7 +469,9 @@ export function ServiceTargetContent({
   ) : null;
 
   if (density === 'fit') {
-    const fit = fitStyles();
+    const fit = fitStyles({
+      isShortKey: (serviceKey?.length ?? 0) <= FIT_SHORT_KEY_LENGTH,
+    });
     const fitChips: {
       segment: ServiceTargetSegment;
       tone: ChipSegmentTone;
@@ -502,7 +512,7 @@ export function ServiceTargetContent({
               content: (
                 <ChipText fade={false} className={fit.muted()}>
                   {serviceKey ? (
-                    <TruncateMiddle text={serviceKey} start={6} end={4} />
+                    <TruncateMiddle text={serviceKey} start={3} end={3} />
                   ) : (
                     <>&nbsp;</>
                   )}
