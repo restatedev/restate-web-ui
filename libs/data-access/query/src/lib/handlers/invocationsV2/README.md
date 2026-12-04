@@ -141,6 +141,13 @@ entries (no status filter, or any terminal status) keeps the plans above: V1
 resolves each entry's target from its queue, so filtering finished entries is
 slower than `sys_invocation_status`, and V2 is no faster.
 
+When V2 reads complete entry indexes, `sys_invocation_status.effective_status`
+resolves every status, live ones included, so a request that mixes live and
+finished statuses (Running and Succeeded, say) reads
+`sys_invocation_status WHERE effective_status IN (...)` once, without the queue
+metadata subquery and the queue count. On V1 that table scan is slower than the
+metadata plan, which stays.
+
 ## `POST /query/v2/invocations/summary`
 
 Fields listed in `highlightFields` are omitted from SQL and returned as
