@@ -77,7 +77,10 @@ scope, limit key, VQueue), so Backoffs with a service and a handler reads only
 that service's invocations. Backoffs with only filters queue metadata has keeps
 the metadata semi-join. An invocation ID skips the population read, so the
 list, the count and the summary don't apply Backoffs to it, as with the stage.
-On labs with 216k and 274k invocations, the list, count and summary took
+On 1.8.1, whose entries lack the target columns, a `LIMIT` sample of entries
+combined with a semi-join stalls every query on the server until the client
+disconnects, so there the list, the count and the summary read the whole
+entries table instead (`invocationStatusSemiJoinMode`). On labs with 216k and 274k invocations, the list, count and summary took
 46–80 ms at the median, and counts matched a join wherever the result wasn't
 partial.
 
@@ -195,7 +198,12 @@ the aggregate population.
 
 The last row runs only when no row above covers the filters, as with Backoffs,
 which only VQueue entries have. Filters only invocation status has go through
-the bounded semi-join described for the list.
+the bounded semi-join described for the list. Where entries lack the target
+columns (1.8.1), they don't name their service, and joining `sys_vqueue_meta`
+for it is unbounded (one production server had 101M queues). The summary then
+returns no service buckets and sets `isPartial`, so the rail shows service
+counts as unknown instead of 0; stage counts stay exact, and with a service
+filter the rail takes them from its request that applies the filter.
 
 The response keeps coarse `stageBuckets` separate from `statusBuckets`, so
 exact metadata totals are not reconstructed from rounded status estimates. With

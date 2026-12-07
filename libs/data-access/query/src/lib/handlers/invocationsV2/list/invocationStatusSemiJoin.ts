@@ -1,8 +1,10 @@
+import { usesVqueueTargetColumns } from '../../../uiFeatures.js';
 import type { QueryContext } from '../../shared.js';
 import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.js';
 import {
   INVOCATION_STATUS_SEMI_JOIN_LIMIT,
   type InvocationFilterV2,
+  type ResolvedInvocationModeV2,
 } from '../shared.js';
 import { invocationStatusFilterClauses } from './invocationStatusFilters.js';
 import type { VqueueListPartialResult } from './types.js';
@@ -38,6 +40,16 @@ export function invocationStatusSemiJoin(
     `${indent}  LIMIT ${INVOCATION_STATUS_SEMI_JOIN_LIMIT}`,
     `${indent})`,
   ].join('\n');
+}
+
+export function invocationStatusSemiJoinMode(
+  context: QueryContext,
+  mode: ResolvedInvocationModeV2,
+  semiJoin: string | undefined,
+): ResolvedInvocationModeV2 {
+  return semiJoin && !usesVqueueTargetColumns(context)
+    ? { type: 'exact' }
+    : mode;
 }
 
 export async function invocationStatusSemiJoinPartial(

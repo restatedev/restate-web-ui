@@ -20,6 +20,7 @@ import {
 import { invocationStatusSampleColumns } from '../list/invocationStatusPlan.js';
 import {
   invocationStatusSemiJoin,
+  invocationStatusSemiJoinMode,
   invocationStatusSemiJoinPartial,
 } from '../list/invocationStatusSemiJoin.js';
 import {
@@ -56,14 +57,15 @@ async function queryCountFromSysVqueues(
     'v',
     '        ',
   );
+  const readMode = invocationStatusSemiJoinMode(context, mode, semiJoin);
   const clauses = [
     ...vqueueStatusPredicates(query.statuses, 'v'),
     ...vqueueFilterClauses(query.filters, entries.table, 'v', context.features),
     ...(semiJoin ? [semiJoin] : []),
   ];
   const source =
-    mode.type === 'sampled'
-      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: semiJoin ? ['entry_id'] : [], features: context.features, table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${mode.sampleSize}\n      ) v`
+    readMode.type === 'sampled'
+      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: semiJoin ? ['entry_id'] : [], features: context.features, table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${readMode.sampleSize}\n      ) v`
       : `${entries.table} v`;
   const [{ rows }, partial] = await Promise.all([
     context.query(
@@ -74,13 +76,13 @@ async function queryCountFromSysVqueues(
     `.trim(),
       'invocations-v2/count-from-vqueues',
     ) as Promise<{ rows: CountRow[] }>,
-    mode.type === 'sampled'
+    readMode.type === 'sampled'
       ? undefined
       : invocationStatusSemiJoinPartial(context, query.invocationStatusFilters),
   ]);
   return {
     count: Number(rows[0]?.count ?? 0),
-    isPartial: mode.type === 'sampled' || Boolean(partial),
+    isPartial: readMode.type === 'sampled' || Boolean(partial),
   };
 }
 

@@ -367,6 +367,42 @@ describe('Backoffs filter', () => {
     `);
   });
 
+  it('reports service counts as unknown when entries do not name their service', async () => {
+    setResponder((statement) =>
+      statement.includes('GROUP BY')
+        ? [{ stage: 'running', status: 'backing-off', count: 3 }]
+        : [],
+    );
+
+    const response = await post(
+      '/v2/invocations/summary',
+      {
+        filters: [backoffs('GREATER_THAN', 0)],
+        mode: { type: 'exact' },
+        view: 'stages',
+      },
+      headers([]),
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              v.stage,
+              v.status,
+              COUNT(1) AS count
+            FROM sys_vqueues v
+            WHERE v.num_errors > 0
+            GROUP BY v.stage, v.status",
+      ]
+    `);
+    expect(await response.json()).toMatchObject({
+      isPartial: true,
+      stageCountsArePartial: false,
+      total: 3,
+      serviceBuckets: [],
+    });
+  });
+
   it('pins the stages of the picked statuses', async () => {
     await post(
       '/v2/invocations/summary',
@@ -639,6 +675,71 @@ describe('Backoffs filter', () => {
             ) limited_invocations",
       ]
     `);
+  });
+
+  it('reads the whole table before the semi-join where entries lack the target columns', async () => {
+    const sampled = { type: 'sampled', sampleSize: 1_000_000 };
+
+    await post(
+      '/v2/invocations/summary',
+      {
+        filters: [services(['Payments']), backoffs('GREATER_THAN', 0)],
+        mode: sampled,
+        view: 'stages',
+      },
+      headers([]),
+    );
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              v.stage,
+              v.status,
+              COUNT(1) AS count
+            FROM sys_vqueues v
+            WHERE v.num_errors > 0
+              AND v.entry_id IN (
+                SELECT ss.id
+                FROM sys_invocation_status ss
+                WHERE ss.target_service_name IN ('Payments')
+                LIMIT 100000
+              )
+            GROUP BY v.stage, v.status",
+        "SELECT
+              COUNT(1) AS invocation_count
+            FROM (
+              SELECT ss.id
+              FROM sys_invocation_status ss
+              WHERE ss.target_service_name IN ('Payments')
+              LIMIT 100001
+            ) limited_invocations",
+      ]
+    `);
+
+    sql.length = 0;
+    await post(
+      '/v2/invocations/summary',
+      {
+        filters: [key('order-7'), backoffs('GREATER_THAN', 0)],
+        mode: sampled,
+        view: 'count',
+      },
+      headers([]),
+    );
+    await post(
+      '/v2/invocations',
+      {
+        filters: [key('order-7'), backoffs('GREATER_THAN', 0)],
+        sort: CREATED_SORT,
+        mode: sampled,
+      },
+      headers([]),
+    );
+    expect(sql.some((statement) => statement.includes('LIMIT 1000000'))).toBe(
+      false,
+    );
+    expect(
+      sql.filter((statement) => statement.includes('AS invocation_count')),
+    ).toHaveLength(2);
   });
 
   it('keeps Backoffs out of the summary of an invocation ID, as the list does', async () => {

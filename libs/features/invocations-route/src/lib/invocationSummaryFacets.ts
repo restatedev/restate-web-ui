@@ -55,7 +55,7 @@ function contextualStatusBuckets(
 
 function aggregateStageBuckets(
   stages: StageBucket[],
-  services: InvocationSummary['serviceBuckets'],
+  services: InvocationSummary['serviceBuckets'] | undefined,
   contextualStages: StageBucket[] | undefined,
 ): StageBucket[] {
   const contextual = new Map(
@@ -63,19 +63,21 @@ function aggregateStageBuckets(
   );
   return stages.map((stage) => {
     const stageStatuses = new Set(stage.statuses);
-    const count = services.reduce(
-      (serviceTotal, service) =>
-        serviceTotal +
-        service.statusBuckets.reduce(
-          (bucketTotal, bucket) =>
-            bucket.statuses.every((status) => stageStatuses.has(status))
-              ? bucketTotal + bucket.count
-              : bucketTotal,
-          0,
-        ),
-      0,
-    );
     const contextualStage = contextual.get(stage.key);
+    const count = services
+      ? services.reduce(
+          (serviceTotal, service) =>
+            serviceTotal +
+            service.statusBuckets.reduce(
+              (bucketTotal, bucket) =>
+                bucket.statuses.every((status) => stageStatuses.has(status))
+                  ? bucketTotal + bucket.count
+                  : bucketTotal,
+              0,
+            ),
+          0,
+        )
+      : (contextualStage?.count ?? 0);
     return {
       ...stage,
       count,
@@ -134,9 +136,10 @@ export function getInvocationSummaryFacets(
     };
   }
 
-  const services = summary.serviceBuckets.filter(
-    ({ isIncluded }) => isIncluded,
-  );
+  const services =
+    summary.serviceBuckets.length === 0 && summary.total > 0
+      ? undefined
+      : summary.serviceBuckets.filter(({ isIncluded }) => isIncluded);
   const contextualStages = contextualSummary?.stageBuckets.map((stage) =>
     stage.key === 'inbox' && contextualInboxBreakdown
       ? {

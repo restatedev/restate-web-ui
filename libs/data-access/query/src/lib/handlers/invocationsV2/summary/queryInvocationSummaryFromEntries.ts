@@ -19,6 +19,7 @@ import { resolveInvocationStatusSelection } from '../list/createVqueueListQueryP
 import {
   invocationStatusSemiJoin,
   invocationStatusSemiJoinFilters,
+  invocationStatusSemiJoinMode,
   invocationStatusSemiJoinPartial,
 } from '../list/invocationStatusSemiJoin.js';
 import {
@@ -85,6 +86,7 @@ export async function queryInvocationSummaryFromEntries(
     'v',
     '        ',
   );
+  const readMode = invocationStatusSemiJoinMode(context, mode, semiJoin);
   const filterClauses = [
     ...vqueueFilterClauses(filters, entries.table, 'v', context.features),
     ...(semiJoin ? [semiJoin] : []),
@@ -100,13 +102,13 @@ export async function queryInvocationSummaryFromEntries(
     table: entries.table,
   });
   const source =
-    mode.type === 'sampled'
-      ? `(\n        SELECT ${sampleColumns.join(', ')}\n        FROM ${entries.table} v${stagePin ? `\n        WHERE ${stagePin}` : ''}\n        LIMIT ${mode.sampleSize}\n      ) v`
+    readMode.type === 'sampled'
+      ? `(\n        SELECT ${sampleColumns.join(', ')}\n        FROM ${entries.table} v${stagePin ? `\n        WHERE ${stagePin}` : ''}\n        LIMIT ${readMode.sampleSize}\n      ) v`
       : `${entries.table} v`;
   const clauses = [
     ...(statuses
       ? vqueueStatusPredicates(statuses, 'v')
-      : mode.type === 'exact' && stagePin
+      : readMode.type === 'exact' && stagePin
         ? [stagePin]
         : []),
     ...filterClauses,
@@ -129,7 +131,7 @@ export async function queryInvocationSummaryFromEntries(
     `.trim(),
       'invocations-v2/summary-vqueue-entries',
     ) as Promise<{ rows: EntryCountRow[] }>,
-    mode.type === 'sampled'
+    readMode.type === 'sampled'
       ? undefined
       : invocationStatusSemiJoinPartial(context, invocationStatusFilters),
   ]);
@@ -152,7 +154,7 @@ export async function queryInvocationSummaryFromEntries(
     }
   }
 
-  const isPartial = mode.type === 'sampled' || Boolean(partial);
+  const countsArePartial = readMode.type === 'sampled' || Boolean(partial);
   const stageDefinitions = SERVICE_STAGE_BUCKETS.filter((definition) =>
     stages.some((stage) => stage === definition.key),
   );
@@ -162,11 +164,11 @@ export async function queryInvocationSummaryFromEntries(
       label: STAGE_LABELS[stage],
       statuses: getInvocationStatusesForStage(stage),
       count: stageCounts.get(stage) ?? 0,
-      breakdownIsPartial: isPartial,
+      breakdownIsPartial: countsArePartial,
       breakdownCoverage: 'full',
       breakdownCanRefine: false,
     })),
-    stageCountsArePartial: isPartial,
+    stageCountsArePartial: countsArePartial,
     statusBuckets: [
       ...LIVE_BUCKETS,
       ...(view === 'live-stages' ? [] : TERMINAL_BUCKETS),
@@ -194,6 +196,6 @@ export async function queryInvocationSummaryFromEntries(
           ? right.count - left.count
           : left.service.localeCompare(right.service),
       ),
-    isPartial,
+    isPartial: countsArePartial || !groupsByService,
   };
 }

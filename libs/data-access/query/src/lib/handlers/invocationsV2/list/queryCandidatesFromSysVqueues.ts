@@ -7,6 +7,7 @@ import {
 } from '../shared.js';
 import {
   invocationStatusSemiJoin,
+  invocationStatusSemiJoinMode,
   invocationStatusSemiJoinPartial,
 } from './invocationStatusSemiJoin.js';
 import type {
@@ -46,6 +47,7 @@ export async function queryCandidatesFromSysVqueues(
     'v',
     '        ',
   );
+  const readMode = invocationStatusSemiJoinMode(context, mode, semiJoin);
   const clauses = [
     ...statusPredicates,
     ...vqueueFilterClauses(query.filters, entries.table, 'v', context.features),
@@ -57,8 +59,8 @@ export async function queryCandidatesFromSysVqueues(
       ? `\n      ORDER BY ${sortColumn} ${query.sort.order} NULLS LAST`
       : '';
   const source =
-    mode.type === 'sampled'
-      ? `(\n          SELECT\n            ${vqueueSampleColumns(query.filters, query.statuses, query.sort?.field, { features: context.features, table: entries.table }).join(',\n            ')}\n          FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '          ')}\n          LIMIT ${mode.sampleSize}\n        ) v`
+    readMode.type === 'sampled'
+      ? `(\n          SELECT\n            ${vqueueSampleColumns(query.filters, query.statuses, query.sort?.field, { features: context.features, table: entries.table }).join(',\n            ')}\n          FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '          ')}\n          LIMIT ${readMode.sampleSize}\n        ) v`
       : `${entries.table} v`;
 
   const candidatesPromise = context.query(
@@ -75,7 +77,7 @@ export async function queryCandidatesFromSysVqueues(
     'invocations-v2/candidates-from-vqueues',
   ) as Promise<{ rows: InvocationCandidateRow[] }>;
 
-  if (mode.type === 'sampled' || !semiJoin) return candidatesPromise;
+  if (readMode.type === 'sampled' || !semiJoin) return candidatesPromise;
 
   const [candidates, partial] = await Promise.all([
     candidatesPromise,
