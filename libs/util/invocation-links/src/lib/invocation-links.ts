@@ -74,6 +74,7 @@ export function toCompletedInvocationsBucketHref(
     outcome = 'completed',
     outcomes,
     service,
+    handler,
     existingParams,
   }: {
     start: string | Date;
@@ -87,6 +88,7 @@ export function toCompletedInvocationsBucketHref(
       | 'killed';
     outcomes?: readonly ('succeeded' | 'failed' | 'cancelled' | 'killed')[];
     service?: string;
+    handler?: string;
     existingParams?: URLSearchParams;
   },
 ) {
@@ -95,6 +97,12 @@ export function toCompletedInvocationsBucketHref(
     params.set(
       'filter_target_service_name',
       JSON.stringify({ operation: 'IN', value: [service] }),
+    );
+  }
+  if (service && handler) {
+    params.set(
+      'filter_target_handler_name',
+      JSON.stringify({ operation: 'IN', value: [handler] }),
     );
   }
   const statusValues = outcomes?.length
@@ -210,6 +218,26 @@ export function toServiceAndHandlerInvocationsHref(
   params.set(
     'filter_target_handler_name',
     JSON.stringify({ operation: 'IN', value: [handlerName] }),
+  );
+  setNotCompletedFilter(params, notCompletedOnly);
+  return `${baseUrl}/invocations?${params.toString()}`;
+}
+
+export function toDeploymentInvocationsHref(
+  baseUrl: string,
+  deploymentId: string,
+  {
+    existingParams,
+    notCompletedOnly = false,
+  }: {
+    existingParams?: URLSearchParams;
+    notCompletedOnly?: boolean;
+  } = {},
+) {
+  const params = buildParams(existingParams);
+  params.set(
+    'filter_deployment',
+    JSON.stringify({ operation: 'IN', value: [deploymentId] }),
   );
   setNotCompletedFilter(params, notCompletedOnly);
   return `${baseUrl}/invocations?${params.toString()}`;

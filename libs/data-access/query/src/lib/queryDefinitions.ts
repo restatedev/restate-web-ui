@@ -247,24 +247,52 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/waiting-by-service': {
     description:
-      'Count due inbox entries and the time the longest-waiting one became due, per service, for Needs attention and the Due now and Oldest wait columns on Overview (V2 with entry indexes). Reads the whole inbox.',
+      'Count due inbox entries, how many became due in the last hour and the time the longest-waiting one became due, per service, for Needs attention and the Due now and Oldest wait columns on Overview (V2 with entry indexes). Reads the whole inbox.',
     shape:
-      "SELECT target_service_name, COUNT(1), MIN(CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END) FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND next_at <= ? GROUP BY target_service_name",
+      "SELECT target_service_name, COUNT(1), SUM(CASE WHEN <due at> >= ? THEN 1 ELSE 0 END), MIN(CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END) FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND next_at <= ? GROUP BY target_service_name",
     tables: ['sys_vqueue_entry_status'],
   },
-  'invocations-v2/attention-counts-from-stats': {
+  'invocations-v2/attention-problems': {
     description:
-      'Count paused invocations and inbox invocations backing off after a failure, per service and handler, for Needs attention on Overview. Reads the service stats, so the cost does not grow with the number of problems.',
+      'Count paused invocations and inbox invocations backing off after a failure, per service and handler, with the oldest creation time and how many were created in the last hour, for Needs attention on Overview. The status reads the status-and-creation index, so the cost follows the number of problems, not everything kept.',
     shape:
-      "SELECT service_name, handler, status, SUM(num_entries) FROM sys_service_stats WHERE status IN ('paused', 'backing-off') GROUP BY service_name, handler, status",
-    tables: ['sys_service_stats'],
+      "SELECT target_service_name, target_handler_name, status, COUNT(1), MIN(created_at), SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') GROUP BY target_service_name, target_handler_name, status",
+    tables: ['sys_vqueue_entry_status'],
   },
   'invocations-v2/attention-recent-samples': {
     description:
-      'Pick the invocation that paused or started backing off most recently in the last hour, per service, handler and status, as the error sample of each Needs attention group. The time bound keeps the read to the last hour of the status transition index.',
+      'Count the invocations that paused or started backing off in the last hour, and pick the latest of them, per service, handler and status, as the error sample of each Needs attention group. The time bound keeps the read to the last hour of the status transition index.',
     shape:
-      "SELECT target_service_name, target_handler_name, status, first_value(entry_id ORDER BY transitioned_at DESC) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND transitioned_at >= ? GROUP BY target_service_name, target_handler_name, status",
+      "SELECT target_service_name, target_handler_name, status, COUNT(1), first_value(entry_id ORDER BY transitioned_at DESC) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND transitioned_at >= ? GROUP BY target_service_name, target_handler_name, status",
     tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-running': {
+    description:
+      'Count running invocations that already failed attempts, and the ones running for 15 minutes or more without errors, per service and handler, for Needs attention on Overview. Reads only the running stage.',
+    shape:
+      "SELECT target_service_name, target_handler_name, SUM(CASE WHEN num_errors > 0 …), MIN(CASE WHEN num_errors > 0 THEN created_at END), MAX(CASE WHEN num_errors > 0 THEN entry_id END), SUM(CASE WHEN num_errors = 0 AND transitioned_at <= ? …), MIN(CASE WHEN num_errors = 0 THEN transitioned_at END) FROM sys_vqueue_entry_status WHERE stage = 'running' GROUP BY target_service_name, target_handler_name",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-recent-completions': {
+    description:
+      'Count the completions of the last hour per service, handler and outcome, with the latest of each, to find handlers failing more than usual in Needs attention. Reads the last hour of the status transition index.',
+    shape:
+      "SELECT target_service_name, target_handler_name, status, COUNT(1), first_value(entry_id ORDER BY transitioned_at DESC) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= ? GROUP BY target_service_name, target_handler_name, status",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-kept-completions': {
+    description:
+      'Count the kept completions per service, handler and outcome from the service stats, as the usual failure rate that Needs attention compares the last hour with.',
+    shape:
+      "SELECT service_name, handler, status, SUM(num_entries) FROM sys_service_stats WHERE stage = 'finished' GROUP BY service_name, handler, status",
+    tables: ['sys_service_stats'],
+  },
+  'invocations-v2/attention-pinned-deployments': {
+    description:
+      'Count live invocations per deployment, service and status from the deployment stats, so Needs attention can find the ones pinned to a deployment that is no longer registered.',
+    shape:
+      "SELECT deployment_id, service_name, status, SUM(num_entries) FROM sys_deployment_stats WHERE stage IN ('inbox', 'running', 'suspended', 'paused') GROUP BY deployment_id, service_name, status",
+    tables: ['sys_deployment_stats'],
   },
   'invocations-v2/attention-sample': {
     description:
@@ -280,6 +308,13 @@ export const QUERY_DEFINITIONS = {
       "SELECT id, MAX(appended_at) FROM sys_journal_events WHERE id IN (…) AND event_type IN ('Paused', 'TransientError') GROUP BY id",
     tables: ['sys_journal_events'],
   },
+  'invocations-v2/attention-failures': {
+    description:
+      'Read the failure of one recently failed invocation per Needs attention group, by id.',
+    shape:
+      'SELECT id, completion_failure, completion_failure_code, completed_at FROM sys_invocation_status WHERE id IN (…)',
+    tables: ['sys_invocation_status'],
+  },
   'invocations-v2/attention-errors': {
     description:
       'Read the latest pause or retry error of one invocation per Needs attention group, by the times found first.',
@@ -293,6 +328,20 @@ export const QUERY_DEFINITIONS = {
     shape:
       "SELECT id, blocked_on, num_inbox, blocked_on_json FROM sys_scheduler WHERE status = 'blocked' LIMIT 10000",
     tables: ['sys_scheduler'],
+  },
+  'invocations-v2/lock-holders': {
+    description:
+      'Find the holder of each lock that blocked queues wait for, so Needs attention can name the invocations blocking others.',
+    shape:
+      'SELECT scope, lock_name, acquired_at, acquired_by FROM sys_locks WHERE lock_name IN (…)',
+    tables: ['sys_locks'],
+  },
+  'invocations-v2/lock-holder-entries': {
+    description:
+      'Read the service, handler and status of the invocations holding those locks, by id.',
+    shape:
+      'SELECT entry_id, target_service_name, target_handler_name, status FROM sys_vqueue_entry_status WHERE entry_id IN (…)',
+    tables: ['sys_vqueue_entry_status'],
   },
   'invocations-v2/blocked-queue-services': {
     description:

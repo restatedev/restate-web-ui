@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { toCompletedInvocationsBucketHref } from './invocation-links.js';
+import {
+  toCompletedInvocationsBucketHref,
+  toDeploymentInvocationsHref,
+} from './invocation-links.js';
 
 function filters(href: string) {
   const params = new URL(href, 'http://localhost').searchParams;
@@ -42,6 +45,25 @@ describe('toCompletedInvocationsBucketHref', () => {
     });
   });
 
+  it('narrows to a handler of the service', () => {
+    const href = toCompletedInvocationsBucketHref('/ui', {
+      ...window,
+      outcome: 'failed',
+      service: 'Notifications',
+      handler: 'push',
+    });
+
+    expect(filters(href)).toEqual({
+      filter_target_service_name: {
+        operation: 'IN',
+        value: ['Notifications'],
+      },
+      filter_target_handler_name: { operation: 'IN', value: ['push'] },
+      filter_status: { operation: 'IN', value: ['failed'] },
+      filter_completed_at: { operation: 'BETWEEN', value: window },
+    });
+  });
+
   it('expands an outcome keyword when no outcomes are given', () => {
     expect(
       filters(
@@ -52,5 +74,23 @@ describe('toCompletedInvocationsBucketHref', () => {
         }),
       ).filter_status,
     ).toEqual({ operation: 'IN', value: ['failed', 'cancelled', 'killed'] });
+  });
+});
+
+describe('toDeploymentInvocationsHref', () => {
+  it('lists the invocations of a deployment that have not completed', () => {
+    expect(
+      filters(
+        toDeploymentInvocationsHref('/ui', 'dp_old', {
+          notCompletedOnly: true,
+        }),
+      ),
+    ).toEqual({
+      filter_deployment: { operation: 'IN', value: ['dp_old'] },
+      filter_status: {
+        operation: 'NOT_IN',
+        value: ['succeeded', 'failed', 'cancelled', 'killed'],
+      },
+    });
   });
 });

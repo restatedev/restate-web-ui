@@ -128,6 +128,24 @@ export function useOverviewData({
     refetchOnWindowFocus: false,
     meta: getOverviewRefreshMeta(),
   });
+  const attentionUnavailable = useMemo(
+    () => [
+      ...(attention.data?.unavailable ?? []),
+      ...(waiting.data?.blockedIsUnavailable ? ['blocked'] : []),
+      ...(waiting.data?.holdersIsUnavailable ? ['holders'] : []),
+    ],
+    [
+      attention.data?.unavailable,
+      waiting.data?.blockedIsUnavailable,
+      waiting.data?.holdersIsUnavailable,
+    ],
+  );
+  const { refetch: refetchAttentionGroups } = attention;
+  const { refetch: refetchWaiting } = waiting;
+  const refetchAttention = useCallback(() => {
+    void refetchAttentionGroups();
+    void refetchWaiting();
+  }, [refetchAttentionGroups, refetchWaiting]);
   const waitingByService = useMemo(
     () =>
       new Map(
@@ -316,6 +334,9 @@ export function useOverviewData({
     isWaitingError: waiting.isError,
     waitingError: waiting.error,
     attentionGroups: attention.data?.groups,
+    attentionAsOf: attention.data?.asOf,
+    attentionUnavailable,
+    refetchAttention,
     isAttentionLoading: attention.isPending || waiting.isPending,
     isAttentionError: attention.isError || waiting.isError,
     attentionError: attention.error ?? waiting.error,
