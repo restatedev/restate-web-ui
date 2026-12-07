@@ -241,6 +241,13 @@ const STATUS_TIMELINE_COMPONENTS: Partial<
       field: getLastStatusChange,
       tooltipTitle: 'Backing off since',
     },
+    {
+      prefix: 'in',
+      keepPrefix: true,
+      field: 'next_retry_at',
+      tooltipTitle: 'Next retry at',
+      condition: isInFuture('next_retry_at'),
+    },
   ]),
   running: withStatusTimeline([
     {

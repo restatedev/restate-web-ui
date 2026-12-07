@@ -304,7 +304,9 @@ export function Status({
     isRetrying &&
     Boolean(
       status === 'backing-off'
-        ? getLastStatusChange(invocation)
+        ? (getLastStatusChange(invocation) ??
+            (invocation.next_retry_at &&
+              new Date(invocation.next_retry_at).getTime() > now))
         : (invocation.last_start_at ?? invocation.running_at),
     );
   const lastFailureTitle =

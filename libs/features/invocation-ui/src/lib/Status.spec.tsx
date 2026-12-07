@@ -366,6 +366,25 @@ describe('time next to the status', () => {
     expect(timeText(container)).toMatch(/^3[45]m/);
   });
 
+  it('shows the next retry when the server has no status change time', () => {
+    const { container } = render(
+      <Status
+        density="fit"
+        invocation={
+          {
+            id: 'inv-legacy',
+            status: 'backing-off',
+            isRetrying: true,
+            retry_count: 2,
+            next_retry_at: at(7 * HOUR),
+          } as Invocation
+        }
+      />,
+    );
+
+    expect(timeText(container)).toMatch(/^in \d+h/);
+  });
+
   it('says how late an overdue scheduled start is', () => {
     const { container } = render(
       <Status
