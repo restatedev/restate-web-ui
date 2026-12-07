@@ -9,14 +9,9 @@ import { Skeleton } from '@restate/ui-loading';
 import { MetricComparison } from '@restate/ui-metric-comparison';
 import { ServiceTarget } from '@restate/features-service-target';
 import { formatNumber, formatRoundedDuration } from '@restate/util-intl';
-import {
-  toCompletedInvocationsBucketHref,
-  toDeploymentInvocationsHref,
-  toServiceAndHandlerStatusInvocationsHref,
-  toServiceStatusInvocationsHref,
-} from '@restate/util-invocation-links';
 import { useOverviewContext } from './OverviewContext';
 import {
+  getAttentionHref,
   getAttentionItems,
   getCollapsedItems,
   KIND_SECTION,
@@ -25,8 +20,6 @@ import {
   type AttentionKind,
   type AttentionSection,
 } from './needsAttention';
-
-const HOUR_MS = 60 * 60_000;
 
 const SECTION_LABELS: Record<AttentionSection, string> = {
   blocking: 'Blocking other invocations',
@@ -46,19 +39,11 @@ const KIND_LABELS: Record<AttentionKind, string> = {
   blocking: 'waiting',
   waiting: 'waiting',
   paused: 'paused',
-  'removed-deployment': 'on removed deployment',
+  'removed-deployment': 'on deleted deployment',
   failed: 'failed in 1h',
   retrying: 'backing off',
   'retrying-running': 'retrying while running',
   'running-long': 'running 15+ min',
-};
-
-const LINK_STATUSES: Partial<Record<AttentionKind, string>> = {
-  paused: 'paused',
-  retrying: 'backing-off',
-  'retrying-running': 'running',
-  'running-long': 'running',
-  waiting: 'inbox',
 };
 
 const FALLBACK_CAUSES: Partial<Record<AttentionKind, string>> = {
@@ -72,9 +57,9 @@ const FALLBACK_CAUSES: Partial<Record<AttentionKind, string>> = {
 const UNAVAILABLE_LABELS: Record<string, string> = {
   running: 'running invocations',
   failures: 'failures in the last hour',
-  deployments: 'removed deployments',
+  deployments: 'deleted deployments',
   holders: 'lock holders',
-  blocked: 'what queues wait for',
+  blocked: 'why invocations wait',
 };
 
 function formatPercent(rate: number) {
@@ -82,64 +67,13 @@ function formatPercent(rate: number) {
   return `${formatNumber(percent < 10 ? Math.round(percent * 10) / 10 : Math.round(percent))}%`;
 }
 
-function getHolderStatuses({ holderStatuses = [] }: AttentionItem) {
-  const known = holderStatuses.filter((status) => status !== 'unknown');
-  return known.length > 0 ? known : 'inbox';
-}
-
-function getHref(
-  item: AttentionItem,
-  baseUrl: string,
-  linkParams: URLSearchParams,
-  asOf: string | undefined,
-) {
-  const options = { existingParams: linkParams };
-  if (item.kind === 'removed-deployment' && item.deployment) {
-    return toDeploymentInvocationsHref(baseUrl, item.deployment, {
-      ...options,
-      notCompletedOnly: true,
-    });
-  }
-  if (item.kind === 'failed') {
-    const end = asOf ? new Date(asOf) : new Date();
-    return toCompletedInvocationsBucketHref(baseUrl, {
-      start: new Date(end.getTime() - HOUR_MS),
-      end,
-      outcome: 'failed',
-      service: item.service,
-      handler: item.handler,
-      ...options,
-    });
-  }
-  const status =
-    item.kind === 'blocking'
-      ? getHolderStatuses(item)
-      : LINK_STATUSES[item.kind];
-  if (!status)
-    return toServiceStatusInvocationsHref(
-      baseUrl,
-      item.service,
-      'inbox',
-      options,
-    );
-  return item.handler
-    ? toServiceAndHandlerStatusInvocationsHref(
-        baseUrl,
-        item.service,
-        item.handler,
-        status,
-        options,
-      )
-    : toServiceStatusInvocationsHref(baseUrl, item.service, status, options);
-}
-
 function Cause({ item }: { item: AttentionItem }) {
   if (item.kind === 'removed-deployment') {
     return (
       <>
         {item.deployments && item.deployments > 1
-          ? `Pinned to ${item.deployments} removed deployments, such as `
-          : 'Pinned to the removed deployment '}
+          ? `Pinned to ${item.deployments} deleted deployments, such as `
+          : 'Pinned to the deleted deployment '}
         <code className="font-mono">{item.deployment}</code>
       </>
     );
@@ -162,35 +96,29 @@ function Cause({ item }: { item: AttentionItem }) {
   return <>{item.reason ?? FALLBACK_CAUSES[item.kind] ?? ''}</>;
 }
 
-function Meta({
-  item,
-  asOf,
-  className,
-}: {
-  item: AttentionItem;
-  asOf?: string;
-  className?: string;
-}) {
+function Meta({ item, asOf }: { item: AttentionItem; asOf?: string }) {
   if (item.kind === 'failed' && item.failureRate !== undefined) {
     const ratio =
       item.usualFailureRate && item.usualFailureRate > 0
         ? Math.round(item.failureRate / item.usualFailureRate)
         : undefined;
+    const usual =
+      item.usualFailureRate !== undefined
+        ? formatPercent(item.usualFailureRate)
+        : undefined;
     return (
-      <MetricComparison
-        className={className}
-        size="xs"
-        decorative
-        label="Failed invocations"
-        value={formatPercent(item.failureRate)}
-        qualifier="of invocations"
-        ratio={ratio}
-        average={
-          item.usualFailureRate !== undefined
-            ? formatPercent(item.usualFailureRate)
-            : undefined
-        }
-      />
+      <span>
+        <MetricComparison
+          size="xs"
+          decorative
+          label="Failed invocations"
+          value={formatPercent(item.failureRate)}
+          qualifier="of invocations"
+          ratio={ratio}
+          average={usual}
+        />
+        {usual && <span className="sr-only">, usually {usual}</span>}
+      </span>
     );
   }
   const asOfTime = asOf ? Date.parse(asOf) : NaN;
@@ -208,14 +136,7 @@ function Meta({
   ].filter(Boolean);
   if (parts.length === 0) return null;
   return (
-    <span
-      className={[
-        'text-2xs whitespace-nowrap text-subtle tabular-nums',
-        className,
-      ]
-        .filter(Boolean)
-        .join(' ')}
-    >
+    <span className="text-2xs whitespace-nowrap text-subtle tabular-nums">
       {parts.join(' · ')}
     </span>
   );
@@ -231,10 +152,14 @@ function AttentionRow({
   asOf?: string;
 }) {
   const section = KIND_SECTION[item.kind];
-  const count = `${formatNumber(item.count)} ${KIND_LABELS[item.kind]}`;
+  const badge = (
+    <Badge intent={SECTION_INTENTS[section]} size="xs">
+      {`${formatNumber(item.count)} ${KIND_LABELS[item.kind]}`}
+    </Badge>
+  );
   return (
     <CardLinkRow href={href}>
-      <span className="flex min-w-0 flex-auto flex-col gap-1 py-1">
+      <span className="flex min-w-0 grow basis-full flex-col gap-1 py-1">
         <ServiceTarget
           service={item.service}
           handler={item.handler}
@@ -245,21 +170,14 @@ function AttentionRow({
         <span className="line-clamp-2 pl-0.5 text-2xs wrap-anywhere text-subtle">
           <Cause item={item} />
         </span>
-        <Meta
-          item={item}
-          asOf={asOf}
-          className="pl-0.5 @min-[28rem]/attention:hidden"
-        />
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-0.5 @min-[28rem]/attention:hidden">
+          {badge}
+          <Meta item={item} asOf={asOf} />
+        </span>
       </span>
-      <span className="flex shrink-0 flex-col items-end gap-1 py-1">
-        <Badge intent={SECTION_INTENTS[section]} size="xs">
-          {count}
-        </Badge>
-        <Meta
-          item={item}
-          asOf={asOf}
-          className="hidden @min-[28rem]/attention:inline-flex"
-        />
+      <span className="hidden shrink-0 flex-col items-end gap-1 py-1 @min-[28rem]/attention:flex">
+        {badge}
+        <Meta item={item} asOf={asOf} />
       </span>
     </CardLinkRow>
   );
@@ -349,7 +267,7 @@ export function NeedsAttentionCard({ className }: { className?: string }) {
                         key={`${item.kind}\x00${item.service}\x00${item.handler ?? ''}`}
                         item={item}
                         asOf={asOf}
-                        href={getHref(item, baseUrl, linkParams, asOf)}
+                        href={getAttentionHref(item, baseUrl, linkParams, asOf)}
                       />
                     ))}
                   </section>

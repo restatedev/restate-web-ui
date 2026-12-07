@@ -71,7 +71,7 @@ describe('attentionInvocationsV2', () => {
     vi.useRealTimers();
   });
 
-  it('groups every kind of problem with what is new, the oldest and an error of each', async () => {
+  it('groups every kind of problem with what is new, the oldest and an error of each, counting each pinned invocation once', async () => {
     const { context, query, adminApi } = contextWith(
       {
         'invocations-v2/attention-problems': [
@@ -104,6 +104,14 @@ describe('attentionInvocationsV2', () => {
             handler: 'run',
             status: 'paused',
             count: 4,
+            oldest_at: '2025-12-29T00:00:00Z',
+            created_recently: 0,
+          },
+          {
+            service_name: 'Archive',
+            handler: 'restore',
+            status: 'paused',
+            count: 2,
             oldest_at: '2025-12-29T00:00:00Z',
             created_recently: 0,
           },
@@ -245,7 +253,21 @@ describe('attentionInvocationsV2', () => {
             deployment_id: 'dp_gone',
             service_name: 'Archive',
             status: 'paused',
+            count: 5,
+          },
+        ],
+        'invocations-v2/attention-pinned-problems': [
+          {
+            service_name: 'Archive',
+            handler: 'run',
+            status: 'paused',
             count: 4,
+          },
+          {
+            service_name: 'Archive',
+            handler: 'restore',
+            status: 'paused',
+            count: 1,
           },
         ],
         'invocations-v2/attention-sample': [{ sample_id: 'inv_any' }],
@@ -303,7 +325,9 @@ describe('attentionInvocationsV2', () => {
         "SELECT target_service_name AS service_name, target_handler_name AS handler, status, COUNT(1) AS count, first_value(entry_id ORDER BY transitioned_at DESC) AS sample_id FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= '2025-12-31T23:10:00.000Z' GROUP BY target_service_name, target_handler_name, status",
         "SELECT service_name, handler, status, SUM(num_entries) AS count FROM sys_service_stats WHERE stage = 'finished' GROUP BY service_name, handler, status",
         "SELECT deployment_id, service_name, status, SUM(num_entries) AS count FROM sys_deployment_stats WHERE stage IN ('inbox', 'running', 'suspended', 'paused') GROUP BY deployment_id, service_name, status",
+        "SELECT target_service_name AS service_name, target_handler_name AS handler, status, COUNT(1) AS count FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND deployment IN ('dp_gone') GROUP BY target_service_name, target_handler_name, status",
         "SELECT entry_id AS sample_id FROM sys_vqueue_entry_status WHERE status = 'paused' AND target_service_name = 'Ledger' AND target_handler_name = 'close' LIMIT 1",
+        "SELECT entry_id AS sample_id FROM sys_vqueue_entry_status WHERE status = 'paused' AND target_service_name = 'Archive' AND target_handler_name = 'restore' LIMIT 1",
         "SELECT id, MAX(appended_at) AS appended_at FROM sys_journal_events WHERE id IN ('inv_paused', 'inv_any', 'inv_running', 'inv_retry') AND event_type IN ('Paused', 'TransientError') GROUP BY id",
         "SELECT id, completion_failure, completion_failure_code, completed_at FROM sys_invocation_status WHERE id IN ('inv_failed')",
         "SELECT id, event_type, appended_at, event_json FROM sys_journal_events WHERE id IN ('inv_paused', 'inv_any', 'inv_running', 'inv_retry') AND event_type IN ('Paused', 'TransientError') AND appended_at IN ('2026-01-01T00:01:00.000Z', '2026-01-01T00:09:00.000Z', '2026-01-01T00:08:00.000Z')",
@@ -336,6 +360,14 @@ describe('attentionInvocationsV2', () => {
             "service": "Ledger",
           },
           {
+            "count": 1,
+            "handler": "restore",
+            "kind": "paused",
+            "oldestAt": "2025-12-29T00:00:00.000Z",
+            "recent": 0,
+            "service": "Archive",
+          },
+          {
             "count": 50,
             "deployment": "dp_old",
             "deployments": 2,
@@ -343,7 +375,7 @@ describe('attentionInvocationsV2', () => {
             "service": "Orders",
           },
           {
-            "count": 4,
+            "count": 5,
             "deployment": "dp_gone",
             "deployments": 1,
             "kind": "removed-deployment",
@@ -455,6 +487,46 @@ describe('attentionInvocationsV2', () => {
       'invocations-v2/attention-kept-completions',
       'invocations-v2/attention-pinned-deployments',
     ]);
+  });
+
+  it('leaves pinned invocations in their groups and names the deployment check when the pinned read fails', async () => {
+    const { context } = contextWith({
+      'invocations-v2/attention-problems': [
+        {
+          service_name: 'Archive',
+          handler: 'run',
+          status: 'paused',
+          count: 4,
+          oldest_at: '2025-12-29T00:00:00Z',
+          created_recently: 0,
+        },
+      ],
+      'invocations-v2/attention-pinned-deployments': [
+        {
+          deployment_id: 'dp_gone',
+          service_name: 'Archive',
+          status: 'paused',
+          count: 4,
+        },
+      ],
+      'invocations-v2/attention-pinned-problems': new Error('rate limited'),
+    });
+
+    expect(await attention(context)).toEqual({
+      asOf: '2026-01-01T00:10:00.000Z',
+      groups: [
+        {
+          kind: 'paused',
+          service: 'Archive',
+          handler: 'run',
+          count: 4,
+          recent: 0,
+          oldestAt: '2025-12-29T00:00:00.000Z',
+        },
+      ],
+      unavailable: ['deployments'],
+      queryDurationMs: 0,
+    });
   });
 
   it('shows failures only when a handler fails clearly more often than before', async () => {

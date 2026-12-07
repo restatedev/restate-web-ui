@@ -37,7 +37,8 @@ const MIN_USUAL_COMPLETIONS = 20;
 const FAILURE_RATIO = 3;
 const MIN_FAILURE_RATE_INCREASE = 0.02;
 const MIN_NEW_FAILURE_RATE = 0.1;
-const PROBLEM_STATUSES = "status IN ('paused', 'backing-off')";
+const PROBLEM_STATUS_VALUES = ['paused', 'backing-off'];
+const PROBLEM_STATUSES = `status IN (${PROBLEM_STATUS_VALUES.map(quoteSqlString).join(', ')})`;
 const LIVE_STAGES = "stage IN ('inbox', 'running', 'suspended', 'paused')";
 const RETRIED = 'num_errors > 0 AND num_suspensions = 0 AND num_pauses = 0';
 
@@ -384,27 +385,69 @@ function toRemovedDeploymentGroups(removed: RemovedDeployments): Group[] {
   });
 }
 
-function withoutRemovedDeployments(
-  groups: Group[],
+async function queryPinnedProblems(
+  context: QueryContext,
   removed: RemovedDeployments,
 ) {
-  const counted = new Map<Group, number>();
-  for (const [service, { byStatus }] of removed) {
-    for (const [status, count] of byStatus) {
-      const matching = groups.filter(
-        (group) => group.status === status && group.service === service,
-      );
-      const [only] = matching;
-      if (only && matching.length === 1) counted.set(only, count);
-    }
+  const deployments = [
+    ...new Set(
+      [...removed.values()].flatMap(({ byStatus, deployments }) =>
+        PROBLEM_STATUS_VALUES.some((status) => byStatus.has(status))
+          ? [...deployments.keys()]
+          : [],
+      ),
+    ),
+  ].sort();
+  const pinned = new Map<string, number>();
+  if (deployments.length === 0) return pinned;
+  const { rows } = (await context.query(
+    `
+      SELECT
+        target_service_name AS service_name,
+        target_handler_name AS handler,
+        status,
+        COUNT(1) AS count
+      FROM sys_vqueue_entry_status
+      WHERE ${PROBLEM_STATUSES}
+        AND deployment IN (${deployments.map(quoteSqlString).join(', ')})
+      GROUP BY target_service_name, target_handler_name, status
+    `.trim(),
+    'invocations-v2/attention-pinned-problems',
+  )) as { rows: Row[] };
+  for (const row of rows) {
+    const group = target(row);
+    const status = stringValue(row.status);
+    if (!group || !status) continue;
+    pinned.set(
+      statusKey(status, group.service, group.handler),
+      countValue(row.count),
+    );
   }
+  return pinned;
+}
+
+async function queryDeletedDeployments(context: QueryContext) {
+  const removed = await queryRemovedDeployments(context);
+  return { removed, pinned: await queryPinnedProblems(context, removed) };
+}
+
+function withoutPinned(groups: Group[], pinned: Map<string, number>) {
   return groups.flatMap((group): Group[] => {
-    const pinned = counted.get(group);
-    if (pinned === undefined) return [group];
-    const count = group.count - pinned;
-    return count > 0
-      ? [{ ...group, count, recent: Math.min(group.recent ?? 0, count) }]
-      : [];
+    const pinnedCount = group.status
+      ? (pinned.get(statusKey(group.status, group.service, group.handler)) ?? 0)
+      : 0;
+    if (pinnedCount === 0) return [group];
+    const count = group.count - pinnedCount;
+    if (count <= 0) return [];
+    return [
+      {
+        ...group,
+        count,
+        ...(group.recent !== undefined && {
+          recent: Math.min(group.recent, count),
+        }),
+      },
+    ];
   });
 }
 
@@ -535,12 +578,15 @@ async function attachErrors(context: QueryContext, groups: Group[]) {
         if (sampleId) group.sampleId = sampleId;
       }),
   );
-  const ids = (failed: boolean) =>
-    sampled.flatMap((group) =>
-      (group.kind === 'failed') === failed && group.sampleId
-        ? [group.sampleId]
-        : [],
-    );
+  const ids = (failed: boolean) => [
+    ...new Set(
+      sampled.flatMap((group) =>
+        (group.kind === 'failed') === failed && group.sampleId
+          ? [group.sampleId]
+          : [],
+      ),
+    ),
+  ];
   const [journalErrors, failures] = await Promise.all([
     queryLatestErrors(context, ids(false)),
     queryCompletionFailures(context, ids(true)),
@@ -571,25 +617,25 @@ export async function attentionInvocationsV2(
   const startedAt = Date.now();
   const asOf = new Date(startedAt).toISOString();
   const since = new Date(startedAt - HOUR_MS).toISOString();
-  const [problems, recent, running, failures, removed] = await Promise.all([
+  const [problems, recent, running, failures, deleted] = await Promise.all([
     queryProblems(this, since),
     queryRecent(this, since).catch(() => undefined),
     check('running', queryRunning(this, startedAt)),
     check('failures', queryFailures(this, since)),
-    check('deployments', queryRemovedDeployments(this)),
+    check('deployments', queryDeletedDeployments(this)),
   ]);
-  const removedDeployments = removed.value ?? new Map();
+  const { removed: removedDeployments, pinned } = deleted.value ?? {
+    removed: new Map(),
+    pinned: new Map<string, number>(),
+  };
   const groups = [
-    ...withoutRemovedDeployments(
-      toProblemGroups(problems, recent),
-      removedDeployments,
-    ),
+    ...withoutPinned(toProblemGroups(problems, recent), pinned),
     ...toRemovedDeploymentGroups(removedDeployments),
     ...(running.value ?? []),
     ...(failures.value ?? []),
   ].toSorted(byKind);
   await attachErrors(this, groups).catch(() => undefined);
-  const unavailable = [running, failures, removed].flatMap(({ name, value }) =>
+  const unavailable = [running, failures, deleted].flatMap(({ name, value }) =>
     value === undefined ? [name] : [],
   );
   const queryDurationMs = Date.now() - startedAt;

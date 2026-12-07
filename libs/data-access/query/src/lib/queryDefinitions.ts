@@ -294,6 +294,13 @@ export const QUERY_DEFINITIONS = {
       "SELECT deployment_id, service_name, status, SUM(num_entries) FROM sys_deployment_stats WHERE stage IN ('inbox', 'running', 'suspended', 'paused') GROUP BY deployment_id, service_name, status",
     tables: ['sys_deployment_stats'],
   },
+  'invocations-v2/attention-pinned-problems': {
+    description:
+      'Count the paused and backing-off invocations pinned to deleted deployments per service, handler and status, so Needs attention counts each of them once. Runs only when the deployment stats show some. Scans the paused and backing-off entries: the status index does not hold the deployment.',
+    shape:
+      "SELECT target_service_name, target_handler_name, status, COUNT(1) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND deployment IN (…) GROUP BY target_service_name, target_handler_name, status",
+    tables: ['sys_vqueue_entry_status'],
+  },
   'invocations-v2/attention-sample': {
     description:
       'Pick any invocation of a Needs attention group that had no change in the last hour, as its error sample. Without an ORDER BY the read stops at the first match.',

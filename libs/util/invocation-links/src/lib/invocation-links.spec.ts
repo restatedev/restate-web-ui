@@ -112,4 +112,19 @@ describe('toServiceAndHandlerStatusInvocationsHref', () => {
       filter_status: { operation: 'IN', value: ['suspended', 'paused'] },
     });
   });
+
+  it('opens the list in the order it is given', () => {
+    const params = new URL(
+      toServiceAndHandlerStatusInvocationsHref(
+        '/ui',
+        'Catalog',
+        'rebuild',
+        'running',
+        { sort: { field: 'transitioned_at', order: 'ASC' } },
+      ),
+      'http://localhost',
+    ).searchParams;
+    expect(params.get('sort_field')).toBe('transitioned_at');
+    expect(params.get('sort_order')).toBe('ASC');
+  });
 });
