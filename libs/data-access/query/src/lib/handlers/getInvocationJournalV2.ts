@@ -35,8 +35,12 @@ import {
   noteJournalFallback,
   setCachedJournal,
 } from './journalCache.js';
-import { fetchVqueueStatuses } from './vqueue.js';
-import { getVqueueSnapshot } from './getVqueue.js';
+import { toVqueueStatus } from './vqueue.js';
+import {
+  focusEntryQuery,
+  getVqueueSnapshot,
+  type FocusEntryRow,
+} from './getVqueue.js';
 
 type InvocationJournalV2Response =
   operations['get_invocation_journal_v2']['responses']['200']['content']['application/json'];
@@ -234,7 +238,7 @@ export async function getInvocationJournalV2(
   const invocationIdSql = quoteSqlString(invocationId);
   const cacheKey = journalCacheKey(this.baseUrl, invocationId);
   const cached = includeRaw ? undefined : getCachedJournal(cacheKey);
-  const [invocationQuery, journalQuery, eventsQuery, vqueueStatuses] =
+  const [invocationQuery, journalQuery, eventsQuery, focusEntryQueryResult] =
     await Promise.all([
       this.query(
         `SELECT ${SYS_INVOCATION_SELECT_COLUMNS.join(', ')} FROM sys_invocation WHERE id = ${invocationIdSql}`,
@@ -252,7 +256,7 @@ export async function getInvocationJournalV2(
         `SELECT after_journal_entry_index, appended_at, event_type, event_json from sys_journal_events WHERE id = ${invocationIdSql} ORDER BY appended_at`,
         'invocations/journal-events',
       ),
-      fetchVqueueStatuses(this, [invocationId]),
+      this.query(focusEntryQuery(invocationId), 'vqueues/focus-entry'),
     ]);
 
   const rawInvocation = invocationQuery.rows.at(0);
@@ -289,7 +293,12 @@ export async function getInvocationJournalV2(
     return getInvocationJournalV2.call(this, invocationId, true);
   }
 
-  const vqueueStatus = vqueueStatuses.get(invocationId);
+  const focusEntry = focusEntryQueryResult.rows.at(0) as
+    | FocusEntryRow
+    | undefined;
+  const vqueueStatus = focusEntry?.entry_id
+    ? toVqueueStatus(focusEntry)
+    : undefined;
   const invocation = rawInvocation
     ? convertInvocationV2(
         rawInvocation,
@@ -317,6 +326,7 @@ export async function getInvocationJournalV2(
   const vqueueSnapshot = vqueueId
     ? await getVqueueSnapshot.call(this, vqueueId, invocation.id, {
         focusedInvocation: invocation,
+        focusEntry: focusEntry ?? null,
         requestTime,
       })
     : undefined;

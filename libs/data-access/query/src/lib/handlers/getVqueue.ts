@@ -192,7 +192,7 @@ interface SchedulerRow extends Row {
   head_has_lock?: boolean;
 }
 
-interface EntryRow extends Row {
+export interface FocusEntryRow extends Row {
   entry_id?: string;
   vqueue_id?: string;
   stage?: string;
@@ -288,7 +288,7 @@ function headSnapshot(
   };
 }
 
-function focusEntryQuery(focusEntryId: string) {
+export function focusEntryQuery(focusEntryId: string) {
   return `SELECT
   e.entry_id,
   e.vqueue_id,
@@ -351,7 +351,7 @@ WHERE entry_id = ${quoteSqlString(focusEntryId)}`;
 }
 
 function toFocusEntry(
-  row: EntryRow,
+  row: FocusEntryRow,
   focusEntryId: string,
   position: PositionRow | undefined,
 ) {
@@ -405,6 +405,7 @@ export async function getVqueueSnapshot(
   focusEntryId?: string,
   options?: {
     focusedInvocation?: components['schemas']['InvocationV2'];
+    focusEntry?: FocusEntryRow | null;
     requestTime?: string;
   },
 ): Promise<VqueueSnapshot | undefined> {
@@ -421,9 +422,13 @@ export async function getVqueueSnapshot(
   ] = await Promise.all([
     this.query(metaQuery(vqueueId), 'vqueues/snapshot-meta'),
     this.query(schedulerWithHeadQuery(vqueueId), 'vqueues/snapshot-scheduler'),
-    focusEntryId
-      ? this.query(focusEntryQuery(focusEntryId), 'vqueues/focus-entry')
-      : Promise.resolve(undefined),
+    options?.focusEntry !== undefined
+      ? Promise.resolve({
+          rows: options.focusEntry ? [options.focusEntry] : [],
+        })
+      : focusEntryId
+        ? this.query(focusEntryQuery(focusEntryId), 'vqueues/focus-entry')
+        : Promise.resolve(undefined),
     focusEntryId && isInvocationId(focusEntryId) && !options?.focusedInvocation
       ? this.query(focusedInvocationQuery(focusEntryId), 'invocations/get')
       : Promise.resolve(undefined),
@@ -435,7 +440,9 @@ export async function getVqueueSnapshot(
   }
 
   const scheduler = schedulerResult.rows.at(0) as SchedulerRow | undefined;
-  const focusEntryRow = focusEntryResult?.rows.at(0) as EntryRow | undefined;
+  const focusEntryRow = focusEntryResult?.rows.at(0) as
+    | FocusEntryRow
+    | undefined;
   const focusEntryBelongs = focusEntryRow?.vqueue_id === vqueueId;
   const focusedInvocationRow = focusedInvocationResult?.rows.at(0) as
     | RawInvocation

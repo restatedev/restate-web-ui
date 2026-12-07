@@ -131,7 +131,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Fetch a journal entry’s payloads (input/output/results) when the user opens them.',
     shape:
-      'SELECT entry_type, entry_json, raw FROM sys_journal WHERE id = ? AND index = ?',
+      "SELECT entry_type, entry_json, CASE WHEN entry_type = 'Input' THEN raw END AS raw FROM sys_journal WHERE id = ? AND index = ?",
     tables: ['sys_journal'],
   },
   'invocations/journal-events': {
@@ -525,7 +525,7 @@ export const QUERY_DEFINITIONS = {
   },
   'vqueues/focus-entry': {
     description:
-      'Read the focused entry’s VQueue status and block durations for the VQueue snapshot.',
+      'Read the focused entry’s VQueue status and block durations, once per invocation page for both its status and the VQueue snapshot.',
     shape:
       'SELECT <status + block-duration columns> FROM sys_vqueue_entry_status WHERE entry_id = ?',
     tables: ['sys_vqueue_entry_status'],

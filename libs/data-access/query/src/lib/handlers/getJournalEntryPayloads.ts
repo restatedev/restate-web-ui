@@ -388,7 +388,7 @@ export async function getJournalEntryPayloads(
   entryIndex: number,
 ): Promise<Response> {
   const journalQuery = await this.query(
-    `SELECT entry_type, entry_json, raw FROM sys_journal WHERE id = '${invocationId}' AND index = ${entryIndex}`,
+    `SELECT entry_type, entry_json, CASE WHEN entry_type = 'Input' THEN raw END AS raw FROM sys_journal WHERE id = '${invocationId}' AND index = ${entryIndex}`,
     'invocations/journal-entry-payloads',
   );
 

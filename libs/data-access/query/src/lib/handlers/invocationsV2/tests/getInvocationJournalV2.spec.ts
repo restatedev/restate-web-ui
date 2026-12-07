@@ -112,25 +112,6 @@ describe('GET /query/v2/invocations/:invocationId', () => {
             },
           ];
         }
-        if (statement.includes('FROM sys_vqueue_entry_status WHERE')) {
-          return [
-            {
-              entry_id: 'inv-a',
-              vqueue_id: 'vq-entry',
-              stage: 'running',
-              status: 'started',
-              created_at: '2026-01-01T00:00:00.000Z',
-              first_runnable_at: '2026-01-01T00:00:01.000Z',
-              first_attempt_at: '2026-01-01T00:00:02.000Z',
-              latest_attempt_at: '2026-01-01T00:00:03.000Z',
-              transitioned_at: '2026-01-01T00:00:03.000Z',
-              retry_attempts: 4,
-              retry_count_since_last_stored_command: 2,
-              num_attempts: 3,
-              num_errors: 1,
-            },
-          ];
-        }
         if (statement.includes('FROM sys_vqueue_meta')) {
           return [
             {
@@ -194,7 +175,42 @@ describe('GET /query/v2/invocations/:invocationId', () => {
           "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key, invoked_by_service_name, trace_id, created_using_restate_version, last_failure_related_entry_index, last_failure_related_entry_name, last_failure_related_entry_type, last_failure_related_command_index, last_failure_related_command_name, last_failure_related_command_type FROM sys_invocation WHERE id = 'inv-a'",
           "SELECT id, index, appended_at, entry_type, name, raw_length, entry_lite_json,  version, completed, sleep_wakeup_at, invoked_id, invoked_target, promise_name FROM sys_journal WHERE id = 'inv-a' ORDER BY index",
           "SELECT after_journal_entry_index, appended_at, event_type, event_json from sys_journal_events WHERE id = 'inv-a' ORDER BY appended_at",
-          "SELECT entry_id, vqueue_id, stage, status, next_at, created_at, transitioned_at, first_attempt_at, latest_attempt_at, first_runnable_at, retry_attempts, retry_count_since_last_stored_command, num_attempts, num_errors, deployment FROM sys_vqueue_entry_status WHERE entry_id IN ('inv-a')",
+          "SELECT
+          e.entry_id,
+          e.vqueue_id,
+          e.stage,
+          e.status,
+          e.sequence_number,
+          e.created_at,
+          e.first_runnable_at,
+          e.first_attempt_at,
+          e.latest_attempt_at,
+          e.transitioned_at,
+          e.next_at,
+          e.retry_attempts,
+          e.retry_count_since_last_stored_command,
+          e.num_attempts,
+          e.num_errors,
+          e.num_suspensions,
+          e.num_pauses,
+          e.num_yields,
+          e.deployment,
+          e.total_blocked_on_invoker_concurrency,
+          e.total_blocked_on_throttling_rules,
+          e.total_blocked_on_invoker_throttling,
+          e.total_blocked_on_invoker_memory,
+          e.total_blocked_on_concurrency_rules,
+          e.total_blocked_on_lock,
+          e.total_blocked_on_deployment_concurrency,
+          e.latest_attempt_blocked_on_invoker_concurrency,
+          e.latest_attempt_blocked_on_throttling_rules,
+          e.latest_attempt_blocked_on_invoker_throttling,
+          e.latest_attempt_blocked_on_invoker_memory,
+          e.latest_attempt_blocked_on_concurrency_rules,
+          e.latest_attempt_blocked_on_lock,
+          e.latest_attempt_blocked_on_deployment_concurrency
+        FROM sys_vqueue_entry_status e
+        WHERE e.entry_id = 'inv-a'",
           "SELECT
           service_name,
           scope,
@@ -262,42 +278,6 @@ describe('GET /query/v2/invocations/:invocationId', () => {
         LEFT JOIN sys_vqueue_entry_status h
           ON h.vqueue_id = s.id AND h.entry_id = s.head_entry_id
         WHERE s.id = 'vq-entry'",
-          "SELECT
-          e.entry_id,
-          e.vqueue_id,
-          e.stage,
-          e.status,
-          e.sequence_number,
-          e.created_at,
-          e.first_runnable_at,
-          e.first_attempt_at,
-          e.latest_attempt_at,
-          e.transitioned_at,
-          e.next_at,
-          e.retry_attempts,
-          e.retry_count_since_last_stored_command,
-          e.num_attempts,
-          e.num_errors,
-          e.num_suspensions,
-          e.num_pauses,
-          e.num_yields,
-          e.deployment,
-          e.total_blocked_on_invoker_concurrency,
-          e.total_blocked_on_throttling_rules,
-          e.total_blocked_on_invoker_throttling,
-          e.total_blocked_on_invoker_memory,
-          e.total_blocked_on_concurrency_rules,
-          e.total_blocked_on_lock,
-          e.total_blocked_on_deployment_concurrency,
-          e.latest_attempt_blocked_on_invoker_concurrency,
-          e.latest_attempt_blocked_on_throttling_rules,
-          e.latest_attempt_blocked_on_invoker_throttling,
-          e.latest_attempt_blocked_on_invoker_memory,
-          e.latest_attempt_blocked_on_concurrency_rules,
-          e.latest_attempt_blocked_on_lock,
-          e.latest_attempt_blocked_on_deployment_concurrency
-        FROM sys_vqueue_entry_status e
-        WHERE e.entry_id = 'inv-a'",
         ]
       `);
     });
@@ -341,7 +321,42 @@ describe('GET /query/v2/invocations/:invocationId', () => {
           "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key, invoked_by_service_name, trace_id, created_using_restate_version, last_failure_related_entry_index, last_failure_related_entry_name, last_failure_related_entry_type, last_failure_related_command_index, last_failure_related_command_name, last_failure_related_command_type FROM sys_invocation WHERE id = 'inv-a'",
           "SELECT id, index, appended_at, entry_type, name, raw_length, entry_lite_json,  version, completed, sleep_wakeup_at, invoked_id, invoked_target, promise_name FROM sys_journal WHERE id = 'inv-a' ORDER BY index",
           "SELECT after_journal_entry_index, appended_at, event_type, event_json from sys_journal_events WHERE id = 'inv-a' ORDER BY appended_at",
-          "SELECT entry_id, vqueue_id, stage, status, next_at, created_at, transitioned_at, first_attempt_at, latest_attempt_at, first_runnable_at, retry_attempts, retry_count_since_last_stored_command, num_attempts, num_errors, deployment FROM sys_vqueue_entry_status WHERE entry_id IN ('inv-a')",
+          "SELECT
+          e.entry_id,
+          e.vqueue_id,
+          e.stage,
+          e.status,
+          e.sequence_number,
+          e.created_at,
+          e.first_runnable_at,
+          e.first_attempt_at,
+          e.latest_attempt_at,
+          e.transitioned_at,
+          e.next_at,
+          e.retry_attempts,
+          e.retry_count_since_last_stored_command,
+          e.num_attempts,
+          e.num_errors,
+          e.num_suspensions,
+          e.num_pauses,
+          e.num_yields,
+          e.deployment,
+          e.total_blocked_on_invoker_concurrency,
+          e.total_blocked_on_throttling_rules,
+          e.total_blocked_on_invoker_throttling,
+          e.total_blocked_on_invoker_memory,
+          e.total_blocked_on_concurrency_rules,
+          e.total_blocked_on_lock,
+          e.total_blocked_on_deployment_concurrency,
+          e.latest_attempt_blocked_on_invoker_concurrency,
+          e.latest_attempt_blocked_on_throttling_rules,
+          e.latest_attempt_blocked_on_invoker_throttling,
+          e.latest_attempt_blocked_on_invoker_memory,
+          e.latest_attempt_blocked_on_concurrency_rules,
+          e.latest_attempt_blocked_on_lock,
+          e.latest_attempt_blocked_on_deployment_concurrency
+        FROM sys_vqueue_entry_status e
+        WHERE e.entry_id = 'inv-a'",
           "SELECT
           service_name,
           scope,
@@ -409,42 +424,6 @@ describe('GET /query/v2/invocations/:invocationId', () => {
         LEFT JOIN sys_vqueue_entry_status h
           ON h.vqueue_id = s.id AND h.entry_id = s.head_entry_id
         WHERE s.id = 'vq-entry'",
-          "SELECT
-          e.entry_id,
-          e.vqueue_id,
-          e.stage,
-          e.status,
-          e.sequence_number,
-          e.created_at,
-          e.first_runnable_at,
-          e.first_attempt_at,
-          e.latest_attempt_at,
-          e.transitioned_at,
-          e.next_at,
-          e.retry_attempts,
-          e.retry_count_since_last_stored_command,
-          e.num_attempts,
-          e.num_errors,
-          e.num_suspensions,
-          e.num_pauses,
-          e.num_yields,
-          e.deployment,
-          e.total_blocked_on_invoker_concurrency,
-          e.total_blocked_on_throttling_rules,
-          e.total_blocked_on_invoker_throttling,
-          e.total_blocked_on_invoker_memory,
-          e.total_blocked_on_concurrency_rules,
-          e.total_blocked_on_lock,
-          e.total_blocked_on_deployment_concurrency,
-          e.latest_attempt_blocked_on_invoker_concurrency,
-          e.latest_attempt_blocked_on_throttling_rules,
-          e.latest_attempt_blocked_on_invoker_throttling,
-          e.latest_attempt_blocked_on_invoker_memory,
-          e.latest_attempt_blocked_on_concurrency_rules,
-          e.latest_attempt_blocked_on_lock,
-          e.latest_attempt_blocked_on_deployment_concurrency
-        FROM sys_vqueue_entry_status e
-        WHERE e.entry_id = 'inv-a'",
         ]
       `);
       expect(await response.json()).toMatchObject({
@@ -484,7 +463,42 @@ describe('GET /query/v2/invocations/:invocationId', () => {
           "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key, invoked_by_service_name, trace_id, created_using_restate_version, last_failure_related_entry_index, last_failure_related_entry_name, last_failure_related_entry_type, last_failure_related_command_index, last_failure_related_command_name, last_failure_related_command_type FROM sys_invocation WHERE id = 'inv-a'",
           "SELECT id, index, appended_at, entry_type, name, raw_length, entry_lite_json,  version, completed, sleep_wakeup_at, invoked_id, invoked_target, promise_name FROM sys_journal WHERE id = 'inv-a' ORDER BY index",
           "SELECT after_journal_entry_index, appended_at, event_type, event_json from sys_journal_events WHERE id = 'inv-a' ORDER BY appended_at",
-          "SELECT entry_id, vqueue_id, stage, status, next_at, created_at, transitioned_at, first_attempt_at, latest_attempt_at, first_runnable_at, retry_attempts, retry_count_since_last_stored_command, num_attempts, num_errors, deployment FROM sys_vqueue_entry_status WHERE entry_id IN ('inv-a')",
+          "SELECT
+          e.entry_id,
+          e.vqueue_id,
+          e.stage,
+          e.status,
+          e.sequence_number,
+          e.created_at,
+          e.first_runnable_at,
+          e.first_attempt_at,
+          e.latest_attempt_at,
+          e.transitioned_at,
+          e.next_at,
+          e.retry_attempts,
+          e.retry_count_since_last_stored_command,
+          e.num_attempts,
+          e.num_errors,
+          e.num_suspensions,
+          e.num_pauses,
+          e.num_yields,
+          e.deployment,
+          e.total_blocked_on_invoker_concurrency,
+          e.total_blocked_on_throttling_rules,
+          e.total_blocked_on_invoker_throttling,
+          e.total_blocked_on_invoker_memory,
+          e.total_blocked_on_concurrency_rules,
+          e.total_blocked_on_lock,
+          e.total_blocked_on_deployment_concurrency,
+          e.latest_attempt_blocked_on_invoker_concurrency,
+          e.latest_attempt_blocked_on_throttling_rules,
+          e.latest_attempt_blocked_on_invoker_throttling,
+          e.latest_attempt_blocked_on_invoker_memory,
+          e.latest_attempt_blocked_on_concurrency_rules,
+          e.latest_attempt_blocked_on_lock,
+          e.latest_attempt_blocked_on_deployment_concurrency
+        FROM sys_vqueue_entry_status e
+        WHERE e.entry_id = 'inv-a'",
           "SELECT
           service_name,
           scope,
@@ -552,6 +566,25 @@ describe('GET /query/v2/invocations/:invocationId', () => {
         LEFT JOIN sys_vqueue_entry_status h
           ON h.vqueue_id = s.id AND h.entry_id = s.head_entry_id
         WHERE s.id = 'vq-entry'",
+        ]
+      `);
+    });
+
+    it('escapes the invocation id in every point query', async () => {
+      setResponder((statement) =>
+        statement.includes('FROM sys_invocation WHERE')
+          ? [rawInvocation("inv'a")]
+          : [],
+      );
+
+      const response = await get('/v2/invocations/inv%27a');
+
+      expect(response.status).toBe(200);
+      expect(sql).toMatchInlineSnapshot(`
+        [
+          "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key, invoked_by_service_name, trace_id, created_using_restate_version, last_failure_related_entry_index, last_failure_related_entry_name, last_failure_related_entry_type, last_failure_related_command_index, last_failure_related_command_name, last_failure_related_command_type FROM sys_invocation WHERE id = 'inv''a'",
+          "SELECT id, index, appended_at, entry_type, name, raw_length, entry_lite_json,  version, completed, sleep_wakeup_at, invoked_id, invoked_target, promise_name FROM sys_journal WHERE id = 'inv''a' ORDER BY index",
+          "SELECT after_journal_entry_index, appended_at, event_type, event_json from sys_journal_events WHERE id = 'inv''a' ORDER BY appended_at",
           "SELECT
           e.entry_id,
           e.vqueue_id,
@@ -587,27 +620,7 @@ describe('GET /query/v2/invocations/:invocationId', () => {
           e.latest_attempt_blocked_on_lock,
           e.latest_attempt_blocked_on_deployment_concurrency
         FROM sys_vqueue_entry_status e
-        WHERE e.entry_id = 'inv-a'",
-        ]
-      `);
-    });
-
-    it('escapes the invocation id in every point query', async () => {
-      setResponder((statement) =>
-        statement.includes('FROM sys_invocation WHERE')
-          ? [rawInvocation("inv'a")]
-          : [],
-      );
-
-      const response = await get('/v2/invocations/inv%27a');
-
-      expect(response.status).toBe(200);
-      expect(sql).toMatchInlineSnapshot(`
-        [
-          "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key, invoked_by_service_name, trace_id, created_using_restate_version, last_failure_related_entry_index, last_failure_related_entry_name, last_failure_related_entry_type, last_failure_related_command_index, last_failure_related_command_name, last_failure_related_command_type FROM sys_invocation WHERE id = 'inv''a'",
-          "SELECT id, index, appended_at, entry_type, name, raw_length, entry_lite_json,  version, completed, sleep_wakeup_at, invoked_id, invoked_target, promise_name FROM sys_journal WHERE id = 'inv''a' ORDER BY index",
-          "SELECT after_journal_entry_index, appended_at, event_type, event_json from sys_journal_events WHERE id = 'inv''a' ORDER BY appended_at",
-          "SELECT entry_id, vqueue_id, stage, status, next_at, created_at, transitioned_at, first_attempt_at, latest_attempt_at, first_runnable_at, retry_attempts, retry_count_since_last_stored_command, num_attempts, num_errors, deployment FROM sys_vqueue_entry_status WHERE entry_id IN ('inv''a')",
+        WHERE e.entry_id = 'inv''a'",
         ]
       `);
     });

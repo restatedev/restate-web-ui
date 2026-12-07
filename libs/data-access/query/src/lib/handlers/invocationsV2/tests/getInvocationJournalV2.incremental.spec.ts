@@ -74,7 +74,7 @@ function serve(server: Server) {
       const from = Number(/AND index >= (\d+)/.exec(statement)?.[1] ?? 0);
       return server.rows.filter((r) => r.index >= from);
     }
-    if (statement.includes('FROM sys_vqueue_entry_status WHERE')) {
+    if (statement.includes('FROM sys_vqueue_entry_status')) {
       return server.vqueueStatus ? [server.vqueueStatus] : [];
     }
     if (/from sys_journal_events where/i.test(statement)) {
