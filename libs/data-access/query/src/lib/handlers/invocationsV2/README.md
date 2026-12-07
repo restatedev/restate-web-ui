@@ -23,6 +23,7 @@ invocation status rather than hiding an existing invocation.
 | Request requiring invocation-status filters/sort     | `sys_invocation_status [status + filters] [ORDER BY created_at/transitioned_at] LIMIT N`                                                                   |
 | Entire request available from VQueues                | `[stage/status-pruned] sys_vqueues [filters] [ORDER BY created_at/transitioned_at] LIMIT N`; omitted statuses means all VQueue entries                     |
 | Granular live statuses plus queue metadata filter    | `sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service/scope/limit-key + counters LIMIT 100K) ... LIMIT N`                                 |
+| Backoffs plus filters only invocation status has     | `sys_vqueues [stage/status] [entry filters] AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <those filters> LIMIT 100K) ... LIMIT N`           |
 | Granular live statuses plus other invocation filters | Read at most 500 ordered IDs from `sys_invocation_status`, point-refine them through `sys_vqueue_entry_status`, and report a full candidate set as partial |
 
 Candidate plans are named by their physical source: `sys_invocation_status`,
@@ -34,13 +35,14 @@ runs only enough partial plans to cover every requested status, then merges and
 deduplicates their results during common hydration.
 
 Full-plan preference is direct `sys_vqueues`, exact `sys_invocation_status`,
-bounded `sys_vqueue_meta + sys_vqueues`, then best-effort
-`sys_invocation_status`.
+bounded `sys_vqueue_meta + sys_vqueues`, `sys_vqueues` with the bounded
+`sys_invocation_status` semi-join, then best-effort `sys_invocation_status`.
 
 The metadata branch runs `COUNT(*)` over the same queue predicates with
 `LIMIT 100,001` in parallel. Reaching the sentinel returns
-`isPartial: true` and `partial.reason: 'vqueue-limit'`. There is no
-`sys_vqueues`/`sys_invocation_status` population join.
+`isPartial: true` and `partial.reason: 'vqueue-limit'`. The only
+`sys_vqueues`/`sys_invocation_status` population join is the bounded semi-join
+for Backoffs below.
 
 Sampled mode puts `LIMIT S` on the candidate population before request
 predicates. A `sys_vqueues` sample keeps only the requested stages, so finished
@@ -62,6 +64,17 @@ counted. Only VQueue entries have it, so it takes a number and the list reads
 the picked statuses, every stage without a status. On a lab with 188k entries,
 Running with backoffs took 37 ms on V2, and every stage sorted by `created_at`
 155 ms.
+
+Filters only `sys_invocation_status` has (key, service type, idempotency key,
+caller, modified or completed time, and the handler where entries can't filter
+it) then match through
+`v.entry_id IN (SELECT ss.id FROM sys_invocation_status ss WHERE ... LIMIT 100000)`.
+A parallel `COUNT(1)` over the same predicates with `LIMIT 100,001` marks the
+list, the count and the summary partial (`partial.reason: 'candidate-limit'`)
+when the bound is reached, as unselective filters such as Ingress callers do.
+Filters queue metadata has keep the metadata semi-join. On labs with 216k and
+274k invocations, the list, count and summary took 46–80 ms at the median, and
+counts matched a join wherever the result wasn't partial.
 
 Hydration point-reads `sys_invocation` and `sys_vqueue_entry_status` in
 parallel and rechecks filters/status. Candidate queries return only IDs. The
@@ -176,7 +189,8 @@ the aggregate population.
 | Filter only entries have           | Entries grouped by stage, status and service, pinned to picked statuses or live stages; sampled reads `LIMIT S` entries before the filter     |
 
 The last row runs only when no row above covers the filters, as with Backoffs,
-which only VQueue entries have.
+which only VQueue entries have. Filters only invocation status has go through
+the bounded semi-join described for the list.
 
 The response keeps coarse `stageBuckets` separate from `statusBuckets`, so
 exact metadata totals are not reconstructed from rounded status estimates. With

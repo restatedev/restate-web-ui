@@ -29,7 +29,11 @@ function featuresForSelectedStages(
   );
 }
 
-/** Reports whether VQueue entries can satisfy the complete candidate query. */
+/**
+ * Reports whether VQueue entries can satisfy the complete candidate query. A
+ * filter only entries have can bring along filters only invocation status has,
+ * which then match through a bounded semi-join.
+ */
 export function createQueryPlanFromSysVqueues(
   filters: InvocationFilterV2[],
   statuses: InvocationStatusV2[] | undefined,
@@ -38,16 +42,28 @@ export function createQueryPlanFromSysVqueues(
 ): SysVqueuesSourcePlan {
   const tableFeatures = featuresForSelectedStages(statuses, features);
   const { table } = vqueueEntriesTable(features);
-  if (
-    filters.some(
+  const entryFilters = filters.filter((filter) =>
+    isInvocationListFieldAvailableOnTable(filter.field, table, tableFeatures),
+  );
+  const invocationStatusFilters = filters.filter(
+    (filter) => !entryFilters.includes(filter),
+  );
+  const readsInvocationStatus =
+    invocationStatusFilters.length > 0 &&
+    entryFilters.some(
       (filter) =>
         !isInvocationListFieldAvailableOnTable(
           filter.field,
-          table,
-          tableFeatures,
+          'sys_invocation_status',
         ),
-    )
-  ) {
+    ) &&
+    invocationStatusFilters.every((filter) =>
+      isInvocationListFieldAvailableOnTable(
+        filter.field,
+        'sys_invocation_status',
+      ),
+    );
+  if (invocationStatusFilters.length > 0 && !readsInvocationStatus) {
     return { source: 'sys_vqueues', coverage: 'none' };
   }
   if (sort && !isInvocationListFieldAvailableOnTable(sort.field, table)) {
@@ -57,7 +73,8 @@ export function createQueryPlanFromSysVqueues(
   return {
     source: 'sys_vqueues',
     coverage: 'full',
-    filters,
+    filters: entryFilters,
+    ...(readsInvocationStatus && { invocationStatusFilters }),
     statuses,
     sort,
   };

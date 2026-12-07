@@ -23,6 +23,7 @@ export const INVOCATIONS_V2_LIMIT = 250;
 export const DEFAULT_SAMPLE_SIZE = 50_000;
 export const MAX_SAMPLE_SIZE = 1_000_000;
 export const VQUEUE_SERVICE_QUEUE_LIMIT = 100_000;
+export const INVOCATION_STATUS_SEMI_JOIN_LIMIT = 100_000;
 
 export type InvocationStatusV2 = InvocationStatus;
 export const STATUSES_RESOLVED_FROM_VQUEUE = new Set<InvocationStatusV2>([

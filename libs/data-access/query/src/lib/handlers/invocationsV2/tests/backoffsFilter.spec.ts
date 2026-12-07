@@ -36,6 +36,22 @@ const handlers = (value: string[]) => ({
   operation: 'IN',
   value,
 });
+const key = (value: string) => ({
+  field: 'target_service_key',
+  type: 'STRING',
+  operation: 'EQUALS',
+  value,
+});
+const services = (value: string[]) => ({
+  field: 'target_service_name',
+  type: 'STRING_LIST',
+  operation: 'IN',
+  value,
+});
+const SEMI_JOIN_LIMIT_REACHED = (statement: string) =>
+  statement.includes('AS invocation_count')
+    ? [{ invocation_count: 100_001 }]
+    : [];
 
 describe('Backoffs filter', () => {
   const { sql, post, setResponder } = createInvocationV2QueryTestHarness();
@@ -401,6 +417,235 @@ describe('Backoffs filter', () => {
               AND v.num_errors > 0",
       ]
     `);
+  });
+
+  it('matches filters only invocation status has through a bounded semi-join', async () => {
+    setResponder((statement) =>
+      statement.includes('AS invocation_count')
+        ? [{ invocation_count: 100_001 }]
+        : statement.includes('v.entry_id AS id')
+          ? [{ id: 'inv_1', created_at: '2026-12-07T10:00:00.000Z' }]
+          : [],
+    );
+
+    const response = await post(
+      '/v2/invocations',
+      {
+        filters: [
+          statuses(['running']),
+          key('order-7'),
+          backoffs('GREATER_THAN', 0),
+        ],
+        sort: CREATED_SORT,
+      },
+      V2_HEADERS,
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(sql.slice(0, 2)).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              v.entry_id AS id,
+              v.created_at AS created_at
+            FROM sys_vqueue_entry_status v
+            WHERE v.stage = 'running'
+              AND v.num_errors > 0
+              AND v.entry_id IN (
+                SELECT ss.id
+                FROM sys_invocation_status ss
+                WHERE ss.target_service_key = 'order-7'
+                LIMIT 100000
+              )
+            ORDER BY v.created_at DESC NULLS LAST
+            LIMIT 250",
+        "SELECT
+              COUNT(1) AS invocation_count
+            FROM (
+              SELECT ss.id
+              FROM sys_invocation_status ss
+              WHERE ss.target_service_key = 'order-7'
+              LIMIT 100001
+            ) limited_invocations",
+      ]
+    `);
+    expect(
+      sql.find((statement) => statement.includes('FROM sys_invocation i')),
+    ).toContain("AND i.target_service_key = 'order-7'");
+    expect({ isPartial: body.isPartial, partial: body.partial })
+      .toMatchInlineSnapshot(`
+        {
+          "isPartial": true,
+          "partial": {
+            "candidateLimit": 100000,
+            "reason": "candidate-limit",
+          },
+        }
+      `);
+  });
+
+  it('counts through the same semi-join and reports its bound', async () => {
+    setResponder(SEMI_JOIN_LIMIT_REACHED);
+
+    const response = await post(
+      '/v2/invocations/summary',
+      {
+        filters: [
+          statuses(['running']),
+          key('order-7'),
+          backoffs('GREATER_THAN', 0),
+        ],
+        mode: { type: 'exact' },
+        view: 'count',
+      },
+      V2_HEADERS,
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              COUNT(1) AS count
+            FROM sys_vqueue_entry_status v
+            WHERE v.stage = 'running'
+              AND v.num_errors > 0
+              AND v.entry_id IN (
+                SELECT ss.id
+                FROM sys_invocation_status ss
+                WHERE ss.target_service_key = 'order-7'
+                LIMIT 100000
+              )",
+        "SELECT
+              COUNT(1) AS invocation_count
+            FROM (
+              SELECT ss.id
+              FROM sys_invocation_status ss
+              WHERE ss.target_service_key = 'order-7'
+              LIMIT 100001
+            ) limited_invocations",
+      ]
+    `);
+    expect(body.isPartial).toBe(true);
+  });
+
+  it('summarizes entries through the same semi-join and reports its bound', async () => {
+    setResponder(SEMI_JOIN_LIMIT_REACHED);
+
+    const response = await post(
+      '/v2/invocations/summary',
+      {
+        filters: [key('order-7'), backoffs('GREATER_THAN', 0)],
+        mode: { type: 'exact' },
+        view: 'stages',
+      },
+      V2_HEADERS,
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              v.stage,
+              v.status,
+              v.target_service_name AS service_name,
+              COUNT(1) AS count
+            FROM sys_vqueue_entry_status v
+            WHERE v.num_errors > 0
+              AND v.entry_id IN (
+                SELECT ss.id
+                FROM sys_invocation_status ss
+                WHERE ss.target_service_key = 'order-7'
+                LIMIT 100000
+              )
+            GROUP BY v.stage, v.status, v.target_service_name",
+        "SELECT
+              COUNT(1) AS invocation_count
+            FROM (
+              SELECT ss.id
+              FROM sys_invocation_status ss
+              WHERE ss.target_service_key = 'order-7'
+              LIMIT 100001
+            ) limited_invocations",
+      ]
+    `);
+    expect(body.isPartial).toBe(true);
+  });
+
+  it('matches the handler through the semi-join when entries cannot filter it', async () => {
+    const v1 = await post(
+      '/v2/invocations',
+      {
+        filters: [
+          statuses(['running']),
+          handlers(['build']),
+          backoffs('GREATER_THAN', 0),
+        ],
+      },
+      V1_HEADERS,
+    );
+    const v2WithoutStatus = await post(
+      '/v2/invocations',
+      { filters: [handlers(['build']), backoffs('GREATER_THAN', 0)] },
+      V2_HEADERS,
+    );
+
+    expect([v1.status, v2WithoutStatus.status]).toEqual([200, 200]);
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              v.entry_id AS id
+            FROM sys_vqueues v
+            WHERE v.stage = 'running'
+              AND v.num_errors > 0
+              AND v.entry_id IN (
+                SELECT ss.id
+                FROM sys_invocation_status ss
+                WHERE ss.target_handler_name IN ('build')
+                LIMIT 100000
+              )
+            LIMIT 250",
+        "SELECT
+              COUNT(1) AS invocation_count
+            FROM (
+              SELECT ss.id
+              FROM sys_invocation_status ss
+              WHERE ss.target_handler_name IN ('build')
+              LIMIT 100001
+            ) limited_invocations",
+        "SELECT
+              v.entry_id AS id
+            FROM sys_vqueue_entry_status v
+            WHERE v.num_errors > 0
+              AND v.entry_id IN (
+                SELECT ss.id
+                FROM sys_invocation_status ss
+                WHERE ss.target_handler_name IN ('build')
+                LIMIT 100000
+              )
+            LIMIT 250",
+        "SELECT
+              COUNT(1) AS invocation_count
+            FROM (
+              SELECT ss.id
+              FROM sys_invocation_status ss
+              WHERE ss.target_handler_name IN ('build')
+              LIMIT 100001
+            ) limited_invocations",
+      ]
+    `);
+  });
+
+  it('keeps the queue semi-join for filters queue metadata has', async () => {
+    await post(
+      '/v2/invocations',
+      { filters: [services(['Builds']), backoffs('GREATER_THAN', 0)] },
+      V2_HEADERS,
+    );
+
+    expect(sql[0]).toContain('FROM sys_vqueue_meta vm');
+    expect(sql.join('\n')).not.toContain('sys_invocation_status');
   });
 
   it('rejects a backoffs filter that is not a number', async () => {

@@ -14,7 +14,12 @@ import {
   type InvocationFilterV2,
   type ResolvedInvocationModeV2,
 } from '../shared.js';
+import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.js';
 import { resolveInvocationStatusSelection } from '../list/createVqueueListQueryPlan.js';
+import {
+  invocationStatusSemiJoin,
+  invocationStatusSemiJoinPartial,
+} from '../list/invocationStatusSemiJoin.js';
 import {
   vqueueFilterClauses,
   vqueueSampleColumns,
@@ -62,17 +67,30 @@ export async function queryInvocationSummaryFromEntries(
     : view === 'live-stages'
       ? `v.stage IN (${sqlStringList(LIVE_STAGES)})`
       : undefined;
-  const filterClauses = vqueueFilterClauses(
-    filters,
-    entries.table,
-    'v',
-    context.features,
+  const invocationStatusFilters = filters.filter(
+    (filter) =>
+      filter.field !== 'status' &&
+      !isInvocationListFieldAvailableOnTable(
+        filter.field,
+        entries.table,
+        context.features,
+      ),
   );
+  const semiJoin = invocationStatusSemiJoin(
+    invocationStatusFilters,
+    'v',
+    '        ',
+  );
+  const filterClauses = [
+    ...vqueueFilterClauses(filters, entries.table, 'v', context.features),
+    ...(semiJoin ? [semiJoin] : []),
+  ];
   const sampleColumns = vqueueSampleColumns(filters, statuses, undefined, {
     requiredColumns: [
       'stage',
       'status',
       ...(groupsByService ? ['target_service_name'] : []),
+      ...(semiJoin ? ['entry_id'] : []),
     ],
     features: context.features,
     table: entries.table,
@@ -95,8 +113,9 @@ export async function queryInvocationSummaryFromEntries(
     ...(groupsByService ? ['v.target_service_name'] : []),
   ];
 
-  const { rows } = (await context.query(
-    `
+  const [{ rows }, partial] = await Promise.all([
+    context.query(
+      `
       SELECT
         v.stage,
         v.status,${groupsByService ? '\n        v.target_service_name AS service_name,' : ''}
@@ -104,8 +123,12 @@ export async function queryInvocationSummaryFromEntries(
       FROM ${source}${clauses.length ? `\n      WHERE ${clauses.join('\n        AND ')}` : ''}
       GROUP BY ${groupBy.join(', ')}
     `.trim(),
-    'invocations-v2/summary-vqueue-entries',
-  )) as { rows: EntryCountRow[] };
+      'invocations-v2/summary-vqueue-entries',
+    ) as Promise<{ rows: EntryCountRow[] }>,
+    mode.type === 'sampled'
+      ? undefined
+      : invocationStatusSemiJoinPartial(context, invocationStatusFilters),
+  ]);
 
   const stageCounts = new Map<string, number>();
   const statusCounts = new Map<InvocationStatus, number>();
@@ -125,7 +148,7 @@ export async function queryInvocationSummaryFromEntries(
     }
   }
 
-  const isPartial = mode.type === 'sampled';
+  const isPartial = mode.type === 'sampled' || Boolean(partial);
   const stageDefinitions = SERVICE_STAGE_BUCKETS.filter((definition) =>
     stages.some((stage) => stage === definition.key),
   );

@@ -19,6 +19,10 @@ import {
 } from '../list/invocationStatusFilters.js';
 import { invocationStatusSampleColumns } from '../list/invocationStatusPlan.js';
 import {
+  invocationStatusSemiJoin,
+  invocationStatusSemiJoinPartial,
+} from '../list/invocationStatusSemiJoin.js';
+import {
   vqueueFilterClauses,
   vqueueMetadataPredicates,
   vqueueSampleColumns,
@@ -47,25 +51,36 @@ async function queryCountFromSysVqueues(
   mode: ResolvedInvocationModeV2,
 ): Promise<InvocationCountResult> {
   const entries = vqueueEntriesTable(context.features);
+  const semiJoin = invocationStatusSemiJoin(
+    query.invocationStatusFilters,
+    'v',
+    '        ',
+  );
   const clauses = [
     ...vqueueStatusPredicates(query.statuses, 'v'),
     ...vqueueFilterClauses(query.filters, entries.table, 'v', context.features),
+    ...(semiJoin ? [semiJoin] : []),
   ];
   const source =
     mode.type === 'sampled'
-      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: [], features: context.features, table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${mode.sampleSize}\n      ) v`
+      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: semiJoin ? ['entry_id'] : [], features: context.features, table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${mode.sampleSize}\n      ) v`
       : `${entries.table} v`;
-  const { rows } = (await context.query(
-    `
+  const [{ rows }, partial] = await Promise.all([
+    context.query(
+      `
       SELECT
         COUNT(1) AS count
       FROM ${source}${clauses.length ? `\n      WHERE ${clauses.join('\n        AND ')}` : ''}
     `.trim(),
-    'invocations-v2/count-from-vqueues',
-  )) as { rows: CountRow[] };
+      'invocations-v2/count-from-vqueues',
+    ) as Promise<{ rows: CountRow[] }>,
+    mode.type === 'sampled'
+      ? undefined
+      : invocationStatusSemiJoinPartial(context, query.invocationStatusFilters),
+  ]);
   return {
     count: Number(rows[0]?.count ?? 0),
-    isPartial: mode.type === 'sampled',
+    isPartial: mode.type === 'sampled' || Boolean(partial),
   };
 }
 

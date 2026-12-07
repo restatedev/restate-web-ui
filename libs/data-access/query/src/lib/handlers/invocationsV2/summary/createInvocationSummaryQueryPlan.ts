@@ -129,11 +129,15 @@ function createQueryPlanFromVqueueEntries(
     (filter) =>
       filter.field === 'status' ||
       (getInvocationListField(filter.field)?.filter === 'column' &&
-        isInvocationListFieldAvailableOnTable(
+        (isInvocationListFieldAvailableOnTable(
           filter.field,
           table,
           context.features,
-        )),
+        ) ||
+          isInvocationListFieldAvailableOnTable(
+            filter.field,
+            'sys_invocation_status',
+          ))),
   );
   return coversEveryFilter
     ? { source, coverage: 'full', filters }
