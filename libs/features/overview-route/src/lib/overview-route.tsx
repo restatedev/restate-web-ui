@@ -441,6 +441,42 @@ function HeroGauge({
   );
 }
 
+const heroChartStyles = tv({
+  base: 'flex min-w-0 flex-col',
+  variants: {
+    isPinned: { true: 'min-h-fit self-start' },
+  },
+});
+
+function HeroCards() {
+  const chartRef = useRef<HTMLDivElement>(null);
+  const [pinnedChartHeight, setPinnedChartHeight] = useState<number>();
+  return (
+    <div className="relative z-30 grid w-full grid-cols-1 gap-3 px-4 @min-[64rem]/hero:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[108rem]/hero:px-8">
+      <div
+        ref={chartRef}
+        className={heroChartStyles({
+          isPinned: pinnedChartHeight !== undefined,
+        })}
+        style={
+          pinnedChartHeight === undefined
+            ? undefined
+            : { height: pinnedChartHeight }
+        }
+      >
+        <CompletedTimelineCard className="flex-auto" />
+      </div>
+      <NeedsAttentionCard
+        onExpandedChange={(isExpanded) =>
+          setPinnedChartHeight(
+            isExpanded ? chartRef.current?.offsetHeight : undefined,
+          )
+        }
+      />
+    </div>
+  );
+}
+
 function OverviewContent() {
   const {
     servicesMap,
@@ -777,10 +813,7 @@ function OverviewContent() {
             aria-hidden
             className="mt-8 h-0 w-full shrink-0"
           />
-          <div className="relative z-30 grid w-full grid-cols-1 gap-3 px-4 @min-[64rem]/hero:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[108rem]/hero:px-8">
-            <CompletedTimelineCard />
-            <NeedsAttentionCard />
-          </div>
+          <HeroCards />
         </>
       )}
 

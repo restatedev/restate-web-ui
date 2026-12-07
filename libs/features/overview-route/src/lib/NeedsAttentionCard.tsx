@@ -189,7 +189,13 @@ function AttentionRow({
   );
 }
 
-export function NeedsAttentionCard({ className }: { className?: string }) {
+export function NeedsAttentionCard({
+  className,
+  onExpandedChange,
+}: {
+  className?: string;
+  onExpandedChange?: (isExpanded: boolean) => void;
+}) {
   const {
     baseUrl,
     linkParams,
@@ -285,7 +291,10 @@ export function NeedsAttentionCard({ className }: { className?: string }) {
             <CardRow>
               <Button
                 variant="ghost"
-                onClick={() => setIsExpanded((expanded) => !expanded)}
+                onClick={() => {
+                  onExpandedChange?.(!isExpanded);
+                  setIsExpanded(!isExpanded);
+                }}
               >
                 <Icon
                   name={isExpanded ? IconName.ChevronUp : IconName.ChevronDown}
