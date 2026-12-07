@@ -1,10 +1,17 @@
 import type { components } from '@restate/data-access-admin-api-spec';
+import {
+  toCompletedInvocationsBucketHref,
+  toDeploymentInvocationsHref,
+  toServiceAndHandlerStatusInvocationsHref,
+  toServiceStatusInvocationsHref,
+} from '@restate/util-invocation-links';
 import { getWaitingReason, type WaitingService } from './waitingTimes';
 
 type AttentionGroup = components['schemas']['AttentionInvocationsGroupV2'];
 type WaitingHolder = components['schemas']['WaitingInvocationsHolderV2'];
 
 export const LONG_WAIT_MS = 5 * 60_000;
+const HOUR_MS = 60 * 60_000;
 
 export type AttentionKind = AttentionGroup['kind'] | 'blocking' | 'waiting';
 
@@ -178,4 +185,67 @@ export function getCollapsedItems(
     shown.set(section, count + 1);
     return count < rowsPerSection;
   });
+}
+
+const LINK_STATUSES: Partial<Record<AttentionKind, string>> = {
+  paused: 'paused',
+  retrying: 'backing-off',
+  'retrying-running': 'running',
+  'running-long': 'running',
+  waiting: 'inbox',
+};
+
+function getHolderStatuses({ holderStatuses = [] }: AttentionItem) {
+  const known = holderStatuses.filter((status) => status !== 'unknown');
+  return known.length > 0 ? known : 'inbox';
+}
+
+export function getAttentionHref(
+  item: AttentionItem,
+  baseUrl: string,
+  linkParams: URLSearchParams,
+  asOf: string | undefined,
+) {
+  const options = { existingParams: linkParams };
+  if (item.kind === 'removed-deployment' && item.deployment) {
+    return toDeploymentInvocationsHref(baseUrl, item.deployment, {
+      ...options,
+      notCompletedOnly: true,
+    });
+  }
+  if (item.kind === 'failed') {
+    const end = asOf ? new Date(asOf) : new Date();
+    return toCompletedInvocationsBucketHref(baseUrl, {
+      start: new Date(end.getTime() - HOUR_MS),
+      end,
+      outcome: 'failed',
+      service: item.service,
+      handler: item.handler,
+      ...options,
+    });
+  }
+  const status =
+    item.kind === 'blocking'
+      ? getHolderStatuses(item)
+      : (LINK_STATUSES[item.kind] ?? 'inbox');
+  const statusOptions = {
+    ...options,
+    ...(item.kind === 'running-long' && {
+      sort: { field: 'transitioned_at', order: 'ASC' as const },
+    }),
+  };
+  return item.handler
+    ? toServiceAndHandlerStatusInvocationsHref(
+        baseUrl,
+        item.service,
+        item.handler,
+        status,
+        statusOptions,
+      )
+    : toServiceStatusInvocationsHref(
+        baseUrl,
+        item.service,
+        status,
+        statusOptions,
+      );
 }

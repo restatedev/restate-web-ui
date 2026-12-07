@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
   describeHolders,
+  getAttentionHref,
   getAttentionItems,
   getCollapsedItems,
 } from './needsAttention';
 
 const asOf = '2026-12-03T12:00:00.000Z';
+
+function linkTo(href: string) {
+  const params = new URL(href, 'http://localhost').searchParams;
+  return Object.fromEntries(
+    [...params].map(([key, value]) => [
+      key,
+      key.startsWith('filter_') ? JSON.parse(value) : value,
+    ]),
+  );
+}
 
 describe('needs attention', () => {
   it('ranks by severity, then by what is new, then by size, with each invocation in one row', () => {
@@ -238,5 +249,73 @@ describe('needs attention', () => {
     expect(describeHolders([holder('unknown', 2)])).toBe(
       '2 keys held by other invocations',
     );
+  });
+
+  it('opens the invocations each row counts', () => {
+    const href = (item: Parameters<typeof getAttentionHref>[0]) =>
+      linkTo(getAttentionHref(item, '/ui', new URLSearchParams(), asOf));
+
+    expect(
+      href({
+        kind: 'blocking',
+        service: 'Ledger',
+        handler: 'close',
+        count: 5,
+        holderStatuses: ['paused', 'suspended', 'unknown'],
+      }),
+    ).toEqual({
+      filter_target_service_name: { operation: 'IN', value: ['Ledger'] },
+      filter_target_handler_name: { operation: 'IN', value: ['close'] },
+      filter_status: { operation: 'IN', value: ['paused', 'suspended'] },
+    });
+    expect(
+      href({
+        kind: 'running-long',
+        service: 'Catalog',
+        handler: 'rebuild',
+        count: 2,
+      }),
+    ).toEqual({
+      filter_target_service_name: { operation: 'IN', value: ['Catalog'] },
+      filter_target_handler_name: { operation: 'IN', value: ['rebuild'] },
+      filter_status: { operation: 'IN', value: ['running'] },
+      sort_field: 'transitioned_at',
+      sort_order: 'ASC',
+    });
+    expect(
+      href({
+        kind: 'failed',
+        service: 'Emails',
+        handler: 'send',
+        count: 88,
+      }),
+    ).toEqual({
+      filter_target_service_name: { operation: 'IN', value: ['Emails'] },
+      filter_target_handler_name: { operation: 'IN', value: ['send'] },
+      filter_status: { operation: 'IN', value: ['failed'] },
+      filter_completed_at: {
+        operation: 'BETWEEN',
+        value: { start: '2026-12-03T11:00:00.000Z', end: asOf },
+      },
+    });
+    expect(
+      href({
+        kind: 'removed-deployment',
+        service: 'Exports',
+        count: 40,
+        deployment: 'dp_old',
+        deployments: 1,
+      }),
+    ).toEqual({
+      filter_deployment: { operation: 'IN', value: ['dp_old'] },
+      filter_status: {
+        operation: 'NOT_IN',
+        value: ['succeeded', 'failed', 'cancelled', 'killed'],
+      },
+    });
+    expect(
+      href({ kind: 'waiting', service: 'Payments', count: 40 })
+        .filter_target_service_name,
+    ).toEqual({ operation: 'IN', value: ['Payments'] });
   });
 });

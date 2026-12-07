@@ -20,6 +20,14 @@ function setNotCompletedFilter(
   }
 }
 
+export type InvocationsSort = { field: string; order: 'ASC' | 'DESC' };
+
+function setSort(params: URLSearchParams, sort: InvocationsSort | undefined) {
+  if (!sort) return;
+  params.set('sort_field', sort.field);
+  params.set('sort_order', sort.order);
+}
+
 function resolveStatuses(
   statusName: string | readonly string[],
   expandFailed = true,
@@ -273,7 +281,12 @@ export function toServiceStatusInvocationsHref(
   {
     expandFailed = true,
     existingParams,
-  }: { expandFailed?: boolean; existingParams?: URLSearchParams } = {},
+    sort,
+  }: {
+    expandFailed?: boolean;
+    existingParams?: URLSearchParams;
+    sort?: InvocationsSort;
+  } = {},
 ) {
   const params = buildParams(existingParams);
   params.set(
@@ -287,6 +300,7 @@ export function toServiceStatusInvocationsHref(
       value: resolveStatuses(statusName, expandFailed),
     }),
   );
+  setSort(params, sort);
   return `${baseUrl}/invocations?${params.toString()}`;
 }
 
@@ -298,7 +312,12 @@ export function toServiceAndHandlerStatusInvocationsHref(
   {
     expandFailed = true,
     existingParams,
-  }: { expandFailed?: boolean; existingParams?: URLSearchParams } = {},
+    sort,
+  }: {
+    expandFailed?: boolean;
+    existingParams?: URLSearchParams;
+    sort?: InvocationsSort;
+  } = {},
 ) {
   const params = buildParams(existingParams);
   params.set(
@@ -316,6 +335,7 @@ export function toServiceAndHandlerStatusInvocationsHref(
       value: resolveStatuses(statusName, expandFailed),
     }),
   );
+  setSort(params, sort);
   return `${baseUrl}/invocations?${params.toString()}`;
 }
 
