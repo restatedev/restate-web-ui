@@ -476,6 +476,7 @@ function JournalCell({ invocation }: CellProps) {
               invocationId={invocation.id}
               className="*:rounded-2xl *:text-xs"
               withTimeline={false}
+              withVqueueSnapshot={false}
             />
           </DropdownSection>
         </PopoverContent>
