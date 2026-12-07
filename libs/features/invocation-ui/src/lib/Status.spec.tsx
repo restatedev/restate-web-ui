@@ -459,6 +459,35 @@ describe('time next to the status', () => {
     expect(screen.getByText('was due 3d ago, waiting to run')).toBeTruthy();
   });
 
+  it.each([
+    ['a later attempt is running', -2 * 1000, true],
+    ['the first attempt is running', -3 * HOUR, false],
+  ])(
+    'shows First attempt only when %s',
+    async (_, lastStartOffset, showsFirstAttempt) => {
+      const user = userEvent.setup();
+      render(
+        <Status
+          density="fit"
+          invocation={
+            {
+              id: 'inv-running',
+              status: 'running',
+              retry_count: 1,
+              running_at: at(-3 * HOUR),
+              last_start_at: at(lastStartOffset),
+            } as unknown as Invocation
+          }
+        />,
+      );
+
+      await user.hover(screen.getByText('Running'));
+
+      expect(await screen.findByText('Attempt started')).toBeTruthy();
+      expect(!!screen.queryByText('First attempt')).toBe(showsFirstAttempt);
+    },
+  );
+
   it('keeps the label plain outside fit cells', async () => {
     const user = userEvent.setup();
     render(<Status invocation={backingOff(at(7 * HOUR))} />);

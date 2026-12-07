@@ -50,6 +50,12 @@ function deployment(invocation: Invocation): Fact {
   };
 }
 
+function isSameSecond(a?: string, b?: string) {
+  return (
+    !a || !b || Math.abs(new Date(a).getTime() - new Date(b).getTime()) < 1000
+  );
+}
+
 function attempts(label: string, count?: number): Fact {
   return { label, text: count ? formatNumber(count) : undefined };
 }
@@ -116,17 +122,20 @@ function getFacts(invocation: Invocation): Fact[] {
       ];
     case 'running': {
       const retryCount = invocation.retry_count ?? 0;
-      const isRetry = retryCount > 1;
+      const startedAt = invocation.last_start_at ?? invocation.running_at;
       return [
         {
-          label: isRetry
-            ? `${formatOrdinals(retryCount)} attempt started`
-            : 'Attempt started',
-          date: invocation.last_start_at ?? invocation.running_at,
+          label:
+            retryCount > 1
+              ? `${formatOrdinals(retryCount)} attempt started`
+              : 'Attempt started',
+          date: startedAt,
         },
         {
           label: 'First attempt',
-          date: isRetry ? invocation.running_at : undefined,
+          date: isSameSecond(startedAt, invocation.running_at)
+            ? undefined
+            : invocation.running_at,
         },
         deployment(invocation),
       ];
