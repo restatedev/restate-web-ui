@@ -348,14 +348,13 @@ export function CardLinkRow({
     <Icon
       name={IconName.ChevronRight}
       size="md"
-      className="text-subtle transition-transform duration-150 group-hover:translate-x-0.5"
+      className="ml-auto text-subtle transition-transform duration-150 group-hover:translate-x-0.5"
     />
   ) : null;
   const rowContent = (
     <>
       {label && <span className={styles.label()}>{label}</span>}
       {withValueStyles(children)}
-      {!label && <span className="min-w-2 flex-auto" />}
       {chevron}
     </>
   );

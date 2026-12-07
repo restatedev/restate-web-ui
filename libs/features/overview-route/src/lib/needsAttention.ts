@@ -172,7 +172,7 @@ export function getAttentionItems(
     );
 }
 
-export const ROWS_PER_SECTION = 2;
+export const ROWS_PER_SECTION = 1;
 
 export function getCollapsedItems(
   items: AttentionItem[],

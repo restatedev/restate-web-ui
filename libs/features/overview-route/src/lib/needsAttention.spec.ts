@@ -141,10 +141,8 @@ describe('needs attention', () => {
     ).toEqual([
       'blocking Account',
       'paused DataSync',
-      'paused Imports',
       'failed Notifications',
       'waiting Payments',
-      'running-long Search',
     ]);
   });
 
