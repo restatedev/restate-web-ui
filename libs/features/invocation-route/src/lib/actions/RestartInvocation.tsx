@@ -2,7 +2,7 @@ import { withConfirmation } from '@restate/ui-dialog';
 import { FormEvent } from 'react';
 import {
   useGetInvocation,
-  useGetInvocationJournalWithInvocationV2,
+  useGetCachedInvocationJournalWithInvocationV2,
   useListDeployments,
   useRestartInvocationAsNew,
 } from '@restate/data-access-admin-api-hooks';
@@ -114,7 +114,7 @@ function RestartInvocationContent() {
     });
 
   const { tunnel } = useRestateContext();
-  const journalQuery = useGetInvocationJournalWithInvocationV2(
+  const journalQuery = useGetCachedInvocationJournalWithInvocationV2(
     String(invocationId),
     {
       refetchOnMount: false,
