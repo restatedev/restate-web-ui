@@ -1599,6 +1599,23 @@ export function useGetInvocationJournalWithInvocationV2(
   return { queryKey: query.queryKey, ...results };
 }
 
+export function useGetCachedInvocationJournalWithInvocationV2(
+  invocationId: string,
+  options?: HookQueryOptions<'/query/v2/invocations/{invocationId}', 'get'>,
+) {
+  const baseUrl = useAdminBaseUrl();
+  const queryClient = useQueryClient();
+  const withVqueueSnapshot =
+    queryClient.getQueryData(
+      getInvocationV2AdminApi(baseUrl, invocationId, true).queryKey,
+    ) !== undefined;
+  return useGetInvocationJournalWithInvocationV2(
+    invocationId,
+    options,
+    withVqueueSnapshot,
+  );
+}
+
 function getInvocationV2AdminApi(
   baseUrl: string,
   invocationId: string,

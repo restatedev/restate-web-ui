@@ -9,6 +9,7 @@ import { DropdownSection } from '@restate/ui-dropdown';
 import { Spinner } from '@restate/ui-loading';
 import { Entry } from '../Entry';
 import {
+  useGetCachedInvocationJournalWithInvocationV2,
   useGetInvocationJournalWithInvocationV2,
   useWarmInvocationStatusDetails,
 } from '@restate/data-access-admin-api-hooks';
@@ -270,7 +271,7 @@ function AwaitingOnContent({
   isPending: boolean;
 }) {
   const { data, isPending: isLoading } =
-    useGetInvocationJournalWithInvocationV2(invocationId, {
+    useGetCachedInvocationJournalWithInvocationV2(invocationId, {
       refetchOnMount: true,
     });
 
