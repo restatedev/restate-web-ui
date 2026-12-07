@@ -444,7 +444,7 @@ function HeroGauge({
 const heroCellStyles = tv({
   base: 'flex min-w-0 flex-col',
   variants: {
-    isPinned: { true: 'min-h-fit self-start' },
+    isPinned: { true: 'self-start' },
   },
 });
 
@@ -473,7 +473,7 @@ function HeroCards() {
     const height = expanded.has(other) ? heights[card] : undefined;
     return {
       className: heroCellStyles({ isPinned: height !== undefined }),
-      style: height === undefined ? undefined : { height },
+      style: height === undefined ? undefined : { minHeight: height },
     };
   };
   return (
