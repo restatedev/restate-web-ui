@@ -232,12 +232,12 @@ function journalResponseBody(
 export async function getInvocationJournalV2(
   this: QueryContext,
   invocationId: string,
-  includeRaw = false,
+  withVqueueSnapshot = true,
 ): Promise<Response> {
   const requestTime = new Date().toISOString();
   const invocationIdSql = quoteSqlString(invocationId);
   const cacheKey = journalCacheKey(this.baseUrl, invocationId);
-  const cached = includeRaw ? undefined : getCachedJournal(cacheKey);
+  const cached = getCachedJournal(cacheKey);
   const [invocationQuery, journalQuery, eventsQuery, focusEntryQueryResult] =
     await Promise.all([
       this.query(
@@ -245,11 +245,7 @@ export async function getInvocationJournalV2(
         'invocations/get',
       ),
       this.query(
-        journalEntriesSql(
-          invocationIdSql,
-          includeRaw,
-          cached?.rows.at(-1)?.index,
-        ),
+        journalEntriesSql(invocationIdSql, false, cached?.rows.at(-1)?.index),
         'invocations/journal-entries',
       ),
       this.query(
@@ -275,22 +271,24 @@ export async function getInvocationJournalV2(
       deleteCachedJournal(cacheKey);
       noteJournalFallback(cacheKey);
       const fullJournalQuery = await this.query(
-        journalEntriesSql(invocationIdSql, includeRaw),
+        journalEntriesSql(invocationIdSql, false),
         'invocations/journal-entries',
       );
       journalRows = fullJournalQuery.rows as JournalRawEntry[];
     }
   }
 
-  const shouldFetchWithRaw =
-    !includeRaw &&
-    journalRows.some(
-      (entry) =>
-        (!entry.version || entry.version === 1) && entry.entry_type !== 'Input',
-    );
+  const includeRaw = journalRows.some(
+    (entry) =>
+      (!entry.version || entry.version === 1) && entry.entry_type !== 'Input',
+  );
 
-  if (shouldFetchWithRaw) {
-    return getInvocationJournalV2.call(this, invocationId, true);
+  if (includeRaw) {
+    const rawJournalQuery = await this.query(
+      journalEntriesSql(invocationIdSql, true),
+      'invocations/journal-entries',
+    );
+    journalRows = rawJournalQuery.rows as JournalRawEntry[];
   }
 
   const focusEntry = focusEntryQueryResult.rows.at(0) as
@@ -323,13 +321,14 @@ export async function getInvocationJournalV2(
   }
 
   const vqueueId = invocation.vqueue?.vqueue_id ?? invocation.vqueue_id;
-  const vqueueSnapshot = vqueueId
-    ? await getVqueueSnapshot.call(this, vqueueId, invocation.id, {
-        focusedInvocation: invocation,
-        focusEntry: focusEntry ?? null,
-        requestTime,
-      })
-    : undefined;
+  const vqueueSnapshot =
+    withVqueueSnapshot && vqueueId
+      ? await getVqueueSnapshot.call(this, vqueueId, invocation.id, {
+          focusedInvocation: invocation,
+          focusEntry: focusEntry ?? null,
+          requestTime,
+        })
+      : undefined;
 
   const entriesKey = JSON.stringify([rawInvocation, vqueueStatus ?? null]);
   const entriesJson =

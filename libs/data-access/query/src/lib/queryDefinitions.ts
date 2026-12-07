@@ -579,10 +579,16 @@ export const QUERY_DEFINITIONS = {
   },
   'vqueues/snapshot-scheduler': {
     description:
-      'Read a VQueue’s scheduler state joined with its head entry status for the details snapshot.',
+      'Read a VQueue’s scheduler state (blocked reasons, head entry id) for the details snapshot.',
+    shape: 'SELECT <scheduler columns> FROM sys_scheduler WHERE id = ?',
+    tables: ['sys_scheduler'],
+  },
+  'vqueues/snapshot-head': {
+    description:
+      'Point-read the status of the VQueue’s head entry, after the scheduler names it, for the details snapshot.',
     shape:
-      'SELECT s.<scheduler>, h.<head status> FROM sys_scheduler s LEFT JOIN sys_vqueue_entry_status h ON h.vqueue_id = s.id AND h.entry_id = s.head_entry_id WHERE s.id = ?',
-    tables: ['sys_scheduler', 'sys_vqueue_entry_status'],
+      'SELECT <head entry status columns> FROM sys_vqueue_entry_status WHERE entry_id = ?',
+    tables: ['sys_vqueue_entry_status'],
   },
   'vqueues/stage-entries': {
     description:

@@ -129,11 +129,13 @@ describe('GET /query/v2/invocations/:invocationId', () => {
           ];
         }
         if (statement.includes('FROM sys_scheduler')) {
+          return [{ status: 'ready', head_entry_id: 'inv-a' }];
+        }
+        if (statement.includes('AS head_status_entry_id')) {
           return [
             {
-              status: 'ready',
-              head_entry_id: 'inv-a',
               head_status_entry_id: 'inv-a',
+              head_vqueue_id: 'vq-entry',
               head_stage: 'running',
               head_status: 'started',
               head_kind: 'invocation',
@@ -239,47 +241,80 @@ describe('GET /query/v2/invocations/:invocationId', () => {
         FROM sys_vqueue_meta
         WHERE id = 'vq-entry'",
           "SELECT
-          s.status,
-          s.blocked_on,
-          s.blocked_on_json,
-          s.head_entry_id,
-          s.scheduled_at,
-          s.invoker_concurrency_block_duration,
-          s.throttling_rules_block_duration,
-          s.invoker_throttling_block_duration,
-          s.invoker_memory_block_duration,
-          s.concurrency_rules_block_duration,
-          s.lock_block_duration,
-          s.deployment_concurrency_block_duration,
-          h.entry_id AS head_status_entry_id,
-          h.stage AS head_stage,
-          h.status AS head_status,
-          h.entry_kind AS head_kind,
-          h.transitioned_at AS head_transitioned_at,
-          h.next_at AS head_next_at,
-          h.created_at AS head_created_at,
-          h.sequence_number AS head_sequence_number,
-          h.retry_attempts AS head_retry_attempts,
-          h.num_attempts AS head_num_attempts,
-          h.num_errors AS head_num_errors,
-          h.num_suspensions AS head_num_suspensions,
-          h.num_pauses AS head_num_pauses,
-          h.num_yields AS head_num_yields,
-          h.deployment AS head_deployment,
-          h.has_lock AS head_has_lock,
-          h.total_blocked_on_invoker_concurrency AS head_total_blocked_on_invoker_concurrency,
-          h.total_blocked_on_throttling_rules AS head_total_blocked_on_throttling_rules,
-          h.total_blocked_on_invoker_throttling AS head_total_blocked_on_invoker_throttling,
-          h.total_blocked_on_invoker_memory AS head_total_blocked_on_invoker_memory,
-          h.total_blocked_on_concurrency_rules AS head_total_blocked_on_concurrency_rules,
-          h.total_blocked_on_lock AS head_total_blocked_on_lock,
-          h.total_blocked_on_deployment_concurrency AS head_total_blocked_on_deployment_concurrency
-        FROM sys_scheduler s
-        LEFT JOIN sys_vqueue_entry_status h
-          ON h.vqueue_id = s.id AND h.entry_id = s.head_entry_id
-        WHERE s.id = 'vq-entry'",
+          status,
+          blocked_on,
+          blocked_on_json,
+          head_entry_id,
+          scheduled_at,
+          invoker_concurrency_block_duration,
+          throttling_rules_block_duration,
+          invoker_throttling_block_duration,
+          invoker_memory_block_duration,
+          concurrency_rules_block_duration,
+          lock_block_duration,
+          deployment_concurrency_block_duration
+        FROM sys_scheduler
+        WHERE id = 'vq-entry'",
+          "SELECT
+          entry_id AS head_status_entry_id,
+          vqueue_id AS head_vqueue_id,
+          stage AS head_stage,
+          status AS head_status,
+          entry_kind AS head_kind,
+          transitioned_at AS head_transitioned_at,
+          next_at AS head_next_at,
+          created_at AS head_created_at,
+          sequence_number AS head_sequence_number,
+          retry_attempts AS head_retry_attempts,
+          num_attempts AS head_num_attempts,
+          num_errors AS head_num_errors,
+          num_suspensions AS head_num_suspensions,
+          num_pauses AS head_num_pauses,
+          num_yields AS head_num_yields,
+          deployment AS head_deployment,
+          has_lock AS head_has_lock,
+          total_blocked_on_invoker_concurrency AS head_total_blocked_on_invoker_concurrency,
+          total_blocked_on_throttling_rules AS head_total_blocked_on_throttling_rules,
+          total_blocked_on_invoker_throttling AS head_total_blocked_on_invoker_throttling,
+          total_blocked_on_invoker_memory AS head_total_blocked_on_invoker_memory,
+          total_blocked_on_concurrency_rules AS head_total_blocked_on_concurrency_rules,
+          total_blocked_on_lock AS head_total_blocked_on_lock,
+          total_blocked_on_deployment_concurrency AS head_total_blocked_on_deployment_concurrency
+        FROM sys_vqueue_entry_status
+        WHERE entry_id = 'inv-a'",
         ]
       `);
+    });
+
+    it('leaves out the VQueue snapshot when asked', async () => {
+      setResponder((statement) => {
+        if (statement.includes('FROM sys_invocation WHERE')) {
+          return [rawInvocation('inv-a', { vqueue_id: 'vq-entry' })];
+        }
+        if (statement.includes('FROM sys_vqueue_entry_status e')) {
+          return [
+            {
+              entry_id: 'inv-a',
+              vqueue_id: 'vq-entry',
+              stage: 'running',
+              status: 'started',
+            },
+          ];
+        }
+        return [];
+      });
+
+      const response = await get('/v2/invocations/inv-a?vqueueSnapshot=false');
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.vqueueSnapshot).toBeUndefined();
+      expect(body.status).toBe('running');
+      expect(
+        sql.filter((statement) =>
+          /sys_vqueue_meta|sys_scheduler/.test(statement),
+        ),
+      ).toEqual([]);
     });
 
     it('looks up entry status by invocation id without a VQueue-id hint', async () => {
@@ -385,45 +420,20 @@ describe('GET /query/v2/invocations/:invocationId', () => {
         FROM sys_vqueue_meta
         WHERE id = 'vq-entry'",
           "SELECT
-          s.status,
-          s.blocked_on,
-          s.blocked_on_json,
-          s.head_entry_id,
-          s.scheduled_at,
-          s.invoker_concurrency_block_duration,
-          s.throttling_rules_block_duration,
-          s.invoker_throttling_block_duration,
-          s.invoker_memory_block_duration,
-          s.concurrency_rules_block_duration,
-          s.lock_block_duration,
-          s.deployment_concurrency_block_duration,
-          h.entry_id AS head_status_entry_id,
-          h.stage AS head_stage,
-          h.status AS head_status,
-          h.entry_kind AS head_kind,
-          h.transitioned_at AS head_transitioned_at,
-          h.next_at AS head_next_at,
-          h.created_at AS head_created_at,
-          h.sequence_number AS head_sequence_number,
-          h.retry_attempts AS head_retry_attempts,
-          h.num_attempts AS head_num_attempts,
-          h.num_errors AS head_num_errors,
-          h.num_suspensions AS head_num_suspensions,
-          h.num_pauses AS head_num_pauses,
-          h.num_yields AS head_num_yields,
-          h.deployment AS head_deployment,
-          h.has_lock AS head_has_lock,
-          h.total_blocked_on_invoker_concurrency AS head_total_blocked_on_invoker_concurrency,
-          h.total_blocked_on_throttling_rules AS head_total_blocked_on_throttling_rules,
-          h.total_blocked_on_invoker_throttling AS head_total_blocked_on_invoker_throttling,
-          h.total_blocked_on_invoker_memory AS head_total_blocked_on_invoker_memory,
-          h.total_blocked_on_concurrency_rules AS head_total_blocked_on_concurrency_rules,
-          h.total_blocked_on_lock AS head_total_blocked_on_lock,
-          h.total_blocked_on_deployment_concurrency AS head_total_blocked_on_deployment_concurrency
-        FROM sys_scheduler s
-        LEFT JOIN sys_vqueue_entry_status h
-          ON h.vqueue_id = s.id AND h.entry_id = s.head_entry_id
-        WHERE s.id = 'vq-entry'",
+          status,
+          blocked_on,
+          blocked_on_json,
+          head_entry_id,
+          scheduled_at,
+          invoker_concurrency_block_duration,
+          throttling_rules_block_duration,
+          invoker_throttling_block_duration,
+          invoker_memory_block_duration,
+          concurrency_rules_block_duration,
+          lock_block_duration,
+          deployment_concurrency_block_duration
+        FROM sys_scheduler
+        WHERE id = 'vq-entry'",
         ]
       `);
       expect(await response.json()).toMatchObject({
@@ -527,45 +537,20 @@ describe('GET /query/v2/invocations/:invocationId', () => {
         FROM sys_vqueue_meta
         WHERE id = 'vq-entry'",
           "SELECT
-          s.status,
-          s.blocked_on,
-          s.blocked_on_json,
-          s.head_entry_id,
-          s.scheduled_at,
-          s.invoker_concurrency_block_duration,
-          s.throttling_rules_block_duration,
-          s.invoker_throttling_block_duration,
-          s.invoker_memory_block_duration,
-          s.concurrency_rules_block_duration,
-          s.lock_block_duration,
-          s.deployment_concurrency_block_duration,
-          h.entry_id AS head_status_entry_id,
-          h.stage AS head_stage,
-          h.status AS head_status,
-          h.entry_kind AS head_kind,
-          h.transitioned_at AS head_transitioned_at,
-          h.next_at AS head_next_at,
-          h.created_at AS head_created_at,
-          h.sequence_number AS head_sequence_number,
-          h.retry_attempts AS head_retry_attempts,
-          h.num_attempts AS head_num_attempts,
-          h.num_errors AS head_num_errors,
-          h.num_suspensions AS head_num_suspensions,
-          h.num_pauses AS head_num_pauses,
-          h.num_yields AS head_num_yields,
-          h.deployment AS head_deployment,
-          h.has_lock AS head_has_lock,
-          h.total_blocked_on_invoker_concurrency AS head_total_blocked_on_invoker_concurrency,
-          h.total_blocked_on_throttling_rules AS head_total_blocked_on_throttling_rules,
-          h.total_blocked_on_invoker_throttling AS head_total_blocked_on_invoker_throttling,
-          h.total_blocked_on_invoker_memory AS head_total_blocked_on_invoker_memory,
-          h.total_blocked_on_concurrency_rules AS head_total_blocked_on_concurrency_rules,
-          h.total_blocked_on_lock AS head_total_blocked_on_lock,
-          h.total_blocked_on_deployment_concurrency AS head_total_blocked_on_deployment_concurrency
-        FROM sys_scheduler s
-        LEFT JOIN sys_vqueue_entry_status h
-          ON h.vqueue_id = s.id AND h.entry_id = s.head_entry_id
-        WHERE s.id = 'vq-entry'",
+          status,
+          blocked_on,
+          blocked_on_json,
+          head_entry_id,
+          scheduled_at,
+          invoker_concurrency_block_duration,
+          throttling_rules_block_duration,
+          invoker_throttling_block_duration,
+          invoker_memory_block_duration,
+          concurrency_rules_block_duration,
+          lock_block_duration,
+          deployment_concurrency_block_duration
+        FROM sys_scheduler
+        WHERE id = 'vq-entry'",
         ]
       `);
     });

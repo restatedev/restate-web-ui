@@ -1,5 +1,5 @@
 import { convertJournalV2 } from '../convertJournalV2.js';
-import type { QueryContext } from './shared.js';
+import { type QueryContext, quoteSqlString } from './shared.js';
 
 export async function getJournalEntryMetadata(
   this: QueryContext,
@@ -8,7 +8,7 @@ export async function getJournalEntryMetadata(
   includeRaw = false,
 ): Promise<Response> {
   const journalQuery = await this.query(
-    `SELECT id, index, appended_at, entry_type, name, entry_lite_json, ${includeRaw ? 'raw,' : ''} version, completed, sleep_wakeup_at, invoked_id, invoked_target, promise_name FROM sys_journal WHERE id = '${invocationId}' AND index = ${entryIndex}`,
+    `SELECT id, index, appended_at, entry_type, name, entry_lite_json, ${includeRaw ? 'raw,' : ''} version, completed, sleep_wakeup_at, invoked_id, invoked_target, promise_name FROM sys_journal WHERE id = ${quoteSqlString(invocationId)} AND index = ${entryIndex}`,
     'invocations/journal-entry-metadata',
   );
 

@@ -1581,10 +1581,15 @@ export function useGetJournalEntryMetadata(
 export function useGetInvocationJournalWithInvocationV2(
   invocationId: string,
   options?: HookQueryOptions<'/query/v2/invocations/{invocationId}', 'get'>,
+  withVqueueSnapshot = true,
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
-  const query = getInvocationV2AdminApi(baseUrl, invocationId);
+  const query = getInvocationV2AdminApi(
+    baseUrl,
+    invocationId,
+    withVqueueSnapshot,
+  );
   const results = useQuery({
     ...query,
     ...options,
@@ -1594,11 +1599,16 @@ export function useGetInvocationJournalWithInvocationV2(
   return { queryKey: query.queryKey, ...results };
 }
 
-function getInvocationV2AdminApi(baseUrl: string, invocationId: string) {
+function getInvocationV2AdminApi(
+  baseUrl: string,
+  invocationId: string,
+  withVqueueSnapshot: boolean,
+) {
   return adminApi('query', '/query/v2/invocations/{invocationId}', 'get', {
     baseUrl,
     parameters: {
       path: { invocationId },
+      ...(!withVqueueSnapshot && { query: { vqueueSnapshot: false } }),
     },
   });
 }
@@ -1606,15 +1616,20 @@ function getInvocationV2AdminApi(baseUrl: string, invocationId: string) {
 export function useGetInvocationsJournalWithInvocationsV2(
   invocationIds: string[],
   options?: HookQueryOptions<'/query/v2/invocations/{invocationId}', 'get'>,
+  vqueueSnapshotInvocationId?: string,
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
   const invocationQueries = useMemo(
     () =>
       invocationIds.map((invocationId) =>
-        getInvocationV2AdminApi(baseUrl, invocationId),
+        getInvocationV2AdminApi(
+          baseUrl,
+          invocationId,
+          invocationId === vqueueSnapshotInvocationId,
+        ),
       ),
-    [baseUrl, invocationIds],
+    [baseUrl, invocationIds, vqueueSnapshotInvocationId],
   );
 
   const combine = useCallback(
@@ -2382,7 +2397,7 @@ export function useRestartWorkflowAsNew(
       workflowId: string;
     }) => {
       const data = await queryClient.ensureQueryData(
-        getInvocationV2AdminApi(baseUrl, invocationId),
+        getInvocationV2AdminApi(baseUrl, invocationId, true),
       );
       const payloadData = await queryClient.ensureQueryData(
         adminApi(
