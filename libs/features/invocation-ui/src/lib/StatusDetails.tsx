@@ -50,10 +50,6 @@ function deployment(invocation: Invocation): Fact {
   };
 }
 
-function journalUpdated(invocation: Invocation): Fact {
-  return { label: 'Journal updated', date: invocation.modified_at };
-}
-
 function attempts(label: string, count?: number): Fact {
   return { label, text: count ? formatNumber(count) : undefined };
 }
@@ -103,7 +99,6 @@ function getFacts(invocation: Invocation): Fact[] {
     case 'backing-off':
       return [
         { label: 'Last failure', date: lastChange },
-        journalUpdated(invocation),
         {
           label: 'Next retry',
           date: invocation.next_retry_at,
@@ -116,7 +111,6 @@ function getFacts(invocation: Invocation): Fact[] {
     case 'yielded':
       return [
         { label: 'Yielded since', date: lastChange },
-        journalUpdated(invocation),
         attempts('Attempts so far', invocation.num_attempts),
         { label: 'First attempt', date: invocation.running_at },
       ];
@@ -130,7 +124,6 @@ function getFacts(invocation: Invocation): Fact[] {
             : 'Attempt started',
           date: invocation.last_start_at ?? invocation.running_at,
         },
-        journalUpdated(invocation),
         {
           label: 'First attempt',
           date: isRetry ? invocation.running_at : undefined,

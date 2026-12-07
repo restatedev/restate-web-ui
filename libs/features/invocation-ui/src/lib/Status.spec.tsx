@@ -354,7 +354,6 @@ describe('time next to the status', () => {
       isRetrying: true,
       retry_count: 7,
       next_retry_at: nextRetryAt,
-      modified_at: at(-2 * DAY),
       vqueue: { transitioned_at: at(-35 * 60 * 1000) },
     } as unknown as Invocation;
   }
@@ -458,31 +457,6 @@ describe('time next to the status', () => {
     ).toBeTruthy();
     expect(screen.getByText('Failed attempts')).toBeTruthy();
     expect(screen.getByText('was due 3d ago, waiting to run')).toBeTruthy();
-    expect(screen.getByText('Journal updated')).toBeTruthy();
-    expect(screen.getByText('2d ago')).toBeTruthy();
-  });
-
-  it('leaves out the journal update once the invocation finished', async () => {
-    const user = userEvent.setup();
-    render(
-      <Status
-        density="fit"
-        invocation={
-          {
-            id: 'inv-succeeded',
-            status: 'succeeded',
-            created_at: at(-3 * DAY),
-            modified_at: at(-2 * DAY),
-            completed_at: at(-2 * DAY),
-          } as unknown as Invocation
-        }
-      />,
-    );
-
-    await user.hover(screen.getByText('Succeeded'));
-
-    expect(await screen.findByText('Finished with a result')).toBeTruthy();
-    expect(screen.queryByText('Journal updated')).toBeNull();
   });
 
   it('keeps the label plain outside fit cells', async () => {
