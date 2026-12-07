@@ -8257,7 +8257,10 @@ export interface operations {
   };
   get_invocation_journal_v2: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Set to false to leave out the VQueue snapshot, for journals shown without it. */
+        vqueueSnapshot?: boolean;
+      };
       header?: never;
       path: {
         /** @description Invocation id */

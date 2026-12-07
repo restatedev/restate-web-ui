@@ -52,24 +52,28 @@ export async function fetchVqueueStatuses(
   );
   for (const row of results.flatMap(({ rows }) => rows)) {
     if (row.entry_id) {
-      statuses.set(row.entry_id as string, {
-        vqueue_id: row.vqueue_id as string,
-        stage: row.stage as VqueueStatus['stage'],
-        status: row.status as string,
-        next_at: row.next_at as string,
-        created_at: row.created_at as string,
-        transitioned_at: row.transitioned_at as string,
-        first_attempt_at: row.first_attempt_at as string,
-        latest_attempt_at: row.latest_attempt_at as string,
-        first_runnable_at: row.first_runnable_at as string,
-        retry_attempts: row.retry_attempts as number,
-        retry_count_since_last_stored_command:
-          row.retry_count_since_last_stored_command as number,
-        num_attempts: row.num_attempts as number,
-        num_errors: row.num_errors as number,
-        deployment: row.deployment as string,
-      });
+      statuses.set(row.entry_id as string, toVqueueStatus(row));
     }
   }
   return statuses;
+}
+
+export function toVqueueStatus(row: Record<string, unknown>): VqueueStatus {
+  return {
+    vqueue_id: row.vqueue_id as string,
+    stage: row.stage as VqueueStatus['stage'],
+    status: row.status as string,
+    next_at: row.next_at as string,
+    created_at: row.created_at as string,
+    transitioned_at: row.transitioned_at as string,
+    first_attempt_at: row.first_attempt_at as string,
+    latest_attempt_at: row.latest_attempt_at as string,
+    first_runnable_at: row.first_runnable_at as string,
+    retry_attempts: row.retry_attempts as number,
+    retry_count_since_last_stored_command:
+      row.retry_count_since_last_stored_command as number,
+    num_attempts: row.num_attempts as number,
+    num_errors: row.num_errors as number,
+    deployment: row.deployment as string,
+  };
 }

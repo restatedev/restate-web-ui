@@ -3,7 +3,7 @@ import type {
   JournalRawEntry,
 } from '@restate/data-access-admin-api-spec';
 import { bytesToBase64, hexToUint8Array } from '@restate/util-binary';
-import type { QueryContext } from './shared.js';
+import { type QueryContext, quoteSqlString } from './shared.js';
 import { fromBinary } from '@bufbuild/protobuf';
 import { InputEntryMessageSchema } from '@buf/restatedev_service-protocol.bufbuild_es/dev/restate/service/protocol_pb.js';
 
@@ -388,7 +388,7 @@ export async function getJournalEntryPayloads(
   entryIndex: number,
 ): Promise<Response> {
   const journalQuery = await this.query(
-    `SELECT entry_type, entry_json, raw FROM sys_journal WHERE id = '${invocationId}' AND index = ${entryIndex}`,
+    `SELECT entry_type, entry_json, CASE WHEN entry_type = 'Input' THEN raw END AS raw FROM sys_journal WHERE id = ${quoteSqlString(invocationId)} AND index = ${entryIndex}`,
     'invocations/journal-entry-payloads',
   );
 

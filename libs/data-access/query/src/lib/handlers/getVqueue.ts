@@ -100,47 +100,52 @@ FROM sys_vqueue_meta
 WHERE id = ${quoteSqlString(vqueueId)}`;
 }
 
-function schedulerWithHeadQuery(vqueueId: string) {
+function schedulerQuery(vqueueId: string) {
   return `SELECT
-  s.status,
-  s.blocked_on,
-  s.blocked_on_json,
-  s.head_entry_id,
-  s.scheduled_at,
-  s.invoker_concurrency_block_duration,
-  s.throttling_rules_block_duration,
-  s.invoker_throttling_block_duration,
-  s.invoker_memory_block_duration,
-  s.concurrency_rules_block_duration,
-  s.lock_block_duration,
-  s.deployment_concurrency_block_duration,
-  h.entry_id AS head_status_entry_id,
-  h.stage AS head_stage,
-  h.status AS head_status,
-  h.entry_kind AS head_kind,
-  h.transitioned_at AS head_transitioned_at,
-  h.next_at AS head_next_at,
-  h.created_at AS head_created_at,
-  h.sequence_number AS head_sequence_number,
-  h.retry_attempts AS head_retry_attempts,
-  h.num_attempts AS head_num_attempts,
-  h.num_errors AS head_num_errors,
-  h.num_suspensions AS head_num_suspensions,
-  h.num_pauses AS head_num_pauses,
-  h.num_yields AS head_num_yields,
-  h.deployment AS head_deployment,
-  h.has_lock AS head_has_lock,
-  h.total_blocked_on_invoker_concurrency AS head_total_blocked_on_invoker_concurrency,
-  h.total_blocked_on_throttling_rules AS head_total_blocked_on_throttling_rules,
-  h.total_blocked_on_invoker_throttling AS head_total_blocked_on_invoker_throttling,
-  h.total_blocked_on_invoker_memory AS head_total_blocked_on_invoker_memory,
-  h.total_blocked_on_concurrency_rules AS head_total_blocked_on_concurrency_rules,
-  h.total_blocked_on_lock AS head_total_blocked_on_lock,
-  h.total_blocked_on_deployment_concurrency AS head_total_blocked_on_deployment_concurrency
-FROM sys_scheduler s
-LEFT JOIN sys_vqueue_entry_status h
-  ON h.vqueue_id = s.id AND h.entry_id = s.head_entry_id
-WHERE s.id = ${quoteSqlString(vqueueId)}`;
+  status,
+  blocked_on,
+  blocked_on_json,
+  head_entry_id,
+  scheduled_at,
+  invoker_concurrency_block_duration,
+  throttling_rules_block_duration,
+  invoker_throttling_block_duration,
+  invoker_memory_block_duration,
+  concurrency_rules_block_duration,
+  lock_block_duration,
+  deployment_concurrency_block_duration
+FROM sys_scheduler
+WHERE id = ${quoteSqlString(vqueueId)}`;
+}
+
+function headEntryQuery(headEntryId: string) {
+  return `SELECT
+  entry_id AS head_status_entry_id,
+  vqueue_id AS head_vqueue_id,
+  stage AS head_stage,
+  status AS head_status,
+  entry_kind AS head_kind,
+  transitioned_at AS head_transitioned_at,
+  next_at AS head_next_at,
+  created_at AS head_created_at,
+  sequence_number AS head_sequence_number,
+  retry_attempts AS head_retry_attempts,
+  num_attempts AS head_num_attempts,
+  num_errors AS head_num_errors,
+  num_suspensions AS head_num_suspensions,
+  num_pauses AS head_num_pauses,
+  num_yields AS head_num_yields,
+  deployment AS head_deployment,
+  has_lock AS head_has_lock,
+  total_blocked_on_invoker_concurrency AS head_total_blocked_on_invoker_concurrency,
+  total_blocked_on_throttling_rules AS head_total_blocked_on_throttling_rules,
+  total_blocked_on_invoker_throttling AS head_total_blocked_on_invoker_throttling,
+  total_blocked_on_invoker_memory AS head_total_blocked_on_invoker_memory,
+  total_blocked_on_concurrency_rules AS head_total_blocked_on_concurrency_rules,
+  total_blocked_on_lock AS head_total_blocked_on_lock,
+  total_blocked_on_deployment_concurrency AS head_total_blocked_on_deployment_concurrency
+FROM sys_vqueue_entry_status
+WHERE entry_id = ${quoteSqlString(headEntryId)}`;
 }
 
 type Row = Record<string, unknown>;
@@ -192,7 +197,7 @@ interface SchedulerRow extends Row {
   head_has_lock?: boolean;
 }
 
-interface EntryRow extends Row {
+export interface FocusEntryRow extends Row {
   entry_id?: string;
   vqueue_id?: string;
   stage?: string;
@@ -288,7 +293,7 @@ function headSnapshot(
   };
 }
 
-function focusEntryQuery(focusEntryId: string) {
+export function focusEntryQuery(focusEntryId: string) {
   return `SELECT
   e.entry_id,
   e.vqueue_id,
@@ -351,7 +356,7 @@ WHERE entry_id = ${quoteSqlString(focusEntryId)}`;
 }
 
 function toFocusEntry(
-  row: EntryRow,
+  row: FocusEntryRow,
   focusEntryId: string,
   position: PositionRow | undefined,
 ) {
@@ -399,12 +404,35 @@ export async function getVqueue(
     : new Response(null, { status: 204 });
 }
 
+async function querySchedulerWithHead(
+  ctx: QueryContext,
+  vqueueId: string,
+): Promise<SchedulerRow | undefined> {
+  const { rows } = await ctx.query(
+    schedulerQuery(vqueueId),
+    'vqueues/snapshot-scheduler',
+  );
+  const scheduler = rows.at(0) as SchedulerRow | undefined;
+  if (!scheduler?.head_entry_id) {
+    return scheduler;
+  }
+  const headResult = await ctx.query(
+    headEntryQuery(scheduler.head_entry_id),
+    'vqueues/snapshot-head',
+  );
+  const head = headResult.rows.at(0);
+  return head?.head_vqueue_id === vqueueId
+    ? { ...scheduler, ...head }
+    : scheduler;
+}
+
 export async function getVqueueSnapshot(
   this: QueryContext,
   vqueueId: string,
   focusEntryId?: string,
   options?: {
     focusedInvocation?: components['schemas']['InvocationV2'];
+    focusEntry?: FocusEntryRow | null;
     requestTime?: string;
   },
 ): Promise<VqueueSnapshot | undefined> {
@@ -413,29 +441,32 @@ export async function getVqueueSnapshot(
   }
 
   const requestTime = options?.requestTime ?? new Date().toISOString();
-  const [
-    metaResult,
-    schedulerResult,
-    focusEntryResult,
-    focusedInvocationResult,
-  ] = await Promise.all([
-    this.query(metaQuery(vqueueId), 'vqueues/snapshot-meta'),
-    this.query(schedulerWithHeadQuery(vqueueId), 'vqueues/snapshot-scheduler'),
-    focusEntryId
-      ? this.query(focusEntryQuery(focusEntryId), 'vqueues/focus-entry')
-      : Promise.resolve(undefined),
-    focusEntryId && isInvocationId(focusEntryId) && !options?.focusedInvocation
-      ? this.query(focusedInvocationQuery(focusEntryId), 'invocations/get')
-      : Promise.resolve(undefined),
-  ]);
+  const [metaResult, scheduler, focusEntryResult, focusedInvocationResult] =
+    await Promise.all([
+      this.query(metaQuery(vqueueId), 'vqueues/snapshot-meta'),
+      querySchedulerWithHead(this, vqueueId),
+      options?.focusEntry !== undefined
+        ? Promise.resolve({
+            rows: options.focusEntry ? [options.focusEntry] : [],
+          })
+        : focusEntryId
+          ? this.query(focusEntryQuery(focusEntryId), 'vqueues/focus-entry')
+          : Promise.resolve(undefined),
+      focusEntryId &&
+      isInvocationId(focusEntryId) &&
+      !options?.focusedInvocation
+        ? this.query(focusedInvocationQuery(focusEntryId), 'invocations/get')
+        : Promise.resolve(undefined),
+    ]);
 
   const meta = metaResult.rows.at(0) as MetaRow | undefined;
   if (!meta) {
     return undefined;
   }
 
-  const scheduler = schedulerResult.rows.at(0) as SchedulerRow | undefined;
-  const focusEntryRow = focusEntryResult?.rows.at(0) as EntryRow | undefined;
+  const focusEntryRow = focusEntryResult?.rows.at(0) as
+    | FocusEntryRow
+    | undefined;
   const focusEntryBelongs = focusEntryRow?.vqueue_id === vqueueId;
   const focusedInvocationRow = focusedInvocationResult?.rows.at(0) as
     | RawInvocation

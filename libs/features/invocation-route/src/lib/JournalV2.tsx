@@ -281,6 +281,7 @@ export interface JournalV2Props {
   withTimeline?: boolean;
   // Tenant view hides the SQL introspection link; the main app keeps it by default.
   showIntrospection?: boolean;
+  withVqueueSnapshot?: boolean;
 }
 
 export function JournalV2({
@@ -290,6 +291,7 @@ export function JournalV2({
   showApiError = true,
   withTimeline = true,
   showIntrospection = true,
+  withVqueueSnapshot = true,
 }: JournalV2Props) {
   const [isLive, setIsLive] = useState(true);
   const [isFollowing, setIsFollowing] = useState(false);
@@ -309,26 +311,30 @@ export function JournalV2({
     error: apiError,
     refetch,
     dataUpdatedAt: allQueriesDataUpdatedAt,
-  } = useGetInvocationsJournalWithInvocationsV2(invocationIds, {
-    refetchOnMount: true,
-    staleTime: 0,
-    refetchInterval(query) {
-      if (
-        isLive &&
-        !isUserScrollingRef.current &&
-        query.state.status === 'success' &&
-        hasPendingJournalUpdates(query.state.data)
-      ) {
-        return getLiveRefetchInterval(
-          query.state.data?.journal?.entries?.length,
-        );
-      } else {
-        return false;
-      }
+  } = useGetInvocationsJournalWithInvocationsV2(
+    invocationIds,
+    {
+      refetchOnMount: true,
+      staleTime: 0,
+      refetchInterval(query) {
+        if (
+          isLive &&
+          !isUserScrollingRef.current &&
+          query.state.status === 'success' &&
+          hasPendingJournalUpdates(query.state.data)
+        ) {
+          return getLiveRefetchInterval(
+            query.state.data?.journal?.entries?.length,
+          );
+        } else {
+          return false;
+        }
+      },
+      refetchIntervalInBackground: false,
+      refetchOnWindowFocus: false,
     },
-    refetchIntervalInBackground: false,
-    refetchOnWindowFocus: false,
-  });
+    withVqueueSnapshot ? invocationId : undefined,
+  );
 
   const hiddenEntryMatchersByInvocation = useHiddenEntryMatchers(data);
 

@@ -2278,6 +2278,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "vqueueSnapshot",
+            "in": "query",
+            "description": "Set to false to leave out the VQueue snapshot, for journals shown without it.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

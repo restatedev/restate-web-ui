@@ -74,7 +74,7 @@ function serve(server: Server) {
       const from = Number(/AND index >= (\d+)/.exec(statement)?.[1] ?? 0);
       return server.rows.filter((r) => r.index >= from);
     }
-    if (statement.includes('FROM sys_vqueue_entry_status WHERE')) {
+    if (statement.includes('FROM sys_vqueue_entry_status')) {
       return server.vqueueStatus ? [server.vqueueStatus] : [];
     }
     if (/from sys_journal_events where/i.test(statement)) {
@@ -346,5 +346,8 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
       FULL,
       expect.stringMatching(/raw, version.*WHERE id = 'inv-a' ORDER BY index/),
     ]);
+    expect(count(/FROM sys_invocation WHERE/)).toBe(1);
+    expect(count(/from sys_journal_events where/i)).toBe(1);
+    expect(count(/FROM sys_vqueue_entry_status/)).toBe(1);
   });
 });
