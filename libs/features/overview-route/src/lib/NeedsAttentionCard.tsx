@@ -181,9 +181,9 @@ function Meta({
         className={className}
         size="xs"
         decorative
-        label="Failed calls"
+        label="Failed invocations"
         value={formatPercent(item.failureRate)}
-        qualifier="of calls"
+        qualifier="of invocations"
         ratio={ratio}
         average={
           item.usualFailureRate !== undefined
@@ -233,10 +233,7 @@ function AttentionRow({
   const section = KIND_SECTION[item.kind];
   const count = `${formatNumber(item.count)} ${KIND_LABELS[item.kind]}`;
   return (
-    <CardLinkRow
-      href={href}
-      aria-label={`${count}: ${item.service}${item.handler ? ` / ${item.handler}` : ''}`}
-    >
+    <CardLinkRow href={href}>
       <span className="flex min-w-0 flex-auto flex-col gap-1 py-1">
         <ServiceTarget
           service={item.service}
