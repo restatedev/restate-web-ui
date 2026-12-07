@@ -9,6 +9,7 @@ import { Skeleton } from '@restate/ui-loading';
 import { MetricComparison } from '@restate/ui-metric-comparison';
 import { ServiceTarget } from '@restate/features-service-target';
 import { formatNumber, formatRoundedDuration } from '@restate/util-intl';
+import { tv } from '@restate/util-styles';
 import { useOverviewContext } from './OverviewContext';
 import {
   getAttentionHref,
@@ -54,6 +55,19 @@ const FALLBACK_CAUSES: Partial<Record<AttentionKind, string>> = {
   failed: 'Failed in the last hour',
 };
 
+const rowStyles = tv({
+  slots: {
+    grid: 'grid min-w-0 grow grid-cols-1 items-center gap-x-3 gap-y-0.5 py-0.5 @min-[28rem]/attention:grid-cols-[minmax(0,1fr)_auto]',
+    cause:
+      'truncate pl-0.5 text-2xs text-subtle @min-[28rem]/attention:col-start-1 @min-[28rem]/attention:row-start-2',
+    facts:
+      'flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-0.5 @min-[28rem]/attention:contents',
+    count:
+      '@min-[28rem]/attention:col-start-2 @min-[28rem]/attention:row-start-1 @min-[28rem]/attention:justify-self-end',
+    meta: 'text-2xs whitespace-nowrap text-subtle tabular-nums @min-[28rem]/attention:col-start-2 @min-[28rem]/attention:row-start-2 @min-[28rem]/attention:justify-self-end',
+  },
+});
+
 const UNAVAILABLE_LABELS: Record<string, string> = {
   running: 'running invocations',
   failures: 'failures in the last hour',
@@ -97,6 +111,7 @@ function Cause({ item }: { item: AttentionItem }) {
 }
 
 function Meta({ item, asOf }: { item: AttentionItem; asOf?: string }) {
+  const styles = rowStyles();
   if (item.kind === 'failed' && item.failureRate !== undefined) {
     const ratio =
       item.usualFailureRate && item.usualFailureRate > 0
@@ -107,7 +122,7 @@ function Meta({ item, asOf }: { item: AttentionItem; asOf?: string }) {
         ? formatPercent(item.usualFailureRate)
         : undefined;
     return (
-      <span>
+      <span className={styles.meta()}>
         <MetricComparison
           size="xs"
           decorative
@@ -135,11 +150,7 @@ function Meta({ item, asOf }: { item: AttentionItem; asOf?: string }) {
     oldest && `oldest ${oldest}`,
   ].filter(Boolean);
   if (parts.length === 0) return null;
-  return (
-    <span className="text-2xs whitespace-nowrap text-subtle tabular-nums">
-      {parts.join(' · ')}
-    </span>
-  );
+  return <span className={styles.meta()}>{parts.join(' · ')}</span>;
 }
 
 function AttentionRow({
@@ -151,33 +162,28 @@ function AttentionRow({
   href: string;
   asOf?: string;
 }) {
-  const section = KIND_SECTION[item.kind];
-  const badge = (
-    <Badge intent={SECTION_INTENTS[section]} size="xs">
-      {`${formatNumber(item.count)} ${KIND_LABELS[item.kind]}`}
-    </Badge>
-  );
+  const styles = rowStyles();
   return (
     <CardLinkRow href={href}>
-      <span className="flex min-w-0 grow basis-full flex-col gap-1 py-1">
+      <span className={styles.grid()}>
         <ServiceTarget
           service={item.service}
           handler={item.handler}
           showHandler={Boolean(item.handler)}
           links={false}
-          className="max-w-full"
+          className="max-w-full justify-self-start"
         />
-        <span className="line-clamp-2 pl-0.5 text-2xs wrap-anywhere text-subtle">
+        <span className={styles.cause()}>
           <Cause item={item} />
         </span>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-0.5 @min-[28rem]/attention:hidden">
-          {badge}
+        <span className={styles.facts()}>
+          <span className={styles.count()}>
+            <Badge intent={SECTION_INTENTS[KIND_SECTION[item.kind]]} size="xs">
+              {`${formatNumber(item.count)} ${KIND_LABELS[item.kind]}`}
+            </Badge>
+          </span>
           <Meta item={item} asOf={asOf} />
         </span>
-      </span>
-      <span className="hidden shrink-0 flex-col items-end gap-1 py-1 @min-[28rem]/attention:flex">
-        {badge}
-        <Meta item={item} asOf={asOf} />
       </span>
     </CardLinkRow>
   );
