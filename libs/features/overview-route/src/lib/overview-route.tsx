@@ -441,38 +441,55 @@ function HeroGauge({
   );
 }
 
-const heroChartStyles = tv({
+const heroCellStyles = tv({
   base: 'flex min-w-0 flex-col',
   variants: {
     isPinned: { true: 'min-h-fit self-start' },
   },
 });
 
+type HeroCard = 'chart' | 'attention';
+
 function HeroCards() {
   const chartRef = useRef<HTMLDivElement>(null);
-  const [pinnedChartHeight, setPinnedChartHeight] = useState<number>();
+  const attentionRef = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState<ReadonlySet<HeroCard>>(new Set());
+  const [heights, setHeights] = useState<Partial<Record<HeroCard, number>>>({});
+  const onExpandedChange = (card: HeroCard) => (isExpanded: boolean) => {
+    if (isExpanded && expanded.size === 0) {
+      setHeights({
+        chart: chartRef.current?.offsetHeight,
+        attention: attentionRef.current?.offsetHeight,
+      });
+    }
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (isExpanded) next.add(card);
+      else next.delete(card);
+      return next;
+    });
+  };
+  const cellProps = (card: HeroCard, other: HeroCard) => {
+    const height = expanded.has(other) ? heights[card] : undefined;
+    return {
+      className: heroCellStyles({ isPinned: height !== undefined }),
+      style: height === undefined ? undefined : { height },
+    };
+  };
   return (
     <div className="relative z-30 grid w-full grid-cols-1 gap-3 px-4 @min-[64rem]/hero:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[108rem]/hero:px-8">
-      <div
-        ref={chartRef}
-        className={heroChartStyles({
-          isPinned: pinnedChartHeight !== undefined,
-        })}
-        style={
-          pinnedChartHeight === undefined
-            ? undefined
-            : { height: pinnedChartHeight }
-        }
-      >
-        <CompletedTimelineCard className="flex-auto" />
+      <div ref={chartRef} {...cellProps('chart', 'attention')}>
+        <CompletedTimelineCard
+          className="flex-auto"
+          onExpandedChange={onExpandedChange('chart')}
+        />
       </div>
-      <NeedsAttentionCard
-        onExpandedChange={(isExpanded) =>
-          setPinnedChartHeight(
-            isExpanded ? chartRef.current?.offsetHeight : undefined,
-          )
-        }
-      />
+      <div ref={attentionRef} {...cellProps('attention', 'chart')}>
+        <NeedsAttentionCard
+          className="flex-auto"
+          onExpandedChange={onExpandedChange('attention')}
+        />
+      </div>
     </div>
   );
 }

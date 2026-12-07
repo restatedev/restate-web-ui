@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Badge, type BadgeIntent } from '@restate/ui-badge';
 import { Button } from '@restate/ui-button';
 import { Callout } from '@restate/ui-callout';
@@ -14,7 +14,7 @@ import { useOverviewContext } from './OverviewContext';
 import {
   getAttentionHref,
   getAttentionItems,
-  getCollapsedItems,
+  getVisibleItems,
   KIND_SECTION,
   SECTIONS,
   type AttentionItem,
@@ -67,6 +67,16 @@ const rowStyles = tv({
     meta: 'text-2xs whitespace-nowrap text-subtle tabular-nums @min-[28rem]/attention:col-start-2 @min-[28rem]/attention:row-start-2 @min-[28rem]/attention:justify-self-end',
   },
 });
+
+const sectionStyles = tv({
+  slots: {
+    header: 'flex items-center gap-0.5 px-3 pt-2 pb-0.5',
+    title: 'text-2xs font-medium text-muted',
+    more: '-my-1',
+  },
+});
+
+const NO_SECTIONS: ReadonlySet<AttentionSection> = new Set();
 
 const UNAVAILABLE_LABELS: Record<string, string> = {
   running: 'running invocations',
@@ -209,15 +219,34 @@ export function NeedsAttentionCard({
     attentionError,
     refetchAttention,
   } = useOverviewContext();
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [expandedSections, setExpandedSections] = useState(NO_SECTIONS);
+  const [revealed, setRevealed] = useState<{ index: number }>();
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (revealed) {
+      listRef.current?.querySelectorAll('a')[revealed.index]?.focus();
+    }
+  }, [revealed]);
   const items = getAttentionItems(
     attentionGroups ?? [],
     waitingServices ?? [],
     waitingAsOf,
   );
-  const collapsed = getCollapsedItems(items);
-  const visible = isExpanded ? items : collapsed;
-  const hidden = items.length - collapsed.length;
+  const collapsed = getVisibleItems(items, NO_SECTIONS);
+  const visible = getVisibleItems(items, expandedSections);
+  const hidden = items.length - visible.length;
+  const isExpanded = visible.length > collapsed.length;
+  const expand = (sections: AttentionSection[]) => {
+    const next = new Set([...expandedSections, ...sections]);
+    if (!isExpanded) onExpandedChange?.(true);
+    setExpandedSections(next);
+    return next;
+  };
+  const collapse = () => {
+    onExpandedChange?.(false);
+    setExpandedSections(NO_SECTIONS);
+  };
+  const styles = sectionStyles();
   const asOf = attentionAsOf ?? waitingAsOf;
   const unavailable = attentionUnavailable.map(
     (check) => UNAVAILABLE_LABELS[check] ?? check,
@@ -263,17 +292,44 @@ export function NeedsAttentionCard({
               </CardRow>
             )
           ) : (
-            <div className="@container/attention flex flex-col py-1">
+            <div
+              ref={listRef}
+              className="@container/attention flex flex-col py-1"
+            >
               {SECTIONS.map((section) => {
-                const rows = visible.filter(
-                  (item) => KIND_SECTION[item.kind] === section,
-                );
+                const isInSection = (item: AttentionItem) =>
+                  KIND_SECTION[item.kind] === section;
+                const rows = visible.filter(isInSection);
                 if (rows.length === 0) return null;
+                const more = items.filter(isInSection).length - rows.length;
                 return (
                   <section key={section} className="flex flex-col">
-                    <h4 className="px-3 pt-2 pb-0.5 text-2xs font-medium text-muted">
-                      {SECTION_LABELS[section]}
-                    </h4>
+                    <div className={styles.header()}>
+                      <h4 className={styles.title()}>
+                        {SECTION_LABELS[section]}
+                      </h4>
+                      {more > 0 && (
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          className={styles.more()}
+                          onClick={() => {
+                            const next = getVisibleItems(
+                              items,
+                              expand([section]),
+                            );
+                            setRevealed({
+                              index: next.findIndex(
+                                (item) => !visible.includes(item),
+                              ),
+                            });
+                          }}
+                        >
+                          +{formatNumber(more)}
+                          <span className="sr-only"> more</span>
+                        </Button>
+                      )}
+                    </div>
                     {rows.map((item) => (
                       <AttentionRow
                         key={`${item.kind}\x00${item.service}\x00${item.handler ?? ''}`}
@@ -287,14 +343,11 @@ export function NeedsAttentionCard({
               })}
             </div>
           )}
-          {hidden > 0 && (
+          {(isExpanded || hidden > 0) && (
             <CardRow>
               <Button
                 variant="ghost"
-                onClick={() => {
-                  onExpandedChange?.(!isExpanded);
-                  setIsExpanded(!isExpanded);
-                }}
+                onClick={() => (isExpanded ? collapse() : expand(SECTIONS))}
               >
                 <Icon
                   name={isExpanded ? IconName.ChevronUp : IconName.ChevronDown}
