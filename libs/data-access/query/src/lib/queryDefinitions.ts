@@ -292,6 +292,13 @@ export const QUERY_DEFINITIONS = {
       'SELECT service, effective_status | <status CASE>, COUNT(1) FROM sys_invocation_status [LEFT JOIN sys_invocation_state ON id, without stage columns] [WHERE <filters>] GROUP BY service, bucket [sampled: FROM (… LIMIT 1000000)]',
     tables: ['sys_invocation_status', 'sys_invocation_state'],
   },
+  'invocations-v2/summary-vqueue-entries': {
+    description:
+      'Count invocations per stage, status and service from VQueue entries when a summary filter exists only there, such as Backoffs.',
+    shape:
+      'SELECT stage, status [, target_service_name], COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE [<stage/status pin> AND] <entry filters> GROUP BY stage, status [, target_service_name] [sampled: FROM (SELECT <columns> FROM … [WHERE <stage pin>] LIMIT 1000000)]',
+    tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
+  },
   'invocations-v2/summary-vqueue-finished': {
     description:
       'Break down finished-entry outcomes for the invocations summary’s Completed stage.',

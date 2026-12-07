@@ -47,12 +47,21 @@ predicates. A `sys_vqueues` sample keeps only the requested stages, so finished
 entries don't fill the sample of a live status. The service branch samples `sys_vqueues` and keeps the bounded
 metadata semi-join.
 
-| Filters                                                                                                                                          | Sorts                       |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
-| ID/status, target service/type/key/handler, pinned deployment, caller fields, idempotency, created/modified/completed time, scope, and limit key | none, created, transitioned |
+| Filters                                                                                                                                                    | Sorts                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| ID/status, target service/type/key/handler, pinned deployment, caller fields, idempotency, created/modified/completed time, scope, limit key, and backoffs | none, created, transitioned |
 
 `invocationListFields.ts` is the source of truth for API filter/sort exposure
 and the physical column names per table.
+
+Backoffs (`num_errors`) counts how often an entry went back to the inbox after
+a transient error, the invocation page's Backoffs plus a backoff in progress.
+Retries the invoker makes in place, under the 2 s yield threshold, aren't
+counted. Only VQueue entries have it, so it takes a number and the list reads
+`sys_vqueues` (V1) or `sys_vqueue_entry_status` (V2): pinned to the stages of
+the picked statuses, every stage without a status. On a lab with 188k entries,
+Running with backoffs took 37 ms on V2, and every stage sorted by `created_at`
+155 ms.
 
 Hydration point-reads `sys_invocation` and `sys_vqueue_entry_status` in
 parallel and rechecks filters/status. Candidate queries return only IDs. The
@@ -164,6 +173,10 @@ the aggregate population.
 | Count-only, VQueue-compatible      | Scalar filtered `COUNT(1)` from `sys_vqueues`: entry filters for live statuses when entries name their target, else a bounded semi-join       |
 | Count-only fallback                | Scalar filtered `COUNT(1)` from `sys_invocation_status`; without the stage columns, joining state only for statuses that require it           |
 | Applied service or other filter    | Filtered `sys_invocation_status`, grouped by service and response-defined bucket; without the stage columns, `LEFT JOIN sys_invocation_state` |
+| Filter only entries have           | Entries grouped by stage, status and service, pinned to picked statuses or live stages; sampled reads `LIMIT S` entries before the filter     |
+
+The last row runs only when no row above covers the filters, as with Backoffs,
+which only VQueue entries have.
 
 The response keeps coarse `stageBuckets` separate from `statusBuckets`, so
 exact metadata totals are not reconstructed from rounded status estimates. With

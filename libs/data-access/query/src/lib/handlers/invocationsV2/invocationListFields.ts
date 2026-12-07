@@ -355,6 +355,18 @@ export const INVOCATION_LIST_FIELDS = {
       },
     },
   },
+  num_errors: {
+    filter: 'column',
+    sort: false,
+    tables: {
+      sys_vqueues: {
+        column: 'num_errors',
+      },
+      sys_vqueue_entry_status: {
+        column: 'num_errors',
+      },
+    },
+  },
   transitioned_at: {
     filter: false,
     sort: true,

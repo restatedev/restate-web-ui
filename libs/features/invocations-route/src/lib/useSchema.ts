@@ -192,13 +192,16 @@ export function useSchema() {
         ],
         type: 'STRING',
       },
-
-      // {
-      //   id: 'retry_count',
-      //   label: 'Attempt count',
-      //   operations: [{ value: 'GREATER_THAN', label: '>' }],
-      //   type: 'NUMBER',
-      // },
+      {
+        id: 'num_errors',
+        label: 'Backoffs',
+        operations: [
+          { value: 'GREATER_THAN', label: 'more than' },
+          { value: 'LESS_THAN', label: 'fewer than' },
+          { value: 'EQUALS', label: 'is' },
+        ],
+        type: 'NUMBER',
+      },
       {
         id: 'created_at',
         label: 'Created',

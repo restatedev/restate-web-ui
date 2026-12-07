@@ -1951,11 +1951,11 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toEqual([]);
     });
 
-    it('rejects num_errors as a filter', async () => {
+    it('rejects a filter field the list doesn’t know', async () => {
       const response = await post('/v2/invocations', {
         filters: [
           {
-            field: 'num_errors',
+            field: 'retry_count',
             type: 'NUMBER',
             operation: 'GREATER_THAN',
             value: 0,
@@ -1965,7 +1965,7 @@ describe('POST /query/v2/invocations', () => {
 
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({
-        message: 'Unsupported invocation filter field: num_errors',
+        message: 'Unsupported invocation filter field: retry_count',
       });
       expect(sql).toEqual([]);
     });

@@ -1386,7 +1386,6 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
     'scheduled_start_at',
     'restarted_from',
     'first_runnable_at',
-    'num_errors',
   ]) {
     params.delete(`${FILTER_QUERY_PREFIX}${field}`);
   }

@@ -78,6 +78,12 @@ export function validateInvocationFiltersV2(
     if (!field?.filter) {
       return `Unsupported invocation filter field: ${filter.field}`;
     }
+    if (filter.field === 'num_errors' && filter.type !== 'NUMBER') {
+      return 'num_errors must use a NUMBER filter';
+    }
+    if (filter.type === 'NUMBER' && !Number.isFinite(filter.value)) {
+      return `${filter.field} needs a number`;
+    }
     if (
       filter.field === 'id' &&
       !(

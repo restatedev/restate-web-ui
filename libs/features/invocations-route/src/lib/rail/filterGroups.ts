@@ -9,7 +9,10 @@ const FILTER_GROUPS = [
       'target_service_ty',
     ],
   },
-  { title: 'Invocation', ids: ['status', 'id', 'idempotency_key'] },
+  {
+    title: 'Invocation',
+    ids: ['status', 'num_errors', 'id', 'idempotency_key'],
+  },
   { title: 'Time', ids: ['created_at', 'completed_at', 'modified_at'] },
   { title: 'Flow control', ids: ['scope', 'limit_key', 'vqueue_id'] },
   {

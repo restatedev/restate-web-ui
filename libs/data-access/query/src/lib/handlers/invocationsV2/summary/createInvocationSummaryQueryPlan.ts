@@ -3,14 +3,19 @@ import type {
   InvocationFilterV2,
   ResolvedInvocationModeV2,
 } from '../shared.js';
-import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.js';
+import {
+  getInvocationListField,
+  isInvocationListFieldAvailableOnTable,
+} from '../invocationListFields.js';
+import { vqueueEntriesTable } from '../../vqueue.js';
 import { canSummarizeInvocationsFromStats } from './statsSources.js';
 
 type SummarySource =
   | 'stats'
   | 'sys_vqueue_meta_and_sys_vqueues'
   | 'sys_invocation_status_and_sys_invocation_state_exact_summary'
-  | 'sys_invocation_status_and_sys_invocation_state';
+  | 'sys_invocation_status_and_sys_invocation_state'
+  | 'vqueue_entries';
 
 type SummaryQueryPlan =
   | { source: SummarySource; coverage: 'none' }
@@ -114,6 +119,27 @@ function createExactSummaryQueryPlanFromSysInvocationStatusAndSysInvocationState
   return { source, coverage: 'full', filters };
 }
 
+function createQueryPlanFromVqueueEntries(
+  context: QueryContext,
+  filters: InvocationFilterV2[],
+): SummaryQueryPlan {
+  const source = 'vqueue_entries' as const;
+  const { table } = vqueueEntriesTable(context.features);
+  const coversEveryFilter = filters.every(
+    (filter) =>
+      filter.field === 'status' ||
+      (getInvocationListField(filter.field)?.filter === 'column' &&
+        isInvocationListFieldAvailableOnTable(
+          filter.field,
+          table,
+          context.features,
+        )),
+  );
+  return coversEveryFilter
+    ? { source, coverage: 'full', filters }
+    : { source, coverage: 'none' };
+}
+
 function createQueryPlanFromStats(
   context: QueryContext,
   filters: InvocationFilterV2[],
@@ -140,9 +166,11 @@ export function createInvocationSummaryQueryPlan(
     ),
     createQueryPlanFromSysInvocationStatusAndSysInvocationState(filters),
   ];
+  const entriesPlan = createQueryPlanFromVqueueEntries(context, filters);
   const selectedPlan =
     sourcePlans.find(({ coverage }) => coverage === 'full') ??
-    sourcePlans.find(({ coverage }) => coverage === 'partial');
+    sourcePlans.find(({ coverage }) => coverage === 'partial') ??
+    (entriesPlan.coverage === 'full' ? entriesPlan : undefined);
 
-  return { sourcePlans, selectedPlan };
+  return { sourcePlans: [...sourcePlans, entriesPlan], selectedPlan };
 }

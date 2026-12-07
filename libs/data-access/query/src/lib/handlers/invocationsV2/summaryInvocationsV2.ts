@@ -11,6 +11,7 @@ import {
 } from './shared.js';
 import { queryInvocationSummaryFromInvocationStatusAndState } from './summary/queryInvocationSummaryFromInvocationStatusAndState.js';
 import { queryInvocationSummaryFromVqueues } from './summary/queryInvocationSummaryFromVqueues.js';
+import { queryInvocationSummaryFromEntries } from './summary/queryInvocationSummaryFromEntries.js';
 import type { InvocationSummaryQueryResult } from './summary/types.js';
 import { createInvocationSummaryQueryPlan } from './summary/createInvocationSummaryQueryPlan.js';
 import { queryInvocationCountV2 } from './summary/queryInvocationCountV2.js';
@@ -143,6 +144,13 @@ export async function summaryInvocationsV2(
     result = statsResult;
   } else if (selectedPlan.source === 'sys_vqueue_meta_and_sys_vqueues') {
     result = await queryInvocationSummaryFromVqueues(
+      this,
+      mode,
+      selectedPlan.filters,
+      view,
+    );
+  } else if (selectedPlan.source === 'vqueue_entries') {
+    result = await queryInvocationSummaryFromEntries(
       this,
       mode,
       selectedPlan.filters,
