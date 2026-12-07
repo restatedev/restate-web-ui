@@ -19,7 +19,7 @@ describe('POST /query/v2/invocations/waiting', () => {
     vi.setSystemTime('2026-01-01T00:10:00.000Z');
   });
 
-  it('groups due entries by the service they name and adds what holds their queues', async () => {
+  it('groups due entries by the service they name and adds who has held their locks for five minutes or more', async () => {
     setResponder((statement) => {
       if (statement.includes('FROM sys_scheduler')) {
         return [
@@ -40,6 +40,12 @@ describe('POST /query/v2/invocations/waiting', () => {
             blocked_on: 'lock',
             num_inbox: 3,
             blocked_on_json: lock('Ledger/acct-3'),
+          },
+          {
+            id: 'vq_l4',
+            blocked_on: 'lock',
+            num_inbox: 2,
+            blocked_on_json: lock('Ledger/acct-4'),
           },
           {
             id: 'vq_p1',
@@ -87,6 +93,12 @@ describe('POST /query/v2/invocations/waiting', () => {
             acquired_at: '2026-01-01T00:06:00Z',
             acquired_by: 'inv_other_scope',
           },
+          {
+            scope: null,
+            lock_name: 'Ledger/acct-4',
+            acquired_at: '2026-01-01T00:08:00Z',
+            acquired_by: 'inv_fresh',
+          },
         ];
       }
       if (statement.includes('WHERE entry_id IN')) {
@@ -116,6 +128,7 @@ describe('POST /query/v2/invocations/waiting', () => {
           { id: 'vq_l1', service_name: 'Ledger' },
           { id: 'vq_l2', service_name: 'Ledger' },
           { id: 'vq_l3', service_name: 'Ledger' },
+          { id: 'vq_l4', service_name: 'Ledger' },
           { id: 'vq_p1', service_name: 'Payments' },
           { id: 'vq_p2', service_name: 'Payments' },
         ];
@@ -123,8 +136,8 @@ describe('POST /query/v2/invocations/waiting', () => {
       return [
         {
           service_name: 'Ledger',
-          due: 12,
-          recently_due: 3,
+          due: 14,
+          recently_due: 5,
           oldest_due_at: '2026-01-01T00:00:00Z',
         },
         {
@@ -154,8 +167,8 @@ describe('POST /query/v2/invocations/waiting', () => {
             FROM sys_scheduler
             WHERE status = 'blocked'
             LIMIT 10000",
-        "SELECT id, service_name FROM sys_vqueue_meta WHERE id IN ('vq_l1', 'vq_l2', 'vq_l3', 'vq_p1', 'vq_p2', 'vq_gone')",
-        "SELECT scope, lock_name, acquired_at, acquired_by FROM sys_locks WHERE lock_name IN ('Ledger/acct-1', 'Ledger/acct-2', 'Ledger/acct-3')",
+        "SELECT id, service_name FROM sys_vqueue_meta WHERE id IN ('vq_l1', 'vq_l2', 'vq_l3', 'vq_l4', 'vq_p1', 'vq_p2', 'vq_gone')",
+        "SELECT scope, lock_name, acquired_at, acquired_by FROM sys_locks WHERE lock_name IN ('Ledger/acct-1', 'Ledger/acct-2', 'Ledger/acct-3', 'Ledger/acct-4')",
         "SELECT entry_id, target_service_name, target_handler_name, status FROM sys_vqueue_entry_status WHERE entry_id IN ('inv_reconcile_1', 'inv_reconcile_2', 'inv_close')",
       ]
     `);
@@ -186,14 +199,14 @@ describe('POST /query/v2/invocations/waiting', () => {
         },
         {
           service: 'Ledger',
-          due: 12,
-          recentlyDue: 3,
+          due: 14,
+          recentlyDue: 5,
           oldestDueAt: '2026-01-01T00:00:00.000Z',
           blocked: [
             {
               blockedOn: 'lock',
-              queues: 3,
-              invocations: 12,
+              queues: 4,
+              invocations: 14,
               example: { resource: 'lock', lockName: 'Ledger/acct-1' },
             },
           ],

@@ -39,6 +39,7 @@ const MIN_FAILURE_RATE_INCREASE = 0.02;
 const MIN_NEW_FAILURE_RATE = 0.1;
 const PROBLEM_STATUSES = "status IN ('paused', 'backing-off')";
 const LIVE_STAGES = "stage IN ('inbox', 'running', 'suspended', 'paused')";
+const RETRIED = 'num_errors > 0 AND num_suspensions = 0 AND num_pauses = 0';
 
 const KIND_ORDER: Record<AttentionGroup['kind'], number> = {
   paused: 0,
@@ -147,7 +148,7 @@ async function queryRecent(context: QueryContext, since: string) {
 
 function toProblemGroups(
   rows: Row[],
-  recent: Map<string, { count: number; sampleId?: string }>,
+  recent: Map<string, { count: number; sampleId?: string }> | undefined,
 ) {
   return rows.flatMap((row): Group[] => {
     const group = target(row);
@@ -155,17 +156,17 @@ function toProblemGroups(
     const count = countValue(row.count);
     if (!group || !status || count <= 0) return [];
     const paused = status === 'paused';
-    const latest = recent.get(statusKey(status, group.service, group.handler));
+    const latest = recent?.get(statusKey(status, group.service, group.handler));
+    const joined = paused
+      ? recent && (latest?.count ?? 0)
+      : countValue(row.created_recently);
     const oldestAt = dateValue(row.oldest_at);
     return [
       {
         kind: paused ? 'paused' : 'retrying',
         ...group,
         count,
-        recent: Math.min(
-          count,
-          paused ? (latest?.count ?? 0) : countValue(row.created_recently),
-        ),
+        ...(joined !== undefined && { recent: Math.min(count, joined) }),
         ...(oldestAt && { oldestAt }),
         status,
         ...(latest?.sampleId && { sampleId: latest.sampleId }),
@@ -187,13 +188,13 @@ async function queryRunning(context: QueryContext, now: number) {
       SELECT
         target_service_name AS service_name,
         target_handler_name AS handler,
-        SUM(CASE WHEN num_errors > 0 THEN 1 ELSE 0 END) AS retrying,
-        SUM(CASE WHEN num_errors > 0 AND created_at >= ${since} THEN 1 ELSE 0 END) AS retrying_recently,
-        MIN(CASE WHEN num_errors > 0 THEN created_at END) AS retrying_oldest_at,
-        MAX(CASE WHEN num_errors > 0 THEN entry_id END) AS retrying_sample_id,
-        SUM(CASE WHEN num_errors = 0 AND transitioned_at <= ${longSince} THEN 1 ELSE 0 END) AS running_long,
-        SUM(CASE WHEN num_errors = 0 AND transitioned_at <= ${longSince} AND transitioned_at >= ${recentLongSince} THEN 1 ELSE 0 END) AS running_long_recently,
-        MIN(CASE WHEN num_errors = 0 THEN transitioned_at END) AS running_long_since
+        SUM(CASE WHEN ${RETRIED} THEN 1 ELSE 0 END) AS retrying,
+        SUM(CASE WHEN ${RETRIED} AND created_at >= ${since} THEN 1 ELSE 0 END) AS retrying_recently,
+        MIN(CASE WHEN ${RETRIED} THEN created_at END) AS retrying_oldest_at,
+        MAX(CASE WHEN ${RETRIED} THEN entry_id END) AS retrying_sample_id,
+        SUM(CASE WHEN NOT (${RETRIED}) AND transitioned_at <= ${longSince} THEN 1 ELSE 0 END) AS running_long,
+        SUM(CASE WHEN NOT (${RETRIED}) AND transitioned_at <= ${longSince} AND transitioned_at >= ${recentLongSince} THEN 1 ELSE 0 END) AS running_long_recently,
+        MIN(CASE WHEN NOT (${RETRIED}) THEN transitioned_at END) AS running_long_since
       FROM sys_vqueue_entry_status
       WHERE stage = 'running'
       GROUP BY target_service_name, target_handler_name
@@ -572,9 +573,7 @@ export async function attentionInvocationsV2(
   const since = new Date(startedAt - HOUR_MS).toISOString();
   const [problems, recent, running, failures, removed] = await Promise.all([
     queryProblems(this, since),
-    queryRecent(this, since).catch(
-      () => new Map<string, { count: number; sampleId?: string }>(),
-    ),
+    queryRecent(this, since).catch(() => undefined),
     check('running', queryRunning(this, startedAt)),
     check('failures', queryFailures(this, since)),
     check('deployments', queryRemovedDeployments(this)),

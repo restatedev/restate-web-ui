@@ -13,7 +13,7 @@ export type AttentionSection = 'blocking' | 'stuck' | 'failing' | 'recovering';
 export type AttentionItem = Omit<AttentionGroup, 'kind'> & {
   kind: AttentionKind;
   reason?: string;
-  holderStatus?: string;
+  holderStatuses?: string[];
 };
 
 export const SECTIONS: AttentionSection[] = [
@@ -40,6 +40,15 @@ const STATUS_LABELS: Record<string, string> = {
   running: 'running',
   suspended: 'suspended',
 };
+
+function getWaitTimes(service: WaitingService, count: number) {
+  return {
+    ...(service.recentlyDue !== undefined && {
+      recent: Math.min(service.recentlyDue, count),
+    }),
+    ...(service.oldestDueAt && { oldestAt: service.oldestDueAt }),
+  };
+}
 
 function waitedAtLeast(
   since: string | undefined,
@@ -88,18 +97,19 @@ function getBlockingItems(
     const handlers = new Set(
       holders.map((holder) => `${holder.service}\x00${holder.handler ?? ''}`),
     );
+    const count = holders.reduce(
+      (total, holder) => total + holder.invocations,
+      0,
+    );
     return [
       {
         kind: 'blocking',
         service: top.service,
         ...(handlers.size === 1 && top.handler && { handler: top.handler }),
-        count: holders.reduce((total, holder) => total + holder.invocations, 0),
-        ...(service.recentlyDue !== undefined && {
-          recent: service.recentlyDue,
-        }),
-        ...(service.oldestDueAt && { oldestAt: service.oldestDueAt }),
+        count,
+        ...getWaitTimes(service, count),
         reason: describeHolders(holders),
-        holderStatus: top.status,
+        holderStatuses: [...new Set(holders.map((holder) => holder.status))],
       },
     ];
   });
@@ -116,18 +126,16 @@ function getLimitWaitItems(
     if (limits.length === 0) return [];
     if (!waitedAtLeast(service.oldestDueAt, asOfTime, LONG_WAIT_MS)) return [];
     const reason = getWaitingReason(limits);
+    const count = limits.reduce(
+      (total, { invocations }) => total + invocations,
+      0,
+    );
     return [
       {
         kind: 'waiting',
         service: service.service,
-        count: limits.reduce(
-          (total, { invocations }) => total + invocations,
-          0,
-        ),
-        ...(service.recentlyDue !== undefined && {
-          recent: service.recentlyDue,
-        }),
-        ...(service.oldestDueAt && { oldestAt: service.oldestDueAt }),
+        count,
+        ...getWaitTimes(service, count),
         ...(reason && { reason }),
       },
     ];
