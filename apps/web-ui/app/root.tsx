@@ -41,6 +41,7 @@ import { Link } from '@restate/ui-link';
 import { Button } from '@restate/ui-button';
 import { useCallback } from 'react';
 import { QueryProvider } from '@restate/util-react-query';
+import { retryUnavailable } from '@restate/util-errors';
 import { Nav, NavItem } from '@restate/ui-nav';
 import { BreadcrumbsProvider } from '@restate/features-breadcrumbs';
 import { Icon, IconName, Restate } from '@restate/ui-icons';
@@ -151,7 +152,7 @@ const queryClient = new QueryClient({
       // With SSR, we usually want to set some default staleTime
       // above 0 to avoid refetching immediately on the client
       staleTime: 5 * 60 * 1000,
-      retry: false,
+      retry: retryUnavailable,
       refetchOnMount: false,
     },
   },
