@@ -3660,7 +3660,7 @@ export interface components {
        */
       oldestDueAt?: string;
       blocked: components['schemas']['WaitingInvocationsBlockedV2'][];
-      /** @description The invocations holding the locks that this service's blocked queues wait for, grouped by their handler and status. */
+      /** @description The invocations that have held, for 5 minutes or more, the locks that this service's blocked queues wait for, grouped by their handler and status. */
       holders?: components['schemas']['WaitingInvocationsHolderV2'][];
     };
     WaitingInvocationsHolderV2: {
@@ -3701,7 +3701,7 @@ export interface components {
     };
     AttentionInvocationsGroupV2: {
       /**
-       * @description paused: stopped until someone resumes them. retrying: waiting in the inbox for the next attempt after a failure. retrying-running: running again after failed attempts. running-long: running without errors for 15 minutes or more. failed: failed in the last hour, more often than before. removed-deployment: live invocations pinned to a deployment that is no longer registered.
+       * @description paused: stopped until someone resumes them. retrying: waiting in the inbox for the next attempt after a failure. retrying-running: running again after failed attempts, without having suspended or paused. running-long: running without errors for 15 minutes or more. failed: failed in the last hour, more often than before. removed-deployment: live invocations pinned to a deployment that is no longer registered.
        * @enum {string}
        */
       kind:
@@ -3716,7 +3716,7 @@ export interface components {
       handler?: string;
       /** @description Invocations in the group. For failed groups, the failures in the last hour. */
       count: number;
-      /** @description Invocations that joined the group in the hour before asOf: paused or started running long in it, or were created in it for the other kinds. */
+      /** @description Invocations that joined the group in the hour before asOf: paused or started running long in it, or were created in it for the other kinds. Missing when it could not be counted. */
       recent?: number;
       /**
        * Format: date-time

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   toCompletedInvocationsBucketHref,
   toDeploymentInvocationsHref,
+  toServiceAndHandlerStatusInvocationsHref,
 } from './invocation-links.js';
 
 function filters(href: string) {
@@ -91,6 +92,24 @@ describe('toDeploymentInvocationsHref', () => {
         operation: 'NOT_IN',
         value: ['succeeded', 'failed', 'cancelled', 'killed'],
       },
+    });
+  });
+});
+
+describe('toServiceAndHandlerStatusInvocationsHref', () => {
+  it('filters by every status it is given', () => {
+    expect(
+      filters(
+        toServiceAndHandlerStatusInvocationsHref('/ui', 'Ledger', 'close', [
+          'suspended',
+          'paused',
+          'suspended',
+        ]),
+      ),
+    ).toEqual({
+      filter_target_service_name: { operation: 'IN', value: ['Ledger'] },
+      filter_target_handler_name: { operation: 'IN', value: ['close'] },
+      filter_status: { operation: 'IN', value: ['suspended', 'paused'] },
     });
   });
 });

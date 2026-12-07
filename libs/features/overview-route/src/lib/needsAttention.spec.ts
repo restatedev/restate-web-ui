@@ -117,7 +117,7 @@ describe('needs attention', () => {
     ]);
     expect(items[0]).toMatchObject({
       reason: '20 keys held by suspended invocations',
-      holderStatus: 'suspended',
+      holderStatuses: ['suspended'],
       recent: 0,
       oldestAt: '2026-11-29T12:00:00.000Z',
     });
@@ -165,6 +165,52 @@ describe('needs attention', () => {
     );
 
     expect(items).toEqual([]);
+  });
+
+  it('links every status that holds the locks and never counts more new invocations than the row has', () => {
+    const items = getAttentionItems(
+      [],
+      [
+        {
+          service: 'Ledger',
+          due: 305,
+          recentlyDue: 300,
+          oldestDueAt: '2026-12-03T11:50:00.000Z',
+          blocked: [{ blockedOn: 'lock', queues: 2, invocations: 5 }],
+          holders: [
+            {
+              service: 'Ledger',
+              handler: 'close',
+              status: 'paused',
+              keys: 1,
+              invocations: 3,
+              oldestAcquiredAt: '2026-12-03T11:30:00.000Z',
+            },
+            {
+              service: 'Ledger',
+              handler: 'reconcile',
+              status: 'suspended',
+              keys: 1,
+              invocations: 2,
+              oldestAcquiredAt: '2026-12-03T11:40:00.000Z',
+            },
+          ],
+        },
+      ],
+      asOf,
+    );
+
+    expect(items).toEqual([
+      {
+        kind: 'blocking',
+        service: 'Ledger',
+        count: 5,
+        recent: 5,
+        oldestAt: '2026-12-03T11:50:00.000Z',
+        reason: '2 keys held by paused and suspended invocations',
+        holderStatuses: ['paused', 'suspended'],
+      },
+    ]);
   });
 
   it('names the holders of the locks in one sentence', () => {

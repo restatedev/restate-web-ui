@@ -268,9 +268,9 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/attention-running': {
     description:
-      'Count running invocations that already failed attempts, and the ones running for 15 minutes or more without errors, per service and handler, for Needs attention on Overview. Reads only the running stage.',
+      'Count running invocations that failed attempts and never suspended or paused, and the other ones running for 15 minutes or more, per service and handler, for Needs attention on Overview. Reads only the running stage.',
     shape:
-      "SELECT target_service_name, target_handler_name, SUM(CASE WHEN num_errors > 0 …), MIN(CASE WHEN num_errors > 0 THEN created_at END), MAX(CASE WHEN num_errors > 0 THEN entry_id END), SUM(CASE WHEN num_errors = 0 AND transitioned_at <= ? …), MIN(CASE WHEN num_errors = 0 THEN transitioned_at END) FROM sys_vqueue_entry_status WHERE stage = 'running' GROUP BY target_service_name, target_handler_name",
+      "SELECT target_service_name, target_handler_name, SUM(CASE WHEN num_errors > 0 AND num_suspensions = 0 AND num_pauses = 0 …), MIN(CASE WHEN <retried> THEN created_at END), MAX(CASE WHEN <retried> THEN entry_id END), SUM(CASE WHEN NOT (<retried>) AND transitioned_at <= ? …), MIN(CASE WHEN NOT (<retried>) THEN transitioned_at END) FROM sys_vqueue_entry_status WHERE stage = 'running' GROUP BY target_service_name, target_handler_name",
     tables: ['sys_vqueue_entry_status'],
   },
   'invocations-v2/attention-recent-completions': {
@@ -331,14 +331,14 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/lock-holders': {
     description:
-      'Find the holder of each lock that blocked queues wait for, so Needs attention can name the invocations blocking others.',
+      'Find the holder of each lock that blocked queues wait for, so Needs attention can name the invocations that have held one for 5 minutes or more.',
     shape:
       'SELECT scope, lock_name, acquired_at, acquired_by FROM sys_locks WHERE lock_name IN (…)',
     tables: ['sys_locks'],
   },
   'invocations-v2/lock-holder-entries': {
     description:
-      'Read the service, handler and status of the invocations holding those locks, by id.',
+      'Read the service, handler and status of the invocations that have held those locks for 5 minutes or more, by id.',
     shape:
       'SELECT entry_id, target_service_name, target_handler_name, status FROM sys_vqueue_entry_status WHERE entry_id IN (…)',
     tables: ['sys_vqueue_entry_status'],

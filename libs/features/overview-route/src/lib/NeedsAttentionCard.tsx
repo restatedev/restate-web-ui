@@ -82,6 +82,11 @@ function formatPercent(rate: number) {
   return `${formatNumber(percent < 10 ? Math.round(percent * 10) / 10 : Math.round(percent))}%`;
 }
 
+function getHolderStatuses({ holderStatuses = [] }: AttentionItem) {
+  const known = holderStatuses.filter((status) => status !== 'unknown');
+  return known.length > 0 ? known : 'inbox';
+}
+
 function getHref(
   item: AttentionItem,
   baseUrl: string,
@@ -108,9 +113,7 @@ function getHref(
   }
   const status =
     item.kind === 'blocking'
-      ? item.holderStatus === 'unknown'
-        ? 'inbox'
-        : item.holderStatus
+      ? getHolderStatuses(item)
       : LINK_STATUSES[item.kind];
   if (!status)
     return toServiceStatusInvocationsHref(
@@ -177,6 +180,7 @@ function Meta({
       <MetricComparison
         className={className}
         size="xs"
+        decorative
         label="Failed calls"
         value={formatPercent(item.failureRate)}
         qualifier="of calls"
@@ -241,7 +245,7 @@ function AttentionRow({
           links={false}
           className="max-w-full"
         />
-        <span className="line-clamp-2 pl-0.5 text-2xs wrap-anywhere text-subtle @min-[28rem]/attention:line-clamp-1">
+        <span className="line-clamp-2 pl-0.5 text-2xs wrap-anywhere text-subtle">
           <Cause item={item} />
         </span>
         <Meta
@@ -339,11 +343,7 @@ export function NeedsAttentionCard({ className }: { className?: string }) {
                 );
                 if (rows.length === 0) return null;
                 return (
-                  <section
-                    key={section}
-                    aria-label={SECTION_LABELS[section]}
-                    className="flex flex-col"
-                  >
+                  <section key={section} className="flex flex-col">
                     <h4 className="px-3 pt-2 pb-0.5 text-2xs font-medium text-muted">
                       {SECTION_LABELS[section]}
                     </h4>

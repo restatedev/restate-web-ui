@@ -59,6 +59,7 @@ type BlockedGroup = {
 
 const MAX_BLOCKED_QUEUES = 10_000;
 const HOUR_MS = 60 * 60_000;
+const LONG_HELD_MS = 5 * 60_000;
 const DUE_AT =
   'CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END';
 
@@ -98,7 +99,7 @@ function queryDueByService(context: QueryContext, asOf: string) {
   ) as Promise<{ rows: DueRow[] }>;
 }
 
-async function queryBlockedByService(context: QueryContext) {
+async function queryBlockedByService(context: QueryContext, asOf: string) {
   const { rows: queues } = (await context.query(
     `
       SELECT id, blocked_on, num_inbox, blocked_on_json
@@ -135,6 +136,7 @@ async function queryBlockedByService(context: QueryContext) {
   const holders = await queryLockHolders(
     context,
     getLockWaits(queues, serviceByQueue),
+    asOf,
   ).catch(() => undefined);
   return { byService: groupBlocked(queues, serviceByQueue), holders };
 }
@@ -170,9 +172,11 @@ function getLockWaits(
 async function queryLockHolders(
   context: QueryContext,
   waits: Map<string, LockWait>,
+  asOf: string,
 ) {
   const holdersByService = new Map<string, WaitingHolder[]>();
   if (waits.size === 0) return holdersByService;
+  const heldSince = new Date(Date.parse(asOf) - LONG_HELD_MS).toISOString();
   const lockNames = [...new Set([...waits.values()].map((w) => w.lockName))];
   const lockLookups = await Promise.all(
     chunkIds(lockNames).map(
@@ -192,6 +196,7 @@ async function queryLockHolders(
       const key = lockKey(stringValue(row.scope), lockName);
       if (!waits.has(key)) continue;
       const acquiredAt = dateValue(row.acquired_at);
+      if (acquiredAt && acquiredAt > heldSince) continue;
       locks.set(key, { holder, ...(acquiredAt && { acquiredAt }) });
     }
   }
@@ -302,7 +307,7 @@ export async function waitingInvocationsV2(
   const startedAt = Date.now();
   const [due, blocked] = await Promise.all([
     queryDueByService(this, asOf),
-    queryBlockedByService(this).catch(() => undefined),
+    queryBlockedByService(this, asOf).catch(() => undefined),
   ]);
   const queryDurationMs = Date.now() - startedAt;
   const services = due.rows

@@ -186,7 +186,7 @@ cost about as much as the chart alone.
 Due inbox entries per service, how many became due in the last hour, the time
 the longest-waiting one became due (the later of its last move into the inbox
 and its next run time), what the scheduler says holds their queues and, for
-queues waiting for a lock, which invocations hold those locks. The due count and
+queues waiting for a lock held 5 minutes or more, which invocations hold it. The due count and
 the blocked queues are read in parallel; the services of the blocked queues come
 from point reads of `sys_vqueue_meta` by queue id, and the reasons are grouped
 per service in the browser, so no query joins the two tables. When the scheduler
@@ -200,7 +200,10 @@ when only the lock holders can't be read, it sets `holdersIsUnavailable`.
 | Lock holders | For queues blocked on a lock: `SELECT scope, lock_name, acquired_at, acquired_by FROM sys_locks WHERE lock_name IN (…)`, then `SELECT entry_id, target_service_name, target_handler_name, status FROM sys_vqueue_entry_status WHERE entry_id IN (holders)`                             |
 
 The due query reads the whole inbox: no index serves `next_at` yet. `sys_locks`
-holds only the locks held right now, and the holders are point reads.
+holds only the locks held right now, and the holders are point reads. Locks
+acquired less than 5 minutes before `asOf` are dropped before those reads, so a
+handler whose locks are usually held for a moment doesn't count every waiter
+when one of its locks gets stuck.
 
 ## `POST /query/v2/invocations/attention`
 
@@ -214,26 +217,33 @@ entry's status follows from its stage, so `status IN ('paused', 'backing-off')`
 is exactly the paused stage plus the inbox entries backing off. Retries that a
 deployment handles without the scheduler stay `running` with no errors counted.
 
-| Scenario           | Query shape                                                                                                                                                                                                                                                        |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Problems           | `SELECT target_service_name, target_handler_name, status, COUNT(1), MIN(created_at), SUM(CASE WHEN created_at >= now - 1 hour …) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') GROUP BY 1, 2, 3`                                          |
-| Recent samples     | `SELECT target_service_name, target_handler_name, status, COUNT(1), first_value(entry_id ORDER BY transitioned_at DESC) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND transitioned_at >= now - 1 hour GROUP BY 1, 2, 3`               |
-| Running            | `SELECT target_service_name, target_handler_name, <counts, oldest and a sample of entries with num_errors > 0>, <counts and oldest of entries with no errors running since 15 minutes or more> FROM sys_vqueue_entry_status WHERE stage = 'running' GROUP BY 1, 2` |
-| Recent completions | `SELECT target_service_name, target_handler_name, status, COUNT(1), first_value(entry_id ORDER BY transitioned_at DESC) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= now - 1 hour GROUP BY 1, 2, 3`                                |
-| Kept completions   | `SELECT service_name, handler, status, SUM(num_entries) FROM sys_service_stats WHERE stage = 'finished' GROUP BY 1, 2, 3`                                                                                                                                          |
-| Pinned deployments | `SELECT deployment_id, service_name, status, SUM(num_entries) FROM sys_deployment_stats WHERE stage IN ('inbox', 'running', 'suspended', 'paused') GROUP BY 1, 2, 3`, and `GET /deployments`                                                                       |
-| Any sample         | For a group without changes in the last hour: `SELECT entry_id FROM sys_vqueue_entry_status WHERE status = ? AND target_service_name = ? AND target_handler_name = ? LIMIT 1`                                                                                      |
-| Latest error times | `SELECT id, MAX(appended_at) FROM sys_journal_events WHERE id IN (samples) AND event_type IN ('Paused', 'TransientError') GROUP BY id`                                                                                                                             |
-| Latest errors      | `SELECT id, event_type, appended_at, event_json FROM sys_journal_events WHERE id IN (samples) AND event_type IN (...) AND appended_at IN (latest times)`                                                                                                           |
-| Failures           | `SELECT id, completion_failure, completion_failure_code, completed_at FROM sys_invocation_status WHERE id IN (failed samples)`                                                                                                                                     |
+| Scenario           | Query shape                                                                                                                                                                                                                                          |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Problems           | `SELECT target_service_name, target_handler_name, status, COUNT(1), MIN(created_at), SUM(CASE WHEN created_at >= now - 1 hour …) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') GROUP BY 1, 2, 3`                            |
+| Recent samples     | `SELECT target_service_name, target_handler_name, status, COUNT(1), first_value(entry_id ORDER BY transitioned_at DESC) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND transitioned_at >= now - 1 hour GROUP BY 1, 2, 3` |
+| Running            | `SELECT target_service_name, target_handler_name, <counts, oldest and a sample of retried entries>, <counts and oldest of the other entries running since 15 minutes or more> FROM sys_vqueue_entry_status WHERE stage = 'running' GROUP BY 1, 2`    |
+| Recent completions | `SELECT target_service_name, target_handler_name, status, COUNT(1), first_value(entry_id ORDER BY transitioned_at DESC) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= now - 1 hour GROUP BY 1, 2, 3`                  |
+| Kept completions   | `SELECT service_name, handler, status, SUM(num_entries) FROM sys_service_stats WHERE stage = 'finished' GROUP BY 1, 2, 3`                                                                                                                            |
+| Pinned deployments | `SELECT deployment_id, service_name, status, SUM(num_entries) FROM sys_deployment_stats WHERE stage IN ('inbox', 'running', 'suspended', 'paused') GROUP BY 1, 2, 3`, and `GET /deployments`                                                         |
+| Any sample         | For a group without changes in the last hour: `SELECT entry_id FROM sys_vqueue_entry_status WHERE status = ? AND target_service_name = ? AND target_handler_name = ? LIMIT 1`                                                                        |
+| Latest error times | `SELECT id, MAX(appended_at) FROM sys_journal_events WHERE id IN (samples) AND event_type IN ('Paused', 'TransientError') GROUP BY id`                                                                                                               |
+| Latest errors      | `SELECT id, event_type, appended_at, event_json FROM sys_journal_events WHERE id IN (samples) AND event_type IN (...) AND appended_at IN (latest times)`                                                                                             |
+| Failures           | `SELECT id, completion_failure, completion_failure_code, completed_at FROM sys_invocation_status WHERE id IN (failed samples)`                                                                                                                       |
 
 Every read is bounded by what it reports, not by everything kept: the problems
 read the status-and-creation index of the paused and backing-off entries only,
-the recent reads take the last hour of the status transition index, the running
-read takes the running stage, and the stats don't grow with the history. Adding
+the recent reads take the last hour of the status transition index, so their
+cost follows the last hour's traffic (about 20 ms for 9,000 completions on a
+lab), the running read takes the running stage, and the stats don't grow with
+the history. Adding
 `created_at` to a `transitioned_at` range read would make it scan the table: the
 transition index doesn't hold it, which is why the problems and the recent
 samples are two reads.
+
+A running entry counts as retried when `num_errors > 0` and it never suspended
+or paused. The error counters never reset, so without that an invocation that
+failed once before it suspended would count as retrying on every later run.
+Retried entries don't count as running long.
 
 A handler is failing more than usual when it failed at least 5 times in the last
 hour and its failure rate is at least 3 times its rate over the earlier kept

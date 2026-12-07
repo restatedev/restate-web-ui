@@ -20,7 +20,17 @@ function setNotCompletedFilter(
   }
 }
 
-function resolveStatuses(statusName: string, expandFailed = true): string[] {
+function resolveStatuses(
+  statusName: string | readonly string[],
+  expandFailed = true,
+): string[] {
+  if (typeof statusName !== 'string') {
+    return [
+      ...new Set(
+        statusName.flatMap((name) => resolveStatuses(name, expandFailed)),
+      ),
+    ];
+  }
   if (expandFailed && statusName === 'failed') return FAILED_SUBSTATES;
   if (statusName === 'inbox') return INBOX_STATUSES;
   if (statusName === 'finished') return COMPLETED_STATUSES;
@@ -267,7 +277,7 @@ export function toDeploymentStatusInvocationsHref(
 export function toServiceStatusInvocationsHref(
   baseUrl: string,
   serviceName: string,
-  statusName: string,
+  statusName: string | readonly string[],
   {
     expandFailed = true,
     existingParams,
@@ -292,7 +302,7 @@ export function toServiceAndHandlerStatusInvocationsHref(
   baseUrl: string,
   serviceName: string,
   handlerName: string,
-  statusName: string,
+  statusName: string | readonly string[],
   {
     expandFailed = true,
     existingParams,

@@ -299,7 +299,7 @@ describe('attentionInvocationsV2', () => {
       [
         "SELECT target_service_name AS service_name, target_handler_name AS handler, status, COUNT(1) AS count, MIN(created_at) AS oldest_at, SUM(CASE WHEN created_at >= '2025-12-31T23:10:00.000Z' THEN 1 ELSE 0 END) AS created_recently FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') GROUP BY target_service_name, target_handler_name, status",
         "SELECT target_service_name AS service_name, target_handler_name AS handler, status, COUNT(1) AS count, first_value(entry_id ORDER BY transitioned_at DESC) AS sample_id FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND transitioned_at >= '2025-12-31T23:10:00.000Z' GROUP BY target_service_name, target_handler_name, status",
-        "SELECT target_service_name AS service_name, target_handler_name AS handler, SUM(CASE WHEN num_errors > 0 THEN 1 ELSE 0 END) AS retrying, SUM(CASE WHEN num_errors > 0 AND created_at >= '2025-12-31T23:10:00.000Z' THEN 1 ELSE 0 END) AS retrying_recently, MIN(CASE WHEN num_errors > 0 THEN created_at END) AS retrying_oldest_at, MAX(CASE WHEN num_errors > 0 THEN entry_id END) AS retrying_sample_id, SUM(CASE WHEN num_errors = 0 AND transitioned_at <= '2025-12-31T23:55:00.000Z' THEN 1 ELSE 0 END) AS running_long, SUM(CASE WHEN num_errors = 0 AND transitioned_at <= '2025-12-31T23:55:00.000Z' AND transitioned_at >= '2025-12-31T22:55:00.000Z' THEN 1 ELSE 0 END) AS running_long_recently, MIN(CASE WHEN num_errors = 0 THEN transitioned_at END) AS running_long_since FROM sys_vqueue_entry_status WHERE stage = 'running' GROUP BY target_service_name, target_handler_name",
+        "SELECT target_service_name AS service_name, target_handler_name AS handler, SUM(CASE WHEN num_errors > 0 AND num_suspensions = 0 AND num_pauses = 0 THEN 1 ELSE 0 END) AS retrying, SUM(CASE WHEN num_errors > 0 AND num_suspensions = 0 AND num_pauses = 0 AND created_at >= '2025-12-31T23:10:00.000Z' THEN 1 ELSE 0 END) AS retrying_recently, MIN(CASE WHEN num_errors > 0 AND num_suspensions = 0 AND num_pauses = 0 THEN created_at END) AS retrying_oldest_at, MAX(CASE WHEN num_errors > 0 AND num_suspensions = 0 AND num_pauses = 0 THEN entry_id END) AS retrying_sample_id, SUM(CASE WHEN NOT (num_errors > 0 AND num_suspensions = 0 AND num_pauses = 0) AND transitioned_at <= '2025-12-31T23:55:00.000Z' THEN 1 ELSE 0 END) AS running_long, SUM(CASE WHEN NOT (num_errors > 0 AND num_suspensions = 0 AND num_pauses = 0) AND transitioned_at <= '2025-12-31T23:55:00.000Z' AND transitioned_at >= '2025-12-31T22:55:00.000Z' THEN 1 ELSE 0 END) AS running_long_recently, MIN(CASE WHEN NOT (num_errors > 0 AND num_suspensions = 0 AND num_pauses = 0) THEN transitioned_at END) AS running_long_since FROM sys_vqueue_entry_status WHERE stage = 'running' GROUP BY target_service_name, target_handler_name",
         "SELECT target_service_name AS service_name, target_handler_name AS handler, status, COUNT(1) AS count, first_value(entry_id ORDER BY transitioned_at DESC) AS sample_id FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= '2025-12-31T23:10:00.000Z' GROUP BY target_service_name, target_handler_name, status",
         "SELECT service_name, handler, status, SUM(num_entries) AS count FROM sys_service_stats WHERE stage = 'finished' GROUP BY service_name, handler, status",
         "SELECT deployment_id, service_name, status, SUM(num_entries) AS count FROM sys_deployment_stats WHERE stage IN ('inbox', 'running', 'suspended', 'paused') GROUP BY deployment_id, service_name, status",
@@ -405,7 +405,7 @@ describe('attentionInvocationsV2', () => {
     `);
   });
 
-  it('keeps what it could read when a check fails, and reads no errors when nothing needs attention', async () => {
+  it('keeps what it could read when a check fails, leaves out what it could not count, and reads no errors when nothing needs attention', async () => {
     const failing = contextWith(
       {
         'invocations-v2/attention-problems': [
@@ -434,7 +434,6 @@ describe('attentionInvocationsV2', () => {
           service: 'Imports',
           handler: 'run',
           count: 2,
-          recent: 0,
           oldestAt: '2025-12-31T00:00:00.000Z',
         },
       ],
