@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import type { Invocation } from '@restate/data-access-admin-api-spec';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Status } from './Status';
@@ -445,10 +446,11 @@ describe('time next to the status', () => {
     expect(await screen.findByText(title)).toBeTruthy();
   });
 
-  it('opens the status details from the label in fit cells', async () => {
+  it('shows the status details on hover in fit cells', async () => {
+    const user = userEvent.setup();
     render(<Status density="fit" invocation={backingOff(at(-3 * DAY))} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Backing off' }));
+    await user.hover(screen.getByText('Backing off'));
 
     expect(
       await screen.findByText('Waits to retry after a failed attempt'),
@@ -457,10 +459,16 @@ describe('time next to the status', () => {
     expect(screen.getByText('was due 3d ago, waiting to run')).toBeTruthy();
   });
 
-  it('keeps the label plain outside fit cells', () => {
+  it('keeps the label plain outside fit cells', async () => {
+    const user = userEvent.setup();
     render(<Status invocation={backingOff(at(7 * HOUR))} />);
 
-    expect(screen.queryByRole('button', { name: 'Backing off' })).toBeNull();
+    await user.hover(screen.getByText('Backing off'));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    expect(
+      screen.queryByText('Waits to retry after a failed attempt'),
+    ).toBeNull();
   });
 
   it.each(['ready', 'yielded'] as const)(

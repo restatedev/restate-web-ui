@@ -1,5 +1,4 @@
 import { Invocation } from '@restate/data-access-admin-api-spec';
-import { DropdownSection } from '@restate/ui-dropdown';
 import {
   addDurationToDate,
   formatCompactDateTime,
@@ -15,8 +14,8 @@ import { tv } from '@restate/util-styles';
 import { getLastStatusChange } from './StatusTimeline';
 
 const factTextStyles = tv({
-  base: 'text-primary',
-  variants: { isMono: { true: 'truncate font-mono', false: '' } },
+  base: 'text-inverse',
+  variants: { isMono: { true: 'font-mono break-all', false: '' } },
 });
 
 type Fact = {
@@ -179,8 +178,8 @@ function RelativeDate({
         : `${amount} ago`;
   return (
     <>
-      <span className="text-primary">{relative}</span>
-      <span className="text-subtle">
+      <span className="text-inverse">{relative}</span>
+      <span className="text-inverse-muted">
         {formatCompactDateTime(value, new Date(now))}
       </span>
     </>
@@ -191,13 +190,14 @@ export function StatusDetails({ invocation }: { invocation: Invocation }) {
   const now = useSnapshotTime();
   const facts = getFacts(invocation).filter((fact) => fact.date || fact.text);
   return (
-    <DropdownSection title={SUMMARY[invocation.status]}>
+    <div className="flex max-w-xs flex-col gap-2 py-1 break-normal">
+      <p className="font-semibold text-inverse">{SUMMARY[invocation.status]}</p>
       {facts.length > 0 && (
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 px-3 py-2.5 text-xs">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
           {facts.map((fact) => (
             <div key={fact.label} className="contents">
-              <dt className="text-muted">{fact.label}</dt>
-              <dd className="flex min-w-0 flex-col">
+              <dt className="text-inverse-tertiary">{fact.label}</dt>
+              <dd className="flex min-w-0 flex-wrap gap-x-1.5">
                 {fact.date ? (
                   <RelativeDate date={fact.date} late={fact.late} now={now} />
                 ) : (
@@ -210,6 +210,6 @@ export function StatusDetails({ invocation }: { invocation: Invocation }) {
           ))}
         </dl>
       )}
-    </DropdownSection>
+    </div>
   );
 }

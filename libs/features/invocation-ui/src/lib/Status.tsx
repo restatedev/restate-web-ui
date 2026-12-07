@@ -11,14 +11,8 @@ import { Button } from '@restate/ui-button';
 import { DropdownSection } from '@restate/ui-dropdown';
 import { ErrorBanner } from '@restate/ui-error';
 import { Icon, IconName } from '@restate/ui-icons';
-import {
-  Popover,
-  PopoverContent,
-  PopoverHoverTrigger,
-  PopoverTrigger,
-} from '@restate/ui-popover';
-import { focusRing } from '@restate/ui-focus';
-import { Button as AriaButton } from 'react-aria-components';
+import { Popover, PopoverContent, PopoverTrigger } from '@restate/ui-popover';
+import { HoverTooltip } from '@restate/ui-tooltip';
 import { RestateError } from '@restate/util-errors';
 import { tv } from '@restate/util-styles';
 import { formatOrdinals, formatRoundedDuration } from '@restate/util-intl';
@@ -208,8 +202,7 @@ const STATUS_LABEL: Record<InvocationComputedStatus2, string> = {
 export type StatusDensity = 'default' | 'fit';
 
 const labelTriggerStyles = tv({
-  extend: focusRing,
-  base: 'min-w-0 cursor-default truncate rounded-xs decoration-current/40 decoration-dashed decoration-from-font underline-offset-2 hover:underline',
+  base: 'mx-[-0.1em] min-w-0 truncate rounded-xs px-[0.1em] underline decoration-current/40 decoration-dashed decoration-from-font underline-offset-[0.2em] hover:bg-tint hover:decoration-current/70',
 });
 
 export function InvocationStatusBadge({
@@ -233,7 +226,7 @@ export function InvocationStatusBadge({
   mini?: boolean | 'md';
   /** `fit` matches the height of fit target chips and keeps one line in a table cell. Defaults to the surrounding `Status` density. */
   density?: StatusDensity;
-  /** Opens from the status label on hover or click. */
+  /** Shows on hover over the status label. */
   details?: ReactNode;
 }>) {
   const variant = getBadgeVariant(status, isRetrying);
@@ -257,16 +250,9 @@ export function InvocationStatusBadge({
       })}
     >
       {details ? (
-        <Popover>
-          <PopoverHoverTrigger openDelay={700}>
-            <AriaButton className={labelTriggerStyles()}>
-              {STATUS_LABEL[status]}
-            </AriaButton>
-          </PopoverHoverTrigger>
-          <PopoverContent placement="bottom" isNonModal className="w-80">
-            {details}
-          </PopoverContent>
-        </Popover>
+        <HoverTooltip className={labelTriggerStyles()} content={details}>
+          {STATUS_LABEL[status]}
+        </HoverTooltip>
       ) : (
         <Ellipsis visible={status === 'running' && !isCompact && !isFit}>
           {STATUS_LABEL[status]}
