@@ -18,6 +18,7 @@ import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.j
 import { resolveInvocationStatusSelection } from '../list/createVqueueListQueryPlan.js';
 import {
   invocationStatusSemiJoin,
+  invocationStatusSemiJoinFilters,
   invocationStatusSemiJoinPartial,
 } from '../list/invocationStatusSemiJoin.js';
 import {
@@ -67,14 +68,17 @@ export async function queryInvocationSummaryFromEntries(
     : view === 'live-stages'
       ? `v.stage IN (${sqlStringList(LIVE_STAGES)})`
       : undefined;
-  const invocationStatusFilters = filters.filter(
-    (filter) =>
-      filter.field !== 'status' &&
-      !isInvocationListFieldAvailableOnTable(
-        filter.field,
-        entries.table,
-        context.features,
-      ),
+  const invocationStatusFilters = invocationStatusSemiJoinFilters(
+    filters,
+    filters.filter(
+      (filter) =>
+        filter.field !== 'status' &&
+        !isInvocationListFieldAvailableOnTable(
+          filter.field,
+          entries.table,
+          context.features,
+        ),
+    ),
   );
   const semiJoin = invocationStatusSemiJoin(
     invocationStatusFilters,

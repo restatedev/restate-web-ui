@@ -1,4 +1,5 @@
 import type { QueryContext } from '../../shared.js';
+import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.js';
 import {
   INVOCATION_STATUS_SEMI_JOIN_LIMIT,
   type InvocationFilterV2,
@@ -6,7 +7,22 @@ import {
 import { invocationStatusFilterClauses } from './invocationStatusFilters.js';
 import type { VqueueListPartialResult } from './types.js';
 
-/** Matches entries whose invocation passes filters only invocation status has. */
+export function invocationStatusSemiJoinFilters(
+  filters: InvocationFilterV2[],
+  filtersEntriesLack: InvocationFilterV2[],
+) {
+  if (filtersEntriesLack.length === 0) return [];
+  return filters.filter(
+    (filter) =>
+      filtersEntriesLack.includes(filter) ||
+      (isInvocationListFieldAvailableOnTable(filter.field, 'sys_vqueue_meta') &&
+        isInvocationListFieldAvailableOnTable(
+          filter.field,
+          'sys_invocation_status',
+        )),
+  );
+}
+
 export function invocationStatusSemiJoin(
   filters: InvocationFilterV2[] | undefined,
   alias: string,
@@ -24,7 +40,6 @@ export function invocationStatusSemiJoin(
   ].join('\n');
 }
 
-/** Reports a partial result when the semi-join's invocation bound is reached. */
 export async function invocationStatusSemiJoinPartial(
   context: QueryContext,
   filters: InvocationFilterV2[] | undefined,

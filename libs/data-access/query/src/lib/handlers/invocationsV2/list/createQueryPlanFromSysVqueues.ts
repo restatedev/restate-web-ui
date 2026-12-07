@@ -7,6 +7,7 @@ import { INVOCATION_STATUS_DEFINITIONS } from '../../../invocationStatuses.js';
 import { VQUEUE_TARGET_COLUMNS_FEATURE } from '../../../uiFeatures.js';
 import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.js';
 import { vqueueEntriesTable } from '../../vqueue.js';
+import { invocationStatusSemiJoinFilters } from './invocationStatusSemiJoin.js';
 import type { SysVqueuesSourcePlan } from './types.js';
 
 function featuresForSelectedStages(
@@ -29,11 +30,7 @@ function featuresForSelectedStages(
   );
 }
 
-/**
- * Reports whether VQueue entries can satisfy the complete candidate query. A
- * filter only entries have can bring along filters only invocation status has,
- * which then match through a bounded semi-join.
- */
+/** Reports whether VQueue entries can satisfy the complete candidate query. */
 export function createQueryPlanFromSysVqueues(
   filters: InvocationFilterV2[],
   statuses: InvocationStatusV2[] | undefined,
@@ -45,11 +42,11 @@ export function createQueryPlanFromSysVqueues(
   const entryFilters = filters.filter((filter) =>
     isInvocationListFieldAvailableOnTable(filter.field, table, tableFeatures),
   );
-  const invocationStatusFilters = filters.filter(
+  const filtersEntriesLack = filters.filter(
     (filter) => !entryFilters.includes(filter),
   );
   const readsInvocationStatus =
-    invocationStatusFilters.length > 0 &&
+    filtersEntriesLack.length > 0 &&
     entryFilters.some(
       (filter) =>
         !isInvocationListFieldAvailableOnTable(
@@ -57,13 +54,13 @@ export function createQueryPlanFromSysVqueues(
           'sys_invocation_status',
         ),
     ) &&
-    invocationStatusFilters.every((filter) =>
+    filtersEntriesLack.every((filter) =>
       isInvocationListFieldAvailableOnTable(
         filter.field,
         'sys_invocation_status',
       ),
     );
-  if (invocationStatusFilters.length > 0 && !readsInvocationStatus) {
+  if (filtersEntriesLack.length > 0 && !readsInvocationStatus) {
     return { source: 'sys_vqueues', coverage: 'none' };
   }
   if (sort && !isInvocationListFieldAvailableOnTable(sort.field, table)) {
@@ -74,7 +71,12 @@ export function createQueryPlanFromSysVqueues(
     source: 'sys_vqueues',
     coverage: 'full',
     filters: entryFilters,
-    ...(readsInvocationStatus && { invocationStatusFilters }),
+    ...(readsInvocationStatus && {
+      invocationStatusFilters: invocationStatusSemiJoinFilters(
+        filters,
+        filtersEntriesLack,
+      ),
+    }),
     statuses,
     sort,
   };

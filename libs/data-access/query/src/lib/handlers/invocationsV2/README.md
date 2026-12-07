@@ -72,9 +72,14 @@ it) then match through
 A parallel `COUNT(1)` over the same predicates with `LIMIT 100,001` marks the
 list, the count and the summary partial (`partial.reason: 'candidate-limit'`)
 when the bound is reached, as unselective filters such as Ingress callers do.
-Filters queue metadata has keep the metadata semi-join. On labs with 216k and
-274k invocations, the list, count and summary took 46–80 ms at the median, and
-counts matched a join wherever the result wasn't partial.
+The subquery also repeats the queue attributes both tables have (service,
+scope, limit key, VQueue), so Backoffs with a service and a handler reads only
+that service's invocations. Backoffs with only filters queue metadata has keeps
+the metadata semi-join. An invocation ID skips the population read, so the
+list, the count and the summary don't apply Backoffs to it, as with the stage.
+On labs with 216k and 274k invocations, the list, count and summary took
+46–80 ms at the median, and counts matched a join wherever the result wasn't
+partial.
 
 Hydration point-reads `sys_invocation` and `sys_vqueue_entry_status` in
 parallel and rechecks filters/status. Candidate queries return only IDs. The

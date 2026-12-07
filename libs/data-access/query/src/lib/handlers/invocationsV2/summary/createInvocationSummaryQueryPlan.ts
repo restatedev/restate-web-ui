@@ -154,12 +154,25 @@ function createQueryPlanFromStats(
     : { source, coverage: 'none' };
 }
 
+function withoutEntryOnlyFiltersForIds(filters: InvocationFilterV2[]) {
+  if (!filters.some((filter) => filter.field === 'id')) return filters;
+  return filters.filter(
+    (filter) =>
+      filter.field === 'stage' ||
+      isInvocationListFieldAvailableOnTable(
+        filter.field,
+        'sys_invocation_status',
+      ),
+  );
+}
+
 export function createInvocationSummaryQueryPlan(
   context: QueryContext,
-  filters: InvocationFilterV2[],
+  requestedFilters: InvocationFilterV2[],
   mode: ResolvedInvocationModeV2,
   view: 'all' | 'stages' | 'live-stages' | 'breakdowns',
 ) {
+  const filters = withoutEntryOnlyFiltersForIds(requestedFilters);
   const sourcePlans = [
     createQueryPlanFromStats(context, filters),
     createQueryPlanFromSysVqueueMetaAndSysVqueues(filters, mode, view),

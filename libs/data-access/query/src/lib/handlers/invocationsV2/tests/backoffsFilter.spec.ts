@@ -579,6 +579,7 @@ describe('Backoffs filter', () => {
       {
         filters: [
           statuses(['running']),
+          services(['Builds']),
           handlers(['build']),
           backoffs('GREATER_THAN', 0),
         ],
@@ -598,11 +599,13 @@ describe('Backoffs filter', () => {
               v.entry_id AS id
             FROM sys_vqueues v
             WHERE v.stage = 'running'
+              AND v.target_service_name IN ('Builds')
               AND v.num_errors > 0
               AND v.entry_id IN (
                 SELECT ss.id
                 FROM sys_invocation_status ss
-                WHERE ss.target_handler_name IN ('build')
+                WHERE ss.target_service_name IN ('Builds')
+                  AND ss.target_handler_name IN ('build')
                 LIMIT 100000
               )
             LIMIT 250",
@@ -611,7 +614,8 @@ describe('Backoffs filter', () => {
             FROM (
               SELECT ss.id
               FROM sys_invocation_status ss
-              WHERE ss.target_handler_name IN ('build')
+              WHERE ss.target_service_name IN ('Builds')
+                AND ss.target_handler_name IN ('build')
               LIMIT 100001
             ) limited_invocations",
         "SELECT
@@ -635,6 +639,25 @@ describe('Backoffs filter', () => {
             ) limited_invocations",
       ]
     `);
+  });
+
+  it('keeps Backoffs out of the summary of an invocation ID, as the list does', async () => {
+    const response = await post(
+      '/v2/invocations/summary',
+      {
+        filters: [
+          { field: 'id', type: 'STRING', operation: 'EQUALS', value: 'inv_1' },
+          backoffs('GREATER_THAN', 0),
+        ],
+        mode: { type: 'exact' },
+        view: 'stages',
+      },
+      V2_HEADERS,
+    );
+
+    expect(response.status).toBe(200);
+    expect(sql.join('\n')).toContain("'inv_1'");
+    expect(sql.join('\n')).not.toContain('num_errors');
   });
 
   it('keeps the queue semi-join for filters queue metadata has', async () => {
