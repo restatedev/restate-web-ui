@@ -337,3 +337,131 @@ describe('fit density', () => {
     ).not.toContain('py-0');
   });
 });
+
+describe('time next to the status', () => {
+  const HOUR = 60 * 60 * 1000;
+  const DAY = 24 * HOUR;
+  const at = (offset: number) => new Date(Date.now() + offset).toISOString();
+  const timeText = (container: Element) =>
+    container.querySelector('[class*="tabular-nums"][class*="min-w-["]')
+      ?.textContent;
+
+  function backingOff(nextRetryAt: string) {
+    return {
+      id: 'inv-backing-off',
+      status: 'backing-off',
+      isRetrying: true,
+      retry_count: 7,
+      next_retry_at: nextRetryAt,
+      vqueue: { transitioned_at: at(-35 * 60 * 1000) },
+    } as unknown as Invocation;
+  }
+
+  it('shows how long it has been backing off', () => {
+    const { container } = render(
+      <Status density="fit" invocation={backingOff(at(7 * HOUR))} />,
+    );
+
+    expect(screen.getByText('for')).toBeTruthy();
+    expect(timeText(container)).toMatch(/^3[45]m/);
+  });
+
+  it('says how late an overdue scheduled start is', () => {
+    const { container } = render(
+      <Status
+        density="fit"
+        invocation={
+          {
+            id: 'inv-scheduled',
+            status: 'scheduled',
+            scheduled_start_at: at(-5 * 60 * 1000),
+          } as Invocation
+        }
+      />,
+    );
+
+    expect(timeText(container)).toMatch(/^\d+m.* late$/);
+  });
+
+  it('hides the attempt word and chevron next to the time in fit cells', () => {
+    render(<Status density="fit" invocation={backingOff(at(7 * HOUR))} />);
+
+    const chip = screen.getByRole('button', {
+      name: 'Last failure, 7th attempt',
+    });
+    expect(classes(chip.querySelector('.lucide-chevrons-up-down'))).toContain(
+      'hidden',
+    );
+    expect(classes(screen.getByText('attempt'))).toContain('hidden');
+  });
+
+  it('keeps the attempt word and chevron without a time', () => {
+    render(
+      <Status
+        density="fit"
+        invocation={backingOff(at(7 * HOUR))}
+        timeline={false}
+      />,
+    );
+
+    const chip = screen.getByRole('button', {
+      name: 'Last failure, 7th attempt',
+    });
+    expect(
+      classes(chip.querySelector('.lucide-chevrons-up-down')),
+    ).not.toContain('hidden');
+    expect(classes(screen.getByText('attempt'))).not.toContain('hidden');
+  });
+
+  it.each([
+    [7 * HOUR, /^Next retry in 7h$/],
+    [-3 * DAY, /^Retry was due 3d ago, still waiting to run$/],
+  ])('titles the last failure with the next retry', async (offset, title) => {
+    render(<Status density="fit" invocation={backingOff(at(offset))} />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Last failure, 7th attempt' }),
+    );
+
+    expect(await screen.findByText(title)).toBeTruthy();
+  });
+
+  it('opens the status details from the label in fit cells', async () => {
+    render(<Status density="fit" invocation={backingOff(at(-3 * DAY))} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Backing off' }));
+
+    expect(
+      await screen.findByText('Waits to retry after a failed attempt'),
+    ).toBeTruthy();
+    expect(screen.getByText('Failed attempts')).toBeTruthy();
+    expect(screen.getByText('was due 3d ago, waiting to run')).toBeTruthy();
+  });
+
+  it('keeps the label plain outside fit cells', () => {
+    render(<Status invocation={backingOff(at(7 * HOUR))} />);
+
+    expect(screen.queryByRole('button', { name: 'Backing off' })).toBeNull();
+  });
+
+  it.each(['ready', 'yielded'] as const)(
+    'shows how long a %s invocation has waited',
+    (status) => {
+      const { container } = render(
+        <Status
+          density="fit"
+          invocation={
+            {
+              id: `inv-${status}`,
+              status,
+              vqueue: { transitioned_at: at(-2 * HOUR) },
+            } as unknown as Invocation
+          }
+        />,
+      );
+
+      expect(screen.getByText('for')).toBeTruthy();
+      expect(timeText(container)).toMatch(/^\dh/);
+    },
+  );
+});

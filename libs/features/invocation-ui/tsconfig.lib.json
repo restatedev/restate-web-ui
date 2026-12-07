@@ -65,6 +65,9 @@
       "path": "../../util/errors/tsconfig.lib.json"
     },
     {
+      "path": "../../ui/focus/tsconfig.lib.json"
+    },
+    {
       "path": "../../ui/error/tsconfig.lib.json"
     },
     {
