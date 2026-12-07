@@ -243,6 +243,86 @@ describe('VQueue queries on servers whose entries name their target', () => {
     `);
   });
 
+  it('samples entries before a limit-key semi-join on V1', async () => {
+    const response = await post(
+      '/v2/invocations',
+      {
+        filters: [filter('limit_key', 'tenant-1'), statuses(['running'])],
+        mode: { type: 'sampled', sampleSize: 1000 },
+      },
+      V1_HEADERS,
+    );
+
+    expect(await response.json()).toMatchObject({
+      mode: 'sampled',
+      isPartial: true,
+      sample: { sampleSize: 1000 },
+    });
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              v.entry_id AS id
+            FROM (
+                SELECT
+                  id,
+                  entry_id,
+                  stage
+                FROM sys_vqueues v
+                WHERE v.stage = 'running'
+                LIMIT 1000
+              ) v
+            WHERE v.id IN (
+              SELECT vm.id
+              FROM sys_vqueue_meta vm
+              WHERE vm.limit_key = 'tenant-1'
+                AND (vm.num_running > 0)
+              LIMIT 100000
+            )
+              AND v.stage = 'running'
+            LIMIT 250",
+      ]
+    `);
+  });
+
+  it('samples entries before a limit-key semi-join in a count on V1', async () => {
+    const response = await post(
+      '/v2/invocations/summary',
+      {
+        view: 'count',
+        filters: [filter('limit_key', 'tenant-1'), statuses(['running'])],
+        mode: { type: 'sampled', sampleSize: 1000 },
+      },
+      V1_HEADERS,
+    );
+
+    expect(await response.json()).toMatchObject({
+      mode: 'sampled',
+      isPartial: true,
+      sample: { sampleSize: 1000 },
+    });
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              COUNT(1) AS count
+            FROM (
+              SELECT
+                id,
+                stage
+              FROM sys_vqueues v
+              WHERE v.stage = 'running'
+              LIMIT 1000
+            ) v
+            WHERE v.id IN (
+              SELECT vm.id
+              FROM sys_vqueue_meta vm
+              WHERE vm.limit_key = 'tenant-1'
+                AND (vm.num_running > 0)
+            )
+              AND v.stage = 'running'",
+      ]
+    `);
+  });
+
   it('breaks down the inbox of selected services exactly', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-02T00:00:00.000Z'));

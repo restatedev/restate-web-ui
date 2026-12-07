@@ -16,6 +16,7 @@ import {
   type ResolvedInvocationModeV2,
 } from '../shared.js';
 import { getInvocationListFieldOnTable } from '../invocationListFields.js';
+import { semiJoinReadMode } from '../list/semiJoinReadMode.js';
 import { vqueueFilterClauses } from '../list/vqueueFilters.js';
 import { columnAs, vqueueEntriesTable } from '../../vqueue.js';
 import {
@@ -218,9 +219,16 @@ export async function queryInvocationSummaryFromVqueues(
   const inboxQueueFilter = queueFilter('num_inbox');
   const finishedQueueFilter = queueFilter('num_finished');
   const sampledQueueId = columnAs(entries.queueId, 'id', 'v');
+  const readMode = includesBreakdowns
+    ? semiJoinReadMode(
+        context,
+        mode,
+        entryFilters ? undefined : inboxQueueFilter,
+      )
+    : mode;
 
   const inboxQuery =
-    mode.type === 'sampled'
+    readMode.type === 'sampled'
       ? `
       SELECT
         sampled_inbox.status,
@@ -231,7 +239,7 @@ export async function queryInvocationSummaryFromVqueues(
           v.status
         FROM ${entries.table} v
         WHERE v.stage = 'inbox'${sampledEntryFilters}
-        LIMIT ${mode.sampleSize}
+        LIMIT ${readMode.sampleSize}
       ) sampled_inbox${
         sampledInboxQueueFilter
           ? `\n      WHERE ${sampledInboxQueueFilter}`
@@ -251,7 +259,7 @@ export async function queryInvocationSummaryFromVqueues(
     `.trim();
 
   let finishedQuery: string;
-  if (mode.type === 'sampled') {
+  if (readMode.type === 'sampled') {
     finishedQuery = `
       SELECT
         sampled_finished.status,
@@ -262,7 +270,7 @@ export async function queryInvocationSummaryFromVqueues(
           v.status
         FROM ${entries.table} v
         WHERE v.stage = 'finished'${sampledEntryFilters}
-        LIMIT ${mode.sampleSize}
+        LIMIT ${readMode.sampleSize}
       ) sampled_finished${
         sampledFinishedQueueFilter
           ? `\n      WHERE ${sampledFinishedQueueFilter}`
@@ -347,11 +355,11 @@ export async function queryInvocationSummaryFromVqueues(
   const inboxIsPartial =
     includesBreakdowns &&
     (queueSelectionIsBounded ||
-      (mode.type === 'sampled' && inboxScanned >= mode.sampleSize));
+      (readMode.type === 'sampled' && inboxScanned >= readMode.sampleSize));
   const finishedIsPartial =
     includesBreakdowns &&
     (queueSelectionIsBounded ||
-      (mode.type === 'sampled' && finishedScanned >= mode.sampleSize));
+      (readMode.type === 'sampled' && finishedScanned >= readMode.sampleSize));
   const inboxScale =
     includesStages && inboxIsPartial && inboxScanned > 0
       ? inboxPopulation / inboxScanned
@@ -480,5 +488,6 @@ export async function queryInvocationSummaryFromVqueues(
           : left.service.localeCompare(right.service),
       ),
     isPartial: inboxIsPartial || finishedIsPartial,
+    mode: readMode,
   };
 }

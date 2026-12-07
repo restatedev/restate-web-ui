@@ -234,7 +234,7 @@ export async function selectInvocationCandidatesV2(
     limit,
     isCapped: result.isCapped,
     ...(result.readUpTo !== undefined && { readUpTo: result.readUpTo }),
-    mode,
+    mode: result.mode,
     statusSelection: queryPlan.statusSelection,
     ...(result.partial && { partial: result.partial }),
   };
