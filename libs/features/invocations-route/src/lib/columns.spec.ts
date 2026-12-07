@@ -15,16 +15,15 @@ describe('invocation columns', () => {
     expect(searchParams.getAll('column')).not.toContain('limit_key');
   });
 
-  it('shows Status since instead of Modified at on every server', () => {
+  it('leaves Last status change and Modified at out of the defaults', () => {
     expect(getDefaultInvocationColumns()).toEqual([
       'id',
       'created_at',
-      'transitioned_at',
       'duration',
       'target',
       'status',
     ]);
-    expect(COLUMN_NAMES.transitioned_at).toBe('Status since');
+    expect(COLUMN_NAMES.transitioned_at).toBe('Last status change');
   });
 
   it('labels the journal column without the relocated last entry', () => {

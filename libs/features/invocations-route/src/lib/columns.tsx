@@ -45,7 +45,7 @@ export const COLUMN_NAMES: Record<ColumnKey, string> = {
   id: INVOCATION_TABLE_COLUMN_CONFIG.id.name,
   created_at: INVOCATION_TABLE_COLUMN_CONFIG.created_at.name,
   modified_at: 'Modified at',
-  transitioned_at: 'Status since',
+  transitioned_at: 'Last status change',
   duration: 'Duration',
   scheduled_at: 'Scheduled at',
   scheduled_start_at: 'Scheduled to start at',
@@ -99,7 +99,6 @@ export function setColumns(
 const DEFAULT_COLUMNS: ColumnKey[] = [
   'id',
   'created_at',
-  'transitioned_at',
   'duration',
   'target',
   'status',

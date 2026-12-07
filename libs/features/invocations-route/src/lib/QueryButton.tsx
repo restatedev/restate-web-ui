@@ -24,7 +24,7 @@ const SORT_FIELD_LABELS: Record<
   string
 > = {
   created_at: 'Created at',
-  transitioned_at: 'Status since',
+  transitioned_at: 'Last status change',
 };
 
 type QueryButtonVariant = 'filterBar' | 'toolbar';

@@ -106,6 +106,16 @@ describe('convertInvocation VQueue overlay', () => {
     expect(invocation?.scheduled_start_at).toBeUndefined();
   });
 
+  it('keeps when the invocation last changed status', () => {
+    const invocation = convertInvocation(rawInvocation(), {
+      stage: 'inbox',
+      status: 'backing-off',
+      transitioned_at: '2026-01-01T00:00:12.000Z',
+    });
+
+    expect(invocation.vqueue?.transitioned_at).toBe('2026-01-01T00:00:12.000Z');
+  });
+
   it('preserves the requested scheduled start separately from first runnable', () => {
     const invocation = convertInvocation(
       rawInvocation({ scheduled_start_at: '2026-01-02T00:00:00.000Z' }),
