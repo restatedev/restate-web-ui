@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { Card, CardHeader, CardLinkRow, CardRow } from '@restate/ui-card';
 import { Button } from '@restate/ui-button';
 import { ErrorBanner } from '@restate/ui-error';
+import { Icon, IconName } from '@restate/ui-icons';
 import { Skeleton } from '@restate/ui-loading';
 import {
   BarTimeSeries,
@@ -157,11 +158,18 @@ function ServiceCompletionsRow({
   );
 }
 
-export function CompletedTimelineCard({ className }: { className?: string }) {
+export function CompletedTimelineCard({
+  className,
+  onExpandedChange,
+}: {
+  className?: string;
+  onExpandedChange?: (isExpanded: boolean) => void;
+}) {
   const { baseUrl, linkParams } = useOverviewContext();
   const navigate = useNavigate();
   const timeline = useCompletedTimeline();
   const [view, setView] = useState<CompletedView>('time');
+  const [showsAllServices, setShowsAllServices] = useState(false);
   const [hiddenOutcomes, setHiddenOutcomes] = useState<
     CompletedTimelineOutcome[]
   >([]);
@@ -191,8 +199,14 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
     timeline.isLoading || (view === 'service' && !timeline.services);
   const showsServices =
     view === 'service' && !isPending && !timeline.isError && !isEmpty;
-  const visibleServices = services.slice(0, VISIBLE_SERVICES);
-  const hiddenServices = services.length - visibleServices.length;
+  const hiddenServices = Math.max(services.length - VISIBLE_SERVICES, 0);
+  const visibleServices = showsAllServices
+    ? services
+    : services.slice(0, VISIBLE_SERVICES);
+  const showAllServices = (showsAll: boolean) => {
+    onExpandedChange?.(showsAll);
+    setShowsAllServices(showsAll);
+  };
   const toggleOutcome = (outcome: CompletedTimelineOutcome) =>
     setHiddenOutcomes((hidden) =>
       hidden.includes(outcome)
@@ -258,7 +272,10 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
           { id: 'service', title: 'By service' },
         ]}
         selectedTab={view}
-        onTabChange={(tab) => setView(tab as CompletedView)}
+        onTabChange={(tab) => {
+          if (showsAllServices) showAllServices(false);
+          setView(tab as CompletedView);
+        }}
         action={rangeDropdown}
       />
       {showsServices ? (
@@ -284,11 +301,20 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
           )}
           {hiddenServices > 0 && (
             <CardRow>
-              <span className="text-2xs text-subtle">
-                {hiddenServices === 1
-                  ? '1 more service.'
-                  : `${formatNumber(hiddenServices)} more services.`}
-              </span>
+              <Button
+                variant="ghost"
+                onClick={() => showAllServices(!showsAllServices)}
+              >
+                <Icon
+                  name={
+                    showsAllServices ? IconName.ChevronUp : IconName.ChevronDown
+                  }
+                  size="xs"
+                />
+                {showsAllServices
+                  ? 'Show less'
+                  : `Show ${formatNumber(hiddenServices)} more`}
+              </Button>
             </CardRow>
           )}
         </>

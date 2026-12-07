@@ -3,7 +3,7 @@ import {
   describeHolders,
   getAttentionHref,
   getAttentionItems,
-  getCollapsedItems,
+  getVisibleItems,
 } from './needsAttention';
 
 const asOf = '2026-12-03T12:00:00.000Z';
@@ -19,7 +19,7 @@ function linkTo(href: string) {
 }
 
 describe('needs attention', () => {
-  it('ranks by severity, then by what is new, then by size, with each invocation in one row', () => {
+  it('ranks by severity, then by size, then by what is new, with each invocation in one row', () => {
     const items = getAttentionItems(
       [
         {
@@ -118,13 +118,13 @@ describe('needs attention', () => {
       ),
     ).toEqual([
       'blocking Account hold 2518',
-      'paused DataSync run 142',
       'paused Imports run 1695',
+      'paused DataSync run 142',
       'removed-deployment Orders  57',
       'failed Notifications push 88',
+      'retrying Webhooks deliver 833',
       'waiting Payments  40',
       'running-long Search reindex 2',
-      'retrying Webhooks deliver 833',
     ]);
     expect(items[0]).toMatchObject({
       reason: '20 keys held by suspended invocations',
@@ -137,12 +137,26 @@ describe('needs attention', () => {
       recent: 38,
     });
     expect(
-      getCollapsedItems(items).map(({ kind, service }) => `${kind} ${service}`),
+      getVisibleItems(items, new Set()).map(
+        ({ kind, service }) => `${kind} ${service}`,
+      ),
     ).toEqual([
       'blocking Account',
-      'paused DataSync',
+      'paused Imports',
       'failed Notifications',
-      'waiting Payments',
+      'retrying Webhooks',
+    ]);
+    expect(
+      getVisibleItems(items, new Set(['stuck'])).map(
+        ({ kind, service }) => `${kind} ${service}`,
+      ),
+    ).toEqual([
+      'blocking Account',
+      'paused Imports',
+      'paused DataSync',
+      'removed-deployment Orders',
+      'failed Notifications',
+      'retrying Webhooks',
     ]);
   });
 

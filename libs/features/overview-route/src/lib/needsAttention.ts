@@ -165,8 +165,8 @@ export function getAttentionItems(
       (a, b) =>
         SECTIONS.indexOf(KIND_SECTION[a.kind]) -
           SECTIONS.indexOf(KIND_SECTION[b.kind]) ||
-        (b.recent ?? 0) - (a.recent ?? 0) ||
         b.count - a.count ||
+        (b.recent ?? 0) - (a.recent ?? 0) ||
         a.service.localeCompare(b.service) ||
         (a.handler ?? '').localeCompare(b.handler ?? ''),
     );
@@ -174,13 +174,15 @@ export function getAttentionItems(
 
 export const ROWS_PER_SECTION = 1;
 
-export function getCollapsedItems(
+export function getVisibleItems(
   items: AttentionItem[],
+  expandedSections: ReadonlySet<AttentionSection>,
   rowsPerSection = ROWS_PER_SECTION,
 ) {
   const shown = new Map<AttentionSection, number>();
   return items.filter((item) => {
     const section = KIND_SECTION[item.kind];
+    if (expandedSections.has(section)) return true;
     const count = shown.get(section) ?? 0;
     shown.set(section, count + 1);
     return count < rowsPerSection;
