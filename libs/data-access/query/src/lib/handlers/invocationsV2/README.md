@@ -154,12 +154,14 @@ No table stores what kind of error a retrying or paused invocation last hit, so
 a `last_error` filter (`journal-mismatch`, `handler`, `run`) is turned into an
 id filter before planning, in both the list and the summary:
 
-1. `<sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage IN ('inbox', 'paused') AND status IN ('backing-off', 'paused') LIMIT 2000`
+1. `<sys_vqueue_entry_status (V2) | sys_vqueues (V1)> v WHERE v.stage IN ('inbox', 'paused') AND v.status IN ('backing-off', 'paused') [AND <the request's filters the entries have>] LIMIT 2000`
 2. `sys_journal_events WHERE id IN (...) AND event_type IN ('TransientError', 'Paused') GROUP BY id`, taking the error code and related command of the last event (a `Paused` event's `last_failure`)
 3. RT0016 is a journal mismatch, RT0007 without a related command a handler error, RT0007 in a `Run` an error in a run
 
 The matching ids (at most 250) become `id IN (...)`. The response is partial when
-either bound is reached. The cost grows with held-up invocations times their
+either bound is reached. The resolved ids are kept for 5 seconds, so the list and
+summary requests of one page share one read. Batch actions resolve the filter
+too and act on at most 250 invocations per run. The cost grows with held-up invocations times their
 retry events, so a server column with the last error code would replace step 2.
 Rows of every list page that are backing off or paused also get their last
 error code and related command from step 2, for the error chip.

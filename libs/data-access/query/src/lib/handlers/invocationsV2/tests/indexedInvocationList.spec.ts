@@ -139,6 +139,7 @@ describe('invocation list from entry indexes', () => {
       last_attempt_server,
       last_failure,
       last_failure_error_code,
+      last_failure_related_command_type,
       status,
       completion_result,
       completion_failure,

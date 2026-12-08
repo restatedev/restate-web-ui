@@ -31,7 +31,7 @@ describe('last_error filter', () => {
 
   function respondWithHeldUp() {
     setResponder((statement) => {
-      if (statement.startsWith('SELECT entry_id FROM sys_vqueues')) {
+      if (statement.startsWith('SELECT v.entry_id FROM sys_vqueues')) {
         return heldUpRows;
       }
       if (statement.includes('FROM sys_journal_events')) {
@@ -49,7 +49,7 @@ describe('last_error filter', () => {
 
     expect(response.status).toBe(200);
     expect(sql[0]).toBe(
-      "SELECT entry_id FROM sys_vqueues WHERE stage IN ('inbox', 'paused') AND status IN ('backing-off', 'paused') LIMIT 2000",
+      "SELECT v.entry_id FROM sys_vqueues v WHERE v.stage IN ('inbox', 'paused') AND v.status IN ('backing-off', 'paused') LIMIT 2000",
     );
     expect(sql[1]).toContain(
       "WHERE id IN ('inv_mismatch', 'inv_handler', 'inv_run', 'inv_network') AND event_type IN ('TransientError', 'Paused')",
@@ -75,8 +75,60 @@ describe('last_error filter', () => {
     );
 
     expect(sql[0]).toBe(
-      "SELECT entry_id FROM sys_vqueue_entry_status WHERE stage IN ('inbox', 'paused') AND status IN ('backing-off', 'paused') LIMIT 2000",
+      "SELECT v.entry_id FROM sys_vqueue_entry_status v WHERE v.stage IN ('inbox', 'paused') AND v.status IN ('backing-off', 'paused') LIMIT 2000",
     );
+  });
+
+  it('narrows the held-up entries by the other filters the entries have', async () => {
+    respondWithHeldUp();
+    await post('/v2/invocations', {
+      filters: [
+        lastError(['handler']),
+        {
+          field: 'deployment',
+          type: 'STRING_LIST',
+          operation: 'IN',
+          value: ['dp_1'],
+        },
+      ],
+    });
+
+    expect(sql[0]).toBe(
+      "SELECT v.entry_id FROM sys_vqueues v WHERE v.stage IN ('inbox', 'paused') AND v.status IN ('backing-off', 'paused') AND v.deployment IN ('dp_1') LIMIT 2000",
+    );
+  });
+
+  it('reads the held-up entries once for the list and the summary of one page', async () => {
+    respondWithHeldUp();
+    await post('/v2/invocations', { filters: [lastError(['handler'])] });
+    await post('/v2/invocations/summary', {
+      filters: [lastError(['handler'])],
+    });
+
+    expect(
+      sql.filter((statement) => statement.includes('v.entry_id FROM')),
+    ).toHaveLength(1);
+  });
+
+  it('resolves the filter before a batch action reaches the server', async () => {
+    respondWithHeldUp();
+    const response = await post('/invocations/kill', {
+      filters: [
+        {
+          field: 'status',
+          type: 'STRING_LIST',
+          operation: 'IN',
+          value: ['backing-off', 'paused'],
+        },
+        lastError(['handler']),
+      ],
+    });
+
+    expect(await response.text()).toContain(
+      'invocations_batch_operations/kill',
+    );
+    expect(sql[0]).toContain('v.entry_id FROM sys_vqueues v');
+    expect(sql.slice(2).join('\n')).not.toContain("'inv_run'");
   });
 
   it('counts only the matching invocations in the summary', async () => {
@@ -93,7 +145,7 @@ describe('last_error filter', () => {
 
   it('matches nothing when no held-up invocation has the asked kind', async () => {
     setResponder((statement) =>
-      statement.startsWith('SELECT entry_id FROM sys_vqueues')
+      statement.startsWith('SELECT v.entry_id FROM sys_vqueues')
         ? [{ entry_id: 'inv_network' }]
         : statement.includes('FROM sys_journal_events')
           ? [{ id: 'inv_network', error_code: 'RT0010' }]

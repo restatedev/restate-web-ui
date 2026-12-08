@@ -7,11 +7,18 @@ import type { QueryContext } from '../../shared.js';
 import { vqueueEntriesTable } from '../../vqueue.js';
 import { INVOCATIONS_V2_LIMIT, type InvocationFilterV2 } from '../shared.js';
 import { lastFailureQuery } from './enrichInvocationLastFailure.js';
+import { vqueueFilterClauses } from './vqueueFilters.js';
 
 export const HELD_UP_LAST_ERROR_LIMIT = 2_000;
+const RESOLVED_LAST_ERROR_TTL_MS = 5_000;
 
-export function heldUpEntriesQuery(features: ReadonlySet<string>) {
-  return `SELECT entry_id FROM ${vqueueEntriesTable(features).table} WHERE stage IN ('inbox', 'paused') AND status IN ('backing-off', 'paused') LIMIT ${HELD_UP_LAST_ERROR_LIMIT}`;
+export function heldUpEntriesQuery(
+  features: ReadonlySet<string>,
+  filters: InvocationFilterV2[] = [],
+) {
+  const { table } = vqueueEntriesTable(features);
+  const clauses = vqueueFilterClauses(filters, table, 'v', features);
+  return `SELECT v.entry_id FROM ${table} v WHERE v.stage IN ('inbox', 'paused') AND v.status IN ('backing-off', 'paused')${clauses.map((clause) => ` AND ${clause}`).join('')} LIMIT ${HELD_UP_LAST_ERROR_LIMIT}`;
 }
 
 export type ResolvedLastErrorFilters<Filter extends InvocationFilterV2> =
@@ -20,6 +27,20 @@ export type ResolvedLastErrorFilters<Filter extends InvocationFilterV2> =
       isPartial: boolean;
     }
   | { error: string };
+
+type HeldUpKinds = {
+  idsByKind: Map<LastErrorKind, string[]>;
+  isCapped: boolean;
+};
+
+const resolved = new Map<
+  string,
+  { promise: Promise<HeldUpKinds>; expiresAt: number }
+>();
+
+export function clearResolvedLastErrors() {
+  resolved.clear();
+}
 
 function lastErrorKinds(
   filters: InvocationFilterV2[],
@@ -37,6 +58,66 @@ function lastErrorKinds(
     kinds = kinds ? kinds.filter((kind) => values.includes(kind)) : values;
   }
   return kinds ?? [];
+}
+
+async function queryHeldUpKinds(
+  context: QueryContext,
+  populationQuery: string,
+): Promise<HeldUpKinds> {
+  const population = await context.query(
+    populationQuery,
+    'invocations-v2/last-error-held-up',
+  );
+  const ids = [
+    ...new Set(
+      (population.rows as { entry_id?: unknown }[]).flatMap((row) =>
+        row.entry_id ? [String(row.entry_id)] : [],
+      ),
+    ),
+  ];
+  const failures =
+    ids.length > 0
+      ? await context.query(
+          lastFailureQuery(ids),
+          'invocations-v2/last-failure',
+        )
+      : { rows: [] };
+  const idsByKind = new Map<LastErrorKind, string[]>();
+  for (const row of failures.rows as {
+    id?: unknown;
+    error_code?: unknown;
+    related_command_type?: unknown;
+  }[]) {
+    const kind = getLastErrorKind({
+      errorCode: row.error_code ? String(row.error_code) : undefined,
+      relatedCommandType: row.related_command_type
+        ? String(row.related_command_type)
+        : undefined,
+    });
+    if (!kind || !row.id) continue;
+    idsByKind.set(kind, [...(idsByKind.get(kind) ?? []), String(row.id)]);
+  }
+  return {
+    idsByKind,
+    isCapped: ids.length >= HELD_UP_LAST_ERROR_LIMIT,
+  };
+}
+
+function heldUpKinds(context: QueryContext, populationQuery: string) {
+  const now = Date.now();
+  for (const [key, entry] of resolved) {
+    if (entry.expiresAt <= now) resolved.delete(key);
+  }
+  const key = `${context.baseUrl}\n${populationQuery}`;
+  const cached = resolved.get(key);
+  if (cached) return cached.promise;
+  const promise = queryHeldUpKinds(context, populationQuery);
+  resolved.set(key, {
+    promise,
+    expiresAt: now + RESOLVED_LAST_ERROR_TTL_MS,
+  });
+  promise.catch(() => resolved.delete(key));
+  return promise;
 }
 
 export async function resolveLastErrorFilters<
@@ -57,42 +138,14 @@ export async function resolveLastErrorFilters<
   const otherFilters = filters.filter(
     (filter) => filter.field !== 'last_error',
   );
-  const population =
+  const { idsByKind, isCapped } =
     kinds.length > 0
-      ? await context.query(
-          heldUpEntriesQuery(context.features),
-          'invocations-v2/last-error-held-up',
+      ? await heldUpKinds(
+          context,
+          heldUpEntriesQuery(context.features, otherFilters),
         )
-      : { rows: [] };
-  const ids = [
-    ...new Set(
-      (population.rows as { entry_id?: unknown }[]).flatMap((row) =>
-        row.entry_id ? [String(row.entry_id)] : [],
-      ),
-    ),
-  ];
-  const failures =
-    ids.length > 0
-      ? await context.query(
-          lastFailureQuery(ids),
-          'invocations-v2/last-failure',
-        )
-      : { rows: [] };
-  const matchingIds = (
-    failures.rows as {
-      id?: unknown;
-      error_code?: unknown;
-      related_command_type?: unknown;
-    }[]
-  ).flatMap((row) => {
-    const kind = getLastErrorKind({
-      errorCode: row.error_code ? String(row.error_code) : undefined,
-      relatedCommandType: row.related_command_type
-        ? String(row.related_command_type)
-        : undefined,
-    });
-    return kind && kinds.includes(kind) && row.id ? [String(row.id)] : [];
-  });
+      : { idsByKind: new Map<LastErrorKind, string[]>(), isCapped: false };
+  const matchingIds = kinds.flatMap((kind) => idsByKind.get(kind) ?? []);
   const shownIds = matchingIds.slice(0, INVOCATIONS_V2_LIMIT);
 
   return {
@@ -105,8 +158,6 @@ export async function resolveLastErrorFilters<
         value: shownIds,
       } as Filter,
     ],
-    isPartial:
-      ids.length >= HELD_UP_LAST_ERROR_LIMIT ||
-      matchingIds.length > shownIds.length,
+    isPartial: isCapped || matchingIds.length > shownIds.length,
   };
 }

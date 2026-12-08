@@ -6,6 +6,7 @@ import {
 import { isInvocationId, type QueryContext } from './shared.js';
 import { selectInvocationCandidatesV2 } from './invocationsV2/index.js';
 import { normalizeInvocationStatusFilters } from './invocationsV2/shared.js';
+import { resolveLastErrorFilters } from './invocationsV2/list/lastErrorFilter.js';
 
 const DEFAULT_PAGE_SIZE = 1000;
 
@@ -60,16 +61,20 @@ export async function getInvocationIds(
       ]
     : [];
 
-  const allFilters = [
-    ...normalizeInvocationStatusFilters(filters).map(toInvocationV2Filter),
-    ...createdAfterFilter,
-  ];
   if (pageSize <= 0) {
     return { invocationIds: [], hasMore: false, lastCreatedAt: undefined };
   }
+  const lastError = await resolveLastErrorFilters(this, [
+    ...normalizeInvocationStatusFilters(filters).map(toInvocationV2Filter),
+    ...createdAfterFilter,
+  ] as components['schemas']['InvocationV2FilterItem'][]);
+  if ('error' in lastError) {
+    throw new Error(lastError.error);
+  }
+  const allFilters = lastError.filters;
 
   const data = await selectInvocationCandidatesV2(this, {
-    filters: allFilters as components['schemas']['InvocationV2FilterItem'][],
+    filters: allFilters,
     sort: { field: 'created_at', order: 'ASC' },
     mode: { type: 'exact' },
     includeInvocationDetails: true,

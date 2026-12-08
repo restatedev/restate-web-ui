@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, vi } from 'vitest';
 import { query as queryRouter } from '../../../query.js';
 import { clearJournalCache } from '../../journalCache.js';
+import { clearResolvedLastErrors } from '../list/lastErrorFilter.js';
 
 export type SqlResponder = (
   sql: string,
@@ -40,6 +41,7 @@ export function createInvocationV2QueryTestHarness() {
     sql.length = 0;
     responder = () => [];
     clearJournalCache();
+    clearResolvedLastErrors();
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string | URL | Request) => {

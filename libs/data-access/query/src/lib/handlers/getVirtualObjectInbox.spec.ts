@@ -337,71 +337,71 @@ describe('Virtual Object inbox query handler', () => {
 
     expect(adminApi).not.toHaveBeenCalled();
     expect(withoutInboxCountQuery(query)).toMatchInlineSnapshot(`
-        [
-          "SELECT acquired_by, acquired_at
-            FROM sys_locks
-            WHERE lock_name = 'Counter/customer-1'
-              AND scope = 'tenant-a'
-              AND acquired_by IS NOT NULL
-            LIMIT 1",
-          "SELECT
-              v.id AS vqueue_id,
-              v.entry_id AS id,
-              v.entry_kind AS kind,
-              v.stage,
-              v.status,
-              v.has_lock,
-              v.run_at,
-              v.sequence_number,
-              v.created_at,
-              v.transitioned_at
-            FROM sys_vqueues v
-            WHERE v.id IN (
-              SELECT vm.id
-              FROM sys_vqueue_meta vm
-              WHERE vm.service_name = 'Counter'
-                AND vm.lock_name = 'Counter/customer-1'
-                AND vm.scope = 'tenant-a'
-                AND vm.num_inbox > 0
-              LIMIT 250
-            )
-              AND v.stage = 'inbox'
-            ORDER BY v.run_at ASC NULLS LAST
-            LIMIT 26",
-          "SELECT
-              entry_id AS id,
-              entry_kind AS kind,
-              vqueue_id,
-              stage,
-              status,
-              has_lock,
-              next_at AS run_at,
-              sequence_number,
-              created_at,
-              transitioned_at,
-              first_attempt_at,
-              latest_attempt_at,
-              first_runnable_at,
-              retry_attempts,
-              retry_count_since_last_stored_command,
-              num_attempts,
-              num_errors,
-              deployment
-            FROM sys_vqueue_entry_status
-            WHERE entry_id IN ('inv_early', 'mut_late', 'inv_lock')
-              AND stage <> 'finished'",
-          "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key
-            FROM sys_invocation
-            WHERE id IN ('inv_early', 'inv_lock')
-              AND status <> 'completed'",
-          "SELECT acquired_by, acquired_at
-            FROM sys_locks
-            WHERE lock_name = 'Counter/customer-1'
-              AND scope = 'tenant-a'
-              AND acquired_by IS NOT NULL
-            LIMIT 1",
-        ]
-      `);
+      [
+        "SELECT acquired_by, acquired_at
+          FROM sys_locks
+          WHERE lock_name = 'Counter/customer-1'
+            AND scope = 'tenant-a'
+            AND acquired_by IS NOT NULL
+          LIMIT 1",
+        "SELECT
+            v.id AS vqueue_id,
+            v.entry_id AS id,
+            v.entry_kind AS kind,
+            v.stage,
+            v.status,
+            v.has_lock,
+            v.run_at,
+            v.sequence_number,
+            v.created_at,
+            v.transitioned_at
+          FROM sys_vqueues v
+          WHERE v.id IN (
+            SELECT vm.id
+            FROM sys_vqueue_meta vm
+            WHERE vm.service_name = 'Counter'
+              AND vm.lock_name = 'Counter/customer-1'
+              AND vm.scope = 'tenant-a'
+              AND vm.num_inbox > 0
+            LIMIT 250
+          )
+            AND v.stage = 'inbox'
+          ORDER BY v.run_at ASC NULLS LAST
+          LIMIT 26",
+        "SELECT
+            entry_id AS id,
+            entry_kind AS kind,
+            vqueue_id,
+            stage,
+            status,
+            has_lock,
+            next_at AS run_at,
+            sequence_number,
+            created_at,
+            transitioned_at,
+            first_attempt_at,
+            latest_attempt_at,
+            first_runnable_at,
+            retry_attempts,
+            retry_count_since_last_stored_command,
+            num_attempts,
+            num_errors,
+            deployment
+          FROM sys_vqueue_entry_status
+          WHERE entry_id IN ('inv_early', 'mut_late', 'inv_lock')
+            AND stage <> 'finished'",
+        "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, last_failure_related_command_type, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key
+          FROM sys_invocation
+          WHERE id IN ('inv_early', 'inv_lock')
+            AND status <> 'completed'",
+        "SELECT acquired_by, acquired_at
+          FROM sys_locks
+          WHERE lock_name = 'Counter/customer-1'
+            AND scope = 'tenant-a'
+            AND acquired_by IS NOT NULL
+          LIMIT 1",
+      ]
+    `);
     expect(await response.json()).toEqual({
       rows: [
         expect.objectContaining({
@@ -507,93 +507,93 @@ describe('Virtual Object inbox query handler', () => {
     );
 
     expect(withoutInboxCountQuery(query)).toMatchInlineSnapshot(`
-        [
-          "SELECT acquired_by, acquired_at
-            FROM sys_locks
-            WHERE lock_name = 'Counter/customer-1'
-              AND scope = 'tenant-a'
-              AND acquired_by IS NOT NULL
-            LIMIT 1",
-          "SELECT
-              v.id AS vqueue_id,
-              v.entry_id AS id,
-              v.entry_kind AS kind,
-              v.stage,
-              v.status,
-              v.has_lock,
-              v.run_at,
-              v.sequence_number,
-              v.created_at,
-              v.transitioned_at
-            FROM sys_vqueues v
-            WHERE v.id IN (
-              SELECT vm.id
-              FROM sys_vqueue_meta vm
-              WHERE vm.service_name = 'Counter'
-                AND vm.lock_name = 'Counter/customer-1'
-                AND vm.scope = 'tenant-a'
-                AND vm.num_inbox > 0
-              LIMIT 250
-            )
-              AND v.stage = 'inbox'
-            ORDER BY v.run_at ASC NULLS LAST
-            LIMIT 26",
-          "SELECT
-              entry_id AS id,
-              entry_kind AS kind,
-              vqueue_id,
-              stage,
-              status,
-              has_lock,
-              next_at AS run_at,
-              sequence_number,
-              created_at,
-              transitioned_at,
-              first_attempt_at,
-              latest_attempt_at,
-              first_runnable_at,
-              retry_attempts,
-              retry_count_since_last_stored_command,
-              num_attempts,
-              num_errors,
-              deployment
-            FROM sys_vqueue_entry_status
-            WHERE entry_id IN ('inv_previous_lock')
-              AND stage <> 'finished'",
-          "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key
-            FROM sys_invocation
-            WHERE id IN ('inv_previous_lock')
-              AND status <> 'completed'",
-          "SELECT acquired_by, acquired_at
-            FROM sys_locks
-            WHERE lock_name = 'Counter/customer-1'
-              AND scope = 'tenant-a'
-              AND acquired_by IS NOT NULL
-            LIMIT 1",
-          "SELECT
-              entry_id AS id,
-              entry_kind AS kind,
-              vqueue_id,
-              stage,
-              status,
-              has_lock,
-              next_at AS run_at,
-              sequence_number,
-              created_at,
-              transitioned_at,
-              first_attempt_at,
-              latest_attempt_at,
-              first_runnable_at,
-              retry_attempts,
-              retry_count_since_last_stored_command,
-              num_attempts,
-              num_errors,
-              deployment
-            FROM sys_vqueue_entry_status
-            WHERE entry_id IN ('mut_next_lock')
-              AND stage <> 'finished'",
-        ]
-      `);
+      [
+        "SELECT acquired_by, acquired_at
+          FROM sys_locks
+          WHERE lock_name = 'Counter/customer-1'
+            AND scope = 'tenant-a'
+            AND acquired_by IS NOT NULL
+          LIMIT 1",
+        "SELECT
+            v.id AS vqueue_id,
+            v.entry_id AS id,
+            v.entry_kind AS kind,
+            v.stage,
+            v.status,
+            v.has_lock,
+            v.run_at,
+            v.sequence_number,
+            v.created_at,
+            v.transitioned_at
+          FROM sys_vqueues v
+          WHERE v.id IN (
+            SELECT vm.id
+            FROM sys_vqueue_meta vm
+            WHERE vm.service_name = 'Counter'
+              AND vm.lock_name = 'Counter/customer-1'
+              AND vm.scope = 'tenant-a'
+              AND vm.num_inbox > 0
+            LIMIT 250
+          )
+            AND v.stage = 'inbox'
+          ORDER BY v.run_at ASC NULLS LAST
+          LIMIT 26",
+        "SELECT
+            entry_id AS id,
+            entry_kind AS kind,
+            vqueue_id,
+            stage,
+            status,
+            has_lock,
+            next_at AS run_at,
+            sequence_number,
+            created_at,
+            transitioned_at,
+            first_attempt_at,
+            latest_attempt_at,
+            first_runnable_at,
+            retry_attempts,
+            retry_count_since_last_stored_command,
+            num_attempts,
+            num_errors,
+            deployment
+          FROM sys_vqueue_entry_status
+          WHERE entry_id IN ('inv_previous_lock')
+            AND stage <> 'finished'",
+        "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, last_failure_related_command_type, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key
+          FROM sys_invocation
+          WHERE id IN ('inv_previous_lock')
+            AND status <> 'completed'",
+        "SELECT acquired_by, acquired_at
+          FROM sys_locks
+          WHERE lock_name = 'Counter/customer-1'
+            AND scope = 'tenant-a'
+            AND acquired_by IS NOT NULL
+          LIMIT 1",
+        "SELECT
+            entry_id AS id,
+            entry_kind AS kind,
+            vqueue_id,
+            stage,
+            status,
+            has_lock,
+            next_at AS run_at,
+            sequence_number,
+            created_at,
+            transitioned_at,
+            first_attempt_at,
+            latest_attempt_at,
+            first_runnable_at,
+            retry_attempts,
+            retry_count_since_last_stored_command,
+            num_attempts,
+            num_errors,
+            deployment
+          FROM sys_vqueue_entry_status
+          WHERE entry_id IN ('mut_next_lock')
+            AND stage <> 'finished'",
+      ]
+    `);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       rows: [],
@@ -775,93 +775,93 @@ describe('Virtual Object inbox query handler', () => {
     );
 
     expect(withoutInboxCountQuery(query)).toMatchInlineSnapshot(`
-        [
-          "SELECT acquired_by, acquired_at
-            FROM sys_locks
-            WHERE lock_name = 'Counter/customer-1'
-              AND scope = 'tenant-a'
-              AND acquired_by IS NOT NULL
-            LIMIT 1",
-          "SELECT
-              v.id AS vqueue_id,
-              v.entry_id AS id,
-              v.entry_kind AS kind,
-              v.stage,
-              v.status,
-              v.has_lock,
-              v.run_at,
-              v.sequence_number,
-              v.created_at,
-              v.transitioned_at
-            FROM sys_vqueues v
-            WHERE v.id IN (
-              SELECT vm.id
-              FROM sys_vqueue_meta vm
-              WHERE vm.service_name = 'Counter'
-                AND vm.lock_name = 'Counter/customer-1'
-                AND vm.scope = 'tenant-a'
-                AND vm.num_inbox > 0
-              LIMIT 250
-            )
-              AND v.stage = 'inbox'
-            ORDER BY v.run_at ASC NULLS LAST
-            LIMIT 26",
-          "SELECT
-              entry_id AS id,
-              entry_kind AS kind,
-              vqueue_id,
-              stage,
-              status,
-              has_lock,
-              next_at AS run_at,
-              sequence_number,
-              created_at,
-              transitioned_at,
-              first_attempt_at,
-              latest_attempt_at,
-              first_runnable_at,
-              retry_attempts,
-              retry_count_since_last_stored_command,
-              num_attempts,
-              num_errors,
-              deployment
-            FROM sys_vqueue_entry_status
-            WHERE entry_id IN ('inv_previous_lock')
-              AND stage <> 'finished'",
-          "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key
-            FROM sys_invocation
-            WHERE id IN ('inv_previous_lock')
-              AND status <> 'completed'",
-          "SELECT acquired_by, acquired_at
-            FROM sys_locks
-            WHERE lock_name = 'Counter/customer-1'
-              AND scope = 'tenant-a'
-              AND acquired_by IS NOT NULL
-            LIMIT 1",
-          "SELECT
-              entry_id AS id,
-              entry_kind AS kind,
-              vqueue_id,
-              stage,
-              status,
-              has_lock,
-              next_at AS run_at,
-              sequence_number,
-              created_at,
-              transitioned_at,
-              first_attempt_at,
-              latest_attempt_at,
-              first_runnable_at,
-              retry_attempts,
-              retry_count_since_last_stored_command,
-              num_attempts,
-              num_errors,
-              deployment
-            FROM sys_vqueue_entry_status
-            WHERE entry_id IN ('mut_next_lock')
-              AND stage <> 'finished'",
-        ]
-      `);
+      [
+        "SELECT acquired_by, acquired_at
+          FROM sys_locks
+          WHERE lock_name = 'Counter/customer-1'
+            AND scope = 'tenant-a'
+            AND acquired_by IS NOT NULL
+          LIMIT 1",
+        "SELECT
+            v.id AS vqueue_id,
+            v.entry_id AS id,
+            v.entry_kind AS kind,
+            v.stage,
+            v.status,
+            v.has_lock,
+            v.run_at,
+            v.sequence_number,
+            v.created_at,
+            v.transitioned_at
+          FROM sys_vqueues v
+          WHERE v.id IN (
+            SELECT vm.id
+            FROM sys_vqueue_meta vm
+            WHERE vm.service_name = 'Counter'
+              AND vm.lock_name = 'Counter/customer-1'
+              AND vm.scope = 'tenant-a'
+              AND vm.num_inbox > 0
+            LIMIT 250
+          )
+            AND v.stage = 'inbox'
+          ORDER BY v.run_at ASC NULLS LAST
+          LIMIT 26",
+        "SELECT
+            entry_id AS id,
+            entry_kind AS kind,
+            vqueue_id,
+            stage,
+            status,
+            has_lock,
+            next_at AS run_at,
+            sequence_number,
+            created_at,
+            transitioned_at,
+            first_attempt_at,
+            latest_attempt_at,
+            first_runnable_at,
+            retry_attempts,
+            retry_count_since_last_stored_command,
+            num_attempts,
+            num_errors,
+            deployment
+          FROM sys_vqueue_entry_status
+          WHERE entry_id IN ('inv_previous_lock')
+            AND stage <> 'finished'",
+        "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, last_failure_related_command_type, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key
+          FROM sys_invocation
+          WHERE id IN ('inv_previous_lock')
+            AND status <> 'completed'",
+        "SELECT acquired_by, acquired_at
+          FROM sys_locks
+          WHERE lock_name = 'Counter/customer-1'
+            AND scope = 'tenant-a'
+            AND acquired_by IS NOT NULL
+          LIMIT 1",
+        "SELECT
+            entry_id AS id,
+            entry_kind AS kind,
+            vqueue_id,
+            stage,
+            status,
+            has_lock,
+            next_at AS run_at,
+            sequence_number,
+            created_at,
+            transitioned_at,
+            first_attempt_at,
+            latest_attempt_at,
+            first_runnable_at,
+            retry_attempts,
+            retry_count_since_last_stored_command,
+            num_attempts,
+            num_errors,
+            deployment
+          FROM sys_vqueue_entry_status
+          WHERE entry_id IN ('mut_next_lock')
+            AND stage <> 'finished'",
+      ]
+    `);
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual({
       message: 'Object activity changed while loading—try again.',
