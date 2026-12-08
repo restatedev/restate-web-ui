@@ -8,7 +8,10 @@ import { formatDurations } from '@restate/util-intl';
 import { getDuration } from '@restate/util-snapshot-time';
 import { CSSProperties, memo, PropsWithChildren, use } from 'react';
 import { tv } from '@restate/util-styles';
-import { useJournalTimelineContext } from '@restate/features-invocation-ui';
+import {
+  type TimelineWarp,
+  useJournalTimelineContext,
+} from '@restate/features-invocation-ui';
 import { useTimelineEngineContext } from '@restate/ui-timeline-zoom';
 import { Ellipsis } from '@restate/ui-loading';
 import { EntryTooltip } from '@restate/features-invocation-ui';
@@ -460,7 +463,8 @@ function InnerEntryProgress({
   sendChild?: SendChild;
   childNow?: number;
 }>) {
-  const { dataUpdatedAt, isLive, start, end } = useJournalTimelineContext();
+  const timeline = useJournalTimelineContext();
+  const { dataUpdatedAt, isLive, start, toFraction } = timeline;
 
   if (!entry?.start) {
     return null;
@@ -623,8 +627,8 @@ function InnerEntryProgress({
           <div
             className="absolute top-px bottom-px max-w-full rounded-full bg-[linear-gradient(to_right,--theme(--background-color-warning-strong/0)_0px,--theme(--background-color-warning-strong/1)_20px,--theme(--background-color-warning-strong/1)_calc(100%-20px),--theme(--background-color-warning-strong/0)_100%)] transition-all duration-300"
             style={{
-              left: `max(calc(${scaleTimelinePercent((startTransientError - start) / (end - start))} - 20px), 0px)`,
-              right: `max(calc(${scaleTimelinePercentFromEnd((endTransientError - start) / (end - start))} - 20px), ${entryEnd || unambiguousEnd ? scaleTimelinePercentFromEnd((new Date((entryEnd || unambiguousEnd)!).getTime() - start) / (end - start)) : '0%'}, 0px)`,
+              left: `max(calc(${scaleTimelinePercent(toFraction(startTransientError))} - 20px), 0px)`,
+              right: `max(calc(${scaleTimelinePercentFromEnd(toFraction(endTransientError))} - 20px), ${entryEnd || unambiguousEnd ? scaleTimelinePercentFromEnd(toFraction(new Date((entryEnd || unambiguousEnd)!).getTime())) : '0%'}, 0px)`,
             }}
           />
         )}
@@ -642,19 +646,27 @@ function InnerEntryProgress({
           {isPoint ? (
             <Point variant={getPointVariant(entry)} />
           ) : (
-            <Line
-              variant={lineVariant}
-              isAmbiguous={entryCompletionIsAmbiguous}
-              style={
-                isLineDashed ? TIMELINE_ENTRY_DRAW_WINDOW_MARGINS : undefined
-              }
-            >
-              {isPending && (
-                <div className="absolute inset-0 overflow-hidden rounded-md">
-                  <Pending isLive={isLive} />
-                </div>
+            <BreakCut
+              style={getBreakCutStyle(
+                getEntrySpan(entry, invocation, timeline),
+                timeline.warp,
+                toFraction,
               )}
-            </Line>
+            >
+              <Line
+                variant={lineVariant}
+                isAmbiguous={entryCompletionIsAmbiguous}
+                style={
+                  isLineDashed ? TIMELINE_ENTRY_DRAW_WINDOW_MARGINS : undefined
+                }
+              >
+                {isPending && (
+                  <div className="absolute inset-0 overflow-hidden rounded-md">
+                    <Pending isLive={isLive} />
+                  </div>
+                )}
+              </Line>
+            </BreakCut>
           )}
           {hasPastRetries && (
             <span className="absolute top-1/2 -right-2 h-1.5 w-1.5! -translate-y-1/2 rounded-full bg-warning shadow-xs" />
@@ -705,6 +717,73 @@ function InnerEntryProgress({
   );
 }
 
+const MASK_SOLID = 'var(--background-color-surface)';
+
+function BreakCut({
+  style,
+  children,
+}: PropsWithChildren<{ style?: CSSProperties }>) {
+  if (!style) {
+    return children;
+  }
+  return (
+    <div
+      className="-my-1 flex h-[calc(100%+0.5rem)] items-center py-1 *:w-full"
+      style={style}
+    >
+      {children}
+    </div>
+  );
+}
+
+function getBreakCutStyle(
+  span: { relativeStart?: number; relativeEnd?: number },
+  warp: TimelineWarp,
+  toFraction: (time: number) => number,
+): CSSProperties | undefined {
+  const { relativeStart, relativeEnd } = span;
+  if (
+    relativeStart === undefined ||
+    relativeEnd === undefined ||
+    relativeEnd <= relativeStart
+  ) {
+    return undefined;
+  }
+  const width = relativeEnd - relativeStart;
+  const toPercent = (fraction: number) =>
+    ((fraction - relativeStart) / width) * 100;
+  const stops: string[] = [];
+  for (const gap of warp.gaps) {
+    if (gap.isExpanded) {
+      continue;
+    }
+    const fullStart = toFraction(gap.start);
+    const fullEnd = toFraction(gap.end);
+    const gapStart = Math.max(fullStart, relativeStart);
+    const gapEnd = Math.min(fullEnd, relativeEnd);
+    const isWait = width <= (fullEnd - fullStart) * 1.3;
+    if (gapEnd - gapStart < (fullEnd - fullStart) / 2 || isWait) {
+      continue;
+    }
+    const reveal = gap.reveal ?? 1;
+    const inset = ((gapEnd - gapStart) * (1 - reveal)) / 2;
+    const from = toPercent(gapStart + inset);
+    const to = toPercent(gapEnd - inset);
+    const inside = `color-mix(in srgb, ${MASK_SOLID} ${100 - 75 * reveal}%, transparent)`;
+    stops.push(
+      `${MASK_SOLID} calc(${from}% + 1px)`,
+      `${inside} calc(${from}% + 1px)`,
+      `${inside} calc(${to}% + 1px)`,
+      `${MASK_SOLID} calc(${to}% + 1px)`,
+    );
+  }
+  if (stops.length === 0) {
+    return undefined;
+  }
+  const mask = `linear-gradient(90deg, ${MASK_SOLID} 0%, ${stops.join(', ')}, ${MASK_SOLID} 100%)`;
+  return { maskImage: mask, WebkitMaskImage: mask };
+}
+
 function getEntrySpan(
   entry: JournalEntryV2,
   invocation: ReturnType<
@@ -712,9 +791,13 @@ function getEntrySpan(
   >['data'],
   {
     start,
-    end,
     dataUpdatedAt,
-  }: { start: number; end: number; dataUpdatedAt: number },
+    toFraction,
+  }: {
+    start: number;
+    dataUpdatedAt: number;
+    toFraction: (time: number) => number;
+  },
   isCopiedFromRestart?: boolean,
 ) {
   const { unambiguousEnd } = isEntryCompletionAmbiguous(entry, invocation);
@@ -732,14 +815,11 @@ function getEntrySpan(
   const isPoint =
     isCopiedFromRestart || Boolean(!entryEnd && !entry?.isPending);
 
-  const rangeDuration = end - start;
-  const relativeStart = entryStart
-    ? (entryStart - start) / rangeDuration
-    : entryStart;
+  const relativeStart = entryStart ? toFraction(entryStart) : entryStart;
   const relativeEnd = entryEnd
-    ? (entryEnd - start) / rangeDuration
+    ? toFraction(entryEnd)
     : entry?.isPending
-      ? (dataUpdatedAt - start) / rangeDuration
+      ? toFraction(dataUpdatedAt)
       : undefined;
   return { isPoint, relativeStart, relativeEnd };
 }
@@ -830,28 +910,36 @@ export const timelineBaselineStyles = tv({
 });
 
 function useTimelinePosition() {
-  const { isLive } = useJournalTimelineContext();
+  const { isLive, warp } = useJournalTimelineContext();
   const {
-    coordinateStart: start,
-    coordinateEnd: end,
-    viewportStart,
-    viewportEnd,
-    nowMs,
+    coordinateStart,
+    coordinateEnd,
+    viewportStart: timelineViewportStart,
+    viewportEnd: timelineViewportEnd,
+    nowMs: timelineNowMs,
   } = useTimelineEngineContext();
-  const margin = (viewportEnd - viewportStart) * 0.05;
+  const margin = (timelineViewportEnd - timelineViewportStart) * 0.05;
   const toPercent = (time: number) =>
-    Math.min(1, Math.max(0, (time - start) / Math.max(1, end - start))) * 100;
+    Math.min(
+      1,
+      Math.max(
+        0,
+        (warp.toTimeline(time) - coordinateStart) /
+          Math.max(1, coordinateEnd - coordinateStart),
+      ),
+    ) * 100;
+  const clampMin = warp.toTime(timelineViewportStart - margin);
+  const clampMax = warp.toTime(timelineViewportEnd + margin);
   return {
     left: (time: number) => `${toPercent(time)}%`,
     right: (time: number) => `${100 - toPercent(time)}%`,
-    clamp: (time: number) =>
-      Math.min(viewportEnd + margin, Math.max(viewportStart - margin, time)),
-    start,
-    end,
-    nowMs,
+    clamp: (time: number) => Math.min(clampMax, Math.max(clampMin, time)),
+    start: warp.toTime(coordinateStart),
+    end: warp.toTime(coordinateEnd),
+    nowMs: warp.toTime(timelineNowMs),
     isLive,
-    viewportStart,
-    viewportEnd,
+    viewportStart: warp.toTime(timelineViewportStart),
+    viewportEnd: warp.toTime(timelineViewportEnd),
   };
 }
 
