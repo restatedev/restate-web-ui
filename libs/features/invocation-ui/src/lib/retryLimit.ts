@@ -90,16 +90,10 @@ export function useInvocationRetryPolicy(
   if (!enabled || !serviceName) {
     return undefined;
   }
-  const pinnedService = deployment.data?.services.find(
-    ({ name }) => name === serviceName,
-  );
-  if (deploymentId && !pinnedService && deployment.isPending) {
-    return undefined;
-  }
-  return resolveRetryPolicy(
-    pinnedService ?? services.get(serviceName),
-    invocation.target_handler_name,
-  );
+  const service = deploymentId
+    ? deployment.data?.services.find(({ name }) => name === serviceName)
+    : services.get(serviceName);
+  return resolveRetryPolicy(service, invocation.target_handler_name);
 }
 
 export function useRetryLimit(

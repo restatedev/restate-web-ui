@@ -659,6 +659,23 @@ describe('attempts left', () => {
     expect(screen.getByText('4th')).toBeTruthy();
   });
 
+  it('keeps the ordinal when the pinned deployment cannot be read', () => {
+    services = payments(DEFAULT_POLICY);
+    deploymentResult = { data: undefined, isPending: false, isError: true };
+    render(
+      <Status
+        invocation={{
+          ...backingOffCharge(4),
+          pinned_deployment_id: 'dp_old',
+        }}
+        timeline={false}
+      />,
+    );
+
+    expect(screen.queryByText(/of 70/)).toBeNull();
+    expect(screen.getByText('4th')).toBeTruthy();
+  });
+
   it('follows a handler override that kills', () => {
     services = payments(DEFAULT_POLICY, {
       max_attempts: 6,
