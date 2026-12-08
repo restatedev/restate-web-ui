@@ -173,7 +173,7 @@ const COMPACT_COLUMN_WIDTH: Partial<
 const COMPACT_MIN_COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   duration: 56,
   target: 120,
-  status: 150,
+  status: 205,
 };
 const SUMMARY_MAX_AGE_MS = 30_000;
 const SUMMARY_STAGES = ['inbox', 'running', 'suspended', 'paused', 'finished'];
@@ -860,7 +860,7 @@ function Component() {
             isTransitionSortError ? (
               <EmptyState
                 icon={IconName.ChevronsUpDown}
-                title="Can’t sort by Status since with these filters"
+                title="Can’t sort by Last status change with these filters"
                 description="Some filters, such as handler or idempotency key, can only be sorted by creation time."
               >
                 <Button variant="secondary" onClick={sortByCreatedAt} size="xs">

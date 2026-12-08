@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import type { Invocation } from '@restate/data-access-admin-api-spec';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Status } from './Status';
@@ -336,4 +337,187 @@ describe('fit density', () => {
       classes(screen.getByRole('button', { name: /awaiting 1 entry/ })),
     ).not.toContain('py-0');
   });
+});
+
+describe('time next to the status', () => {
+  const HOUR = 60 * 60 * 1000;
+  const DAY = 24 * HOUR;
+  const at = (offset: number) => new Date(Date.now() + offset).toISOString();
+  const timeText = (container: Element) =>
+    container.querySelector('[class*="tabular-nums"][class*="min-w-["]')
+      ?.textContent;
+
+  function backingOff(nextRetryAt: string) {
+    return {
+      id: 'inv-backing-off',
+      status: 'backing-off',
+      isRetrying: true,
+      retry_count: 7,
+      next_retry_at: nextRetryAt,
+      vqueue: { transitioned_at: at(-35 * 60 * 1000) },
+    } as unknown as Invocation;
+  }
+
+  it('shows how long it has been backing off', () => {
+    const { container } = render(
+      <Status density="fit" invocation={backingOff(at(7 * HOUR))} />,
+    );
+
+    expect(screen.getByText('for')).toBeTruthy();
+    expect(timeText(container)).toMatch(/^3[45]m/);
+  });
+
+  it('shows the next retry when the server has no status change time', () => {
+    const { container } = render(
+      <Status
+        density="fit"
+        invocation={
+          {
+            id: 'inv-legacy',
+            status: 'backing-off',
+            isRetrying: true,
+            retry_count: 2,
+            next_retry_at: at(7 * HOUR),
+          } as Invocation
+        }
+      />,
+    );
+
+    expect(timeText(container)).toMatch(/^in \d+h/);
+  });
+
+  it('says how late an overdue scheduled start is', () => {
+    const { container } = render(
+      <Status
+        density="fit"
+        invocation={
+          {
+            id: 'inv-scheduled',
+            status: 'scheduled',
+            scheduled_start_at: at(-5 * 60 * 1000),
+          } as Invocation
+        }
+      />,
+    );
+
+    expect(timeText(container)).toMatch(/^\d+m.* late$/);
+  });
+
+  it('hides the attempt word and chevron next to the time in fit cells', () => {
+    render(<Status density="fit" invocation={backingOff(at(7 * HOUR))} />);
+
+    const chip = screen.getByRole('button', {
+      name: 'Last failure, 7th attempt',
+    });
+    expect(classes(chip.querySelector('.lucide-chevrons-up-down'))).toContain(
+      'hidden',
+    );
+    expect(classes(screen.getByText('attempt'))).toContain('hidden');
+  });
+
+  it('keeps the attempt word and chevron without a time', () => {
+    render(
+      <Status
+        density="fit"
+        invocation={backingOff(at(7 * HOUR))}
+        timeline={false}
+      />,
+    );
+
+    const chip = screen.getByRole('button', {
+      name: 'Last failure, 7th attempt',
+    });
+    expect(
+      classes(chip.querySelector('.lucide-chevrons-up-down')),
+    ).not.toContain('hidden');
+    expect(classes(screen.getByText('attempt'))).not.toContain('hidden');
+  });
+
+  it.each([
+    [7 * HOUR, /^Next retry in 7h$/],
+    [-3 * DAY, /^Retry was due 3d ago, still waiting to run$/],
+  ])('titles the last failure with the next retry', async (offset, title) => {
+    render(<Status density="fit" invocation={backingOff(at(offset))} />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Last failure, 7th attempt' }),
+    );
+
+    expect(await screen.findByText(title)).toBeTruthy();
+  });
+
+  it('shows the status details on hover in fit cells', async () => {
+    const user = userEvent.setup();
+    render(<Status density="fit" invocation={backingOff(at(-3 * DAY))} />);
+
+    await user.hover(screen.getByText('Backing off'));
+
+    expect(
+      await screen.findByText('Waits to retry after a failed attempt'),
+    ).toBeTruthy();
+    expect(screen.getByText('Failed attempts')).toBeTruthy();
+    expect(screen.getByText('was due 3d ago, waiting to run')).toBeTruthy();
+  });
+
+  it.each([
+    ['a later attempt is running', -2 * 1000, true],
+    ['the first attempt is running', -3 * HOUR, false],
+  ])(
+    'shows First attempt only when %s',
+    async (_, lastStartOffset, showsFirstAttempt) => {
+      const user = userEvent.setup();
+      render(
+        <Status
+          density="fit"
+          invocation={
+            {
+              id: 'inv-running',
+              status: 'running',
+              retry_count: 1,
+              running_at: at(-3 * HOUR),
+              last_start_at: at(lastStartOffset),
+            } as unknown as Invocation
+          }
+        />,
+      );
+
+      await user.hover(screen.getByText('Running'));
+
+      expect(await screen.findByText('Attempt started')).toBeTruthy();
+      expect(!!screen.queryByText('First attempt')).toBe(showsFirstAttempt);
+    },
+  );
+
+  it('keeps the label plain outside fit cells', async () => {
+    const user = userEvent.setup();
+    render(<Status invocation={backingOff(at(7 * HOUR))} />);
+
+    await user.hover(screen.getByText('Backing off'));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+
+    expect(
+      screen.queryByText('Waits to retry after a failed attempt'),
+    ).toBeNull();
+  });
+
+  it.each(['ready', 'yielded'] as const)(
+    'shows how long a %s invocation has waited',
+    (status) => {
+      const { container } = render(
+        <Status
+          density="fit"
+          invocation={
+            {
+              id: `inv-${status}`,
+              status,
+              vqueue: { transitioned_at: at(-2 * HOUR) },
+            } as unknown as Invocation
+          }
+        />,
+      );
+
+      expect(screen.getByText('for')).toBeTruthy();
+      expect(timeText(container)).toMatch(/^\dh/);
+    },
+  );
 });

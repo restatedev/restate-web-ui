@@ -15,6 +15,7 @@ import { queryCandidatesFromSysInvocationStatus } from './queryCandidatesFromSys
 import { queryCandidatesFromSysVqueueMetaAndSysVqueues } from './queryCandidatesFromSysVqueueMetaAndSysVqueues.js';
 import { queryCandidatesFromSysVqueues } from './queryCandidatesFromSysVqueues.js';
 import { readUpToSortValue } from './invocationListCursor.js';
+import { readModeOfSources } from './semiJoinReadMode.js';
 import type {
   ExecutableInvocationCandidateSourcePlan,
   InvocationCandidate,
@@ -95,6 +96,7 @@ async function queryCandidates(
   candidates: InvocationCandidate[];
   isCapped: boolean;
   partial?: VqueueListPartialResult;
+  mode?: ResolvedInvocationModeV2;
 }> {
   switch (query.source) {
     case 'best_effort_sys_invocation_status': {
@@ -171,6 +173,7 @@ async function queryCandidates(
         })),
         isCapped: result.rows.length >= limit,
         partial: result.partial,
+        mode: result.mode,
       };
     }
   }
@@ -196,13 +199,16 @@ export async function selectVqueueInvocationCandidates(
       isCapped: boolean;
       readUpTo?: string;
       partial?: VqueueListPartialResult;
+      mode: ResolvedInvocationModeV2;
     }
   | { error: string }
 > {
   if (queryPlan.error) return { error: queryPlan.error };
   const selected = sourcePlansToExecute(queryPlan, sort);
   if ('error' in selected) return selected;
-  if (selected.sourcePlans.length === 0) return { rows: [], isCapped: false };
+  if (selected.sourcePlans.length === 0) {
+    return { rows: [], isCapped: false, mode };
+  }
 
   const queryResults = await Promise.all(
     selected.sourcePlans.map((sourcePlan) =>
@@ -233,6 +239,10 @@ export async function selectVqueueInvocationCandidates(
   return {
     rows: [...candidatesById.values()],
     isCapped: queryResults.some((result) => result.isCapped),
+    mode: readModeOfSources(
+      mode,
+      queryResults.map((result) => result.mode),
+    ),
     ...(readUpTo !== undefined && { readUpTo }),
     ...(partial && { partial }),
   };

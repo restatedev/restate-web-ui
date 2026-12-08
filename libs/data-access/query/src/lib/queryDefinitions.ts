@@ -177,7 +177,7 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/candidate-queue-count': {
     description:
-      'Count matching VQueues to detect when the bounded queue selection made the invocations list partial.',
+      'Count matching VQueues to detect when the bounded queue selection made the invocations list or count partial.',
     shape:
       'SELECT COUNT(1) FROM (SELECT id FROM sys_vqueue_meta WHERE <queue filters> LIMIT 100001)',
     tables: ['sys_vqueue_meta'],
@@ -200,7 +200,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Select invocation candidates for the invocations list from VQueues bounded by queue-level metadata filters.',
     shape:
-      'SELECT entry_id[, <sort>] FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters> LIMIT 100000) [AND <stage/status>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000',
+      'SELECT entry_id[, <sort>] FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters> LIMIT 100000) [AND <stage/status>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled, entries with target columns: FROM (… LIMIT 1000000)]',
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'invocations-v2/candidates-from-vqueues': {
@@ -228,7 +228,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Count invocations matching the current filters, using queue metadata to narrow the VQueues scanned.',
     shape:
-      'SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters>) [AND <stage/status>] [sampled: FROM (… LIMIT 1000000)]',
+      'SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters> [LIMIT 100000, sampled request on entries without target columns]) [AND <stage/status>] [sampled, entries with target columns: FROM (… LIMIT 1000000)]',
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'invocations-v2/count-from-vqueues': {
@@ -310,14 +310,14 @@ export const QUERY_DEFINITIONS = {
     description:
       'Break down finished-entry outcomes for the invocations summary’s Completed stage.',
     shape:
-      "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'finished' [AND scope IN (…), V2 | AND id IN (SELECT id FROM sys_vqueue_meta WHERE <filters> AND num_finished > 0 LIMIT 100000)] GROUP BY status [sampled: FROM (… [AND scope IN (…), V2] LIMIT 1000000)]",
+      "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'finished' [AND scope IN (…), V2 | AND id IN (SELECT id FROM sys_vqueue_meta WHERE <filters> AND num_finished > 0 LIMIT 100000)] GROUP BY status [sampled, unless the sys_vqueue_meta subquery runs on entries without target columns: FROM (… [AND scope IN (…), V2] LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'invocations-v2/summary-vqueue-inbox': {
     description:
       'Break down inbox-stage entry statuses for the invocations summary’s Inbox stage.',
     shape:
-      "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'inbox' [AND scope IN (…), V2 | AND id IN (SELECT id FROM sys_vqueue_meta WHERE <filters> AND num_inbox > 0 LIMIT 100000)] GROUP BY status [sampled: FROM (… [AND scope IN (…), V2] LIMIT 1000000)]",
+      "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'inbox' [AND scope IN (…), V2 | AND id IN (SELECT id FROM sys_vqueue_meta WHERE <filters> AND num_inbox > 0 LIMIT 100000)] GROUP BY status [sampled, unless the sys_vqueue_meta subquery runs on entries without target columns: FROM (… [AND scope IN (…), V2] LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'invocations-v2/summary-vqueue-meta': {

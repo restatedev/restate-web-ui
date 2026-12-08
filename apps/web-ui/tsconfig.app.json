@@ -147,6 +147,9 @@
       "path": "../../libs/ui/nav/tsconfig.lib.json"
     },
     {
+      "path": "../../libs/util/errors/tsconfig.lib.json"
+    },
+    {
       "path": "../../libs/util/react-query/tsconfig.lib.json"
     },
     {

@@ -100,11 +100,35 @@ function parseInvocationFuture(value?: string): InvocationFuture | undefined {
   }
 }
 
+function toVqueueState(
+  vqueue?: VqueueStatus,
+): components['schemas']['InvocationVqueueStateV2'] | undefined {
+  return vqueue?.stage && vqueue.status
+    ? {
+        vqueue_id: vqueue.vqueue_id,
+        stage: vqueue.stage,
+        status: vqueue.status,
+        next_at: vqueue.next_at,
+        created_at: vqueue.created_at,
+        transitioned_at: vqueue.transitioned_at,
+        first_attempt_at: vqueue.first_attempt_at,
+        latest_attempt_at: vqueue.latest_attempt_at,
+        first_runnable_at: vqueue.first_runnable_at,
+        retry_attempts: vqueue.retry_attempts,
+        retry_count_since_last_stored_command:
+          vqueue.retry_count_since_last_stored_command,
+        num_attempts: vqueue.num_attempts,
+        num_errors: vqueue.num_errors,
+        deployment: vqueue.deployment,
+      }
+    : undefined;
+}
+
 export function convertInvocation(
   invocation: RawInvocation,
   vqueue?: VqueueStatus,
   transientError?: TransientError,
-): Invocation {
+): components['schemas']['InvocationV2'] {
   // VQueue status is authoritative whenever its point lookup returns a row.
   // If the overlay is unavailable, retain invocation status rather than hiding
   // an invocation that still exists in sys_invocation.
@@ -122,6 +146,7 @@ export function convertInvocation(
     merged.pinned_service_protocol_version === undefined ||
     merged.pinned_service_protocol_version > 6;
 
+  const vqueueState = toVqueueState(vqueue);
   const computedStatus = getComputedInvocationStatus(
     merged,
     vqueue?.retry_count_since_last_stored_command,
@@ -136,6 +161,7 @@ export function convertInvocation(
       ? parseInvocationFuture(suspended_waiting_future_json)
       : undefined,
     ...computedStatus,
+    ...(vqueueState && { vqueue: vqueueState }),
   };
 }
 
@@ -171,30 +197,8 @@ export function convertInvocationV2(
                 requestTime)
             : (rawInvocation.completed_at ?? requestTime),
         );
-  const vqueueState =
-    vqueue?.stage && vqueue.status
-      ? {
-          vqueue_id: vqueue.vqueue_id,
-          stage: vqueue.stage,
-          status: vqueue.status,
-          next_at: vqueue.next_at,
-          created_at: vqueue.created_at,
-          transitioned_at: vqueue.transitioned_at,
-          first_attempt_at: vqueue.first_attempt_at,
-          latest_attempt_at: vqueue.latest_attempt_at,
-          first_runnable_at: vqueue.first_runnable_at,
-          retry_attempts: vqueue.retry_attempts,
-          retry_count_since_last_stored_command:
-            vqueue.retry_count_since_last_stored_command,
-          num_attempts: vqueue.num_attempts,
-          num_errors: vqueue.num_errors,
-          deployment: vqueue.deployment,
-        }
-      : undefined;
-
   return {
     ...invocation,
     duration,
-    ...(vqueueState && { vqueue: vqueueState }),
   };
 }

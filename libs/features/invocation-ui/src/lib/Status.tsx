@@ -12,15 +12,18 @@ import { DropdownSection } from '@restate/ui-dropdown';
 import { ErrorBanner } from '@restate/ui-error';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Popover, PopoverContent, PopoverTrigger } from '@restate/ui-popover';
+import { HoverTooltip } from '@restate/ui-tooltip';
 import { RestateError } from '@restate/util-errors';
 import { tv } from '@restate/util-styles';
-import { formatOrdinals } from '@restate/util-intl';
+import { formatOrdinals, formatRoundedDuration } from '@restate/util-intl';
+import { useSnapshotTime } from '@restate/util-snapshot-time';
 import { Ellipsis, Spinner } from '@restate/ui-loading';
-import { StatusTimeline } from './StatusTimeline';
+import { getLastStatusChange, StatusTimeline } from './StatusTimeline';
 import { useInvocationTableLook } from './InvocationTableLook';
 import { AwaitingOn } from './journal/entries/AwaitingOn';
 import { StatusFitContext, statusFitStyles, useStatusFit } from './StatusFit';
-import { type PropsWithChildren, useState } from 'react';
+import { type PropsWithChildren, type ReactNode, useState } from 'react';
+import { StatusDetails } from './StatusDetails';
 
 export function getRestateError(invocation?: Invocation) {
   if (!invocation) {
@@ -198,6 +201,10 @@ const STATUS_LABEL: Record<InvocationComputedStatus2, string> = {
 
 export type StatusDensity = 'default' | 'fit';
 
+const labelTriggerStyles = tv({
+  base: 'mx-[-0.1em] min-w-0 truncate rounded-xs px-[0.1em] underline decoration-current/40 decoration-dashed decoration-from-font underline-offset-[0.2em] hover:bg-tint hover:decoration-current/70',
+});
+
 export function InvocationStatusBadge({
   status,
   className,
@@ -207,6 +214,7 @@ export function InvocationStatusBadge({
   hasAwaitingOn = false,
   mini = false,
   density,
+  details,
   children,
 }: PropsWithChildren<{
   status: InvocationComputedStatus2;
@@ -218,6 +226,8 @@ export function InvocationStatusBadge({
   mini?: boolean | 'md';
   /** `fit` matches the height of fit target chips and keeps one line in a table cell. Defaults to the surrounding `Status` density. */
   density?: StatusDensity;
+  /** Shows on hover over the status label. */
+  details?: ReactNode;
 }>) {
   const variant = getBadgeVariant(status, isRetrying);
   const isCompact = useInvocationTableLook() === 'compact';
@@ -239,9 +249,15 @@ export function InvocationStatusBadge({
         isFit,
       })}
     >
-      <Ellipsis visible={status === 'running' && !isCompact && !isFit}>
-        {STATUS_LABEL[status]}
-      </Ellipsis>
+      {details ? (
+        <HoverTooltip className={labelTriggerStyles()} content={details}>
+          {STATUS_LABEL[status]}
+        </HoverTooltip>
+      ) : (
+        <Ellipsis visible={status === 'running' && !isCompact && !isFit}>
+          {STATUS_LABEL[status]}
+        </Ellipsis>
+      )}
       {children}
     </Badge>
   );
@@ -268,6 +284,19 @@ export function Status({
   const isFit = density === 'fit';
   const isCompact = useInvocationTableLook() === 'compact' || isFit;
   const row = statusRowStyles({ isCompact, isFit });
+  const now = useSnapshotTime();
+  const hasRetryTime =
+    timeline &&
+    isRetrying &&
+    Boolean(
+      status === 'backing-off'
+        ? (getLastStatusChange(invocation) ??
+            (invocation.next_retry_at &&
+              new Date(invocation.next_retry_at).getTime() > now))
+        : (invocation.last_start_at ?? invocation.running_at),
+    );
+  const lastFailureTitle =
+    status === 'backing-off' ? getNextRetryText(invocation, now) : undefined;
   return (
     <StatusFitContext.Provider value={isFit}>
       <div className={row.root()}>
@@ -278,6 +307,9 @@ export function Status({
           hasError={status === 'failed'}
           hasPausedError={isPaused}
           mini={mini}
+          details={
+            isFit ? <StatusDetails invocation={invocation} /> : undefined
+          }
           hasAwaitingOn={Boolean(
             (status === 'running' && invocation.last_awaiting_on_future_json) ||
             (status === 'suspended' &&
@@ -291,13 +323,20 @@ export function Status({
           <StatusSecondary mini={mini}>
             {(status === 'failed' || isRetrying) &&
               (isRetrying && !invocation.last_failure ? (
-                <TransientLastError invocation={invocation} error={error} />
+                <TransientLastError
+                  invocation={invocation}
+                  error={error}
+                  popoverTitle={lastFailureTitle}
+                  isNextToTime={hasRetryTime}
+                />
               ) : (
                 <LastError
                   isRetrying={isRetrying}
                   isFailed={status === 'failed'}
                   error={error}
                   attemptCount={invocation.retry_count}
+                  popoverTitle={lastFailureTitle}
+                  isNextToTime={hasRetryTime}
                 />
               ))}
             {isPaused && <PausedLastError invocationId={invocation.id} />}
@@ -334,6 +373,14 @@ export function Status({
       </div>
     </StatusFitContext.Provider>
   );
+}
+
+export function getNextRetryText(invocation: Invocation, now: number) {
+  if (!invocation.next_retry_at) return undefined;
+  const nextRetryIn = new Date(invocation.next_retry_at).getTime() - now;
+  return nextRetryIn > 0
+    ? `Next retry in ${formatRoundedDuration(nextRetryIn, { relative: true })}`
+    : `Retry was due ${formatRoundedDuration(-nextRetryIn, { relative: true })} ago, still waiting to run`;
 }
 
 function PausedLastError({ invocationId }: { invocationId: string }) {
@@ -383,9 +430,13 @@ function PausedLastError({ invocationId }: { invocationId: string }) {
 function TransientLastError({
   invocation,
   error: fallbackError,
+  popoverTitle,
+  isNextToTime,
 }: {
   invocation: Invocation;
   error?: RestateError;
+  popoverTitle?: string;
+  isNextToTime?: boolean;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const {
@@ -416,6 +467,8 @@ function TransientLastError({
       emptyMessage="No transient error was recorded."
       attemptCount={invocation.retry_count}
       onOpenChange={setIsOpen}
+      popoverTitle={popoverTitle}
+      isNextToTime={isNextToTime}
     />
   );
 }
@@ -486,7 +539,18 @@ const attemptStyles = tv({
   base: 'opacity2-80 font-normal',
   variants: {
     isFit: { true: '@max-[15rem]/status:hidden', false: '' },
+    isNextToTime: { true: '', false: '' },
   },
+  compoundVariants: [{ isFit: true, isNextToTime: true, class: 'hidden' }],
+});
+
+const chevronStyles = tv({
+  base: '',
+  variants: {
+    isFit: { true: '@max-[12rem]/status:hidden', false: '' },
+    isNextToTime: { true: '', false: '' },
+  },
+  compoundVariants: [{ isFit: true, isNextToTime: true, class: 'hidden' }],
 });
 
 const ERROR_CODE_REGEXP = /^\[(?<restate_code>\d+)\]/;
@@ -503,6 +567,7 @@ export function LastError({
   loadingMessage,
   emptyMessage,
   onOpenChange,
+  isNextToTime = false,
 }: {
   isRetrying: boolean;
   isFailed: boolean;
@@ -516,6 +581,7 @@ export function LastError({
   loadingMessage?: string;
   emptyMessage?: string;
   onOpenChange?: (isOpen: boolean) => void;
+  isNextToTime?: boolean;
 }) {
   const hasStack = error?.message.includes('\n') || !!error?.stack;
   const isLargeError = Boolean(error && error?.message.length > 200);
@@ -566,7 +632,9 @@ export function LastError({
           ) : attemptCount ? (
             <span className={isFit ? fit.detailValue() : 'truncate'}>
               {formatOrdinals(attemptCount)}{' '}
-              <span className={attemptStyles({ isFit })}>attempt</span>
+              <span className={attemptStyles({ isFit, isNextToTime })}>
+                attempt
+              </span>
             </span>
           ) : null}
           {canOpen && (
@@ -574,7 +642,7 @@ export function LastError({
               name={IconName.ChevronsUpDown}
               size="xs"
               tone="muted"
-              className={isFit ? fit.detailChevrons() : undefined}
+              className={chevronStyles({ isFit, isNextToTime })}
             />
           )}
         </Button>

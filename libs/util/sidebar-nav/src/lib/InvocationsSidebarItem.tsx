@@ -41,7 +41,6 @@ interface InvocationShortcut {
 const DEFAULT_PRESET_COLUMNS = [
   'id',
   'created_at',
-  'transitioned_at',
   'duration',
   'target',
   'status',

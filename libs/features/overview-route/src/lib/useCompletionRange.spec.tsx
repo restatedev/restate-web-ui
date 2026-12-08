@@ -73,6 +73,27 @@ describe('useCompletionRange', () => {
     );
   });
 
+  it('reads a bounded range exactly when only exact reads are allowed', () => {
+    const { result } = renderHook(() =>
+      useCompletionRange({
+        breakdownMode: 'estimate',
+        refetchInterval: () => 30_000,
+        readsExactOnly: true,
+      }),
+    );
+
+    act(() => result.current.setTimeRange('P1D'));
+
+    expect(result.current.isSampled).toBe(false);
+    expect(useFinishedInvocationsBreakdownV2Mock).toHaveBeenLastCalledWith(
+      {
+        mode: { type: 'exact' },
+        startTime: expect.any(String),
+      },
+      expect.objectContaining({ enabled: true }),
+    );
+  });
+
   it('reuses a partial sampled summary for estimated overall counts', () => {
     const { result } = renderHook(() =>
       useCompletionRange({

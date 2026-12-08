@@ -26,7 +26,7 @@ const STATUS_SINCE_ORDERS: Record<string, string> = {
 };
 
 describe('invocation shortcut sorting', () => {
-  it('sorts Completed and Held up by Status since where an index serves it', () => {
+  it('sorts Completed and Held up by Last status change where an index serves it', () => {
     for (const id of [...STATUS_PRESETS, 'all']) {
       const order = STATUS_SINCE_ORDERS[id];
       expect(sort(getInvocationPresetSearch(id, 'stage-index'))).toEqual(
@@ -35,7 +35,7 @@ describe('invocation shortcut sorting', () => {
     }
   });
 
-  it('sorts by created_at in the same direction where Status since is a full scan', () => {
+  it('sorts by created_at in the same direction where Last status change is a full scan', () => {
     for (const transitionSort of ['stage-columns', undefined] as const) {
       for (const id of [...STATUS_PRESETS, 'all']) {
         expect(sort(getInvocationPresetSearch(id, transitionSort))).toEqual([
@@ -46,7 +46,7 @@ describe('invocation shortcut sorting', () => {
     }
   });
 
-  it('sorts every preset by Status since with the legacy indexes', () => {
+  it('sorts every preset by Last status change with the legacy indexes', () => {
     for (const id of [...STATUS_PRESETS, 'all']) {
       expect(sort(getInvocationPresetSearch(id, 'entry-tables'))).toEqual([
         'transitioned_at',
@@ -61,7 +61,7 @@ describe('invocation shortcut columns', () => {
     return new URLSearchParams(search).getAll('column');
   }
 
-  it('shows Status since instead of Modified at on every server', () => {
+  it('carries the default columns on every server', () => {
     for (const transitionSort of [
       'stage-index',
       'stage-columns',
@@ -69,8 +69,21 @@ describe('invocation shortcut columns', () => {
       undefined,
     ] as const) {
       expect(columns(getInvocationPresetSearch('all', transitionSort))).toEqual(
-        ['id', 'created_at', 'transitioned_at', 'duration', 'target', 'status'],
+        ['id', 'created_at', 'duration', 'target', 'status'],
       );
+    }
+  });
+
+  it('keeps the columns the user picked in Held up', () => {
+    for (const transitionSort of [
+      'stage-index',
+      'stage-columns',
+      'entry-tables',
+      undefined,
+    ] as const) {
+      expect(
+        columns(getInvocationPresetSearch('stuck', transitionSort)),
+      ).toEqual([]);
     }
   });
 });

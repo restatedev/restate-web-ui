@@ -107,6 +107,35 @@ const timelineStyles = tv({
   },
 });
 
+function readField(
+  invocation: Invocation,
+  field: keyof Invocation | ((inv: Invocation) => unknown),
+) {
+  return typeof field === 'function' ? field(invocation) : invocation[field];
+}
+
+function isInFuture(field: keyof Invocation) {
+  return (invocation: Invocation, now: number) => {
+    const value = invocation[field];
+    return typeof value === 'string' && new Date(value).getTime() > now;
+  };
+}
+
+function isInPast(field: keyof Invocation) {
+  const inFuture = isInFuture(field);
+  return (invocation: Invocation, now: number) => !inFuture(invocation, now);
+}
+
+export function getLastStatusChange(
+  invocation: Invocation,
+): string | undefined {
+  const vqueue =
+    'vqueue' in invocation
+      ? (invocation.vqueue as { transitioned_at?: string } | undefined)
+      : undefined;
+  return vqueue?.transitioned_at;
+}
+
 function withStatusTimeline(
   params: {
     suffix?: string;
@@ -114,26 +143,27 @@ function withStatusTimeline(
     compactPrefix?: string;
     keepPrefix?: boolean;
     tooltipTitle: string;
-    field: keyof Invocation;
-    condition?: (inv: Invocation) => boolean;
+    field: keyof Invocation | ((inv: Invocation) => unknown);
+    condition?: (inv: Invocation, now: number) => boolean;
   }[],
   showRetention?: boolean,
 ) {
   return (props: { invocation: Invocation }) => {
     const isFit = useStatusFit();
     const isCompact = useInvocationTableLook() === 'compact' || isFit;
-    const index = params.findIndex(
+    const now = useSnapshotTime();
+    const param = params.find(
       ({ field, condition }) =>
-        props.invocation[field] && (!condition || condition(props.invocation)),
+        readField(props.invocation, field) &&
+        (!condition || condition(props.invocation, now)),
     );
-    const param = params.at(index);
     if (!param) {
       return null;
     }
     const { suffix, field, tooltipTitle, keepPrefix } = param;
     const prefix =
       isCompact && param.compactPrefix ? param.compactPrefix : param.prefix;
-    const value = props.invocation[field];
+    const value = readField(props.invocation, field);
     if (typeof value !== 'string') {
       return null;
     }
@@ -208,8 +238,15 @@ const STATUS_TIMELINE_COMPONENTS: Partial<
   'backing-off': withStatusTimeline([
     {
       prefix: 'for',
+      field: getLastStatusChange,
+      tooltipTitle: 'Backing off since',
+    },
+    {
+      prefix: 'in',
+      keepPrefix: true,
       field: 'next_retry_at',
-      tooltipTitle: 'Will run at',
+      tooltipTitle: 'Next retry at',
+      condition: isInFuture('next_retry_at'),
     },
   ]),
   running: withStatusTimeline([
@@ -246,6 +283,13 @@ const STATUS_TIMELINE_COMPONENTS: Partial<
       keepPrefix: true,
       field: 'scheduled_start_at',
       tooltipTitle: 'Scheduled to run at',
+      condition: isInFuture('scheduled_start_at'),
+    },
+    {
+      suffix: 'late',
+      field: 'scheduled_start_at',
+      tooltipTitle: 'Was due to run at, waiting to run',
+      condition: isInPast('scheduled_start_at'),
     },
     {
       suffix: 'ago',
@@ -260,7 +304,20 @@ const STATUS_TIMELINE_COMPONENTS: Partial<
       tooltipTitle: 'Waiting since',
     },
   ]),
-  ready: undefined,
+  ready: withStatusTimeline([
+    {
+      prefix: 'for',
+      field: getLastStatusChange,
+      tooltipTitle: 'Ready since',
+    },
+  ]),
+  yielded: withStatusTimeline([
+    {
+      prefix: 'for',
+      field: getLastStatusChange,
+      tooltipTitle: 'Yielded since',
+    },
+  ]),
 };
 
 export function StatusTimeline({ invocation }: { invocation: Invocation }) {
