@@ -7,9 +7,10 @@ import {
 } from '../shared.js';
 import {
   invocationStatusSemiJoin,
-  invocationStatusSemiJoinMode,
   invocationStatusSemiJoinPartial,
+  selectsOnlyLiveStatuses,
 } from './invocationStatusSemiJoin.js';
+import { semiJoinReadMode } from './semiJoinReadMode.js';
 import type {
   InvocationCandidateRow,
   SysVqueuesQueryPlan,
@@ -36,18 +37,21 @@ export async function queryCandidatesFromSysVqueues(
 ): Promise<{
   rows: InvocationCandidateRow[];
   partial?: VqueueListPartialResult;
+  mode: ResolvedInvocationModeV2;
 }> {
   const entries = vqueueEntriesTable(context.features);
   const statusPredicates = vqueueStatusPredicates(query.statuses, 'v');
   const sortColumn = query.sort
     ? vqueueColumnForSort(query.sort.field, 'v', entries.table)
     : undefined;
+  const onlyLive = selectsOnlyLiveStatuses(query.statuses);
   const semiJoin = invocationStatusSemiJoin(
     query.invocationStatusFilters,
+    onlyLive,
     'v',
     '        ',
   );
-  const readMode = invocationStatusSemiJoinMode(context, mode, semiJoin);
+  const readMode = semiJoinReadMode(context, mode, semiJoin);
   const clauses = [
     ...statusPredicates,
     ...vqueueFilterClauses(query.filters, entries.table, 'v', context.features),
@@ -77,11 +81,18 @@ export async function queryCandidatesFromSysVqueues(
     'invocations-v2/candidates-from-vqueues',
   ) as Promise<{ rows: InvocationCandidateRow[] }>;
 
-  if (readMode.type === 'sampled' || !semiJoin) return candidatesPromise;
+  if (readMode.type === 'sampled' || !semiJoin) {
+    const { rows } = await candidatesPromise;
+    return { rows, mode: readMode };
+  }
 
   const [candidates, partial] = await Promise.all([
     candidatesPromise,
-    invocationStatusSemiJoinPartial(context, query.invocationStatusFilters),
+    invocationStatusSemiJoinPartial(
+      context,
+      query.invocationStatusFilters,
+      onlyLive,
+    ),
   ]);
-  return { rows: candidates.rows, ...(partial && { partial }) };
+  return { rows: candidates.rows, mode: readMode, ...(partial && { partial }) };
 }

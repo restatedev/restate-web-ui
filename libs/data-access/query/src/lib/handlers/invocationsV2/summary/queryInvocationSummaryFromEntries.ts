@@ -19,9 +19,10 @@ import { resolveInvocationStatusSelection } from '../list/createVqueueListQueryP
 import {
   invocationStatusSemiJoin,
   invocationStatusSemiJoinFilters,
-  invocationStatusSemiJoinMode,
   invocationStatusSemiJoinPartial,
+  selectsOnlyLiveStatuses,
 } from '../list/invocationStatusSemiJoin.js';
+import { semiJoinReadMode } from '../list/semiJoinReadMode.js';
 import {
   vqueueFilterClauses,
   vqueueSampleColumns,
@@ -81,12 +82,16 @@ export async function queryInvocationSummaryFromEntries(
         ),
     ),
   );
+  const onlyLive = statuses
+    ? selectsOnlyLiveStatuses(statuses)
+    : view === 'live-stages';
   const semiJoin = invocationStatusSemiJoin(
     invocationStatusFilters,
+    onlyLive,
     'v',
     '        ',
   );
-  const readMode = invocationStatusSemiJoinMode(context, mode, semiJoin);
+  const readMode = semiJoinReadMode(context, mode, semiJoin);
   const filterClauses = [
     ...vqueueFilterClauses(filters, entries.table, 'v', context.features),
     ...(semiJoin ? [semiJoin] : []),
@@ -133,7 +138,11 @@ export async function queryInvocationSummaryFromEntries(
     ) as Promise<{ rows: EntryCountRow[] }>,
     readMode.type === 'sampled'
       ? undefined
-      : invocationStatusSemiJoinPartial(context, invocationStatusFilters),
+      : invocationStatusSemiJoinPartial(
+          context,
+          invocationStatusFilters,
+          onlyLive,
+        ),
   ]);
 
   const stageCounts = new Map<string, number>();
@@ -197,5 +206,6 @@ export async function queryInvocationSummaryFromEntries(
           : left.service.localeCompare(right.service),
       ),
     isPartial: countsArePartial || !groupsByService,
+    mode: readMode,
   };
 }

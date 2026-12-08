@@ -17,14 +17,14 @@ invocation status rather than hiding an existing invocation.
 
 ## `POST /query/v2/invocations`
 
-| Request                                              | Candidate query                                                                                                                                            |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ID equality/list                                     | Point-read `sys_invocation` and `sys_vqueue_entry_status`                                                                                                  |
-| Request requiring invocation-status filters/sort     | `sys_invocation_status [status + filters] [ORDER BY created_at/transitioned_at] LIMIT N`                                                                   |
-| Entire request available from VQueues                | `[stage/status-pruned] sys_vqueues [filters] [ORDER BY created_at/transitioned_at] LIMIT N`; omitted statuses means all VQueue entries                     |
-| Granular live statuses plus queue metadata filter    | `sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service/scope/limit-key + counters LIMIT 100K) ... LIMIT N`                                 |
-| Backoffs plus filters only invocation status has     | `sys_vqueues [stage/status] [entry filters] AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <those filters> LIMIT 100K) ... LIMIT N`           |
-| Granular live statuses plus other invocation filters | Read at most 500 ordered IDs from `sys_invocation_status`, point-refine them through `sys_vqueue_entry_status`, and report a full candidate set as partial |
+| Request                                              | Candidate query                                                                                                                                                              |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ID equality/list                                     | Point-read `sys_invocation` and `sys_vqueue_entry_status`; with Backoffs, a first `sys_vqueue_entry_status` point read drops the IDs that don't match                        |
+| Request requiring invocation-status filters/sort     | `sys_invocation_status [status + filters] [ORDER BY created_at/transitioned_at] LIMIT N`                                                                                     |
+| Entire request available from VQueues                | `[stage/status-pruned] sys_vqueues [filters] [ORDER BY created_at/transitioned_at] LIMIT N`; omitted statuses means all VQueue entries                                       |
+| Granular live statuses plus queue metadata filter    | `sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service/scope/limit-key + counters LIMIT 100K) ... LIMIT N`                                                   |
+| Backoffs plus filters only invocation status has     | `sys_vqueues [stage/status] [entry filters] AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <those filters> [AND status <> 'completed'] LIMIT 100K) ... LIMIT N` |
+| Granular live statuses plus other invocation filters | Read at most 500 ordered IDs from `sys_invocation_status`, point-refine them through `sys_vqueue_entry_status`, and report a full candidate set as partial                   |
 
 Candidate plans are named by their physical source: `sys_invocation_status`,
 best-effort `sys_invocation_status`, `sys_vqueues`, or
@@ -85,12 +85,16 @@ when the bound is reached, as unselective filters such as Ingress callers do.
 The subquery also repeats the queue attributes both tables have (service,
 scope, limit key, VQueue), so Backoffs with a service and a handler reads only
 that service's invocations. Backoffs with only filters queue metadata has keeps
-the metadata semi-join. An invocation ID skips the population read, so the
-list, the count and the summary don't apply Backoffs to it, as with the stage.
-On 1.8.1, whose entries lack the target columns, a `LIMIT` sample of entries
-combined with a semi-join stalls every query on the server until the client
-disconnects, so there the list, the count and the summary read the whole
-entries table instead (`invocationStatusSemiJoinMode`). On labs with 216k and 274k invocations, the list, count and summary took
+the metadata semi-join. When every picked status is live, the subquery and its
+count also skip finished invocations (`ss.status <> 'completed'`), so completed
+history doesn't use up the bound. An invocation ID skips the population read,
+so one point read of `sys_vqueue_entry_status` for those IDs checks Backoffs,
+and the list, the count, the summary and batch actions get only the IDs that
+match (`withIdsMatchingEntryFilters`). On 1.8.1, whose entries lack the target
+columns, a `LIMIT` sample of entries combined with a semi-join stalls every
+query on the server until the client disconnects, so there the list, the count
+and the summary read the whole entries table instead (`semiJoinReadMode`) and
+report the mode as exact. On labs with 216k and 274k invocations, the list, count and summary took
 46–80 ms at the median, and counts matched a join wherever the result wasn't
 partial.
 

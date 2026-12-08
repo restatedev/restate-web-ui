@@ -155,6 +155,7 @@ async function queryCandidates(
         })),
         isCapped: result.rows.length >= limit,
         partial: result.partial,
+        mode: result.mode,
       };
     }
 

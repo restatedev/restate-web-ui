@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { QueryContext } from '../../shared.js';
+import { selectInvocationCandidatesV2 } from '../selectInvocationCandidatesV2.js';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
 const V1_FEATURES = [
@@ -48,6 +50,16 @@ const services = (value: string[]) => ({
   operation: 'IN',
   value,
 });
+const INVOCATION_IDS = {
+  field: 'id',
+  type: 'STRING_LIST',
+  operation: 'IN',
+  value: ['inv_1', 'inv_2'],
+};
+const ONLY_FIRST_ID_BACKED_OFF = (statement: string) =>
+  statement.includes("v.entry_id IN ('inv_1', 'inv_2')")
+    ? [{ entry_id: 'inv_1' }]
+    : [];
 const SEMI_JOIN_LIMIT_REACHED = (statement: string) =>
   statement.includes('AS invocation_count')
     ? [{ invocation_count: 100_001 }]
@@ -491,6 +503,7 @@ describe('Backoffs filter', () => {
                 SELECT ss.id
                 FROM sys_invocation_status ss
                 WHERE ss.target_service_key = 'order-7'
+                  AND ss.status <> 'completed'
                 LIMIT 100000
               )
             ORDER BY v.created_at DESC NULLS LAST
@@ -501,6 +514,7 @@ describe('Backoffs filter', () => {
               SELECT ss.id
               FROM sys_invocation_status ss
               WHERE ss.target_service_key = 'order-7'
+                AND ss.status <> 'completed'
               LIMIT 100001
             ) limited_invocations",
       ]
@@ -550,6 +564,7 @@ describe('Backoffs filter', () => {
                 SELECT ss.id
                 FROM sys_invocation_status ss
                 WHERE ss.target_service_key = 'order-7'
+                  AND ss.status <> 'completed'
                 LIMIT 100000
               )",
         "SELECT
@@ -558,6 +573,7 @@ describe('Backoffs filter', () => {
               SELECT ss.id
               FROM sys_invocation_status ss
               WHERE ss.target_service_key = 'order-7'
+                AND ss.status <> 'completed'
               LIMIT 100001
             ) limited_invocations",
       ]
@@ -642,6 +658,7 @@ describe('Backoffs filter', () => {
                 FROM sys_invocation_status ss
                 WHERE ss.target_service_name IN ('Builds')
                   AND ss.target_handler_name IN ('build')
+                  AND ss.status <> 'completed'
                 LIMIT 100000
               )
             LIMIT 250",
@@ -652,6 +669,7 @@ describe('Backoffs filter', () => {
               FROM sys_invocation_status ss
               WHERE ss.target_service_name IN ('Builds')
                 AND ss.target_handler_name IN ('build')
+                AND ss.status <> 'completed'
               LIMIT 100001
             ) limited_invocations",
         "SELECT
@@ -680,7 +698,7 @@ describe('Backoffs filter', () => {
   it('reads the whole table before the semi-join where entries lack the target columns', async () => {
     const sampled = { type: 'sampled', sampleSize: 1_000_000 };
 
-    await post(
+    const summary = await post(
       '/v2/invocations/summary',
       {
         filters: [services(['Payments']), backoffs('GREATER_THAN', 0)],
@@ -716,7 +734,7 @@ describe('Backoffs filter', () => {
     `);
 
     sql.length = 0;
-    await post(
+    const count = await post(
       '/v2/invocations/summary',
       {
         filters: [key('order-7'), backoffs('GREATER_THAN', 0)],
@@ -725,7 +743,7 @@ describe('Backoffs filter', () => {
       },
       headers([]),
     );
-    await post(
+    const list = await post(
       '/v2/invocations',
       {
         filters: [key('order-7'), backoffs('GREATER_THAN', 0)],
@@ -740,25 +758,109 @@ describe('Backoffs filter', () => {
     expect(
       sql.filter((statement) => statement.includes('AS invocation_count')),
     ).toHaveLength(2);
+    const bodies = await Promise.all(
+      [summary, count, list].map((response) => response.json()),
+    );
+    expect(bodies.map(({ mode, sample }) => ({ mode, sample }))).toEqual([
+      { mode: 'exact', sample: undefined },
+      { mode: 'exact', sample: undefined },
+      { mode: 'exact', sample: undefined },
+    ]);
   });
 
-  it('keeps Backoffs out of the summary of an invocation ID, as the list does', async () => {
-    const response = await post(
+  it('applies Backoffs to invocation IDs in the list, the count and the summary', async () => {
+    setResponder(ONLY_FIRST_ID_BACKED_OFF);
+    const filters = [INVOCATION_IDS, backoffs('GREATER_THAN', 0)];
+
+    const responses = [
+      await post('/v2/invocations', { filters }, V2_HEADERS),
+      await post(
+        '/v2/invocations/summary',
+        { filters, mode: { type: 'exact' }, view: 'count' },
+        V2_HEADERS,
+      ),
+      await post(
+        '/v2/invocations/summary',
+        { filters, mode: { type: 'exact' }, view: 'stages' },
+        V2_HEADERS,
+      ),
+    ];
+
+    expect(responses.map(({ status }) => status)).toEqual([200, 200, 200]);
+    const idChecks = sql.filter((statement) => statement.includes("'inv_2'"));
+    expect(idChecks).toHaveLength(3);
+    expect(idChecks[0]).toMatchInlineSnapshot(`
+      "SELECT
+              v.entry_id,
+              v.entry_kind,
+              v.vqueue_id,
+              v.stage,
+              v.status,
+              v.next_at,
+              v.created_at,
+              v.transitioned_at,
+              v.first_attempt_at,
+              v.latest_attempt_at,
+              v.first_runnable_at,
+              v.retry_attempts,
+              v.retry_count_since_last_stored_command,
+              v.num_attempts,
+              v.num_errors,
+              v.deployment
+            FROM sys_vqueue_entry_status v
+            WHERE v.entry_id IN ('inv_1', 'inv_2')
+              AND v.num_errors > 0"
+    `);
+    expect(new Set(idChecks).size).toBe(1);
+    const [invocationRead, entryRead, ...counts] = sql.filter(
+      (statement) => !idChecks.includes(statement),
+    );
+    expect(invocationRead).toContain("WHERE i.id IN ('inv_1')");
+    expect(entryRead).toContain("WHERE v.entry_id IN ('inv_1')");
+    expect(counts).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              COUNT(1) AS count
+            FROM sys_invocation_status ss
+            WHERE ss.id IN ('inv_1')",
+        "SELECT
+              ss.target_service_name AS service_name,
+              ss.effective_status AS bucket,
+              COUNT(1) AS count
+            FROM sys_invocation_status ss
+            WHERE ss.id IN ('inv_1')
+            GROUP BY
+              ss.target_service_name,
+              ss.effective_status",
+      ]
+    `);
+  });
+
+  it('gives batch actions only the invocation IDs that match Backoffs', async () => {
+    const context = {
+      features: new Set(V2_FEATURES),
+      query: async (statement: string) => ({
+        rows: ONLY_FIRST_ID_BACKED_OFF(statement),
+      }),
+    } as unknown as QueryContext;
+
+    const result = await selectInvocationCandidatesV2(context, {
+      filters: [INVOCATION_IDS, backoffs('GREATER_THAN', 0)],
+      mode: { type: 'exact' },
+      includeInvocationDetails: true,
+    } as Parameters<typeof selectInvocationCandidatesV2>[1]);
+
+    expect('rows' in result && result.rows).toEqual([{ id: 'inv_1' }]);
+  });
+
+  it('reads no entries for invocation IDs without Backoffs', async () => {
+    await post(
       '/v2/invocations/summary',
-      {
-        filters: [
-          { field: 'id', type: 'STRING', operation: 'EQUALS', value: 'inv_1' },
-          backoffs('GREATER_THAN', 0),
-        ],
-        mode: { type: 'exact' },
-        view: 'stages',
-      },
+      { filters: [INVOCATION_IDS], mode: { type: 'exact' }, view: 'count' },
       V2_HEADERS,
     );
 
-    expect(response.status).toBe(200);
-    expect(sql.join('\n')).toContain("'inv_1'");
-    expect(sql.join('\n')).not.toContain('num_errors');
+    expect(sql.join('\n')).not.toContain('sys_vqueue_entry_status');
   });
 
   it('keeps the queue semi-join for filters queue metadata has', async () => {

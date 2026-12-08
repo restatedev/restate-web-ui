@@ -21,8 +21,8 @@ import {
 import { invocationStatusSampleColumns } from '../list/invocationStatusPlan.js';
 import {
   invocationStatusSemiJoin,
-  invocationStatusSemiJoinMode,
   invocationStatusSemiJoinPartial,
+  selectsOnlyLiveStatuses,
 } from '../list/invocationStatusSemiJoin.js';
 import {
   readModeOfSources,
@@ -62,12 +62,14 @@ async function queryCountFromSysVqueues(
   mode: ResolvedInvocationModeV2,
 ): Promise<InvocationCountResult> {
   const entries = vqueueEntriesTable(context.features);
+  const onlyLive = selectsOnlyLiveStatuses(query.statuses);
   const semiJoin = invocationStatusSemiJoin(
     query.invocationStatusFilters,
+    onlyLive,
     'v',
     '        ',
   );
-  const readMode = invocationStatusSemiJoinMode(context, mode, semiJoin);
+  const readMode = semiJoinReadMode(context, mode, semiJoin);
   const clauses = [
     ...vqueueStatusPredicates(query.statuses, 'v'),
     ...vqueueFilterClauses(query.filters, entries.table, 'v', context.features),
@@ -88,11 +90,16 @@ async function queryCountFromSysVqueues(
     ) as Promise<{ rows: CountRow[] }>,
     readMode.type === 'sampled'
       ? undefined
-      : invocationStatusSemiJoinPartial(context, query.invocationStatusFilters),
+      : invocationStatusSemiJoinPartial(
+          context,
+          query.invocationStatusFilters,
+          onlyLive,
+        ),
   ]);
   return {
     count: Number(rows[0]?.count ?? 0),
     isPartial: readMode.type === 'sampled' || Boolean(partial),
+    mode: readMode,
   };
 }
 

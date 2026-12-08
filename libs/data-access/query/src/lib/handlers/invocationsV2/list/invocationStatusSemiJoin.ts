@@ -1,10 +1,10 @@
-import { usesVqueueTargetColumns } from '../../../uiFeatures.js';
+import { TERMINAL_INVOCATION_STATUSES } from '../../../invocationStatuses.js';
 import type { QueryContext } from '../../shared.js';
 import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.js';
 import {
   INVOCATION_STATUS_SEMI_JOIN_LIMIT,
   type InvocationFilterV2,
-  type ResolvedInvocationModeV2,
+  type InvocationStatusV2,
 } from '../shared.js';
 import { invocationStatusFilterClauses } from './invocationStatusFilters.js';
 import type { VqueueListPartialResult } from './types.js';
@@ -25,12 +25,38 @@ export function invocationStatusSemiJoinFilters(
   );
 }
 
+export function selectsOnlyLiveStatuses(
+  statuses: readonly InvocationStatusV2[] | undefined,
+) {
+  return (
+    statuses !== undefined &&
+    statuses.length > 0 &&
+    statuses.every(
+      (status) =>
+        !TERMINAL_INVOCATION_STATUSES.includes(
+          status as (typeof TERMINAL_INVOCATION_STATUSES)[number],
+        ),
+    )
+  );
+}
+
+function invocationStatusSemiJoinClauses(
+  filters: InvocationFilterV2[] | undefined,
+  onlyLive: boolean,
+) {
+  const clauses = invocationStatusFilterClauses(filters ?? [], 'ss');
+  return clauses.length > 0 && onlyLive
+    ? [...clauses, "ss.status <> 'completed'"]
+    : clauses;
+}
+
 export function invocationStatusSemiJoin(
   filters: InvocationFilterV2[] | undefined,
+  onlyLive: boolean,
   alias: string,
   indent: string,
 ) {
-  const clauses = invocationStatusFilterClauses(filters ?? [], 'ss');
+  const clauses = invocationStatusSemiJoinClauses(filters, onlyLive);
   if (clauses.length === 0) return undefined;
   return [
     `${alias}.entry_id IN (`,
@@ -42,21 +68,12 @@ export function invocationStatusSemiJoin(
   ].join('\n');
 }
 
-export function invocationStatusSemiJoinMode(
-  context: QueryContext,
-  mode: ResolvedInvocationModeV2,
-  semiJoin: string | undefined,
-): ResolvedInvocationModeV2 {
-  return semiJoin && !usesVqueueTargetColumns(context)
-    ? { type: 'exact' }
-    : mode;
-}
-
 export async function invocationStatusSemiJoinPartial(
   context: QueryContext,
   filters: InvocationFilterV2[] | undefined,
+  onlyLive: boolean,
 ): Promise<VqueueListPartialResult | undefined> {
-  const clauses = invocationStatusFilterClauses(filters ?? [], 'ss');
+  const clauses = invocationStatusSemiJoinClauses(filters, onlyLive);
   if (clauses.length === 0) return undefined;
   const { rows } = (await context.query(
     `
