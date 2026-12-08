@@ -69,9 +69,11 @@ describe('formatRetryBackoff', () => {
 
 describe('formatRetryMaxAttempts', () => {
   it('words the limit like the attempt line', () => {
-    expect(formatRetryMaxAttempts(policy)).toBe('70 attempts, then pauses');
+    expect(formatRetryMaxAttempts(policy)).toBe(
+      '70 failed attempts, then pauses',
+    );
     expect(formatRetryMaxAttempts({ ...policy, onMaxAttempts: 'Kill' })).toBe(
-      '70 attempts, then gets killed',
+      '70 failed attempts, then gets killed',
     );
     expect(formatRetryMaxAttempts({ ...policy, maxAttempts: undefined })).toBe(
       'no attempt limit',

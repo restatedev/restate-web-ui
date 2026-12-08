@@ -32,7 +32,7 @@ function formatOutcome(policy: EffectiveRetryPolicy) {
 export function formatRetryMaxAttempts(policy: EffectiveRetryPolicy) {
   return policy.maxAttempts === undefined
     ? 'no attempt limit'
-    : `${formatNumber(policy.maxAttempts)} attempts, ${formatOutcome(policy)}`;
+    : `${formatNumber(policy.maxAttempts)} failed attempts, ${formatOutcome(policy)}`;
 }
 
 export function getRetryLimit(

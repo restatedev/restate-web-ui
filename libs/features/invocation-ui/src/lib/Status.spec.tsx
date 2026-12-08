@@ -326,6 +326,7 @@ describe('fit density', () => {
           {
             id: 'inv-running',
             status: 'running',
+            isRetrying: true,
             retry_count: 2,
             last_start_at: now,
             running_at: now,
@@ -336,6 +337,26 @@ describe('fit density', () => {
 
     expect(screen.getByText('attempt for')).toBeTruthy();
     expect(screen.queryByText(/Current attempt/)).toBeNull();
+  });
+
+  it('keeps the running time for an invocation that resumed without failing', () => {
+    render(
+      <Status
+        density="fit"
+        invocation={
+          {
+            id: 'inv-resumed',
+            status: 'running',
+            isRetrying: false,
+            retry_count: 4,
+            last_start_at: now,
+            running_at: now,
+          } as Invocation
+        }
+      />,
+    );
+
+    expect(screen.queryByText('attempt for')).toBeNull();
   });
 
   it('names the retrying error chip by its attempt', () => {
@@ -558,7 +579,7 @@ describe('attempts left', () => {
       id: 'inv-charge',
       status: 'backing-off',
       isRetrying: true,
-      retry_count: 2,
+      retry_count: retryAttempts,
       target_service_name: 'Payments',
       target_handler_name: 'charge',
       vqueue: { retry_attempts: retryAttempts },
@@ -596,7 +617,7 @@ describe('attempts left', () => {
   it('keeps the ordinal when the service policy is unknown', () => {
     render(<Status invocation={backingOffCharge(10)} timeline={false} />);
 
-    expect(screen.getByText('2nd')).toBeTruthy();
+    expect(screen.getByText('10th')).toBeTruthy();
     expect(screen.queryByText(/of 70/)).toBeNull();
   });
 
@@ -611,7 +632,7 @@ describe('attempts left', () => {
     );
 
     expect(
-      screen.getByRole('button', { name: 'Last failure, 2nd attempt' }),
+      screen.getByRole('button', { name: 'Last failure, 10th attempt' }),
     ).toBeTruthy();
     expect(screen.queryByText(/of 70/)).toBeNull();
   });

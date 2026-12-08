@@ -771,7 +771,7 @@ describe('InvocationFlowControlCard', () => {
     renderCard(backingOffWithRetries(), undefined, undefined, seedServices);
 
     const link = screen.getByRole('link', {
-      name: '500ms – 1m, ×2 · 6 attempts, then gets killed',
+      name: '500ms – 1m, ×2 · 6 failed attempts, then gets killed',
     });
     expect(link.getAttribute('href')).toBe(
       '/services/ExampleService?handler=run',
@@ -789,7 +789,7 @@ describe('InvocationFlowControlCard', () => {
     );
 
     expect(
-      screen.getByText('500ms – 1m, ×2 · 6 attempts, then gets killed'),
+      screen.getByText('500ms – 1m, ×2 · 6 failed attempts, then gets killed'),
     ).toBeTruthy();
     expect(screen.queryByRole('link')).toBeNull();
   });
@@ -1181,7 +1181,11 @@ describe('InvocationFlowControlCard', () => {
       screen.queryByRole('button', { name: 'Toggle 2 attempts' }),
     ).toBeNull();
     expect(screen.queryByText('Backing off')).toBeNull();
-    expect(screen.queryByText('Retries')).toBeNull();
+    expect(
+      screen.getByRole('listitem', {
+        name: 'Retries: 1 retry, 1 backoff',
+      }),
+    ).toBeTruthy();
   });
 
   it('keeps a running invocation Running when VQueue retry metadata says backing-off', () => {
