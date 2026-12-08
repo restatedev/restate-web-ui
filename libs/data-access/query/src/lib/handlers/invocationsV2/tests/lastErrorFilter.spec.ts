@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import type { QueryContext } from '../../shared.js';
+import {
+  clearResolvedLastErrors,
+  resolveLastErrorFilters,
+} from '../list/lastErrorFilter.js';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
 const lastError = (value: string[]) => ({
@@ -110,6 +115,55 @@ describe('last_error filter', () => {
     ).toHaveLength(1);
   });
 
+  it('applies the other filters to the ids of a batch action', async () => {
+    setResponder((statement) => {
+      if (statement.startsWith('SELECT v.entry_id FROM sys_vqueues')) {
+        return heldUpRows;
+      }
+      if (statement.includes('FROM sys_journal_events')) {
+        return lastFailureRows;
+      }
+      if (statement.includes('FROM sys_invocation ')) {
+        return [
+          {
+            id: 'inv_mismatch',
+            target_service_name: 'Greeter',
+            target_service_key: 'k1',
+            status: 'paused',
+            created_at: '2026-01-01T00:00:01.000Z',
+          },
+          {
+            id: 'inv_handler',
+            target_service_name: 'Greeter',
+            target_service_key: 'k2',
+            status: 'paused',
+            created_at: '2026-01-01T00:00:02.000Z',
+          },
+        ];
+      }
+      return [];
+    });
+    const response = await post('/invocations/kill', {
+      filters: [
+        lastError(['journal-mismatch', 'handler']),
+        {
+          field: 'target_service_key',
+          type: 'STRING',
+          operation: 'EQUALS',
+          value: 'k1',
+        },
+      ],
+    });
+
+    expect(await response.text()).toContain(
+      'invocations_batch_operations/kill',
+    );
+    const hydration = sql.find((statement) =>
+      statement.includes('FROM sys_invocation '),
+    );
+    expect(hydration).toContain("target_service_key = 'k1'");
+  });
+
   it('resolves the filter before a batch action reaches the server', async () => {
     respondWithHeldUp();
     const response = await post('/invocations/kill', {
@@ -167,5 +221,48 @@ describe('last_error filter', () => {
 
     expect(response.status).toBe(400);
     expect(sql).toHaveLength(0);
+  });
+
+  it('reads again for a request that joined a read whose caller went away', async () => {
+    clearResolvedLastErrors();
+    const context = (signal: AbortSignal) =>
+      ({
+        baseUrl: 'http://restate.test',
+        features: new Set<string>(),
+        adminApi: async () => undefined as never,
+        query: (sql: string) =>
+          new Promise<{ rows: Record<string, unknown>[] }>(
+            (resolve, reject) => {
+              const timer = setTimeout(
+                () =>
+                  resolve({
+                    rows: sql.includes('sys_journal_events')
+                      ? [{ id: 'inv_mismatch', error_code: 'RT0016' }]
+                      : [{ entry_id: 'inv_mismatch' }],
+                  }),
+                20,
+              );
+              signal.addEventListener('abort', () => {
+                clearTimeout(timer);
+                reject(new DOMException('aborted', 'AbortError'));
+              });
+            },
+          ),
+      }) satisfies QueryContext;
+    const filters = [lastError(['journal-mismatch'])] as Parameters<
+      typeof resolveLastErrorFilters
+    >[1];
+    const gone = new AbortController();
+    const first = resolveLastErrorFilters(context(gone.signal), filters);
+    const second = resolveLastErrorFilters(
+      context(new AbortController().signal),
+      filters,
+    );
+    gone.abort();
+
+    await expect(first).rejects.toThrow('aborted');
+    await expect(second).resolves.toMatchObject({
+      filters: [{ field: 'id', value: ['inv_mismatch'] }],
+    });
   });
 });

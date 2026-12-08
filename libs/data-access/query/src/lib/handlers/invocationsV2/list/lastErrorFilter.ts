@@ -110,7 +110,14 @@ function heldUpKinds(context: QueryContext, populationQuery: string) {
   }
   const key = `${context.baseUrl}\n${populationQuery}`;
   const cached = resolved.get(key);
-  if (cached) return cached.promise;
+  if (cached) {
+    return cached.promise.catch((error: unknown) => {
+      if ((error as { name?: unknown } | null)?.name === 'AbortError') {
+        return queryHeldUpKinds(context, populationQuery);
+      }
+      throw error;
+    });
+  }
   const promise = queryHeldUpKinds(context, populationQuery);
   resolved.set(key, {
     promise,
