@@ -466,6 +466,40 @@ describe('invocation page query composition', () => {
     expect(result.current.summary.matchingCount?.count).toBe(30);
   });
 
+  it('refreshes only the requests of its own scope', async () => {
+    const { result } = renderHook(
+      () => ({
+        shown: useInvocationSummary({
+          filters: filters('all'),
+          countMode: 'estimate',
+          breakdownSampleSize: 1000,
+        }),
+        poll: useInvocationSummary({
+          filters: filters('all'),
+          countMode: 'estimate',
+          breakdownSampleSize: 1000,
+          scope: 'new-count-poll',
+        }),
+      }),
+      { wrapper: Wrapper },
+    );
+    await waitFor(() => {
+      expect(result.current.shown.isFetching).toBe(false);
+      expect(result.current.poll.isFetching).toBe(false);
+    });
+    const shownUpdatedAt = result.current.shown.dataUpdatedAt;
+    const pollUpdatedAt = result.current.poll.dataUpdatedAt;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    act(() => result.current.shown.refresh());
+    await waitFor(() =>
+      expect(result.current.shown.dataUpdatedAt).toBeGreaterThan(
+        shownUpdatedAt,
+      ),
+    );
+    await waitFor(() => expect(result.current.shown.isFetching).toBe(false));
+    expect(result.current.poll.dataUpdatedAt).toBe(pollUpdatedAt);
+  });
+
   it('keeps a failed stage request unavailable even if the list returned rows', async () => {
     api.request.mockImplementation(async (path, body) => {
       if (body.view === 'stages') throw new Error('Counts unavailable');

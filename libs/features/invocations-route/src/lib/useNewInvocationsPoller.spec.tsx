@@ -1,6 +1,36 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useBackoffPoll } from './useNewInvocationsPoller';
+import type { components } from '@restate/data-access-admin-api-spec';
+import {
+  useBackoffPoll,
+  useNewInvocationsPoller,
+} from './useNewInvocationsPoller';
+
+type Filter = components['schemas']['InvocationV2FilterItem'];
+
+const summary = vi.hoisted(() => ({
+  enabled: [] as (boolean | undefined)[],
+}));
+
+vi.mock('./useInvocationSummary', () => ({
+  useInvocationSummary: ({ enabled }: { enabled?: boolean }) => {
+    summary.enabled.push(enabled);
+    return {
+      data: undefined,
+      dataUpdatedAt: 0,
+      isFetching: false,
+      isError: false,
+      isPlaceholderData: false,
+      matchingCount: undefined,
+      byStage: [],
+      byStatus: [],
+      fullyCountedStages: new Set(),
+      isBreakdownLoading: () => false,
+      isBreakdownError: () => false,
+      refresh: () => undefined,
+    };
+  },
+}));
 
 function setVisibility(state: 'visible' | 'hidden') {
   Object.defineProperty(document, 'visibilityState', {
@@ -69,5 +99,51 @@ describe('useBackoffPoll', () => {
     const { onPoll } = renderPoll('a', false);
     act(() => vi.advanceTimersByTime(10 * 60_000));
     expect(onPoll).not.toHaveBeenCalled();
+  });
+});
+
+describe('useNewInvocationsPoller', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    summary.enabled = [];
+  });
+  afterEach(() => vi.useRealTimers());
+
+  function service(name: string): Filter[] {
+    return [
+      {
+        field: 'target_service_name',
+        type: 'STRING_LIST',
+        operation: 'IN',
+        value: [name],
+      },
+    ];
+  }
+
+  it('waits for the first poll again when the filters return to ones it polled', () => {
+    const { rerender } = renderHook(
+      ({ filters }) =>
+        useNewInvocationsPoller({
+          filters,
+          breakdownSampleSize: 1000,
+          shown: undefined,
+          shownQueryDurationMs: undefined,
+          rowsUpdatedAt: 0,
+          resetKey: 'complete',
+          enabled: true,
+          slowQueryMs: 5000,
+        }),
+      { initialProps: { filters: service('Payments') } },
+    );
+    const isPolling = () => summary.enabled.at(-1);
+    expect(isPolling()).toBe(false);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(isPolling()).toBe(true);
+    rerender({ filters: service('Thumbnail') });
+    expect(isPolling()).toBe(false);
+    rerender({ filters: service('Payments') });
+    expect(isPolling()).toBe(false);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(isPolling()).toBe(true);
   });
 });

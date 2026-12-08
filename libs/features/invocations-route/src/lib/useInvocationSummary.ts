@@ -186,7 +186,10 @@ export function useInvocationSummary({
     // the list request. Reuse it instead of cancelling and issuing a duplicate.
     void Promise.all(
       queryKeys.map((queryKey) =>
-        queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false }),
+        queryClient.invalidateQueries(
+          { queryKey, exact: true },
+          { cancelRefetch: false },
+        ),
       ),
     );
   }, [queryClient, queryKeys]);

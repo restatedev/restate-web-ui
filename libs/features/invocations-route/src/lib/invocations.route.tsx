@@ -508,7 +508,7 @@ function Component() {
         }
       : undefined,
     shownQueryDurationMs: summaryData?.queryDurationMs,
-    rowsUpdatedAt: rowsSnapshot,
+    rowsUpdatedAt: dataUpdate,
     resetKey: listSampled ? 'partial' : 'complete',
     enabled: !isLoading && data != null && !listError && !healthError,
     slowQueryMs,

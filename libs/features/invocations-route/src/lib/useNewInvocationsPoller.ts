@@ -79,6 +79,11 @@ export function useNewInvocationsPoller({
 }) {
   const filtersKey = JSON.stringify(filters ?? []);
   const [startedFor, setStartedFor] = useState<string>();
+  const [polledFilters, setPolledFilters] = useState(filtersKey);
+  if (polledFilters !== filtersKey) {
+    setPolledFilters(filtersKey);
+    setStartedFor(undefined);
+  }
   const latest = useInvocationSummary({
     filters,
     countMode: 'estimate',
