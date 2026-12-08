@@ -47,16 +47,17 @@ export function RailCount({
 }
 
 const newCountStyles = tv({
-  base: 'shrink-0 text-2xs leading-4 font-medium text-info-strong tabular-nums',
+  base: 'ml-1.5 text-2xs leading-none font-medium text-info-strong tabular-nums',
 });
 
 export function RailNewCount({ count }: { count: number }) {
   return (
     <span
       className={newCountStyles()}
-      title={`${formatCount(count)} new since this list loaded`}
+      title={`${formatCount(count)} more since this list loaded`}
     >
       +{formatCount(count)}
+      <span className="sr-only"> since this list loaded</span>
     </span>
   );
 }
@@ -126,7 +127,7 @@ export function RailSection({
 const checkStyles = tv({
   slots: {
     row: 'flex h-7.5 w-full min-w-0 items-center gap-1.5 rounded-lg border border-transparent pr-2 pl-1 text-0.5xs text-primary hover:bg-tint-subtle',
-    label: 'min-w-0 flex-1 truncate',
+    label: 'min-w-0 flex-1 truncate leading-4',
   },
   variants: {
     isStrong: { true: { row: 'font-medium' } },

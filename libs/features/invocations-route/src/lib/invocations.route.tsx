@@ -114,7 +114,7 @@ import {
   isInvocationListSnapshotComplete,
   resolveInvocationPopulationCount,
 } from './invocationSummaryMatchCount';
-import { NewInvocationsButton, RefreshButton } from './RefreshButton';
+import { RefreshButton } from './RefreshButton';
 import { useNewInvocationsPoller } from './useNewInvocationsPoller';
 import { ViewMenu } from './ViewMenu';
 import {
@@ -362,6 +362,7 @@ function Component() {
     dataUpdatedAt: summaryUpdatedAt,
     isBreakdownLoading,
     isBreakdownError,
+    fullyCountedStages,
   } = useInvocationSummary({
     filters: listInvocationsParameters.filters,
     countMode: 'estimate',
@@ -497,6 +498,7 @@ function Component() {
           matchingCount: summaryMatchingCount,
           byStage,
           byStatus,
+          fullyCountedStages,
         }
       : undefined,
     shownQueryDurationMs: summaryData?.queryDurationMs,
@@ -836,15 +838,10 @@ function Component() {
         totalCount={effectiveTotal}
         totalCountLabel={actionsTotalDisplay}
       />
-      {newInvocations.total !== undefined && !isFetching && (
-        <NewInvocationsButton
-          count={newInvocations.total}
-          onClick={() => void refreshList()}
-        />
-      )}
       <RefreshButton
         isFetching={isFetching || isSummaryFetching}
         label="Refresh invocations"
+        newCount={newInvocations.total}
         onClick={() => void refreshList()}
       />
     </>

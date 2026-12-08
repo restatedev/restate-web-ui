@@ -128,6 +128,7 @@ export function useNewInvocationsPoller({
       matchingCount: latest.matchingCount,
       byStage: latest.byStage,
       byStatus: latest.byStatus,
+      fullyCountedStages: latest.fullyCountedStages,
     },
     rowsUpdatedAt,
   );

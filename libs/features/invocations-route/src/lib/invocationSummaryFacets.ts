@@ -112,6 +112,27 @@ export function summarizeIncludedServices(
   };
 }
 
+const NO_STAGES: ReadonlySet<string> = new Set();
+
+function getFullyCountedStages(
+  stages: StageBucket[],
+  statuses: Pick<StageBucket, 'statuses' | 'count'>[],
+): ReadonlySet<string> {
+  return new Set(
+    stages
+      .filter((stage) => {
+        if (stage.breakdownCoverage === 'missing') return false;
+        const sampled = statuses
+          .filter((bucket) =>
+            bucket.statuses.every((status) => stage.statuses.includes(status)),
+          )
+          .reduce((sum, bucket) => sum + bucket.count, 0);
+        return sampled === stage.count;
+      })
+      .map((stage) => stage.key),
+  );
+}
+
 export function getInvocationSummaryFacets(
   summary: InvocationSummary | undefined,
   filters: InvocationFilter[] | undefined,
@@ -130,6 +151,7 @@ export function getInvocationSummaryFacets(
       byStatus: populationByStatus,
       populationByStage,
       populationByStatus,
+      fullyCountedStages: NO_STAGES,
       hasServiceFilter: false,
     };
   }
@@ -147,15 +169,22 @@ export function getInvocationSummaryFacets(
         }
       : stage,
   );
-  const aligned = alignInvocationSummaryBreakdowns(
-    aggregateStageBuckets(populationByStage, services, contextualStages),
-    contextualStatusBuckets(contextualSummary, contextualInboxBreakdown),
+  const stages = aggregateStageBuckets(
+    populationByStage,
+    services,
+    contextualStages,
   );
+  const statuses = contextualStatusBuckets(
+    contextualSummary,
+    contextualInboxBreakdown,
+  );
+  const aligned = alignInvocationSummaryBreakdowns(stages, statuses);
   return {
     byStage: aligned.stageBuckets,
     byStatus: aligned.statusBuckets,
     populationByStage,
     populationByStatus,
+    fullyCountedStages: getFullyCountedStages(stages, statuses),
     hasServiceFilter: true,
   };
 }

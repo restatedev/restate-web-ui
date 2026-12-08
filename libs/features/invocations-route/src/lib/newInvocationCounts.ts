@@ -13,6 +13,7 @@ export function getNewCountPollDelay(attempt: number) {
 }
 
 type StageCount = {
+  name: string;
   count: number;
   statuses: string[];
   breakdownIsPartial: boolean;
@@ -29,6 +30,7 @@ export type InvocationCountsSnapshot = {
   matchingCount: InvocationSummaryMatchCount | undefined;
   byStage: StageCount[];
   byStatus: StatusCount[];
+  fullyCountedStages?: ReadonlySet<string>;
 };
 
 export type NewInvocationCounts = {
@@ -41,13 +43,18 @@ export const NO_NEW_INVOCATIONS: NewInvocationCounts = {
   byStatus: new Map(),
 };
 
-function isExactStatusCount(stages: StageCount[], statuses: string[]) {
-  const stage = stages.find((stage) =>
+function isExactStatusCount(
+  { byStage, fullyCountedStages }: InvocationCountsSnapshot,
+  statuses: string[],
+) {
+  const stage = byStage.find((stage) =>
     statuses.every((status) => stage.statuses.includes(status)),
   );
   return Boolean(
     stage &&
-    (stage.statuses.length === statuses.length || !stage.breakdownIsPartial),
+    (stage.statuses.length === statuses.length ||
+      !stage.breakdownIsPartial ||
+      fullyCountedStages?.has(stage.name)),
   );
 }
 
@@ -81,8 +88,8 @@ export function getNewInvocationCounts(
     const before = shownByStatus.get(entry.name);
     if (
       !before ||
-      !isExactStatusCount(shown.byStage, entry.statuses) ||
-      !isExactStatusCount(latest.byStage, entry.statuses)
+      !isExactStatusCount(shown, entry.statuses) ||
+      !isExactStatusCount(latest, entry.statuses)
     ) {
       continue;
     }

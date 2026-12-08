@@ -15,6 +15,7 @@ import {
 } from './RailList';
 import {
   countTone,
+  isProblemStatus,
   splitStatusGroups,
   StatusBullet,
   statusesToReveal,
@@ -100,23 +101,17 @@ export function StatusTree({
     tone: RailCountTone,
     entries: PopulationEntry[],
     isUnknown?: boolean,
-    newCount?: number,
   ) => {
     const isCountPending = entries.some(isPending);
     if (!isCountPending && (isUnknown || entries.some(isUnavailable))) {
       return <RailCount value="–" tone="empty" />;
     }
     return (
-      <>
-        {newCount !== undefined && !isCountPending && (
-          <RailNewCount count={newCount} />
-        )}
-        <RailCount
-          value={formatCount(value)}
-          tone={value === 0 ? 'empty' : tone}
-          isLoading={isCountPending}
-        />
-      </>
+      <RailCount
+        value={formatCount(value)}
+        tone={value === 0 ? 'empty' : tone}
+        isLoading={isCountPending}
+      />
     );
   };
   const stageTotal = (isTerminal: boolean) => {
@@ -139,6 +134,10 @@ export function StatusTree({
     );
 
   const statusRow = (entry: PopulationEntry) => {
+    const newCount =
+      isProblemStatus(entry.name) && !isPending(entry)
+        ? newByStatus.get(entry.name)
+        : undefined;
     const isEmpty =
       !isPending(entry) &&
       !entry.isUnknown &&
@@ -147,14 +146,18 @@ export function StatusTree({
     return (
       <RailCheckRow
         key={entry.name}
-        label={entry.label ?? STATUS_LABELS[entry.name] ?? entry.name}
+        label={
+          <>
+            {entry.label ?? STATUS_LABELS[entry.name] ?? entry.name}
+            {newCount !== undefined && <RailNewCount count={newCount} />}
+          </>
+        }
         title={entry.hint}
         count={count(
           entry.count,
           countTone(entry.name, entry.count),
           [entry],
           entry.isUnknown,
-          newByStatus.get(entry.name),
         )}
         leading={<StatusBullet name={entry.name} isEmpty={isEmpty} />}
         isSelected={isChecked(entry.statuses)}
