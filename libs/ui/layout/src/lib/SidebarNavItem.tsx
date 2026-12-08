@@ -71,6 +71,21 @@ function useSidebarLocation(): SidebarLocation {
   };
 }
 
+export const sidebarSubLinkStyles = tv({
+  base: 'flex min-w-0 flex-auto items-center rounded-lg px-2.5 py-1 text-0.5xs no-underline outline-offset-2 outline-focus transition focus-visible:outline-2',
+  variants: {
+    isActive: {
+      true: 'bg-subtle font-medium text-accent shadow-xs ring-1 ring-tint-subtle hover:bg-muted pressed:bg-emphasis',
+      false:
+        'text-muted hover:bg-tint-subtle hover:text-secondary pressed:bg-emphasis',
+    },
+    isDisabled: {
+      true: 'pointer-events-none opacity-50',
+      false: '',
+    },
+  },
+});
+
 // All collapsed/expanded styling below keys off the sidebar's OWN state
 // (`group-data-[collapsed]/sidebar`) — never the screen width. A sidebar the
 // user expands on a narrow viewport must still show its labels and sub-links,
@@ -88,8 +103,6 @@ const navStyles = tv({
     subWrap:
       'relative ml-[1.0625rem] flex flex-col gap-0 overflow-hidden border-l border-tint-subtle pl-2 transition-[max-height,opacity,margin-top] duration-300 group-data-[collapsed=true]/sidebar:mt-0! group-data-[collapsed=true]/sidebar:max-h-0! group-data-[collapsed=true]/sidebar:opacity-0!',
     subRow: 'flex items-center pr-1 pl-1 first:pt-1 last:pb-1',
-    subLink:
-      'flex min-w-0 flex-auto items-center rounded-lg px-2.5 py-1 text-0.5xs no-underline outline-offset-2 outline-focus transition focus-visible:outline-2',
     subAction:
       'ml-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-muted no-underline outline-offset-2 outline-focus transition hover:bg-tint hover:text-secondary focus-visible:outline-2',
     subActionSpacer: 'ml-1 h-5 w-5 shrink-0',
@@ -114,16 +127,6 @@ const navStyles = tv({
         iconWrap: 'border-transparent bg-transparent shadow-none',
       },
     },
-    isSubActive: {
-      true: {
-        subLink:
-          'bg-subtle font-medium text-accent shadow-xs ring-1 ring-tint-subtle hover:bg-muted pressed:bg-emphasis',
-      },
-      false: {
-        subLink:
-          'text-muted hover:bg-tint-subtle hover:text-secondary pressed:bg-emphasis',
-      },
-    },
     isOverflowActive: {
       true: {
         overflowTrigger:
@@ -141,7 +144,6 @@ const navStyles = tv({
     isDisabled: {
       true: {
         link: 'pointer-events-none opacity-50',
-        subLink: 'pointer-events-none opacity-50',
       },
       false: {},
     },
@@ -303,7 +305,7 @@ function SidebarSubLink({
   const disabled = parentDisabled || item.disabled;
   const isActive =
     !disabled && (item.match ?? defaultMatcher(item.href))(location);
-  const s = navStyles({ isSubActive: isActive, isDisabled: disabled });
+  const s = navStyles({ isDisabled: disabled });
   const { closeDrawer } = useSidebar();
   return (
     <div className={s.subRow()}>
@@ -318,7 +320,10 @@ function SidebarSubLink({
           href={item.href}
           preserveQueryParams={item.preserveSearchParams ?? false}
           disabled={disabled}
-          className={s.subLink()}
+          className={sidebarSubLinkStyles({
+            isActive,
+            isDisabled: disabled,
+          })}
           aria-current={isActive ? 'page' : undefined}
           onClick={closeDrawer}
         >

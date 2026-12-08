@@ -4,6 +4,7 @@ import { Button } from '@restate/ui-button';
 import { Chip, ChipGroup, ChipSegment } from '@restate/ui-chip';
 import { Icon, IconName } from '@restate/ui-icons';
 import { HoverTooltip } from '@restate/ui-tooltip';
+import { tv } from '@restate/util-styles';
 
 export interface PanelTableQuickOpenScope {
   value: string;
@@ -119,22 +120,38 @@ export function PanelTableQuickOpen({
   );
 }
 
+const quickOpenCaptionStyles = tv({
+  slots: {
+    root: 'flex min-w-0 flex-col gap-1',
+    bar: 'flex h-9 w-full shrink-0 items-center rounded-xl bg-emphasis/30 px-2.5 text-xs supports-[-moz-appearance:none]:bg-emphasis/40',
+  },
+  variants: {
+    placement: {
+      table: { root: 'mx-4 mt-11 mb-1' },
+      toolbar: {},
+    },
+  },
+  defaultVariants: { placement: 'table' },
+});
+
+export interface PanelTableQuickOpenCaptionProps {
+  notice?: ReactNode;
+  placement?: 'table' | 'toolbar';
+  className?: string;
+  children: ReactNode;
+}
+
 export function PanelTableQuickOpenCaption({
   notice,
+  placement,
+  className,
   children,
-}: {
-  notice?: ReactNode;
-  children: ReactNode;
-}) {
+}: PanelTableQuickOpenCaptionProps) {
+  const s = quickOpenCaptionStyles({ placement });
   return (
-    <div
-      data-panel-table-quick-open-caption
-      className="mx-4 mt-11 mb-1 flex min-w-0 flex-col gap-1"
-    >
+    <div data-panel-table-quick-open-caption className={s.root({ className })}>
       {notice}
-      <div className="flex h-9 w-full shrink-0 items-center rounded-xl bg-emphasis/30 px-2.5 text-xs supports-[-moz-appearance:none]:bg-emphasis/40">
-        {children}
-      </div>
+      <div className={s.bar()}>{children}</div>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import type { NewInvocationCounts } from './newInvocationCounts';
 import { formatCount } from './rail/model';
-import { RailCount } from './rail/RailList';
+import { RailCount } from '@restate/ui-rail';
 
 const PROBLEM_STATUSES = [
   { name: 'failed', tone: 'danger' },

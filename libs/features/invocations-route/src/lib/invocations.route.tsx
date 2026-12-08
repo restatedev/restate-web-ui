@@ -145,10 +145,9 @@ import {
   statusesInStages,
   withoutFiltersHref,
 } from './rail/model';
-import { useIsRailVisible } from './rail/useIsRailVisible';
+import { RailInfoButton, useIsRailVisible } from '@restate/ui-rail';
 import { Link } from '@restate/ui-link';
 import { InvocationsPanel } from './rail/InvocationsPanel';
-import { InfoButton } from './rail/RailList';
 import { Sort } from './QueryButton';
 import { InvocationsSavedViews } from './SavedViews';
 import {
@@ -1407,7 +1406,7 @@ function Footnote({
               {' · '}
               <span className="-my-1 inline-flex items-center gap-0.5">
                 <span className="font-medium text-muted">Partial scan</span>
-                <InfoButton
+                <RailInfoButton
                   info={partialScanHint}
                   label="About the partial scan"
                 />

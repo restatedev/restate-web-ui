@@ -12,6 +12,7 @@ import {
 import { EmptyState } from '@restate/ui-empty-state';
 import {
   AddFilterTrigger,
+  ClearFiltersButton,
   FilterBuilder,
   FilterChip,
   FilteredResultsCaption,
@@ -450,4 +451,9 @@ export const InvocationsToolbar: Story = {
       {FilterChip}
     </AddFilterTrigger>
   ),
+};
+
+export const ClearFilters: Story = {
+  parameters: { layout: 'padded' },
+  render: () => <ClearFiltersButton onClear={() => undefined} />,
 };
