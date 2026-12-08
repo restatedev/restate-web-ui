@@ -51,12 +51,14 @@ function counts(updatedAt: number, failed: number, ready: number) {
         count: failed,
         statuses: ['failed'],
         breakdownIsPartial: false,
+        breakdownCoverage: 'full' as const,
       },
       {
         name: 'inbox',
         count: ready,
         statuses: ['ready'],
         breakdownIsPartial: false,
+        breakdownCoverage: 'full' as const,
       },
     ],
     byStatus,
@@ -109,6 +111,24 @@ describe('useBackoffPoll', () => {
     act(() => vi.advanceTimersByTime(1));
     expect(onPoll).toHaveBeenCalledTimes(1);
     act(() => vi.advanceTimersByTime(71_999));
+    expect(onPoll).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(1));
+    expect(onPoll).toHaveBeenCalledTimes(2);
+  });
+
+  it('polls first after the given delay, then on the usual schedule', () => {
+    const onPoll = vi.fn();
+    renderHook(() =>
+      useBackoffPoll({
+        resetKey: 'a',
+        enabled: true,
+        firstDelayMs: 5_000,
+        onPoll,
+      }),
+    );
+    act(() => vi.advanceTimersByTime(5_000));
+    expect(onPoll).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(59_999));
     expect(onPoll).toHaveBeenCalledTimes(1);
     act(() => vi.advanceTimersByTime(1));
     expect(onPoll).toHaveBeenCalledTimes(2);
@@ -175,6 +195,7 @@ describe('useNewInvocationsPoller', () => {
           breakdownSampleSize: 1000,
           shown: undefined,
           shownQueryDurationMs: undefined,
+          shownIsRefreshing: false,
           rowsFetchStartedAt: 0,
           rowsUpdatedAt: 0,
           resetKey: 'complete',
@@ -233,6 +254,30 @@ describe('useNewInvocationsPoller', () => {
     rerender({});
     expect(result.current.byStatus.get('failed')).toBe(2);
     expect(result.current.total).toBe(2);
+  });
+
+  it('takes its baseline soon after the rows load when the shown counts are older', () => {
+    renderPoller({
+      shown: counts(1_000, 1, 2),
+      rowsFetchStartedAt: 1_500,
+      rowsUpdatedAt: 1_600,
+    });
+    act(() => vi.advanceTimersByTime(5_000));
+    expect(summary.refresh).toHaveBeenCalledTimes(1);
+    expect(summary.enabled.at(-1)).toBe(true);
+  });
+
+  it('waits the usual minute while the shown counts are refreshing', () => {
+    renderPoller({
+      shown: undefined,
+      shownIsRefreshing: true,
+      rowsFetchStartedAt: 1_500,
+      rowsUpdatedAt: 1_600,
+    });
+    act(() => vi.advanceTimersByTime(59_999));
+    expect(summary.refresh).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(summary.refresh).toHaveBeenCalledTimes(1);
   });
 
   it('counts from the first poll when the shown counts are older than the rows', () => {

@@ -33,12 +33,14 @@ function snapshot(
         count: backingOff + ready,
         statuses: ['ready', 'backing-off'],
         breakdownIsPartial: false,
+        breakdownCoverage: 'full',
       },
       {
         name: 'finished',
         count: succeeded + failed,
         statuses: ['succeeded', 'failed'],
         breakdownIsPartial: finishedBreakdownIsPartial,
+        breakdownCoverage: 'full',
       },
     ],
     byStatus: [
@@ -113,6 +115,30 @@ describe('getNewInvocationCounts', () => {
     expect(
       Object.fromEntries(getNewInvocationCounts(shown, latest, 0).byStatus),
     ).toEqual({ 'backing-off': 3 });
+  });
+
+  it('counts a status the earlier counts left out as growing from zero', () => {
+    const counted = snapshot(1_000, { inbox: [0, 3], finished: [10, 1] });
+    const before = {
+      ...counted,
+      byStatus: counted.byStatus.filter(({ name }) => name !== 'backing-off'),
+    };
+    const latest = snapshot(2_000, { inbox: [1, 2], finished: [10, 1] });
+    expect(getNewInvocationCounts(before, latest, 0)).toEqual({
+      total: undefined,
+      byStatus: new Map([['backing-off', 1]]),
+    });
+
+    const withoutBreakdown = {
+      ...before,
+      byStage: before.byStage.map((stage) => ({
+        ...stage,
+        breakdownCoverage: 'missing' as const,
+      })),
+    };
+    expect(getNewInvocationCounts(withoutBreakdown, latest, 0)).toBe(
+      NO_NEW_INVOCATIONS,
+    );
   });
 
   it('counts only the statuses the list shows', () => {

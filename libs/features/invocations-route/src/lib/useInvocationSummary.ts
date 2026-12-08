@@ -52,6 +52,7 @@ export function useInvocationSummary({
   enabled = true,
   withServiceTabs = false,
   scope,
+  staleTime,
 }: {
   filters: InvocationFilter[] | undefined;
   countMode: 'estimate' | 'exact';
@@ -59,6 +60,7 @@ export function useInvocationSummary({
   enabled?: boolean;
   withServiceTabs?: boolean;
   scope?: string;
+  staleTime?: number;
 }) {
   const queryClient = useQueryClient();
   const statusFilter = getStatusFilter(filters);
@@ -89,7 +91,7 @@ export function useInvocationSummary({
       highlightFields: ['target_service_name'],
       mode,
     },
-    { enabled, refetchOnWindowFocus: false },
+    { enabled, refetchOnWindowFocus: false, staleTime },
     {
       withBreakdowns:
         !hasServiceFilter || (withServiceTabs && selectsPartOfAStage),
@@ -107,6 +109,7 @@ export function useInvocationSummary({
     {
       enabled: enabled && usesContextualRequest,
       refetchOnWindowFocus: false,
+      staleTime,
     },
     { scope },
   );
@@ -122,6 +125,7 @@ export function useInvocationSummary({
     {
       enabled: enabled && inboxBreakdownServiceNames !== undefined,
       refetchOnWindowFocus: false,
+      staleTime,
     },
     { scope },
   );
@@ -251,6 +255,7 @@ export function useInvocationSummary({
       count: bucket.count,
       statuses: bucket.statuses,
       breakdownIsPartial: bucket.breakdownIsPartial,
+      breakdownCoverage: bucket.breakdownCoverage,
     })),
     byStatus: facets.byStatus.map((bucket) => ({
       name: bucket.key,

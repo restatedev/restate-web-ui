@@ -8,6 +8,7 @@ export const NEW_COUNT_POLL_FIRST_DELAY_MS = 60_000;
 export const NEW_COUNT_POLL_GROWTH = 1.2;
 export const NEW_COUNT_POLL_MAX_DELAY_MS = 300_000;
 export const NEW_COUNT_POLL_MAX_ATTEMPTS = 20;
+export const NEW_COUNT_BASE_POLL_DELAY_MS = 5_000;
 
 export function getNewCountPollDelay(attempt: number) {
   return Math.min(
@@ -21,6 +22,7 @@ type StageCount = {
   count: number;
   statuses: string[];
   breakdownIsPartial: boolean;
+  breakdownCoverage: 'full' | 'coarse' | 'missing';
 };
 
 type StatusCount = {
@@ -47,14 +49,18 @@ export const NO_NEW_INVOCATIONS: NewInvocationCounts = {
   byStatus: new Map(),
 };
 
+function findStage(byStage: StageCount[], statuses: string[]) {
+  return byStage.find((stage) =>
+    statuses.every((status) => stage.statuses.includes(status)),
+  );
+}
+
 function isExactStatusCount(
   { byStage, stageCountsArePartial }: InvocationCountsSnapshot,
   statuses: string[],
 ) {
   if (stageCountsArePartial) return false;
-  const stage = byStage.find((stage) =>
-    statuses.every((status) => stage.statuses.includes(status)),
-  );
+  const stage = findStage(byStage, statuses);
   return Boolean(
     stage &&
     (stage.statuses.length === statuses.length || !stage.breakdownIsPartial),
@@ -89,16 +95,20 @@ export function getNewInvocationCounts(
   );
   const byStatus = new Map<string, number>();
   for (const entry of latest.byStatus) {
-    const before = shownByStatus.get(entry.name);
+    const before =
+      shownByStatus.get(entry.name)?.count ??
+      (findStage(shown.byStage, entry.statuses)?.breakdownCoverage === 'full'
+        ? 0
+        : undefined);
     if (
-      !before ||
+      before === undefined ||
       !entry.statuses.every((status) => statusMatches(status, statusFilter)) ||
       !isExactStatusCount(shown, entry.statuses) ||
       !isExactStatusCount(latest, entry.statuses)
     ) {
       continue;
     }
-    const growth = entry.count - before.count;
+    const growth = entry.count - before;
     if (growth > 0) byStatus.set(entry.name, growth);
   }
 

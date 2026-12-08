@@ -508,6 +508,7 @@ function Component() {
         }
       : undefined,
     shownQueryDurationMs: summaryQueryDurationMs,
+    shownIsRefreshing: isSummaryFetching,
     rowsFetchStartedAt: listFetchStartedAt,
     rowsUpdatedAt: dataUpdate,
     resetKey: listSampled ? 'partial' : 'complete',

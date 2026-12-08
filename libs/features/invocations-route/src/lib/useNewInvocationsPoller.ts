@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { components } from '@restate/data-access-admin-api-spec';
 import {
   getNewCountPollDelay,
+  NEW_COUNT_BASE_POLL_DELAY_MS,
   getNewInvocationCounts,
   NEW_COUNT_POLL_MAX_ATTEMPTS,
   NO_NEW_INVOCATIONS,
@@ -20,15 +21,19 @@ type PollSnapshots = {
 export function useBackoffPoll({
   resetKey,
   enabled,
+  firstDelayMs,
   onPoll,
 }: {
   resetKey: string;
   enabled: boolean;
+  firstDelayMs?: number;
   onPoll: () => void;
 }) {
   const onPollRef = useRef(onPoll);
+  const firstDelayRef = useRef(firstDelayMs);
   useEffect(() => {
     onPollRef.current = onPoll;
+    firstDelayRef.current = firstDelayMs;
   });
 
   useEffect(() => {
@@ -36,9 +41,14 @@ export function useBackoffPoll({
     let attempt = 0;
     let isDue = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const firstDelay = firstDelayRef.current;
+    const getDelay = () => {
+      if (firstDelay === undefined) return getNewCountPollDelay(attempt);
+      return attempt === 0 ? firstDelay : getNewCountPollDelay(attempt - 1);
+    };
     const schedule = () => {
       if (attempt >= NEW_COUNT_POLL_MAX_ATTEMPTS) return;
-      timer = setTimeout(poll, getNewCountPollDelay(attempt));
+      timer = setTimeout(poll, getDelay());
     };
     const poll = () => {
       if (document.visibilityState === 'hidden') {
@@ -69,6 +79,7 @@ export function useNewInvocationsPoller({
   breakdownSampleSize,
   shown,
   shownQueryDurationMs,
+  shownIsRefreshing,
   rowsFetchStartedAt,
   rowsUpdatedAt,
   resetKey,
@@ -79,6 +90,7 @@ export function useNewInvocationsPoller({
   breakdownSampleSize: number;
   shown: InvocationCountsSnapshot | undefined;
   shownQueryDurationMs: number | undefined;
+  shownIsRefreshing: boolean;
   rowsFetchStartedAt: number;
   rowsUpdatedAt: number;
   resetKey: string;
@@ -98,6 +110,7 @@ export function useNewInvocationsPoller({
     breakdownSampleSize,
     enabled: enabled && startedFor === filtersKey,
     scope: 'new-count-poll',
+    staleTime: Infinity,
   });
   const latestIsNewer = latest.dataUpdatedAt > (shown?.updatedAt ?? 0);
   const lastQueryDurationMs = latestIsNewer
@@ -105,22 +118,6 @@ export function useNewInvocationsPoller({
     : shownQueryDurationMs;
 
   const pollKey = `${filtersKey}#${resetKey}#${rowsUpdatedAt}`;
-  useBackoffPoll({
-    resetKey: pollKey,
-    enabled,
-    onPoll: () => {
-      if (latest.isFetching) return;
-      if (
-        lastQueryDurationMs !== undefined &&
-        lastQueryDurationMs > slowQueryMs
-      ) {
-        return;
-      }
-      if (startedFor !== filtersKey) setStartedFor(filtersKey);
-      latest.refresh();
-    },
-  });
-
   const latestIsSettled =
     startedFor === filtersKey &&
     latest.data !== undefined &&
@@ -152,6 +149,24 @@ export function useNewInvocationsPoller({
     next = { ...next, base: next.base ?? snapshot, last: snapshot };
   }
   if (next !== polls) setPolls(next);
+
+  useBackoffPoll({
+    resetKey: pollKey,
+    enabled,
+    firstDelayMs:
+      next.base || shownIsRefreshing ? undefined : NEW_COUNT_BASE_POLL_DELAY_MS,
+    onPoll: () => {
+      if (latest.isFetching) return;
+      if (
+        lastQueryDurationMs !== undefined &&
+        lastQueryDurationMs > slowQueryMs
+      ) {
+        return;
+      }
+      if (startedFor !== filtersKey) setStartedFor(filtersKey);
+      latest.refresh();
+    },
+  });
 
   if (!enabled) return NO_NEW_INVOCATIONS;
   return getNewInvocationCounts(

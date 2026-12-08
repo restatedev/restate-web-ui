@@ -1,5 +1,9 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import { useState, type PropsWithChildren } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -498,6 +502,34 @@ describe('invocation page query composition', () => {
     );
     await waitFor(() => expect(result.current.shown.isFetching).toBe(false));
     expect(result.current.poll.dataUpdatedAt).toBe(pollUpdatedAt);
+  });
+
+  it('fetches a request with an infinite stale time only when refreshed', async () => {
+    const { result } = renderHook(
+      () =>
+        useInvocationSummary({
+          filters: filters('all'),
+          countMode: 'estimate',
+          breakdownSampleSize: 1000,
+          scope: 'new-count-poll',
+          staleTime: Infinity,
+        }),
+      { wrapper: Wrapper },
+    );
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+    const updatedAt = result.current.dataUpdatedAt;
+    const requests = api.request.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    act(() => {
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(api.request.mock.calls.length).toBe(requests);
+    act(() => result.current.refresh());
+    await waitFor(() =>
+      expect(result.current.dataUpdatedAt).toBeGreaterThan(updatedAt),
+    );
   });
 
   it('keeps a failed stage request unavailable even if the list returned rows', async () => {
