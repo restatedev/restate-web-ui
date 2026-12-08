@@ -80,7 +80,7 @@ export async function listInvocationsV2(
     Boolean(selected.partial) ||
     cappedCandidateHydrationWasIncomplete;
   const next =
-    sort && selected.mode.type === 'exact'
+    sort && requestedMode?.type !== 'sampled'
       ? nextInvocationListCursor({
           rows,
           limit: INVOCATIONS_V2_LIMIT,
