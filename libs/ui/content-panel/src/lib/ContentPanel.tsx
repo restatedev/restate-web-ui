@@ -51,6 +51,10 @@ export interface ContentPanelTabs {
   stateParams?: (key: string) => boolean;
   selectedId?: string;
   onSelect?: (id: string) => void;
+  // Cap the number of inline tabs at desktop sizes; remaining items collapse
+  // into a "More" dropdown. If the selected tab isn't in the top N it's
+  // promoted into the visible set so it's always reachable in one click.
+  maxVisible?: number;
 }
 
 export function isTabStateParam(key: string) {
@@ -260,6 +264,7 @@ export function ContentPanel({
             <Tabs
               ref={tabsWrapperRef}
               tabs={tabs.items}
+              maxVisible={tabs.maxVisible}
               defaultTab={tabs.defaultId}
               queryParam={tabs.queryParam}
               stateParams={tabs.stateParams}
@@ -290,6 +295,7 @@ export function ContentPanel({
 interface TabsProps {
   ref?: React.Ref<HTMLDivElement>;
   tabs: ContentPanelTab[];
+  maxVisible?: number;
   defaultTab?: string;
   queryParam?: string;
   stateParams?: (key: string) => boolean;
@@ -303,6 +309,7 @@ interface TabsProps {
 function Tabs({
   ref,
   tabs,
+  maxVisible,
   defaultTab,
   queryParam,
   stateParams,
@@ -422,9 +429,19 @@ function Tabs({
     ],
   );
 
-  // Horizontal scroll for when the tabs overflow the available tablist
-  // width. See scroll-wrapper class comment below.
-  const visibleTabs = tabs;
+  // Split `tabs` into visible (rendered as actual tabs) and overflow (folded
+  // into a "More" dropdown next to the tablist) at desktop sizes. When the
+  // selected tab is past the cap we promote it into the visible set so it's
+  // always reachable without opening the dropdown.
+  const { visibleTabs, overflowTabs } = useMemo(
+    () => splitTabsForOverflow(tabs, maxVisible, selectedTab),
+    [tabs, maxVisible, selectedTab],
+  );
+
+  // Horizontal scroll for cases where the visible tabs (capped at maxVisible
+  // but still arbitrarily wide via long labels) overflow the available
+  // tablist width. The More dropdown handles count overflow; this handles
+  // width overflow. See scroll-wrapper class comment below.
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(
     null,
   );
@@ -503,15 +520,15 @@ function Tabs({
         // `min-w-0` lets the flex item shrink below its content width when
         // siblings need space — that's what enables the internal horizontal
         // scroll. Intentionally no `flex-1`: when tabs fit naturally we want
-        // AriaTabs to size to its content so the toolbar sits right next to
-        // the last tab (no dead space).
+        // AriaTabs to size to its content so the More button sits right next
+        // to the last tab (no dead space).
         className="relative hidden min-w-0 self-stretch md:flex"
         selectedKey={selectedTab}
         disabledKeys={disabledTabs}
         onSelectionChange={(tab) => selectTab(String(tab))}
       >
         {/* Scroll wrapper is a normal flex child so AriaTabs can size to its
-            content (no dead space before the toolbar when tabs fit).
+            content (no dead space before the More button when tabs fit).
             `-mb-px` extends it 1px past AriaTabs' content edge and `pb-px`
             absorbs the tabs' own `-mb-px` so they still extend into the
             cardFrame border for the merge effect. Don't put overflow-x
@@ -563,9 +580,78 @@ function Tabs({
           </button>
         )}
       </AriaTabs>
+      {overflowTabs.length > 0 && (
+        // Sibling of AriaTabs (not a child) so its react-aria Collection
+        // doesn't conflict with the Tabs collection — MenuItem lookups
+        // would otherwise resolve against the wrong collection and crash
+        // with `Cannot read properties of null (reading 'isDisabled')`.
+        <Dropdown>
+          <DropdownTrigger>
+            <Button
+              variant="icon"
+              className="hidden items-center gap-1.5 self-end rounded-t-xl rounded-b-none border border-b-0 border-transparent px-3 py-1.5 text-sm text-muted shadow-none hover:bg-emphasis/40 hover:text-secondary md:flex"
+            >
+              More
+              <Icon
+                name={IconName.ChevronsUpDown}
+                size="sm"
+                className="aspect-square opacity-60"
+              />
+            </Button>
+          </DropdownTrigger>
+          <DropdownPopover className="lg:max-w-[80vw]">
+            <DropdownMenu onSelect={(key) => selectTab(String(key))}>
+              {overflowTabs.map((tab) => {
+                const href = tab.href ?? hrefFor(tab.id);
+                return href ? (
+                  <DropdownItem
+                    key={tab.id}
+                    href={href}
+                    routerOptions={tab.routerOptions}
+                    isDisabled={tab.disabled}
+                  >
+                    {tab.menuLabel ?? tab.label}
+                  </DropdownItem>
+                ) : (
+                  <DropdownItem
+                    key={tab.id}
+                    value={tab.id}
+                    isDisabled={tab.disabled}
+                  >
+                    {tab.menuLabel ?? tab.label}
+                  </DropdownItem>
+                );
+              })}
+            </DropdownMenu>
+          </DropdownPopover>
+        </Dropdown>
+      )}
       {trailing}
     </div>
   );
+}
+
+function splitTabsForOverflow(
+  tabs: ContentPanelTab[],
+  maxVisible: number | undefined,
+  selectedTab: string | undefined,
+): { visibleTabs: ContentPanelTab[]; overflowTabs: ContentPanelTab[] } {
+  if (maxVisible === undefined || tabs.length <= maxVisible) {
+    return { visibleTabs: tabs, overflowTabs: [] };
+  }
+  const top = tabs.slice(0, maxVisible);
+  const rest = tabs.slice(maxVisible);
+  if (!selectedTab || top.some((t) => t.id === selectedTab)) {
+    return { visibleTabs: top, overflowTabs: rest };
+  }
+  const promoted = rest.find((t) => t.id === selectedTab);
+  if (!promoted) {
+    return { visibleTabs: top, overflowTabs: rest };
+  }
+  return {
+    visibleTabs: [...top, promoted],
+    overflowTabs: rest.filter((t) => t.id !== selectedTab),
+  };
 }
 
 function MobileTabsDropdown({
