@@ -129,7 +129,7 @@ const quickOpenCaptionStyles = tv({
     placement: {
       table: { root: 'mx-4 mt-11 mb-1' },
       toolbar: {
-        bar: 'overflow-x-auto overflow-y-hidden [scrollbar-width:none]',
+        bar: '[scrollbar-width:none] overflow-x-auto overflow-y-hidden',
       },
     },
   },
