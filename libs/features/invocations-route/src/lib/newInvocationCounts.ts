@@ -31,6 +31,7 @@ export type InvocationCountsSnapshot = {
   byStage: StageCount[];
   byStatus: StatusCount[];
   fullyCountedStages?: ReadonlySet<string>;
+  stageCountsArePartial?: boolean;
 };
 
 export type NewInvocationCounts = {
@@ -44,9 +45,14 @@ export const NO_NEW_INVOCATIONS: NewInvocationCounts = {
 };
 
 function isExactStatusCount(
-  { byStage, fullyCountedStages }: InvocationCountsSnapshot,
+  {
+    byStage,
+    fullyCountedStages,
+    stageCountsArePartial,
+  }: InvocationCountsSnapshot,
   statuses: string[],
 ) {
+  if (stageCountsArePartial) return false;
   const stage = byStage.find((stage) =>
     statuses.every((status) => stage.statuses.includes(status)),
   );

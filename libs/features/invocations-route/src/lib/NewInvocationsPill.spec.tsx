@@ -29,7 +29,7 @@ describe('NewInvocationsPill', () => {
       ['failed', 1],
     ]);
     const button = screen.getByRole('button', {
-      name: '3 new invocations, 1 failed, 1 paused. Refresh to show them',
+      name: '3 new invocations, Failed 1, Paused 1. Refresh to show them',
     });
     expect(button.textContent).toBe('3 new invocationsFailed1Paused1');
     fireEvent.click(button);

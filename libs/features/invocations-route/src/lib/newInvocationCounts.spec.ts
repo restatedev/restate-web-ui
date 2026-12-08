@@ -13,10 +13,12 @@ function snapshot(
     isPartial = false,
     finishedBreakdownIsPartial = false,
     fullyCountedStages = [],
+    stageCountsArePartial = false,
   }: {
     isPartial?: boolean;
     finishedBreakdownIsPartial?: boolean;
     fullyCountedStages?: string[];
+    stageCountsArePartial?: boolean;
   } = {},
 ): InvocationCountsSnapshot {
   const [backingOff, ready] = counts.inbox;
@@ -48,6 +50,7 @@ function snapshot(
       { name: 'failed', count: failed, statuses: ['failed'] },
     ],
     fullyCountedStages: new Set(fullyCountedStages),
+    stageCountsArePartial,
   };
 }
 
@@ -135,6 +138,18 @@ describe('getNewInvocationCounts', () => {
         0,
       ).byStatus.size,
     ).toBe(0);
+  });
+
+  it('skips every status when the stage counts themselves are sampled', () => {
+    const latest = snapshot(
+      2_000,
+      { inbox: [5, 1], finished: [12, 1] },
+      {
+        fullyCountedStages: ['inbox', 'finished'],
+        stageCountsArePartial: true,
+      },
+    );
+    expect(getNewInvocationCounts(shown, latest, 0).byStatus.size).toBe(0);
   });
 });
 

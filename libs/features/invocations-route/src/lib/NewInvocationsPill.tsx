@@ -53,9 +53,7 @@ export function NewInvocationsPill({
     : 'Since this list loaded';
   const label = [
     headline,
-    ...problems.map(
-      ({ count, label }) => `${formatNumber(count)} ${label.toLowerCase()}`,
-    ),
+    ...problems.map(({ count, label }) => `${label} ${formatNumber(count)}`),
   ].join(', ');
   return (
     <div className={s.wrapper()} aria-live="polite">

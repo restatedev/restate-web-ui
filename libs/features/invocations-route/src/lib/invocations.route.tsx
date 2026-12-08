@@ -505,9 +505,11 @@ function Component() {
           byStage,
           byStatus,
           fullyCountedStages,
+          stageCountsArePartial: Boolean(summaryData.stageCountsArePartial),
         }
       : undefined,
     shownQueryDurationMs: summaryData?.queryDurationMs,
+    rowsFetchStartedAt: listFetchStartedAt,
     rowsUpdatedAt: dataUpdate,
     resetKey: listSampled ? 'partial' : 'complete',
     enabled: !isLoading && data != null && !listError && !healthError,

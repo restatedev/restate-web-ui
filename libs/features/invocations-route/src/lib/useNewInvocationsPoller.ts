@@ -11,6 +11,12 @@ import { useInvocationSummary } from './useInvocationSummary';
 
 type InvocationFilter = components['schemas']['InvocationV2FilterItem'];
 
+type PollSnapshots = {
+  key: string;
+  base?: InvocationCountsSnapshot;
+  last?: InvocationCountsSnapshot;
+};
+
 export function useBackoffPoll({
   resetKey,
   enabled,
@@ -63,6 +69,7 @@ export function useNewInvocationsPoller({
   breakdownSampleSize,
   shown,
   shownQueryDurationMs,
+  rowsFetchStartedAt,
   rowsUpdatedAt,
   resetKey,
   enabled,
@@ -72,6 +79,7 @@ export function useNewInvocationsPoller({
   breakdownSampleSize: number;
   shown: InvocationCountsSnapshot | undefined;
   shownQueryDurationMs: number | undefined;
+  rowsFetchStartedAt: number;
   rowsUpdatedAt: number;
   resetKey: string;
   enabled: boolean;
@@ -96,8 +104,9 @@ export function useNewInvocationsPoller({
     ? latest.data?.queryDurationMs
     : shownQueryDurationMs;
 
+  const pollKey = `${filtersKey}#${resetKey}#${rowsUpdatedAt}`;
   useBackoffPoll({
-    resetKey: `${filtersKey}#${resetKey}#${rowsUpdatedAt}`,
+    resetKey: pollKey,
     enabled,
     onPoll: () => {
       if (latest.isFetching) return;
@@ -107,11 +116,8 @@ export function useNewInvocationsPoller({
       ) {
         return;
       }
-      if (startedFor === filtersKey) {
-        latest.refresh();
-      } else {
-        setStartedFor(filtersKey);
-      }
+      if (startedFor !== filtersKey) setStartedFor(filtersKey);
+      latest.refresh();
     },
   });
 
@@ -125,16 +131,29 @@ export function useNewInvocationsPoller({
       ({ name }) =>
         latest.isBreakdownLoading(name) || latest.isBreakdownError(name),
     );
-  if (!enabled || !latestIsSettled) return NO_NEW_INVOCATIONS;
-  return getNewInvocationCounts(
-    shown,
-    {
+
+  const [polls, setPolls] = useState<PollSnapshots>({ key: pollKey });
+  let next = polls.key === pollKey ? polls : { key: pollKey };
+  if (!next.base && shown && shown.updatedAt >= rowsFetchStartedAt) {
+    next = { ...next, base: shown };
+  }
+  if (
+    latestIsSettled &&
+    latest.dataUpdatedAt > rowsUpdatedAt &&
+    latest.dataUpdatedAt > (next.last?.updatedAt ?? 0)
+  ) {
+    const snapshot: InvocationCountsSnapshot = {
       updatedAt: latest.dataUpdatedAt,
       matchingCount: latest.matchingCount,
       byStage: latest.byStage,
       byStatus: latest.byStatus,
       fullyCountedStages: latest.fullyCountedStages,
-    },
-    rowsUpdatedAt,
-  );
+      stageCountsArePartial: Boolean(latest.data?.stageCountsArePartial),
+    };
+    next = { ...next, base: next.base ?? snapshot, last: snapshot };
+  }
+  if (next !== polls) setPolls(next);
+
+  if (!enabled) return NO_NEW_INVOCATIONS;
+  return getNewInvocationCounts(next.base, next.last, rowsUpdatedAt);
 }

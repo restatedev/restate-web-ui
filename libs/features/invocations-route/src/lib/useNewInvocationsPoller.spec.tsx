@@ -8,8 +8,12 @@ import {
 
 type Filter = components['schemas']['InvocationV2FilterItem'];
 
+type StatusCount = { name: string; count: number; statuses: string[] };
+
 const summary = vi.hoisted(() => ({
   enabled: [] as (boolean | undefined)[],
+  refresh: vi.fn(),
+  result: {} as Record<string, unknown>,
 }));
 
 vi.mock('./useInvocationSummary', () => ({
@@ -27,10 +31,48 @@ vi.mock('./useInvocationSummary', () => ({
       fullyCountedStages: new Set(),
       isBreakdownLoading: () => false,
       isBreakdownError: () => false,
-      refresh: () => undefined,
+      refresh: summary.refresh,
+      ...summary.result,
     };
   },
 }));
+
+function counts(updatedAt: number, failed: number, ready: number) {
+  const byStatus: StatusCount[] = [
+    { name: 'failed', count: failed, statuses: ['failed'] },
+    { name: 'ready', count: ready, statuses: ['ready'] },
+  ];
+  return {
+    updatedAt,
+    matchingCount: { count: failed + ready, isPartial: false },
+    byStage: [
+      {
+        name: 'finished',
+        count: failed,
+        statuses: ['failed'],
+        breakdownIsPartial: false,
+      },
+      {
+        name: 'inbox',
+        count: ready,
+        statuses: ['ready'],
+        breakdownIsPartial: false,
+      },
+    ],
+    byStatus,
+  };
+}
+
+function settledPoll(updatedAt: number, failed: number, ready: number) {
+  const { matchingCount, byStage, byStatus } = counts(updatedAt, failed, ready);
+  return {
+    data: { queryDurationMs: 10 },
+    dataUpdatedAt: updatedAt,
+    matchingCount,
+    byStage,
+    byStatus,
+  };
+}
 
 function setVisibility(state: 'visible' | 'hidden') {
   Object.defineProperty(document, 'visibilityState', {
@@ -106,6 +148,8 @@ describe('useNewInvocationsPoller', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     summary.enabled = [];
+    summary.refresh = vi.fn();
+    summary.result = {};
   });
   afterEach(() => vi.useRealTimers());
 
@@ -120,21 +164,30 @@ describe('useNewInvocationsPoller', () => {
     ];
   }
 
-  it('waits for the first poll again when the filters return to ones it polled', () => {
-    const { rerender } = renderHook(
-      ({ filters }) =>
+  function renderPoller(
+    props: Partial<Parameters<typeof useNewInvocationsPoller>[0]> = {},
+  ) {
+    return renderHook(
+      (overrides: Partial<Parameters<typeof useNewInvocationsPoller>[0]>) =>
         useNewInvocationsPoller({
-          filters,
+          filters: service('Payments'),
           breakdownSampleSize: 1000,
           shown: undefined,
           shownQueryDurationMs: undefined,
+          rowsFetchStartedAt: 0,
           rowsUpdatedAt: 0,
           resetKey: 'complete',
           enabled: true,
           slowQueryMs: 5000,
+          ...props,
+          ...overrides,
         }),
-      { initialProps: { filters: service('Payments') } },
+      { initialProps: {} },
     );
+  }
+
+  it('waits for the first poll again when the filters return to ones it polled', () => {
+    const { rerender } = renderPoller();
     const isPolling = () => summary.enabled.at(-1);
     expect(isPolling()).toBe(false);
     act(() => vi.advanceTimersByTime(60_000));
@@ -143,7 +196,42 @@ describe('useNewInvocationsPoller', () => {
     expect(isPolling()).toBe(false);
     rerender({ filters: service('Payments') });
     expect(isPolling()).toBe(false);
+    summary.refresh.mockClear();
     act(() => vi.advanceTimersByTime(60_000));
     expect(isPolling()).toBe(true);
+    expect(summary.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps showing the last poll while the next one runs', () => {
+    const { result, rerender } = renderPoller({
+      shown: counts(1_000, 1, 2),
+      rowsFetchStartedAt: 900,
+      rowsUpdatedAt: 1_100,
+    });
+    act(() => vi.advanceTimersByTime(60_000));
+    summary.result = settledPoll(2_000, 3, 2);
+    rerender({});
+    expect(result.current.byStatus.get('failed')).toBe(2);
+    summary.result = { ...settledPoll(2_000, 3, 2), isFetching: true };
+    rerender({});
+    expect(result.current.byStatus.get('failed')).toBe(2);
+    expect(result.current.total).toBe(2);
+  });
+
+  it('counts from the first poll when the shown counts are older than the rows', () => {
+    const { result, rerender } = renderPoller({
+      shown: counts(1_000, 1, 2),
+      rowsFetchStartedAt: 1_500,
+      rowsUpdatedAt: 1_600,
+    });
+    act(() => vi.advanceTimersByTime(60_000));
+    summary.result = settledPoll(2_000, 4, 2);
+    rerender({});
+    expect(result.current.total).toBeUndefined();
+    expect(result.current.byStatus.size).toBe(0);
+    summary.result = settledPoll(3_000, 5, 2);
+    rerender({});
+    expect(result.current.total).toBe(1);
+    expect(Object.fromEntries(result.current.byStatus)).toEqual({ failed: 1 });
   });
 });
