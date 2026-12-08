@@ -232,7 +232,12 @@ export function useInvocationSummary({
     selectedFocus: getSelectedFocusFromStatusFilter(statusFilter),
     statusFilter,
     hasServiceScope: facets.hasServiceFilter,
-    fullyCountedStages: facets.fullyCountedStages,
+    queryDurationMs: Math.max(
+      summary.data?.queryDurationMs ?? 0,
+      usesContextualRequest
+        ? (contextualBreakdown.data?.queryDurationMs ?? 0)
+        : 0,
+    ),
     breakdownIsSampled: !isFromStats && countMode === 'estimate',
     canSampleBreakdown: !isFromStats,
     fixedBreakdownMode: isFromStats

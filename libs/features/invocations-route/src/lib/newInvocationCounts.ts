@@ -34,7 +34,6 @@ export type InvocationCountsSnapshot = {
   matchingCount: InvocationSummaryMatchCount | undefined;
   byStage: StageCount[];
   byStatus: StatusCount[];
-  fullyCountedStages?: ReadonlySet<string>;
   stageCountsArePartial?: boolean;
 };
 
@@ -49,11 +48,7 @@ export const NO_NEW_INVOCATIONS: NewInvocationCounts = {
 };
 
 function isExactStatusCount(
-  {
-    byStage,
-    fullyCountedStages,
-    stageCountsArePartial,
-  }: InvocationCountsSnapshot,
+  { byStage, stageCountsArePartial }: InvocationCountsSnapshot,
   statuses: string[],
 ) {
   if (stageCountsArePartial) return false;
@@ -62,9 +57,7 @@ function isExactStatusCount(
   );
   return Boolean(
     stage &&
-    (stage.statuses.length === statuses.length ||
-      !stage.breakdownIsPartial ||
-      fullyCountedStages?.has(stage.name)),
+    (stage.statuses.length === statuses.length || !stage.breakdownIsPartial),
   );
 }
 

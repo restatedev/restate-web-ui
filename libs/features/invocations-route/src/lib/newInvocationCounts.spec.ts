@@ -12,12 +12,10 @@ function snapshot(
   {
     isPartial = false,
     finishedBreakdownIsPartial = false,
-    fullyCountedStages = [],
     stageCountsArePartial = false,
   }: {
     isPartial?: boolean;
     finishedBreakdownIsPartial?: boolean;
-    fullyCountedStages?: string[];
     stageCountsArePartial?: boolean;
   } = {},
 ): InvocationCountsSnapshot {
@@ -49,7 +47,6 @@ function snapshot(
       { name: 'succeeded', count: succeeded, statuses: ['succeeded'] },
       { name: 'failed', count: failed, statuses: ['failed'] },
     ],
-    fullyCountedStages: new Set(fullyCountedStages),
     stageCountsArePartial,
   };
 }
@@ -118,28 +115,6 @@ describe('getNewInvocationCounts', () => {
     ).toEqual({ 'backing-off': 3 });
   });
 
-  it('trusts a sampled breakdown once the sample saw the whole stage', () => {
-    const sampled = { finishedBreakdownIsPartial: true };
-    const covered = { ...sampled, fullyCountedStages: ['finished'] };
-    const shownSample = snapshot(1_000, shownCounts(), covered);
-    expect(
-      Object.fromEntries(
-        getNewInvocationCounts(
-          shownSample,
-          snapshot(2_000, { inbox: [2, 1], finished: [10, 4] }, covered),
-          0,
-        ).byStatus,
-      ),
-    ).toEqual({ failed: 3 });
-    expect(
-      getNewInvocationCounts(
-        shownSample,
-        snapshot(2_000, { inbox: [2, 1], finished: [10, 4] }, sampled),
-        0,
-      ).byStatus.size,
-    ).toBe(0);
-  });
-
   it('counts only the statuses the list shows', () => {
     const latest = snapshot(2_000, { inbox: [5, 1], finished: [12, 3] });
     const byStatus = (
@@ -165,10 +140,7 @@ describe('getNewInvocationCounts', () => {
     const latest = snapshot(
       2_000,
       { inbox: [5, 1], finished: [12, 1] },
-      {
-        fullyCountedStages: ['inbox', 'finished'],
-        stageCountsArePartial: true,
-      },
+      { stageCountsArePartial: true },
     );
     expect(getNewInvocationCounts(shown, latest, 0).byStatus.size).toBe(0);
   });

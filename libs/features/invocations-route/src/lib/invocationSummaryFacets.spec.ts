@@ -180,35 +180,6 @@ describe('getInvocationSummaryFacets', () => {
     ]);
   });
 
-  it('names the stages whose sampled breakdown saw every invocation', () => {
-    const [inboxStage, finishedStage] = summary.stageBuckets.map(required);
-    const [newStatus, backingOffStatus, succeededStatus] =
-      summary.statusBuckets.map(required);
-    const contextualSummary: InvocationSummary = {
-      ...summary,
-      mode: 'sampled',
-      stageBuckets: [
-        { ...required(inboxStage), count: 50, breakdownIsPartial: true },
-        { ...required(finishedStage), count: 8, breakdownIsPartial: true },
-      ],
-      statusBuckets: [
-        { ...required(newStatus), count: 20 },
-        { ...required(backingOffStatus), count: 30 },
-        { ...required(succeededStatus), count: 8 },
-      ],
-    };
-    const facets = getInvocationSummaryFacets(
-      summary,
-      [serviceFilter],
-      contextualSummary,
-    );
-
-    expect([...facets.fullyCountedStages]).toEqual(['inbox']);
-    expect(
-      facets.byStage.map(({ breakdownIsPartial }) => breakdownIsPartial),
-    ).toEqual([true, true]);
-  });
-
   it('does not replace a pending contextual breakdown with coarse service buckets', () => {
     const facets = getInvocationSummaryFacets(summary, [serviceFilter]);
 

@@ -101,7 +101,7 @@ export function useNewInvocationsPoller({
   });
   const latestIsNewer = latest.dataUpdatedAt > (shown?.updatedAt ?? 0);
   const lastQueryDurationMs = latestIsNewer
-    ? latest.data?.queryDurationMs
+    ? latest.queryDurationMs
     : shownQueryDurationMs;
 
   const pollKey = `${filtersKey}#${resetKey}#${rowsUpdatedAt}`;
@@ -147,7 +147,6 @@ export function useNewInvocationsPoller({
       matchingCount: latest.matchingCount,
       byStage: latest.byStage,
       byStatus: latest.byStatus,
-      fullyCountedStages: latest.fullyCountedStages,
       stageCountsArePartial: Boolean(latest.data?.stageCountsArePartial),
     };
     next = { ...next, base: next.base ?? snapshot, last: snapshot };

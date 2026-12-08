@@ -364,7 +364,7 @@ function Component() {
     dataUpdatedAt: summaryUpdatedAt,
     isBreakdownLoading,
     isBreakdownError,
-    fullyCountedStages,
+    queryDurationMs: summaryQueryDurationMs,
   } = useInvocationSummary({
     filters: listInvocationsParameters.filters,
     countMode: 'estimate',
@@ -504,11 +504,10 @@ function Component() {
           matchingCount: summaryMatchingCount,
           byStage,
           byStatus,
-          fullyCountedStages,
           stageCountsArePartial: Boolean(summaryData.stageCountsArePartial),
         }
       : undefined,
-    shownQueryDurationMs: summaryData?.queryDurationMs,
+    shownQueryDurationMs: summaryQueryDurationMs,
     rowsFetchStartedAt: listFetchStartedAt,
     rowsUpdatedAt: dataUpdate,
     resetKey: listSampled ? 'partial' : 'complete',

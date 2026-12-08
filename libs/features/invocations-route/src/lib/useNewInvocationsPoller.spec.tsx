@@ -28,7 +28,7 @@ vi.mock('./useInvocationSummary', () => ({
       matchingCount: undefined,
       byStage: [],
       byStatus: [],
-      fullyCountedStages: new Set(),
+      queryDurationMs: 0,
       isBreakdownLoading: () => false,
       isBreakdownError: () => false,
       refresh: summary.refresh,
@@ -66,8 +66,9 @@ function counts(updatedAt: number, failed: number, ready: number) {
 function settledPoll(updatedAt: number, failed: number, ready: number) {
   const { matchingCount, byStage, byStatus } = counts(updatedAt, failed, ready);
   return {
-    data: { queryDurationMs: 10 },
+    data: {},
     dataUpdatedAt: updatedAt,
+    queryDurationMs: 10,
     matchingCount,
     byStage,
     byStatus,
@@ -199,6 +200,22 @@ describe('useNewInvocationsPoller', () => {
     summary.refresh.mockClear();
     act(() => vi.advanceTimersByTime(60_000));
     expect(isPolling()).toBe(true);
+    expect(summary.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips polls while the last count query was slow', () => {
+    const { rerender } = renderPoller({ shownQueryDurationMs: 6_000 });
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(summary.refresh).not.toHaveBeenCalled();
+    expect(summary.enabled.at(-1)).toBe(false);
+
+    rerender({ shownQueryDurationMs: 100 });
+    act(() => vi.advanceTimersByTime(72_000));
+    expect(summary.refresh).toHaveBeenCalledTimes(1);
+
+    summary.result = { ...settledPoll(200_000, 1, 2), queryDurationMs: 6_000 };
+    rerender({ shownQueryDurationMs: 100 });
+    act(() => vi.advanceTimersByTime(86_400));
     expect(summary.refresh).toHaveBeenCalledTimes(1);
   });
 
