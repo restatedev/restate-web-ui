@@ -1417,9 +1417,12 @@ function useViewportThroughWarp(warp: TimelineWarp) {
     if (
       before.warp === warp ||
       before.mode === 'live-follow' ||
-      before.isFullTrace ||
       (before.mode === 'inspect' && before.isStickyToLatestEdge)
     ) {
+      return;
+    }
+    if (before.isFullTrace) {
+      moveViewport(coordinateStart, rangeEnd);
       return;
     }
     const start = warp.toTimeline(before.warp.toTime(before.viewportStart));
