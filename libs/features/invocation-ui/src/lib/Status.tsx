@@ -494,7 +494,7 @@ function RetryLimitLabel({
   }
   return (
     <span className="truncate">
-      {limit.attempt}{' '}
+      {limit.failed}{' '}
       <span className={attemptStyles({ isFit: false, isNextToTime: false })}>
         · {limit.outcome}
       </span>

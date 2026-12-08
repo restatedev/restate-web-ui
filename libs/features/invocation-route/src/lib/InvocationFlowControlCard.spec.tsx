@@ -255,19 +255,19 @@ describe('InvocationFlowControlCard', () => {
     expect(screen.getByText('1st attempt').parentElement?.textContent).toBe(
       '1st attempt started at 00:00:20',
     );
-    const attemptGroup = screen.getByRole('group', { name: '9 attempts' });
+    const attemptGroup = screen.getByRole('group', { name: '1,004 attempts' });
     const attemptToggle = screen.getByRole('button', {
-      name: 'Toggle 9 attempts',
+      name: 'Toggle 1,004 attempts',
     });
     expect(attemptToggle.parentElement?.parentElement?.className).toContain(
       'pl-5.5',
     );
     expect(attemptToggle.getAttribute('aria-expanded')).toBe('false');
-    expect(attemptGroup.textContent).toContain('9 attemptsover30swith');
+    expect(attemptGroup.textContent).toContain('1,004 attemptsover30swith');
     fireEvent.click(attemptToggle);
     expect(attemptToggle.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByText('9th attempt').parentElement?.textContent).toBe(
-      '9th attempt started at 00:00:45',
+    expect(screen.getByText('1,004th attempt').parentElement?.textContent).toBe(
+      '1,004th attempt started at 00:00:45',
     );
     expect(
       screen.getByRole('listitem', {
@@ -737,7 +737,7 @@ describe('InvocationFlowControlCard', () => {
     );
 
     expect(
-      screen.getByText('18th attempt').parentElement?.textContent,
+      screen.getByText('1,013th attempt').parentElement?.textContent,
     ).not.toContain('Backing off');
     expect(screen.getByText('Next attempt')).toBeTruthy();
     expect(screen.getByText('Backing off')).toBeTruthy();
@@ -746,14 +746,14 @@ describe('InvocationFlowControlCard', () => {
     expect(screen.queryByText(/in queue/)).toBeNull();
     expect(
       screen.getByRole('listitem', {
-        name: 'Retries: 1,000 retries, 4 backoffs',
+        name: 'Retries: 999 retries, 4 backoffs',
       }),
     ).toBeTruthy();
     expect(screen.getByLabelText('Backoffs: 4').closest('button')).toBeNull();
 
     fireEvent.click(
       screen.getByRole('button', {
-        name: 'Retries: 1,000',
+        name: 'Retries: 999',
       }),
     );
     expect(screen.getByText('Transient errors')).toBeTruthy();
@@ -1156,6 +1156,7 @@ describe('InvocationFlowControlCard', () => {
           retry_attempts: 1,
           retry_count_since_last_stored_command: 1,
           num_attempts: 2,
+          num_errors: 1,
         },
         { status: 'backing-off' },
       ),
@@ -1434,6 +1435,7 @@ describe('InvocationFlowControlCard', () => {
           latest_attempt_at: '2026-01-01T00:00:20.000Z',
           retry_attempts: 2,
           num_attempts: 1,
+          num_errors: 2,
         },
         { status: 'running' },
       ),

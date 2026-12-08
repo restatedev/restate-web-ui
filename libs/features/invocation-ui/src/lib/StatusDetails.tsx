@@ -12,7 +12,12 @@ import {
 import { useSnapshotTime } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
 import { getLastStatusChange } from './StatusTimeline';
-import { formatRetryLimit, type RetryLimit, useRetryLimit } from './retryLimit';
+import {
+  formatRetryLimit,
+  getAttemptCount,
+  type RetryLimit,
+  useRetryLimit,
+} from './retryLimit';
 
 const factTextStyles = tv({
   base: 'text-inverse',
@@ -100,7 +105,7 @@ function getFacts(invocation: Invocation, retryLimit?: RetryLimit): Fact[] {
     case 'ready':
       return [
         { label: 'Ready since', date: lastChange },
-        attempts('Attempts so far', invocation.num_attempts),
+        attempts('Attempts so far', getAttemptCount(invocation)),
         { label: 'Created', date: invocation.created_at },
       ];
     case 'backing-off':
@@ -120,7 +125,7 @@ function getFacts(invocation: Invocation, retryLimit?: RetryLimit): Fact[] {
     case 'yielded':
       return [
         { label: 'Yielded since', date: lastChange },
-        attempts('Attempts so far', invocation.num_attempts),
+        attempts('Attempts so far', getAttemptCount(invocation)),
         { label: 'First attempt', date: invocation.running_at },
       ];
     case 'running': {
@@ -167,7 +172,7 @@ function getFacts(invocation: Invocation, retryLimit?: RetryLimit): Fact[] {
             ? formatCompactISODuration(invocation.duration)
             : undefined,
         },
-        attempts('Attempts', invocation.num_attempts),
+        attempts('Attempts', getAttemptCount(invocation)),
         retainedUntil(invocation),
       ];
     default:

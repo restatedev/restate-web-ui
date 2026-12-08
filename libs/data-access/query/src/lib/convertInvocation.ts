@@ -24,7 +24,8 @@ function applyVqueueOverlay(
 ): InvocationWithComputedStatus {
   if (!vqueue || !vqueueStatus) return invocation;
 
-  const failedAttempts = vqueue.retry_count_since_last_stored_command;
+  const failedAttempts =
+    vqueue.retry_attempts ?? vqueue.retry_count_since_last_stored_command;
 
   return {
     ...invocation,

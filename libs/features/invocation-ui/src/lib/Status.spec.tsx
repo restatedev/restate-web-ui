@@ -565,11 +565,11 @@ describe('attempts left', () => {
     } as unknown as Invocation;
   }
 
-  it('says which attempt of the limit it is and that it pauses after', () => {
+  it('says how many attempts of the limit failed and that it pauses after', () => {
     services = payments(DEFAULT_POLICY);
     render(<Status invocation={backingOffCharge(10)} timeline={false} />);
 
-    expect(screen.getByText(/^Attempt 10 of 70/)).toBeTruthy();
+    expect(screen.getByText(/^10 of 70 attempts failed/)).toBeTruthy();
     expect(screen.getByText('· then pauses')).toBeTruthy();
     expect(screen.queryByText(/2nd/)).toBeNull();
   });
@@ -581,7 +581,7 @@ describe('attempts left', () => {
     });
     render(<Status invocation={backingOffCharge(4)} timeline={false} />);
 
-    expect(screen.getByText(/^Attempt 4 of 6/)).toBeTruthy();
+    expect(screen.getByText(/^4 of 6 attempts failed/)).toBeTruthy();
     expect(screen.getByText('· then gets killed')).toBeTruthy();
   });
 
@@ -589,7 +589,7 @@ describe('attempts left', () => {
     services = payments({ ...DEFAULT_POLICY, max_attempts: null });
     render(<Status invocation={backingOffCharge(12)} timeline={false} />);
 
-    expect(screen.getByText(/^Attempt 12/)).toBeTruthy();
+    expect(screen.getByText(/^12 attempts failed/)).toBeTruthy();
     expect(screen.getByText('· no limit')).toBeTruthy();
   });
 
@@ -624,7 +624,7 @@ describe('attempts left', () => {
     await user.hover(screen.getByText('Backing off'));
 
     expect(
-      await screen.findByText('Attempt 10 of 70 · then pauses'),
+      await screen.findByText('10 of 70 attempts failed · then pauses'),
     ).toBeTruthy();
     expect(screen.queryByText('Failed attempts')).toBeNull();
   });

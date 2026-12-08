@@ -14,7 +14,27 @@ export function getRetryAttempt(invocation: InvocationWithVqueue) {
   return invocation.vqueue?.retry_attempts ?? invocation.retry_count ?? 0;
 }
 
-export type RetryLimit = { attempt: string; outcome: string };
+export function countAttempts({
+  starts = 0,
+  retries = 0,
+  backoffs = 0,
+}: {
+  starts?: number;
+  retries?: number;
+  backoffs?: number;
+}) {
+  return starts + Math.max(0, retries - backoffs);
+}
+
+export function getAttemptCount(invocation: InvocationWithVqueue) {
+  return countAttempts({
+    starts: invocation.num_attempts,
+    retries: invocation.vqueue?.retry_attempts,
+    backoffs: invocation.num_errors,
+  });
+}
+
+export type RetryLimit = { failed: string; outcome: string };
 
 function formatOutcome(policy: EffectiveRetryPolicy) {
   return policy.onMaxAttempts === 'Kill' ? 'then gets killed' : 'then pauses';
@@ -34,16 +54,19 @@ export function getRetryLimit(
     return undefined;
   }
   if (policy.maxAttempts === undefined) {
-    return { attempt: `Attempt ${formatNumber(attempt)}`, outcome: 'no limit' };
+    return {
+      failed: `${formatNumber(attempt)} ${attempt === 1 ? 'attempt' : 'attempts'} failed`,
+      outcome: 'no limit',
+    };
   }
   return {
-    attempt: `Attempt ${formatNumber(attempt)} of ${formatNumber(policy.maxAttempts)}`,
+    failed: `${formatNumber(attempt)} of ${formatNumber(policy.maxAttempts)} attempts failed`,
     outcome: formatOutcome(policy),
   };
 }
 
 export function formatRetryLimit(limit: RetryLimit) {
-  return `${limit.attempt} · ${limit.outcome}`;
+  return `${limit.failed} · ${limit.outcome}`;
 }
 
 export function formatRetryBackoff(policy: EffectiveRetryPolicy) {

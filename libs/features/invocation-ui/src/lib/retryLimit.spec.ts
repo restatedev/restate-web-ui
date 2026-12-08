@@ -2,7 +2,9 @@ import type { Invocation } from '@restate/data-access-admin-api-spec';
 import {
   formatRetryBackoff,
   formatRetryLimit,
+  countAttempts,
   formatRetryMaxAttempts,
+  getAttemptCount,
   getRetryAttempt,
   getRetryLimit,
 } from './retryLimit';
@@ -31,20 +33,24 @@ describe('getRetryAttempt', () => {
 });
 
 describe('getRetryLimit', () => {
-  it('names the attempt, the limit and what happens after', () => {
+  it('counts the failed attempts against the limit and says what happens after', () => {
     const limit = getRetryLimit(10, policy);
     expect(limit && formatRetryLimit(limit)).toBe(
-      'Attempt 10 of 70 · then pauses',
+      '10 of 70 attempts failed · then pauses',
     );
     const kill = getRetryLimit(10, { ...policy, onMaxAttempts: 'Kill' });
     expect(kill && formatRetryLimit(kill)).toBe(
-      'Attempt 10 of 70 · then gets killed',
+      '10 of 70 attempts failed · then gets killed',
     );
   });
 
   it('says no limit when the policy has none', () => {
     const limit = getRetryLimit(3, { ...policy, maxAttempts: undefined });
-    expect(limit && formatRetryLimit(limit)).toBe('Attempt 3 · no limit');
+    expect(limit && formatRetryLimit(limit)).toBe(
+      '3 attempts failed · no limit',
+    );
+    const one = getRetryLimit(1, { ...policy, maxAttempts: undefined });
+    expect(one && formatRetryLimit(one)).toBe('1 attempt failed · no limit');
   });
 
   it('says nothing without a policy or before the first failure', () => {
@@ -71,5 +77,23 @@ describe('formatRetryMaxAttempts', () => {
     expect(formatRetryMaxAttempts({ ...policy, maxAttempts: undefined })).toBe(
       'no attempt limit',
     );
+  });
+});
+
+describe('countAttempts', () => {
+  it('adds the retries that never left the running attempt', () => {
+    expect(countAttempts({ starts: 68, retries: 69, backoffs: 67 })).toBe(70);
+    expect(countAttempts({ starts: 3 })).toBe(3);
+    expect(countAttempts({ starts: 2, retries: 1, backoffs: 3 })).toBe(2);
+  });
+
+  it('reads the counters of an invocation', () => {
+    expect(
+      getAttemptCount({
+        num_attempts: 39,
+        num_errors: 37,
+        vqueue: { retry_attempts: 41 },
+      } as unknown as Invocation),
+    ).toBe(43);
   });
 });
