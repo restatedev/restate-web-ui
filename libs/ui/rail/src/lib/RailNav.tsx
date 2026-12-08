@@ -162,12 +162,18 @@ export function RailNav({
     );
   }
 
+  const matches = shownGroups.map((group) => ({
+    group,
+    visible: group.items.filter(({ label }) =>
+      matchesRailSearch(label, search.query),
+    ),
+  }));
+  const hasMatches = matches.some(({ visible }) => visible.length > 0);
+
   return (
     <div ref={rootRef} className={s.root()} onKeyDown={moveFocus}>
-      {shownGroups.map((group, index) => {
-        const visible = group.items.filter(({ label }) =>
-          matchesRailSearch(label, search.query),
-        );
+      {matches.map(({ group, visible }, index) => {
+        if (index > 0 && visible.length === 0) return null;
         return (
           <RailSection
             key={group.id}
@@ -181,19 +187,21 @@ export function RailNav({
             {index === 0 && (
               <RailSearchField search={search} label={searchLabel} />
             )}
-            <nav aria-label={group.title} className={s.list()}>
-              {visible.map((item) => (
-                <RailNavLink
-                  key={item.id}
-                  item={item}
-                  isSelected={item.id === selectedId}
-                  onSelect={onSelect}
-                />
-              ))}
-              {visible.length === 0 && (
-                <p className={s.empty()}>{emptyLabel(search.query)}</p>
-              )}
-            </nav>
+            {visible.length > 0 && (
+              <nav aria-label={group.title} className={s.list()}>
+                {visible.map((item) => (
+                  <RailNavLink
+                    key={item.id}
+                    item={item}
+                    isSelected={item.id === selectedId}
+                    onSelect={onSelect}
+                  />
+                ))}
+              </nav>
+            )}
+            {index === 0 && !hasMatches && (
+              <p className={s.empty()}>{emptyLabel(search.query)}</p>
+            )}
           </RailSection>
         );
       })}

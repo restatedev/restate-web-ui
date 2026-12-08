@@ -90,6 +90,28 @@ describe('RailNav', () => {
     expect(first.getAttribute('aria-current')).toBe('page');
   });
 
+  it('shows only the groups with matches while searching', async () => {
+    const user = userEvent.setup();
+    renderNav([
+      groupOf(8),
+      {
+        id: 'workflows',
+        title: 'Workflows',
+        items: [{ id: 'Refund', label: 'Refund', href: '?service=Refund' }],
+      },
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Find a service' }));
+    await user.type(
+      screen.getByRole('searchbox', { name: 'Find a service' }),
+      'refund',
+    );
+    expect(
+      screen.queryByRole('navigation', { name: 'Virtual Objects' }),
+    ).toBeNull();
+    expect(screen.getByRole('link', { name: 'Refund' })).toBeTruthy();
+    expect(screen.queryByText(/Nothing matches/)).toBeNull();
+  });
+
   it('hides groups without services', () => {
     renderNav([groupOf(2), { id: 'workflows', title: 'Workflows', items: [] }]);
     expect(screen.queryByRole('navigation', { name: 'Workflows' })).toBeNull();

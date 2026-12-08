@@ -87,9 +87,6 @@ function getQuery(
       if (rawValue) {
         return [QueryClause.fromJSON(schemaClause, rawValue)];
       }
-      if (schemaClause.metadata?.persistent) {
-        return [new QueryClause(schemaClause)];
-      }
       return [];
     });
 
@@ -154,7 +151,9 @@ const stateRouteStyles = tv({
 
 const toolbarStyles = tv({
   slots: {
-    form: 'min-w-0 flex-auto',
+    root: 'flex w-full min-w-0 flex-wrap items-end justify-end gap-2',
+    form: 'min-w-0 flex-[1_1_18rem]',
+    actions: 'flex shrink-0 items-end gap-2',
     refreshIcon: 'h-3.5 w-3.5',
     loadingNote: 'px-4 pt-3 text-xs text-subtle',
   },
@@ -289,6 +288,7 @@ function Component() {
   const query = useFilterBuilder(getQuery(searchParams, schema), !versionReady);
   const formRef = useRef<HTMLFormElement | null>(null);
   const submitTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const submittingRef = useRef<string>(undefined);
   const scheduleSubmit = useCallback(() => {
     clearTimeout(submitTimerRef.current);
     submitTimerRef.current = setTimeout(
@@ -366,6 +366,7 @@ function Component() {
       { id: 'workflows', title: 'Workflows', items: workflows.map(item) },
     ];
   }, [baseUrl, searchParams, virtualObjects, workflows]);
+  const hasServices = virtualObjects.length + workflows.length > 0;
   const s = toolbarStyles({ isFetching });
 
   if (redirectTo) {
@@ -390,101 +391,122 @@ function Component() {
         )}
         <ContentPanel>
           <ContentPanelToolbar variant="search">
-            {!isRailVisible && (
-              <RailNavPicker
-                groups={serviceGroups}
-                selectedId={serviceName}
-                aria-label="Service"
-                onSelect={rememberStateService}
-              />
-            )}
-            <Form
-              ref={formRef}
-              action={`/query/services/${serviceName}/state`}
-              method="POST"
-              className={s.form()}
-              onSubmit={async (event) => {
-                event.preventDefault();
-                const newSearchParams = new URLSearchParams(
-                  getStateServiceSearch(searchParams),
-                );
-                query.items
-                  .filter((clause) => clause.isValid)
-                  .forEach((item) => {
-                    newSearchParams.set(urlKeyForClause(item), String(item));
+            <div className={s.root()}>
+              {!isRailVisible && (
+                <RailNavPicker
+                  groups={serviceGroups}
+                  selectedId={serviceName}
+                  aria-label="Service"
+                  onSelect={rememberStateService}
+                />
+              )}
+              <Form
+                ref={formRef}
+                action={`/query/services/${serviceName}/state`}
+                method="POST"
+                className={s.form()}
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  const newSearchParams = new URLSearchParams(
+                    getStateServiceSearch(searchParams),
+                  );
+                  query.items
+                    .filter((clause) => clause.isValid)
+                    .forEach((item) => {
+                      newSearchParams.set(urlKeyForClause(item), String(item));
+                    });
+                  const submission = newSearchParams.toString();
+                  if (submittingRef.current === submission) return;
+                  submittingRef.current = submission;
+                  setSearchParams(newSearchParams, {
+                    preventScrollReset: true,
                   });
-                setSearchParams(newSearchParams, { preventScrollReset: true });
-                await refetchState();
-              }}
-            >
-              <FilterBuilder
-                query={query}
-                schema={schema}
-                multiple
-                key={
-                  schema
-                    .map((clause) => clause.id)
-                    .sort()
-                    .join('') + serviceName
-                }
+                  try {
+                    await refetchState();
+                  } finally {
+                    if (submittingRef.current === submission) {
+                      submittingRef.current = undefined;
+                    }
+                  }
+                }}
               >
-                <AddFilterTrigger
-                  variant="toolbar"
-                  placeholder="Filter state…"
-                  title="State filters"
-                  onInputSubmit={applyObjectKeyFilter}
-                  onItemRemove={scheduleSubmit}
-                  renderOption={renderFilterOption}
+                <FilterBuilder
+                  query={query}
+                  schema={schema}
+                  multiple
+                  key={
+                    schema
+                      .map((clause) => clause.id)
+                      .sort()
+                      .join('') + serviceName
+                  }
                 >
-                  {(props) => (
-                    <FilterChip
-                      {...props}
-                      appearance="light"
-                      showRemove
-                      popoverPlacement="bottom"
-                    />
-                  )}
-                </AddFilterTrigger>
-              </FilterBuilder>
-            </Form>
-            {hasActiveFilters && (
-              <ClearFiltersButton
-                onClear={() =>
-                  setSearchParams(
-                    new URLSearchParams(getStateServiceSearch(searchParams)),
-                    { preventScrollReset: true },
-                  )
-                }
-              />
-            )}
-            <Tooltip>
-              <TooltipTrigger>
-                <Button
-                  type="button"
-                  variant="icon"
-                  aria-label={isFetching ? 'Refreshing state' : 'Refresh state'}
-                  size="sm"
-                  onClick={() => void refetchState()}
-                  disabled={!isValid || isFetching}
-                >
-                  <Icon name={IconName.Retry} className={s.refreshIcon()} />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent size="sm">Refresh state</TooltipContent>
-            </Tooltip>
+                  <AddFilterTrigger
+                    variant="toolbar"
+                    placeholder="Filter state…"
+                    title="State filters"
+                    onInputSubmit={applyObjectKeyFilter}
+                    onItemRemove={scheduleSubmit}
+                    renderOption={renderFilterOption}
+                  >
+                    {(props) => (
+                      <FilterChip
+                        {...props}
+                        appearance="light"
+                        showRemove
+                        popoverPlacement="bottom"
+                      />
+                    )}
+                  </AddFilterTrigger>
+                </FilterBuilder>
+              </Form>
+              <div className={s.actions()}>
+                {hasActiveFilters && (
+                  <ClearFiltersButton
+                    onClear={() =>
+                      setSearchParams(
+                        new URLSearchParams(
+                          getStateServiceSearch(searchParams),
+                        ),
+                        { preventScrollReset: true },
+                      )
+                    }
+                  />
+                )}
+                <Tooltip>
+                  <TooltipTrigger>
+                    <Button
+                      type="button"
+                      variant="icon"
+                      aria-label={
+                        isFetching ? 'Refreshing state' : 'Refresh state'
+                      }
+                      size="sm"
+                      onClick={() => void refetchState()}
+                      disabled={!isValid || isFetching}
+                    >
+                      <Icon name={IconName.Retry} className={s.refreshIcon()} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent size="sm">Refresh state</TooltipContent>
+                </Tooltip>
+              </div>
+            </div>
           </ContentPanelToolbar>
           <ContentPanelBody>
             <RailLayout>
-              <Rail aria-label="Services" resizeLabel="Resize services">
-                <RailNav
-                  groups={serviceGroups}
-                  selectedId={serviceName}
-                  isLoading={isValidating}
-                  searchLabel="Find a service"
-                  emptyLabel={(query) => <>No service matches “{query}”</>}
-                  onSelect={rememberStateService}
-                />
-              </Rail>
+              {(isValidating || hasServices) && (
+                <Rail aria-label="Services" resizeLabel="Resize services">
+                  <RailNav
+                    groups={serviceGroups}
+                    selectedId={serviceName}
+                    isLoading={isValidating}
+                    searchLabel="Find a service"
+                    emptyLabel={(query) => <>No service matches “{query}”</>}
+                    onSelect={rememberStateService}
+                  />
+                </Rail>
+              )}
               <RailMain bottomSpace>
                 <ContentPanelSection flush>
                   {stateError ? (

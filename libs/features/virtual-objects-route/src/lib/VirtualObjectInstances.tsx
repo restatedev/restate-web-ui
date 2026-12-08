@@ -130,7 +130,7 @@ function InFlightInstancesExplainer() {
       title="Instances with in-flight invocations"
       ariaLabel="Explain which instances are listed"
       description={
-        <p className="max-w-72 text-xs leading-4 text-faint">
+        <p className="max-w-72 text-xs leading-4 text-inverse-secondary">
           This list shows instances while they have in-flight invocations. Use
           “Go to instance” to open any other instance by key.
         </p>
@@ -550,128 +550,124 @@ export function VirtualObjectInstances({
             <ContentPanelSection flush>
               <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
                 <InvocationTableLookContext.Provider value="compact">
-                  <InvocationTableLookContext.Provider value="compact">
-                    <PanelTable
-                      aria-label="Virtual Object instances"
-                      columns={visibleColumns}
-                      columnWidthsStorageKey="virtual-object-instances-user-col-widths-v2"
-                      items={items}
-                      isLoading={isLoading}
-                      numOfRows={Math.max(items.length, 6)}
-                      bodyDependencies={[
-                        service,
-                        searchString,
-                        sortByBacklog,
-                        maxBacklog,
-                        isInstancesFetching,
-                        error,
-                      ]}
-                      sortDescriptor={sortDescriptor}
-                      onSortChange={handleBacklogSortChange}
-                      onRowAction={(rowId) => {
-                        const item = items.find(
-                          ({ id }) => id === String(rowId),
+                  <PanelTable
+                    aria-label="Virtual Object instances"
+                    columns={visibleColumns}
+                    columnWidthsStorageKey="virtual-object-instances-user-col-widths-v2"
+                    items={items}
+                    isLoading={isLoading}
+                    numOfRows={Math.max(items.length, 6)}
+                    bodyDependencies={[
+                      service,
+                      searchString,
+                      sortByBacklog,
+                      maxBacklog,
+                      isInstancesFetching,
+                      error,
+                    ]}
+                    sortDescriptor={sortDescriptor}
+                    onSortChange={handleBacklogSortChange}
+                    onRowAction={(rowId) => {
+                      const item = items.find(({ id }) => id === String(rowId));
+                      if (item) {
+                        navigate(
+                          virtualObjectInstanceRouteHref(
+                            baseUrl,
+                            virtualObjectIdentity(service, item),
+                            searchParams,
+                          ),
                         );
-                        if (item) {
-                          navigate(
-                            virtualObjectInstanceRouteHref(
-                              baseUrl,
-                              virtualObjectIdentity(service, item),
-                              searchParams,
-                            ),
-                          );
-                        }
-                      }}
-                      emptyPlaceholder={
-                        error ? (
-                          <EmptyState
-                            icon={IconName.TriangleAlert}
-                            intent="danger"
-                            title="Couldn’t load Virtual Objects"
-                          >
-                            <ErrorBanner error={error} className="w-full" />
-                          </EmptyState>
-                        ) : !hasServices ? (
-                          <EmptyState
-                            icon={IconName.VirtualObject}
-                            title="No Virtual Objects registered"
-                            description="Registered Virtual Object services will appear here."
-                          />
-                        ) : (
-                          <EmptyState
-                            icon={
-                              hasFilters
-                                ? IconName.Search
-                                : IconName.VirtualObject
-                            }
-                            title={
-                              listsFromStats
-                                ? hasFilters
-                                  ? 'No Virtual Objects match this filter'
-                                  : 'No Virtual Objects'
-                                : hasFilters
-                                  ? 'No Virtual Objects with in-flight invocations match this filter'
-                                  : 'No Virtual Objects with in-flight invocations'
-                            }
-                            description={
-                              hasFilters
-                                ? 'Try adjusting the active filters.'
-                                : listsFromStats
-                                  ? 'Virtual Objects appear here once they have invocations. Use “Go to instance” to open one by key.'
-                                  : 'Virtual Objects appear here while they have in-flight invocations. Use “Go to instance” to open one by key.'
-                            }
-                          />
-                        )
                       }
-                      renderCell={(item, column) => {
-                        if (column.id === 'backlog') {
-                          return (
-                            <Cell>
-                              <BacklogCell
-                                backlog={item.backlog}
-                                maxBacklog={maxBacklog}
-                              />
-                            </Cell>
-                          );
-                        }
-                        if (column.id === 'lockHolder') {
-                          return (
-                            <Cell overflow="visible">
-                              <LockHolderCell lockHolder={item.lockHolder} />
-                            </Cell>
-                          );
-                        }
-                        if (column.id === 'lockAcquired') {
-                          return (
-                            <Cell>
-                              {item.lockHolder?.acquiredAt ? (
-                                <InvocationTableDate
-                                  value={item.lockHolder.acquiredAt}
-                                  tooltipTitle="Lock acquired at"
-                                />
-                              ) : (
-                                <span className="text-subtle">—</span>
-                              )}
-                            </Cell>
-                          );
-                        }
-                        const identity = virtualObjectIdentity(service, item);
+                    }}
+                    emptyPlaceholder={
+                      error ? (
+                        <EmptyState
+                          icon={IconName.TriangleAlert}
+                          intent="danger"
+                          title="Couldn’t load Virtual Objects"
+                        >
+                          <ErrorBanner error={error} className="w-full" />
+                        </EmptyState>
+                      ) : !hasServices ? (
+                        <EmptyState
+                          icon={IconName.VirtualObject}
+                          title="No Virtual Objects registered"
+                          description="Registered Virtual Object services will appear here."
+                        />
+                      ) : (
+                        <EmptyState
+                          icon={
+                            hasFilters
+                              ? IconName.Search
+                              : IconName.VirtualObject
+                          }
+                          title={
+                            listsFromStats
+                              ? hasFilters
+                                ? 'No Virtual Objects match this filter'
+                                : 'No Virtual Objects'
+                              : hasFilters
+                                ? 'No Virtual Objects with in-flight invocations match this filter'
+                                : 'No Virtual Objects with in-flight invocations'
+                          }
+                          description={
+                            hasFilters
+                              ? 'Try adjusting the active filters.'
+                              : listsFromStats
+                                ? 'Virtual Objects appear here once they have invocations. Use “Go to instance” to open one by key.'
+                                : 'Virtual Objects appear here while they have in-flight invocations. Use “Go to instance” to open one by key.'
+                          }
+                        />
+                      )
+                    }
+                    renderCell={(item, column) => {
+                      if (column.id === 'backlog') {
                         return (
-                          <Cell overflow="visible">
-                            <VirtualObjectInstanceTarget
-                              identity={identity}
-                              href={virtualObjectInstanceRouteHref(
-                                baseUrl,
-                                identity,
-                                searchParams,
-                              )}
-                              showService={false}
+                          <Cell>
+                            <BacklogCell
+                              backlog={item.backlog}
+                              maxBacklog={maxBacklog}
                             />
                           </Cell>
                         );
-                      }}
-                    />
-                  </InvocationTableLookContext.Provider>
+                      }
+                      if (column.id === 'lockHolder') {
+                        return (
+                          <Cell overflow="visible">
+                            <LockHolderCell lockHolder={item.lockHolder} />
+                          </Cell>
+                        );
+                      }
+                      if (column.id === 'lockAcquired') {
+                        return (
+                          <Cell>
+                            {item.lockHolder?.acquiredAt ? (
+                              <InvocationTableDate
+                                value={item.lockHolder.acquiredAt}
+                                tooltipTitle="Lock acquired at"
+                              />
+                            ) : (
+                              <span className="text-subtle">—</span>
+                            )}
+                          </Cell>
+                        );
+                      }
+                      const identity = virtualObjectIdentity(service, item);
+                      return (
+                        <Cell overflow="visible">
+                          <VirtualObjectInstanceTarget
+                            identity={identity}
+                            href={virtualObjectInstanceRouteHref(
+                              baseUrl,
+                              identity,
+                              searchParams,
+                            )}
+                            showService={false}
+                          />
+                        </Cell>
+                      );
+                    }}
+                  />
                 </InvocationTableLookContext.Provider>
               </SnapshotTimeProvider>
               {data && (
