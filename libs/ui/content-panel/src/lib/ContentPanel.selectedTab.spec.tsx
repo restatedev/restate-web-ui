@@ -98,14 +98,13 @@ function widenTabs(width: number) {
   resize(renderedTabs());
 }
 
-function panel(ids: string[], selectedId: string, maxVisible?: number) {
+function panel(ids: string[], selectedId: string) {
   return (
     <MemoryRouter>
       <ContentPanel
         tabs={{
           items: ids.map((id) => ({ id, label: id })),
           selectedId,
-          maxVisible,
           onSelect: vi.fn(),
         }}
       >
@@ -236,20 +235,6 @@ describe('ContentPanel selected tab', () => {
       expect.objectContaining({ behavior: 'smooth' }),
     );
     expect(selectedTabBounds()).toEqual({ left: 48, right: 148 });
-  });
-
-  it('scrolls to a tab promoted from the More menu', () => {
-    const ids = ['all', 'b', 'c', 'd', 'e', 'f'];
-    const { rerender } = render(panel(ids, 'all', 3));
-    nextFrame();
-
-    rerender(panel(ids, 'f', 3));
-    nextFrame();
-
-    expect(scrollBy).toHaveBeenLastCalledWith(
-      expect.objectContaining({ behavior: 'smooth' }),
-    );
-    expect(selectedTabBounds()).toEqual({ left: 200, right: 300 });
   });
 
   it('centers a tab that is too wide for the chevron margins', () => {

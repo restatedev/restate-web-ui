@@ -160,7 +160,6 @@ function serviceTabs(services: string[]): ContentPanelTabs {
     })),
     defaultId: services[0],
     queryParam: 'service',
-    maxVisible: 5,
   };
 }
 
@@ -182,7 +181,7 @@ export const Default: Story = {
   ),
 };
 
-export const MoreTabs: Story = {
+export const ManyTabs: Story = {
   render: () => (
     <ListPage>
       <ContentPanel
