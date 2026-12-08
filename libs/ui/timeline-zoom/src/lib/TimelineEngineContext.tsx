@@ -80,6 +80,7 @@ export function TimelineEngineProvider({
       authoritativeNowMs,
       shouldAdvance: shouldAdvanceNow,
       headroomStepMsRef,
+      rangeKey,
     });
 
   const zoom = useTimelineZoom({
