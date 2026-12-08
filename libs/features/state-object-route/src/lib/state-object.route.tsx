@@ -418,16 +418,13 @@ function Component() {
                   const submission = newSearchParams.toString();
                   if (submittingRef.current === submission) return;
                   submittingRef.current = submission;
+                  setTimeout(() => {
+                    submittingRef.current = undefined;
+                  }, 0);
                   setSearchParams(newSearchParams, {
                     preventScrollReset: true,
                   });
-                  try {
-                    await refetchState();
-                  } finally {
-                    if (submittingRef.current === submission) {
-                      submittingRef.current = undefined;
-                    }
-                  }
+                  await refetchState();
                 }}
               >
                 <FilterBuilder
