@@ -23,10 +23,12 @@ import {
 import {
   getInvocationPreset,
   getInvocationPresetSearch,
+  getDefaultInvocationView,
   getDefaultInvocationsPreset,
   getInvocationsLastQuery,
   getInvocationsTransitionSort,
   matchesAnyInvocationPreset,
+  savedViewHref,
   useInvocationsLastQuery,
   useInvocationsRecent,
   type InvocationPreset,
@@ -145,6 +147,8 @@ import { Link } from '@restate/ui-link';
 import { InvocationsPanel } from './rail/InvocationsPanel';
 import { InfoButton } from './rail/RailList';
 import { Sort } from './QueryButton';
+import { InvocationsSavedViews } from './SavedViews';
+import { SCAN_QUERY_PARAM } from '@restate/util-sidebar-nav';
 
 const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   id: INVOCATION_TABLE_COLUMN_CONFIG.id.defaultWidth,
@@ -343,7 +347,9 @@ function Component() {
   const [listSampledOverride, setListSampledOverride] = useState<
     boolean | null
   >(null);
+  const urlScan = searchParams.get(SCAN_QUERY_PARAM);
   const listSampled =
+    (urlScan === 'partial' ? true : urlScan === 'complete' ? false : null) ??
     listSampledOverride ??
     invocationsListOptions.listSampledDefaultByPreset[listPreset] ??
     listSampledDefault;
@@ -443,11 +449,16 @@ function Component() {
     (sampled: boolean) => {
       if (sampled === listSampled) {
         void refreshList();
+      } else if (urlScan) {
+        setSearchParams((prev) => {
+          prev.set(SCAN_QUERY_PARAM, sampled ? 'partial' : 'complete');
+          return prev;
+        });
       } else {
         setListSampledOverride(sampled);
       }
     },
-    [listSampled, refreshList],
+    [listSampled, refreshList, urlScan, setSearchParams],
   );
 
   const dataUpdate = pageError ? errorUpdatedAt : dataUpdatedAt;
@@ -985,6 +996,13 @@ function Component() {
           inspect their journals, and intervene when execution needs attention.
         </ListPageHeader>
         <InvocationsPanel
+          leading={
+            <InvocationsSavedViews
+              searchParams={searchParams}
+              baseUrl={baseUrl}
+              scan={listSampled ? 'partial' : 'complete'}
+            />
+          }
           filterBar={
             <InvocationsForm
               key={formKey}
@@ -1397,6 +1415,10 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   // both carry params, so only a truly empty URL reaches here — this avoids
   // trapping a user who explicitly cleared their filters back to the All view.
   if (originalSearch === '') {
+    const defaultView = getDefaultInvocationView(scope);
+    if (defaultView) {
+      return redirect(savedViewHref('', defaultView));
+    }
     const preset = getDefaultInvocationsPreset();
     if (preset && preset !== 'all') {
       const presetSearch = getInvocationPresetSearch(preset, transitionSort);

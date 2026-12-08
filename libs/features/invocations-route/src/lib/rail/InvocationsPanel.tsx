@@ -100,7 +100,9 @@ export function InvocationsPanel({
   searchParams,
   listResets = 0,
   baseUrl,
+  leading,
 }: {
+  leading?: ReactNode;
   filterBar: ReactNode;
   toolbarControls: ReactNode;
   table: ReactNode;
@@ -206,6 +208,7 @@ export function InvocationsPanel({
     <ContentPanel>
       <ContentPanelToolbar variant="search">
         <div className={s.toolbar()}>
+          {leading}
           <div className={s.filter()}>{filterBar}</div>
           <ClearFiltersButton baseUrl={baseUrl} searchParams={searchParams} />
           {toolbarControls}
