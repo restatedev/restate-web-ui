@@ -431,12 +431,6 @@ export type InvocationPreset =
   | 'notcompleted'
   | 'custom';
 
-/**
- * Classifies a query by its `filter_*` params into the preset it matches, or
- * `'custom'` for any other filter combination. Same matching semantics as
- * `matchesAnyInvocationPreset` (sort/column params ignored), but returns which
- * preset rather than just whether one matched.
- */
 export function hasScopingFilter(searchParams: URLSearchParams) {
   return Array.from(searchParams.entries()).some(
     ([key, value]) =>
@@ -444,6 +438,12 @@ export function hasScopingFilter(searchParams: URLSearchParams) {
   );
 }
 
+/**
+ * Classifies a query by its `filter_*` params into the preset it matches, or
+ * `'custom'` for any other filter combination. Same matching semantics as
+ * `matchesAnyInvocationPreset` (sort/column params ignored), but returns which
+ * preset rather than just whether one matched.
+ */
 export function getInvocationPreset(
   searchParams: URLSearchParams,
 ): InvocationPreset {
