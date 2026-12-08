@@ -803,6 +803,62 @@ describe('InvocationFlowControlCard', () => {
     ).toBeTruthy();
   });
 
+  it('shows the pinned deployment policy without a link when a newer deployment exists', () => {
+    const pinned = backingOffWithRetries();
+    renderCard(
+      { ...pinned, pinned_deployment_id: 'dp_old' },
+      undefined,
+      undefined,
+      (queryClient) => {
+        queryClient.setQueryData(
+          adminApi('query', '/services', 'get', { baseUrl: '' }).queryKey,
+          {
+            services: [
+              {
+                name: 'ExampleService',
+                deployment_id: 'dp_new',
+                retry_policy: { max_attempts: 70, on_max_attempts: 'Pause' },
+                handlers: [{ name: 'run' }],
+              },
+            ],
+          },
+        );
+        queryClient.setQueryData(
+          adminApi('query', '/deployments/{deployment}', 'get', {
+            baseUrl: '',
+            resolvedPath: '/deployments/dp_old',
+            parameters: { path: { deployment: 'dp_old' } },
+          }).queryKey,
+          {
+            services: [
+              {
+                name: 'ExampleService',
+                retry_policy: {
+                  initial_interval: '500ms',
+                  exponentiation_factor: 2,
+                  max_attempts: 70,
+                  max_interval: '1m',
+                  on_max_attempts: 'Pause',
+                },
+                handlers: [
+                  {
+                    name: 'run',
+                    retry_policy: { max_attempts: 6, on_max_attempts: 'Kill' },
+                  },
+                ],
+              },
+            ],
+          },
+        );
+      },
+    );
+
+    expect(
+      screen.getByText('500ms – 1m, ×2 · 6 failed attempts, then gets killed'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
   it('shows the retry policy without a link when service links are off', () => {
     renderCard(
       backingOffWithRetries(),
