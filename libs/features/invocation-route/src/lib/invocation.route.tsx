@@ -298,22 +298,27 @@ function Component() {
                 className="relative mx-auto w-fit max-w-full"
                 style={{ left: 'var(--failure-banner-shift, 0px)' }}
               >
-                {codeErrorKind && (
-                  <LastErrorKindNote kind={codeErrorKind} className="mb-2" />
-                )}
                 <Section
                   id="last-failure-section"
                   className={lastFailureContainer({})}
                 >
                   <ErrorBanner
                     error={lastError}
-                    className={lastFailureContent({ isFailed })}
-                    isTransient={!isFailed}
-                  />
+                    className={lastFailureContent({
+                      isFailed: isFailed || Boolean(codeErrorKind),
+                    })}
+                    isTransient={!isFailed && !codeErrorKind}
+                  >
+                    {codeErrorKind && (
+                      <LastErrorKindNote kind={codeErrorKind} />
+                    )}
+                  </ErrorBanner>
                 </Section>
                 <div
                   aria-hidden
-                  className={lastFailureNotch({ isFailed })}
+                  className={lastFailureNotch({
+                    isFailed: isFailed || Boolean(codeErrorKind),
+                  })}
                   style={{
                     left: 'var(--failure-notch-x, 50%)',
                     display: 'var(--failure-notch-display, none)',

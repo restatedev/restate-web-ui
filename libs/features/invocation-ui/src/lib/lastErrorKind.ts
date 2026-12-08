@@ -8,14 +8,15 @@ export const LAST_ERROR_KIND_COPY: Record<
   LastErrorKind,
   {
     label: string;
-    summary: string;
+    lead: string;
+    fix: string;
     links: { href: string; label: string }[];
   }
 > = {
   'journal-mismatch': {
     label: 'Journal mismatch',
-    summary:
-      "the code took different steps than the ones recorded in this invocation's journal, so every retry fails the same way. This happens when a deployment's code changes in place, or when the handler isn't deterministic.",
+    lead: 'Needs a code fix',
+    fix: 'retries replay the same code, so they keep failing until the deployed code matches the steps recorded in the journal.',
     links: [
       {
         href: 'https://docs.restate.dev/services/versioning#journal-mismatch-errors',
@@ -25,8 +26,8 @@ export const LAST_ERROR_KIND_COPY: Record<
   },
   handler: {
     label: 'Handler error',
-    summary:
-      'the handler threw an error outside any run block. If it is a bug, retries fail the same way until you deploy a fix and resume the invocation on it. Throw a terminal error for failures that should not be retried.',
+    lead: 'Likely needs a code fix',
+    fix: "retries run the same code, so a bug keeps failing until you deploy a fix and resume the invocation on it. Throw a terminal error for failures that shouldn't be retried.",
     links: [
       {
         href: 'https://docs.restate.dev/services/versioning#pause-invocations-and-resume-on-a-new-deployment',
@@ -40,8 +41,8 @@ export const LAST_ERROR_KIND_COPY: Record<
   },
   run: {
     label: 'Error in a run',
-    summary:
-      'a run block failed, often on a call to another system. Retries go on until it recovers or the retry policy runs out.',
+    lead: 'Often another system',
+    fix: 'a run block failed, often on a call to another system. Retries go on until it recovers or the retry policy runs out.',
     links: [
       {
         href: 'https://docs.restate.dev/guides/error-handling#at-the-run-block-level',
