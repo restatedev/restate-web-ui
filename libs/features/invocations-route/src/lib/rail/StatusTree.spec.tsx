@@ -161,27 +161,3 @@ describe('StatusTree', () => {
     expect(statusRow(/^Ready/)?.checked).toBe(false);
   });
 });
-
-describe('StatusTree new counts', () => {
-  it('shows gains next to problem statuses only', () => {
-    render(
-      <StatusTree
-        byStatus={byStatus}
-        newByStatus={
-          new Map([
-            ['backing-off', 3],
-            ['succeeded', 5],
-          ])
-        }
-        isLoading={false}
-        onChange={vi.fn()}
-      />,
-    );
-    expect(statusRow(/^Backing off/)?.closest('label')?.textContent).toBe(
-      'Backing off+3 since this list loaded15',
-    );
-    expect(statusRow(/^Succeeded/)?.closest('label')?.textContent).toBe(
-      'Succeeded133.02K',
-    );
-  });
-});

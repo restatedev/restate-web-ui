@@ -4,7 +4,6 @@ import { Checkbox } from '@restate/ui-form-field';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
-import { formatCount } from './model';
 
 const countStyles = tv({
   base: 'min-w-5 shrink-0 rounded border px-1 text-right text-2xs leading-4 font-medium tabular-nums',
@@ -44,22 +43,6 @@ export function RailCount({
   }
   if (value === undefined) return null;
   return <span className={countStyles({ tone })}>{value}</span>;
-}
-
-const newCountStyles = tv({
-  base: 'ml-1.5 text-2xs leading-none font-medium text-info-strong tabular-nums',
-});
-
-export function RailNewCount({ count }: { count: number }) {
-  return (
-    <span
-      className={newCountStyles()}
-      title={`${formatCount(count)} more since this list loaded`}
-    >
-      +{formatCount(count)}
-      <span className="sr-only"> since this list loaded</span>
-    </span>
-  );
 }
 
 const INFO_OPEN_DELAY = 700;

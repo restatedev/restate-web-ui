@@ -337,15 +337,15 @@ export function JournalFollow({
   return (
     <div className="pointer-events-none sticky bottom-6 z-20 flex h-0 items-start justify-center">
       <Button
-        variant="secondary"
-        className="pointer-events-auto flex -translate-y-full items-center gap-1.5 rounded-full bg-surface/80 py-1.5 pr-4 pl-3 text-secondary shadow-lg shadow-default/5 backdrop-blur-xl backdrop-saturate-200 pressed:scale-95 pressed:shadow-xs"
+        variant="floating"
+        className="pointer-events-auto -translate-y-full"
         onClick={() => {
           setFollowing(true);
           setSeenCount(entryCount);
           scrollToEnd(true);
         }}
       >
-        <Icon name={IconName.ArrowDown} className="h-3.5 w-3.5 shrink-0" />
+        <Icon name={IconName.ArrowDown} size="sm" />
         {newCount > 0
           ? `${newCount} new ${formatPlurals(newCount, {
               one: 'entry',

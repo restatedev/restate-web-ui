@@ -29,10 +29,6 @@ const PROBLEM_TONES: Record<string, RailCountTone> = {
   failed: 'danger',
 };
 
-export function isProblemStatus(name: string) {
-  return Object.hasOwn(PROBLEM_TONES, name);
-}
-
 export function countTone(name: string, count: number): RailCountTone {
   if (count === 0) return 'empty';
   return PROBLEM_TONES[name] ?? 'neutral';

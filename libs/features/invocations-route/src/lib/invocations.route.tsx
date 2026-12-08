@@ -115,6 +115,8 @@ import {
   resolveInvocationPopulationCount,
 } from './invocationSummaryMatchCount';
 import { RefreshButton } from './RefreshButton';
+import { NewInvocationsPill } from './NewInvocationsPill';
+import { NO_NEW_INVOCATIONS } from './newInvocationCounts';
 import { useNewInvocationsPoller } from './useNewInvocationsPoller';
 import { ViewMenu } from './ViewMenu';
 import {
@@ -441,6 +443,10 @@ function Component() {
     if (loadedPageCount > 1) setListResets((count) => count + 1);
     return refetch();
   }, [loadedPageCount, refetch]);
+  const showNewInvocations = useCallback(() => {
+    setListResets((count) => count + 1);
+    return refetch();
+  }, [refetch]);
   const changeListMode = useCallback(
     (sampled: boolean) => {
       if (sampled === listSampled) {
@@ -781,17 +787,24 @@ function Component() {
     }
   }, [searchParams, saveLastQuery, setRecent]);
 
-  const tableCaption =
-    isFetching && isSlowQuery ? (
-      <SlowQueryOverlay
-        isComplete={!listSampled}
-        dashboardUrl={observabilityDashboardUrl}
-        onSwitchToPartial={() => {
-          queryClient.cancelQueries({ queryKey });
-          setListSampledOverride(true);
-        }}
+  const tableCaption = (
+    <>
+      {isFetching && isSlowQuery ? (
+        <SlowQueryOverlay
+          isComplete={!listSampled}
+          dashboardUrl={observabilityDashboardUrl}
+          onSwitchToPartial={() => {
+            queryClient.cancelQueries({ queryKey });
+            setListSampledOverride(true);
+          }}
+        />
+      ) : null}
+      <NewInvocationsPill
+        counts={isFetching ? NO_NEW_INVOCATIONS : newInvocations}
+        onClick={() => void showNewInvocations()}
       />
-    ) : undefined;
+    </>
+  );
   const columnsSection = (
     <DropdownSection title="Columns">
       <DropdownMenu
@@ -841,7 +854,6 @@ function Component() {
       <RefreshButton
         isFetching={isFetching || isSummaryFetching}
         label="Refresh invocations"
-        newCount={newInvocations.total}
         onClick={() => void refreshList()}
       />
     </>
@@ -1025,7 +1037,6 @@ function Component() {
           services={serviceTabs}
           byStage={byStage}
           byStatus={byStatus}
-          newByStatus={newInvocations.byStatus}
           pendingStatuses={pendingStatuses}
           unavailableStatuses={unavailableStatuses}
           countsError={

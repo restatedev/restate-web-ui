@@ -10,7 +10,14 @@ const meta = {
   argTypes: {
     variant: {
       control: 'inline-radio',
-      options: ['primary', 'secondary', 'destructive', 'icon', 'ghost'],
+      options: [
+        'primary',
+        'secondary',
+        'destructive',
+        'icon',
+        'ghost',
+        'floating',
+      ],
     },
     size: { control: 'inline-radio', options: ['2xs', 'xs', 'sm', 'md'] },
     disabled: { control: 'boolean' },
@@ -54,6 +61,14 @@ export const Variants: Story = {
         Disabled
       </Button>
     </div>
+  ),
+};
+
+export const Floating: Story = {
+  render: (args) => (
+    <Button {...args} variant="floating">
+      <Icon name={IconName.Retry} size="sm" />3 new invocations
+    </Button>
   ),
 };
 

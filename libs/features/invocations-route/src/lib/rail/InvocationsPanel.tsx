@@ -91,7 +91,6 @@ export function InvocationsPanel({
   services,
   byStage,
   byStatus,
-  newByStatus,
   pendingStatuses,
   unavailableStatuses,
   countsError,
@@ -109,7 +108,6 @@ export function InvocationsPanel({
   services: { entries: ServiceListEntry[]; isLoading: boolean };
   byStage: PopulationEntry[];
   byStatus: PopulationEntry[];
-  newByStatus?: ReadonlyMap<string, number>;
   pendingStatuses: ReadonlySet<string>;
   unavailableStatuses: ReadonlySet<string>;
   countsError?: 'load' | 'refresh';
@@ -232,7 +230,6 @@ export function InvocationsPanel({
                   <StatusTree
                     byStatus={heldByStatus}
                     byStage={heldByStage}
-                    newByStatus={newByStatus}
                     pendingStatuses={pendingStatuses}
                     unavailableStatuses={unavailableStatuses}
                     selected={filters.statuses}

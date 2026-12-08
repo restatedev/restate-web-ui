@@ -7,15 +7,9 @@ import {
   toggleValues,
   type PopulationEntry,
 } from './model';
-import {
-  RailCheckRow,
-  RailCount,
-  RailNewCount,
-  type RailCountTone,
-} from './RailList';
+import { RailCheckRow, RailCount, type RailCountTone } from './RailList';
 import {
   countTone,
-  isProblemStatus,
   splitStatusGroups,
   StatusBullet,
   statusesToReveal,
@@ -60,12 +54,10 @@ function useRevealedStatuses(
 }
 
 const NO_STATUSES: ReadonlySet<string> = new Set();
-const NO_NEW_COUNTS: ReadonlyMap<string, number> = new Map();
 
 export function StatusTree({
   byStatus,
   byStage = [],
-  newByStatus = NO_NEW_COUNTS,
   pendingStatuses = NO_STATUSES,
   unavailableStatuses = NO_STATUSES,
   selected,
@@ -75,7 +67,6 @@ export function StatusTree({
 }: {
   byStatus: PopulationEntry[];
   byStage?: PopulationEntry[];
-  newByStatus?: ReadonlyMap<string, number>;
   pendingStatuses?: ReadonlySet<string>;
   unavailableStatuses?: ReadonlySet<string>;
   selected?: Set<string>;
@@ -134,10 +125,6 @@ export function StatusTree({
     );
 
   const statusRow = (entry: PopulationEntry) => {
-    const newCount =
-      isProblemStatus(entry.name) && !isPending(entry)
-        ? newByStatus.get(entry.name)
-        : undefined;
     const isEmpty =
       !isPending(entry) &&
       !entry.isUnknown &&
@@ -146,12 +133,7 @@ export function StatusTree({
     return (
       <RailCheckRow
         key={entry.name}
-        label={
-          <>
-            {entry.label ?? STATUS_LABELS[entry.name] ?? entry.name}
-            {newCount !== undefined && <RailNewCount count={newCount} />}
-          </>
-        }
+        label={entry.label ?? STATUS_LABELS[entry.name] ?? entry.name}
         title={entry.hint}
         count={count(
           entry.count,
