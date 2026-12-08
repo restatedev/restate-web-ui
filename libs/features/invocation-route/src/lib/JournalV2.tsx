@@ -885,7 +885,8 @@ export function JournalV2({
         actualStart={start}
         actualEnd={warp.toTimeline(end)}
         authoritativeNowMs={warp.toTimeline(latestDataUpdatedAt)}
-        areAllCompleted={areAllInvocationsCompleted || isIdleNow}
+        areAllCompleted={areAllInvocationsCompleted}
+        isNowPaused={isIdleNow}
         isLiveEnabled={isLive}
         containerWidthPx={containerWidthPx}
       >
@@ -1348,6 +1349,7 @@ function TimelineEngineJournalBridge({
   isAnimating: boolean;
   children: React.ReactNode;
 }) {
+  useViewportThroughWarp(warp);
   return (
     <JournalContextProvider
       invocationIds={invocationIds}
@@ -1371,6 +1373,33 @@ function TimelineEngineJournalBridge({
       </IdleGapActionsProvider>
     </JournalContextProvider>
   );
+}
+
+function useViewportThroughWarp(warp: TimelineWarp) {
+  const { mode, isFullTrace, viewportStart, viewportEnd, setViewport } =
+    useTimelineEngineContext();
+  const previous = useRef({
+    warp,
+    mode,
+    isFullTrace,
+    viewportStart,
+    viewportEnd,
+  });
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = { warp, mode, isFullTrace, viewportStart, viewportEnd };
+    if (
+      before.warp === warp ||
+      before.mode === 'live-follow' ||
+      before.isFullTrace
+    ) {
+      return;
+    }
+    setViewport(
+      warp.toTimeline(before.warp.toTime(before.viewportStart)),
+      warp.toTimeline(before.warp.toTime(before.viewportEnd)),
+    );
+  }, [warp, mode, isFullTrace, viewportStart, viewportEnd, setViewport]);
 }
 
 function ReturnToLiveButton({

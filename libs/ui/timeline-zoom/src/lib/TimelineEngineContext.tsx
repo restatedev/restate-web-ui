@@ -57,6 +57,7 @@ export function TimelineEngineProvider({
   actualEnd,
   authoritativeNowMs,
   areAllCompleted,
+  isNowPaused = false,
   isLiveEnabled,
   containerWidthPx,
   children,
@@ -65,10 +66,11 @@ export function TimelineEngineProvider({
   actualEnd: number;
   authoritativeNowMs: number;
   areAllCompleted: boolean;
+  isNowPaused?: boolean;
   isLiveEnabled: boolean;
   containerWidthPx: number;
 }>) {
-  const shouldAdvanceNow = isLiveEnabled && !areAllCompleted;
+  const shouldAdvanceNow = isLiveEnabled && !areAllCompleted && !isNowPaused;
   const headroomStepMsRef = useRef(0);
   const { rangeEndMs: effectiveRangeEndMs, nowMs: effectiveNowMs } =
     usePresentedRangeEnd({
