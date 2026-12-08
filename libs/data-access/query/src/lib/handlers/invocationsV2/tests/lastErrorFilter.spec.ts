@@ -49,7 +49,7 @@ describe('last_error filter', () => {
 
     expect(response.status).toBe(200);
     expect(sql[0]).toBe(
-      "SELECT v.entry_id FROM sys_vqueues v WHERE v.stage IN ('inbox', 'paused') AND v.status IN ('backing-off', 'paused') LIMIT 2000",
+      "SELECT v.entry_id FROM sys_vqueues v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off') LIMIT 2000",
     );
     expect(sql[1]).toContain(
       "WHERE id IN ('inv_mismatch', 'inv_handler', 'inv_run', 'inv_network') AND event_type IN ('TransientError', 'Paused')",
@@ -75,7 +75,7 @@ describe('last_error filter', () => {
     );
 
     expect(sql[0]).toBe(
-      "SELECT v.entry_id FROM sys_vqueue_entry_status v WHERE v.stage IN ('inbox', 'paused') AND v.status IN ('backing-off', 'paused') LIMIT 2000",
+      "SELECT v.entry_id FROM sys_vqueue_entry_status v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off') LIMIT 2000",
     );
   });
 
@@ -94,7 +94,7 @@ describe('last_error filter', () => {
     });
 
     expect(sql[0]).toBe(
-      "SELECT v.entry_id FROM sys_vqueues v WHERE v.stage IN ('inbox', 'paused') AND v.status IN ('backing-off', 'paused') AND v.deployment IN ('dp_1') LIMIT 2000",
+      "SELECT v.entry_id FROM sys_vqueues v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off') AND v.deployment IN ('dp_1') LIMIT 2000",
     );
   });
 

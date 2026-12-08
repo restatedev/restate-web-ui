@@ -154,7 +154,7 @@ No table stores what kind of error a retrying or paused invocation last hit, so
 a `last_error` filter (`journal-mismatch`, `handler`, `run`) is turned into an
 id filter before planning, in both the list and the summary:
 
-1. `<sys_vqueue_entry_status (V2) | sys_vqueues (V1)> v WHERE v.stage IN ('inbox', 'paused') AND v.status IN ('backing-off', 'paused') [AND <the request's filters the entries have>] LIMIT 2000`
+1. `<sys_vqueue_entry_status (V2) | sys_vqueues (V1)> v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off') [AND <the request's filters the entries have>] LIMIT 2000`
 2. `sys_journal_events WHERE id IN (...) AND event_type IN ('TransientError', 'Paused') GROUP BY id`, taking the error code and related command of the last event (a `Paused` event's `last_failure`)
 3. RT0016 is a journal mismatch, RT0007 without a related command a handler error, RT0007 in a `Run` an error in a run
 

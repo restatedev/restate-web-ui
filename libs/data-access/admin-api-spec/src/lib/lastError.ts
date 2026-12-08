@@ -1,11 +1,6 @@
 export const LAST_ERROR_KINDS = ['journal-mismatch', 'handler', 'run'] as const;
 export type LastErrorKind = (typeof LAST_ERROR_KINDS)[number];
 
-export const CODE_LAST_ERROR_KINDS = [
-  'journal-mismatch',
-  'handler',
-] as const satisfies readonly LastErrorKind[];
-
 export function isLastErrorKind(value: unknown): value is LastErrorKind {
   return LAST_ERROR_KINDS.includes(value as LastErrorKind);
 }

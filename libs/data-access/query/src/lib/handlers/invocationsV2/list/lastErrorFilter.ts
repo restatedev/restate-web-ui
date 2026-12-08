@@ -18,7 +18,7 @@ export function heldUpEntriesQuery(
 ) {
   const { table } = vqueueEntriesTable(features);
   const clauses = vqueueFilterClauses(filters, table, 'v', features);
-  return `SELECT v.entry_id FROM ${table} v WHERE v.stage IN ('inbox', 'paused') AND v.status IN ('backing-off', 'paused')${clauses.map((clause) => ` AND ${clause}`).join('')} LIMIT ${HELD_UP_LAST_ERROR_LIMIT}`;
+  return `SELECT v.entry_id FROM ${table} v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off')${clauses.map((clause) => ` AND ${clause}`).join('')} LIMIT ${HELD_UP_LAST_ERROR_LIMIT}`;
 }
 
 export type ResolvedLastErrorFilters<Filter extends InvocationFilterV2> =

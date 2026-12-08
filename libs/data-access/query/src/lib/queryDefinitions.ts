@@ -256,7 +256,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'List the backing-off and paused invocations whose last error the last error filter classifies.',
     shape:
-      "SELECT v.entry_id FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> v WHERE v.stage IN ('inbox', 'paused') AND v.status IN ('backing-off', 'paused') [AND <entry column filters>] LIMIT 2000",
+      "SELECT v.entry_id FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off') [AND <entry column filters>] LIMIT 2000",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
   },
   'invocations-v2/flow-control-scheduler': {

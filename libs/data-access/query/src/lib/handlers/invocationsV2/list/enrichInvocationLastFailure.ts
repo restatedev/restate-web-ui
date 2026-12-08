@@ -69,10 +69,9 @@ export async function loadInvocationLastFailures(
   const ids = rows.filter(needsLastFailure).map((row) => row.id);
   if (ids.length === 0) return new Map();
 
-  const result = await context.query(
-    lastFailureQuery(ids),
-    'invocations-v2/last-failure',
-  );
+  const result = await context
+    .query(lastFailureQuery(ids), 'invocations-v2/last-failure')
+    .catch(() => ({ rows: [] }));
   return new Map(
     (result.rows as LastFailureRow[]).flatMap((row) => {
       const id = stringValue(row.id);
