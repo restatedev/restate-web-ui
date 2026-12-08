@@ -112,6 +112,7 @@ export function useTimelineZoom({
     majorTickIntervalMs: derivedFrame.majorTickIntervalMs,
     isViewingFullRange: derivedFrame.isViewingFullRange,
     canFollowLatest: derivedFrame.canFollowLatest,
+    isStickyToLatestEdge: state.viewportController.stickyToLatestEdge,
     selectorDomainStartMs: derivedFrame.domainWindows.selectorDomainStartMs,
     selectorDomainEndMs: derivedFrame.domainWindows.selectorDomainEndMs,
     setVisibleWindow,

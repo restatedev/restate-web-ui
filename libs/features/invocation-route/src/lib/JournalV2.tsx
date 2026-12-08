@@ -1390,6 +1390,7 @@ function useViewportThroughWarp(warp: TimelineWarp) {
     viewportEnd,
     coordinateStart,
     actualDuration,
+    isStickyToLatestEdge,
     setViewport,
   } = useTimelineEngineContext();
   const rangeEnd = coordinateStart + actualDuration;
@@ -1400,6 +1401,7 @@ function useViewportThroughWarp(warp: TimelineWarp) {
     viewportStart,
     viewportEnd,
     rangeEnd,
+    isStickyToLatestEdge,
   });
   useLayoutEffect(() => {
     const before = previous.current;
@@ -1410,14 +1412,13 @@ function useViewportThroughWarp(warp: TimelineWarp) {
       viewportStart,
       viewportEnd,
       rangeEnd,
+      isStickyToLatestEdge,
     };
-    const isPinnedToLiveEdge =
-      before.mode === 'inspect' && before.viewportEnd >= before.rangeEnd - 0.5;
     if (
       before.warp === warp ||
       before.mode === 'live-follow' ||
       before.isFullTrace ||
-      isPinnedToLiveEdge
+      (before.mode === 'inspect' && before.isStickyToLatestEdge)
     ) {
       return;
     }
@@ -1433,6 +1434,7 @@ function useViewportThroughWarp(warp: TimelineWarp) {
     viewportEnd,
     coordinateStart,
     rangeEnd,
+    isStickyToLatestEdge,
     setViewport,
   ]);
 }

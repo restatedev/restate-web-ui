@@ -25,6 +25,7 @@ export interface TimelineZoomOutput {
   isViewingFullRange: boolean;
   /** True when timeline can jump back to latest edge. */
   canFollowLatest: boolean;
+  isStickyToLatestEdge: boolean;
   /** Start of the domain shown in the overview/selector strip. */
   selectorDomainStartMs: number;
   /** End of the domain shown in the overview/selector strip. */

@@ -29,6 +29,7 @@ export interface TimelineEngineOutput {
   tickInterval: number;
   isFullTrace: boolean;
   canReturnToLive: boolean;
+  isStickyToLatestEdge: boolean;
   overviewStart: number;
   overviewEnd: number;
   setViewport: (start: number, end: number) => void;
@@ -114,6 +115,7 @@ export function TimelineEngineProvider({
     majorTickIntervalMs,
     isViewingFullRange,
     canFollowLatest,
+    isStickyToLatestEdge,
     selectorDomainStartMs,
     selectorDomainEndMs,
     setVisibleWindow,
@@ -136,6 +138,7 @@ export function TimelineEngineProvider({
       tickInterval: majorTickIntervalMs,
       isFullTrace: isViewingFullRange,
       canReturnToLive: canFollowLatest,
+      isStickyToLatestEdge,
       overviewStart: selectorDomainStartMs,
       overviewEnd: selectorDomainEndMs,
       setViewport: setVisibleWindow,
@@ -157,6 +160,7 @@ export function TimelineEngineProvider({
       majorTickIntervalMs,
       isViewingFullRange,
       canFollowLatest,
+      isStickyToLatestEdge,
       selectorDomainStartMs,
       selectorDomainEndMs,
       setVisibleWindow,
