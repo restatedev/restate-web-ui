@@ -60,6 +60,7 @@ export function TimelineEngineProvider({
   isNowPaused = false,
   isLiveEnabled,
   containerWidthPx,
+  rangeKey,
   children,
 }: PropsWithChildren<{
   actualStart: number;
@@ -69,6 +70,7 @@ export function TimelineEngineProvider({
   isNowPaused?: boolean;
   isLiveEnabled: boolean;
   containerWidthPx: number;
+  rangeKey?: string;
 }>) {
   const shouldAdvanceNow = isLiveEnabled && !areAllCompleted && !isNowPaused;
   const headroomStepMsRef = useRef(0);
@@ -87,6 +89,8 @@ export function TimelineEngineProvider({
     isComplete: areAllCompleted,
     isStreaming: isLiveEnabled,
     containerWidthPx,
+    rangeKey,
+    isNowPaused,
   });
 
   useEffect(() => {

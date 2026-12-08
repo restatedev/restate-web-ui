@@ -86,6 +86,8 @@ export interface TimelineInputs {
   isComplete: boolean;
   isStreaming: boolean;
   containerWidthPx: number;
+  rangeKey?: string;
+  isNowPaused?: boolean;
 }
 
 export interface TimelineZoomState {

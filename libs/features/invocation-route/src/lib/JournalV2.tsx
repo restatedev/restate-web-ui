@@ -438,6 +438,12 @@ export function JournalV2({
   });
   const lastGap = warp.gaps.at(-1);
   const isIdleNow = Boolean(lastGap?.isOpen && !lastGap.isExpanded);
+  const gapLayout = warp.gaps
+    .map((gap) => `${gap.start}:${gap.isExpanded}:${gap.isOpen}`)
+    .join(',');
+  const rangeKey = isAnimating
+    ? `${gapLayout}@${warp.toTimeline(latestDataUpdatedAt)}`
+    : gapLayout;
   const timelineMaxEntry = warp.toTimeline(maxEntryTimestamp);
   const completedTimelineEnd = warp.toTime(
     timelineMaxEntry > start
@@ -887,6 +893,7 @@ export function JournalV2({
         authoritativeNowMs={warp.toTimeline(latestDataUpdatedAt)}
         areAllCompleted={areAllInvocationsCompleted}
         isNowPaused={isIdleNow}
+        rangeKey={rangeKey}
         isLiveEnabled={isLive}
         containerWidthPx={containerWidthPx}
       >
@@ -1376,8 +1383,16 @@ function TimelineEngineJournalBridge({
 }
 
 function useViewportThroughWarp(warp: TimelineWarp) {
-  const { mode, isFullTrace, viewportStart, viewportEnd, setViewport } =
-    useTimelineEngineContext();
+  const {
+    mode,
+    isFullTrace,
+    viewportStart,
+    viewportEnd,
+    coordinateStart,
+    actualDuration,
+    setViewport,
+  } = useTimelineEngineContext();
+  const rangeEnd = coordinateStart + actualDuration;
   const previous = useRef({
     warp,
     mode,
@@ -1395,11 +1410,20 @@ function useViewportThroughWarp(warp: TimelineWarp) {
     ) {
       return;
     }
-    setViewport(
-      warp.toTimeline(before.warp.toTime(before.viewportStart)),
-      warp.toTimeline(before.warp.toTime(before.viewportEnd)),
-    );
-  }, [warp, mode, isFullTrace, viewportStart, viewportEnd, setViewport]);
+    const start = warp.toTimeline(before.warp.toTime(before.viewportStart));
+    const end = warp.toTimeline(before.warp.toTime(before.viewportEnd));
+    const overflow = Math.max(0, end - rangeEnd);
+    setViewport(Math.max(coordinateStart, start - overflow), end - overflow);
+  }, [
+    warp,
+    mode,
+    isFullTrace,
+    viewportStart,
+    viewportEnd,
+    coordinateStart,
+    rangeEnd,
+    setViewport,
+  ]);
 }
 
 function ReturnToLiveButton({
