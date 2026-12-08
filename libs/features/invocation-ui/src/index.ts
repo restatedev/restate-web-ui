@@ -36,6 +36,7 @@ export { InvocationDuration } from './lib/InvocationDuration';
 export {
   formatRetryBackoff,
   formatRetryLimit,
+  formatRetryMaxAttempts,
   getRetryAttempt,
   getRetryLimit,
   useInvocationRetryPolicy,

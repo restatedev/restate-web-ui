@@ -17,8 +17,10 @@ import { JourneyRetryPolicy } from './InvocationJourneyRetryPolicy';
 
 export function InvocationJourneyTimeline({
   scenario,
+  linkService = true,
 }: {
   scenario: InvocationJourneyModel;
+  linkService?: boolean;
 }) {
   const visibleActivity = hasJourneyActivity(
     scenario.activity,
@@ -125,7 +127,10 @@ export function InvocationJourneyTimeline({
       {scenario.inboxState &&
         scenario.currentStatus === 'backing-off' &&
         scenario.currentStatusInvocation && (
-          <JourneyRetryPolicy invocation={scenario.currentStatusInvocation} />
+          <JourneyRetryPolicy
+            invocation={scenario.currentStatusInvocation}
+            linkService={linkService}
+          />
         )}
       {!scenario.terminal && <JourneyContinuation active />}
     </div>

@@ -2,6 +2,7 @@ import type { Invocation } from '@restate/data-access-admin-api-spec';
 import {
   formatRetryBackoff,
   formatRetryLimit,
+  formatRetryMaxAttempts,
   getRetryAttempt,
   getRetryLimit,
 } from './retryLimit';
@@ -57,6 +58,18 @@ describe('formatRetryBackoff', () => {
     expect(formatRetryBackoff(policy)).toBe('500ms – 1m, ×2');
     expect(formatRetryBackoff({ ...policy, exponentiationFactor: 1.5 })).toBe(
       '500ms – 1m, ×1.5',
+    );
+  });
+});
+
+describe('formatRetryMaxAttempts', () => {
+  it('words the limit like the attempt line', () => {
+    expect(formatRetryMaxAttempts(policy)).toBe('70 attempts, then pauses');
+    expect(formatRetryMaxAttempts({ ...policy, onMaxAttempts: 'Kill' })).toBe(
+      '70 attempts, then gets killed',
+    );
+    expect(formatRetryMaxAttempts({ ...policy, maxAttempts: undefined })).toBe(
+      'no attempt limit',
     );
   });
 });

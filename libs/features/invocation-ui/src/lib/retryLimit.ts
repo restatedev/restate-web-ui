@@ -16,6 +16,16 @@ export function getRetryAttempt(invocation: InvocationWithVqueue) {
 
 export type RetryLimit = { attempt: string; outcome: string };
 
+function formatOutcome(policy: EffectiveRetryPolicy) {
+  return policy.onMaxAttempts === 'Kill' ? 'then gets killed' : 'then pauses';
+}
+
+export function formatRetryMaxAttempts(policy: EffectiveRetryPolicy) {
+  return policy.maxAttempts === undefined
+    ? 'no attempt limit'
+    : `${formatNumber(policy.maxAttempts)} attempts, ${formatOutcome(policy)}`;
+}
+
 export function getRetryLimit(
   attempt: number,
   policy?: EffectiveRetryPolicy,
@@ -28,8 +38,7 @@ export function getRetryLimit(
   }
   return {
     attempt: `Attempt ${formatNumber(attempt)} of ${formatNumber(policy.maxAttempts)}`,
-    outcome:
-      policy.onMaxAttempts === 'Kill' ? 'then gets killed' : 'then pauses',
+    outcome: formatOutcome(policy),
   };
 }
 
