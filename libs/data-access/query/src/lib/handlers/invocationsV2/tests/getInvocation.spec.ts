@@ -51,7 +51,7 @@ describe('GET /query/invocations/:invocationId', () => {
         first_runnable_at: '2026-01-01T00:00:01.000Z',
         num_attempts: 4,
         num_errors: 2,
-        retry_count: 9,
+        retry_count: 11,
         running_at: '2026-01-01T00:00:02.000Z',
         last_start_at: '2026-01-01T00:00:10.000Z',
       });

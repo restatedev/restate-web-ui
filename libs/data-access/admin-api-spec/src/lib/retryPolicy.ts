@@ -43,3 +43,15 @@ export function resolveRetryPolicy(
       'Pause',
   };
 }
+
+export function countAttempts({
+  starts = 0,
+  retries = 0,
+  backoffs = 0,
+}: {
+  starts?: number;
+  retries?: number;
+  backoffs?: number;
+}) {
+  return starts + Math.max(0, retries - backoffs);
+}

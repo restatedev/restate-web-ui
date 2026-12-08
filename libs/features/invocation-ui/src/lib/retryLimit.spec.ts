@@ -2,7 +2,6 @@ import type { Invocation } from '@restate/data-access-admin-api-spec';
 import {
   formatRetryBackoff,
   formatRetryLimit,
-  countAttempts,
   formatRetryMaxAttempts,
   getAttemptCount,
   getRetryAttempt,
@@ -80,13 +79,7 @@ describe('formatRetryMaxAttempts', () => {
   });
 });
 
-describe('countAttempts', () => {
-  it('adds the retries that never left the running attempt', () => {
-    expect(countAttempts({ starts: 68, retries: 69, backoffs: 67 })).toBe(70);
-    expect(countAttempts({ starts: 3 })).toBe(3);
-    expect(countAttempts({ starts: 2, retries: 1, backoffs: 3 })).toBe(2);
-  });
-
+describe('getAttemptCount', () => {
   it('reads the counters of an invocation', () => {
     expect(
       getAttemptCount({

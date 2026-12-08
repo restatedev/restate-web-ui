@@ -15,6 +15,7 @@ import { getLastStatusChange } from './StatusTimeline';
 import {
   formatRetryLimit,
   getAttemptCount,
+  getRetryAttempt,
   type RetryLimit,
   useRetryLimit,
 } from './retryLimit';
@@ -118,7 +119,7 @@ function getFacts(invocation: Invocation, retryLimit?: RetryLimit): Fact[] {
         },
         ...(retryLimit
           ? []
-          : [attempts('Failed attempts', invocation.retry_count)]),
+          : [attempts('Failed attempts', getRetryAttempt(invocation))]),
         { label: 'First attempt', date: invocation.running_at },
         deployment(invocation),
       ];
@@ -157,7 +158,7 @@ function getFacts(invocation: Invocation, retryLimit?: RetryLimit): Fact[] {
     case 'paused':
       return [
         { label: 'Paused since', date: invocation.modified_at },
-        attempts('Failed attempts', invocation.retry_count),
+        attempts('Failed attempts', getRetryAttempt(invocation)),
         deployment(invocation),
       ];
     case 'succeeded':

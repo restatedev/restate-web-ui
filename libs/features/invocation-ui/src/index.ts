@@ -34,7 +34,6 @@ export * from './lib/journal/entries/RelativeTime';
 // Shared with tenant view so both invocation lists render duration identically.
 export { InvocationDuration } from './lib/InvocationDuration';
 export {
-  countAttempts,
   formatRetryBackoff,
   formatRetryLimit,
   formatRetryMaxAttempts,

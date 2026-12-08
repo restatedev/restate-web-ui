@@ -1,4 +1,4 @@
-import { resolveRetryPolicy } from './retryPolicy.js';
+import { countAttempts, resolveRetryPolicy } from './retryPolicy.js';
 
 const service = {
   retry_policy: {
@@ -48,5 +48,13 @@ describe('resolveRetryPolicy', () => {
   it('is unknown when the server does not report a service policy', () => {
     expect(resolveRetryPolicy({ handlers: [] }, 'run')).toBeUndefined();
     expect(resolveRetryPolicy(undefined, 'run')).toBeUndefined();
+  });
+});
+
+describe('countAttempts', () => {
+  it('adds the retries that never left the running attempt', () => {
+    expect(countAttempts({ starts: 68, retries: 69, backoffs: 67 })).toBe(70);
+    expect(countAttempts({ starts: 3 })).toBe(3);
+    expect(countAttempts({ starts: 2, retries: 1, backoffs: 3 })).toBe(2);
   });
 });

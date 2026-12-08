@@ -1,5 +1,6 @@
 import { useListServices } from '@restate/data-access-admin-api-hooks';
 import {
+  countAttempts,
   type EffectiveRetryPolicy,
   type Invocation,
   resolveRetryPolicy,
@@ -12,18 +13,6 @@ type InvocationWithVqueue = Invocation & {
 
 export function getRetryAttempt(invocation: InvocationWithVqueue) {
   return invocation.vqueue?.retry_attempts ?? invocation.retry_count ?? 0;
-}
-
-export function countAttempts({
-  starts = 0,
-  retries = 0,
-  backoffs = 0,
-}: {
-  starts?: number;
-  retries?: number;
-  backoffs?: number;
-}) {
-  return starts + Math.max(0, retries - backoffs);
 }
 
 export function getAttemptCount(invocation: InvocationWithVqueue) {

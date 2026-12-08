@@ -5,10 +5,10 @@ import type {
   VqueueSnapshot,
 } from '@restate/data-access-admin-api-spec';
 import {
+  countAttempts,
   getInvocationStatusFromVqueue,
   TERMINAL_INVOCATION_STATUSES,
 } from '@restate/data-access-admin-api-spec';
-import { countAttempts } from '@restate/features-invocation-ui';
 import {
   getVqueueHeadBlockSummary,
   getVqueueGateLabel,
@@ -608,7 +608,7 @@ export function useInvocationJourneyModel({
               : effectiveInvocation.isRetrying,
           retry_count:
             currentStatus === 'running'
-              ? Math.max(retryAttempts, retryCountSinceLastStoredCommand) + 1
+              ? Math.max(attempts, retryCountSinceLastStoredCommand + 1)
               : effectiveInvocation.retry_count,
         }
       : undefined,

@@ -1,8 +1,9 @@
-import type {
-  Invocation,
-  InvocationFuture,
-  RawInvocation,
-  components,
+import {
+  countAttempts,
+  type Invocation,
+  type InvocationFuture,
+  type RawInvocation,
+  type components,
 } from '@restate/data-access-admin-api-spec';
 import {
   getComputedInvocationStatus,
@@ -26,6 +27,14 @@ function applyVqueueOverlay(
 
   const failedAttempts =
     vqueue.retry_attempts ?? vqueue.retry_count_since_last_stored_command;
+  const attemptNumber =
+    vqueue.num_attempts === undefined
+      ? undefined
+      : countAttempts({
+          starts: vqueue.num_attempts,
+          retries: vqueue.retry_attempts,
+          backoffs: vqueue.num_errors,
+        });
 
   return {
     ...invocation,
@@ -35,11 +44,12 @@ function applyVqueueOverlay(
     num_attempts: vqueue.num_attempts ?? invocation.num_attempts,
     num_errors: vqueue.num_errors ?? invocation.num_errors,
     retry_count:
-      failedAttempts === undefined
+      attemptNumber ??
+      (failedAttempts === undefined
         ? invocation.retry_count
         : vqueueStatus === 'running'
           ? failedAttempts + 1
-          : failedAttempts,
+          : failedAttempts),
     running_at: vqueue.first_attempt_at ?? invocation.running_at,
     last_start_at: vqueue.latest_attempt_at ?? invocation.last_start_at,
     next_retry_at:
