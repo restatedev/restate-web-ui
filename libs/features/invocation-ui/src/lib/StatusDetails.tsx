@@ -12,6 +12,7 @@ import {
 import { useSnapshotTime } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
 import { getLastStatusChange } from './StatusTimeline';
+import { formatRetryLimit, type RetryLimit, useRetryLimit } from './retryLimit';
 
 const factTextStyles = tv({
   base: 'text-inverse',
@@ -76,7 +77,7 @@ function retainedUntil(invocation: Invocation): Fact {
   };
 }
 
-function getFacts(invocation: Invocation): Fact[] {
+function getFacts(invocation: Invocation, retryLimit?: RetryLimit): Fact[] {
   const lastChange = getLastStatusChange(invocation);
   switch (invocation.status) {
     case 'new':
@@ -110,7 +111,9 @@ function getFacts(invocation: Invocation): Fact[] {
           date: invocation.next_retry_at,
           late: 'waiting to run',
         },
-        attempts('Failed attempts', invocation.retry_count),
+        ...(retryLimit
+          ? []
+          : [attempts('Failed attempts', invocation.retry_count)]),
         { label: 'First attempt', date: invocation.running_at },
         deployment(invocation),
       ];
@@ -202,10 +205,21 @@ function RelativeDate({
 
 export function StatusDetails({ invocation }: { invocation: Invocation }) {
   const now = useSnapshotTime();
-  const facts = getFacts(invocation).filter((fact) => fact.date || fact.text);
+  const limit = useRetryLimit(invocation);
+  const retryLimit = invocation.status === 'backing-off' ? limit : undefined;
+  const facts = getFacts(invocation, retryLimit).filter(
+    (fact) => fact.date || fact.text,
+  );
   return (
     <div className="flex max-w-xs flex-col gap-2 py-1 break-normal">
-      <p className="font-semibold text-inverse">{SUMMARY[invocation.status]}</p>
+      <div className="flex flex-col gap-0.5">
+        <p className="font-semibold text-inverse">
+          {SUMMARY[invocation.status]}
+        </p>
+        {retryLimit && (
+          <p className="text-inverse">{formatRetryLimit(retryLimit)}</p>
+        )}
+      </div>
       {facts.length > 0 && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
           {facts.map((fact) => (

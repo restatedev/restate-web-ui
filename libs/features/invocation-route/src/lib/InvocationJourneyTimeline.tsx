@@ -13,6 +13,7 @@ import {
   TerminalEndpoint,
 } from './InvocationJourneyMilestones';
 import type { InvocationJourneyModel } from './InvocationJourneyModel';
+import { JourneyRetryPolicy } from './InvocationJourneyRetryPolicy';
 
 export function InvocationJourneyTimeline({
   scenario,
@@ -121,6 +122,11 @@ export function InvocationJourneyTimeline({
         inbox={scenario.inbox}
         scenario={scenario}
       />
+      {scenario.inboxState &&
+        scenario.currentStatus === 'backing-off' &&
+        scenario.currentStatusInvocation && (
+          <JourneyRetryPolicy invocation={scenario.currentStatusInvocation} />
+        )}
       {!scenario.terminal && <JourneyContinuation active />}
     </div>
   );

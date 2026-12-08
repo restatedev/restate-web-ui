@@ -721,6 +721,64 @@ describe('InvocationFlowControlCard', () => {
     expect(screen.getAllByRole('button', { name: '#2' })).toHaveLength(2);
   });
 
+  it('shows the retry policy under a backing-off next attempt', () => {
+    renderCard(
+      invocation(
+        {
+          vqueue_id: 'vq-example',
+          stage: 'inbox',
+          status: 'backing-off',
+          next_at: '2026-01-01T00:01:30.000Z',
+          first_attempt_at: '2026-01-01T00:00:00.031Z',
+          latest_attempt_at: '2026-01-01T00:00:55.000Z',
+          transitioned_at: '2026-01-01T00:00:55.000Z',
+          retry_attempts: 4,
+          num_attempts: 4,
+          num_errors: 4,
+        },
+        {
+          status: 'backing-off',
+          next_retry_at: '2026-01-01T00:01:30.000Z',
+        },
+      ),
+      undefined,
+      undefined,
+      (queryClient) => {
+        queryClient.setQueryData(
+          adminApi('query', '/services', 'get', { baseUrl: '' }).queryKey,
+          {
+            services: [
+              {
+                name: 'ExampleService',
+                retry_policy: {
+                  initial_interval: '500ms',
+                  exponentiation_factor: 2,
+                  max_attempts: 70,
+                  max_interval: '1m',
+                  on_max_attempts: 'Pause',
+                },
+                handlers: [
+                  {
+                    name: 'run',
+                    retry_policy: { max_attempts: 6, on_max_attempts: 'Kill' },
+                  },
+                ],
+              },
+            ],
+          },
+        );
+      },
+    );
+
+    const link = screen.getByRole('link', {
+      name: '500ms – 1m, ×2 · 6 attempts, then kill',
+    });
+    expect(link.getAttribute('href')).toBe(
+      '/services/ExampleService?handler=run',
+    );
+    expect(screen.getByText('Retry policy')).toBeTruthy();
+  });
+
   it('shows queue position without relabeling an eligible back-off as New', () => {
     renderCard(
       invocation(

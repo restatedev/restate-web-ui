@@ -1,11 +1,12 @@
 import userEvent from '@testing-library/user-event';
-import type { Invocation } from '@restate/data-access-admin-api-spec';
+import type { Invocation, Service } from '@restate/data-access-admin-api-spec';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Status } from './Status';
 
 const apiHooks = vi.hoisted(() => ({
   useGetPausedError: vi.fn(),
   useGetTransientError: vi.fn(),
+  useListServices: vi.fn(),
 }));
 
 vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
@@ -14,6 +15,7 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   >()),
   useGetPausedError: apiHooks.useGetPausedError,
   useGetTransientError: apiHooks.useGetTransientError,
+  useListServices: apiHooks.useListServices,
 }));
 
 interface ErrorQueryResult {
@@ -57,7 +59,35 @@ function setResult(kind: LazyErrorKind, result: ErrorQueryResult) {
   }
 }
 
+let services: Map<string, Service>;
+
+function payments(
+  retryPolicy: Service['retry_policy'],
+  handlerPolicy: NonNullable<Service['handlers'][number]['retry_policy']> = {},
+) {
+  return new Map([
+    [
+      'Payments',
+      {
+        name: 'Payments',
+        retry_policy: retryPolicy,
+        handlers: [{ name: 'charge', retry_policy: handlerPolicy }],
+      } as unknown as Service,
+    ],
+  ]);
+}
+
+const DEFAULT_POLICY = {
+  initial_interval: '500ms',
+  exponentiation_factor: 2,
+  max_attempts: 70,
+  max_interval: '1m',
+  on_max_attempts: 'Pause',
+} as const;
+
 beforeEach(() => {
+  services = new Map();
+  apiHooks.useListServices.mockImplementation(() => ({ data: services }));
   pausedResult = { data: undefined, error: null, isPending: false };
   transientResult = { data: undefined, error: null, isPending: false };
   apiHooks.useGetPausedError.mockImplementation(
@@ -520,4 +550,82 @@ describe('time next to the status', () => {
       expect(timeText(container)).toMatch(/^\dh/);
     },
   );
+});
+
+describe('attempts left', () => {
+  function backingOffCharge(retryAttempts: number) {
+    return {
+      id: 'inv-charge',
+      status: 'backing-off',
+      isRetrying: true,
+      retry_count: 2,
+      target_service_name: 'Payments',
+      target_handler_name: 'charge',
+      vqueue: { retry_attempts: retryAttempts },
+    } as unknown as Invocation;
+  }
+
+  it('says which attempt of the limit it is and that it pauses after', () => {
+    services = payments(DEFAULT_POLICY);
+    render(<Status invocation={backingOffCharge(10)} timeline={false} />);
+
+    expect(screen.getByText(/^Attempt 10 of 70/)).toBeTruthy();
+    expect(screen.getByText('· then pauses')).toBeTruthy();
+    expect(screen.queryByText(/2nd/)).toBeNull();
+  });
+
+  it('follows a handler override that kills', () => {
+    services = payments(DEFAULT_POLICY, {
+      max_attempts: 6,
+      on_max_attempts: 'Kill',
+    });
+    render(<Status invocation={backingOffCharge(4)} timeline={false} />);
+
+    expect(screen.getByText(/^Attempt 4 of 6/)).toBeTruthy();
+    expect(screen.getByText('· then gets killed')).toBeTruthy();
+  });
+
+  it('says there is no limit when the policy has none', () => {
+    services = payments({ ...DEFAULT_POLICY, max_attempts: null });
+    render(<Status invocation={backingOffCharge(12)} timeline={false} />);
+
+    expect(screen.getByText(/^Attempt 12/)).toBeTruthy();
+    expect(screen.getByText('· no limit')).toBeTruthy();
+  });
+
+  it('keeps the ordinal when the service policy is unknown', () => {
+    render(<Status invocation={backingOffCharge(10)} timeline={false} />);
+
+    expect(screen.getByText('2nd')).toBeTruthy();
+    expect(screen.queryByText(/of 70/)).toBeNull();
+  });
+
+  it('keeps the short ordinal in fit cells', () => {
+    services = payments(DEFAULT_POLICY);
+    render(
+      <Status
+        density="fit"
+        invocation={backingOffCharge(10)}
+        timeline={false}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Last failure, 2nd attempt' }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/of 70/)).toBeNull();
+  });
+
+  it('puts the line in the hover note instead of the failed attempts', async () => {
+    const user = userEvent.setup();
+    services = payments(DEFAULT_POLICY);
+    render(<Status density="fit" invocation={backingOffCharge(10)} />);
+
+    await user.hover(screen.getByText('Backing off'));
+
+    expect(
+      await screen.findByText('Attempt 10 of 70 · then pauses'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Failed attempts')).toBeNull();
+  });
 });
