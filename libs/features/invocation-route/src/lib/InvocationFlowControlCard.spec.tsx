@@ -779,6 +779,30 @@ describe('InvocationFlowControlCard', () => {
     expect(screen.getByText('Retry policy')).toBeTruthy();
   });
 
+  it('leaves a due retry out of the counts while it still waits in the queue', () => {
+    renderCard(
+      invocation(
+        {
+          vqueue_id: 'vq-example',
+          stage: 'inbox',
+          status: 'backing-off',
+          next_at: '2026-01-01T00:00:58.000Z',
+          first_attempt_at: '2026-01-01T00:00:00.031Z',
+          latest_attempt_at: '2026-01-01T00:00:55.000Z',
+          transitioned_at: '2026-01-01T00:00:55.000Z',
+          retry_attempts: 4,
+          num_attempts: 4,
+          num_errors: 4,
+        },
+        { status: 'backing-off', next_retry_at: '2026-01-01T00:00:58.000Z' },
+      ),
+    );
+
+    expect(
+      screen.getByRole('listitem', { name: 'Retries: 3 retries, 3 backoffs' }),
+    ).toBeTruthy();
+  });
+
   it('shows the retry policy without a link when service links are off', () => {
     renderCard(
       backingOffWithRetries(),

@@ -1,4 +1,7 @@
-import { useListServices } from '@restate/data-access-admin-api-hooks';
+import {
+  useDeploymentDetails,
+  useListServices,
+} from '@restate/data-access-admin-api-hooks';
 import {
   countAttempts,
   type EffectiveRetryPolicy,
@@ -69,20 +72,40 @@ export function formatRetryBackoff(policy: EffectiveRetryPolicy) {
   return [interval, factor].filter(Boolean).join(', ');
 }
 
-export function useInvocationRetryPolicy(invocation: {
-  target_service_name?: string;
-  target_handler_name?: string;
-}) {
+export function useInvocationRetryPolicy(
+  invocation: {
+    target_service_name?: string;
+    target_handler_name?: string;
+    pinned_deployment_id?: string;
+  },
+  { enabled = true }: { enabled?: boolean } = {},
+) {
+  const deploymentId = invocation.pinned_deployment_id;
+  const serviceName = invocation.target_service_name;
   const { data: services } = useListServices();
-  return invocation.target_service_name
-    ? resolveRetryPolicy(
-        services.get(invocation.target_service_name),
-        invocation.target_handler_name,
-      )
-    : undefined;
+  const deployment = useDeploymentDetails(deploymentId ?? '', {
+    enabled: enabled && Boolean(deploymentId && serviceName),
+    staleTime: 60_000,
+  });
+  if (!enabled || !serviceName) {
+    return undefined;
+  }
+  const pinnedService = deployment.data?.services.find(
+    ({ name }) => name === serviceName,
+  );
+  if (deploymentId && !pinnedService && deployment.isPending) {
+    return undefined;
+  }
+  return resolveRetryPolicy(
+    pinnedService ?? services.get(serviceName),
+    invocation.target_handler_name,
+  );
 }
 
-export function useRetryLimit(invocation: InvocationWithVqueue) {
-  const policy = useInvocationRetryPolicy(invocation);
+export function useRetryLimit(
+  invocation: InvocationWithVqueue,
+  options?: { enabled?: boolean },
+) {
+  const policy = useInvocationRetryPolicy(invocation, options);
   return getRetryLimit(getRetryAttempt(invocation), policy);
 }

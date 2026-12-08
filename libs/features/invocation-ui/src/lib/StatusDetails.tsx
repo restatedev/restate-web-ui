@@ -211,8 +211,9 @@ function RelativeDate({
 
 export function StatusDetails({ invocation }: { invocation: Invocation }) {
   const now = useSnapshotTime();
-  const limit = useRetryLimit(invocation);
-  const retryLimit = invocation.status === 'backing-off' ? limit : undefined;
+  const isBackingOff = invocation.status === 'backing-off';
+  const limit = useRetryLimit(invocation, { enabled: isBackingOff });
+  const retryLimit = isBackingOff ? limit : undefined;
   const facts = getFacts(invocation, retryLimit).filter(
     (fact) => fact.date || fact.text,
   );

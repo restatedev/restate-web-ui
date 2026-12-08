@@ -7,6 +7,7 @@ const apiHooks = vi.hoisted(() => ({
   useGetPausedError: vi.fn(),
   useGetTransientError: vi.fn(),
   useListServices: vi.fn(),
+  useDeploymentDetails: vi.fn(),
 }));
 
 vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
@@ -16,6 +17,7 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   useGetPausedError: apiHooks.useGetPausedError,
   useGetTransientError: apiHooks.useGetTransientError,
   useListServices: apiHooks.useListServices,
+  useDeploymentDetails: apiHooks.useDeploymentDetails,
 }));
 
 interface ErrorQueryResult {
@@ -85,9 +87,22 @@ const DEFAULT_POLICY = {
   on_max_attempts: 'Pause',
 } as const;
 
+let deploymentResult: {
+  data?: { services: Service[] };
+  isPending: boolean;
+  isError: boolean;
+};
+
 beforeEach(() => {
   services = new Map();
   apiHooks.useListServices.mockImplementation(() => ({ data: services }));
+  deploymentResult = { data: undefined, isPending: false, isError: true };
+  apiHooks.useDeploymentDetails.mockImplementation(
+    (_deployment: string, options?: { enabled?: boolean }) =>
+      options?.enabled === false
+        ? { data: undefined, isPending: true, isError: false }
+        : deploymentResult,
+  );
   pausedResult = { data: undefined, error: null, isPending: false };
   transientResult = { data: undefined, error: null, isPending: false };
   apiHooks.useGetPausedError.mockImplementation(
@@ -593,6 +608,55 @@ describe('attempts left', () => {
     expect(screen.getByText(/^10 of 70 attempts failed/)).toBeTruthy();
     expect(screen.getByText('· then pauses')).toBeTruthy();
     expect(screen.queryByText(/2nd/)).toBeNull();
+  });
+
+  it('takes the policy from the pinned deployment, not the latest one', () => {
+    services = payments(DEFAULT_POLICY);
+    deploymentResult = {
+      data: {
+        services: [
+          ...payments(DEFAULT_POLICY, {
+            max_attempts: 6,
+            on_max_attempts: 'Kill',
+          }).values(),
+        ],
+      },
+      isPending: false,
+      isError: false,
+    };
+    render(
+      <Status
+        invocation={{
+          ...backingOffCharge(4),
+          pinned_deployment_id: 'dp_old',
+        }}
+        timeline={false}
+      />,
+    );
+
+    expect(apiHooks.useDeploymentDetails).toHaveBeenCalledWith(
+      'dp_old',
+      expect.objectContaining({ enabled: true }),
+    );
+    expect(screen.getByText(/^4 of 6 attempts failed/)).toBeTruthy();
+    expect(screen.getByText('· then gets killed')).toBeTruthy();
+  });
+
+  it('waits for the pinned deployment before naming the limit', () => {
+    services = payments(DEFAULT_POLICY);
+    deploymentResult = { data: undefined, isPending: true, isError: false };
+    render(
+      <Status
+        invocation={{
+          ...backingOffCharge(4),
+          pinned_deployment_id: 'dp_old',
+        }}
+        timeline={false}
+      />,
+    );
+
+    expect(screen.queryByText(/of 70/)).toBeNull();
+    expect(screen.getByText('4th')).toBeTruthy();
   });
 
   it('follows a handler override that kills', () => {

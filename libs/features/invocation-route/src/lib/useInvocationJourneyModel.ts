@@ -374,7 +374,9 @@ export function useInvocationJourneyModel({
     0,
     attempts - (currentAttemptActive ? 1 : 0),
   );
-  const currentErrorBackoff = stage === 'inbox' && isWaitingForBackoff;
+  const currentErrorBackoff =
+    stage === 'inbox' &&
+    (data?.focusEntry?.status ?? vqueue.status) === 'backing-off';
   const errorBackoffs = Math.min(
     completedActivityCount(totalErrorYields, currentErrorBackoff),
     completedAttemptCount,
