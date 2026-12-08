@@ -1412,9 +1412,14 @@ function ReturnToLiveButton({
   setIsLive: Dispatch<React.SetStateAction<boolean>>;
 }) {
   const engine = useTimelineEngineContext();
+  const { warp } = useJournalTimelineContext();
   const liveEdge = engine.coordinateStart + engine.actualDuration;
-  const lagMs = Math.max(0, liveEdge - engine.viewportEnd);
-  const isAtLiveEdge = lagMs <= LIVE_EDGE_THRESHOLD_MS;
+  const isAtLiveEdge =
+    Math.max(0, liveEdge - engine.viewportEnd) <= LIVE_EDGE_THRESHOLD_MS;
+  const lagMs = Math.max(
+    0,
+    warp.toTime(liveEdge) - warp.toTime(engine.viewportEnd),
+  );
   const lagLabel = `-${formatDurations(getDuration(Math.round(lagMs)))}`;
 
   if (areAllCompleted) return null;

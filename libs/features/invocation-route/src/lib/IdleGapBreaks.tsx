@@ -8,7 +8,9 @@ import {
   type IdleGap,
   useJournalTimelineContext,
 } from '@restate/features-invocation-ui';
+import { Button as AriaButton } from 'react-aria-components';
 import { Button } from '@restate/ui-button';
+import { focusRing } from '@restate/ui-focus';
 import { Icon, IconName } from '@restate/ui-icons';
 import { HoverTooltip } from '@restate/ui-tooltip';
 import { formatDurations } from '@restate/util-intl';
@@ -75,13 +77,16 @@ const TIMELINE_BACKGROUND: CSSProperties = {
     'linear-gradient(var(--background-color-tint-subtle), var(--background-color-tint-subtle))',
 };
 
+const gapLabelStyles = tv({
+  extend: focusRing,
+  base: 'pointer-events-auto absolute left-1/2 flex cursor-pointer items-center gap-0.5 rounded-full border bg-surface px-1.5 font-sans text-2xs whitespace-nowrap text-muted shadow-xs hover:bg-muted hover:text-secondary pressed:bg-emphasis',
+});
+
 const breakStyles = tv({
   slots: {
     band: 'pointer-events-none absolute inset-y-0',
     fill: 'absolute inset-0 border-x border-tint',
     hatch: 'absolute inset-y-0 right-px left-px bg-tint-strong',
-    label:
-      'pointer-events-auto absolute left-1/2 flex cursor-pointer items-center gap-0.5 rounded-full border bg-surface px-1.5 font-sans text-2xs whitespace-nowrap text-muted shadow-xs hover:bg-muted hover:text-secondary pressed:bg-emphasis',
   },
   variants: {
     isExpanded: {
@@ -240,26 +245,24 @@ function GapLabel({
   placement: LabelPlacement;
   onToggle: (gapStart: number) => void;
 }) {
-  const { label } = breakStyles({ isExpanded: gap.isExpanded });
   const tooltip = gap.isExpanded
     ? `Idle for ${text}. Click to collapse`
     : `Idle for ${text}. Click to show at real scale`;
   return (
     <HoverTooltip content={tooltip}>
-      <button
-        type="button"
+      <AriaButton
         aria-label={tooltip}
-        className={label()}
+        className={({ isFocusVisible }) => gapLabelStyles({ isFocusVisible })}
         style={{
           top: 2 + placement.row * LABEL_ROW_HEIGHT_PX,
           opacity: gap.reveal ?? 1,
           transform: `translateX(calc(-50% + ${placement.shiftPx}px))`,
         }}
-        onClick={() => onToggle(gap.start)}
+        onPress={() => onToggle(gap.start)}
       >
         {gap.isExpanded && <Icon name={IconName.FoldHorizontal} size="xs" />}
         {placement.isCompact ? '…' : text}
-      </button>
+      </AriaButton>
     </HoverTooltip>
   );
 }
