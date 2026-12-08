@@ -5,6 +5,7 @@ import type { components } from '@restate/data-access-admin-api-spec';
 import {
   InvocationId,
   InvocationTableDate,
+  InvocationTableLookContext,
 } from '@restate/features-invocation-ui';
 import {
   virtualObjectInstanceHref,
@@ -22,9 +23,9 @@ import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
 import {
   AddFilterTrigger,
+  ClearFiltersButton,
   FilterBuilder,
   FilterChip,
-  FilteredResultsCaption,
   QueryClause,
   QueryClauseType,
   useFilterBuilder,
@@ -32,12 +33,26 @@ import {
 import { Icon, IconName } from '@restate/ui-icons';
 import { getHrefWithQueryParams } from '@restate/ui-link';
 import {
+  Rail,
+  RailLayout,
+  RailMain,
+  RailNav,
+  RailNavPicker,
+  type RailNavGroup,
+  useIsRailVisible,
+} from '@restate/ui-rail';
+import {
   Cell,
   PanelTable,
   PanelTableQuickOpenCaption,
   type PanelTableColumn,
 } from '@restate/ui-table';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
+import {
+  InlineTooltip,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@restate/ui-tooltip';
 import { formatNumber } from '@restate/util-intl';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { useRecentVirtualObjectInstance } from '@restate/util-sidebar-nav';
@@ -63,9 +78,17 @@ const SORT_QUERY_PARAM = 'sort';
 const BACKLOG_SORT = 'backlog';
 const NO_SORT = 'none';
 
-const refreshIconStyles = tv({
-  base: 'h-3.5 w-3.5',
-  variants: { isFetching: { true: 'animate-spin' } },
+const toolbarStyles = tv({
+  slots: {
+    root: 'flex w-full min-w-0 flex-wrap items-end justify-end gap-2',
+    goTo: 'min-w-0 flex-[1_1_30rem]',
+    form: 'min-w-0 flex-[1_1_16rem]',
+    actions: 'flex shrink-0 items-end gap-2',
+    refreshIcon: 'h-3.5 w-3.5',
+  },
+  variants: {
+    isFetching: { true: { refreshIcon: 'animate-spin' } },
+  },
 });
 
 type ColumnId = 'identity' | 'backlog' | 'lockHolder' | 'lockAcquired';
@@ -100,23 +123,34 @@ function virtualObjectInstanceRouteHref(
   });
 }
 
+function InFlightInstancesExplainer() {
+  return (
+    <InlineTooltip
+      variant="indicator-button"
+      title="Instances with in-flight invocations"
+      ariaLabel="Explain which instances are listed"
+      description={
+        <p className="max-w-72 text-xs leading-4 text-faint">
+          This list shows instances while they have in-flight invocations. Use
+          “Go to instance” to open any other instance by key.
+        </p>
+      }
+    >
+      Instance
+    </InlineTooltip>
+  );
+}
+
 const identityColumn: PanelTableColumn<ColumnId> = {
   id: 'identity',
-  name: (
-    <span>
-      Virtual Object instance{' '}
-      <span className="font-normal text-muted">
-        (with in-flight invocations)
-      </span>
-    </span>
-  ),
+  name: <InFlightInstancesExplainer />,
   isRowHeader: true,
-  minWidth: 320,
+  minWidth: 200,
 };
 
 const statsIdentityColumn: PanelTableColumn<ColumnId> = {
   ...identityColumn,
-  name: 'Virtual Object instance',
+  name: 'Instance',
 };
 
 const columns: PanelTableColumn<ColumnId>[] = [
@@ -126,21 +160,22 @@ const columns: PanelTableColumn<ColumnId>[] = [
     allowsSorting: true,
     preferredSortDirection: 'descending',
     sortDirections: ['descending'],
-    defaultWidth: 220,
-    minWidth: 180,
+    defaultWidth: 160,
+    minWidth: 120,
   },
   {
     id: 'lockHolder',
     name: 'Lock holder',
-    minWidth: 240,
+    defaultWidth: 184,
+    minWidth: 150,
   },
 ];
 
 const lockAcquiredColumn: PanelTableColumn<ColumnId> = {
   id: 'lockAcquired',
   name: 'Lock acquired',
-  defaultWidth: 150,
-  minWidth: 120,
+  defaultWidth: 120,
+  minWidth: 96,
 };
 
 const backlogMeterStyles = tv({
@@ -229,15 +264,18 @@ function LockHolderCell({
 
 export function VirtualObjectInstances({
   service,
+  serviceGroups = [],
   hasServices = true,
   isServicesPending = false,
   servicesError = null,
 }: {
   service: string;
+  serviceGroups?: RailNavGroup[];
   hasServices?: boolean;
   isServicesPending?: boolean;
   servicesError?: Error | null;
 }) {
+  const isRailVisible = useIsRailVisible();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { baseUrl } = useRestateContext();
@@ -396,237 +434,273 @@ export function VirtualObjectInstances({
   );
   const isLoading =
     isServicesPending || (Boolean(service) && isInstancesFetching);
-  const filteredResultsCaption = hasFilters ? (
-    <FilteredResultsCaption
-      noun="Virtual Object instances"
-      className="m-0 h-9 w-full shrink-0 rounded-xl px-2.5"
-      onClear={() =>
-        setSearchParams(writeVirtualObjectFilters(searchParams, []), {
-          preventScrollReset: true,
-        })
-      }
-    />
-  ) : undefined;
+  const toolbar = toolbarStyles({ isFetching: isInstancesFetching });
   return (
     <>
       <ContentPanelToolbar variant="search">
-        <Form
-          ref={formRef}
-          className="hidden min-w-0 flex-auto sm:block"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const next = writeVirtualObjectFilters(
-              searchParams,
-              filterQuery.items,
-            );
-            setSearchParams(next, { preventScrollReset: true });
-          }}
-        >
-          <FilterBuilder
-            query={filterQuery}
-            schema={VIRTUAL_OBJECT_FILTER_SCHEMA}
-            multiple
-          >
-            <AddFilterTrigger
-              variant="toolbar"
-              placeholder="Filter Virtual Objects…"
-              title="Virtual Object filters"
-              disabled={!service}
-              onInputSubmit={applyKeyFilter}
-              onItemRemove={scheduleSubmit}
-              renderOption={renderFilterOption}
-            >
-              {(props) => (
-                <FilterChip
-                  {...props}
-                  appearance="light"
-                  showRemove
-                  popoverPlacement="bottom"
-                />
-              )}
-            </AddFilterTrigger>
-          </FilterBuilder>
-        </Form>
-        <Tooltip>
-          <TooltipTrigger>
-            <Button
-              type="button"
-              variant="icon"
-              aria-label={
-                isInstancesFetching
-                  ? 'Refreshing Virtual Objects'
-                  : 'Refresh Virtual Objects'
-              }
-              size="sm"
-              onClick={() => void refetchInstances()}
-              disabled={!service || isInstancesFetching}
-            >
-              <Icon
-                name={IconName.Retry}
-                className={refreshIconStyles({
-                  isFetching: isInstancesFetching,
-                })}
-              />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent size="sm">Refresh Virtual Objects</TooltipContent>
-        </Tooltip>
-      </ContentPanelToolbar>
-      <ContentPanelBody bottomSpace>
-        <ContentPanelSection flush>
-          <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
-            <PanelTable
-              aria-label="Virtual Object instances"
-              bodyHeadingHeight={0}
-              columns={visibleColumns}
-              columnWidthsStorageKey="virtual-object-instances-user-col-widths"
-              items={items}
-              isLoading={isLoading}
-              numOfRows={Math.max(items.length, 6)}
-              caption={
-                <PanelTableQuickOpenCaption notice={filteredResultsCaption}>
-                  <VirtualObjectQuickOpen
-                    draft={openVirtualObjectDraft}
-                    disabled={!service}
-                    onChange={setOpenVirtualObjectDraft}
-                    onOpen={confirmOpenVirtualObject}
-                    service={service}
-                  />
-                </PanelTableQuickOpenCaption>
-              }
-              bodyDependencies={[
-                service,
-                searchString,
-                sortByBacklog,
-                maxBacklog,
-                isInstancesFetching,
-                error,
-              ]}
-              sortDescriptor={sortDescriptor}
-              onSortChange={handleBacklogSortChange}
-              onRowAction={(rowId) => {
-                const item = items.find(({ id }) => id === String(rowId));
-                if (item) {
-                  navigate(
-                    virtualObjectInstanceRouteHref(
-                      baseUrl,
-                      virtualObjectIdentity(service, item),
-                      searchParams,
-                    ),
-                  );
-                }
-              }}
-              emptyPlaceholder={
-                error ? (
-                  <EmptyState
-                    icon={IconName.TriangleAlert}
-                    intent="danger"
-                    title="Couldn’t load Virtual Objects"
-                  >
-                    <ErrorBanner error={error} className="w-full" />
-                  </EmptyState>
-                ) : !hasServices ? (
-                  <EmptyState
-                    icon={IconName.VirtualObject}
-                    title="No Virtual Objects registered"
-                    description="Registered Virtual Object services will appear here."
-                  />
-                ) : (
-                  <EmptyState
-                    icon={hasFilters ? IconName.Search : IconName.VirtualObject}
-                    title={
-                      listsFromStats
-                        ? hasFilters
-                          ? 'No Virtual Objects match this filter'
-                          : 'No Virtual Objects'
-                        : hasFilters
-                          ? 'No Virtual Objects with in-flight invocations match this filter'
-                          : 'No Virtual Objects with in-flight invocations'
-                    }
-                    description={
-                      hasFilters
-                        ? 'Try adjusting the active filters.'
-                        : listsFromStats
-                          ? 'Virtual Objects appear here once they have invocations. Use “Go to instance” to open one by key.'
-                          : 'Virtual Objects appear here while they have in-flight invocations. Use “Go to instance” to open one by key.'
-                    }
-                  />
-                )
-              }
-              renderCell={(item, column) => {
-                if (column.id === 'backlog') {
-                  return (
-                    <Cell>
-                      <BacklogCell
-                        backlog={item.backlog}
-                        maxBacklog={maxBacklog}
-                      />
-                    </Cell>
-                  );
-                }
-                if (column.id === 'lockHolder') {
-                  return (
-                    <Cell overflow="visible">
-                      <LockHolderCell lockHolder={item.lockHolder} />
-                    </Cell>
-                  );
-                }
-                if (column.id === 'lockAcquired') {
-                  return (
-                    <Cell>
-                      {item.lockHolder?.acquiredAt ? (
-                        <InvocationTableDate
-                          value={item.lockHolder.acquiredAt}
-                          tooltipTitle="Lock acquired at"
-                        />
-                      ) : (
-                        <span className="text-subtle">—</span>
-                      )}
-                    </Cell>
-                  );
-                }
-                const identity = virtualObjectIdentity(service, item);
-                return (
-                  <Cell overflow="visible">
-                    <VirtualObjectInstanceTarget
-                      identity={identity}
-                      href={virtualObjectInstanceRouteHref(
-                        baseUrl,
-                        identity,
-                        searchParams,
-                      )}
-                      showService={false}
-                    />
-                  </Cell>
-                );
-              }}
+        <div className={toolbar.root()}>
+          {!isRailVisible && (
+            <RailNavPicker
+              groups={serviceGroups}
+              selectedId={service}
+              aria-label="Virtual Object"
             />
-          </SnapshotTimeProvider>
-          {data && (
-            <div className="flex justify-end px-4 pt-3 pb-2 text-xs text-subtle">
-              {data.truncated ? (
-                <span>
-                  Showing the{' '}
-                  <span className="font-medium text-tertiary">
-                    {items.length}
-                  </span>{' '}
-                  {hasRecentItem
-                    ? 'instances including the last visited; more exist.'
-                    : sortByBacklog
-                      ? 'highest-backlog instances; more exist.'
-                      : 'instances; more exist.'}
-                </span>
-              ) : (
-                <span>
-                  <span className="font-medium text-tertiary">
-                    {items.length}
-                  </span>{' '}
-                  {items.length === 1 ? 'instance' : 'instances'}
-                </span>
-              )}
-            </div>
           )}
-        </ContentPanelSection>
+          <PanelTableQuickOpenCaption
+            placement="toolbar"
+            className={toolbar.goTo()}
+          >
+            <VirtualObjectQuickOpen
+              draft={openVirtualObjectDraft}
+              disabled={!service}
+              onChange={setOpenVirtualObjectDraft}
+              onOpen={confirmOpenVirtualObject}
+              service={service}
+            />
+          </PanelTableQuickOpenCaption>
+          <Form
+            ref={formRef}
+            className={toolbar.form()}
+            onSubmit={(event) => {
+              event.preventDefault();
+              const next = writeVirtualObjectFilters(
+                searchParams,
+                filterQuery.items,
+              );
+              setSearchParams(next, { preventScrollReset: true });
+            }}
+          >
+            <FilterBuilder
+              query={filterQuery}
+              schema={VIRTUAL_OBJECT_FILTER_SCHEMA}
+              multiple
+            >
+              <AddFilterTrigger
+                variant="toolbar"
+                placeholder="Filter Virtual Objects…"
+                title="Virtual Object filters"
+                disabled={!service}
+                onInputSubmit={applyKeyFilter}
+                onItemRemove={scheduleSubmit}
+                renderOption={renderFilterOption}
+              >
+                {(props) => (
+                  <FilterChip
+                    {...props}
+                    appearance="light"
+                    showRemove
+                    popoverPlacement="bottom"
+                  />
+                )}
+              </AddFilterTrigger>
+            </FilterBuilder>
+          </Form>
+          <div className={toolbar.actions()}>
+            {hasFilters && (
+              <ClearFiltersButton
+                onClear={() =>
+                  setSearchParams(writeVirtualObjectFilters(searchParams, []), {
+                    preventScrollReset: true,
+                  })
+                }
+              />
+            )}
+            <Tooltip>
+              <TooltipTrigger>
+                <Button
+                  type="button"
+                  variant="icon"
+                  aria-label={
+                    isInstancesFetching
+                      ? 'Refreshing Virtual Objects'
+                      : 'Refresh Virtual Objects'
+                  }
+                  size="sm"
+                  onClick={() => void refetchInstances()}
+                  disabled={!service || isInstancesFetching}
+                >
+                  <Icon
+                    name={IconName.Retry}
+                    className={toolbar.refreshIcon()}
+                  />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent size="sm">Refresh Virtual Objects</TooltipContent>
+            </Tooltip>
+          </div>
+        </div>
+      </ContentPanelToolbar>
+      <ContentPanelBody>
+        <RailLayout>
+          {(isServicesPending || hasServices) && (
+            <Rail
+              aria-label="Virtual Objects"
+              resizeLabel="Resize Virtual Objects"
+            >
+              <RailNav
+                groups={serviceGroups}
+                selectedId={service}
+                isLoading={isServicesPending}
+                searchLabel="Find a Virtual Object"
+                emptyLabel={(query) => <>No Virtual Object matches “{query}”</>}
+              />
+            </Rail>
+          )}
+          <RailMain bottomSpace>
+            <ContentPanelSection flush>
+              <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
+                <InvocationTableLookContext.Provider value="compact">
+                  <InvocationTableLookContext.Provider value="compact">
+                    <PanelTable
+                      aria-label="Virtual Object instances"
+                      columns={visibleColumns}
+                      columnWidthsStorageKey="virtual-object-instances-user-col-widths-v2"
+                      items={items}
+                      isLoading={isLoading}
+                      numOfRows={Math.max(items.length, 6)}
+                      bodyDependencies={[
+                        service,
+                        searchString,
+                        sortByBacklog,
+                        maxBacklog,
+                        isInstancesFetching,
+                        error,
+                      ]}
+                      sortDescriptor={sortDescriptor}
+                      onSortChange={handleBacklogSortChange}
+                      onRowAction={(rowId) => {
+                        const item = items.find(
+                          ({ id }) => id === String(rowId),
+                        );
+                        if (item) {
+                          navigate(
+                            virtualObjectInstanceRouteHref(
+                              baseUrl,
+                              virtualObjectIdentity(service, item),
+                              searchParams,
+                            ),
+                          );
+                        }
+                      }}
+                      emptyPlaceholder={
+                        error ? (
+                          <EmptyState
+                            icon={IconName.TriangleAlert}
+                            intent="danger"
+                            title="Couldn’t load Virtual Objects"
+                          >
+                            <ErrorBanner error={error} className="w-full" />
+                          </EmptyState>
+                        ) : !hasServices ? (
+                          <EmptyState
+                            icon={IconName.VirtualObject}
+                            title="No Virtual Objects registered"
+                            description="Registered Virtual Object services will appear here."
+                          />
+                        ) : (
+                          <EmptyState
+                            icon={
+                              hasFilters
+                                ? IconName.Search
+                                : IconName.VirtualObject
+                            }
+                            title={
+                              listsFromStats
+                                ? hasFilters
+                                  ? 'No Virtual Objects match this filter'
+                                  : 'No Virtual Objects'
+                                : hasFilters
+                                  ? 'No Virtual Objects with in-flight invocations match this filter'
+                                  : 'No Virtual Objects with in-flight invocations'
+                            }
+                            description={
+                              hasFilters
+                                ? 'Try adjusting the active filters.'
+                                : listsFromStats
+                                  ? 'Virtual Objects appear here once they have invocations. Use “Go to instance” to open one by key.'
+                                  : 'Virtual Objects appear here while they have in-flight invocations. Use “Go to instance” to open one by key.'
+                            }
+                          />
+                        )
+                      }
+                      renderCell={(item, column) => {
+                        if (column.id === 'backlog') {
+                          return (
+                            <Cell>
+                              <BacklogCell
+                                backlog={item.backlog}
+                                maxBacklog={maxBacklog}
+                              />
+                            </Cell>
+                          );
+                        }
+                        if (column.id === 'lockHolder') {
+                          return (
+                            <Cell overflow="visible">
+                              <LockHolderCell lockHolder={item.lockHolder} />
+                            </Cell>
+                          );
+                        }
+                        if (column.id === 'lockAcquired') {
+                          return (
+                            <Cell>
+                              {item.lockHolder?.acquiredAt ? (
+                                <InvocationTableDate
+                                  value={item.lockHolder.acquiredAt}
+                                  tooltipTitle="Lock acquired at"
+                                />
+                              ) : (
+                                <span className="text-subtle">—</span>
+                              )}
+                            </Cell>
+                          );
+                        }
+                        const identity = virtualObjectIdentity(service, item);
+                        return (
+                          <Cell overflow="visible">
+                            <VirtualObjectInstanceTarget
+                              identity={identity}
+                              href={virtualObjectInstanceRouteHref(
+                                baseUrl,
+                                identity,
+                                searchParams,
+                              )}
+                              showService={false}
+                            />
+                          </Cell>
+                        );
+                      }}
+                    />
+                  </InvocationTableLookContext.Provider>
+                </InvocationTableLookContext.Provider>
+              </SnapshotTimeProvider>
+              {data && (
+                <div className="flex justify-end px-4 pt-3 pb-2 text-xs text-subtle">
+                  {data.truncated ? (
+                    <span>
+                      Showing the{' '}
+                      <span className="font-medium text-tertiary">
+                        {items.length}
+                      </span>{' '}
+                      {hasRecentItem
+                        ? 'instances including the last visited; more exist.'
+                        : sortByBacklog
+                          ? 'highest-backlog instances; more exist.'
+                          : 'instances; more exist.'}
+                    </span>
+                  ) : (
+                    <span>
+                      <span className="font-medium text-tertiary">
+                        {items.length}
+                      </span>{' '}
+                      {items.length === 1 ? 'instance' : 'instances'}
+                    </span>
+                  )}
+                </div>
+              )}
+            </ContentPanelSection>
+          </RailMain>
+        </RailLayout>
       </ContentPanelBody>
     </>
   );

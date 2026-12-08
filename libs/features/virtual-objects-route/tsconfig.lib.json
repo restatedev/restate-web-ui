@@ -71,6 +71,9 @@
       "path": "../../ui/tooltip/tsconfig.lib.json"
     },
     {
+      "path": "../../ui/rail/tsconfig.lib.json"
+    },
+    {
       "path": "../../ui/link/tsconfig.lib.json"
     },
     {
