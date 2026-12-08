@@ -1399,14 +1399,25 @@ function useViewportThroughWarp(warp: TimelineWarp) {
     isFullTrace,
     viewportStart,
     viewportEnd,
+    rangeEnd,
   });
   useLayoutEffect(() => {
     const before = previous.current;
-    previous.current = { warp, mode, isFullTrace, viewportStart, viewportEnd };
+    previous.current = {
+      warp,
+      mode,
+      isFullTrace,
+      viewportStart,
+      viewportEnd,
+      rangeEnd,
+    };
+    const isPinnedToLiveEdge =
+      before.mode === 'inspect' && before.viewportEnd >= before.rangeEnd - 0.5;
     if (
       before.warp === warp ||
       before.mode === 'live-follow' ||
-      before.isFullTrace
+      before.isFullTrace ||
+      isPinnedToLiveEdge
     ) {
       return;
     }
