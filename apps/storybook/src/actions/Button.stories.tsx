@@ -66,9 +66,14 @@ export const Variants: Story = {
 
 export const Floating: Story = {
   render: (args) => (
-    <Button {...args} variant="floating">
-      <Icon name={IconName.Retry} size="sm" />3 new invocations
-    </Button>
+    <div className="flex flex-wrap items-center gap-3">
+      <Button {...args} variant="floating">
+        <Icon name={IconName.ArrowDown} size="sm" />5 new entries
+      </Button>
+      <Button {...args} variant="floating" size="xs">
+        <Icon name={IconName.Retry} size="sm" />3 new invocations
+      </Button>
+    </div>
   ),
 };
 

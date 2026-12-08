@@ -82,6 +82,11 @@ export const buttonStyles = tv({
       className: 'rounded-lg px-3 py-1.5 text-sm',
     },
     {
+      variant: 'floating',
+      size: 'xs',
+      className: 'py-1 pr-3 pl-2.5 text-0.5xs',
+    },
+    {
       variant: 'icon',
       size: '2xs',
       className: 'h-4.5 w-4.5 shrink-0 rounded-md p-0',

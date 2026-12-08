@@ -28,8 +28,10 @@ describe('NewInvocationsPill', () => {
       ['paused', 1],
       ['failed', 1],
     ]);
-    const button = screen.getByRole('button');
-    expect(button.textContent).toBe('3 new invocations · 1 failed · 1 paused');
+    const button = screen.getByRole('button', {
+      name: '3 new invocations, 1 failed, 1 paused. Refresh to show them',
+    });
+    expect(button.textContent).toBe('3 new invocationsFailed1Paused1');
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
   });
@@ -40,7 +42,7 @@ describe('NewInvocationsPill', () => {
       ['failed', 1],
     ]);
     expect(screen.getByRole('button').textContent).toBe(
-      '1 more failed · 2 more backing off',
+      'Since this list loadedFailed1Backing off2',
     );
   });
 

@@ -787,24 +787,17 @@ function Component() {
     }
   }, [searchParams, saveLastQuery, setRecent]);
 
-  const tableCaption = (
-    <>
-      {isFetching && isSlowQuery ? (
-        <SlowQueryOverlay
-          isComplete={!listSampled}
-          dashboardUrl={observabilityDashboardUrl}
-          onSwitchToPartial={() => {
-            queryClient.cancelQueries({ queryKey });
-            setListSampledOverride(true);
-          }}
-        />
-      ) : null}
-      <NewInvocationsPill
-        counts={isFetching ? NO_NEW_INVOCATIONS : newInvocations}
-        onClick={() => void showNewInvocations()}
+  const tableCaption =
+    isFetching && isSlowQuery ? (
+      <SlowQueryOverlay
+        isComplete={!listSampled}
+        dashboardUrl={observabilityDashboardUrl}
+        onSwitchToPartial={() => {
+          queryClient.cancelQueries({ queryKey });
+          setListSampledOverride(true);
+        }}
       />
-    </>
-  );
+    ) : undefined;
   const columnsSection = (
     <DropdownSection title="Columns">
       <DropdownMenu
@@ -987,6 +980,10 @@ function Component() {
           <LoadMoreButton state={loadMoreState} onLoadMore={loadNextPage} />
         )}
       </Footnote>
+      <NewInvocationsPill
+        counts={isFetching ? NO_NEW_INVOCATIONS : newInvocations}
+        onClick={() => void showNewInvocations()}
+      />
     </InvocationTableLookContext.Provider>
   );
   const onboardingElement = (

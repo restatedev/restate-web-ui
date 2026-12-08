@@ -1,10 +1,11 @@
-import { Fragment } from 'react';
 import { STATUS_LABELS } from '@restate/features-status-chart';
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import type { NewInvocationCounts } from './newInvocationCounts';
+import { formatCount } from './rail/model';
+import { RailCount } from './rail/RailList';
 
 const PROBLEM_STATUSES = [
   { name: 'failed', tone: 'danger' },
@@ -14,15 +15,13 @@ const PROBLEM_STATUSES = [
 
 const styles = tv({
   slots: {
-    wrapper:
-      'pointer-events-none sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)+3.25rem-var(--cp-toolbar-tuck,0px))] z-30 mt-11 -mb-19 flex h-8 items-start justify-center',
+    wrapper: 'pointer-events-none sticky bottom-6 z-20 flex justify-center',
     button: 'pointer-events-auto',
-    status: '',
+    status: 'ml-1.5 flex items-center gap-1',
   },
   variants: {
-    tone: {
-      danger: { status: 'text-danger' },
-      warning: { status: 'text-warning' },
+    isVisible: {
+      true: { wrapper: 'mt-3' },
     },
   },
 });
@@ -31,8 +30,7 @@ function getProblemCounts(byStatus: NewInvocationCounts['byStatus']) {
   return PROBLEM_STATUSES.flatMap(({ name, tone }) => {
     const count = byStatus.get(name);
     if (!count) return [];
-    const label = (STATUS_LABELS[name] ?? name).toLowerCase();
-    return [{ name, tone, count, label }];
+    return [{ name, tone, count, label: STATUS_LABELS[name] ?? name }];
   });
 }
 
@@ -43,31 +41,40 @@ export function NewInvocationsPill({
   counts: NewInvocationCounts;
   onClick: () => void;
 }) {
-  const s = styles();
   const { total } = counts;
   const problems = getProblemCounts(counts.byStatus);
   const isVisible = Boolean(total) || problems.length > 0;
+  const s = styles({ isVisible });
+  const headline = total
+    ? `${formatNumber(total)} new ${formatPlurals(total, {
+        one: 'invocation',
+        other: 'invocations',
+      })}`
+    : 'Since this list loaded';
+  const label = [
+    headline,
+    ...problems.map(
+      ({ count, label }) => `${formatNumber(count)} ${label.toLowerCase()}`,
+    ),
+  ].join(', ');
   return (
     <div className={s.wrapper()} aria-live="polite">
       {isVisible && (
-        <Button variant="floating" className={s.button()} onClick={onClick}>
+        <Button
+          variant="floating"
+          size="xs"
+          className={s.button()}
+          aria-label={`${label}. Refresh to show them`}
+          onClick={onClick}
+        >
           <Icon name={IconName.Retry} size="sm" />
-          <span>
-            {total
-              ? `${formatNumber(total)} new ${formatPlurals(total, {
-                  one: 'invocation',
-                  other: 'invocations',
-                })}`
-              : null}
-            {problems.map(({ name, tone, count, label }, index) => (
-              <Fragment key={name}>
-                {total || index > 0 ? ' · ' : null}
-                <span className={styles({ tone }).status()}>
-                  {`${formatNumber(count)} ${total ? '' : 'more '}${label}`}
-                </span>
-              </Fragment>
-            ))}
-          </span>
+          {headline}
+          {problems.map(({ name, tone, count, label }) => (
+            <span key={name} className={s.status()}>
+              {label}
+              <RailCount value={formatCount(count)} tone={tone} />
+            </span>
+          ))}
         </Button>
       )}
     </div>
