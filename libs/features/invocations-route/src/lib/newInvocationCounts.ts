@@ -1,4 +1,8 @@
-import type { InvocationSummaryMatchCount } from './invocationSummaryMatchCount';
+import {
+  statusMatches,
+  type InvocationSummaryMatchCount,
+} from './invocationSummaryMatchCount';
+import type { StatusFilter } from './statusFilter';
 
 export const NEW_COUNT_POLL_FIRST_DELAY_MS = 60_000;
 export const NEW_COUNT_POLL_GROWTH = 1.2;
@@ -68,6 +72,7 @@ export function getNewInvocationCounts(
   shown: InvocationCountsSnapshot | undefined,
   latest: InvocationCountsSnapshot | undefined,
   rowsUpdatedAt: number,
+  statusFilter?: StatusFilter,
 ): NewInvocationCounts {
   if (
     !shown ||
@@ -94,6 +99,7 @@ export function getNewInvocationCounts(
     const before = shownByStatus.get(entry.name);
     if (
       !before ||
+      !entry.statuses.every((status) => statusMatches(status, statusFilter)) ||
       !isExactStatusCount(shown, entry.statuses) ||
       !isExactStatusCount(latest, entry.statuses)
     ) {

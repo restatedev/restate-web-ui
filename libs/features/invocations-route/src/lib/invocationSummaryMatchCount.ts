@@ -103,7 +103,7 @@ export function doInvocationCountsDisagree({
   );
 }
 
-function statusMatches(status: string, filter: StatusFilter) {
+export function statusMatches(status: string, filter: StatusFilter) {
   if (!hasStatusFilter(filter)) return true;
   const selected = filter.value.includes(status);
   return filter.operation === 'IN' ? selected : !selected;

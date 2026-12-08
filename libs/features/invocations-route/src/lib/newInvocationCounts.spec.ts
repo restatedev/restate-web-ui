@@ -140,6 +140,27 @@ describe('getNewInvocationCounts', () => {
     ).toBe(0);
   });
 
+  it('counts only the statuses the list shows', () => {
+    const latest = snapshot(2_000, { inbox: [5, 1], finished: [12, 3] });
+    const byStatus = (
+      operation: 'IN' | 'NOT_IN',
+      value: string[],
+    ): Record<string, number> =>
+      Object.fromEntries(
+        getNewInvocationCounts(shown, latest, 0, {
+          field: 'status',
+          type: 'STRING_LIST',
+          operation,
+          value,
+        }).byStatus,
+      );
+    expect(byStatus('IN', ['succeeded'])).toEqual({ succeeded: 2 });
+    expect(byStatus('NOT_IN', ['failed'])).toEqual({
+      'backing-off': 3,
+      succeeded: 2,
+    });
+  });
+
   it('skips every status when the stage counts themselves are sampled', () => {
     const latest = snapshot(
       2_000,

@@ -155,5 +155,10 @@ export function useNewInvocationsPoller({
   if (next !== polls) setPolls(next);
 
   if (!enabled) return NO_NEW_INVOCATIONS;
-  return getNewInvocationCounts(next.base, next.last, rowsUpdatedAt);
+  return getNewInvocationCounts(
+    next.base,
+    next.last,
+    rowsUpdatedAt,
+    latest.statusFilter,
+  );
 }
