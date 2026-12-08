@@ -148,7 +148,11 @@ import { InvocationsPanel } from './rail/InvocationsPanel';
 import { InfoButton } from './rail/RailList';
 import { Sort } from './QueryButton';
 import { InvocationsSavedViews } from './SavedViews';
-import { SCAN_QUERY_PARAM } from '@restate/util-sidebar-nav';
+import {
+  SAVED_VIEW_QUERY_PARAM,
+  SCAN_QUERY_PARAM,
+  SHARED_VIEW_NAME_PARAM,
+} from '@restate/util-sidebar-nav';
 
 const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   id: INVOCATION_TABLE_COLUMN_CONFIG.id.defaultWidth,
@@ -762,7 +766,10 @@ function Component() {
     const restorableSearchParams = stripTransientQueryParams(searchParams);
     saveLastQuery(restorableSearchParams);
     if (!matchesAnyInvocationPreset(restorableSearchParams)) {
-      setRecent({ type: 'custom', value: restorableSearchParams.toString() });
+      const recent = new URLSearchParams(restorableSearchParams);
+      recent.delete(SAVED_VIEW_QUERY_PARAM);
+      recent.delete(SHARED_VIEW_NAME_PARAM);
+      setRecent({ type: 'custom', value: recent.toString() });
     }
   }, [searchParams, saveLastQuery, setRecent]);
 
@@ -773,7 +780,7 @@ function Component() {
         dashboardUrl={observabilityDashboardUrl}
         onSwitchToPartial={() => {
           queryClient.cancelQueries({ queryKey });
-          setListSampledOverride(true);
+          changeListMode(true);
         }}
       />
     ) : undefined;
@@ -896,7 +903,7 @@ function Component() {
               >
                 <Button
                   variant="primary"
-                  onClick={() => setListSampledOverride(false)}
+                  onClick={() => changeListMode(false)}
                   size="xs"
                 >
                   Run a complete scan
@@ -1438,26 +1445,19 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
     params.delete('restore');
     const lastQuery = getInvocationsLastQuery(scope);
     if (lastQuery) {
-      Array.from(lastQuery.keys())
-        .filter(
-          (k) =>
-            k.startsWith(FILTER_QUERY_PREFIX) ||
-            k.startsWith(SORT_QUERY_PREFIX) ||
-            k === COLUMN_QUERY_PREFIX,
-        )
-        .forEach((k) => {
-          // Only restore keys the caller hasn't already set — explicit
-          // filter_*/sort_*/column on the URL always wins over the saved
-          // state. Restoring sort_* (incl. the `sort_field=none` no-sort
-          // marker) keeps a chosen No sorting from picking up the default
-          // sort on back-navigation; restoring column keeps
-          // preset-specific columns (idempotency_key, scheduled_start_at, …).
-          // The `column` key repeats per value, but the guard makes the first
-          // occurrence append all of them and the rest no-op.
-          if (!params.has(k)) {
-            lastQuery.getAll(k).forEach((v) => params.append(k, v));
-          }
-        });
+      Array.from(lastQuery.keys()).forEach((k) => {
+        // Only restore keys the caller hasn't already set — explicit
+        // filter_*/sort_*/column on the URL always wins over the saved
+        // state. Restoring sort_* (incl. the `sort_field=none` no-sort
+        // marker) keeps a chosen No sorting from picking up the default
+        // sort on back-navigation; restoring column keeps
+        // preset-specific columns (idempotency_key, scheduled_start_at, …).
+        // The `column` key repeats per value, but the guard makes the first
+        // occurrence append all of them and the rest no-op.
+        if (!params.has(k)) {
+          lastQuery.getAll(k).forEach((v) => params.append(k, v));
+        }
+      });
     }
   }
 
@@ -1488,7 +1488,7 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   if (!isColumnValid(params)) {
     params = setDefaultColumns(params);
   }
-  const userCols = getUserAddedCols();
+  const userCols = params.has(SAVED_VIEW_QUERY_PARAM) ? [] : getUserAddedCols();
   if (userCols.length > 0) {
     const currentCols = params.getAll(COLUMN_QUERY_PREFIX) as ColumnKey[];
     const merged = [...currentCols];

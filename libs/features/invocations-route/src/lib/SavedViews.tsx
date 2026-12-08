@@ -10,6 +10,7 @@ import {
   describeStatusView,
   findSavedInvocationView,
   getInvocationPreset,
+  hasScopingFilter,
   getSavedViewState,
   hasSavedViewFilters,
   listInvocationPresets,
@@ -62,7 +63,11 @@ export function InvocationsSavedViews({
     const state = view
       ? getSavedViewState(view, withScan(params, scan))
       : { isEdited: false, narrowStatus: undefined };
-    const preset = view ? undefined : getInvocationPreset(params);
+    const preset = view
+      ? undefined
+      : hasScopingFilter(params)
+        ? 'custom'
+        : getInvocationPreset(params);
     const presets = listInvocationPresets(transitionSort);
     const builtIn = presets.find(({ id }) => id === preset);
     const sharedName = view

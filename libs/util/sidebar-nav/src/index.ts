@@ -3,6 +3,7 @@ export {
   InvocationsSidebarItem,
   matchesAnyInvocationPreset,
   getInvocationPreset,
+  hasScopingFilter,
   getInvocationPresetSearch,
   getDefaultInvocationsPreset,
   getInvocationsTransitionSort,

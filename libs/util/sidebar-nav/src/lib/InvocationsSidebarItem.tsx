@@ -21,7 +21,7 @@ import { describeStatusFilter } from './describeStatusFilter';
 import { StatusDot } from '@restate/ui-loading';
 import { tv } from '@restate/util-styles';
 import { useSavedInvocationViews } from './useSavedInvocationViews';
-import { useHeldUpCount } from './useHeldUpCount';
+import { HELD_UP_STATUSES, useHeldUpCount } from './useHeldUpCount';
 import {
   findSavedInvocationView,
   getSavedViewState,
@@ -93,7 +93,7 @@ const INVOCATION_SHORTCUTS: InvocationShortcut[] = [
       {
         id: 'status',
         operation: 'IN',
-        value: ['new', 'backing-off', 'paused', 'ready', 'yielded'],
+        value: [...HELD_UP_STATUSES],
       },
     ],
     sort: { field: 'transitioned_at', order: 'ASC' },
@@ -437,6 +437,13 @@ export type InvocationPreset =
  * `matchesAnyInvocationPreset` (sort/column params ignored), but returns which
  * preset rather than just whether one matched.
  */
+export function hasScopingFilter(searchParams: URLSearchParams) {
+  return Array.from(searchParams.entries()).some(
+    ([key, value]) =>
+      SCOPING_FILTER_KEYS.has(key) && !isFilterParamEmpty(value),
+  );
+}
+
 export function getInvocationPreset(
   searchParams: URLSearchParams,
 ): InvocationPreset {
@@ -575,7 +582,11 @@ export function InvocationsSidebarItem({
     const isEdited =
       current?.kind === 'view' &&
       current.id === view.id &&
-      getSavedViewState(view, locationParams, (key) => key === 'scan').isEdited;
+      getSavedViewState(
+        view,
+        locationParams,
+        (key) => key === 'scan' && !locationParams.has('scan'),
+      ).isEdited;
     return {
       href: savedViewHref(path, view),
       label: <SavedViewLabel name={view.name} isEdited={isEdited} />,

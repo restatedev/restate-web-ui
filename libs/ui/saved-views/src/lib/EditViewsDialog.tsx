@@ -120,25 +120,25 @@ function ViewDetails({
   defaultLabel?: string;
 }) {
   const [isDeleting, setDeleting] = useState(false);
+  const [draft, setDraft] = useState(view.name);
   const s = styles();
-  const commit = (value: string) => {
-    const name = cleanViewName(value);
+  const commit = () => {
+    const name = cleanViewName(draft);
+    setDraft(name || view.name);
     if (name && name !== view.name) onRename(name);
   };
 
   return (
     <div className={s.detail()}>
       <FormFieldInput
-        key={`${view.id}:${view.name}`}
         name="name"
         label="Name"
-        defaultValue={view.name}
+        value={draft}
+        onChange={setDraft}
         maxLength={MAX_SAVED_VIEW_NAME_LENGTH}
-        onBlur={(event) => commit(event.target.value)}
+        onBlur={commit}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            commit((event.target as HTMLInputElement).value);
-          }
+          if (event.key === 'Enter') commit();
         }}
       />
       {view.details && view.details.length > 0 && (

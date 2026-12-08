@@ -8,6 +8,10 @@ import {
   toSavedViewSearch,
   type SavedInvocationView,
 } from './savedInvocationViews';
+import {
+  getInvocationsLastQuery,
+  saveInvocationsLastQuery,
+} from './invocationsLastQuery';
 
 const list = (value: string[], operation = 'IN') =>
   JSON.stringify({ operation, value });
@@ -78,5 +82,31 @@ describe('saved invocation views', () => {
     params.set('filter_status', list(['paused']));
     expect(suggestSavedViewName(params)).toContain('Payments');
     expect(suggestSavedViewName(new URLSearchParams())).toBe('My view');
+  });
+
+  it('remembers the open view for the way back from an invocation', () => {
+    const params = new URLSearchParams(
+      savedViewHref('', view(PAYMENTS)).slice(1),
+    );
+    params.set('panel', 'inv_1');
+    saveInvocationsLastQuery(params, '/env');
+    const restored = getInvocationsLastQuery('/env');
+    expect(restored?.get('view')).toBe('pay');
+    expect(restored?.get('scan')).toBe('complete');
+    expect(restored?.has('panel')).toBe(false);
+  });
+
+  it('counts a changed scan only when the link sets one', () => {
+    const params = new URLSearchParams(PAYMENTS);
+    params.set('scan', 'partial');
+    const ignoreMissingScan = (key: string) =>
+      key === 'scan' && !params.has('scan');
+    expect(
+      getSavedViewState(view(PAYMENTS), params, ignoreMissingScan).isEdited,
+    ).toBe(true);
+    params.delete('scan');
+    expect(
+      getSavedViewState(view(PAYMENTS), params, ignoreMissingScan).isEdited,
+    ).toBe(false);
   });
 });

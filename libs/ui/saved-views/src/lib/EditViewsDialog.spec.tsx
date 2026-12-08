@@ -76,6 +76,15 @@ describe('EditViewsDialog', () => {
     await user.clear(name);
     await user.type(name, 'Card payments{Enter}');
     expect(onRename).toHaveBeenCalledWith('pay', 'Card payments');
+    expect(document.activeElement).toBe(name);
+  });
+
+  it('puts the name back when it is cleared', async () => {
+    const { user, onRename } = renderDialog({ initialId: 'pay' });
+    await user.clear(screen.getByLabelText('Name'));
+    await user.keyboard('{Enter}');
+    expect(onRename).not.toHaveBeenCalled();
+    expect(nameValue()).toBe('Payments');
   });
 
   it('asks before deleting', async () => {
