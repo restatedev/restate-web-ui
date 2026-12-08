@@ -83,6 +83,13 @@ export function useTimelineZoom({
     });
   }, []);
 
+  const moveVisibleWindow = useCallback((startMs: number, endMs: number) => {
+    dispatch({
+      type: 'move-window',
+      window: { startMs, endMs },
+    });
+  }, []);
+
   /** Clears manual viewport control and returns to automatic behavior for the mode. */
   const resetToAutomaticWindow = useCallback(() => {
     dispatch({ type: 'reset-automatic' });
@@ -116,6 +123,7 @@ export function useTimelineZoom({
     selectorDomainStartMs: derivedFrame.domainWindows.selectorDomainStartMs,
     selectorDomainEndMs: derivedFrame.domainWindows.selectorDomainEndMs,
     setVisibleWindow,
+    moveVisibleWindow,
     resetToAutomaticWindow,
     panVisibleWindowBy,
     followLatest,

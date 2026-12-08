@@ -79,4 +79,25 @@ describe('useTimelineZoom', () => {
     rerender({ rangeEndMs: START + 1_200, rangeKey: 'b' });
     expect(result.current.observedRangeDurationMs).toBe(1_400);
   });
+
+  it('moves a zoom window without pinning it to the live edge', () => {
+    const { rerender, result } = renderZoom(false);
+
+    rerender({ rangeEndMs: START + HOUR_MS });
+    act(() => {
+      result.current.setVisibleWindow(START + 50 * 60_000, START + HOUR_MS);
+    });
+    expect(result.current.isStickyToLatestEdge).toBe(false);
+
+    act(() => {
+      result.current.moveVisibleWindow(
+        START + 50 * 60_000 + 1_000,
+        START + HOUR_MS + 1_000,
+      );
+    });
+    expect(result.current.isStickyToLatestEdge).toBe(false);
+    expect(result.current.visibleWindowStartMs).toBe(
+      START + 50 * 60_000 + 1_000,
+    );
+  });
 });

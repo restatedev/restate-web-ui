@@ -33,6 +33,7 @@ export interface TimelineEngineOutput {
   overviewStart: number;
   overviewEnd: number;
   setViewport: (start: number, end: number) => void;
+  moveViewport: (start: number, end: number) => void;
   resetViewport: () => void;
   panViewport: (deltaMs: number) => void;
   returnToLive: () => void;
@@ -119,6 +120,7 @@ export function TimelineEngineProvider({
     selectorDomainStartMs,
     selectorDomainEndMs,
     setVisibleWindow,
+    moveVisibleWindow,
     resetToAutomaticWindow,
     panVisibleWindowBy,
     followLatest,
@@ -142,6 +144,7 @@ export function TimelineEngineProvider({
       overviewStart: selectorDomainStartMs,
       overviewEnd: selectorDomainEndMs,
       setViewport: setVisibleWindow,
+      moveViewport: moveVisibleWindow,
       resetViewport: resetToAutomaticWindow,
       panViewport: panVisibleWindowBy,
       returnToLive: followLatest,
@@ -164,6 +167,7 @@ export function TimelineEngineProvider({
       selectorDomainStartMs,
       selectorDomainEndMs,
       setVisibleWindow,
+      moveVisibleWindow,
       resetToAutomaticWindow,
       panVisibleWindowBy,
       followLatest,

@@ -1391,7 +1391,7 @@ function useViewportThroughWarp(warp: TimelineWarp) {
     coordinateStart,
     actualDuration,
     isStickyToLatestEdge,
-    setViewport,
+    moveViewport,
   } = useTimelineEngineContext();
   const rangeEnd = coordinateStart + actualDuration;
   const previous = useRef({
@@ -1425,7 +1425,7 @@ function useViewportThroughWarp(warp: TimelineWarp) {
     const start = warp.toTimeline(before.warp.toTime(before.viewportStart));
     const end = warp.toTimeline(before.warp.toTime(before.viewportEnd));
     const overflow = Math.max(0, end - rangeEnd);
-    setViewport(Math.max(coordinateStart, start - overflow), end - overflow);
+    moveViewport(Math.max(coordinateStart, start - overflow), end - overflow);
   }, [
     warp,
     mode,
@@ -1435,7 +1435,7 @@ function useViewportThroughWarp(warp: TimelineWarp) {
     coordinateStart,
     rangeEnd,
     isStickyToLatestEdge,
-    setViewport,
+    moveViewport,
   ]);
 }
 

@@ -402,6 +402,31 @@ export function timelineZoomReducer(
     );
   }
 
+  if (action.type === 'move-window') {
+    const current = state.viewportController.manualVisibleWindow;
+    if (
+      !current ||
+      action.window.endMs - action.window.startMs <
+        MIN_VISIBLE_WINDOW_DURATION ||
+      areWindowRangesEqual(current, action.window)
+    ) {
+      return state;
+    }
+    const nextViewportController = {
+      ...state.viewportController,
+      manualVisibleWindow: action.window,
+    };
+    return commitDerivedMemory(
+      state,
+      deriveTimelineFrame(
+        { ...state, viewportController: nextViewportController },
+        state.latestInputs,
+      ),
+      state.latestInputs.containerWidthPx,
+      nextViewportController,
+    );
+  }
+
   if (action.type === 'set-window') {
     const derivedBeforeAction = deriveTimelineFrame(state, state.latestInputs);
 
