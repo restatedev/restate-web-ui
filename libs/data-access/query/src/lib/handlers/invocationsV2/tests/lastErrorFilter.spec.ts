@@ -36,7 +36,9 @@ describe('last_error filter', () => {
 
   function respondWithHeldUp() {
     setResponder((statement) => {
-      if (statement.startsWith('SELECT v.entry_id FROM sys_vqueues')) {
+      if (
+        statement.startsWith('SELECT v.entry_id, v.created_at FROM sys_vqueues')
+      ) {
         return heldUpRows;
       }
       if (statement.includes('FROM sys_journal_events')) {
@@ -54,7 +56,7 @@ describe('last_error filter', () => {
 
     expect(response.status).toBe(200);
     expect(sql[0]).toBe(
-      "SELECT v.entry_id FROM sys_vqueues v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off') LIMIT 2000",
+      "SELECT v.entry_id, v.created_at FROM sys_vqueues v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off') LIMIT 2000",
     );
     expect(sql[1]).toContain(
       "WHERE id IN ('inv_mismatch', 'inv_handler', 'inv_run', 'inv_network') AND event_type IN ('TransientError', 'Paused')",
@@ -80,7 +82,7 @@ describe('last_error filter', () => {
     );
 
     expect(sql[0]).toBe(
-      "SELECT v.entry_id FROM sys_vqueue_entry_status v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off') LIMIT 2000",
+      "SELECT v.entry_id, v.created_at FROM sys_vqueue_entry_status v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off') LIMIT 2000",
     );
   });
 
@@ -99,7 +101,7 @@ describe('last_error filter', () => {
     });
 
     expect(sql[0]).toBe(
-      "SELECT v.entry_id FROM sys_vqueues v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off') AND v.deployment IN ('dp_1') LIMIT 2000",
+      "SELECT v.entry_id, v.created_at FROM sys_vqueues v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off') AND v.deployment IN ('dp_1') LIMIT 2000",
     );
   });
 
@@ -111,13 +113,17 @@ describe('last_error filter', () => {
     });
 
     expect(
-      sql.filter((statement) => statement.includes('v.entry_id FROM')),
+      sql.filter((statement) =>
+        statement.includes('v.entry_id, v.created_at FROM'),
+      ),
     ).toHaveLength(1);
   });
 
   it('applies the other filters to the ids of a batch action', async () => {
     setResponder((statement) => {
-      if (statement.startsWith('SELECT v.entry_id FROM sys_vqueues')) {
+      if (
+        statement.startsWith('SELECT v.entry_id, v.created_at FROM sys_vqueues')
+      ) {
         return heldUpRows;
       }
       if (statement.includes('FROM sys_journal_events')) {
@@ -181,7 +187,7 @@ describe('last_error filter', () => {
     expect(await response.text()).toContain(
       'invocations_batch_operations/kill',
     );
-    expect(sql[0]).toContain('v.entry_id FROM sys_vqueues v');
+    expect(sql[0]).toContain('v.entry_id, v.created_at FROM sys_vqueues v');
     expect(sql.slice(2).join('\n')).not.toContain("'inv_run'");
   });
 
@@ -199,7 +205,7 @@ describe('last_error filter', () => {
 
   it('matches nothing when no held-up invocation has the asked kind', async () => {
     setResponder((statement) =>
-      statement.startsWith('SELECT v.entry_id FROM sys_vqueues')
+      statement.startsWith('SELECT v.entry_id, v.created_at FROM sys_vqueues')
         ? [{ entry_id: 'inv_network' }]
         : statement.includes('FROM sys_journal_events')
           ? [{ id: 'inv_network', error_code: 'RT0010' }]
@@ -263,6 +269,86 @@ describe('last_error filter', () => {
     await expect(first).rejects.toThrow('aborted');
     await expect(second).resolves.toMatchObject({
       filters: [{ field: 'id', value: ['inv_mismatch'] }],
+    });
+  });
+
+  function staticContext(
+    population: { entry_id: string; created_at: string }[],
+    failures: { id: string; error_code: string }[],
+    sql: string[] = [],
+  ) {
+    return {
+      baseUrl: 'http://restate.test',
+      features: new Set<string>(),
+      adminApi: async () => undefined as never,
+      query: async (statement: string) => {
+        sql.push(statement);
+        return {
+          rows: statement.includes('sys_journal_events')
+            ? failures
+            : population,
+        };
+      },
+    } satisfies QueryContext;
+  }
+
+  const createdAt = (index: number) =>
+    new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString();
+
+  it('gives a batch action the oldest matches and the point the next page starts after', async () => {
+    clearResolvedLastErrors();
+    const population = Array.from({ length: 300 }, (_, index) => ({
+      entry_id: `inv_${299 - index}`,
+      created_at: createdAt(299 - index),
+    }));
+    const sql: string[] = [];
+    const result = await resolveLastErrorFilters(
+      staticContext(
+        population,
+        population.map(({ entry_id }) => ({
+          id: entry_id,
+          error_code: 'RT0016',
+        })),
+        sql,
+      ),
+      [lastError(['journal-mismatch'])] as Parameters<
+        typeof resolveLastErrorFilters
+      >[1],
+      { ordered: true },
+    );
+
+    expect(sql[0]).toContain('ORDER BY v.created_at LIMIT 2000');
+    expect(result).toMatchObject({
+      isPartial: true,
+      lastCreatedAt: createdAt(249),
+    });
+    const ids =
+      'filters' in result
+        ? (result.filters.at(-1) as { value?: string[] } | undefined)?.value
+        : [];
+    expect(ids).toHaveLength(250);
+    expect(ids).toContain('inv_0');
+    expect(ids).not.toContain('inv_250');
+  });
+
+  it('starts the next batch page after the last entry read when the read was capped', async () => {
+    clearResolvedLastErrors();
+    const population = Array.from({ length: 2000 }, (_, index) => ({
+      entry_id: `inv_${index}`,
+      created_at: createdAt(index),
+    }));
+    const result = await resolveLastErrorFilters(
+      staticContext(population, [{ id: 'inv_3', error_code: 'RT0016' }]),
+      [lastError(['journal-mismatch'])] as Parameters<
+        typeof resolveLastErrorFilters
+      >[1],
+      { ordered: true },
+    );
+
+    expect(result).toMatchObject({
+      isPartial: true,
+      lastCreatedAt: createdAt(1999),
+      filters: [{ field: 'id', value: ['inv_3'] }],
     });
   });
 });

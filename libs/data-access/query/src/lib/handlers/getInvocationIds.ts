@@ -70,7 +70,9 @@ export async function getInvocationIds(
     ...normalizeInvocationStatusFilters(filters).map(toInvocationV2Filter),
     ...createdAfterFilter,
   ] as components['schemas']['InvocationV2FilterItem'][];
-  const lastError = await resolveLastErrorFilters(this, requestedFilters);
+  const lastError = await resolveLastErrorFilters(this, requestedFilters, {
+    ordered: true,
+  });
   if ('error' in lastError) {
     throw new Error(lastError.error);
   }
@@ -109,7 +111,7 @@ export async function getInvocationIds(
     return {
       invocationIds: matching.map(({ id }) => id),
       hasMore: lastError.isPartial,
-      lastCreatedAt: matching.at(-1)?.created_at,
+      lastCreatedAt: lastError.lastCreatedAt ?? matching.at(-1)?.created_at,
     };
   }
   const rows = data.rows.slice(0, Math.min(pageSize, data.limit));

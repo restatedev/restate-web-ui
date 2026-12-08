@@ -15,23 +15,33 @@ const RESOLVED_LAST_ERROR_TTL_MS = 5_000;
 export function heldUpEntriesQuery(
   features: ReadonlySet<string>,
   filters: InvocationFilterV2[] = [],
+  ordered = false,
 ) {
   const { table } = vqueueEntriesTable(features);
   const clauses = vqueueFilterClauses(filters, table, 'v', features);
-  return `SELECT v.entry_id FROM ${table} v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off')${clauses.map((clause) => ` AND ${clause}`).join('')} LIMIT ${HELD_UP_LAST_ERROR_LIMIT}`;
+  return `SELECT v.entry_id, v.created_at FROM ${table} v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off')${clauses.map((clause) => ` AND ${clause}`).join('')}${ordered ? ' ORDER BY v.created_at' : ''} LIMIT ${HELD_UP_LAST_ERROR_LIMIT}`;
 }
 
 export type ResolvedLastErrorFilters<Filter extends InvocationFilterV2> =
   | {
       filters: Filter[];
       isPartial: boolean;
+      lastCreatedAt?: string;
     }
   | { error: string };
 
+type HeldUpEntry = { id: string; kind: LastErrorKind; createdAt?: string };
+
 type HeldUpKinds = {
-  idsByKind: Map<LastErrorKind, string[]>;
+  entries: HeldUpEntry[];
   isCapped: boolean;
+  lastCreatedAt?: string;
 };
+
+function createdAtTime(createdAt?: string) {
+  const time = createdAt ? Date.parse(createdAt) : NaN;
+  return Number.isNaN(time) ? Infinity : time;
+}
 
 const resolved = new Map<
   string,
@@ -68,13 +78,18 @@ async function queryHeldUpKinds(
     populationQuery,
     'invocations-v2/last-error-held-up',
   );
-  const ids = [
-    ...new Set(
-      (population.rows as { entry_id?: unknown }[]).flatMap((row) =>
-        row.entry_id ? [String(row.entry_id)] : [],
-      ),
-    ),
-  ];
+  const createdAtById = new Map<string, string | undefined>();
+  for (const row of population.rows as {
+    entry_id?: unknown;
+    created_at?: unknown;
+  }[]) {
+    if (!row.entry_id) continue;
+    createdAtById.set(
+      String(row.entry_id),
+      row.created_at ? String(row.created_at) : undefined,
+    );
+  }
+  const ids = [...createdAtById.keys()];
   const failures =
     ids.length > 0
       ? await context.query(
@@ -82,7 +97,7 @@ async function queryHeldUpKinds(
           'invocations-v2/last-failure',
         )
       : { rows: [] };
-  const idsByKind = new Map<LastErrorKind, string[]>();
+  const entries: HeldUpEntry[] = [];
   for (const row of failures.rows as {
     id?: unknown;
     error_code?: unknown;
@@ -95,11 +110,15 @@ async function queryHeldUpKinds(
         : undefined,
     });
     if (!kind || !row.id) continue;
-    idsByKind.set(kind, [...(idsByKind.get(kind) ?? []), String(row.id)]);
+    const id = String(row.id);
+    entries.push({ id, kind, createdAt: createdAtById.get(id) });
   }
   return {
-    idsByKind,
+    entries: entries.sort(
+      (a, b) => createdAtTime(a.createdAt) - createdAtTime(b.createdAt),
+    ),
     isCapped: ids.length >= HELD_UP_LAST_ERROR_LIMIT,
+    lastCreatedAt: [...createdAtById.values()].at(-1),
   };
 }
 
@@ -132,6 +151,7 @@ export async function resolveLastErrorFilters<
 >(
   context: QueryContext,
   filters: Filter[],
+  { ordered = false }: { ordered?: boolean } = {},
 ): Promise<ResolvedLastErrorFilters<Filter>> {
   const lastErrorFilters = filters.filter(
     (filter) => filter.field === 'last_error',
@@ -145,15 +165,16 @@ export async function resolveLastErrorFilters<
   const otherFilters = filters.filter(
     (filter) => filter.field !== 'last_error',
   );
-  const { idsByKind, isCapped } =
+  const heldUp: HeldUpKinds =
     kinds.length > 0
       ? await heldUpKinds(
           context,
-          heldUpEntriesQuery(context.features, otherFilters),
+          heldUpEntriesQuery(context.features, otherFilters, ordered),
         )
-      : { idsByKind: new Map<LastErrorKind, string[]>(), isCapped: false };
-  const matchingIds = kinds.flatMap((kind) => idsByKind.get(kind) ?? []);
-  const shownIds = matchingIds.slice(0, INVOCATIONS_V2_LIMIT);
+      : { entries: [], isCapped: false };
+  const matching = heldUp.entries.filter(({ kind }) => kinds.includes(kind));
+  const shown = matching.slice(0, INVOCATIONS_V2_LIMIT);
+  const isPartial = heldUp.isCapped || matching.length > shown.length;
 
   return {
     filters: [
@@ -162,9 +183,14 @@ export async function resolveLastErrorFilters<
         field: 'id',
         type: 'STRING_LIST',
         operation: 'IN',
-        value: shownIds,
+        value: shown.map(({ id }) => id),
       } as Filter,
     ],
-    isPartial: isCapped || matchingIds.length > shownIds.length,
+    isPartial,
+    lastCreatedAt: !isPartial
+      ? undefined
+      : matching.length > shown.length
+        ? shown.at(-1)?.createdAt
+        : heldUp.lastCreatedAt,
   };
 }
