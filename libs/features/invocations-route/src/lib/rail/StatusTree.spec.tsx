@@ -161,3 +161,22 @@ describe('StatusTree', () => {
     expect(statusRow(/^Ready/)?.checked).toBe(false);
   });
 });
+
+describe('StatusTree new counts', () => {
+  it('shows how many invocations each status gained', () => {
+    render(
+      <StatusTree
+        byStatus={byStatus}
+        newByStatus={new Map([['backing-off', 3]])}
+        isLoading={false}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(statusRow(/^Backing off/)?.closest('label')?.textContent).toBe(
+      'Backing off+315',
+    );
+    expect(statusRow(/^Paused/)?.closest('label')?.textContent).toBe(
+      'Paused99',
+    );
+  });
+});

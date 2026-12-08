@@ -114,7 +114,8 @@ import {
   isInvocationListSnapshotComplete,
   resolveInvocationPopulationCount,
 } from './invocationSummaryMatchCount';
-import { RefreshButton } from './RefreshButton';
+import { NewInvocationsButton, RefreshButton } from './RefreshButton';
+import { useNewInvocationsPoller } from './useNewInvocationsPoller';
 import { ViewMenu } from './ViewMenu';
 import {
   BatchBannerCell,
@@ -482,6 +483,29 @@ function Component() {
     return () => clearTimeout(timer);
   }, [isFetching, searchString, listSampled, slowQueryMs]);
 
+  const summaryIsSettled =
+    summaryData !== undefined &&
+    !isSummaryFetching &&
+    !hasSummaryError &&
+    !SUMMARY_STAGES.some(isBreakdownLoading);
+  const newInvocations = useNewInvocationsPoller({
+    filters: listInvocationsParameters.filters,
+    breakdownSampleSize,
+    shown: summaryIsSettled
+      ? {
+          updatedAt: summaryUpdatedAt,
+          matchingCount: summaryMatchingCount,
+          byStage,
+          byStatus,
+        }
+      : undefined,
+    shownQueryDurationMs: summaryData?.queryDurationMs,
+    rowsUpdatedAt: rowsSnapshot,
+    resetKey: listSampled ? 'partial' : 'complete',
+    enabled: !isLoading && data != null && !listError && !healthError,
+    slowQueryMs,
+  });
+
   const { statusChangedCount, matchingRowCount: listRowCount } = useMemo(
     () => getListRowCounts(data),
     [data],
@@ -812,6 +836,12 @@ function Component() {
         totalCount={effectiveTotal}
         totalCountLabel={actionsTotalDisplay}
       />
+      {newInvocations.total !== undefined && !isFetching && (
+        <NewInvocationsButton
+          count={newInvocations.total}
+          onClick={() => void refreshList()}
+        />
+      )}
       <RefreshButton
         isFetching={isFetching || isSummaryFetching}
         label="Refresh invocations"
@@ -998,6 +1028,7 @@ function Component() {
           services={serviceTabs}
           byStage={byStage}
           byStatus={byStatus}
+          newByStatus={newInvocations.byStatus}
           pendingStatuses={pendingStatuses}
           unavailableStatuses={unavailableStatuses}
           countsError={

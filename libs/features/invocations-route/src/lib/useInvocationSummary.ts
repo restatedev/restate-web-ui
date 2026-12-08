@@ -51,12 +51,14 @@ export function useInvocationSummary({
   breakdownSampleSize,
   enabled = true,
   withServiceTabs = false,
+  scope,
 }: {
   filters: InvocationFilter[] | undefined;
   countMode: 'estimate' | 'exact';
   breakdownSampleSize: number;
   enabled?: boolean;
   withServiceTabs?: boolean;
+  scope?: string;
 }) {
   const queryClient = useQueryClient();
   const statusFilter = getStatusFilter(filters);
@@ -91,6 +93,7 @@ export function useInvocationSummary({
     {
       withBreakdowns:
         !hasServiceFilter || (withServiceTabs && selectsPartOfAStage),
+      scope,
     },
   );
   const isFromStats = summary.isFromStats;
@@ -105,6 +108,7 @@ export function useInvocationSummary({
       enabled: enabled && usesContextualRequest,
       refetchOnWindowFocus: false,
     },
+    { scope },
   );
   const inboxBreakdownServiceNames = isFromStats
     ? undefined
@@ -119,6 +123,7 @@ export function useInvocationSummary({
       enabled: enabled && inboxBreakdownServiceNames !== undefined,
       refetchOnWindowFocus: false,
     },
+    { scope },
   );
   const contextualInboxStatusBreakdown =
     contextualInboxBreakdown.data?.groupBy === 'status'

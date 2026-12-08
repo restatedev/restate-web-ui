@@ -7,7 +7,12 @@ import {
   toggleValues,
   type PopulationEntry,
 } from './model';
-import { RailCheckRow, RailCount, type RailCountTone } from './RailList';
+import {
+  RailCheckRow,
+  RailCount,
+  RailNewCount,
+  type RailCountTone,
+} from './RailList';
 import {
   countTone,
   splitStatusGroups,
@@ -54,10 +59,12 @@ function useRevealedStatuses(
 }
 
 const NO_STATUSES: ReadonlySet<string> = new Set();
+const NO_NEW_COUNTS: ReadonlyMap<string, number> = new Map();
 
 export function StatusTree({
   byStatus,
   byStage = [],
+  newByStatus = NO_NEW_COUNTS,
   pendingStatuses = NO_STATUSES,
   unavailableStatuses = NO_STATUSES,
   selected,
@@ -67,6 +74,7 @@ export function StatusTree({
 }: {
   byStatus: PopulationEntry[];
   byStage?: PopulationEntry[];
+  newByStatus?: ReadonlyMap<string, number>;
   pendingStatuses?: ReadonlySet<string>;
   unavailableStatuses?: ReadonlySet<string>;
   selected?: Set<string>;
@@ -92,17 +100,23 @@ export function StatusTree({
     tone: RailCountTone,
     entries: PopulationEntry[],
     isUnknown?: boolean,
+    newCount?: number,
   ) => {
     const isCountPending = entries.some(isPending);
     if (!isCountPending && (isUnknown || entries.some(isUnavailable))) {
       return <RailCount value="–" tone="empty" />;
     }
     return (
-      <RailCount
-        value={formatCount(value)}
-        tone={value === 0 ? 'empty' : tone}
-        isLoading={isCountPending}
-      />
+      <>
+        {newCount !== undefined && !isCountPending && (
+          <RailNewCount count={newCount} />
+        )}
+        <RailCount
+          value={formatCount(value)}
+          tone={value === 0 ? 'empty' : tone}
+          isLoading={isCountPending}
+        />
+      </>
     );
   };
   const stageTotal = (isTerminal: boolean) => {
@@ -140,6 +154,7 @@ export function StatusTree({
           countTone(entry.name, entry.count),
           [entry],
           entry.isUnknown,
+          newByStatus.get(entry.name),
         )}
         leading={<StatusBullet name={entry.name} isEmpty={isEmpty} />}
         isSelected={isChecked(entry.statuses)}
