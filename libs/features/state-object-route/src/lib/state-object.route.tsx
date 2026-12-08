@@ -5,50 +5,57 @@ import {
   useListVirtualObjectState,
   useQueryVirtualObjectState,
 } from '@restate/data-access-admin-api-hooks';
-import { SubmitButton } from '@restate/ui-button';
+import { Button } from '@restate/ui-button';
 import {
   ContentPanel,
   ContentPanelBody,
   ContentPanelSection,
-  type ContentPanelTabs,
+  ContentPanelToolbar,
 } from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
-import { IconName } from '@restate/ui-icons';
+import {
+  AddFilterTrigger,
+  ClearFiltersButton,
+  FilterBuilder,
+  FilterChip,
+  QueryClause,
+  type QueryClauseSchema,
+  type QueryClauseType,
+  useFilterBuilder,
+} from '@restate/ui-filter-builder';
+import { Icon, IconName } from '@restate/ui-icons';
+import { ListPageHeader } from '@restate/ui-layout';
+import {
+  Rail,
+  RailLayout,
+  RailMain,
+  RailNav,
+  RailNavPicker,
+  type RailNavGroup,
+  useIsRailVisible,
+} from '@restate/ui-rail';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
 import {
   SnapshotTimeProvider,
   useDurationSinceLastSnapshot,
 } from '@restate/util-snapshot-time';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSubmitShortcut, SubmitShortcutKey } from '@restate/ui-keyboard';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatDurations } from '@restate/util-intl';
-import { LayoutOutlet, LayoutZone, ListPageHeader } from '@restate/ui-layout';
-import {
-  AddQueryTrigger,
-  QueryBuilder,
-  QueryClause,
-  QueryClauseSchema,
-  QueryClauseType,
-  useQueryBuilder,
-} from '@restate/ui-query-builder';
 import { Form, Navigate, useParams, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import invariant from 'tiny-invariant';
 import { tv } from '@restate/util-styles';
-import {
-  ClauseChip,
-  FiltersTrigger,
-} from '@restate/features-invocations-route';
 import { useEditStateContext } from '@restate/features-edit-state';
 import { useResolvedCodecOptions } from '@restate/features-codec';
 import { useRestateContext } from '@restate/features-restate-context';
 import { useIsFeatureFlagEnabled } from '@restate/util-feature-flag';
 import {
   getStateServiceHref,
-  ServiceSelector,
-  StateOnlyServiceWarningIcon,
+  getStateServiceSearch,
+  rememberStateService,
   useValidateVirtualObject,
-} from './ServiceSelector';
+} from './stateServices';
 import { getObjectKeyColumnName, StateObjectTable } from './StateObjectTable';
 import { StateStorageBreakdown } from './StateStorageBreakdown';
 import type { StateObjectRecord } from './types';
@@ -132,7 +139,6 @@ function clausesToFilterArgs(clauses: QueryClause<QueryClauseType>[]): {
   return { systemFilters, stateFilter };
 }
 
-const MAX_VISIBLE_STATE_SERVICE_TABS = 5;
 const CUSTOM_KEY_ID = `__rs-state-key__`;
 const SERVICE_KEY_CLAUSE_ID = '__sys_service_key';
 
@@ -146,18 +152,41 @@ const stateRouteStyles = tv({
   },
 });
 
+const toolbarStyles = tv({
+  slots: {
+    form: 'min-w-0 flex-auto',
+    refreshIcon: 'h-3.5 w-3.5',
+    loadingNote: 'px-4 pt-3 text-xs text-subtle',
+  },
+  variants: {
+    isFetching: { true: { refreshIcon: 'animate-spin' } },
+  },
+});
+
+function hasStateFilters(searchParams: URLSearchParams) {
+  return Array.from(searchParams.keys()).some(
+    (key) => key.startsWith('filter_') || key.startsWith('sysFilter_'),
+  );
+}
+
 function Component() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const submitRef = useSubmitShortcut();
 
   const { virtualObject: serviceName } = useParams<{
     virtualObject: string;
   }>();
   invariant(serviceName, 'Missing virtualObject param');
-  const { isValid, redirectTo, services, serviceType, stateOnlyServices } =
-    useValidateVirtualObject(serviceName);
+  const {
+    isValid,
+    isValidating,
+    redirectTo,
+    serviceType,
+    virtualObjects,
+    workflows,
+  } = useValidateVirtualObject(serviceName);
   const isWorkflow = serviceType === 'workflow';
   const { baseUrl } = useRestateContext();
+  const isRailVisible = useIsRailVisible();
   const showStateStorage = useIsFeatureFlagEnabled(
     'FEATURE_STATE_STORAGE_BREAKDOWN',
   );
@@ -181,14 +210,14 @@ function Component() {
       label: getObjectKeyColumnName(serviceType),
       operations: stringOps,
       type: 'STRING',
-      metadata: { isSystem: true, column: 'service_key', persistent: true },
+      metadata: { isSystem: true, column: 'service_key' },
     });
     clauses.push({
       id: '__sys_service_scope',
       label: 'Scope',
       operations: nullableStringOps,
       type: 'STRING',
-      metadata: { isSystem: true, column: 'scope', persistent: true },
+      metadata: { isSystem: true, column: 'scope' },
     });
 
     clauses.push({
@@ -255,20 +284,60 @@ function Component() {
   }, [error, listObjects.data, listObjects.error, sortedItems]);
   const isLoadingPreviews = listObjects.isFetching && !listObjects.data;
 
-  const queryCLient = useQueryClient();
+  const queryClient = useQueryClient();
 
-  const query = useQueryBuilder(getQuery(searchParams, schema), !versionReady);
-  const queryRef = useRef(query);
-  useEffect(() => {
-    queryRef.current = query;
-  });
+  const query = useFilterBuilder(getQuery(searchParams, schema), !versionReady);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const submitTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const scheduleSubmit = useCallback(() => {
+    clearTimeout(submitTimerRef.current);
+    submitTimerRef.current = setTimeout(
+      () => formRef.current?.requestSubmit(),
+      0,
+    );
+  }, []);
+  const applyObjectKeyFilter = useCallback(
+    (input: string) => {
+      const value = input.trim();
+      const keySchema = schema.find(({ id }) => id === SERVICE_KEY_CLAUSE_ID);
+      if (!value || !keySchema) return false;
+      const clause = new QueryClause(keySchema, {
+        operation: 'CONTAINS',
+        value,
+      });
+      if (query.getItem(clause.id)) {
+        query.update(clause.id, clause);
+      } else {
+        query.append(clause);
+      }
+      scheduleSubmit();
+      return true;
+    },
+    [query, schema, scheduleSubmit],
+  );
+  const renderFilterOption = useCallback(
+    (item: QueryClause<QueryClauseType>) => (
+      <div className="flex items-baseline gap-2">
+        <span>{item.label}</span>
+        <span className="font-mono text-xs opacity-60">
+          {item.operations.map((operation) => operation.label).join(' / ')}
+        </span>
+      </div>
+    ),
+    [],
+  );
+  const refetchState = useCallback(
+    () =>
+      queryClient.resetQueries({
+        predicate: (query) => isServiceStateQuery(query, serviceName),
+      }),
+    [queryClient, serviceName],
+  );
 
   const dataUpdate = error ? errorUpdatedAt : dataUpdatedAt;
   const setEditState = useEditStateContext();
   const stateError = error || listObjects.error;
-  const hasActiveFilters = Array.from(searchParams.keys()).some(
-    (key) => key.startsWith('filter_') || key.startsWith('sysFilter_'),
-  );
+  const hasActiveFilters = hasStateFilters(searchParams);
   const serviceCodecOptions = useMemo(
     () =>
       serviceType
@@ -282,32 +351,22 @@ function Component() {
     useResolvedCodecOptions(serviceCodecOptions);
   const isStateLoading =
     isFetching || (listObjects.isFetching && sortedItems.length !== 0);
-  const serviceTabs = useMemo<ContentPanelTabs>(
-    () => ({
-      items: services.map((service) => ({
-        id: service,
-        label: (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span
-              className="truncate [[role=tab]_&]:max-w-[12ch]"
-              title={service}
-            >
-              {service}
-            </span>
-            {stateOnlyServices.includes(service) && (
-              <StateOnlyServiceWarningIcon />
-            )}
-          </span>
-        ),
-        href: getStateServiceHref({ baseUrl, service, searchParams }),
-      })),
-      maxVisible: MAX_VISIBLE_STATE_SERVICE_TABS,
-      selectedId: serviceName,
-      onSelect: (service) =>
-        localStorage.setItem('state_last_service', service),
-    }),
-    [baseUrl, searchParams, serviceName, services, stateOnlyServices],
-  );
+  const serviceGroups = useMemo<RailNavGroup[]>(() => {
+    const item = (service: string) => ({
+      id: service,
+      label: service,
+      href: getStateServiceHref({ baseUrl, service, searchParams }),
+    });
+    return [
+      {
+        id: 'virtual-objects',
+        title: 'Virtual Objects',
+        items: virtualObjects.map(item),
+      },
+      { id: 'workflows', title: 'Workflows', items: workflows.map(item) },
+    ];
+  }, [baseUrl, searchParams, virtualObjects, workflows]);
+  const s = toolbarStyles({ isFetching });
 
   if (redirectTo) {
     return <Navigate to={redirectTo} replace />;
@@ -329,163 +388,186 @@ function Component() {
             <StateStorageBreakdown />
           </div>
         )}
-        <ContentPanel tabs={serviceTabs}>
-          <ContentPanelBody bottomSpace>
-            <ContentPanelSection flush>
-              {stateError ? (
-                <div className="px-4 py-20">
-                  <EmptyState
-                    icon={IconName.TriangleAlert}
-                    intent="danger"
-                    title="Couldn’t load state"
-                  >
-                    <ErrorBanner error={stateError} className="w-full" />
-                  </EmptyState>
-                </div>
-              ) : stateObjects.length > 0 || isStateLoading ? (
-                <StateObjectTable
-                  key={serviceName}
-                  items={stateObjects}
-                  codecOptions={resolvedServiceCodecOptions}
-                  serviceName={serviceName}
-                  serviceType={serviceType}
-                  isLoading={isStateLoading && stateObjects.length === 0}
-                  isLoadingPreviews={isLoadingPreviews}
-                  numOfRows={sortedItems.length || 5}
-                  onEditObject={(row) =>
-                    setEditState({
-                      isEditing: true,
-                      isDeleting: false,
-                      objectKey: row.key,
-                      service: serviceName,
-                      resolveCodecMetadata: Boolean(serviceType),
-                      scope: row.scope,
-                    })
-                  }
-                  onDeleteObject={(row) =>
-                    setEditState({
-                      isEditing: true,
-                      isDeleting: true,
-                      objectKey: row.key,
-                      service: serviceName,
-                      resolveCodecMetadata: Boolean(serviceType),
-                      scope: row.scope,
-                    })
-                  }
-                  onEditValue={(row, stateKey) =>
-                    setEditState({
-                      isEditing: true,
-                      isDeleting: false,
-                      key: stateKey,
-                      objectKey: row.key,
-                      service: serviceName,
-                      resolveCodecMetadata: Boolean(serviceType),
-                      scope: row.scope,
-                    })
-                  }
+        <ContentPanel>
+          <ContentPanelToolbar variant="search">
+            {!isRailVisible && (
+              <RailNavPicker
+                groups={serviceGroups}
+                selectedId={serviceName}
+                aria-label="Service"
+                onSelect={rememberStateService}
+              />
+            )}
+            <Form
+              ref={formRef}
+              action={`/query/services/${serviceName}/state`}
+              method="POST"
+              className={s.form()}
+              onSubmit={async (event) => {
+                event.preventDefault();
+                const newSearchParams = new URLSearchParams(
+                  getStateServiceSearch(searchParams),
+                );
+                query.items
+                  .filter((clause) => clause.isValid)
+                  .forEach((item) => {
+                    newSearchParams.set(urlKeyForClause(item), String(item));
+                  });
+                setSearchParams(newSearchParams, { preventScrollReset: true });
+                await refetchState();
+              }}
+            >
+              <FilterBuilder
+                query={query}
+                schema={schema}
+                multiple
+                key={
+                  schema
+                    .map((clause) => clause.id)
+                    .sort()
+                    .join('') + serviceName
+                }
+              >
+                <AddFilterTrigger
+                  variant="toolbar"
+                  placeholder="Filter state…"
+                  title="State filters"
+                  onInputSubmit={applyObjectKeyFilter}
+                  onItemRemove={scheduleSubmit}
+                  renderOption={renderFilterOption}
+                >
+                  {(props) => (
+                    <FilterChip
+                      {...props}
+                      appearance="light"
+                      showRemove
+                      popoverPlacement="bottom"
+                    />
+                  )}
+                </AddFilterTrigger>
+              </FilterBuilder>
+            </Form>
+            {hasActiveFilters && (
+              <ClearFiltersButton
+                onClear={() =>
+                  setSearchParams(
+                    new URLSearchParams(getStateServiceSearch(searchParams)),
+                    { preventScrollReset: true },
+                  )
+                }
+              />
+            )}
+            <Tooltip>
+              <TooltipTrigger>
+                <Button
+                  type="button"
+                  variant="icon"
+                  aria-label={isFetching ? 'Refreshing state' : 'Refresh state'}
+                  size="sm"
+                  onClick={() => void refetchState()}
+                  disabled={!isValid || isFetching}
+                >
+                  <Icon name={IconName.Retry} className={s.refreshIcon()} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent size="sm">Refresh state</TooltipContent>
+            </Tooltip>
+          </ContentPanelToolbar>
+          <ContentPanelBody>
+            <RailLayout>
+              <Rail aria-label="Services" resizeLabel="Resize services">
+                <RailNav
+                  groups={serviceGroups}
+                  selectedId={serviceName}
+                  isLoading={isValidating}
+                  searchLabel="Find a service"
+                  emptyLabel={(query) => <>No service matches “{query}”</>}
+                  onSelect={rememberStateService}
                 />
-              ) : (
-                <div className="px-4 py-20">
-                  <EmptyState
-                    icon={IconName.Database}
-                    title="No state found"
-                    description={
-                      hasActiveFilters
-                        ? 'No state matches the current filters. Try adjusting or clearing them.'
-                        : isWorkflow
-                          ? 'State stored by this Workflow will appear here.'
-                          : serviceType === 'virtual_object'
-                            ? 'State stored by this Virtual Object will appear here.'
-                            : 'State stored by this service will appear here.'
-                    }
-                  />
-                </div>
-              )}
-              <Footnote data={serviceKeysData} key={dataUpdate} />
-            </ContentPanelSection>
+              </Rail>
+              <RailMain bottomSpace>
+                <ContentPanelSection flush>
+                  {stateError ? (
+                    <div className="px-4 py-20">
+                      <EmptyState
+                        icon={IconName.TriangleAlert}
+                        intent="danger"
+                        title="Couldn’t load state"
+                      >
+                        <ErrorBanner error={stateError} className="w-full" />
+                      </EmptyState>
+                    </div>
+                  ) : stateObjects.length > 0 || isStateLoading ? (
+                    <StateObjectTable
+                      key={serviceName}
+                      items={stateObjects}
+                      codecOptions={resolvedServiceCodecOptions}
+                      serviceName={serviceName}
+                      serviceType={serviceType}
+                      isLoading={isStateLoading && stateObjects.length === 0}
+                      isLoadingPreviews={isLoadingPreviews}
+                      numOfRows={sortedItems.length || 5}
+                      onEditObject={(row) =>
+                        setEditState({
+                          isEditing: true,
+                          isDeleting: false,
+                          objectKey: row.key,
+                          service: serviceName,
+                          resolveCodecMetadata: Boolean(serviceType),
+                          scope: row.scope,
+                        })
+                      }
+                      onDeleteObject={(row) =>
+                        setEditState({
+                          isEditing: true,
+                          isDeleting: true,
+                          objectKey: row.key,
+                          service: serviceName,
+                          resolveCodecMetadata: Boolean(serviceType),
+                          scope: row.scope,
+                        })
+                      }
+                      onEditValue={(row, stateKey) =>
+                        setEditState({
+                          isEditing: true,
+                          isDeleting: false,
+                          key: stateKey,
+                          objectKey: row.key,
+                          service: serviceName,
+                          resolveCodecMetadata: Boolean(serviceType),
+                          scope: row.scope,
+                        })
+                      }
+                    />
+                  ) : (
+                    <div className="px-4 py-20">
+                      <EmptyState
+                        icon={IconName.Database}
+                        title="No state found"
+                        description={
+                          hasActiveFilters
+                            ? 'No state matches the current filters. Try adjusting or clearing them.'
+                            : isWorkflow
+                              ? 'State stored by this Workflow will appear here.'
+                              : serviceType === 'virtual_object'
+                                ? 'State stored by this Virtual Object will appear here.'
+                                : 'State stored by this service will appear here.'
+                        }
+                      />
+                    </div>
+                  )}
+                  {isFetching && !serviceKeysData && !stateError && (
+                    <p className={s.loadingNote()}>
+                      Services without state take longer to check.
+                    </p>
+                  )}
+                  <Footnote data={serviceKeysData} key={dataUpdate} />
+                </ContentPanelSection>
+              </RailMain>
+            </RailLayout>
           </ContentPanelBody>
         </ContentPanel>
       </div>
-      <LayoutOutlet zone={LayoutZone.Toolbar}>
-        <Form
-          action={`/query/services/${serviceName}/state`}
-          method="POST"
-          className="relative flex items-center"
-          onSubmit={async (event) => {
-            event.preventDefault();
-
-            const newSearchParams = new URLSearchParams(searchParams);
-            Array.from(newSearchParams.keys())
-              .filter(
-                (key) =>
-                  key.startsWith('filter_') || key.startsWith('sysFilter_'),
-              )
-              .forEach((key) => newSearchParams.delete(key));
-            query.items
-              .filter((clause) => clause.isValid)
-              .forEach((item) => {
-                newSearchParams.set(urlKeyForClause(item), String(item));
-              });
-            const sortedNewSearchParams = new URLSearchParams(newSearchParams);
-            sortedNewSearchParams.sort();
-            const sortedOldSearchParams = new URLSearchParams(searchParams);
-            sortedOldSearchParams.sort();
-
-            setSearchParams(newSearchParams, { preventScrollReset: true });
-            await queryCLient.resetQueries({
-              predicate: (query) => isServiceStateQuery(query, serviceName),
-            });
-          }}
-        >
-          <QueryBuilder
-            query={query}
-            schema={schema}
-            multiple
-            canRemoveItem={(key) =>
-              !schema.some(
-                (schemaClause) =>
-                  schemaClause.id === key && schemaClause.metadata?.persistent,
-              )
-            }
-            key={
-              schema
-                .map((s) => s.id)
-                .sort()
-                .join('') + serviceName
-            }
-          >
-            <AddQueryTrigger
-              MenuTrigger={FiltersTrigger}
-              placeholder={`Filter state…`}
-              prefix={<ServiceSelector />}
-              title="Filters"
-              className="w-full rounded-xl border-transparent pr-24 has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-focus [&_input]:min-w-[25ch] [&_input]:placeholder:text-subtle [&_input+button]:right-24 [&_input::-webkit-search-cancel-button]:invert"
-            >
-              {(props) =>
-                props.item.schema.metadata?.persistent ? (
-                  <ClauseChip
-                    {...props}
-                    onRemove={() =>
-                      props.onUpdate?.(new QueryClause(props.item.schema))
-                    }
-                    emptyValueLabel="any"
-                  />
-                ) : (
-                  <ClauseChip {...props} />
-                )
-              }
-            </AddQueryTrigger>
-          </QueryBuilder>
-          <SubmitButton
-            ref={submitRef}
-            isPending={isFetching}
-            className="absolute top-1 right-1 bottom-1 flex items-center gap-2 rounded-lg py-0 pr-1 pl-4 disabled:bg-neutral disabled:text-inverse-secondary max-md:top-auto max-md:h-8 pointer-coarse:pr-4"
-          >
-            Query
-            <SubmitShortcutKey />
-          </SubmitButton>
-        </Form>
-      </LayoutOutlet>
     </SnapshotTimeProvider>
   );
 }

@@ -1,16 +1,4 @@
 import { useServiceCatalog } from '@restate/data-access-admin-api-hooks';
-import { Button } from '@restate/ui-button';
-import {
-  Dropdown,
-  DropdownItem,
-  DropdownMenu,
-  DropdownPopover,
-  DropdownSection,
-  DropdownTrigger,
-} from '@restate/ui-dropdown';
-import { Icon, IconName } from '@restate/ui-icons';
-import { issueAlertIconStyles } from '@restate/ui-issue-banner';
-import { HoverTooltip } from '@restate/ui-tooltip';
 import { useRestateContext } from '@restate/features-restate-context';
 import { useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router';
@@ -22,45 +10,6 @@ type StateRouteService = {
   name: string;
   serviceType?: StateRouteServiceType;
 };
-
-const stateOnlyServiceWarning = 'Service no longer registered';
-
-export function StateOnlyServiceWarningIcon({
-  tooltip = true,
-}: {
-  tooltip?: boolean;
-}) {
-  const icon = (
-    <span
-      role="img"
-      aria-label={stateOnlyServiceWarning}
-      title={tooltip ? undefined : stateOnlyServiceWarning}
-      className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
-    >
-      <Icon
-        name={IconName.TriangleAlert}
-        className={issueAlertIconStyles({
-          severity: 'low',
-          className: 'h-3.5 w-3.5',
-        })}
-      />
-    </span>
-  );
-
-  if (!tooltip) {
-    return icon;
-  }
-
-  return (
-    <HoverTooltip
-      content={stateOnlyServiceWarning}
-      placement="top"
-      className="inline-flex shrink-0"
-    >
-      {icon}
-    </HoverTooltip>
-  );
-}
 
 export function getStateServiceSearch(searchParams: URLSearchParams) {
   const newSearchParams = new URLSearchParams(searchParams);
@@ -94,9 +43,21 @@ function getStateRouteServiceType(
   return undefined;
 }
 
+const LAST_SERVICE_STORAGE_KEY = 'state_last_service';
+
+export function rememberStateService(service: string) {
+  try {
+    localStorage.setItem(LAST_SERVICE_STORAGE_KEY, service);
+  } catch {
+    return;
+  }
+}
+
 export function getDefaultStateService(services: string[]) {
   if (typeof window !== 'undefined') {
-    const previousSelectedState = localStorage.getItem('state_last_service');
+    const previousSelectedState = localStorage.getItem(
+      LAST_SERVICE_STORAGE_KEY,
+    );
     return previousSelectedState && services.includes(previousSelectedState)
       ? previousSelectedState
       : services.at(0);
@@ -140,7 +101,6 @@ export function useStateServiceCatalog() {
         service.serviceType,
       ]),
     );
-    const stateOnlyServices: string[] = [];
 
     return {
       isPending: isServicesPending,
@@ -150,17 +110,8 @@ export function useStateServiceCatalog() {
       serviceTypes,
       virtualObjects: virtualObjects.map((service) => service.name),
       workflows: workflows.map((service) => service.name),
-      stateOnlyServices,
     };
   }, [isServicesPending, serviceData, error]);
-}
-
-export function useCurrentStateServiceParam() {
-  const { virtualObject: serviceParam } = useParams<{
-    virtualObject: string;
-  }>();
-  invariant(serviceParam, 'Missing virtualObject param');
-  return serviceParam;
 }
 
 export function useValidateVirtualObject(serviceParamOverride?: string) {
@@ -178,7 +129,6 @@ export function useValidateVirtualObject(serviceParamOverride?: string) {
     serviceTypes,
     virtualObjects,
     workflows,
-    stateOnlyServices,
   } = useStateServiceCatalog();
   const defaultService = getDefaultStateService(services);
   const canRedirect = !isPending && !isUsingPlaceholderServices;
@@ -199,120 +149,5 @@ export function useValidateVirtualObject(serviceParamOverride?: string) {
     serviceType: serviceTypes.get(serviceParam),
     virtualObjects,
     workflows,
-    stateOnlyServices,
   };
-}
-
-export function ServiceSelector() {
-  const serviceParam = useCurrentStateServiceParam();
-  const { virtualObjects, workflows, stateOnlyServices } =
-    useValidateVirtualObject(serviceParam);
-  const isStateOnlyService = stateOnlyServices.includes(serviceParam);
-
-  return (
-    <Dropdown>
-      <DropdownTrigger>
-        <Button
-          variant="secondary"
-          className="flex min-w-0 shrink-0 items-center gap-[0.7ch] rounded-lg bg-inverse-tint px-1.5 py-1 text-xs text-inverse hover:bg-inverse-tint-strong pressed:bg-inverse-tint-strong"
-        >
-          <span className="shrink-0 whitespace-nowrap">
-            {virtualObjects.includes(serviceParam)
-              ? 'Virtual Object'
-              : workflows.includes(serviceParam)
-                ? 'Workflow'
-                : 'Service'}
-          </span>
-          <span className="font-mono">is</span>
-          <span className="truncate font-semibold">{serviceParam}</span>
-          {isStateOnlyService && <StateOnlyServiceWarningIcon />}
-          <Icon name={IconName.ChevronsUpDown} size="sm" className="ml-2" />
-        </Button>
-      </DropdownTrigger>
-      <DropdownPopover placement="top">
-        {virtualObjects.length > 0 && (
-          <DropdownSection title="Virtual Objects">
-            <DropdownMenu
-              selectable
-              selectedItems={[serviceParam]}
-              onSelect={(value) =>
-                localStorage.setItem('state_last_service', value)
-              }
-            >
-              {virtualObjects.map((service) => (
-                <DropDownVirtualObject service={service} key={service} />
-              ))}
-            </DropdownMenu>
-          </DropdownSection>
-        )}
-        {workflows.length > 0 && (
-          <DropdownSection title="Workflows">
-            <DropdownMenu
-              selectable
-              selectedItems={[serviceParam]}
-              onSelect={(value) =>
-                localStorage.setItem('state_last_service', value)
-              }
-            >
-              {workflows.map((service) => (
-                <DropDownVirtualObject service={service} key={service} />
-              ))}
-            </DropdownMenu>
-          </DropdownSection>
-        )}
-        {stateOnlyServices.length > 0 && (
-          <DropdownSection title="Services with state">
-            <DropdownMenu
-              selectable
-              selectedItems={[serviceParam]}
-              onSelect={(value) =>
-                localStorage.setItem('state_last_service', value)
-              }
-            >
-              {stateOnlyServices.map((service) => (
-                <DropDownVirtualObject
-                  service={service}
-                  key={service}
-                  isStateOnly
-                />
-              ))}
-            </DropdownMenu>
-          </DropdownSection>
-        )}
-      </DropdownPopover>
-    </Dropdown>
-  );
-}
-
-function DropDownVirtualObject({
-  service,
-  isStateOnly,
-}: {
-  service: string;
-  isStateOnly?: boolean;
-}) {
-  const [searchParams] = useSearchParams();
-  const { baseUrl } = useRestateContext();
-  const href = useMemo(
-    () => getStateServiceHref({ baseUrl, service, searchParams }),
-    [baseUrl, service, searchParams],
-  );
-
-  return (
-    <DropdownItem value={service} href={href}>
-      {isStateOnly ? (
-        <span className="flex min-w-0 flex-col gap-0.5 py-0.5">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate">{service}</span>
-            <StateOnlyServiceWarningIcon tooltip={false} />
-          </span>
-          <span className="truncate text-xs text-muted group-highlighted:text-inverse-secondary">
-            {stateOnlyServiceWarning}
-          </span>
-        </span>
-      ) : (
-        <span className="truncate">{service}</span>
-      )}
-    </DropdownItem>
-  );
 }
