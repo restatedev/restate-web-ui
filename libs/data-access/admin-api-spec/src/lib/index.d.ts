@@ -3136,7 +3136,8 @@ export interface components {
         | 'vqueue_id'
         | 'stage'
         | 'scope'
-        | 'limit_key';
+        | 'limit_key'
+        | 'last_error';
     };
     InvocationV2Sort: {
       /** @enum {string} */

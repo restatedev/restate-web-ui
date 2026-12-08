@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest';
+import { createInvocationV2QueryTestHarness } from './testUtils.js';
+
+const lastError = (value: string[]) => ({
+  field: 'last_error',
+  type: 'STRING_LIST',
+  operation: 'IN',
+  value,
+});
+
+const heldUpRows = [
+  { entry_id: 'inv_mismatch' },
+  { entry_id: 'inv_handler' },
+  { entry_id: 'inv_run' },
+  { entry_id: 'inv_network' },
+];
+
+const lastFailureRows = [
+  {
+    id: 'inv_mismatch',
+    error_code: 'RT0016',
+    related_command_type: 'Run',
+  },
+  { id: 'inv_handler', error_code: 'RT0007', related_command_type: null },
+  { id: 'inv_run', error_code: 'RT0007', related_command_type: 'Run' },
+  { id: 'inv_network', error_code: 'RT0010', related_command_type: null },
+];
+
+describe('last_error filter', () => {
+  const { sql, post, setResponder } = createInvocationV2QueryTestHarness();
+
+  function respondWithHeldUp() {
+    setResponder((statement) => {
+      if (statement.startsWith('SELECT entry_id FROM sys_vqueues')) {
+        return heldUpRows;
+      }
+      if (statement.includes('FROM sys_journal_events')) {
+        return lastFailureRows;
+      }
+      return [];
+    });
+  }
+
+  it('lists only the held-up invocations whose last error is of the asked kinds', async () => {
+    respondWithHeldUp();
+    const response = await post('/v2/invocations', {
+      filters: [lastError(['journal-mismatch', 'handler'])],
+    });
+
+    expect(response.status).toBe(200);
+    expect(sql[0]).toBe(
+      "SELECT entry_id FROM sys_vqueues WHERE stage IN ('inbox', 'paused') AND status IN ('backing-off', 'paused') LIMIT 2000",
+    );
+    expect(sql[1]).toContain(
+      "WHERE id IN ('inv_mismatch', 'inv_handler', 'inv_run', 'inv_network') AND event_type IN ('TransientError', 'Paused')",
+    );
+    const hydration = sql.slice(2);
+    expect(hydration.length).toBeGreaterThan(0);
+    for (const statement of hydration) {
+      expect(statement).not.toContain('inv_run');
+      expect(statement).not.toContain('inv_network');
+    }
+    expect(hydration.join('\n')).toContain("'inv_mismatch', 'inv_handler'");
+  });
+
+  it('reads the held-up entries from sys_vqueue_entry_status on query engine V2', async () => {
+    respondWithHeldUp();
+    await post(
+      '/v2/invocations',
+      { filters: [lastError(['handler'])] },
+      {
+        'content-type': 'application/json',
+        'x-restate-features': 'query_engine_v2_default',
+      },
+    );
+
+    expect(sql[0]).toBe(
+      "SELECT entry_id FROM sys_vqueue_entry_status WHERE stage IN ('inbox', 'paused') AND status IN ('backing-off', 'paused') LIMIT 2000",
+    );
+  });
+
+  it('counts only the matching invocations in the summary', async () => {
+    respondWithHeldUp();
+    const response = await post('/v2/invocations/summary', {
+      filters: [lastError(['run'])],
+    });
+
+    expect(response.status).toBe(200);
+    const counted = sql.slice(2).join('\n');
+    expect(counted).toContain("'inv_run'");
+    expect(counted).not.toContain("'inv_handler'");
+  });
+
+  it('matches nothing when no held-up invocation has the asked kind', async () => {
+    setResponder((statement) =>
+      statement.startsWith('SELECT entry_id FROM sys_vqueues')
+        ? [{ entry_id: 'inv_network' }]
+        : statement.includes('FROM sys_journal_events')
+          ? [{ id: 'inv_network', error_code: 'RT0010' }]
+          : [],
+    );
+    const response = await post('/v2/invocations', {
+      filters: [lastError(['handler'])],
+    });
+    const body = await response.json();
+
+    expect(body.rows).toEqual([]);
+    expect(sql).toHaveLength(2);
+  });
+
+  it('rejects an unknown kind', async () => {
+    const response = await post('/v2/invocations', {
+      filters: [lastError(['flaky'])],
+    });
+
+    expect(response.status).toBe(400);
+    expect(sql).toHaveLength(0);
+  });
+});

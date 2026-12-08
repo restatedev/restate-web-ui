@@ -521,3 +521,55 @@ describe('time next to the status', () => {
     },
   );
 });
+
+describe('kind of the last error', () => {
+  function heldUp(
+    status: 'backing-off' | 'paused',
+    errorCode: string,
+    relatedCommandType?: string,
+  ) {
+    return {
+      id: `inv-${status}`,
+      status,
+      isRetrying: status === 'backing-off',
+      retry_count: 3,
+      last_failure_error_code: errorCode,
+      last_failure_related_command_type: relatedCommandType,
+    } as Invocation;
+  }
+
+  it('names a handler error in the retrying error chip', () => {
+    render(
+      <Status invocation={heldUp('backing-off', 'RT0007')} timeline={false} />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Handler error' })).toBeTruthy();
+    expect(screen.queryByText(/3rd/)).toBeNull();
+  });
+
+  it('names a journal mismatch in the paused error chip', () => {
+    render(
+      <Status
+        invocation={heldUp('paused', 'RT0016', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Journal mismatch' }),
+    ).toBeTruthy();
+    expect(screen.queryByText('after…')).toBeNull();
+  });
+
+  it('keeps the attempt for an error in a run block', () => {
+    render(
+      <Status
+        invocation={heldUp('backing-off', 'RT0007', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /3rd attempt/ })).toBeTruthy();
+    expect(screen.queryByText('Handler error')).toBeNull();
+  });
+});

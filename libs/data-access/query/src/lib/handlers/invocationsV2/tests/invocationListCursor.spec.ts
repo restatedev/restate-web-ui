@@ -61,7 +61,8 @@ describe('POST /query/v2/invocations after a cursor', () => {
     `);
     expect(
       sql.slice(1).map((statement) => statement.match(/IN \(([^)]*)\)/)?.[1]),
-    ).toEqual(["'inv_b', 'inv_a'", "'inv_b', 'inv_a'"]);
+    ).toEqual(["'inv_b', 'inv_a'", "'inv_b', 'inv_a'", "'inv_b', 'inv_a'"]);
+    expect(sql.at(-1)).toContain('FROM sys_journal_events');
   });
 
   it('keeps paging through rows that share one timestamp', async () => {

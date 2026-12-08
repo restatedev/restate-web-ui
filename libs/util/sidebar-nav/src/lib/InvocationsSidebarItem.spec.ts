@@ -98,6 +98,7 @@ describe('invocation status presets', () => {
       'processing',
       'inflight',
       'stuck',
+      'code-errors',
       'all',
       'completed',
       'suspended',
@@ -113,10 +114,27 @@ describe('invocation status presets', () => {
     expect(hinted).toEqual([
       'inflight',
       'stuck',
+      'code-errors',
       'suspended',
       'scheduled',
       'notcompleted',
     ]);
+  });
+
+  it('matches Code errors only with its last error filter', () => {
+    const retryingOrPaused = new URLSearchParams({
+      filter_status: statusParam('IN', ['backing-off', 'paused']),
+    });
+    const codeErrors = new URLSearchParams(retryingOrPaused);
+    codeErrors.set(
+      'filter_last_error',
+      JSON.stringify({
+        operation: 'IN',
+        value: ['journal-mismatch', 'handler'],
+      }),
+    );
+    expect(getInvocationStatusPreset(retryingOrPaused)).toBe('custom');
+    expect(getInvocationStatusPreset(codeErrors)).toBe('code-errors');
   });
 
   it('matches a preset by its status filter alone', () => {

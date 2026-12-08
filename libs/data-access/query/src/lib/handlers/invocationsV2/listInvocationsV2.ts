@@ -2,12 +2,17 @@ import type { components } from '@restate/data-access-admin-api-spec';
 import type { QueryContext } from '../shared.js';
 import { enrichInvocationFlowControl } from './list/enrichInvocationFlowControl.js';
 import {
+  loadInvocationLastFailures,
+  withLastFailures,
+} from './list/enrichInvocationLastFailure.js';
+import {
   candidateSortValues,
   nextInvocationListCursor,
   rowsWithinCursor,
   sortRowsBySortValue,
 } from './list/invocationListCursor.js';
 import { loadVqueueInvocationsByIds } from './list/loadVqueueInvocationsByIds.js';
+import { resolveLastErrorFilters } from './list/lastErrorFilter.js';
 import { selectInvocationCandidatesV2 } from './selectInvocationCandidatesV2.js';
 import {
   badRequest,
@@ -34,7 +39,12 @@ export async function listInvocationsV2(
     includeFlowControl = false,
   }: ListInvocationsV2Args,
 ): Promise<Response> {
-  const filters = normalizeInvocationStatusFilters(requestedFilters);
+  const lastError = await resolveLastErrorFilters(
+    this,
+    normalizeInvocationStatusFilters(requestedFilters),
+  );
+  if ('error' in lastError) return badRequest(lastError.error);
+  const { filters } = lastError;
   const selected = await selectInvocationCandidatesV2(this, {
     filters,
     sort,
@@ -76,6 +86,7 @@ export async function listInvocationsV2(
   const cappedCandidateHydrationWasIncomplete =
     selected.isCapped && currentMatchingRowCount < INVOCATIONS_V2_LIMIT;
   const isPartial =
+    lastError.isPartial ||
     selected.mode.type === 'sampled' ||
     Boolean(selected.partial) ||
     cappedCandidateHydrationWasIncomplete;
@@ -90,9 +101,13 @@ export async function listInvocationsV2(
           readUpTo: selected.readUpTo,
         })
       : undefined;
-  const enrichedRows = includeFlowControl
-    ? await enrichInvocationFlowControl(this, limitedRows, requestTime)
-    : limitedRows;
+  const [flowControlRows, lastFailures] = await Promise.all([
+    includeFlowControl
+      ? enrichInvocationFlowControl(this, limitedRows, requestTime)
+      : limitedRows,
+    loadInvocationLastFailures(this, limitedRows),
+  ]);
+  const enrichedRows = withLastFailures(flowControlRows, lastFailures);
 
   return Response.json({
     rows: enrichedRows,

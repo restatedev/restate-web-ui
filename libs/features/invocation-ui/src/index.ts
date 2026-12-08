@@ -12,6 +12,8 @@ export * from './lib/VqueueEntryCell';
 export { getSearchParams } from '@restate/util-panel';
 export { Target } from '@restate/features-service-target';
 export * from './lib/Status';
+export * from './lib/lastErrorKind';
+export * from './lib/LastErrorKindNote';
 export * from './lib/StatusTimeline';
 export { Retention } from './lib/Retention';
 export { InvocationPopoverContent } from './lib/InvocationPopoverContent';

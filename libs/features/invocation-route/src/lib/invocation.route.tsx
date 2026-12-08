@@ -8,6 +8,8 @@ import {
   InvocationStatusHeader,
   Status,
   useFailureRelatedCommandIndex,
+  LastErrorKindNote,
+  getInvocationCodeErrorKind,
 } from '@restate/features-invocation-ui';
 import { InvocationDeploymentCard } from './InvocationDeploymentCard';
 import { InvocationChainCard } from './InvocationChainCard';
@@ -131,6 +133,9 @@ function Component() {
   );
   const isHeldUp =
     isPaused || journalAndInvocationData?.status === 'backing-off';
+  const codeErrorKind = journalAndInvocationData
+    ? getInvocationCodeErrorKind(journalAndInvocationData)
+    : undefined;
   const hasOwnFailureRow = useMemo(
     () =>
       isHeldUp &&
@@ -293,6 +298,9 @@ function Component() {
                 className="relative mx-auto w-fit max-w-full"
                 style={{ left: 'var(--failure-banner-shift, 0px)' }}
               >
+                {codeErrorKind && (
+                  <LastErrorKindNote kind={codeErrorKind} className="mb-2" />
+                )}
                 <Section
                   id="last-failure-section"
                   className={lastFailureContainer({})}

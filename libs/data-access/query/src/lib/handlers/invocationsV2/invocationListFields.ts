@@ -25,7 +25,7 @@ export type InvocationListTableField = {
 };
 
 type InvocationListFieldDefinition = {
-  filter: false | 'column' | 'id' | 'status';
+  filter: false | 'column' | 'id' | 'status' | 'last-error';
   sort: boolean;
   tables: Partial<Record<InvocationListTable, InvocationListTableField>>;
 };
@@ -370,6 +370,11 @@ export const INVOCATION_LIST_FIELDS = {
         column: 'transitioned_at',
       },
     },
+  },
+  last_error: {
+    filter: 'last-error',
+    sort: false,
+    tables: {},
   },
 } as const satisfies Record<InvocationListField, InvocationListFieldDefinition>;
 

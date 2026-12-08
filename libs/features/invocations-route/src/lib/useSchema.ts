@@ -1,4 +1,8 @@
-import { getEndpoint } from '@restate/data-access-admin-api-spec';
+import {
+  getEndpoint,
+  LAST_ERROR_KINDS,
+} from '@restate/data-access-admin-api-spec';
+import { LAST_ERROR_KIND_COPY } from '@restate/features-invocation-ui';
 import { SERVICE_TYPE_LABELS } from '@restate/features-explainers';
 import {
   useListDeployments,
@@ -60,6 +64,16 @@ export function useSchema() {
           { value: 'ready', label: 'Ready' },
           { value: 'yielded', label: 'Yielded' },
         ],
+      },
+      {
+        id: 'last_error',
+        label: 'Last error',
+        operations: [{ value: 'IN', label: 'is' }],
+        type: 'STRING_LIST',
+        options: LAST_ERROR_KINDS.map((kind) => ({
+          value: kind,
+          label: LAST_ERROR_KIND_COPY[kind].label,
+        })),
       },
       {
         id: 'target_service_name',
