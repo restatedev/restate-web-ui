@@ -50,6 +50,9 @@
       "path": "../../util/styles/tsconfig.lib.json"
     },
     {
+      "path": "../../ui/rail/tsconfig.lib.json"
+    },
+    {
       "path": "../../ui/filter-builder/tsconfig.lib.json"
     },
     {
