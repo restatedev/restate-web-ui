@@ -24,7 +24,7 @@ export function useCompletionChart() {
     refetchInterval: overviewRefetchInterval,
     summaryBreakdownIsLoading: isCompletedBreakdownLoading,
     summaryIsPartial: isCompletedBreakdownPartial,
-    summaryIsExact: isSummaryFromStats,
+    readsExactOnly: isSummaryFromStats,
   });
   const model = useMemo(
     () =>
@@ -56,7 +56,6 @@ export function useCompletionChart() {
     total: model.total,
     successRateLabel: model.successRateLabel,
     isSampled: range.isSampled,
-    usesBreakdownMode: range.usesBreakdown,
     isLoading: isSummaryLoading || range.isLoading,
     isRangeError: range.isError,
     isError: isSummaryError || range.isError,

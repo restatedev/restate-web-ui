@@ -13,7 +13,7 @@ type UseCompletionRangeArgs = {
   refetchInterval: () => number;
   summaryBreakdownIsLoading?: boolean;
   summaryIsPartial?: boolean;
-  summaryIsExact?: boolean;
+  readsExactOnly?: boolean;
 };
 
 const OVERVIEW_REFRESH_META = getOverviewRefreshMeta();
@@ -23,8 +23,9 @@ export function useCompletionRange({
   refetchInterval,
   summaryBreakdownIsLoading = false,
   summaryIsPartial = false,
-  summaryIsExact = false,
+  readsExactOnly = false,
 }: UseCompletionRangeArgs) {
+  const countMode = readsExactOnly ? 'exact' : breakdownMode;
   const [selectedTimeRange, setTimeRange] = useState<CompletionTimeRange>();
   const timeRange = selectedTimeRange ?? 'ALL';
   const usesSummary = timeRange === 'ALL';
@@ -36,7 +37,7 @@ export function useCompletionRange({
   const breakdown = useFinishedInvocationsBreakdownV2(
     {
       mode:
-        breakdownMode === 'estimate'
+        countMode === 'estimate'
           ? { type: 'sampled', sampleSize: 1_000_000 }
           : { type: 'exact' },
       ...(rangeStartTime && { startTime: rangeStartTime }),
@@ -56,9 +57,7 @@ export function useCompletionRange({
     [breakdown.data, rangeStartTime],
   );
   const rangeBucket = usesBreakdown ? queriedBucket : undefined;
-  const isSampled =
-    (usesBreakdown || (usesSummary && !summaryIsExact)) &&
-    breakdownMode === 'estimate';
+  const isSampled = countMode === 'estimate';
   const isPartial = usesSummary
     ? summaryIsPartial
     : usesBreakdown && Boolean(breakdown.data?.isPartial);

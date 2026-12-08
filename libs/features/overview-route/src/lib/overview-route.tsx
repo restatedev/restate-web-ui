@@ -465,8 +465,7 @@ function OverviewContent() {
   } = useOverviewContext();
   const completionChart = useCompletionChart();
   const inFlightChart = useInFlightChart();
-  const showsBreakdownMode =
-    completionChart.usesBreakdownMode || !isSummaryFromStats;
+  const showsBreakdownMode = !isSummaryFromStats;
   const servicesCount = servicesMap?.size ?? 0;
   const deploymentsCount = deploymentsMap?.size ?? 0;
   const isOverviewRefreshing = isSummaryLoading || isDeploymentsFetching;
