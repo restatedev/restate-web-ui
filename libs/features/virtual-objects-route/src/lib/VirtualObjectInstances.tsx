@@ -41,12 +41,7 @@ import {
   type RailNavGroup,
   useIsRailVisible,
 } from '@restate/ui-rail';
-import {
-  Cell,
-  PanelTable,
-  PanelTableQuickOpenCaption,
-  type PanelTableColumn,
-} from '@restate/ui-table';
+import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
 import {
   InlineTooltip,
   Tooltip,
@@ -58,21 +53,16 @@ import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { useRecentVirtualObjectInstance } from '@restate/util-sidebar-nav';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { type SortDescriptor } from 'react-aria-components';
 import { Form, useNavigate, useSearchParams } from 'react-router';
 import {
-  createVirtualObjectKeyFilter,
   readVirtualObjectFilters,
   toVirtualObjectFilters,
   VIRTUAL_OBJECT_FILTER_SCHEMA,
   writeVirtualObjectFilters,
 } from './virtual-objects.filters';
-import {
-  type VirtualObjectOpenDraft,
-  virtualObjectIdentityFromOpenDraft,
-} from './virtual-objects.open';
-import { VirtualObjectQuickOpen } from './VirtualObjectQuickOpen';
+import { virtualObjectIdentityFromOpenDraft } from './virtual-objects.open';
 
 const SORT_QUERY_PARAM = 'sort';
 const BACKLOG_SORT = 'backlog';
@@ -81,7 +71,6 @@ const NO_SORT = 'none';
 const toolbarStyles = tv({
   slots: {
     root: 'flex w-full min-w-0 flex-wrap items-end justify-end gap-2',
-    goTo: 'min-w-0 flex-[1_1_30rem]',
     form: 'min-w-0 flex-[1_1_16rem]',
     actions: 'flex shrink-0 items-end gap-2',
     refreshIcon: 'h-3.5 w-3.5',
@@ -131,8 +120,8 @@ function InFlightInstancesExplainer() {
       ariaLabel="Explain which instances are listed"
       description={
         <p className="max-w-72 text-xs leading-4 text-inverse-secondary">
-          This list shows instances while they have in-flight invocations. Use
-          “Go to instance” to open any other instance by key.
+          This list shows instances while they have in-flight invocations. To
+          open any other instance, type its key in the filter and press Enter.
         </p>
       }
     >
@@ -293,8 +282,6 @@ export function VirtualObjectInstances({
   );
   const filterQuery = useFilterBuilder(committedFilters);
   const formRef = useRef<HTMLFormElement | null>(null);
-  const [openVirtualObjectDraft, setOpenVirtualObjectDraft] =
-    useState<VirtualObjectOpenDraft>({ key: '', scope: '' });
   const submitTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Removing a filter updates the list before this callback runs, but the
   // current render still exposes the old items. Defer submission until React
@@ -312,19 +299,20 @@ export function VirtualObjectInstances({
     [committedFilters],
   );
   const hasFilters = filters.length > 0;
-  const applyKeyFilter = useCallback(
+  const openScope = filters.find(
+    ({ field, operation }) => field === 'scope' && operation === 'EQUALS',
+  )?.value;
+  const openInstance = useCallback(
     (input: string) => {
-      const clause = createVirtualObjectKeyFilter(input);
-      if (!clause) return false;
-      if (filterQuery.getItem(clause.id)) {
-        filterQuery.update(clause.id, clause);
-      } else {
-        filterQuery.append(clause);
-      }
-      scheduleSubmit();
+      const identity = virtualObjectIdentityFromOpenDraft(service, {
+        key: input,
+        scope: openScope ?? '',
+      });
+      if (!service || !identity) return false;
+      navigate(virtualObjectInstanceRouteHref(baseUrl, identity, searchParams));
       return true;
     },
-    [filterQuery, scheduleSubmit],
+    [baseUrl, navigate, openScope, searchParams, service],
   );
   const renderFilterOption = useCallback(
     (item: QueryClause<QueryClauseType>) => (
@@ -337,15 +325,6 @@ export function VirtualObjectInstances({
     ),
     [],
   );
-  const confirmOpenVirtualObject = useCallback(() => {
-    if (!service) return;
-    const identity = virtualObjectIdentityFromOpenDraft(
-      service,
-      openVirtualObjectDraft,
-    );
-    if (!identity) return;
-    navigate(virtualObjectInstanceRouteHref(baseUrl, identity, searchParams));
-  }, [baseUrl, navigate, openVirtualObjectDraft, searchParams, service]);
   const sortParam = searchParams.get(SORT_QUERY_PARAM);
 
   const handleBacklogSortChange = (descriptor: SortDescriptor | undefined) => {
@@ -446,18 +425,6 @@ export function VirtualObjectInstances({
               aria-label="Virtual Object"
             />
           )}
-          <PanelTableQuickOpenCaption
-            placement="toolbar"
-            className={toolbar.goTo()}
-          >
-            <VirtualObjectQuickOpen
-              draft={openVirtualObjectDraft}
-              disabled={!service}
-              onChange={setOpenVirtualObjectDraft}
-              onOpen={confirmOpenVirtualObject}
-              service={service}
-            />
-          </PanelTableQuickOpenCaption>
           <Form
             ref={formRef}
             className={toolbar.form()}
@@ -477,10 +444,10 @@ export function VirtualObjectInstances({
             >
               <AddFilterTrigger
                 variant="toolbar"
-                placeholder="Filter Virtual Objects…"
+                placeholder="Filter, or open by key…"
                 title="Virtual Object filters"
                 disabled={!service}
-                onInputSubmit={applyKeyFilter}
+                onInputSubmit={openInstance}
                 onItemRemove={scheduleSubmit}
                 renderOption={renderFilterOption}
               >
@@ -614,8 +581,8 @@ export function VirtualObjectInstances({
                             hasFilters
                               ? 'Try adjusting the active filters.'
                               : listsFromStats
-                                ? 'Virtual Objects appear here once they have invocations. Use “Go to instance” to open one by key.'
-                                : 'Virtual Objects appear here while they have in-flight invocations. Use “Go to instance” to open one by key.'
+                                ? 'Virtual Objects appear here once they have invocations. Type a key in the filter to open one.'
+                                : 'Virtual Objects appear here while they have in-flight invocations. Type a key in the filter to open one.'
                           }
                         />
                       )

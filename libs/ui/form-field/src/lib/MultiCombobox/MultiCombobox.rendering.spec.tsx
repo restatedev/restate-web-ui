@@ -146,6 +146,28 @@ function DynamicItemsHarness({
   );
 }
 
+function InputSubmitHarness({
+  onInputSubmit,
+}: {
+  onInputSubmit: (value: string) => boolean;
+}) {
+  const selectedList = useListData<Item>({ initialItems: [] });
+
+  return (
+    <FormFieldMultiCombobox
+      label="Filters"
+      items={[
+        { id: 'key', textValue: 'Key' },
+        { id: 'scope', textValue: 'Scope' },
+      ]}
+      selectedList={selectedList}
+      onInputSubmit={onInputSubmit}
+    >
+      {Tag}
+    </FormFieldMultiCombobox>
+  );
+}
+
 describe('FormFieldMultiCombobox tag rendering', () => {
   it('leaves hidden items out of the tags and the overflow count', () => {
     render(<HiddenTagHarness />);
@@ -233,5 +255,32 @@ describe('FormFieldMultiCombobox tag rendering', () => {
       false,
     );
     expect(screen.getByRole('option', { name: 'Scope filter' })).toBeTruthy();
+  });
+
+  it('submits the typed text on Enter when no option is highlighted', async () => {
+    const user = userEvent.setup();
+    const onInputSubmit = vi.fn(() => true);
+    render(<InputSubmitHarness onInputSubmit={onInputSubmit} />);
+
+    await user.type(
+      screen.getByRole('combobox', { name: 'Filters' }),
+      'sco{Enter}',
+    );
+
+    expect(onInputSubmit).toHaveBeenCalledWith('sco');
+  });
+
+  it('picks the highlighted option on Enter instead of submitting the text', async () => {
+    const user = userEvent.setup();
+    const onInputSubmit = vi.fn(() => true);
+    render(<InputSubmitHarness onInputSubmit={onInputSubmit} />);
+
+    await user.type(
+      screen.getByRole('combobox', { name: 'Filters' }),
+      'sco{ArrowDown}{Enter}',
+    );
+
+    expect(onInputSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Scope' })).toBeTruthy();
   });
 });

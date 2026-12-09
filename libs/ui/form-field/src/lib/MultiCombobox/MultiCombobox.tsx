@@ -385,15 +385,19 @@ export function FormFieldMultiCombobox<
         deleteLast();
       }
       if (e.key === 'Enter' && !(e.metaKey || e.ctrlKey)) {
-        if (fieldState.inputValue && onInputSubmit?.(fieldState.inputValue)) {
+        const focusedOption = listBoxRef.current?.querySelector(
+          '[role=option][data-focused=true]',
+        );
+        if (
+          !focusedOption &&
+          fieldState.inputValue &&
+          onInputSubmit?.(fieldState.inputValue)
+        ) {
           setFieldState({ inputValue: '', selectedKey: null });
           e.preventDefault();
           return;
         }
         const id = availableItems.at(0)?.id;
-        const focusedOption = listBoxRef.current?.querySelector(
-          '[role=option][data-focused=true]',
-        );
         const optionsCount =
           listBoxRef.current?.querySelectorAll('[role=option]').length;
 

@@ -4,7 +4,6 @@ import { Button } from '@restate/ui-button';
 import { Chip, ChipGroup, ChipSegment } from '@restate/ui-chip';
 import { Icon, IconName } from '@restate/ui-icons';
 import { HoverTooltip } from '@restate/ui-tooltip';
-import { tv } from '@restate/util-styles';
 
 export interface PanelTableQuickOpenScope {
   value: string;
@@ -41,7 +40,7 @@ export function PanelTableQuickOpen({
   return (
     <form
       aria-label={ariaLabel}
-      className="@container/goto flex w-full min-w-0 items-center gap-2"
+      className="flex w-full min-w-0 items-center gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         if (isValid) onOpen();
@@ -49,7 +48,7 @@ export function PanelTableQuickOpen({
     >
       <span className="flex shrink-0 items-center gap-1.5 font-medium text-secondary">
         <Icon name={iconName} size="sm" tone="subtle" />
-        <span className="@max-[28rem]/goto:sr-only">{label}</span>
+        {label}
       </span>
       <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-strong/80" />
       <ChipGroup className="w-full max-w-xl flex-1 items-center">
@@ -59,7 +58,7 @@ export function PanelTableQuickOpen({
             right="angled"
             size="lg"
             className="w-full focus-within:outline-none [&>[data-chip-segment]]:flex-1"
-            containerClassName="w-48 min-w-24 @max-[35rem]/goto:w-28 has-[input[data-focused=true]]:[--chip-border-color:var(--border-color-accent-strong)] has-[input[data-focus-visible=true]]:filter-[drop-shadow(0_0_2px_--theme(--border-color-accent-strong/35%))]"
+            containerClassName="w-48 shrink-0 has-[input[data-focused=true]]:[--chip-border-color:var(--border-color-accent-strong)] has-[input[data-focus-visible=true]]:filter-[drop-shadow(0_0_2px_--theme(--border-color-accent-strong/35%))]"
           >
             <ChipSegment className="w-full bg-muted pr-0 pl-1.5">
               <span className="inline-flex h-4 shrink-0 items-center rounded border border-strong/80 bg-surface/80 px-1 text-[0.5625rem] leading-none font-semibold tracking-[0.02em] text-muted">
@@ -85,7 +84,7 @@ export function PanelTableQuickOpen({
           right="straight"
           size="lg"
           className="w-full shadow-none focus-within:outline-none [&>[data-chip-segment]]:flex-1"
-          containerClassName="max-w-80 min-w-28 flex-1 has-[input[data-focused=true]]:[--chip-border-color:var(--border-color-accent-strong)] has-[input[data-focus-visible=true]]:filter-[drop-shadow(0_0_2px_--theme(--border-color-accent-strong/35%))]"
+          containerClassName="min-w-48 max-w-80 flex-1 has-[input[data-focused=true]]:[--chip-border-color:var(--border-color-accent-strong)] has-[input[data-focus-visible=true]]:filter-[drop-shadow(0_0_2px_--theme(--border-color-accent-strong/35%))]"
         >
           <ChipSegment className="w-full bg-surface pr-0 pl-3">
             <Icon name={iconName} size="sm" tone="subtle" />
@@ -120,40 +119,22 @@ export function PanelTableQuickOpen({
   );
 }
 
-const quickOpenCaptionStyles = tv({
-  slots: {
-    root: 'flex min-w-0 flex-col gap-1',
-    bar: 'flex h-9 w-full shrink-0 items-center rounded-xl bg-emphasis/30 px-2.5 text-xs supports-[-moz-appearance:none]:bg-emphasis/40',
-  },
-  variants: {
-    placement: {
-      table: { root: 'mx-4 mt-11 mb-1' },
-      toolbar: {
-        bar: '[scrollbar-width:none] overflow-x-auto overflow-y-hidden',
-      },
-    },
-  },
-  defaultVariants: { placement: 'table' },
-});
-
-export interface PanelTableQuickOpenCaptionProps {
-  notice?: ReactNode;
-  placement?: 'table' | 'toolbar';
-  className?: string;
-  children: ReactNode;
-}
-
 export function PanelTableQuickOpenCaption({
   notice,
-  placement,
-  className,
   children,
-}: PanelTableQuickOpenCaptionProps) {
-  const s = quickOpenCaptionStyles({ placement });
+}: {
+  notice?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <div data-panel-table-quick-open-caption className={s.root({ className })}>
+    <div
+      data-panel-table-quick-open-caption
+      className="mx-4 mt-11 mb-1 flex min-w-0 flex-col gap-1"
+    >
       {notice}
-      <div className={s.bar()}>{children}</div>
+      <div className="flex h-9 w-full shrink-0 items-center rounded-xl bg-emphasis/30 px-2.5 text-xs supports-[-moz-appearance:none]:bg-emphasis/40">
+        {children}
+      </div>
     </div>
   );
 }

@@ -43,35 +43,24 @@ import {
   type RailNavGroup,
   useIsRailVisible,
 } from '@restate/ui-rail';
-import {
-  Cell,
-  PanelTable,
-  PanelTableQuickOpenCaption,
-  type PanelTableColumn,
-} from '@restate/ui-table';
+import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { Form, useNavigate, useSearchParams } from 'react-router';
 import {
-  createWorkflowIdFilter,
   readWorkflowFilters,
   toWorkflowFilters,
   WORKFLOW_FILTER_SCHEMA,
   writeWorkflowFilters,
 } from './workflows.filters';
-import { WorkflowQuickOpen } from './WorkflowQuickOpen';
-import {
-  type WorkflowOpenDraft,
-  workflowIdentityFromOpenDraft,
-} from './workflows.open';
+import { workflowIdentityFromOpenDraft } from './workflows.open';
 
 const toolbarStyles = tv({
   slots: {
     root: 'flex w-full min-w-0 flex-wrap items-end justify-end gap-2',
-    goTo: 'min-w-0 flex-[1_1_30rem]',
     form: 'min-w-0 flex-[1_1_16rem]',
     actions: 'flex shrink-0 items-end gap-2',
     refreshIcon: 'h-3.5 w-3.5',
@@ -170,9 +159,6 @@ export function WorkflowRuns({
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { baseUrl } = useRestateContext();
-  const [openWorkflowDraft, setOpenWorkflowDraft] = useState<WorkflowOpenDraft>(
-    { id: '', scope: '' },
-  );
   const searchString = searchParams.toString();
   const committedFilters = useMemo(
     () =>
@@ -201,19 +187,20 @@ export function WorkflowRuns({
     [committedFilters],
   );
   const hasFilters = filters.length > 0;
-  const applyWorkflowIdFilter = useCallback(
+  const openScope = filters.find(
+    ({ field, operation }) => field === 'scope' && operation === 'EQUALS',
+  )?.value;
+  const openRun = useCallback(
     (input: string) => {
-      const clause = createWorkflowIdFilter(input);
-      if (!clause) return false;
-      if (filterQuery.getItem(clause.id)) {
-        filterQuery.update(clause.id, clause);
-      } else {
-        filterQuery.append(clause);
-      }
-      scheduleSubmit();
+      const identity = workflowIdentityFromOpenDraft(service, {
+        id: input,
+        scope: openScope ?? '',
+      });
+      if (!identity) return false;
+      navigate(workflowRunRouteHref(baseUrl, identity, searchParams));
       return true;
     },
-    [filterQuery, scheduleSubmit],
+    [baseUrl, navigate, openScope, searchParams, service],
   );
   const renderFilterOption = useCallback(
     (item: QueryClause<QueryClauseType>) => (
@@ -226,11 +213,6 @@ export function WorkflowRuns({
     ),
     [],
   );
-  const confirmOpenWorkflow = useCallback(() => {
-    const identity = workflowIdentityFromOpenDraft(service, openWorkflowDraft);
-    if (!identity) return;
-    navigate(workflowRunRouteHref(baseUrl, identity, searchParams));
-  }, [baseUrl, navigate, openWorkflowDraft, searchParams, service]);
   const {
     data,
     dataUpdatedAt,
@@ -268,18 +250,6 @@ export function WorkflowRuns({
               aria-label="Workflow"
             />
           )}
-          <PanelTableQuickOpenCaption
-            placement="toolbar"
-            className={toolbar.goTo()}
-          >
-            <WorkflowQuickOpen
-              draft={openWorkflowDraft}
-              disabled={!service}
-              onChange={setOpenWorkflowDraft}
-              onOpen={confirmOpenWorkflow}
-              service={service}
-            />
-          </PanelTableQuickOpenCaption>
           <Form
             ref={formRef}
             className={toolbar.form()}
@@ -299,10 +269,10 @@ export function WorkflowRuns({
             >
               <AddFilterTrigger
                 variant="toolbar"
-                placeholder="Filter Workflow runs…"
+                placeholder="Filter, or open by workflow ID…"
                 title="Workflow filters"
                 disabled={!service}
-                onInputSubmit={applyWorkflowIdFilter}
+                onInputSubmit={openRun}
                 onItemRemove={scheduleSubmit}
                 renderOption={renderFilterOption}
               >
