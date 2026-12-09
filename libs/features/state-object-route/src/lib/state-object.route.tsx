@@ -323,9 +323,9 @@ function Component() {
   );
   const renderFilterOption = useCallback(
     (item: QueryClause<QueryClauseType>) => (
-      <div className="flex items-baseline gap-2">
-        <span>{item.label}</span>
-        <span className="font-mono text-xs opacity-60">
+      <div className="flex min-w-0 items-baseline gap-2">
+        <span className="shrink-0">{item.label}</span>
+        <span className="min-w-0 truncate font-mono text-xs opacity-60">
           {item.operations.map((operation) => operation.label).join(' / ')}
         </span>
       </div>

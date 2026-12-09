@@ -24,6 +24,7 @@ import { ListData } from 'react-stately';
 import {
   FocusScope,
   type Placement,
+  useCollator,
   useFilter,
   useFocusManager,
 } from 'react-aria';
@@ -237,6 +238,7 @@ export function FormFieldMultiCombobox<
   ...props
 }: MultiSelectProps<T>) {
   const { contains } = useFilter({ sensitivity: 'base' });
+  const collator = useCollator({ sensitivity: 'base' });
 
   const selectedKeys = useMemo(
     () => selectedList.items.map((item) => item.id),
@@ -388,12 +390,15 @@ export function FormFieldMultiCombobox<
         const focusedOption = listBoxRef.current?.querySelector(
           '[role=option][data-focused=true]',
         );
-        const matchesOption = availableItems.some(
-          (item) => !item.allowCustomValue,
+        const typedText = fieldState.inputValue.trim();
+        const namedItem = availableItems.find(
+          (item) =>
+            !item.allowCustomValue &&
+            collator.compare(item.textValue, typedText) === 0,
         );
         if (
           !focusedOption &&
-          !matchesOption &&
+          !namedItem &&
           fieldState.inputValue &&
           onInputSubmit?.(fieldState.inputValue)
         ) {
@@ -401,7 +406,7 @@ export function FormFieldMultiCombobox<
           e.preventDefault();
           return;
         }
-        const id = availableItems.at(0)?.id;
+        const id = (namedItem ?? availableItems.at(0))?.id;
         const optionsCount =
           listBoxRef.current?.querySelectorAll('[role=option]').length;
 
@@ -415,6 +420,7 @@ export function FormFieldMultiCombobox<
     },
     [
       availableItems,
+      collator,
       deleteLast,
       fieldState.inputValue,
       onInputSubmit,
