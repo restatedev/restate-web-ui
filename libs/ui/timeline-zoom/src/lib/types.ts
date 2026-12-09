@@ -25,12 +25,14 @@ export interface TimelineZoomOutput {
   isViewingFullRange: boolean;
   /** True when timeline can jump back to latest edge. */
   canFollowLatest: boolean;
+  isStickyToLatestEdge: boolean;
   /** Start of the domain shown in the overview/selector strip. */
   selectorDomainStartMs: number;
   /** End of the domain shown in the overview/selector strip. */
   selectorDomainEndMs: number;
   /** Set visible window directly. */
   setVisibleWindow: (startMs: number, endMs: number) => void;
+  moveVisibleWindow: (startMs: number, endMs: number) => void;
   /** Reset to automatic window behavior for the current mode. */
   resetToAutomaticWindow: () => void;
   /** Pan visible window by a delta in milliseconds. */
@@ -86,6 +88,8 @@ export interface TimelineInputs {
   isComplete: boolean;
   isStreaming: boolean;
   containerWidthPx: number;
+  rangeKey?: string;
+  isNowPaused?: boolean;
 }
 
 export interface TimelineZoomState {
@@ -117,6 +121,7 @@ export interface DerivedTimelineFrame {
 export type TimelineZoomAction =
   | { type: 'sync-inputs'; inputs: TimelineInputs }
   | { type: 'set-window'; window: WindowRange }
+  | { type: 'move-window'; window: WindowRange }
   | { type: 'pan-window'; deltaMs: number }
   | { type: 'reset-automatic' }
   | { type: 'follow-latest' };

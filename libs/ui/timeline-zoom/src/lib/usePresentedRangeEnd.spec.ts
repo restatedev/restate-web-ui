@@ -63,16 +63,19 @@ describe('usePresentedRangeEnd', () => {
   function renderRangeEnd(stepMs: number) {
     let renders = 0;
     const view = renderHook(
-      ({ nowMs }: { nowMs: number }) => {
+      ({ nowMs, rangeKey }: { nowMs: number; rangeKey?: string }) => {
         renders++;
         return usePresentedRangeEnd({
           actualEndMs: nowMs,
           authoritativeNowMs: nowMs,
           shouldAdvance: true,
           headroomStepMsRef: { current: stepMs },
+          rangeKey,
         });
       },
-      { initialProps: { nowMs: 10_000 } },
+      {
+        initialProps: { nowMs: 10_000 } as { nowMs: number; rangeKey?: string },
+      },
     );
     return { ...view, renders: () => renders };
   }
@@ -106,5 +109,17 @@ describe('usePresentedRangeEnd', () => {
 
     act(() => vi.advanceTimersByTime(1_000));
     expect(result.current.rangeEndMs).toBe(15_500);
+  });
+
+  it('moves the end back once when the range key changes', () => {
+    const { result, rerender } = renderRangeEnd(500);
+    rerender({ nowMs: 60_000 });
+    expect(result.current.rangeEndMs).toBe(60_000);
+
+    rerender({ nowMs: 12_000, rangeKey: 'collapsed' });
+    expect(result.current.rangeEndMs).toBe(12_000);
+
+    rerender({ nowMs: 11_000, rangeKey: 'collapsed' });
+    expect(result.current.rangeEndMs).toBe(12_000);
   });
 });

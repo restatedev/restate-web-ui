@@ -7,6 +7,9 @@ import {
   useTimelineIntervalSlots,
 } from '@restate/ui-timeline-zoom';
 import { DateTooltip } from '@restate/ui-tooltip';
+import { useJournalTimelineContext } from '@restate/features-invocation-ui';
+import { useContainerWidth } from './useContainerWidth';
+import { IdleGapLabels, useIdleGapLabelLayout } from './IdleGapBreaks';
 import { CSSProperties } from 'react';
 
 const intervalBoundaryStyles = tv({
@@ -79,6 +82,19 @@ const nowMarkerStyles = tv({
   },
 });
 
+const TICK_LABEL_WIDTH_PX = 64;
+
+function formatTickOffset(offsetMs: number, intervalMs: number) {
+  const rounded = Math.round(offsetMs);
+  if (intervalMs >= 1000 || rounded < 60_000) {
+    return formatDurations(getDuration(rounded));
+  }
+  const wholeMinutes = Math.floor(rounded / 60_000) * 60_000;
+  const decimals = intervalMs >= 100 ? 1 : intervalMs >= 10 ? 2 : 3;
+  const seconds = ((rounded - wholeMinutes) / 1000).toFixed(decimals);
+  return `${formatDurations(getDuration(wholeMinutes))} ${seconds}s`;
+}
+
 export function Units({
   className,
   style,
@@ -99,6 +115,9 @@ export function Units({
   const duration = end - start;
   const safeDuration = Math.max(1, duration);
   const engine = useTimelineEngineContext();
+  const { warp } = useJournalTimelineContext();
+  const [rowRef, rowWidthPx] = useContainerWidth();
+  const gapLabels = useIdleGapLabelLayout({ start, end, widthPx: rowWidthPx });
   const transitionDurationMs = LIVE_TRANSITION_DURATION_MS;
 
   const relViewportLeft = engine.viewportStart - start;
@@ -150,7 +169,7 @@ export function Units({
       )}
       <div className="h-full">
         <div className={tickContainerStyles()}>
-          <div className={intervalRowStyles()}>
+          <div ref={rowRef} className={intervalRowStyles()}>
             {leadingSpacerPercent > 0 && (
               <div
                 className={spacerStyles({
@@ -187,8 +206,18 @@ export function Units({
                   : segment.mergedIsEven;
               const shouldShowBoundary =
                 mergeTransition === null || !isLeftSlot;
+              const labelTime =
+                segment.labelBoundaryMs === null
+                  ? null
+                  : start + segment.labelBoundaryMs;
+              const labelPx =
+                labelTime === null ? null : gapLabels.toPx(labelTime);
+              const isLabelInGap =
+                labelPx !== null &&
+                gapLabels.overlapsLabel(labelPx - TICK_LABEL_WIDTH_PX, labelPx);
               const shouldShowLabel =
                 segment.labelBoundaryMs !== null &&
+                !isLabelInGap &&
                 (mergeTransition === null || !isLeftSlot);
               const labelBoundaryMs = segment.labelBoundaryMs;
 
@@ -210,7 +239,7 @@ export function Units({
                 >
                   <div
                     className={intervalBackgroundStyles({
-                      isEven: displayIsEven,
+                      isEven: displayIsEven && warp.gaps.length === 0,
                     })}
                   />
                   {shouldShowBoundary && (
@@ -218,12 +247,19 @@ export function Units({
                   )}
                   {shouldShowLabel && labelBoundaryMs !== null && (
                     <div className={intervalLabelStyles()}>
-                      +{formatDurations(getDuration(labelBoundaryMs))}
+                      +
+                      {formatTickOffset(
+                        warp.toTime(start + labelBoundaryMs) - start,
+                        engine.tickInterval,
+                      )}
                     </div>
                   )}
                 </div>
               );
             })}
+          </div>
+          <div className="pointer-events-none absolute inset-y-0 right-0 left-2 z-20">
+            <IdleGapLabels layout={gapLabels} />
           </div>
           <div className="absolute inset-y-0 left-0 w-2" />
           <div className="absolute inset-y-0 right-0 w-2" />

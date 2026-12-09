@@ -6,6 +6,7 @@ import {
   useMemo,
 } from 'react';
 import { COMPACT_DETAIL, type JournalDetail } from './useJournalDetail';
+import { LINEAR_WARP, type TimelineWarp } from './timelineWarp';
 
 const JournalEntriesContext = createContext<{
   addInvocationId?: (id: string) => void;
@@ -37,11 +38,15 @@ const JournalTimelineContext = createContext<{
   dataUpdatedAt: number;
   containerRef?: RefObject<HTMLDivElement | null>;
   isLive: boolean;
+  warp: TimelineWarp;
+  toFraction: (time: number) => number;
 }>({
   start: 0,
   end: 0,
   dataUpdatedAt: 0,
   isLive: false,
+  warp: LINEAR_WARP,
+  toFraction: () => 0,
 });
 
 export function JournalContextProvider({
@@ -60,6 +65,7 @@ export function JournalContextProvider({
   detail,
   isFit,
   referenceInvocationId,
+  warp = LINEAR_WARP,
 }: PropsWithChildren<{
   invocationIds: string[];
   addInvocationId?: (id: string) => void;
@@ -75,6 +81,7 @@ export function JournalContextProvider({
   detail: JournalDetail;
   isFit?: boolean;
   referenceInvocationId?: string;
+  warp?: TimelineWarp;
 }>) {
   const entriesValue = useMemo(
     () => ({
@@ -92,17 +99,19 @@ export function JournalContextProvider({
     [invocationIds, isPending, error],
   );
 
-  const timelineValue = useMemo(
-    () => ({
+  const timelineValue = useMemo(() => {
+    const span = Math.max(1, warp.toTimeline(end) - start);
+    return {
       start,
       end,
       dataUpdatedAt,
       cancelTime,
       containerRef,
       isLive,
-    }),
-    [start, end, dataUpdatedAt, cancelTime, containerRef, isLive],
-  );
+      warp,
+      toFraction: (time: number) => (warp.toTimeline(time) - start) / span,
+    };
+  }, [start, end, dataUpdatedAt, cancelTime, containerRef, isLive, warp]);
 
   return (
     <JournalEntriesContext.Provider value={entriesValue}>

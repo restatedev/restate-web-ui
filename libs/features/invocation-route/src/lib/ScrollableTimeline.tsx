@@ -21,6 +21,8 @@ import {
   TimelineScale,
   timelineDrawWindowStyle,
 } from './TimelineScale';
+import { IdleGapBreaks, OverviewIdleGaps } from './IdleGapBreaks';
+import { useJournalTimelineContext } from '@restate/features-invocation-ui';
 
 const scrollableTimelineStyles = tv({
   base: 'h-full overflow-x-clip',
@@ -61,6 +63,7 @@ function TimelineShading({
   cancelEvent?: JournalEntryV2;
   renderNowOverlay: boolean;
 }) {
+  const { warp } = useJournalTimelineContext();
   const duration = Math.max(1, end - start);
   const clampedNowMs = Math.max(start, Math.min(nowMs, end));
   const nowPercent = Math.max(
@@ -78,7 +81,10 @@ function TimelineShading({
               className="pointer-events-none h-full w-full border-l-2 border-tint mix-blend-tint transition-all duration-300 [background:repeating-linear-gradient(-45deg,var(--background-color-tint),var(--background-color-tint)_2px,transparent_2px,transparent_4px)]"
               style={{
                 marginLeft: `calc(${
-                  ((new Date(String(cancelEvent.start)).getTime() - start) /
+                  ((warp.toTimeline(
+                    new Date(String(cancelEvent.start)).getTime(),
+                  ) -
+                    start) /
                     duration) *
                   100
                 }% - 1px)`,
@@ -158,6 +164,10 @@ export function ScrollableTimeline({
         </div>
       </ZoomControlsPortalContent>
       <ViewportSelectorPortalContent>
+        <OverviewIdleGaps
+          start={renderFrame.overviewStart}
+          end={renderFrame.overviewEnd}
+        />
         <ViewportSelector
           className="absolute inset-0"
           start={renderFrame.overviewStart}
@@ -220,6 +230,10 @@ export function ScrollableTimeline({
           animate={animateTimeline}
           cancelEvent={cancelEvent}
           renderNowOverlay={nowMarker.renderInTimeline}
+        />
+        <IdleGapBreaks
+          start={renderFrame.coordinateStart}
+          end={renderFrame.coordinateEnd}
         />
         <TimelineScale className="relative z-10">{children}</TimelineScale>
       </div>

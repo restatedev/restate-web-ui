@@ -4,9 +4,11 @@ import { useTimelineZoom } from './useTimelineZoom';
 const START = 1_000_000;
 const HOUR_MS = 3_600_000;
 
+type ZoomProps = { rangeEndMs: number; rangeKey?: string };
+
 function renderZoom(isComplete: boolean) {
   return renderHook(
-    ({ rangeEndMs }: { rangeEndMs: number }) =>
+    ({ rangeEndMs, rangeKey }: ZoomProps) =>
       useTimelineZoom({
         rangeStartMs: START,
         rangeEndMs,
@@ -14,8 +16,9 @@ function renderZoom(isComplete: boolean) {
         isComplete,
         isStreaming: !isComplete,
         containerWidthPx: 1_000,
+        rangeKey,
       }),
-    { initialProps: { rangeEndMs: START + 1_400 } },
+    { initialProps: { rangeEndMs: START + 1_400 } as ZoomProps },
   );
 }
 
@@ -64,5 +67,37 @@ describe('useTimelineZoom', () => {
     rerender({ rangeEndMs: START + HOUR_MS });
     rerender({ rangeEndMs: START + 1_400 });
     expect(result.current.observedRangeDurationMs).toBe(HOUR_MS);
+  });
+
+  it('shrinks a live timeline once when its range key changes', () => {
+    const { rerender, result } = renderZoom(false);
+
+    rerender({ rangeEndMs: START + HOUR_MS, rangeKey: 'a' });
+    rerender({ rangeEndMs: START + 1_400, rangeKey: 'b' });
+    expect(result.current.observedRangeDurationMs).toBe(1_400);
+
+    rerender({ rangeEndMs: START + 1_200, rangeKey: 'b' });
+    expect(result.current.observedRangeDurationMs).toBe(1_400);
+  });
+
+  it('moves a zoom window without pinning it to the live edge', () => {
+    const { rerender, result } = renderZoom(false);
+
+    rerender({ rangeEndMs: START + HOUR_MS });
+    act(() => {
+      result.current.setVisibleWindow(START + 50 * 60_000, START + HOUR_MS);
+    });
+    expect(result.current.isStickyToLatestEdge).toBe(false);
+
+    act(() => {
+      result.current.moveVisibleWindow(
+        START + 50 * 60_000 + 1_000,
+        START + HOUR_MS + 1_000,
+      );
+    });
+    expect(result.current.isStickyToLatestEdge).toBe(false);
+    expect(result.current.visibleWindowStartMs).toBe(
+      START + 50 * 60_000 + 1_000,
+    );
   });
 });

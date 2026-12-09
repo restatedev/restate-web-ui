@@ -36,6 +36,7 @@ import { ErrorBanner } from '@restate/ui-error';
 import { ServiceCatalogProvider } from '@restate/features-service-target';
 import {
   JournalContextProvider,
+  type TimelineWarp,
   useJournalTimelineContext,
 } from '@restate/features-invocation-ui';
 import { Spinner, StatusDot } from '@restate/ui-loading';
@@ -86,6 +87,11 @@ import {
   useProcessedJournal,
 } from './useProcessedJournal';
 import { useContainerWidth } from './useContainerWidth';
+import { useCollapseIdleTime, useIdleTimeWarp } from './useIdleTimeWarp';
+import {
+  CollapseIdleTimeToggle,
+  IdleGapActionsProvider,
+} from './IdleGapBreaks';
 import {
   useGrowRenderWindowWhenIdle,
   useQuietWindowVirtualizer,
@@ -358,7 +364,7 @@ export function JournalV2({
 
   const journalAndInvocationData = data?.[invocationId];
 
-  const { baseUrl } = useRestateContext();
+  const { baseUrl, onAnalyticsEvent } = useRestateContext();
   const split = useJournalSplit(1 - timelineWidth);
   const entriesPanelId = useId();
   const { columns: splitColumns, timelineOverlay: splitTimelineOverlay } =
@@ -422,11 +428,59 @@ export function JournalV2({
       ),
     [entriesWithoutInputUnfiltered],
   );
-  const completedTimelineEnd =
-    maxEntryTimestamp > start
-      ? maxEntryTimestamp +
-        (maxEntryTimestamp - start) * TIMELINE_COMPLETED_END_HEADROOM_RATIO
-      : maxEntryTimestamp;
+  const [containerWidthRef, containerWidthPx] = useContainerWidth();
+  const [collapseIdleTime, setCollapseIdleTime] = useCollapseIdleTime();
+  const rawEntryLists = useMemo(
+    () =>
+      [...shownInvocationIds].map((id) => data?.[id]?.journal?.entries ?? []),
+    [shownInvocationIds, data],
+  );
+  const { warp, toggleGap, isAnimating, layoutWidthPx, breakCount } =
+    useIdleTimeWarp({
+      rawEntryLists,
+      start,
+      now: latestDataUpdatedAt,
+      openUntil: areAllInvocationsCompleted ? undefined : latestDataUpdatedAt,
+      widthPx: containerWidthPx,
+      isEnabled: Boolean(withTimeline) && collapseIdleTime,
+      isAvailable: Boolean(withTimeline),
+    });
+  const reportedIdleTimeFor = useRef<string>(undefined);
+  useEffect(() => {
+    if (breakCount === 0 || reportedIdleTimeFor.current === invocationId) {
+      return;
+    }
+    reportedIdleTimeFor.current = invocationId;
+    onAnalyticsEvent?.('idle_time_available', {
+      collapsed: collapseIdleTime,
+      breaks: breakCount,
+      live: !areAllInvocationsCompleted,
+    });
+  }, [
+    breakCount,
+    invocationId,
+    collapseIdleTime,
+    areAllInvocationsCompleted,
+    onAnalyticsEvent,
+  ]);
+  const lastGap = warp.gaps.at(-1);
+  const isIdleNow = Boolean(lastGap?.isOpen && !lastGap.isExpanded);
+  const gapLayout =
+    warp.gaps.length > 0
+      ? `${layoutWidthPx}|${warp.gaps
+          .map((gap) => `${gap.start}:${gap.isExpanded}:${gap.isOpen}`)
+          .join(',')}`
+      : '';
+  const rangeKey = isAnimating
+    ? `${gapLayout}@${warp.toTimeline(latestDataUpdatedAt)}`
+    : gapLayout;
+  const timelineMaxEntry = warp.toTimeline(maxEntryTimestamp);
+  const completedTimelineEnd = warp.toTime(
+    timelineMaxEntry > start
+      ? timelineMaxEntry +
+          (timelineMaxEntry - start) * TIMELINE_COMPLETED_END_HEADROOM_RATIO
+      : timelineMaxEntry,
+  );
   const end = journalAndInvocationData
     ? Math.max(
         areAllInvocationsCompleted ? completedTimelineEnd : maxEntryTimestamp,
@@ -820,8 +874,6 @@ export function JournalV2({
     refetchOnWindowFocus: false,
   });
 
-  const [containerWidthRef, containerWidthPx] = useContainerWidth();
-
   if (invocationApiError && showApiError && !journalAndInvocationData) {
     return (
       <ContentPanelSection>
@@ -867,17 +919,19 @@ export function JournalV2({
       )}
       <TimelineEngineProvider
         actualStart={start}
-        actualEnd={end}
-        authoritativeNowMs={latestDataUpdatedAt}
+        actualEnd={warp.toTimeline(end)}
+        authoritativeNowMs={warp.toTimeline(latestDataUpdatedAt)}
         areAllCompleted={areAllInvocationsCompleted}
+        isNowPaused={isIdleNow}
+        rangeKey={rangeKey}
         isLiveEnabled={isLive}
         containerWidthPx={containerWidthPx}
       >
         {withTimeline && focusRowIndex >= 0 && (
           <FocusedInvocationViewport
             decidedRef={hasDecidedFocusViewport}
-            start={getTime(focusedInvocation?.created_at)}
-            end={getTime(focusedInvocation?.completed_at)}
+            start={toTimelineTime(warp, focusedInvocation?.created_at)}
+            end={toTimelineTime(warp, focusedInvocation?.completed_at)}
           />
         )}
         <TimelineEngineJournalBridge
@@ -894,6 +948,9 @@ export function JournalV2({
           detail={detail}
           isFit={withTimeline}
           referenceInvocationId={invocationId}
+          warp={warp}
+          toggleGap={toggleGap}
+          isAnimating={isAnimating}
         >
           <SnapshotTimeProvider lastSnapshot={snapshotAt}>
             <Suspense
@@ -933,6 +990,12 @@ export function JournalV2({
                       onChange={journalDetail.setSelection}
                     />
                     <ZoomControlsPortalTarget className="hidden md:flex" />
+                    <CollapseIdleTimeToggle
+                      className="hidden md:flex"
+                      isCollapsed={collapseIdleTime}
+                      breaks={breakCount}
+                      onChange={setCollapseIdleTime}
+                    />
                     <ReturnToLiveButton
                       areAllCompleted={areAllInvocationsCompleted}
                       isLive={isLive}
@@ -1240,6 +1303,21 @@ function getTime(date?: string) {
   return date ? new Date(date).getTime() : undefined;
 }
 
+const warpingStyles = tv({
+  base: 'contents',
+  variants: {
+    isAnimating: {
+      true: '**:transition-none',
+      false: '',
+    },
+  },
+});
+
+function toTimelineTime(warp: TimelineWarp, date?: string) {
+  const time = getTime(date);
+  return time === undefined ? undefined : warp.toTimeline(time);
+}
+
 function FocusedInvocationViewport({
   decidedRef,
   start,
@@ -1286,6 +1364,9 @@ function TimelineEngineJournalBridge({
   detail,
   isFit,
   referenceInvocationId,
+  warp,
+  toggleGap,
+  isAnimating,
   children,
 }: {
   invocationIds: string[];
@@ -1301,8 +1382,12 @@ function TimelineEngineJournalBridge({
   detail: JournalDetail;
   isFit: boolean;
   referenceInvocationId: string;
+  warp: TimelineWarp;
+  toggleGap: (gapStarts: number[]) => void;
+  isAnimating: boolean;
   children: React.ReactNode;
 }) {
+  useViewportThroughWarp(warp);
   return (
     <JournalContextProvider
       invocationIds={invocationIds}
@@ -1317,10 +1402,75 @@ function TimelineEngineJournalBridge({
       detail={detail}
       isFit={isFit}
       referenceInvocationId={referenceInvocationId}
+      warp={warp}
     >
-      <ServiceCatalogProvider>{children}</ServiceCatalogProvider>
+      <IdleGapActionsProvider toggleGap={toggleGap}>
+        <ServiceCatalogProvider>
+          <div className={warpingStyles({ isAnimating })}>{children}</div>
+        </ServiceCatalogProvider>
+      </IdleGapActionsProvider>
     </JournalContextProvider>
   );
+}
+
+function useViewportThroughWarp(warp: TimelineWarp) {
+  const {
+    mode,
+    isFullTrace,
+    viewportStart,
+    viewportEnd,
+    coordinateStart,
+    actualDuration,
+    isStickyToLatestEdge,
+    moveViewport,
+  } = useTimelineEngineContext();
+  const rangeEnd = coordinateStart + actualDuration;
+  const previous = useRef({
+    warp,
+    mode,
+    isFullTrace,
+    viewportStart,
+    viewportEnd,
+    rangeEnd,
+    isStickyToLatestEdge,
+  });
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = {
+      warp,
+      mode,
+      isFullTrace,
+      viewportStart,
+      viewportEnd,
+      rangeEnd,
+      isStickyToLatestEdge,
+    };
+    if (
+      before.warp === warp ||
+      before.mode === 'live-follow' ||
+      (before.mode === 'inspect' && before.isStickyToLatestEdge)
+    ) {
+      return;
+    }
+    if (before.isFullTrace) {
+      moveViewport(coordinateStart, rangeEnd);
+      return;
+    }
+    const start = warp.toTimeline(before.warp.toTime(before.viewportStart));
+    const end = warp.toTimeline(before.warp.toTime(before.viewportEnd));
+    const overflow = Math.max(0, end - rangeEnd);
+    moveViewport(Math.max(coordinateStart, start - overflow), end - overflow);
+  }, [
+    warp,
+    mode,
+    isFullTrace,
+    viewportStart,
+    viewportEnd,
+    coordinateStart,
+    rangeEnd,
+    isStickyToLatestEdge,
+    moveViewport,
+  ]);
 }
 
 function ReturnToLiveButton({
@@ -1333,8 +1483,12 @@ function ReturnToLiveButton({
   setIsLive: Dispatch<React.SetStateAction<boolean>>;
 }) {
   const engine = useTimelineEngineContext();
+  const { warp } = useJournalTimelineContext();
   const liveEdge = engine.coordinateStart + engine.actualDuration;
-  const lagMs = Math.max(0, liveEdge - engine.viewportEnd);
+  const lagMs = Math.max(
+    0,
+    warp.toTime(liveEdge) - warp.toTime(engine.viewportEnd),
+  );
   const isAtLiveEdge = lagMs <= LIVE_EDGE_THRESHOLD_MS;
   const lagLabel = `-${formatDurations(getDuration(Math.round(lagMs)))}`;
 
