@@ -89,24 +89,6 @@ const INVOCATION_SHORTCUTS: InvocationShortcut[] = [
     sort: { field: 'transitioned_at', order: 'ASC' },
   },
   {
-    id: 'code-errors',
-    label: 'Code errors',
-    hint: 'Retrying or paused on a journal mismatch or a handler error',
-    filters: [
-      {
-        id: 'status',
-        operation: 'IN',
-        value: ['backing-off', 'paused'],
-      },
-      {
-        id: 'last_error',
-        operation: 'IN',
-        value: ['journal-mismatch', 'handler'],
-      },
-    ],
-    sort: { field: 'transitioned_at', order: 'ASC' },
-  },
-  {
     id: 'completed',
     label: 'Completed',
     sort: { field: 'transitioned_at', order: 'DESC' },
@@ -160,6 +142,24 @@ const INVOCATION_SHORTCUTS: InvocationShortcut[] = [
         value: TERMINAL_INVOCATION_STATUSES,
       },
     ],
+  },
+  {
+    id: 'code-errors',
+    label: 'Code errors',
+    hint: 'Retrying or paused on a journal mismatch or a handler error',
+    filters: [
+      {
+        id: 'status',
+        operation: 'IN',
+        value: ['backing-off', 'paused'],
+      },
+      {
+        id: 'last_error',
+        operation: 'IN',
+        value: ['journal-mismatch', 'handler'],
+      },
+    ],
+    sort: { field: 'transitioned_at', order: 'ASC' },
   },
 ];
 
@@ -256,15 +256,13 @@ export interface InvocationPresetDefinition {
   search: string;
 }
 
-const RAIL_PRESET_COUNT = 4;
-
 export function listInvocationPresets(
   transitionSort?: InvocationTransitionSort,
 ): InvocationPresetDefinition[] {
   return [
-    ...INVOCATION_SHORTCUTS.slice(0, RAIL_PRESET_COUNT),
+    ...INVOCATION_SHORTCUTS.slice(0, 3),
     ALL_INVOCATIONS_SHORTCUT,
-    ...INVOCATION_SHORTCUTS.slice(RAIL_PRESET_COUNT),
+    ...INVOCATION_SHORTCUTS.slice(3),
   ].map((shortcut) => ({
     id: shortcut.id,
     label: shortcut.label,
@@ -526,12 +524,12 @@ export function InvocationsSidebarItem({
     match: (loc) => classify(loc)?.kind === 'all',
     preserveSearchParams,
   };
-  // Requested rail order: Running, In-flight, Held up, Code errors, then All,
-  // then the rest — so All sits after the first four presets in the list.
+  // Requested rail order: Running, In-flight, Held up, then All, then the
+  // rest — so All sits after the first three presets in the sub-item list.
   const subItems: SidebarSubItem[] = [
-    ...presetSubItems.slice(0, RAIL_PRESET_COUNT),
+    ...presetSubItems.slice(0, 3),
     allSubItem,
-    ...presetSubItems.slice(RAIL_PRESET_COUNT),
+    ...presetSubItems.slice(3),
   ];
 
   // The 5th slot (rendered between the fixed rail and the More dropdown)
@@ -540,14 +538,9 @@ export function InvocationsSidebarItem({
   // - on a custom-filter /invocations URL → "Last query" (active)
   // - on an overflow preset (Idempotent, Most retried, …) → preset label (active)
   // - otherwise fall back to the last remembered detail/custom (not active)
-  // Fixed rail presets (Running, In-flight, Held up, Code errors, All) don't appear here —
+  // Fixed rail presets (Running, In-flight, Held up, All) don't appear here —
   // they already have their own row in the rail.
-  const FIXED_PRESET_IDS = new Set([
-    'inflight',
-    'stuck',
-    'processing',
-    'code-errors',
-  ]);
+  const FIXED_PRESET_IDS = new Set(['inflight', 'stuck', 'processing']);
 
   const extraSubItems: SidebarSubItem[] = [];
   if (current?.kind === 'detail') {

@@ -98,12 +98,12 @@ describe('invocation status presets', () => {
       'processing',
       'inflight',
       'stuck',
-      'code-errors',
       'all',
       'completed',
       'suspended',
       'scheduled',
       'notcompleted',
+      'code-errors',
     ]);
   });
 
@@ -114,10 +114,10 @@ describe('invocation status presets', () => {
     expect(hinted).toEqual([
       'inflight',
       'stuck',
-      'code-errors',
       'suspended',
       'scheduled',
       'notcompleted',
+      'code-errors',
     ]);
   });
 
