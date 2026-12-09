@@ -24,6 +24,8 @@ interface ErrorQueryResult {
   data?: {
     message?: string;
     relatedRestateErrorCode?: string;
+    relatedCommandIndex?: number;
+    relatedCommandType?: string;
     stack?: string;
     pausedAt?: string;
   };
@@ -729,5 +731,148 @@ describe('attempts left', () => {
       await screen.findByText('10 of 70 attempts failed · then pauses'),
     ).toBeTruthy();
     expect(screen.queryByText('Failed attempts')).toBeNull();
+  });
+});
+
+describe('kind of the last error', () => {
+  function heldUp(
+    status: 'backing-off' | 'paused',
+    errorCode: string,
+    relatedCommandType?: string,
+  ) {
+    return {
+      id: `inv-${status}`,
+      status,
+      isRetrying: status === 'backing-off',
+      retry_count: 3,
+      last_failure_error_code: errorCode,
+      last_failure_related_command_type: relatedCommandType,
+    } as Invocation;
+  }
+
+  it('names a handler error in the retrying error chip', () => {
+    render(
+      <Status invocation={heldUp('backing-off', 'RT0007')} timeline={false} />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Handler error' })).toBeTruthy();
+    expect(screen.queryByText(/3rd/)).toBeNull();
+  });
+
+  it('names a journal mismatch in the paused error chip', () => {
+    render(
+      <Status
+        invocation={heldUp('paused', 'RT0016', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Journal mismatch' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Mismatch')).toBeTruthy();
+    expect(screen.queryByText('after…')).toBeNull();
+  });
+
+  it('keeps the attempt for an error in a run block', () => {
+    render(
+      <Status
+        invocation={heldUp('backing-off', 'RT0007', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /3rd attempt/ })).toBeTruthy();
+    expect(screen.queryByText('Handler error')).toBeNull();
+  });
+
+  it('names the error the popover loaded when the row is older', async () => {
+    transientResult = {
+      data: {
+        message: 'Deployment is unreachable',
+        relatedRestateErrorCode: 'RT0007',
+        relatedCommandIndex: 1,
+        relatedCommandType: 'Run',
+      },
+      error: null,
+      isPending: false,
+    };
+    render(
+      <Status
+        invocation={heldUp('backing-off', 'RT0016', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Journal mismatch' }));
+
+    expect(await screen.findByText('Deployment is unreachable')).toBeTruthy();
+    expect(screen.getByText('Last failure')).toBeTruthy();
+    expect(screen.queryByText(/Journal mismatch/)).toBeNull();
+    expect(screen.getByText('Mismatch')).toBeTruthy();
+  });
+
+  it('keeps the kind of the row on the chip when an error is cached', () => {
+    transientResult = {
+      data: {
+        message: 'Journal mismatch at command 2',
+        relatedRestateErrorCode: 'RT0016',
+        relatedCommandIndex: 2,
+        relatedCommandType: 'Run',
+      },
+      error: null,
+      isPending: false,
+    };
+    apiHooks.useGetTransientError.mockImplementation(() => transientResult);
+    render(
+      <Status invocation={heldUp('backing-off', 'RT0007')} timeline={false} />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Handler error' })).toBeTruthy();
+    expect(screen.queryByText('Mismatch')).toBeNull();
+  });
+
+  it('names the loaded error when the row had no kind yet', async () => {
+    pausedResult = {
+      data: {
+        message: 'Journal mismatch at command 2',
+        relatedRestateErrorCode: 'RT0016',
+        relatedCommandIndex: 2,
+        relatedCommandType: 'Run',
+      },
+      error: null,
+      isPending: false,
+    };
+    render(
+      <Status
+        invocation={heldUp('paused', 'RT0007', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /after…/ }));
+
+    expect(
+      await screen.findByText('Journal mismatch · Paused after'),
+    ).toBeTruthy();
+  });
+
+  it('drops the kind of the row when the pause was manual', async () => {
+    pausedResult = {
+      data: { pausedAt: '2026-11-25T15:42:16.165Z' },
+      error: null,
+      isPending: false,
+    };
+    render(
+      <Status
+        invocation={heldUp('paused', 'RT0016', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Journal mismatch' }));
+
+    expect(await screen.findByText('Paused manually')).toBeTruthy();
+    expect(screen.queryByText(/Journal mismatch/)).toBeNull();
   });
 });

@@ -245,6 +245,13 @@ export const QUERY_DEFINITIONS = {
       'SELECT <counters, stage averages> FROM sys_vqueue_meta WHERE id IN (…)',
     tables: ['sys_vqueue_meta'],
   },
+  'invocations-v2/last-failure': {
+    description:
+      'Read the error code and related command index and type of the last retry error, or of the failure that paused the invocation, for the error kind on list rows.',
+    shape:
+      "SELECT id, last_value(<error code, related command index and type of the error or of the pause's last failure> ORDER BY appended_at) FROM sys_journal_events WHERE id IN (…) AND event_type IN ('TransientError', 'Paused') GROUP BY id",
+    tables: ['sys_journal_events'],
+  },
   'invocations-v2/flow-control-scheduler': {
     description:
       'Hydrate scheduler status (blocked reasons, head entry) for the VQueues of the listed invocations.',

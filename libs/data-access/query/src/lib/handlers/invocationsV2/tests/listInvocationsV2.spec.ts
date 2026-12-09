@@ -263,6 +263,59 @@ describe('POST /query/v2/invocations', () => {
       `);
     });
 
+    it('reads the last error of paused rows from their journal events', async () => {
+      setResponder((statement) => {
+        if (statement.includes('FROM sys_journal_events')) {
+          return [
+            {
+              id: 'inv_paused',
+              error_code: 'RT0016',
+              related_command_type: 'Run',
+            },
+          ];
+        }
+        if (statement.includes('FROM sys_vqueues v')) {
+          return [{ id: 'inv_paused' }];
+        }
+        if (statement.includes('FROM sys_invocation i')) {
+          return [rawInvocation('inv_paused', { status: 'paused' })];
+        }
+        return [
+          {
+            entry_id: 'inv_paused',
+            stage: 'paused',
+            status: 'paused',
+            transitioned_at: '2026-01-01T00:00:04.000Z',
+          },
+        ];
+      });
+
+      const response = await post('/v2/invocations', {
+        filters: [
+          {
+            field: 'status',
+            type: 'STRING_LIST',
+            operation: 'IN',
+            value: ['paused'],
+          },
+        ],
+      });
+
+      expect(await response.json()).toMatchObject({
+        rows: [
+          {
+            id: 'inv_paused',
+            status: 'paused',
+            last_failure_error_code: 'RT0016',
+            last_failure_related_command_type: 'Run',
+          },
+        ],
+      });
+      expect(
+        sql.filter((statement) => statement.includes('sys_journal_events')),
+      ).toHaveLength(1);
+    });
+
     it('uses a bounded service metadata semi-join and reports truncation', async () => {
       setResponder((statement) => {
         if (statement.includes('COUNT(1) AS queue_count')) {
@@ -375,6 +428,9 @@ describe('POST /query/v2/invocations', () => {
         last_attempt_server,
         last_failure,
         last_failure_error_code,
+        last_failure_related_command_type,
+        last_failure_related_command_index,
+        last_failure_related_entry_index,
         status,
         completion_result,
         completion_failure,
@@ -408,6 +464,14 @@ describe('POST /query/v2/invocations', () => {
               FROM sys_vqueue_entry_status v
               WHERE v.entry_id IN ('inv_live')
               ORDER BY v.transitioned_at DESC NULLS LAST",
+          "SELECT
+          id,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'restate_doc_error_code') ELSE json_get_str(event_json, 'restate_doc_error_code') END ORDER BY appended_at) AS error_code,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_int(event_json, 'last_failure', 'related_command_index') ELSE json_get_int(event_json, 'related_command_index') END ORDER BY appended_at) AS related_command_index,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'related_command_type') ELSE json_get_str(event_json, 'related_command_type') END ORDER BY appended_at) AS related_command_type
+        FROM sys_journal_events
+        WHERE id IN ('inv_live') AND event_type IN ('TransientError', 'Paused')
+        GROUP BY id",
         ]
       `);
     });
@@ -880,6 +944,9 @@ describe('POST /query/v2/invocations', () => {
         last_attempt_server,
         last_failure,
         last_failure_error_code,
+        last_failure_related_command_type,
+        last_failure_related_command_index,
+        last_failure_related_entry_index,
         status,
         completion_result,
         completion_failure,
@@ -912,6 +979,14 @@ describe('POST /query/v2/invocations', () => {
               FROM sys_vqueue_entry_status v
               WHERE v.entry_id IN ('inv_a', 'inv_b')
               ORDER BY v.transitioned_at DESC NULLS LAST",
+          "SELECT
+          id,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'restate_doc_error_code') ELSE json_get_str(event_json, 'restate_doc_error_code') END ORDER BY appended_at) AS error_code,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_int(event_json, 'last_failure', 'related_command_index') ELSE json_get_int(event_json, 'related_command_index') END ORDER BY appended_at) AS related_command_index,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'related_command_type') ELSE json_get_str(event_json, 'related_command_type') END ORDER BY appended_at) AS related_command_type
+        FROM sys_journal_events
+        WHERE id IN ('inv_b') AND event_type IN ('TransientError', 'Paused')
+        GROUP BY id",
         ]
       `);
     });
@@ -985,6 +1060,9 @@ describe('POST /query/v2/invocations', () => {
         last_attempt_server,
         last_failure,
         last_failure_error_code,
+        last_failure_related_command_type,
+        last_failure_related_command_index,
+        last_failure_related_entry_index,
         status,
         completion_result,
         completion_failure,
@@ -1140,6 +1218,9 @@ describe('POST /query/v2/invocations', () => {
         last_attempt_server,
         last_failure,
         last_failure_error_code,
+        last_failure_related_command_type,
+        last_failure_related_command_index,
+        last_failure_related_entry_index,
         status,
         completion_result,
         completion_failure,
@@ -1272,6 +1353,9 @@ describe('POST /query/v2/invocations', () => {
         last_attempt_server,
         last_failure,
         last_failure_error_code,
+        last_failure_related_command_type,
+        last_failure_related_command_index,
+        last_failure_related_entry_index,
         status,
         completion_result,
         completion_failure,
@@ -1473,6 +1557,9 @@ describe('POST /query/v2/invocations', () => {
         last_attempt_server,
         last_failure,
         last_failure_error_code,
+        last_failure_related_command_type,
+        last_failure_related_command_index,
+        last_failure_related_entry_index,
         status,
         completion_result,
         completion_failure,
@@ -1506,6 +1593,14 @@ describe('POST /query/v2/invocations', () => {
                 v.deployment
               FROM sys_vqueue_entry_status v
               WHERE v.entry_id IN ('inv_live', 'inv_finished')",
+          "SELECT
+          id,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'restate_doc_error_code') ELSE json_get_str(event_json, 'restate_doc_error_code') END ORDER BY appended_at) AS error_code,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_int(event_json, 'last_failure', 'related_command_index') ELSE json_get_int(event_json, 'related_command_index') END ORDER BY appended_at) AS related_command_index,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'related_command_type') ELSE json_get_str(event_json, 'related_command_type') END ORDER BY appended_at) AS related_command_type
+        FROM sys_journal_events
+        WHERE id IN ('inv_live') AND event_type IN ('TransientError', 'Paused')
+        GROUP BY id",
         ]
       `);
     });

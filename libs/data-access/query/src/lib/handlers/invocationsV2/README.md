@@ -159,6 +159,15 @@ entries (no status filter, or any terminal status) keeps the plans above: V1
 resolves each entry's target from its queue, so filtering finished entries is
 slower than `sys_invocation_status`, and V2 is no faster.
 
+### Last error kind
+
+Rows of a list page that are backing off or paused and have no error code from
+`sys_invocation` also get the error code and related command index and type of
+their last error, for the error chip. Only the rows of the page are read, and a failed read
+leaves them without a kind:
+
+`SELECT id, last_value(<error code>), last_value(<related command index>), last_value(<related command type>) FROM sys_journal_events WHERE id IN (...) AND event_type IN ('TransientError', 'Paused') GROUP BY id`, taking a `Paused` event's `last_failure`.
+
 ## `POST /query/v2/invocations/summary`
 
 Fields listed in `highlightFields` are omitted from SQL and returned as

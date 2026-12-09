@@ -126,6 +126,23 @@ function getLastTransientError(
   }
 }
 
+function getLastPausedFailure(
+  rows: { event_type?: string; event_json?: string }[],
+): TransientError | undefined {
+  const event = rows.findLast(
+    (row) => row?.event_type === 'Paused' && Boolean(row.event_json),
+  );
+  if (!event?.event_json) {
+    return undefined;
+  }
+  try {
+    return (JSON.parse(event.event_json) as { last_failure?: TransientError })
+      .last_failure;
+  } catch {
+    return undefined;
+  }
+}
+
 function convertJournalEntries(
   journalRows: JournalRawEntry[],
   eventRows: JournalEventRow[],
@@ -303,6 +320,7 @@ export async function getInvocationJournalV2(
         vqueueStatus,
         requestTime,
         getLastTransientError(eventRows),
+        getLastPausedFailure(eventRows),
       )
     : undefined;
   if (!invocation) {

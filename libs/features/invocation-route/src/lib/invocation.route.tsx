@@ -8,6 +8,8 @@ import {
   InvocationStatusHeader,
   Status,
   useFailureRelatedCommandIndex,
+  LastErrorKindNote,
+  getInvocationCodeErrorKind,
 } from '@restate/features-invocation-ui';
 import { InvocationDeploymentCard } from './InvocationDeploymentCard';
 import { InvocationChainCard } from './InvocationChainCard';
@@ -131,6 +133,9 @@ function Component() {
   );
   const isHeldUp =
     isPaused || journalAndInvocationData?.status === 'backing-off';
+  const codeErrorKind = journalAndInvocationData
+    ? getInvocationCodeErrorKind(journalAndInvocationData)
+    : undefined;
   const hasOwnFailureRow = useMemo(
     () =>
       isHeldUp &&
@@ -299,13 +304,21 @@ function Component() {
                 >
                   <ErrorBanner
                     error={lastError}
-                    className={lastFailureContent({ isFailed })}
-                    isTransient={!isFailed}
-                  />
+                    className={lastFailureContent({
+                      isFailed: isFailed || Boolean(codeErrorKind),
+                    })}
+                    isTransient={!isFailed && !codeErrorKind}
+                  >
+                    {codeErrorKind && (
+                      <LastErrorKindNote kind={codeErrorKind} />
+                    )}
+                  </ErrorBanner>
                 </Section>
                 <div
                   aria-hidden
-                  className={lastFailureNotch({ isFailed })}
+                  className={lastFailureNotch({
+                    isFailed: isFailed || Boolean(codeErrorKind),
+                  })}
                   style={{
                     left: 'var(--failure-notch-x, 50%)',
                     display: 'var(--failure-notch-display, none)',
