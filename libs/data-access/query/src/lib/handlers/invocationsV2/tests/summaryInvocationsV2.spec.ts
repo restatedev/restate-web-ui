@@ -322,7 +322,7 @@ describe('POST /query/v2/invocations/summary', () => {
       });
     });
 
-    it('samples VQueue entries before applying service and status filters', async () => {
+    it('reads entries exactly and bounds the queues of a sampled metadata-filtered count', async () => {
       setResponder(() => [{ count: 8_340 }]);
 
       const response = await post('/v2/invocations/summary', {
@@ -349,27 +349,63 @@ describe('POST /query/v2/invocations/summary', () => {
         [
           "SELECT
                 COUNT(1) AS count
-              FROM (
-                SELECT
-                  id,
-                  stage,
-                  status
-                FROM sys_vqueues v
-                WHERE v.stage = 'inbox'
-                LIMIT 1000000
-              ) v
+              FROM sys_vqueues v
               WHERE v.id IN (
                 SELECT vm.id
                 FROM sys_vqueue_meta vm
                 WHERE vm.service_name IN ('FlowControlUiStateService')
                   AND (vm.num_inbox > 0)
+                LIMIT 100000
               )
                 AND v.stage = 'inbox'
                 AND (v.stage = 'inbox' AND v.status IN ('backing-off'))",
+          "SELECT
+                COUNT(1) AS queue_count
+              FROM (
+                SELECT vm.id
+                FROM sys_vqueue_meta vm
+                WHERE vm.service_name IN ('FlowControlUiStateService')
+                  AND (vm.num_inbox > 0)
+                LIMIT 100001
+              ) limited_service_queues",
         ]
       `);
       expect(body).toMatchObject({
-        mode: 'sampled',
+        mode: 'exact',
+        total: 8_340,
+        isPartial: false,
+      });
+      expect(body.sample).toBeUndefined();
+    });
+
+    it('marks a sampled metadata-filtered count partial when its queues pass the bound', async () => {
+      setResponder((statement) =>
+        statement.includes('COUNT(1) AS queue_count')
+          ? [{ queue_count: 100_001 }]
+          : [{ count: 8_340 }],
+      );
+
+      const response = await post('/v2/invocations/summary', {
+        filters: [
+          {
+            type: 'STRING_LIST',
+            field: 'target_service_name',
+            operation: 'IN',
+            value: ['FlowControlUiStateService'],
+          },
+          {
+            type: 'STRING',
+            field: 'status',
+            operation: 'EQUALS',
+            value: 'backing-off',
+          },
+        ],
+        mode: { type: 'sampled', sampleSize: 1_000_000 },
+        view: 'count',
+      });
+
+      expect(await response.json()).toMatchObject({
+        mode: 'exact',
         total: 8_340,
         isPartial: true,
       });
@@ -875,7 +911,7 @@ describe('POST /query/v2/invocations/summary', () => {
       ]);
     });
 
-    it('keeps scope-filtered stage totals on VQueue metadata', async () => {
+    it('keeps scope-filtered stage totals on VQueue metadata and reads their breakdowns exactly', async () => {
       setResponder((statement) => {
         if (statement.includes('SUM(vm.num_inbox)')) {
           return [
@@ -933,45 +969,35 @@ describe('POST /query/v2/invocations/summary', () => {
                 )
               GROUP BY vm.service_name",
           "SELECT
-                sampled_inbox.status,
+                v.status,
                 COUNT(1) AS count
-              FROM (
-                SELECT
-                  v.id,
-                  v.status
-                FROM sys_vqueues v
-                WHERE v.stage = 'inbox'
-                LIMIT 10
-              ) sampled_inbox
-              WHERE sampled_inbox.id IN (
+              FROM sys_vqueues v
+              WHERE v.stage = 'inbox'
+                AND v.id IN (
                   SELECT vm.id
                   FROM sys_vqueue_meta vm
                   WHERE vm.scope = 'susp-10'
                     AND vm.num_inbox > 0
                   LIMIT 100000
                 )
-              GROUP BY sampled_inbox.status",
+              GROUP BY v.status",
           "SELECT
-                sampled_finished.status,
+                v.status,
                 COUNT(1) AS count
-              FROM (
-                SELECT
-                  v.id,
-                  v.status
-                FROM sys_vqueues v
-                WHERE v.stage = 'finished'
-                LIMIT 10
-              ) sampled_finished
-              WHERE sampled_finished.id IN (
+              FROM sys_vqueues v
+              WHERE v.stage = 'finished'
+                AND v.id IN (
                   SELECT vm.id
                   FROM sys_vqueue_meta vm
                   WHERE vm.scope = 'susp-10'
                     AND vm.num_finished > 0
                   LIMIT 100000
                 )
-              GROUP BY sampled_finished.status",
+              GROUP BY v.status",
         ]
       `);
+      expect(body).toMatchObject({ mode: 'exact', isPartial: true });
+      expect(body.sample).toBeUndefined();
       expect(body.appliedFilters).toEqual([scopeFilter]);
       expect(body.stageCountsArePartial).toBe(false);
       expect(body.stageBuckets).toEqual([

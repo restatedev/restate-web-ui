@@ -8,6 +8,7 @@ import {
   normalizeInvocationStatusFilters,
   resolveInvocationModeV2,
   validateInvocationFiltersV2,
+  type ResolvedInvocationModeV2,
 } from './shared.js';
 import { queryInvocationSummaryFromInvocationStatusAndState } from './summary/queryInvocationSummaryFromInvocationStatusAndState.js';
 import { queryInvocationSummaryFromVqueues } from './summary/queryInvocationSummaryFromVqueues.js';
@@ -95,14 +96,15 @@ export async function summaryInvocationsV2(
   if (view === 'count') {
     const countResult = await queryInvocationCountV2(this, filters, mode);
     if ('error' in countResult) return badRequest(countResult.error);
+    const countMode = countResult.mode ?? mode;
     return Response.json({
       queryDurationMs: performance.now() - queryStartedAt,
-      mode: mode.type,
+      mode: countMode.type,
       isPartial: countResult.isPartial || lastError.isPartial,
       stageCountsArePartial: false,
       total: countResult.count,
-      ...(mode.type === 'sampled' && {
-        sample: { sampleSize: mode.sampleSize },
+      ...(countMode.type === 'sampled' && {
+        sample: { sampleSize: countMode.sampleSize },
       }),
       appliedFilters: filters,
       stageBuckets: [],
@@ -168,6 +170,9 @@ export async function summaryInvocationsV2(
     );
   }
 
+  const resultMode: ResolvedInvocationModeV2 = reportsExactMode
+    ? { type: 'exact' }
+    : (result.mode ?? mode);
   const statusMatches = (status: string) =>
     statusHighlightFilters.every((filter) =>
       matchesStringFilter(status, filter),
@@ -187,14 +192,13 @@ export async function summaryInvocationsV2(
 
   return Response.json({
     queryDurationMs: performance.now() - queryStartedAt,
-    mode: reportsExactMode ? 'exact' : mode.type,
+    mode: resultMode.type,
     isPartial: result.isPartial || lastError.isPartial,
     stageCountsArePartial: result.stageCountsArePartial,
     total: stageBuckets.reduce((total, bucket) => total + bucket.count, 0),
-    ...(mode.type === 'sampled' &&
-      !reportsExactMode && {
-        sample: { sampleSize: mode.sampleSize },
-      }),
+    ...(resultMode.type === 'sampled' && {
+      sample: { sampleSize: resultMode.sampleSize },
+    }),
     appliedFilters,
     stageBuckets,
     statusBuckets,

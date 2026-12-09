@@ -6,6 +6,7 @@ import {
   type ResolvedInvocationModeV2,
   VQUEUE_SERVICE_QUEUE_LIMIT,
 } from '../shared.js';
+import { semiJoinReadMode } from './semiJoinReadMode.js';
 import type {
   InvocationCandidateRow,
   SysVqueueMetaAndVqueuesQueryPlan,
@@ -19,6 +20,10 @@ import {
   vqueueSampleStagePin,
   vqueueStatusPredicates,
 } from './vqueueFilters.js';
+import {
+  vqueueMetaSemiJoin,
+  vqueueMetaSemiJoinPartial,
+} from './vqueueMetaSemiJoin.js';
 
 /**
  * Runs when queue-level filters need sys_vqueue_meta for either the whole plan
@@ -33,6 +38,7 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
 ): Promise<{
   rows: InvocationCandidateRow[];
   partial?: VqueueListPartialResult;
+  mode: ResolvedInvocationModeV2;
 }> {
   const queuePredicates = vqueueMetadataPredicates(
     query.filters,
@@ -40,6 +46,12 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
     'vm',
   );
   const entries = vqueueEntriesTable(context.features);
+  const semiJoin = vqueueMetaSemiJoin(
+    `v.${entries.queueId}`,
+    queuePredicates,
+    VQUEUE_SERVICE_QUEUE_LIMIT,
+  );
+  const readMode = semiJoinReadMode(context, mode, semiJoin);
   const statusPredicates = vqueueStatusPredicates(query.statuses, 'v');
   const sortColumn = query.sort
     ? vqueueColumnForSort(query.sort.field, 'v', entries.table)
@@ -54,8 +66,8 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
       ? `\n      ORDER BY ${sortColumn} ${query.sort.order} NULLS LAST`
       : '';
   const source =
-    mode.type === 'sampled'
-      ? `(\n          SELECT\n            ${[entries.queueId, ...vqueueSampleColumns(query.filters, query.statuses, query.sort?.field, { table: entries.table })].join(',\n            ')}\n          FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '          ')}\n          LIMIT ${mode.sampleSize}\n        ) v`
+    readMode.type === 'sampled'
+      ? `(\n          SELECT\n            ${[entries.queueId, ...vqueueSampleColumns(query.filters, query.statuses, query.sort?.field, { table: entries.table })].join(',\n            ')}\n          FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '          ')}\n          LIMIT ${readMode.sampleSize}\n        ) v`
       : `${entries.table} v`;
 
   const candidatesPromise = context.query(
@@ -67,47 +79,25 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
             : ''
         }
       FROM ${source}
-      WHERE v.${entries.queueId} IN (
-        SELECT vm.id
-        FROM sys_vqueue_meta vm
-        WHERE ${queuePredicates.join('\n          AND ')}
-        LIMIT ${VQUEUE_SERVICE_QUEUE_LIMIT}
-      )${entryPredicates.map((predicate) => `\n        AND ${predicate}`).join('')}${orderBy}
+      WHERE ${semiJoin}${entryPredicates.map((predicate) => `\n        AND ${predicate}`).join('')}${orderBy}
       LIMIT ${limit}
     `.trim(),
     'invocations-v2/candidates-from-vqueue-meta',
   ) as Promise<{ rows: InvocationCandidateRow[] }>;
 
-  if (mode.type === 'sampled') return candidatesPromise;
+  if (readMode.type === 'sampled') {
+    const { rows } = await candidatesPromise;
+    return { rows, mode: readMode };
+  }
 
-  const queueCountPromise = context.query(
-    `
-      SELECT
-        COUNT(1) AS queue_count
-      FROM (
-        SELECT vm.id
-        FROM sys_vqueue_meta vm
-        WHERE ${queuePredicates.join('\n          AND ')}
-        LIMIT ${VQUEUE_SERVICE_QUEUE_LIMIT + 1}
-      ) limited_service_queues
-    `.trim(),
-    'invocations-v2/candidate-queue-count',
-  ) as Promise<{ rows: Array<{ queue_count: number | string }> }>;
-
-  const [candidates, queueCount] = await Promise.all([
+  const [candidates, partial] = await Promise.all([
     candidatesPromise,
-    queueCountPromise,
+    vqueueMetaSemiJoinPartial(context, queuePredicates),
   ]);
-  const isPartial =
-    Number(queueCount.rows[0]?.queue_count ?? 0) > VQUEUE_SERVICE_QUEUE_LIMIT;
 
   return {
     rows: candidates.rows,
-    ...(isPartial && {
-      partial: {
-        reason: 'vqueue-limit' as const,
-        queueLimit: VQUEUE_SERVICE_QUEUE_LIMIT,
-      },
-    }),
+    mode: readMode,
+    ...(partial && { partial }),
   };
 }

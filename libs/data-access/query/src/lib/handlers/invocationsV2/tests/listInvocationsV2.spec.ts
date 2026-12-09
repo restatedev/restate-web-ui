@@ -1767,8 +1767,8 @@ describe('POST /query/v2/invocations', () => {
       `);
     });
 
-    it('bounds the VQueue side before the sampled service semi-join', async () => {
-      await post('/v2/invocations', {
+    it('reads entries exactly before a service semi-join when entries lack target columns', async () => {
+      const response = await post('/v2/invocations', {
         filters: [
           {
             field: 'status',
@@ -1785,21 +1785,15 @@ describe('POST /query/v2/invocations', () => {
         ],
         mode: { type: 'sampled', sampleSize: 50000 },
       });
+      const body = await response.json();
 
+      expect(body).toMatchObject({ mode: 'exact', isPartial: false });
+      expect(body.sample).toBeUndefined();
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
                 v.entry_id AS id
-              FROM (
-                  SELECT
-                    id,
-                    entry_id,
-                    stage,
-                    status
-                  FROM sys_vqueues v
-                  WHERE v.stage = 'inbox'
-                  LIMIT 50000
-                ) v
+              FROM sys_vqueues v
               WHERE v.id IN (
                 SELECT vm.id
                 FROM sys_vqueue_meta vm
@@ -1810,11 +1804,20 @@ describe('POST /query/v2/invocations', () => {
                 AND v.stage = 'inbox'
                 AND (v.stage = 'inbox' AND v.status IN ('backing-off'))
               LIMIT 250",
+          "SELECT
+                COUNT(1) AS queue_count
+              FROM (
+                SELECT vm.id
+                FROM sys_vqueue_meta vm
+                WHERE vm.service_name IN ('myService')
+                  AND (vm.num_inbox > 0)
+                LIMIT 100001
+              ) limited_service_queues",
         ]
       `);
     });
 
-    it('samples one VQueue branch for mixed live statuses and service', async () => {
+    it('reads one VQueue branch exactly for mixed live statuses and service', async () => {
       await post('/v2/invocations', {
         filters: [
           {
@@ -1839,17 +1842,7 @@ describe('POST /query/v2/invocations', () => {
           "SELECT
                 v.entry_id AS id,
                 v.created_at AS created_at
-              FROM (
-                  SELECT
-                    id,
-                    entry_id,
-                    stage,
-                    status,
-                    created_at
-                  FROM sys_vqueues v
-                  WHERE v.stage IN ('inbox', 'paused')
-                  LIMIT 1000
-                ) v
+              FROM sys_vqueues v
               WHERE v.id IN (
                 SELECT vm.id
                 FROM sys_vqueue_meta vm
@@ -1861,6 +1854,15 @@ describe('POST /query/v2/invocations', () => {
                 AND ((v.stage = 'inbox' AND v.status IN ('yielded')) OR v.stage = 'paused')
               ORDER BY v.created_at DESC NULLS LAST
               LIMIT 250",
+          "SELECT
+                COUNT(1) AS queue_count
+              FROM (
+                SELECT vm.id
+                FROM sys_vqueue_meta vm
+                WHERE vm.service_name IN ('myService')
+                  AND (vm.num_inbox > 0 OR vm.num_paused > 0)
+                LIMIT 100001
+              ) limited_service_queues",
         ]
       `);
     });
