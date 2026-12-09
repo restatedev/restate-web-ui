@@ -1,11 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { buildTimelineWarp, LINEAR_WARP } from './timelineWarp';
+import {
+  buildTimelineWarp,
+  LINEAR_WARP,
+  type TimelineWarp,
+} from './timelineWarp';
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 
 const points = (...times: number[]) =>
   times.map((time) => ({ start: time, end: time }));
+
+const busy = (from: number, seconds: number) =>
+  Array.from({ length: seconds }, (_, index) => ({
+    start: from + index * SECOND,
+    end: from + index * SECOND + 900,
+  }));
+
+const withPauses = (...pauses: number[]) => {
+  const activity = [];
+  let time = 0;
+  for (const pause of pauses) {
+    activity.push(...points(time, time + 400));
+    time += 400 + pause;
+  }
+  activity.push(...points(time, time + 400));
+  return { activity, end: time + 400 };
+};
+
+const breakWidthsPx = (warp: TimelineWarp, end: number, widthPx: number) => {
+  const span = warp.toTimeline(end) - warp.toTimeline(0);
+  return warp.gaps.map(
+    (gap) => ((gap.timelineEnd - gap.timelineStart) / span) * widthPx,
+  );
+};
 
 describe('buildTimelineWarp', () => {
   it('keeps a busy journal linear', () => {
@@ -98,6 +126,99 @@ describe('buildTimelineWarp', () => {
       (gap) => gap.timelineEnd - gap.timelineStart,
     );
     expect(long!).toBeGreaterThan(short!);
+  });
+
+  it('keeps a pause that frees little width', () => {
+    const warp = buildTimelineWarp({
+      activity: [...busy(0, 30), ...busy(42 * SECOND, 30)],
+      rangeStart: 0,
+      widthPx: 1200,
+    });
+    expect(warp).toBe(LINEAR_WARP);
+  });
+
+  it('cuts a pause that frees a quarter of the width', () => {
+    const warp = buildTimelineWarp({
+      activity: [...busy(0, 30), ...busy(70 * SECOND, 30)],
+      rangeStart: 0,
+      widthPx: 1200,
+    });
+    expect(warp.gaps).toHaveLength(1);
+  });
+
+  it('makes a 2-minute break clearly wider than a 20-second one', () => {
+    const { activity, end } = withPauses(20 * SECOND, 2 * MINUTE);
+    const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });
+    const [short, long] = breakWidthsPx(warp, end, 1200);
+    expect(long! / short!).toBeGreaterThan(1.4);
+  });
+
+  it('narrows breaks when there are many', () => {
+    const alone = withPauses(5 * MINUTE);
+    const many = withPauses(5 * MINUTE, 1 * MINUTE, 15 * SECOND);
+    const [aloneWidth] = breakWidthsPx(
+      buildTimelineWarp({
+        activity: alone.activity,
+        rangeStart: 0,
+        widthPx: 1200,
+      }),
+      alone.end,
+      1200,
+    );
+    const [manyWidth] = breakWidthsPx(
+      buildTimelineWarp({
+        activity: many.activity,
+        rangeStart: 0,
+        widthPx: 1200,
+      }),
+      many.end,
+      1200,
+    );
+    expect(manyWidth!).toBeLessThan(aloneWidth! * 0.8);
+  });
+
+  it('shows four similar pauses as one thin group', () => {
+    const { activity } = withPauses(
+      5 * MINUTE,
+      6 * MINUTE,
+      7 * MINUTE,
+      7 * MINUTE,
+    );
+    const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });
+    expect(warp.gaps).toHaveLength(4);
+    expect(warp.gaps.every((gap) => gap.isThin)).toBe(true);
+    expect(warp.gaps[0]!.group).toMatchObject({
+      starts: warp.gaps.map((gap) => gap.start),
+      shortest: 5 * MINUTE,
+      longest: 7 * MINUTE,
+    });
+  });
+
+  it('keeps steps visible between pauses split by a step', () => {
+    const warp = buildTimelineWarp({
+      activity: [
+        ...points(0, 400),
+        { start: 5 * MINUTE, end: 5 * MINUTE + 200 },
+        ...points(10 * MINUTE),
+      ],
+      rangeStart: 0,
+      widthPx: 1200,
+    });
+    expect(warp.gaps).toHaveLength(2);
+  });
+
+  it('joins pauses split only by a wait that ended', () => {
+    const warp = buildTimelineWarp({
+      activity: [
+        ...points(0, 400),
+        { start: 5 * MINUTE, end: 5 * MINUTE, isWaitEdge: true },
+        ...points(10 * MINUTE),
+      ],
+      rangeStart: 0,
+      widthPx: 1200,
+    });
+    expect(warp.gaps).toHaveLength(1);
+    expect(warp.gaps[0]).toMatchObject({ start: 400, end: 10 * MINUTE });
   });
 
   it('handles many points without recursion limits', () => {

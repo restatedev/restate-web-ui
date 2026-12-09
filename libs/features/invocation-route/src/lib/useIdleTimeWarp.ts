@@ -12,16 +12,11 @@ import {
   buildTimelineWarp,
   createWarp,
   type IdleGap,
+  type IdleGapKind,
   LINEAR_WARP,
   type TimelineWarp,
 } from '@restate/features-invocation-ui';
 
-const IDLE_EVENT_TYPES = new Set([
-  'Event: Suspended',
-  'Suspended',
-  'Paused',
-  'Event: Paused',
-]);
 const HIDE_IDLE_TIME_KEY = 'journal-hide-idle-time';
 
 function readHideIdleTime() {
@@ -57,37 +52,172 @@ function toTime(value?: string) {
 }
 
 export function getActivityIntervals(
-  entries: { entry?: JournalEntryV2 }[],
+  entryLists: JournalEntryV2[][],
   rangeStart: number,
   now: number,
 ): ActivityInterval[] {
   const intervals: ActivityInterval[] = [];
-  for (const { entry } of entries) {
-    const start = toTime(entry?.start);
-    if (start === undefined || start < rangeStart) {
-      continue;
+  const pushPoint = (time?: number, isWaitEdge?: boolean) => {
+    if (time !== undefined && time >= rangeStart && time <= now) {
+      intervals.push({ start: time, end: time, isWaitEdge });
     }
-    const end = toTime(entry?.end);
-    const isRun = entry?.type === 'Run' && entry.category === 'command';
-    if (isRun) {
-      intervals.push({
-        start,
-        end: end ?? (entry?.isPending ? Math.max(start, now) : start),
-      });
-      continue;
-    }
-    if (IDLE_EVENT_TYPES.has(String(entry?.type))) {
-      continue;
-    }
-    intervals.push({ start, end: start });
-    if (entry?.type === 'Running') {
-      continue;
-    }
-    if (end !== undefined) {
-      intervals.push({ start: end, end });
+  };
+  for (const entries of entryLists) {
+    const running = entries.find(
+      (entry) => entry.category === 'event' && entry.type === 'Running',
+    );
+    const runningEnd = toTime(running?.end);
+    for (const entry of entries) {
+      if (entry.category === 'group') {
+        continue;
+      }
+      const start = toTime(entry.start);
+      if (start === undefined || start < rangeStart || start > now) {
+        continue;
+      }
+      if (entry.type === 'Suspended' || entry.type === 'Event: Suspended') {
+        continue;
+      }
+      const end = toTime(entry.end);
+      if (entry.type === 'Run' && entry.category === 'command') {
+        const pendingEnd = Math.min(now, runningEnd ?? now);
+        intervals.push({
+          start,
+          end: Math.max(
+            start,
+            end !== undefined
+              ? Math.min(end, now)
+              : entry.isPending
+                ? pendingEnd
+                : start,
+          ),
+        });
+        continue;
+      }
+      const isWaitEdge =
+        entry.category === 'notification' ||
+        (entry.category === 'command' && commandKind(entry) !== undefined);
+      pushPoint(start, isWaitEdge);
+      if (entry.type !== 'Running') {
+        pushPoint(end, isWaitEdge);
+      }
     }
   }
   return intervals;
+}
+
+const KIND_TOLERANCE_MS = 250;
+const CALL_TYPES = new Set(['Call', 'AttachInvocation', 'GetInvocationOutput']);
+const WAIT_TYPES = new Set([
+  'Awakeable',
+  'GetPromise',
+  'PeekPromise',
+  'Signal',
+]);
+
+function commandKind(entry: JournalEntryV2): IdleGapKind | undefined {
+  if (entry.type === 'Sleep') {
+    return 'sleep';
+  }
+  if (CALL_TYPES.has(String(entry.type))) {
+    return 'call';
+  }
+  return WAIT_TYPES.has(String(entry.type)) ? 'wait' : undefined;
+}
+
+function classifyGap(
+  gap: IdleGap,
+  entryLists: JournalEntryV2[][],
+): IdleGapKind | undefined {
+  const near = (time?: number) =>
+    time !== undefined && Math.abs(time - gap.start) <= KIND_TOLERANCE_MS;
+  const covers = (entry: JournalEntryV2) => {
+    const start = toTime(entry.start);
+    const end = toTime(entry.end);
+    return (
+      start !== undefined &&
+      start <= gap.start + KIND_TOLERANCE_MS &&
+      ((end !== undefined && end >= gap.end - KIND_TOLERANCE_MS) ||
+        (end === undefined && entry.isPending === true))
+    );
+  };
+  const spans: { start: number; end: number; kind: IdleGapKind }[] = [];
+  let isRetry = false;
+  for (const entries of entryLists) {
+    for (const entry of entries) {
+      if (entry.category === 'event') {
+        if (entry.type === 'Paused' && near(toTime(entry.start))) {
+          return 'paused';
+        }
+        if (entry.type === 'Scheduled' && covers(entry)) {
+          return 'scheduled';
+        }
+        if (entry.type === 'Pending' && covers(entry)) {
+          return 'queued';
+        }
+        if (
+          entry.type === 'Event: TransientError' &&
+          near(toTime(entry.start))
+        ) {
+          isRetry = true;
+        }
+        continue;
+      }
+      const kind = entry.category === 'command' && commandKind(entry);
+      const start = toTime(entry.start);
+      if (!kind || start === undefined) {
+        continue;
+      }
+      const end = toTime(entry.end) ?? (entry.isPending ? gap.end : start);
+      if (end > gap.start && start < gap.end) {
+        spans.push({
+          start: Math.max(start, gap.start),
+          end: Math.min(end, gap.end),
+          kind,
+        });
+      }
+    }
+  }
+  if (isRetry) {
+    return 'retry';
+  }
+  spans.sort((a, b) => a.start - b.start);
+  let covered = 0;
+  let coveredUntil = gap.start;
+  for (const span of spans) {
+    if (span.end > coveredUntil) {
+      covered += span.end - Math.max(span.start, coveredUntil);
+      coveredUntil = span.end;
+    }
+  }
+  if (covered < (gap.end - gap.start) * 0.9) {
+    return undefined;
+  }
+  const kinds = new Set(spans.map((span) => span.kind));
+  return kinds.size === 1 ? [...kinds][0] : 'wait';
+}
+
+export function classifyGaps(
+  warp: TimelineWarp,
+  entryLists: JournalEntryV2[][],
+) {
+  if (warp.gaps.length === 0) {
+    return warp;
+  }
+  const kinds = new Map(
+    warp.gaps.map((gap) => [gap.start, classifyGap(gap, entryLists)]),
+  );
+  return createWarp(
+    warp.gaps.map((gap) => {
+      const memberKinds = new Set(
+        (gap.group?.starts ?? [gap.start]).map((start) => kinds.get(start)),
+      );
+      return {
+        ...gap,
+        kind: memberKinds.size === 1 ? [...memberKinds][0] : undefined,
+      };
+    }),
+  );
 }
 
 const ANIMATION_MS = 450;
@@ -135,7 +265,7 @@ function frameWarp(
 }
 
 export function useIdleTimeWarp({
-  entries,
+  rawEntryLists,
   start,
   now,
   openUntil,
@@ -143,7 +273,7 @@ export function useIdleTimeWarp({
   isEnabled,
   isAvailable,
 }: {
-  entries: { entry?: JournalEntryV2 }[];
+  rawEntryLists: JournalEntryV2[][];
   start: number;
   now: number;
   openUntil?: number;
@@ -154,24 +284,27 @@ export function useIdleTimeWarp({
   const [expandedGapStarts, setExpandedGapStarts] = useState<
     ReadonlySet<number>
   >(() => new Set());
-  const toggleGap = useCallback((gapStart: number) => {
+  const toggleGap = useCallback((gapStarts: number[]) => {
     setExpandedGapStarts((current) => {
       const next = new Set(current);
-      if (next.has(gapStart)) {
-        next.delete(gapStart);
-      } else {
-        next.add(gapStart);
+      const isExpanded = gapStarts.every((gapStart) => next.has(gapStart));
+      for (const gapStart of gapStarts) {
+        if (isExpanded) {
+          next.delete(gapStart);
+        } else {
+          next.add(gapStart);
+        }
       }
       return next;
     });
   }, []);
 
   const activity = useMemo(
-    () => (isAvailable ? getActivityIntervals(entries, start, now) : []),
-    [isAvailable, entries, start, now],
+    () => (isAvailable ? getActivityIntervals(rawEntryLists, start, now) : []),
+    [isAvailable, rawEntryLists, start, now],
   );
   const roundedWidth = Math.round(widthPx / 50) * 50;
-  const fullWarp = useMemo(
+  const builtWarp = useMemo(
     () =>
       isAvailable && activity.length > 0
         ? buildTimelineWarp({
@@ -184,7 +317,10 @@ export function useIdleTimeWarp({
         : LINEAR_WARP,
     [isAvailable, activity, start, openUntil, roundedWidth, expandedGapStarts],
   );
-
+  const fullWarp = useMemo(
+    () => classifyGaps(builtWarp, rawEntryLists),
+    [builtWarp, rawEntryLists],
+  );
   const shownFrames = useRef(new Map<number, GapFrame>());
   const [animation, setAnimation] = useState<{
     from: Map<number, GapFrame>;

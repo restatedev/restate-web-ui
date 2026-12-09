@@ -6,6 +6,7 @@ import {
 } from 'react';
 import {
   type IdleGap,
+  type IdleGapKind,
   useJournalTimelineContext,
 } from '@restate/features-invocation-ui';
 import { Button as AriaButton } from 'react-aria-components';
@@ -18,14 +19,14 @@ import { getDuration } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
 
 const IdleGapActionsContext = createContext<
-  ((gapStart: number) => void) | undefined
+  ((gapStarts: number[]) => void) | undefined
 >(undefined);
 
 export function IdleGapActionsProvider({
   toggleGap,
   children,
 }: PropsWithChildren<{
-  toggleGap: (gapStart: number) => void;
+  toggleGap: (gapStarts: number[]) => void;
 }>) {
   return (
     <IdleGapActionsContext value={toggleGap}>{children}</IdleGapActionsContext>
@@ -107,6 +108,61 @@ export function formatIdleDuration(durationMs: number) {
   );
 }
 
+const KIND_LABELS: Record<IdleGapKind, string> = {
+  sleep: 'Sleep',
+  call: 'Call',
+  wait: 'Waiting',
+  retry: 'Retry',
+  paused: 'Paused',
+  scheduled: 'Scheduled',
+  queued: 'Queued',
+};
+
+const KIND_SENTENCES: Record<IdleGapKind, string> = {
+  sleep: 'Sleeping for',
+  call: 'Waiting on a call for',
+  wait: 'Waiting for',
+  retry: 'Waiting to retry for',
+  paused: 'Paused for',
+  scheduled: 'Scheduled to start after',
+  queued: 'Queued for',
+};
+
+function isGroupLead(gap: IdleGap) {
+  return !gap.group || gap.group.starts[0] === gap.start;
+}
+
+function getGapText(gap: IdleGap) {
+  const prefix = gap.kind ? `${KIND_LABELS[gap.kind]} ` : '';
+  if (gap.group) {
+    const { starts, totalLength, shortest, longest } = gap.group;
+    const approximately = longest > shortest * 1.15 ? '≈' : '';
+    return `${prefix}${starts.length} × ${approximately}${formatIdleDuration(totalLength / starts.length)}`;
+  }
+  const duration = formatIdleDuration(gap.end - gap.start);
+  return `${prefix}${duration}${gap.isOpen ? ' so far' : ''}`;
+}
+
+function getGapTooltip(gap: IdleGap) {
+  const action = gap.isExpanded
+    ? 'Click to collapse'
+    : 'Click to show at real scale';
+  if (gap.group) {
+    const { starts, totalLength, shortest, longest } = gap.group;
+    const each =
+      longest > shortest * 1.15
+        ? `${formatIdleDuration(shortest)} to ${formatIdleDuration(longest)} each`
+        : `about ${formatIdleDuration(totalLength / starts.length)} each`;
+    return `${starts.length} similar pauses, ${each}, ${formatIdleDuration(totalLength)} in total. ${action}`;
+  }
+  const duration = formatIdleDuration(gap.end - gap.start);
+  const sentence = gap.kind
+    ? `${KIND_SENTENCES[gap.kind]} ${duration}`
+    : `No journal entries for ${duration}`;
+  return `${sentence}${gap.isOpen ? ' so far' : ''}. ${action}`;
+}
+
+const NOW_BADGE_PX = 44;
 const LABEL_ROW_HEIGHT_PX = 18;
 const noop = () => undefined;
 const LABEL_GAP_PX = 4;
@@ -128,37 +184,52 @@ function placeLabels(
   texts: string[],
   containerWidthPx: number,
   isExpanded: boolean[],
+  isOpen: boolean[],
 ) {
-  const rowEnds = [-Infinity, -Infinity];
-  return centersPx.map((rawCenter, index): LabelPlacement => {
+  const rows: { left: number; right: number }[][] = [[], []];
+  const order = centersPx
+    .map((_, index) => index)
+    .sort((a, b) => Number(isOpen[b]) - Number(isOpen[a]) || a - b);
+  const placements: LabelPlacement[] = [];
+  for (const index of order) {
+    const rawCenter = centersPx[index] ?? 0;
     const width = estimateLabelWidth(texts[index] ?? '');
+    const rightEdge = containerWidthPx - (isOpen[index] ? NOW_BADGE_PX : 0);
     const center = Math.min(
       Math.max(rawCenter, width / 2),
-      Math.max(width / 2, containerWidthPx - width / 2),
+      Math.max(width / 2, rightEdge - width / 2),
     );
     const left = center - width / 2;
-    const row = rowEnds.findIndex(
-      (rowEnd, rowIndex) =>
-        (!isExpanded[index] || rowIndex > 0) && left >= rowEnd + LABEL_GAP_PX,
+    const right = center + width / 2;
+    const row = rows.findIndex(
+      (taken, rowIndex) =>
+        (!isExpanded[index] || rowIndex > 0) &&
+        taken.every(
+          (other) =>
+            left >= other.right + LABEL_GAP_PX ||
+            right + LABEL_GAP_PX <= other.left,
+        ),
     );
     if (row >= 0) {
-      rowEnds[row] = center + width / 2;
-      return {
+      rows[row]!.push({ left, right });
+      placements[index] = {
         row,
         isCompact: false,
         shiftPx: center - rawCenter,
         left,
-        right: center + width / 2,
+        right,
+      };
+    } else {
+      placements[index] = {
+        row: 0,
+        isCompact: true,
+        shiftPx: 0,
+        left: rawCenter - 8,
+        right: rawCenter + 8,
       };
     }
-    return {
-      row: 0,
-      isCompact: true,
-      shiftPx: 0,
-      left: rawCenter - 8,
-      right: rawCenter + 8,
-    };
-  });
+  }
+  return placements;
 }
 
 export function useIdleGapLabelLayout({
@@ -173,18 +244,17 @@ export function useIdleGapLabelLayout({
   const { warp } = useJournalTimelineContext();
   const span = Math.max(1, end - start);
   const toPx = (value: number) => ((value - start) / span) * widthPx;
-  const texts = warp.gaps.map((gap) => {
-    const duration = formatIdleDuration(gap.end - gap.start);
-    return gap.isOpen ? `${duration} so far` : duration;
-  });
+  const gaps = warp.gaps.filter(isGroupLead);
+  const texts = gaps.map(getGapText);
   const placements = placeLabels(
-    warp.gaps.map((gap) => toPx((gap.timelineStart + gap.timelineEnd) / 2)),
+    gaps.map((gap) => toPx((gap.timelineStart + gap.timelineEnd) / 2)),
     texts,
     widthPx,
-    warp.gaps.map((gap) => gap.isExpanded),
+    gaps.map((gap) => gap.isExpanded),
+    gaps.map((gap) => gap.isOpen),
   );
   return {
-    gaps: warp.gaps,
+    gaps,
     texts,
     placements,
     toPx,
@@ -243,11 +313,9 @@ function GapLabel({
   gap: IdleGap;
   text: string;
   placement: LabelPlacement;
-  onToggle: (gapStart: number) => void;
+  onToggle: (gapStarts: number[]) => void;
 }) {
-  const tooltip = gap.isExpanded
-    ? `Idle for ${text}. Click to collapse`
-    : `Idle for ${text}. Click to show at real scale`;
+  const tooltip = getGapTooltip(gap);
   return (
     <HoverTooltip content={tooltip}>
       <AriaButton
@@ -258,7 +326,7 @@ function GapLabel({
           opacity: gap.reveal ?? 1,
           transform: `translateX(calc(-50% + ${placement.shiftPx}px))`,
         }}
-        onPress={() => onToggle(gap.start)}
+        onPress={() => onToggle(gap.group?.starts ?? [gap.start])}
       >
         {gap.isExpanded && <Icon name={IconName.FoldHorizontal} size="xs" />}
         {placement.isCompact ? '…' : text}

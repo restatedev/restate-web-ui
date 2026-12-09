@@ -1,3 +1,12 @@
+export type IdleGapKind =
+  | 'sleep'
+  | 'call'
+  | 'wait'
+  | 'retry'
+  | 'paused'
+  | 'scheduled'
+  | 'queued';
+
 export interface IdleGap {
   start: number;
   end: number;
@@ -6,6 +15,16 @@ export interface IdleGap {
   isOpen: boolean;
   isExpanded: boolean;
   reveal?: number;
+  kind?: IdleGapKind;
+  isThin?: boolean;
+  group?: IdleGapGroup;
+}
+
+export interface IdleGapGroup {
+  starts: number[];
+  totalLength: number;
+  shortest: number;
+  longest: number;
 }
 
 export interface TimelineWarp {
@@ -23,14 +42,27 @@ export const LINEAR_WARP: TimelineWarp = {
 export interface ActivityInterval {
   start: number;
   end: number;
+  isWaitEdge?: boolean;
 }
 
-const MIN_IDLE_GAP_MS = 2_000;
-const MIN_COMPRESSION = 2;
-const BREAK_WIDTH_PX = 28;
-const MAX_BREAKS_SHARE = 0.5;
-const MAX_GAPS = 200;
+const MIN_GAP_MS = 1_000;
+const REFERENCE_WIDTH_PX = 1200;
 const FALLBACK_WIDTH_PX = 800;
+const MIN_WORTH_PX = 84;
+const WORTH_BREAKS = 3;
+const MIN_SAVED_SHARE = 0.25;
+const MAX_BREAKS_SHARE = 0.4;
+const SIMILAR_RATIO = 1.5;
+const THIN_FROM = 4;
+const THIN_PX = 10;
+const MAX_LABELED = 8;
+const MIN_BREAK_PX = 14;
+const JOIN_ISLAND_MS = 100;
+
+type Hole = { start: number; end: number; isOpen: boolean };
+type PickedHole = Hole & { isThin: boolean; group?: Hole[] };
+
+const lengthOf = (hole: Hole) => hole.end - hole.start;
 
 function findHoles(
   intervals: ActivityInterval[],
@@ -40,7 +72,7 @@ function findHoles(
   const sorted = intervals
     .filter((interval) => Number.isFinite(interval.start))
     .sort((a, b) => a.start - b.start);
-  const holes: { start: number; end: number; isOpen: boolean }[] = [];
+  const holes: Hole[] = [];
   let coveredUntil = rangeStart;
   for (const interval of sorted) {
     if (interval.start > coveredUntil) {
@@ -57,8 +89,123 @@ function findHoles(
   };
 }
 
-function logWeight(durationMs: number) {
-  return 0.6 + 0.35 * Math.log10(Math.max(1, durationMs / MIN_IDLE_GAP_MS));
+function joinAcrossWaitEdges(holes: Hole[], activity: ActivityInterval[]) {
+  const steps = activity
+    .filter((interval) => interval.end > interval.start || !interval.isWaitEdge)
+    .sort((a, b) => a.start - b.start);
+  let stepIndex = 0;
+  const joined: Hole[] = [];
+  for (const hole of holes) {
+    const previous = joined.at(-1);
+    if (previous && hole.start - previous.end <= JOIN_ISLAND_MS) {
+      while (stepIndex < steps.length && steps[stepIndex]!.end < previous.end) {
+        stepIndex++;
+      }
+      const step = steps[stepIndex];
+      if (!step || step.start > hole.start) {
+        joined[joined.length - 1] = {
+          start: previous.start,
+          end: hole.end,
+          isOpen: hole.isOpen,
+        };
+        continue;
+      }
+    }
+    joined.push(hole);
+  }
+  return joined;
+}
+
+function getBreakWidthPx(durationMs: number) {
+  return Math.min(
+    100,
+    Math.max(18, 8 + 24 * Math.log10(Math.max(1, durationMs / 1_000))),
+  );
+}
+
+function groupSimilar(holes: Hole[]) {
+  const candidates = holes
+    .filter((hole) => lengthOf(hole) >= MIN_GAP_MS)
+    .sort((a, b) => lengthOf(b) - lengthOf(a));
+  const groups: Hole[][] = [];
+  for (const hole of candidates) {
+    const group = groups.at(-1);
+    const largest = group?.[0];
+    if (
+      group &&
+      largest &&
+      !hole.isOpen &&
+      !largest.isOpen &&
+      lengthOf(largest) < SIMILAR_RATIO * lengthOf(hole)
+    ) {
+      group.push(hole);
+    } else {
+      groups.push([hole]);
+    }
+  }
+  return groups;
+}
+
+function describeGroup(group: Hole[]): IdleGapGroup {
+  const lengths = group.map(lengthOf);
+  return {
+    starts: group.map((member) => member.start).sort((a, b) => a - b),
+    totalLength: lengths.reduce((sum, length) => sum + length, 0),
+    shortest: Math.min(...lengths),
+    longest: Math.max(...lengths),
+  };
+}
+
+function pickGaps(holes: Hole[], totalSpan: number, referencePx: number) {
+  const picked: PickedHole[] = [];
+  let labeled = 0;
+  let hiddenLength = 0;
+  let breaksPx = 0;
+  for (const group of groupSimilar(holes)) {
+    const isThin = group.length >= THIN_FROM;
+    const smallest = group.at(-1)!;
+    const pxPerMs =
+      (referencePx - breaksPx) / Math.max(1, totalSpan - hiddenLength);
+    const worthPx = isThin
+      ? MIN_WORTH_PX
+      : Math.max(
+          MIN_WORTH_PX,
+          WORTH_BREAKS * getBreakWidthPx(lengthOf(smallest)),
+        );
+    const groupPx = group.reduce(
+      (sum, hole) => sum + (isThin ? THIN_PX : getBreakWidthPx(lengthOf(hole))),
+      0,
+    );
+    if (
+      lengthOf(smallest) * pxPerMs < worthPx ||
+      (!isThin && labeled + group.length > MAX_LABELED) ||
+      breaksPx + groupPx > referencePx * MAX_BREAKS_SHARE
+    ) {
+      break;
+    }
+    if (!isThin) {
+      labeled += group.length;
+    }
+    breaksPx += groupPx;
+    for (const hole of group) {
+      picked.push({ ...hole, isThin, group: isThin ? group : undefined });
+      hiddenLength += lengthOf(hole);
+    }
+  }
+  return picked.sort((a, b) => a.start - b.start);
+}
+
+function getBreakWidthsPx(picked: PickedHole[], widthPx: number) {
+  const labeled = picked.filter((gap) => !gap.isThin).length;
+  const countScale = Math.min(1, (2 / Math.max(1, labeled)) ** 0.75);
+  const widthsPx = picked.map((gap) =>
+    gap.isThin
+      ? THIN_PX
+      : Math.max(MIN_BREAK_PX, getBreakWidthPx(lengthOf(gap)) * countScale),
+  );
+  const totalPx = widthsPx.reduce((sum, px) => sum + px, 0);
+  const capScale = Math.min(1, (widthPx * MAX_BREAKS_SHARE) / totalPx);
+  return widthsPx.map((px) => px * capScale);
 }
 
 export function buildTimelineWarp({
@@ -79,55 +226,43 @@ export function buildTimelineWarp({
     return LINEAR_WARP;
   }
   const totalSpan = Math.max(1, lastActivity - rangeStart);
-  const breakShare =
-    BREAK_WIDTH_PX / (widthPx > 0 ? widthPx : FALLBACK_WIDTH_PX);
-
-  const weightOf = (gap: { start: number; end: number }) =>
-    logWeight(gap.end - gap.start);
-  const candidates = holes
-    .filter((hole) => hole.end - hole.start >= MIN_IDLE_GAP_MS)
-    .sort((a, b) => b.end - b.start - (a.end - a.start))
-    .slice(0, MAX_GAPS);
-  let pickedCount = 0;
-  let pickedLength = 0;
-  let pickedWeight = 0;
-  for (const [index, candidate] of candidates.entries()) {
-    const length = candidate.end - candidate.start;
-    const weight = weightOf(candidate);
-    pickedLength += length;
-    pickedWeight += weight;
-    const share = Math.min(breakShare, MAX_BREAKS_SHARE / pickedWeight);
-    const span =
-      Math.max(1, totalSpan - pickedLength) / (1 - share * pickedWeight);
-    if (length >= MIN_COMPRESSION * span * share * weight) {
-      pickedCount = index + 1;
-    }
-  }
-  const picked = candidates.slice(0, pickedCount);
-  if (picked.length === 0) {
+  const width = widthPx > 0 ? widthPx : FALLBACK_WIDTH_PX;
+  const referencePx = Math.max(width, REFERENCE_WIDTH_PX);
+  const picked = pickGaps(
+    joinAcrossWaitEdges(holes, activity),
+    totalSpan,
+    referencePx,
+  );
+  const hiddenLength = picked.reduce((sum, gap) => sum + lengthOf(gap), 0);
+  const referenceBreaksPx = getBreakWidthsPx(picked, referencePx).reduce(
+    (sum, px) => sum + px,
+    0,
+  );
+  if (
+    picked.length === 0 ||
+    hiddenLength / totalSpan - referenceBreaksPx / referencePx < MIN_SAVED_SHARE
+  ) {
     return LINEAR_WARP;
   }
-  picked.sort((a, b) => a.start - b.start);
-
   const isExpanded = (gap: { start: number }) =>
     Boolean(expandedGapStarts?.has(gap.start));
-  const collapsed = picked.filter((gap) => !isExpanded(gap));
-  const weights = collapsed.map(weightOf);
-  const weightSum = weights.reduce((sum, weight) => sum + weight, 0);
-  const share = Math.min(breakShare, MAX_BREAKS_SHARE / Math.max(1, weightSum));
+  const breakShares = getBreakWidthsPx(picked, width).map((px, index) =>
+    isExpanded(picked[index]!) ? 0 : px / width,
+  );
+  const shareSum = breakShares.reduce((sum, share) => sum + share, 0);
   const keptLength =
-    totalSpan - collapsed.reduce((sum, gap) => sum + gap.end - gap.start, 0);
-  const timelineSpan = Math.max(1, keptLength) / (1 - share * weightSum);
+    totalSpan -
+    picked.reduce((sum, gap) => sum + (isExpanded(gap) ? 0 : lengthOf(gap)), 0);
+  const timelineSpan = Math.max(1, keptLength) / (1 - shareSum);
 
   const gaps: IdleGap[] = [];
   let shift = 0;
-  let collapsedIndex = 0;
-  for (const gap of picked) {
-    const realLength = gap.end - gap.start;
+  for (const [index, gap] of picked.entries()) {
+    const realLength = lengthOf(gap);
     const expanded = isExpanded(gap);
     const breakLength = expanded
       ? realLength
-      : Math.min(realLength, timelineSpan * share * weights[collapsedIndex++]!);
+      : Math.min(realLength, timelineSpan * breakShares[index]!);
     const timelineStart = gap.start - shift;
     gaps.push({
       start: gap.start,
@@ -136,10 +271,11 @@ export function buildTimelineWarp({
       timelineEnd: timelineStart + breakLength,
       isOpen: gap.isOpen,
       isExpanded: expanded,
+      isThin: gap.isThin,
+      group: gap.group && describeGroup(gap.group),
     });
     shift += realLength - breakLength;
   }
-
   return createWarp(gaps);
 }
 

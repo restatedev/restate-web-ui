@@ -427,8 +427,13 @@ export function JournalV2({
   );
   const [containerWidthRef, containerWidthPx] = useContainerWidth();
   const [hideIdleTime, setHideIdleTime] = useHideIdleTime();
+  const rawEntryLists = useMemo(
+    () =>
+      [...shownInvocationIds].map((id) => data?.[id]?.journal?.entries ?? []),
+    [shownInvocationIds, data],
+  );
   const { warp, toggleGap, isAnimating } = useIdleTimeWarp({
-    entries: entriesWithoutInputUnfiltered,
+    rawEntryLists,
     start,
     now: latestDataUpdatedAt,
     openUntil: areAllInvocationsCompleted ? undefined : latestDataUpdatedAt,
@@ -1352,7 +1357,7 @@ function TimelineEngineJournalBridge({
   isFit: boolean;
   referenceInvocationId: string;
   warp: TimelineWarp;
-  toggleGap: (gapStart: number) => void;
+  toggleGap: (gapStarts: number[]) => void;
   isAnimating: boolean;
   children: React.ReactNode;
 }) {
