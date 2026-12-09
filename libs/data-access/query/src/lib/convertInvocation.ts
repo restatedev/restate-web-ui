@@ -83,6 +83,8 @@ function applyTransientError(
       ? {
           ...invocation,
           last_failure_error_code: pausedFailure.restate_doc_error_code,
+          last_failure_related_command_index:
+            pausedFailure.related_command_index,
           last_failure_related_command_type: pausedFailure.related_command_type,
         }
       : invocation;

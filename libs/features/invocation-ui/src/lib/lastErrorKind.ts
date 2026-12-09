@@ -2,13 +2,18 @@ export type LastErrorKind = 'journal-mismatch' | 'handler';
 
 export function getLastErrorKind({
   errorCode,
+  relatedCommandIndex,
   relatedCommandType,
 }: {
   errorCode?: string | null;
+  relatedCommandIndex?: number | null;
   relatedCommandType?: string | null;
 }): LastErrorKind | undefined {
   if (errorCode === 'RT0016') return 'journal-mismatch';
-  if (errorCode === 'RT0007' && !relatedCommandType) return 'handler';
+  const hasRelatedCommand =
+    (relatedCommandIndex !== undefined && relatedCommandIndex !== null) ||
+    Boolean(relatedCommandType);
+  if (errorCode === 'RT0007' && !hasRelatedCommand) return 'handler';
   return undefined;
 }
 
@@ -56,6 +61,8 @@ export function getInvocationCodeErrorKind(invocation: {
   status?: string;
   isRetrying?: boolean;
   last_failure_error_code?: string | null;
+  last_failure_related_command_index?: number | null;
+  last_failure_related_entry_index?: number | null;
   last_failure_related_command_type?: string | null;
 }) {
   const isHeldUp =
@@ -65,6 +72,9 @@ export function getInvocationCodeErrorKind(invocation: {
   if (!isHeldUp) return undefined;
   return getLastErrorKind({
     errorCode: invocation.last_failure_error_code,
+    relatedCommandIndex:
+      invocation.last_failure_related_command_index ??
+      invocation.last_failure_related_entry_index,
     relatedCommandType: invocation.last_failure_related_command_type,
   });
 }
