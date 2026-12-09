@@ -331,7 +331,7 @@ describe('last_error filter', () => {
     expect(ids).not.toContain('inv_250');
   });
 
-  it('keeps invocations created at the same time as the last one on the same batch page', async () => {
+  it('leaves invocations created at the same time as the 251st to the next batch page', async () => {
     clearResolvedLastErrors();
     const population = Array.from({ length: 251 }, (_, index) => ({
       entry_id: `inv_${index}`,
@@ -352,15 +352,16 @@ describe('last_error filter', () => {
     );
 
     expect(result).toMatchObject({
-      isPartial: false,
-      lastCreatedAt: undefined,
+      isPartial: true,
+      lastCreatedAt: createdAt(248),
     });
     const ids =
       'filters' in result
         ? (result.filters.at(-1) as { value?: string[] } | undefined)?.value
         : [];
-    expect(ids).toHaveLength(251);
-    expect(ids).toContain('inv_250');
+    expect(ids).toHaveLength(249);
+    expect(ids).not.toContain('inv_249');
+    expect(ids).not.toContain('inv_250');
   });
 
   it('starts the next batch page after the last entry read when the read was capped', async () => {
