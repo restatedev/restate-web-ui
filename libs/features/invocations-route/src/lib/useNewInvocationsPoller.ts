@@ -153,6 +153,7 @@ export function useNewInvocationsPoller({
   }
   if (next !== polls) setPolls(next);
 
+  const failedPolls = useRef({ key: pollKey, count: 0 });
   useBackoffPoll({
     resetKey: pollKey,
     enabled: isPolling,
@@ -160,7 +161,14 @@ export function useNewInvocationsPoller({
       next.base || shownIsRefreshing ? undefined : NEW_COUNT_BASE_POLL_DELAY_MS,
     onPoll: (attempt) => {
       if (latest.isFetching) return;
-      if (attempt > 1 && latestFailed) return;
+      const failures =
+        failedPolls.current.key === pollKey ? failedPolls.current.count : 0;
+      const lastPollFailed = attempt > 1 && latestFailed;
+      if (lastPollFailed && failures > 0) return;
+      failedPolls.current = {
+        key: pollKey,
+        count: lastPollFailed ? failures + 1 : 0,
+      };
       if (
         lastQueryDurationMs !== undefined &&
         lastQueryDurationMs > slowQueryMs

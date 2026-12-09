@@ -248,20 +248,37 @@ describe('useNewInvocationsPoller', () => {
     expect(summary.enabled.at(-1)).toBe(false);
   });
 
-  it('stops polling after a poll fails, but retries once after the rows reload', () => {
+  it('retries a failed poll once, then stops until the rows reload', () => {
     const { rerender } = renderPoller();
     act(() => vi.advanceTimersByTime(5_000));
     expect(summary.refresh).toHaveBeenCalledTimes(1);
     summary.result = { isError: true };
     rerender({});
-    act(() => vi.advanceTimersByTime(10 * 60_000));
-    expect(summary.refresh).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(summary.refresh).toHaveBeenCalledTimes(2);
+    act(() => vi.advanceTimersByTime(60 * 60_000));
+    expect(summary.refresh).toHaveBeenCalledTimes(2);
 
     rerender({ rowsUpdatedAt: 2_000 });
     act(() => vi.advanceTimersByTime(5_000));
+    expect(summary.refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps polling when a failed poll succeeds on retry', () => {
+    const { rerender } = renderPoller();
+    act(() => vi.advanceTimersByTime(5_000));
+    summary.result = { isError: true };
+    rerender({});
+    act(() => vi.advanceTimersByTime(60_000));
     expect(summary.refresh).toHaveBeenCalledTimes(2);
-    act(() => vi.advanceTimersByTime(10 * 60_000));
-    expect(summary.refresh).toHaveBeenCalledTimes(2);
+    summary.result = settledPoll(70_000, 1, 2);
+    rerender({});
+    act(() => vi.advanceTimersByTime(72_000));
+    expect(summary.refresh).toHaveBeenCalledTimes(3);
+    summary.result = { ...settledPoll(70_000, 1, 2), isError: true };
+    rerender({});
+    act(() => vi.advanceTimersByTime(86_400));
+    expect(summary.refresh).toHaveBeenCalledTimes(4);
   });
 
   it('keeps showing the last poll while the next one runs', () => {
