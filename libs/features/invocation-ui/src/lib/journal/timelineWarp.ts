@@ -204,8 +204,13 @@ function getUncappedWidthsPx(gaps: { length: number; isThin: boolean }[]) {
 function pickGaps(holes: Hole[], totalSpan: number, referencePx: number) {
   const groups = groupSimilar(holes);
   const chosen: { length: number; isThin: boolean }[] = [];
-  const prefix: { breaksPx: number; hiddenLength: number }[] = [];
+  const prefix: {
+    breaksPx: number;
+    hiddenLength: number;
+    shortest: number;
+  }[] = [];
   let hiddenLength = 0;
+  let shortest = Infinity;
   let breaks = 0;
   for (const group of groups) {
     const isThin = group.length >= THIN_FROM;
@@ -220,14 +225,15 @@ function pickGaps(holes: Hole[], totalSpan: number, referencePx: number) {
     }
     chosen.push(...members);
     hiddenLength += members.reduce((sum, member) => sum + member.length, 0);
-    prefix.push({ breaksPx, hiddenLength });
+    shortest = Math.min(shortest, lengthOf(group.at(-1)!));
+    prefix.push({ breaksPx, hiddenLength, shortest });
   }
   let count = prefix.length;
   while (count > 0) {
-    const { breaksPx, hiddenLength } = prefix[count - 1]!;
+    const { breaksPx, hiddenLength, shortest } = prefix[count - 1]!;
     const pxPerMs =
       (referencePx - breaksPx) / Math.max(1, totalSpan - hiddenLength);
-    if (lengthOf(groups[count - 1]!.at(-1)!) * pxPerMs >= MIN_WORTH_PX) {
+    if (shortest * pxPerMs >= MIN_WORTH_PX) {
       break;
     }
     count--;
