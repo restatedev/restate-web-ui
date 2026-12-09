@@ -307,7 +307,7 @@ export function IdleGapLabels({
                 toggleGap?.(gapStarts);
                 onAnalyticsEvent?.('idle_break_toggled', {
                   expanded: !gap.isExpanded,
-                  kind: gap.kind ?? 'mixed',
+                  kind: gap.kind,
                   open: gap.isOpen,
                   pauses: gapStarts.length,
                 });
