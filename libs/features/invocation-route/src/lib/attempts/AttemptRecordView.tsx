@@ -154,10 +154,6 @@ export function AttemptRecordView({
             label="end to end"
             value={formatSpan(record.endAt - record.startAt)}
           />
-          <span className="basis-full text-muted md:ml-auto md:basis-auto">
-            No journal replay: every attempt ran the handler from its first
-            line, and each action below belongs only to its attempt.
-          </span>
         </div>
         {view === 'attempts' ? (
           <AttemptList
