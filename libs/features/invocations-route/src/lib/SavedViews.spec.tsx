@@ -29,17 +29,16 @@ const PAYMENTS = new URLSearchParams([
   ['sort_order', 'DESC'],
 ]);
 
-function renderViews(search: URLSearchParams) {
+function renderViews(
+  search: URLSearchParams,
+  scan: 'partial' | 'complete' = 'partial',
+) {
   const router = createMemoryRouter(
     [
       {
         path: '/invocations',
         element: (
-          <InvocationsSavedViews
-            searchParams={search}
-            baseUrl=""
-            scan="partial"
-          />
+          <InvocationsSavedViews searchParams={search} baseUrl="" scan={scan} />
         ),
       },
     ],
@@ -97,5 +96,35 @@ describe('InvocationsSavedViews', () => {
       views: 1,
       is_default: false,
     });
+  });
+
+  it('keeps a status narrowing out of saved changes', async () => {
+    localStorage.setItem(
+      'invocations-saved-views',
+      JSON.stringify({
+        '': [
+          {
+            id: 'pay',
+            name: 'Payments',
+            value: `${PAYMENTS}&scan=partial`,
+            createdAt: 1,
+          },
+        ],
+      }),
+    );
+    const search = new URLSearchParams(PAYMENTS);
+    search.set(
+      'filter_status',
+      JSON.stringify({ operation: 'IN', value: ['paused'] }),
+    );
+    search.set('view', 'pay');
+    const user = renderViews(search, 'complete');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const [saved] = JSON.parse(
+      localStorage.getItem('invocations-saved-views') ?? '{}',
+    )[''];
+    const value = new URLSearchParams(saved.value);
+    expect(value.get('scan')).toBe('complete');
+    expect(value.has('filter_status')).toBe(false);
   });
 });

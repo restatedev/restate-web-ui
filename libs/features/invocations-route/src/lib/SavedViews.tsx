@@ -30,6 +30,7 @@ import { describeSavedViewValue } from './savedViewDetails';
 import { useSchema } from './useSchema';
 
 const PRESET_PREFIX = 'preset:';
+const STATUS_FILTER_KEY = 'filter_status';
 
 function withScan(params: URLSearchParams, scan: ScanMode) {
   const next = new URLSearchParams(params);
@@ -149,11 +150,11 @@ export function InvocationsSavedViews({
       onSaveChanges={() => {
         const { view } = model;
         if (!view) return;
-        if (
-          update(view.id, {
-            value: toSavedViewSearch(withScan(model.params, scan)),
-          })
-        ) {
+        const value = withScan(model.params, scan);
+        if (!new URLSearchParams(view.value).has(STATUS_FILTER_KEY)) {
+          value.delete(STATUS_FILTER_KEY);
+        }
+        if (update(view.id, { value: toSavedViewSearch(value) })) {
           onAnalyticsEvent?.('saved_view_updated', { views: views.length });
           showSuccessNotification(<>Saved changes to “{view.name}”</>);
         }
