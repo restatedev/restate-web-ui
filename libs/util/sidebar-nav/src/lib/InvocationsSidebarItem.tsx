@@ -21,7 +21,6 @@ import { describeStatusFilter } from './describeStatusFilter';
 import { StatusDot } from '@restate/ui-loading';
 import { tv } from '@restate/util-styles';
 import { useSavedInvocationViews } from './useSavedInvocationViews';
-import { HELD_UP_STATUSES, useHeldUpCount } from './useHeldUpCount';
 import {
   findSavedInvocationView,
   getSavedViewState,
@@ -93,7 +92,7 @@ const INVOCATION_SHORTCUTS: InvocationShortcut[] = [
       {
         id: 'status',
         operation: 'IN',
-        value: [...HELD_UP_STATUSES],
+        value: ['new', 'backing-off', 'paused', 'ready', 'yielded'],
       },
     ],
     sort: { field: 'transitioned_at', order: 'ASC' },
@@ -470,22 +469,8 @@ const labelStyles = tv({
   slots: {
     root: 'flex min-w-0 flex-auto items-center gap-2',
     name: 'min-w-0 flex-auto truncate',
-    count:
-      'min-w-5 shrink-0 rounded border border-warning-strong/20 bg-warning-subtle px-1 text-right text-2xs leading-4 font-medium text-warning-strong tabular-nums',
   },
 });
-
-function PresetLabel({ label, count }: { label: string; count: number }) {
-  const s = labelStyles();
-  return (
-    <span className={s.root()}>
-      <span className={s.name()}>{label}</span>
-      <span className={s.count()} aria-label={`${count} held up`}>
-        {count}
-      </span>
-    </span>
-  );
-}
 
 function SavedViewLabel({
   name,
@@ -522,7 +507,6 @@ export function InvocationsSidebarItem({
   const location = useLocation();
   const shortcuts = INVOCATION_SHORTCUTS;
   const { views } = useSavedInvocationViews();
-  const heldUpCount = useHeldUpCount();
 
   const resolvedDefaultInvocationsPreset =
     defaultInvocationsPreset ?? FALLBACK_INVOCATIONS_PRESET;
@@ -556,12 +540,7 @@ export function InvocationsSidebarItem({
 
   const presetSubItems: SidebarSubItem[] = shortcuts.map((s) => ({
     href: shortcutHref(path, s, transitionSort),
-    label:
-      s.id === 'stuck' && heldUpCount ? (
-        <PresetLabel label={s.label} count={heldUpCount} />
-      ) : (
-        s.label
-      ),
+    label: s.label,
     hint: s.hint,
     match: ((loc) => {
       const k = classify(loc);

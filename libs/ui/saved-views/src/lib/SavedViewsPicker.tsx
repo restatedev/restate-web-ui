@@ -15,7 +15,6 @@ import {
 export interface SavedViewsPickerItem {
   id: string;
   name: string;
-  count?: number;
   details?: SavedViewDetail[];
   isDefault?: boolean;
 }
@@ -71,8 +70,6 @@ const rowStyles = tv({
     row: 'flex h-8 w-full min-w-0 items-center gap-2 rounded-lg px-2 text-left text-0.5xs text-primary outline-offset-[-2px] hover:bg-tint-subtle focus-visible:outline-2 focus-visible:outline-focus',
     icon: 'shrink-0 opacity-60',
     name: 'min-w-0 flex-1 truncate',
-    count:
-      'min-w-5 shrink-0 rounded border border-warning-strong/20 bg-warning-subtle px-1 text-right text-2xs leading-4 font-medium text-warning-strong tabular-nums',
   },
   variants: {
     isActive: { true: { row: 'bg-tint-subtle font-medium' } },
@@ -105,7 +102,6 @@ function ViewRow({
       )}
       <span className={s.name()}>{item.name}</span>
       {isEdited && <StatusDot intent="warning" size="xs" />}
-      {Boolean(item.count) && <span className={s.count()}>{item.count}</span>}
       {isActive && <Icon name={IconName.Check} size="sm" />}
     </button>
   );

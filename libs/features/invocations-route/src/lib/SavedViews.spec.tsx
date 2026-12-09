@@ -8,7 +8,6 @@ const onAnalyticsEvent = vi.fn();
 
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
   useInvocationTransitionSort: () => 'entry-tables',
-  useSummaryInvocationsV2: () => ({ data: undefined }),
 }));
 
 vi.mock('./useSchema', () => ({

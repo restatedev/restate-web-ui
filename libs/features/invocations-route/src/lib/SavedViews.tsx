@@ -22,7 +22,6 @@ import {
   sharedViewHref,
   suggestSavedViewName,
   toSavedViewSearch,
-  useHeldUpCount,
   useSavedInvocationViews,
 } from '@restate/util-sidebar-nav';
 import type { ScanMode } from './ViewMenu';
@@ -53,7 +52,6 @@ export function InvocationsSavedViews({
     useSavedInvocationViews();
   const navigate = useNavigate();
   const transitionSort = useInvocationTransitionSort();
-  const heldUp = useHeldUpCount();
   const { schema } = useSchema();
   const { onAnalyticsEvent } = useRestateContext();
   const path = `${baseUrl}/invocations`;
@@ -107,7 +105,6 @@ export function InvocationsSavedViews({
       builtIn={model.presets.map(({ id, label }) => ({
         id: `${PRESET_PREFIX}${id}`,
         name: label,
-        count: id === 'stuck' ? heldUp : undefined,
       }))}
       views={views.map((view) => ({
         id: view.id,

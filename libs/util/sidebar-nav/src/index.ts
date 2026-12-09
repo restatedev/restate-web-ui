@@ -35,7 +35,6 @@ export {
   getDefaultInvocationView,
   useSavedInvocationViews,
 } from './lib/useSavedInvocationViews';
-export { useHeldUpCount, HELD_UP_STATUSES } from './lib/useHeldUpCount';
 export {
   findSavedInvocationView,
   getSavedViewState,
