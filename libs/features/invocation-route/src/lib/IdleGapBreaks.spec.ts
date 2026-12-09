@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { placeLabels } from './IdleGapBreaks';
+import { formatIdleDuration, placeLabels } from './IdleGapBreaks';
 
 describe('placeLabels', () => {
   it('never lets labels overlap', () => {
@@ -31,5 +31,15 @@ describe('placeLabels', () => {
       [false, true],
     );
     expect(placements[1]).toMatchObject({ row: 0, isCompact: false });
+  });
+});
+
+describe('formatIdleDuration', () => {
+  it.each([
+    [5 * 3_600_000 + 23 * 60_000, '5h 23m'],
+    [22 * 3_600_000 + 13 * 60_000, '22h'],
+    [26 * 3_600_000 + 10 * 60_000, '1d 2h'],
+  ])('formats %d ms as %s', (durationMs, text) => {
+    expect(formatIdleDuration(durationMs)).toBe(text);
   });
 });

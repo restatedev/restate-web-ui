@@ -104,7 +104,13 @@ const breakStyles = tv({
 
 export function formatIdleDuration(durationMs: number) {
   const step =
-    durationMs >= 3_600_000 ? 60_000 : durationMs >= 10_000 ? 1_000 : 100;
+    durationMs >= 36_000_000
+      ? 3_600_000
+      : durationMs >= 3_600_000
+        ? 60_000
+        : durationMs >= 10_000
+          ? 1_000
+          : 100;
   return formatDurations(
     getDuration(Math.max(step, Math.round(durationMs / step) * step)),
   );
