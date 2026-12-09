@@ -776,3 +776,59 @@ function ValueSelector({
 
   return null;
 }
+
+const summaryStyles = tv({
+  slots: {
+    field: 'gap-1 bg-accent-subtle px-1.5',
+    fieldIcon: 'text-accent',
+    fieldLabel: 'shrink-0 font-medium whitespace-nowrap text-accent-strong',
+    value: 'px-2.5',
+  },
+});
+
+export function FilterChipSummary({
+  label,
+  operation,
+  value,
+  className,
+}: {
+  label: string;
+  operation?: string;
+  value?: ReactNode;
+  className?: string;
+}) {
+  const styles = summaryStyles();
+  return (
+    <ChipGroup className={lightGroupStyles({ className })}>
+      <Chip
+        left="straight"
+        right="straight"
+        size="lg"
+        className={lightChipStyles()}
+      >
+        <ChipSegment className={styles.field()}>
+          <Icon
+            name={IconName.ListFilter}
+            size="xs"
+            className={styles.fieldIcon()}
+          />
+          <span className={styles.fieldLabel()}>{label}</span>
+        </ChipSegment>
+        {operation && (
+          <ChipSegment
+            className={lightOperationStyles({ appearance: 'segments' })}
+          >
+            {operation}
+          </ChipSegment>
+        )}
+        {value && (
+          <ChipSegment className={styles.value()}>
+            <span className={lightValueStyles({ appearance: 'segments' })}>
+              {value}
+            </span>
+          </ChipSegment>
+        )}
+      </Chip>
+    </ChipGroup>
+  );
+}

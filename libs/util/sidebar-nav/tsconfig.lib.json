@@ -38,6 +38,9 @@
   "include": ["src/**/*.js", "src/**/*.jsx", "src/**/*.ts", "src/**/*.tsx"],
   "references": [
     {
+      "path": "../../ui/saved-views/tsconfig.lib.json"
+    },
+    {
       "path": "../../features/workflow-run/tsconfig.lib.json"
     },
     {
@@ -45,9 +48,6 @@
     },
     {
       "path": "../../features/vqueue-ui/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/loading/tsconfig.lib.json"
     },
     {
       "path": "../panel/tsconfig.lib.json"
@@ -60,6 +60,12 @@
     },
     {
       "path": "../../features/deployment/tsconfig.lib.json"
+    },
+    {
+      "path": "../styles/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/loading/tsconfig.lib.json"
     },
     {
       "path": "../../data-access/query/tsconfig.lib.json"
