@@ -65,15 +65,6 @@ describe('getActivityIntervals', () => {
     expect(intervals.map((interval) => interval.start)).toEqual([5 * SECOND]);
   });
 
-  it('keeps entries a moment after now', () => {
-    const intervals = getActivityIntervals(
-      [[entry({ category: 'event', type: 'Completed', start: at(101) })]],
-      0,
-      100 * SECOND,
-    );
-    expect(intervals).toHaveLength(1);
-  });
-
   it('marks the ends of waits', () => {
     const intervals = getActivityIntervals(
       [

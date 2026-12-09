@@ -194,6 +194,15 @@ describe('buildTimelineWarp', () => {
     });
   });
 
+  it('cuts a long loop of equal pauses', () => {
+    const { activity } = withPauses(
+      ...Array.from({ length: 20 }, () => 60 * SECOND),
+    );
+    const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1400 });
+    expect(warp.gaps).toHaveLength(20);
+    expect(warp.gaps.every((gap) => gap.isThin)).toBe(true);
+  });
+
   it('cuts similar pauses next to a longer one', () => {
     const activity = [];
     let time = 0;

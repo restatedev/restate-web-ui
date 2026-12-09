@@ -18,7 +18,6 @@ import {
 } from '@restate/features-invocation-ui';
 
 const HIDE_IDLE_TIME_KEY = 'journal-hide-idle-time';
-const CLOCK_SKEW_MS = 2_000;
 
 function readHideIdleTime() {
   if (typeof localStorage === 'undefined') {
@@ -58,9 +57,8 @@ export function getActivityIntervals(
   now: number,
 ): ActivityInterval[] {
   const intervals: ActivityInterval[] = [];
-  const limit = now + CLOCK_SKEW_MS;
   const pushPoint = (time?: number, isWaitEdge?: boolean) => {
-    if (time !== undefined && time >= rangeStart && time <= limit) {
+    if (time !== undefined && time >= rangeStart && time <= now) {
       intervals.push({ start: time, end: time, isWaitEdge });
     }
   };
@@ -74,7 +72,7 @@ export function getActivityIntervals(
         continue;
       }
       const start = toTime(entry.start);
-      if (start === undefined || start < rangeStart || start > limit) {
+      if (start === undefined || start < rangeStart || start > now) {
         continue;
       }
       if (entry.type === 'Suspended' || entry.type === 'Event: Suspended') {
@@ -88,7 +86,7 @@ export function getActivityIntervals(
           end: Math.max(
             start,
             end !== undefined
-              ? Math.min(end, limit)
+              ? Math.min(end, now)
               : entry.isPending
                 ? pendingEnd
                 : start,

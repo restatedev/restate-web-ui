@@ -156,36 +156,53 @@ function describeGroup(group: Hole[]): IdleGapGroup {
 }
 
 function pickGaps(holes: Hole[], totalSpan: number, referencePx: number) {
-  const picked: PickedHole[] = [];
+  const prefix: {
+    group: Hole[];
+    isThin: boolean;
+    breaksPx: number;
+    hiddenLength: number;
+  }[] = [];
   let labeled = 0;
-  let hiddenLength = 0;
   let breaksPx = 0;
+  let hiddenLength = 0;
   for (const group of groupSimilar(holes)) {
     const isThin = group.length >= THIN_FROM;
-    const smallest = group.at(-1)!;
-    const pxPerMs =
-      (referencePx - breaksPx) / Math.max(1, totalSpan - hiddenLength);
     const groupPx = group.reduce(
       (sum, hole) => sum + (isThin ? THIN_PX : getBreakWidthPx(lengthOf(hole))),
       0,
     );
     if (
-      lengthOf(smallest) * pxPerMs < MIN_WORTH_PX ||
       (!isThin && labeled + group.length > MAX_LABELED) ||
       breaksPx + groupPx > referencePx * MAX_BREAKS_SHARE
     ) {
       break;
     }
-    if (!isThin) {
-      labeled += group.length;
-    }
+    labeled += isThin ? 0 : group.length;
     breaksPx += groupPx;
-    for (const hole of group) {
-      picked.push({ ...hole, isThin, group: isThin ? group : undefined });
-      hiddenLength += lengthOf(hole);
-    }
+    hiddenLength += group.reduce((sum, hole) => sum + lengthOf(hole), 0);
+    prefix.push({ group, isThin, breaksPx, hiddenLength });
   }
-  return picked.sort((a, b) => a.start - b.start);
+  let count = prefix.length;
+  while (count > 0) {
+    const last = prefix[count - 1]!;
+    const pxPerMs =
+      (referencePx - last.breaksPx) /
+      Math.max(1, totalSpan - last.hiddenLength);
+    if (lengthOf(last.group.at(-1)!) * pxPerMs >= MIN_WORTH_PX) {
+      break;
+    }
+    count--;
+  }
+  return prefix
+    .slice(0, count)
+    .flatMap(({ group, isThin }) =>
+      group.map((hole) => ({
+        ...hole,
+        isThin,
+        group: isThin ? group : undefined,
+      })),
+    )
+    .sort((a, b) => a.start - b.start);
 }
 
 function getBreakWidthsPx(picked: PickedHole[], widthPx: number) {
