@@ -643,7 +643,8 @@ export function LastError({
   kind?: LastErrorKind;
   retryLimitFor?: Invocation;
 }) {
-  const kindLabel = kind ? LAST_ERROR_KIND_COPY[kind].label : undefined;
+  const kindCopy = kind ? LAST_ERROR_KIND_COPY[kind] : undefined;
+  const kindLabel = kindCopy?.label;
   const hasStack = error?.message.includes('\n') || !!error?.stack;
   const isLargeError = Boolean(error && error?.message.length > 200);
   const { trigger, errorIcon, errorBanner } = lastErrorStyles({
@@ -690,9 +691,9 @@ export function LastError({
             name={isRetrying ? IconName.TriangleAlert : IconName.CircleX}
             className={errorIcon()}
           />
-          {kindLabel ? (
+          {kindCopy ? (
             <span className={isFit ? fit.detailValue() : 'truncate'}>
-              {kindLabel}
+              {kindCopy.shortLabel}
             </span>
           ) : label ? (
             <span className="truncate">{label}</span>

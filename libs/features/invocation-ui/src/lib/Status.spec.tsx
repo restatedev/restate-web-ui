@@ -768,6 +768,7 @@ describe('kind of the last error', () => {
     expect(
       screen.getByRole('button', { name: 'Journal mismatch' }),
     ).toBeTruthy();
+    expect(screen.getByText('Mismatch')).toBeTruthy();
     expect(screen.queryByText('after…')).toBeNull();
   });
 

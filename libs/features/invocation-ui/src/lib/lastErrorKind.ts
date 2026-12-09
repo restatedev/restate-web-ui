@@ -8,6 +8,7 @@ export const LAST_ERROR_KIND_COPY: Record<
   LastErrorKind,
   {
     label: string;
+    shortLabel: string;
     lead: string;
     fix: string;
     links: { href: string; label: string }[];
@@ -15,6 +16,7 @@ export const LAST_ERROR_KIND_COPY: Record<
 > = {
   'journal-mismatch': {
     label: 'Journal mismatch',
+    shortLabel: 'Mismatch',
     lead: 'Needs a code fix',
     fix: 'retries replay the same code, so they keep failing until the deployed code matches the steps recorded in the journal.',
     links: [
@@ -26,6 +28,7 @@ export const LAST_ERROR_KIND_COPY: Record<
   },
   handler: {
     label: 'Handler error',
+    shortLabel: 'Handler error',
     lead: 'Likely needs a code fix',
     fix: "retries run the same code, so a bug keeps failing until you deploy a fix and resume the invocation on it. Throw a terminal error for failures that shouldn't be retried.",
     links: [
@@ -41,6 +44,7 @@ export const LAST_ERROR_KIND_COPY: Record<
   },
   run: {
     label: 'Error in a run',
+    shortLabel: 'Error in a run',
     lead: 'Often another system',
     fix: 'a run block failed, often on a call to another system. Retries go on until it recovers or the retry policy runs out.',
     links: [
