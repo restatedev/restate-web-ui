@@ -1,7 +1,7 @@
-import type { ServiceType } from '@restate/data-access-admin-api-spec';
 import {
   SERVICE_TYPE_LABELS,
   ServiceTypeExplainer,
+  type ServiceKind,
 } from '@restate/features-explainers';
 import { Badge } from '@restate/ui-badge';
 import { tv } from '@restate/util-styles';
@@ -22,7 +22,7 @@ export function ServiceType({
   variant = 'default',
   className,
 }: {
-  type?: ServiceType;
+  type?: ServiceKind;
   variant?: 'default' | 'subtle';
   className?: string;
 }) {

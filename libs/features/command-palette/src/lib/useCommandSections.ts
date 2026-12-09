@@ -14,7 +14,7 @@ import {
 } from '@restate/data-access-admin-api-spec';
 import { useBatchOperations } from '@restate/features-batch-operations';
 import { resolveDeploymentEndpoint } from '@restate/features-deployment';
-import { SERVICE_TYPE_LABELS } from '@restate/features-explainers';
+import { SERVICE_TYPE_LABELS, serviceKind } from '@restate/features-explainers';
 import { useInvocationFilterSchema } from '@restate/features-invocations-route';
 import {
   INTROSPECTION_QUERY_PARAM,
@@ -430,7 +430,7 @@ export function useCommandSections(
       .map<Command>((service) => ({
         id: `playground:${service.name}`,
         label: service.name,
-        description: SERVICE_TYPE_LABELS[service.ty],
+        description: SERVICE_TYPE_LABELS[serviceKind(service)],
         icon: IconName.Box,
         href: toHere(panelHref({ playground: service.name })),
       }))
@@ -754,7 +754,7 @@ export function useCommandSections(
     const serviceCommands = serviceList.map<Command>((service) => ({
       id: `service:${service.name}`,
       label: service.name,
-      description: SERVICE_TYPE_LABELS[service.ty],
+      description: SERVICE_TYPE_LABELS[serviceKind(service)],
       icon: IconName.Box,
       href: toPage(serviceHref(baseUrl, { service: service.name })),
     }));

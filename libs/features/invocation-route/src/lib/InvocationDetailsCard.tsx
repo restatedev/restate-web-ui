@@ -13,6 +13,7 @@ import { Card, CardHeader, CardLinkRow, CardRow } from '@restate/ui-card';
 import { Copy } from '@restate/ui-copy';
 import { Icon, IconName } from '@restate/ui-icons';
 import type { ReactNode } from 'react';
+import { useIsSessionObject } from '@restate/data-access-admin-api-hooks';
 
 function CopyValue({ value }: { value: string }) {
   return (
@@ -90,6 +91,7 @@ export function InvocationDetailsCard({
   vqueueSnapshot?: VqueueSnapshot;
 }) {
   const { baseUrl } = useRestateContext();
+  const isSessionObject = useIsSessionObject(invocation?.target_service_name);
   if (!invocation) return null;
 
   const idempotencyId = invocation.idempotency_key;
@@ -141,7 +143,7 @@ export function InvocationDetailsCard({
       <CardHeader title="Details" icon={IconName.Info} />
       {isVirtualObject && entityLink && (
         <RelatedEntityRow
-          label="Virtual Object"
+          label={isSessionObject ? 'Session Object' : 'Virtual Object'}
           icon={IconName.VirtualObject}
           href={entityLink.href}
           ariaLabel={entityLink.ariaLabel}

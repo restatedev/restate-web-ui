@@ -1,4 +1,7 @@
-import { useServiceCatalog } from '@restate/data-access-admin-api-hooks';
+import {
+  useServiceCatalog,
+  useIsSessionObject,
+} from '@restate/data-access-admin-api-hooks';
 import { Button } from '@restate/ui-button';
 import {
   Dropdown,
@@ -208,6 +211,7 @@ export function ServiceSelector() {
   const { virtualObjects, workflows, stateOnlyServices } =
     useValidateVirtualObject(serviceParam);
   const isStateOnlyService = stateOnlyServices.includes(serviceParam);
+  const isSessionObject = useIsSessionObject(serviceParam);
 
   return (
     <Dropdown>
@@ -218,7 +222,9 @@ export function ServiceSelector() {
         >
           <span className="shrink-0 whitespace-nowrap">
             {virtualObjects.includes(serviceParam)
-              ? 'Virtual Object'
+              ? isSessionObject
+                ? 'Session Object'
+                : 'Virtual Object'
               : workflows.includes(serviceParam)
                 ? 'Workflow'
                 : 'Service'}

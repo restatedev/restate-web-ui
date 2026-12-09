@@ -69,6 +69,7 @@ import {
   useCollapsedServiceGroups,
   useServiceGroupBy,
 } from './useServiceGroupBy';
+import { serviceKind } from '@restate/features-explainers';
 
 type ServiceColumn =
   | 'name'
@@ -359,7 +360,7 @@ function ServiceIdentity({
       )}
       {row.ty && (
         <ServiceType
-          type={row.ty}
+          type={serviceKind(row)}
           variant="subtle"
           className={styles.serviceType()}
         />
