@@ -32,7 +32,11 @@ import { tv } from '@restate/util-styles';
 import { Copy } from '@restate/ui-copy';
 import { useEffect, useMemo, useRef } from 'react';
 import { Breadcrumbs } from '@restate/ui-breadcrumbs';
-import { ContentPanel, ContentPanelBody } from '@restate/ui-content-panel';
+import {
+  ContentPanel,
+  ContentPanelBody,
+  ContentPanelSection,
+} from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
 import {
   Invocation,
@@ -149,11 +153,15 @@ function Component() {
     ],
   );
   const requestedView = searchParams.get(INVOCATION_VIEW_PARAM);
-  const selectedView = attemptRecord
-    ? requestedView === 'waterfall' || requestedView === 'journal'
-      ? requestedView
+  const selectedView = isExplicitRecovery
+    ? requestedView === 'waterfall'
+      ? 'waterfall'
       : 'attempts'
-    : 'journal';
+    : attemptRecord
+      ? requestedView === 'waterfall' || requestedView === 'journal'
+        ? requestedView
+        : 'attempts'
+      : 'journal';
 
   const { baseUrl } = useRestateContext();
   const showFlowControl = Boolean(journalAndInvocationData?.vqueue);
@@ -433,19 +441,24 @@ function Component() {
                     { id: 'waterfall', label: 'Waterfall' },
                   ]
                 : []),
-              {
-                id: 'journal',
-                label: (
-                  <span className="inline-flex items-center">
-                    Journal
-                    {OnboardingGuide && (
-                      <OnboardingGuide stage="view-invocation" />
-                    )}
-                  </span>
-                ),
-              },
+              ...(isExplicitRecovery
+                ? []
+                : [
+                    {
+                      id: 'journal',
+                      label: (
+                        <span className="inline-flex items-center">
+                          Journal
+                          {OnboardingGuide && (
+                            <OnboardingGuide stage="view-invocation" />
+                          )}
+                        </span>
+                      ),
+                    },
+                  ]),
             ],
-            defaultId: attemptRecord ? 'attempts' : 'journal',
+            defaultId:
+              attemptRecord || isExplicitRecovery ? 'attempts' : 'journal',
             queryParam: INVOCATION_VIEW_PARAM,
           }}
         >
@@ -455,6 +468,12 @@ function Component() {
                 <Spinner className="h-4 w-4" />
                 Loading…
               </div>
+            ) : isExplicitRecovery && !attemptRecord ? (
+              <ContentPanelSection>
+                <div className="p-4 text-sm text-muted">
+                  No attempts yet: the handler has not started.
+                </div>
+              </ContentPanelSection>
             ) : attemptRecord && selectedView !== 'journal' ? (
               <AttemptRecordView
                 key={String(id)}

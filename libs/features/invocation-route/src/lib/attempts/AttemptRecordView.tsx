@@ -1,5 +1,8 @@
 import { Button } from '@restate/ui-button';
-import { ContentPanelToolbar } from '@restate/ui-content-panel';
+import {
+  ContentPanelSection,
+  ContentPanelToolbar,
+} from '@restate/ui-content-panel';
 import { Icon, IconName } from '@restate/ui-icons';
 import { HoverTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
@@ -97,98 +100,100 @@ export function AttemptRecordView({
   const allExpanded = record.attempts.every((a) => expanded.has(a.attempt));
 
   return (
-    <div className="flex min-w-0 flex-col gap-3 px-3 pt-3 pb-6">
-      <ContentPanelToolbar className="items-center">
-        {view === 'waterfall' && focus === undefined && (
-          <div className="flex items-center rounded-xl border border-default bg-muted p-0.5">
-            <button
-              type="button"
-              className={toggleStyles({ isOn: !isCompressed })}
-              onClick={() => setCompress(false)}
-            >
-              Real time
-            </button>
-            <button
-              type="button"
-              className={toggleStyles({ isOn: isCompressed })}
-              onClick={() => setCompress(true)}
-            >
-              Compress gaps
-            </button>
-          </div>
-        )}
-        <HoverTooltip content={allExpanded ? 'Collapse all' : 'Expand all'}>
-          <Button
-            variant="icon"
-            onClick={allExpanded ? collapseAll : expandAll}
-            aria-label={allExpanded ? 'Collapse all' : 'Expand all'}
-          >
-            <Icon
-              name={
-                allExpanded
-                  ? IconName.ListChevronsDownUp
-                  : IconName.ListChevronsUpDown
-              }
-              className="h-4 w-4"
-            />
-          </Button>
-        </HoverTooltip>
-        {toolbarExtra}
-      </ContentPanelToolbar>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-default bg-surface px-3.5 py-2.5 text-xs shadow-xs">
-        <span className="inline-flex items-center gap-1.5 font-medium text-secondary">
-          <Icon name={IconName.Restart} className="h-3.5 w-3.5 text-subtle" />
-          Explicit recovery
-        </span>
-        <Stat label="attempts" value={String(record.attempts.length)} />
-        <Stat
-          label={suspensions.length === 1 ? 'suspension' : 'suspensions'}
-          value={String(suspensions.length)}
-        />
-        <Stat label="running" value={formatSpan(active)} />
-        <Stat
-          label="end to end"
-          value={formatSpan(record.endAt - record.startAt)}
-        />
-        <span className="basis-full text-muted md:ml-auto md:basis-auto">
-          No journal replay: every attempt ran the handler from its first line,
-          and each action below belongs only to its attempt.
-        </span>
-      </div>
-      {view === 'attempts' ? (
-        <AttemptList
-          record={record}
-          expanded={expanded}
-          onExpandedChange={setOne}
-        />
-      ) : (
-        <div className="min-w-0 overflow-x-auto">
-          {focus !== undefined && (
-            <div className="mb-2 flex items-center gap-2 rounded-lg border border-accent/30 bg-accent-subtle px-3 py-1.5 text-xs text-accent-strong">
-              <Icon name={IconName.ZoomIn} className="h-3.5 w-3.5" />
-              Zoomed to attempt {focus}: the time axis starts when it started.
-              <Button
-                variant="secondary"
-                onClick={() => setFocus(undefined)}
-                className="ml-auto px-2 py-0.5 text-xs"
+    <ContentPanelSection>
+      <div className="flex min-w-0 flex-col gap-3 px-3 pt-3 pb-6">
+        <ContentPanelToolbar className="items-center">
+          {view === 'waterfall' && focus === undefined && (
+            <div className="flex items-center rounded-xl border border-default bg-muted p-0.5">
+              <button
+                type="button"
+                className={toggleStyles({ isOn: !isCompressed })}
+                onClick={() => setCompress(false)}
               >
-                Show every attempt
-              </Button>
+                Real time
+              </button>
+              <button
+                type="button"
+                className={toggleStyles({ isOn: isCompressed })}
+                onClick={() => setCompress(true)}
+              >
+                Compress gaps
+              </button>
             </div>
           )}
-          <AttemptWaterfall
-            record={focusedRecord}
-            focusedAttempt={focus}
-            onFocusAttempt={setFocus}
-            scale={scale}
-            title={title}
+          <HoverTooltip content={allExpanded ? 'Collapse all' : 'Expand all'}>
+            <Button
+              variant="icon"
+              onClick={allExpanded ? collapseAll : expandAll}
+              aria-label={allExpanded ? 'Collapse all' : 'Expand all'}
+            >
+              <Icon
+                name={
+                  allExpanded
+                    ? IconName.ListChevronsDownUp
+                    : IconName.ListChevronsUpDown
+                }
+                className="h-4 w-4"
+              />
+            </Button>
+          </HoverTooltip>
+          {toolbarExtra}
+        </ContentPanelToolbar>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-default bg-surface px-3.5 py-2.5 text-xs shadow-xs">
+          <span className="inline-flex items-center gap-1.5 font-medium text-secondary">
+            <Icon name={IconName.Restart} className="h-3.5 w-3.5 text-subtle" />
+            Explicit recovery
+          </span>
+          <Stat label="attempts" value={String(record.attempts.length)} />
+          <Stat
+            label={suspensions.length === 1 ? 'suspension' : 'suspensions'}
+            value={String(suspensions.length)}
+          />
+          <Stat label="running" value={formatSpan(active)} />
+          <Stat
+            label="end to end"
+            value={formatSpan(record.endAt - record.startAt)}
+          />
+          <span className="basis-full text-muted md:ml-auto md:basis-auto">
+            No journal replay: every attempt ran the handler from its first
+            line, and each action below belongs only to its attempt.
+          </span>
+        </div>
+        {view === 'attempts' ? (
+          <AttemptList
+            record={record}
             expanded={expanded}
             onExpandedChange={setOne}
           />
-          <Legend />
-        </div>
-      )}
-    </div>
+        ) : (
+          <div className="min-w-0 overflow-x-auto">
+            {focus !== undefined && (
+              <div className="mb-2 flex items-center gap-2 rounded-lg border border-accent/30 bg-accent-subtle px-3 py-1.5 text-xs text-accent-strong">
+                <Icon name={IconName.ZoomIn} className="h-3.5 w-3.5" />
+                Zoomed to attempt {focus}: the time axis starts when it started.
+                <Button
+                  variant="secondary"
+                  onClick={() => setFocus(undefined)}
+                  className="ml-auto px-2 py-0.5 text-xs"
+                >
+                  Show every attempt
+                </Button>
+              </div>
+            )}
+            <AttemptWaterfall
+              record={focusedRecord}
+              focusedAttempt={focus}
+              onFocusAttempt={setFocus}
+              scale={scale}
+              title={title}
+              expanded={expanded}
+              onExpandedChange={setOne}
+            />
+            <Legend />
+          </div>
+        )}
+      </div>
+    </ContentPanelSection>
   );
 }
 
