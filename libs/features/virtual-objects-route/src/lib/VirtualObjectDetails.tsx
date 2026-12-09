@@ -14,11 +14,17 @@ import {
 } from './VirtualObjectInbox';
 import { useMemo } from 'react';
 import { Skeleton } from '@restate/ui-loading';
+import { useIsSessionObject } from '@restate/data-access-admin-api-hooks';
+import { SessionObjectDatabase } from './SessionObjectDatabase';
 
 type InboxResponse = components['schemas']['VirtualObjectInboxResponse'];
 type InvocationsResponse =
   components['schemas']['VirtualObjectInvocationsResponse'];
-export type VirtualObjectInstanceTab = 'exclusive' | 'recent' | 'state';
+export type VirtualObjectInstanceTab =
+  | 'exclusive'
+  | 'recent'
+  | 'state'
+  | 'database';
 
 const TAB_QUERY_PARAM = 'tab';
 
@@ -51,6 +57,7 @@ export function virtualObjectInstanceTabFromSearch(
 ): VirtualObjectInstanceTab {
   const tab = searchParams.get(TAB_QUERY_PARAM);
   if (tab === 'state') return 'state';
+  if (tab === 'database') return 'database';
   return tab === 'exclusive' ? 'exclusive' : 'recent';
 }
 
@@ -84,6 +91,7 @@ export function VirtualObjectDetails({
     (inboxData && !inboxData.truncated
       ? (inboxData.rows?.length ?? 0)
       : undefined);
+  const isSessionObject = useIsSessionObject(identity.service);
   const tabs = useMemo<ContentPanelTabs>(
     () => ({
       items: [
@@ -95,11 +103,12 @@ export function VirtualObjectDetails({
           ),
         },
         { id: 'state', label: 'State' },
+        ...(isSessionObject ? [{ id: 'database', label: 'Database' }] : []),
       ],
       defaultId: 'recent',
       queryParam: TAB_QUERY_PARAM,
     }),
-    [inboxCount, isInboxPending],
+    [inboxCount, isInboxPending, isSessionObject],
   );
 
   return (
@@ -109,7 +118,9 @@ export function VirtualObjectDetails({
     >
       <ContentPanelBody bottomSpace>
         <ContentPanelSection flush>
-          {tab === 'state' ? (
+          {tab === 'database' && isSessionObject ? (
+            <SessionObjectDatabase identity={identity} />
+          ) : tab === 'state' ? (
             <KeyedServiceState
               identity={identity}
               deploymentId={deploymentId}

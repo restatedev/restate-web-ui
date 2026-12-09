@@ -3752,6 +3752,96 @@
           }
         }
       }
+    },
+    "/internal/services/{service}/query/{key}": {
+      "post": {
+        "tags": ["service"],
+        "summary": "Query the database of a Session Object key",
+        "description": "Runs one read-only SQL statement on the committed state of a Session Object key. The leader of the key's partition runs it on the service's deployment.",
+        "operationId": "query_session_object",
+        "parameters": [
+          {
+            "name": "service",
+            "in": "path",
+            "required": true,
+            "description": "Session Object name.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "description": "Session Object key.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionObjectQueryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The columns and rows of the statement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionObjectQueryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8838,6 +8928,83 @@
             "items": {
               "$ref": "#/components/schemas/FilterItem"
             }
+          }
+        }
+      },
+      "SessionObjectQueryRequest": {
+        "type": "object",
+        "required": ["sql"],
+        "properties": {
+          "sql": {
+            "type": "string",
+            "description": "One SQL statement. Writes are refused."
+          },
+          "params": {
+            "type": "array",
+            "items": {}
+          },
+          "database": {
+            "type": "string",
+            "description": "One of the key's other databases, by name. Defaults to the object database."
+          },
+          "maxRows": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "At most 1000."
+          }
+        }
+      },
+      "SessionObjectQueryValue": {
+        "description": "A SQL value: an integer past 2^53 is { $bigint }, a blob is { $blob } in base64.",
+        "oneOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "required": ["$bigint"],
+            "properties": {
+              "$bigint": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["$blob"],
+            "properties": {
+              "$blob": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "nullable": true
+      },
+      "SessionObjectQueryResponse": {
+        "type": "object",
+        "required": ["columns", "rows", "truncated"],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/SessionObjectQueryValue"
+              }
+            }
+          },
+          "truncated": {
+            "type": "boolean"
           }
         }
       }

@@ -1521,6 +1521,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/internal/services/{service}/query/{key}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Query the database of a Session Object key
+     * @description Runs one read-only SQL statement on the committed state of a Session Object key. The leader of the key's partition runs it on the service's deployment.
+     */
+    post: operations['query_session_object'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5210,6 +5230,33 @@ export interface components {
       };
       range?: string;
       appliedFilters?: components['schemas']['FilterItem'][];
+    };
+    SessionObjectQueryRequest: {
+      /** @description One SQL statement. Writes are refused. */
+      sql: string;
+      params?: unknown[];
+      /** @description One of the key's other databases, by name. Defaults to the object database. */
+      database?: string;
+      /** @description At most 1000. */
+      maxRows?: number;
+    };
+    /** @description A SQL value: an integer past 2^53 is { $bigint }, a blob is { $blob } in base64. */
+    SessionObjectQueryValue:
+      | (
+          | number
+          | string
+          | {
+              $bigint: string;
+            }
+          | {
+              $blob: string;
+            }
+        )
+      | null;
+    SessionObjectQueryResponse: {
+      columns: string[];
+      rows: components['schemas']['SessionObjectQueryValue'][][];
+      truncated: boolean;
     };
   };
   responses: {
@@ -9314,6 +9361,67 @@ export interface operations {
         };
       };
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  query_session_object: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Session Object name. */
+        service: string;
+        /** @description Session Object key. */
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SessionObjectQueryRequest'];
+      };
+    };
+    responses: {
+      /** @description The columns and rows of the statement */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SessionObjectQueryResponse'];
+        };
+      };
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+      503: {
         headers: {
           [name: string]: unknown;
         };
