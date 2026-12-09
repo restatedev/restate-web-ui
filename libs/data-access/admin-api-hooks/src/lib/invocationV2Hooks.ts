@@ -115,18 +115,32 @@ export function useListInvocationsV2(
   };
 }
 
+export type QueryKeyScope = { scope?: string };
+
+function scopedQueryKey<Key extends readonly unknown[]>(
+  queryKey: Key,
+  scope: string | undefined,
+) {
+  return scope ? ([...queryKey, { scope }] as unknown as Key) : queryKey;
+}
+
 export function useSummaryInvocationsV2(
   body: components['schemas']['SummaryInvocationsV2RequestBody'],
   options?: HookQueryOptions<'/query/v2/invocations/summary', 'post'>,
+  { scope }: QueryKeyScope = {},
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
-  const queryOptions = adminApi(
+  const apiOptions = adminApi(
     'query',
     '/query/v2/invocations/summary',
     'post',
     { baseUrl, body },
   );
+  const queryOptions = {
+    ...apiOptions,
+    queryKey: scopedQueryKey(apiOptions.queryKey, scope),
+  };
   const result = useQuery({
     ...queryOptions,
     ...options,
@@ -259,7 +273,10 @@ export function useInvocationTransitionSort(): InvocationTransitionSort {
 export function useProgressiveInvocationSummaryV2(
   body: Omit<components['schemas']['SummaryInvocationsV2RequestBody'], 'view'>,
   options?: HookQueryOptions<'/query/v2/invocations/summary', 'post'>,
-  { withBreakdowns = true }: { withBreakdowns?: boolean } = {},
+  {
+    withBreakdowns = true,
+    scope,
+  }: { withBreakdowns?: boolean } & QueryKeyScope = {},
 ) {
   const isFromStats = useCanSummarizeInvocationsFromStats(body);
   const requestsBreakdowns = withBreakdowns && !isFromStats;
@@ -268,6 +285,7 @@ export function useProgressiveInvocationSummaryV2(
       ? { ...body, mode: { type: 'exact' }, view: 'all' }
       : { ...body, view: 'stages' },
     options,
+    { scope },
   );
   const refinableStageNames = useMemo(
     () =>
@@ -284,6 +302,7 @@ export function useProgressiveInvocationSummaryV2(
       ...options,
       enabled: options?.enabled !== false && requestsBreakdowns,
     },
+    { scope },
   );
   const data = useMemo(
     () =>
@@ -326,15 +345,18 @@ export function useProgressiveInvocationSummaryV2(
 export function useInboxInvocationsBreakdownV2(
   body: components['schemas']['InboxInvocationsBreakdownV2RequestBody'],
   options?: HookQueryOptions<'/query/v2/invocations/inbox', 'post'>,
+  { scope }: QueryKeyScope = {},
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
-  const queryOptions = adminApi(
-    'query',
-    '/query/v2/invocations/inbox',
-    'post',
-    { baseUrl, body },
-  );
+  const apiOptions = adminApi('query', '/query/v2/invocations/inbox', 'post', {
+    baseUrl,
+    body,
+  });
+  const queryOptions = {
+    ...apiOptions,
+    queryKey: scopedQueryKey(apiOptions.queryKey, scope),
+  };
   const result = useQuery({
     ...queryOptions,
     ...options,

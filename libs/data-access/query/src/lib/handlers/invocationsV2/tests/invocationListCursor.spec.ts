@@ -61,7 +61,8 @@ describe('POST /query/v2/invocations after a cursor', () => {
     `);
     expect(
       sql.slice(1).map((statement) => statement.match(/IN \(([^)]*)\)/)?.[1]),
-    ).toEqual(["'inv_b', 'inv_a'", "'inv_b', 'inv_a'"]);
+    ).toEqual(["'inv_b', 'inv_a'", "'inv_b', 'inv_a'", "'inv_b', 'inv_a'"]);
+    expect(sql.at(-1)).toContain('FROM sys_journal_events');
   });
 
   it('keeps paging through rows that share one timestamp', async () => {
@@ -236,6 +237,91 @@ describe('POST /query/v2/invocations after a cursor', () => {
             LIMIT 250",
       ]
     `);
+  });
+
+  it('ends a sampled page that read entries exactly', async () => {
+    const ids = Array.from({ length: 251 }, (_, index) => `inv_${index}`);
+    const readAt = (index: number) =>
+      new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString();
+    setResponder((statement) => {
+      if (statement.includes('COUNT(1) AS queue_count')) {
+        return [{ queue_count: 1 }];
+      }
+      if (statement.includes('FROM sys_vqueues v')) {
+        return ids.map((id, index) => ({ id, transitioned_at: readAt(index) }));
+      }
+      if (statement.includes('FROM sys_invocation i')) {
+        return ids.map((id) => rawInvocation(id));
+      }
+      return ids.map((entry_id, index) => ({
+        entry_id,
+        stage: 'paused',
+        status: 'paused',
+        transitioned_at: readAt(index),
+      }));
+    });
+
+    const response = await post('/v2/invocations', {
+      filters: [
+        status(['paused']),
+        {
+          field: 'target_service_name',
+          type: 'STRING_LIST',
+          operation: 'IN',
+          value: ['myService'],
+        },
+      ],
+      sort: { field: 'transitioned_at', order: 'ASC' },
+      mode: { type: 'sampled', sampleSize: 1000 },
+    });
+    const body = await response.json();
+
+    expect(body).toMatchObject({ mode: 'exact', isPartial: false });
+    expect(body.rows).toHaveLength(250);
+    expect(body.next).toBeUndefined();
+  });
+
+  it('ends a sampled page read from the entry index', async () => {
+    const ids = Array.from({ length: 251 }, (_, index) => `inv_${index}`);
+    const readAt = (index: number) =>
+      new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString();
+    setResponder((statement) => {
+      if (statement.includes('FROM _idx_entry_by_stage')) {
+        return ids.map((entry_id, index) => ({
+          entry_id,
+          transitioned_at: readAt(index),
+        }));
+      }
+      if (statement.includes('FROM sys_invocation i')) {
+        return ids.map((id) => rawInvocation(id));
+      }
+      return ids.map((entry_id, index) => ({
+        entry_id,
+        stage: 'paused',
+        status: 'paused',
+        transitioned_at: readAt(index),
+      }));
+    });
+
+    const response = await post(
+      '/v2/invocations',
+      {
+        filters: [status(['paused'])],
+        sort: { field: 'transitioned_at', order: 'ASC' },
+        mode: { type: 'sampled', sampleSize: 1000 },
+      },
+      {
+        'content-type': 'application/json',
+        'x-restate-features': 'indexes_v1',
+        'x-restate-ui-features': 'indexes_v1',
+      },
+    );
+    const body = await response.json();
+
+    expect(sql[0]).toContain('FROM _idx_entry_by_stage');
+    expect(body).toMatchObject({ mode: 'exact' });
+    expect(body.rows).toHaveLength(250);
+    expect(body.next).toBeUndefined();
   });
 
   it('bounds the entries of the service semi-join', async () => {

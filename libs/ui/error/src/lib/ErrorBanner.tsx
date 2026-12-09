@@ -42,7 +42,9 @@ function SingleError({
         error={error}
         className={className}
         isTransient={isTransient}
-      />
+      >
+        {children}
+      </RestateServerError>
     );
   }
 

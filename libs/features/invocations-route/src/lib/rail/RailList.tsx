@@ -110,7 +110,7 @@ export function RailSection({
 const checkStyles = tv({
   slots: {
     row: 'flex h-7.5 w-full min-w-0 items-center gap-1.5 rounded-lg border border-transparent pr-2 pl-1 text-0.5xs text-primary hover:bg-tint-subtle',
-    label: 'min-w-0 flex-1 truncate',
+    label: 'min-w-0 flex-1 truncate leading-4',
   },
   variants: {
     isStrong: { true: { row: 'font-medium' } },

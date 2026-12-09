@@ -1,11 +1,13 @@
 import userEvent from '@testing-library/user-event';
-import type { Invocation } from '@restate/data-access-admin-api-spec';
+import type { Invocation, Service } from '@restate/data-access-admin-api-spec';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Status } from './Status';
 
 const apiHooks = vi.hoisted(() => ({
   useGetPausedError: vi.fn(),
   useGetTransientError: vi.fn(),
+  useListServices: vi.fn(),
+  useDeploymentDetails: vi.fn(),
 }));
 
 vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
@@ -14,12 +16,16 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   >()),
   useGetPausedError: apiHooks.useGetPausedError,
   useGetTransientError: apiHooks.useGetTransientError,
+  useListServices: apiHooks.useListServices,
+  useDeploymentDetails: apiHooks.useDeploymentDetails,
 }));
 
 interface ErrorQueryResult {
   data?: {
     message?: string;
     relatedRestateErrorCode?: string;
+    relatedCommandIndex?: number;
+    relatedCommandType?: string;
     stack?: string;
     pausedAt?: string;
   };
@@ -57,7 +63,48 @@ function setResult(kind: LazyErrorKind, result: ErrorQueryResult) {
   }
 }
 
+let services: Map<string, Service>;
+
+function payments(
+  retryPolicy: Service['retry_policy'],
+  handlerPolicy: NonNullable<Service['handlers'][number]['retry_policy']> = {},
+) {
+  return new Map([
+    [
+      'Payments',
+      {
+        name: 'Payments',
+        retry_policy: retryPolicy,
+        handlers: [{ name: 'charge', retry_policy: handlerPolicy }],
+      } as unknown as Service,
+    ],
+  ]);
+}
+
+const DEFAULT_POLICY = {
+  initial_interval: '500ms',
+  exponentiation_factor: 2,
+  max_attempts: 70,
+  max_interval: '1m',
+  on_max_attempts: 'Pause',
+} as const;
+
+let deploymentResult: {
+  data?: { services: Service[] };
+  isPending: boolean;
+  isError: boolean;
+};
+
 beforeEach(() => {
+  services = new Map();
+  apiHooks.useListServices.mockImplementation(() => ({ data: services }));
+  deploymentResult = { data: undefined, isPending: false, isError: true };
+  apiHooks.useDeploymentDetails.mockImplementation(
+    (_deployment: string, options?: { enabled?: boolean }) =>
+      options?.enabled === false
+        ? { data: undefined, isPending: true, isError: false }
+        : deploymentResult,
+  );
   pausedResult = { data: undefined, error: null, isPending: false };
   transientResult = { data: undefined, error: null, isPending: false };
   apiHooks.useGetPausedError.mockImplementation(
@@ -296,6 +343,7 @@ describe('fit density', () => {
           {
             id: 'inv-running',
             status: 'running',
+            isRetrying: true,
             retry_count: 2,
             last_start_at: now,
             running_at: now,
@@ -306,6 +354,26 @@ describe('fit density', () => {
 
     expect(screen.getByText('attempt for')).toBeTruthy();
     expect(screen.queryByText(/Current attempt/)).toBeNull();
+  });
+
+  it('keeps the running time for an invocation that resumed without failing', () => {
+    render(
+      <Status
+        density="fit"
+        invocation={
+          {
+            id: 'inv-resumed',
+            status: 'running',
+            isRetrying: false,
+            retry_count: 4,
+            last_start_at: now,
+            running_at: now,
+          } as Invocation
+        }
+      />,
+    );
+
+    expect(screen.queryByText('attempt for')).toBeNull();
   });
 
   it('names the retrying error chip by its attempt', () => {
@@ -520,4 +588,291 @@ describe('time next to the status', () => {
       expect(timeText(container)).toMatch(/^\dh/);
     },
   );
+});
+
+describe('attempts left', () => {
+  function backingOffCharge(retryAttempts: number) {
+    return {
+      id: 'inv-charge',
+      status: 'backing-off',
+      isRetrying: true,
+      retry_count: retryAttempts,
+      target_service_name: 'Payments',
+      target_handler_name: 'charge',
+      vqueue: { retry_attempts: retryAttempts },
+    } as unknown as Invocation;
+  }
+
+  it('says how many attempts of the limit failed and that it pauses after', () => {
+    services = payments(DEFAULT_POLICY);
+    render(<Status invocation={backingOffCharge(10)} timeline={false} />);
+
+    expect(screen.getByText(/^10 of 70 attempts failed/)).toBeTruthy();
+    expect(screen.getByText('· then pauses')).toBeTruthy();
+    expect(screen.queryByText(/2nd/)).toBeNull();
+  });
+
+  it('takes the policy from the pinned deployment, not the latest one', () => {
+    services = payments(DEFAULT_POLICY);
+    deploymentResult = {
+      data: {
+        services: [
+          ...payments(DEFAULT_POLICY, {
+            max_attempts: 6,
+            on_max_attempts: 'Kill',
+          }).values(),
+        ],
+      },
+      isPending: false,
+      isError: false,
+    };
+    render(
+      <Status
+        invocation={{
+          ...backingOffCharge(4),
+          pinned_deployment_id: 'dp_old',
+        }}
+        timeline={false}
+      />,
+    );
+
+    expect(apiHooks.useDeploymentDetails).toHaveBeenCalledWith(
+      'dp_old',
+      expect.objectContaining({ enabled: true }),
+    );
+    expect(screen.getByText(/^4 of 6 attempts failed/)).toBeTruthy();
+    expect(screen.getByText('· then gets killed')).toBeTruthy();
+  });
+
+  it('waits for the pinned deployment before naming the limit', () => {
+    services = payments(DEFAULT_POLICY);
+    deploymentResult = { data: undefined, isPending: true, isError: false };
+    render(
+      <Status
+        invocation={{
+          ...backingOffCharge(4),
+          pinned_deployment_id: 'dp_old',
+        }}
+        timeline={false}
+      />,
+    );
+
+    expect(screen.queryByText(/of 70/)).toBeNull();
+    expect(screen.getByText('4th')).toBeTruthy();
+  });
+
+  it('keeps the ordinal when the pinned deployment cannot be read', () => {
+    services = payments(DEFAULT_POLICY);
+    deploymentResult = { data: undefined, isPending: false, isError: true };
+    render(
+      <Status
+        invocation={{
+          ...backingOffCharge(4),
+          pinned_deployment_id: 'dp_old',
+        }}
+        timeline={false}
+      />,
+    );
+
+    expect(screen.queryByText(/of 70/)).toBeNull();
+    expect(screen.getByText('4th')).toBeTruthy();
+  });
+
+  it('follows a handler override that kills', () => {
+    services = payments(DEFAULT_POLICY, {
+      max_attempts: 6,
+      on_max_attempts: 'Kill',
+    });
+    render(<Status invocation={backingOffCharge(4)} timeline={false} />);
+
+    expect(screen.getByText(/^4 of 6 attempts failed/)).toBeTruthy();
+    expect(screen.getByText('· then gets killed')).toBeTruthy();
+  });
+
+  it('says there is no limit when the policy has none', () => {
+    services = payments({ ...DEFAULT_POLICY, max_attempts: null });
+    render(<Status invocation={backingOffCharge(12)} timeline={false} />);
+
+    expect(screen.getByText(/^12 attempts failed/)).toBeTruthy();
+    expect(screen.getByText('· no limit')).toBeTruthy();
+  });
+
+  it('keeps the ordinal when the service policy is unknown', () => {
+    render(<Status invocation={backingOffCharge(10)} timeline={false} />);
+
+    expect(screen.getByText('10th')).toBeTruthy();
+    expect(screen.queryByText(/of 70/)).toBeNull();
+  });
+
+  it('keeps the short ordinal in fit cells', () => {
+    services = payments(DEFAULT_POLICY);
+    render(
+      <Status
+        density="fit"
+        invocation={backingOffCharge(10)}
+        timeline={false}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Last failure, 10th attempt' }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/of 70/)).toBeNull();
+  });
+
+  it('puts the line in the hover note instead of the failed attempts', async () => {
+    const user = userEvent.setup();
+    services = payments(DEFAULT_POLICY);
+    render(<Status density="fit" invocation={backingOffCharge(10)} />);
+
+    await user.hover(screen.getByText('Backing off'));
+
+    expect(
+      await screen.findByText('10 of 70 attempts failed · then pauses'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Failed attempts')).toBeNull();
+  });
+});
+
+describe('kind of the last error', () => {
+  function heldUp(
+    status: 'backing-off' | 'paused',
+    errorCode: string,
+    relatedCommandType?: string,
+  ) {
+    return {
+      id: `inv-${status}`,
+      status,
+      isRetrying: status === 'backing-off',
+      retry_count: 3,
+      last_failure_error_code: errorCode,
+      last_failure_related_command_type: relatedCommandType,
+    } as Invocation;
+  }
+
+  it('names a handler error in the retrying error chip', () => {
+    render(
+      <Status invocation={heldUp('backing-off', 'RT0007')} timeline={false} />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Handler error' })).toBeTruthy();
+    expect(screen.queryByText(/3rd/)).toBeNull();
+  });
+
+  it('names a journal mismatch in the paused error chip', () => {
+    render(
+      <Status
+        invocation={heldUp('paused', 'RT0016', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Journal mismatch' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Mismatch')).toBeTruthy();
+    expect(screen.queryByText('after…')).toBeNull();
+  });
+
+  it('keeps the attempt for an error in a run block', () => {
+    render(
+      <Status
+        invocation={heldUp('backing-off', 'RT0007', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /3rd attempt/ })).toBeTruthy();
+    expect(screen.queryByText('Handler error')).toBeNull();
+  });
+
+  it('names the error the popover loaded when the row is older', async () => {
+    transientResult = {
+      data: {
+        message: 'Deployment is unreachable',
+        relatedRestateErrorCode: 'RT0007',
+        relatedCommandIndex: 1,
+        relatedCommandType: 'Run',
+      },
+      error: null,
+      isPending: false,
+    };
+    render(
+      <Status
+        invocation={heldUp('backing-off', 'RT0016', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Journal mismatch' }));
+
+    expect(await screen.findByText('Deployment is unreachable')).toBeTruthy();
+    expect(screen.getByText('Last failure')).toBeTruthy();
+    expect(screen.queryByText(/Journal mismatch/)).toBeNull();
+    expect(screen.getByText('Mismatch')).toBeTruthy();
+  });
+
+  it('keeps the kind of the row on the chip when an error is cached', () => {
+    transientResult = {
+      data: {
+        message: 'Journal mismatch at command 2',
+        relatedRestateErrorCode: 'RT0016',
+        relatedCommandIndex: 2,
+        relatedCommandType: 'Run',
+      },
+      error: null,
+      isPending: false,
+    };
+    apiHooks.useGetTransientError.mockImplementation(() => transientResult);
+    render(
+      <Status invocation={heldUp('backing-off', 'RT0007')} timeline={false} />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Handler error' })).toBeTruthy();
+    expect(screen.queryByText('Mismatch')).toBeNull();
+  });
+
+  it('names the loaded error when the row had no kind yet', async () => {
+    pausedResult = {
+      data: {
+        message: 'Journal mismatch at command 2',
+        relatedRestateErrorCode: 'RT0016',
+        relatedCommandIndex: 2,
+        relatedCommandType: 'Run',
+      },
+      error: null,
+      isPending: false,
+    };
+    render(
+      <Status
+        invocation={heldUp('paused', 'RT0007', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /after…/ }));
+
+    expect(
+      await screen.findByText('Journal mismatch · Paused after'),
+    ).toBeTruthy();
+  });
+
+  it('drops the kind of the row when the pause was manual', async () => {
+    pausedResult = {
+      data: { pausedAt: '2026-11-25T15:42:16.165Z' },
+      error: null,
+      isPending: false,
+    };
+    render(
+      <Status
+        invocation={heldUp('paused', 'RT0016', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Journal mismatch' }));
+
+    expect(await screen.findByText('Paused manually')).toBeTruthy();
+    expect(screen.queryByText(/Journal mismatch/)).toBeNull();
+  });
 });

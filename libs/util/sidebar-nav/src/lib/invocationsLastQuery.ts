@@ -15,7 +15,12 @@ const lastQueryByScope = new Map<string, URLSearchParams>();
 
 function isPersistedKey(key: string): boolean {
   return (
-    key.startsWith('filter_') || key.startsWith('sort_') || key === 'column'
+    key.startsWith('filter_') ||
+    key.startsWith('sort_') ||
+    key === 'column' ||
+    key === 'scan' ||
+    key === 'view' ||
+    key === 'view_name'
   );
 }
 

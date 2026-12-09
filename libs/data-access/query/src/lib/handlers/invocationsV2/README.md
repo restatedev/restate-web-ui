@@ -47,6 +47,16 @@ predicates. A `sys_vqueues` sample keeps only the requested stages, so finished
 entries don't fill the sample of a live status. The service branch samples `sys_vqueues` and keeps the bounded
 metadata semi-join.
 
+Restate 1.8.1 stalls every query on the server, until the client disconnects,
+while a `LIMIT` sample of `sys_vqueues` feeds an `IN` semi-join. Exact
+semi-joins, a `LIMIT` inside the `IN` and an outer `LIMIT` are fine, and 1.8.2
+answers every shape. So when entries have no target columns,
+`semiJoinReadMode` reads them exactly whenever a query has the metadata
+semi-join: the list's metadata branch, the count and the summary breakdowns.
+Each keeps the 100,000-queue bound (the list and the count also run the
+sentinel), the response says `mode: 'exact'` without `sample`, and the read
+scans the whole stage instead of `LIMIT S` rows.
+
 | Filters                                                                                                                                          | Sorts                       |
 | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
 | ID/status, target service/type/key/handler, pinned deployment, caller fields, idempotency, created/modified/completed time, scope, and limit key | none, created, transitioned |
@@ -89,8 +99,9 @@ stopped; rows the other half returned beyond it come again on the next page,
 and the UI drops repeated IDs. `created_at` never changes, so pages neither
 repeat nor skip rows. An entry that transitions after it was shown moves to the
 top of a `DESC` list (it shows up after a refresh) or comes again at the end of
-an `ASC` one. Without a sort (no stable order) or in sampled mode (the sample
-moves) there is no next page, and rows without a sort value (`NULLS LAST`)
+an `ASC` one. Without a sort (no stable order) or for a sampled request (the
+sample moves, and `after` needs exact mode even when the page was read
+exactly) there is no next page, and rows without a sort value (`NULLS LAST`)
 appear only on the first.
 
 ### Servers with stage columns (1.8.2)
@@ -148,6 +159,15 @@ entries (no status filter, or any terminal status) keeps the plans above: V1
 resolves each entry's target from its queue, so filtering finished entries is
 slower than `sys_invocation_status`, and V2 is no faster.
 
+### Last error kind
+
+Rows of a list page that are backing off or paused and have no error code from
+`sys_invocation` also get the error code and related command index and type of
+their last error, for the error chip. Only the rows of the page are read, and a failed read
+leaves them without a kind:
+
+`SELECT id, last_value(<error code>), last_value(<related command index>), last_value(<related command type>) FROM sys_journal_events WHERE id IN (...) AND event_type IN ('TransientError', 'Paused') GROUP BY id`, taking a `Paused` event's `last_failure`.
+
 ## `POST /query/v2/invocations/summary`
 
 Fields listed in `highlightFields` are omitted from SQL and returned as
@@ -159,11 +179,15 @@ the aggregate population.
 | VQueue stages                      | Exact service/stage counters from `sys_vqueue_meta`                                                                                           |
 | VQueue stages with service filter  | The same metadata counters with `vm.service_name IN (...)`                                                                                    |
 | VQueue breakdowns                  | Independent stage-pruned inbox and finished status aggregates from `sys_vqueues`                                                              |
-| VQueue, sampled scope/limit filter | Exact filtered metadata counters; sampled breakdowns use a bounded metadata-ID semi-join                                                      |
+| VQueue, sampled scope/limit filter | Exact filtered metadata counters; breakdowns use a bounded metadata-ID semi-join, sampled only when entries have target columns (else exact)  |
 | The same on V2, scope `=` or `IN`  | Both breakdowns filter `v.scope` inside the sample, which reads only that scope's partition; exact unless the sample fills                    |
-| Count-only, VQueue-compatible      | Scalar filtered `COUNT(1)` from `sys_vqueues`: entry filters for live statuses when entries name their target, else a bounded semi-join       |
+| Count-only, VQueue-compatible      | Scalar filtered `COUNT(1)` from `sys_vqueues`: entry filters for live statuses when entries name their target, else a metadata semi-join      |
 | Count-only fallback                | Scalar filtered `COUNT(1)` from `sys_invocation_status`; without the stage columns, joining state only for statuses that require it           |
 | Applied service or other filter    | Filtered `sys_invocation_status`, grouped by service and response-defined bucket; without the stage columns, `LEFT JOIN sys_invocation_state` |
+
+The count's metadata semi-join is unbounded for exact requests. A sampled
+request samples entries that have target columns; otherwise it reads them
+exactly with the 100,000-queue bound and the sentinel.
 
 The response keeps coarse `stageBuckets` separate from `statusBuckets`, so
 exact metadata totals are not reconstructed from rounded status estimates. With
@@ -226,3 +250,5 @@ All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists ar
 - Add metadata/status/state joins only when the requested fields require them.
 - In sampled list branches, put `LIMIT S` on the population before user
   filtering, sorting, and joins.
+- Never feed a `LIMIT` sample of `sys_vqueues` into an `IN` semi-join when
+  entries have no target columns (1.8.1 stalls); read exactly there.

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getInvocationPresetSearch,
   getInvocationStatusPreset,
+  hasScopingFilter,
   listInvocationPresets,
 } from './InvocationsSidebarItem';
 
@@ -179,5 +180,17 @@ describe('invocation status presets', () => {
       filter_status: statusParam('IN', ['paused', 'backing-off']),
     });
     expect(getInvocationStatusPreset(params)).toBe('custom');
+  });
+
+  it('tells a created-at range apart from the preset it narrows', () => {
+    const params = new URLSearchParams(
+      getInvocationPresetSearch('stuck', 'entry-tables'),
+    );
+    expect(hasScopingFilter(params)).toBe(false);
+    params.set(
+      'filter_created_at',
+      JSON.stringify({ operation: 'AFTER', value: 'now-1h' }),
+    );
+    expect(hasScopingFilter(params)).toBe(true);
   });
 });

@@ -23,10 +23,12 @@ import {
 import {
   getInvocationPreset,
   getInvocationPresetSearch,
+  getDefaultInvocationView,
   getDefaultInvocationsPreset,
   getInvocationsLastQuery,
   getInvocationsTransitionSort,
   matchesAnyInvocationPreset,
+  savedViewHref,
   useInvocationsLastQuery,
   useInvocationsRecent,
   type InvocationPreset,
@@ -115,6 +117,9 @@ import {
   resolveInvocationPopulationCount,
 } from './invocationSummaryMatchCount';
 import { RefreshButton } from './RefreshButton';
+import { NewInvocationsPill } from './NewInvocationsPill';
+import { NO_NEW_INVOCATIONS } from './newInvocationCounts';
+import { useNewInvocationsPoller } from './useNewInvocationsPoller';
 import { ViewMenu } from './ViewMenu';
 import {
   BatchBannerCell,
@@ -145,6 +150,12 @@ import { Link } from '@restate/ui-link';
 import { InvocationsPanel } from './rail/InvocationsPanel';
 import { InfoButton } from './rail/RailList';
 import { Sort } from './QueryButton';
+import { InvocationsSavedViews } from './SavedViews';
+import {
+  SAVED_VIEW_QUERY_PARAM,
+  SCAN_QUERY_PARAM,
+  SHARED_VIEW_NAME_PARAM,
+} from '@restate/util-sidebar-nav';
 
 const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   id: INVOCATION_TABLE_COLUMN_CONFIG.id.defaultWidth,
@@ -343,7 +354,9 @@ function Component() {
   const [listSampledOverride, setListSampledOverride] = useState<
     boolean | null
   >(null);
+  const urlScan = searchParams.get(SCAN_QUERY_PARAM);
   const listSampled =
+    (urlScan === 'partial' ? true : urlScan === 'complete' ? false : null) ??
     listSampledOverride ??
     invocationsListOptions.listSampledDefaultByPreset[listPreset] ??
     listSampledDefault;
@@ -361,6 +374,7 @@ function Component() {
     dataUpdatedAt: summaryUpdatedAt,
     isBreakdownLoading,
     isBreakdownError,
+    queryDurationMs: summaryQueryDurationMs,
   } = useInvocationSummary({
     filters: listInvocationsParameters.filters,
     countMode: 'estimate',
@@ -439,15 +453,24 @@ function Component() {
     if (loadedPageCount > 1) setListResets((count) => count + 1);
     return refetch();
   }, [loadedPageCount, refetch]);
+  const showNewInvocations = useCallback(() => {
+    setListResets((count) => count + 1);
+    return refetch();
+  }, [refetch]);
   const changeListMode = useCallback(
     (sampled: boolean) => {
       if (sampled === listSampled) {
         void refreshList();
+      } else if (urlScan) {
+        setSearchParams((prev) => {
+          prev.set(SCAN_QUERY_PARAM, sampled ? 'partial' : 'complete');
+          return prev;
+        });
       } else {
         setListSampledOverride(sampled);
       }
     },
-    [listSampled, refreshList],
+    [listSampled, refreshList, urlScan, setSearchParams],
   );
 
   const dataUpdate = pageError ? errorUpdatedAt : dataUpdatedAt;
@@ -481,6 +504,33 @@ function Component() {
     const timer = setTimeout(() => setIsSlowQuery(true), slowQueryMs);
     return () => clearTimeout(timer);
   }, [isFetching, searchString, listSampled, slowQueryMs]);
+
+  const summaryIsSettled =
+    summaryData !== undefined &&
+    !isSummaryFetching &&
+    !hasSummaryError &&
+    !SUMMARY_STAGES.some(isBreakdownLoading);
+  const newInvocations = useNewInvocationsPoller({
+    filters: listInvocationsParameters.filters,
+    breakdownSampleSize,
+    shown: summaryIsSettled
+      ? {
+          updatedAt: summaryUpdatedAt,
+          matchingCount: summaryMatchingCount,
+          byStage,
+          byStatus,
+          stageCountsArePartial: Boolean(summaryData.stageCountsArePartial),
+        }
+      : undefined,
+    shownQueryDurationMs: summaryQueryDurationMs,
+    shownIsRefreshing: isSummaryFetching,
+    shownFailed: hasSummaryError,
+    rowsFetchStartedAt: listFetchStartedAt,
+    rowsUpdatedAt: dataUpdate,
+    resetKey: listSampled ? 'partial' : 'complete',
+    enabled: !isLoading && data != null && !listError && !healthError,
+    slowQueryMs,
+  });
 
   const { statusChangedCount, matchingRowCount: listRowCount } = useMemo(
     () => getListRowCounts(data),
@@ -751,7 +801,10 @@ function Component() {
     const restorableSearchParams = stripTransientQueryParams(searchParams);
     saveLastQuery(restorableSearchParams);
     if (!matchesAnyInvocationPreset(restorableSearchParams)) {
-      setRecent({ type: 'custom', value: restorableSearchParams.toString() });
+      const recent = new URLSearchParams(restorableSearchParams);
+      recent.delete(SAVED_VIEW_QUERY_PARAM);
+      recent.delete(SHARED_VIEW_NAME_PARAM);
+      setRecent({ type: 'custom', value: recent.toString() });
     }
   }, [searchParams, saveLastQuery, setRecent]);
 
@@ -762,7 +815,7 @@ function Component() {
         dashboardUrl={observabilityDashboardUrl}
         onSwitchToPartial={() => {
           queryClient.cancelQueries({ queryKey });
-          setListSampledOverride(true);
+          changeListMode(true);
         }}
       />
     ) : undefined;
@@ -885,7 +938,7 @@ function Component() {
               >
                 <Button
                   variant="primary"
-                  onClick={() => setListSampledOverride(false)}
+                  onClick={() => changeListMode(false)}
                   size="xs"
                 >
                   Run a complete scan
@@ -948,6 +1001,10 @@ function Component() {
           <LoadMoreButton state={loadMoreState} onLoadMore={loadNextPage} />
         )}
       </Footnote>
+      <NewInvocationsPill
+        counts={isFetching ? NO_NEW_INVOCATIONS : newInvocations}
+        onClick={() => void showNewInvocations()}
+      />
     </InvocationTableLookContext.Provider>
   );
   const onboardingElement = (
@@ -985,6 +1042,13 @@ function Component() {
           inspect their journals, and intervene when execution needs attention.
         </ListPageHeader>
         <InvocationsPanel
+          leading={
+            <InvocationsSavedViews
+              searchParams={searchParams}
+              baseUrl={baseUrl}
+              scan={listSampled ? 'partial' : 'complete'}
+            />
+          }
           filterBar={
             <InvocationsForm
               key={formKey}
@@ -1397,6 +1461,10 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   // both carry params, so only a truly empty URL reaches here — this avoids
   // trapping a user who explicitly cleared their filters back to the All view.
   if (originalSearch === '') {
+    const defaultView = getDefaultInvocationView(scope);
+    if (defaultView) {
+      return redirect(savedViewHref('', defaultView));
+    }
     const preset = getDefaultInvocationsPreset();
     if (preset && preset !== 'all') {
       const presetSearch = getInvocationPresetSearch(preset, transitionSort);
@@ -1416,26 +1484,19 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
     params.delete('restore');
     const lastQuery = getInvocationsLastQuery(scope);
     if (lastQuery) {
-      Array.from(lastQuery.keys())
-        .filter(
-          (k) =>
-            k.startsWith(FILTER_QUERY_PREFIX) ||
-            k.startsWith(SORT_QUERY_PREFIX) ||
-            k === COLUMN_QUERY_PREFIX,
-        )
-        .forEach((k) => {
-          // Only restore keys the caller hasn't already set — explicit
-          // filter_*/sort_*/column on the URL always wins over the saved
-          // state. Restoring sort_* (incl. the `sort_field=none` no-sort
-          // marker) keeps a chosen No sorting from picking up the default
-          // sort on back-navigation; restoring column keeps
-          // preset-specific columns (idempotency_key, scheduled_start_at, …).
-          // The `column` key repeats per value, but the guard makes the first
-          // occurrence append all of them and the rest no-op.
-          if (!params.has(k)) {
-            lastQuery.getAll(k).forEach((v) => params.append(k, v));
-          }
-        });
+      Array.from(lastQuery.keys()).forEach((k) => {
+        // Only restore keys the caller hasn't already set — explicit
+        // filter_*/sort_*/column on the URL always wins over the saved
+        // state. Restoring sort_* (incl. the `sort_field=none` no-sort
+        // marker) keeps a chosen No sorting from picking up the default
+        // sort on back-navigation; restoring column keeps
+        // preset-specific columns (idempotency_key, scheduled_start_at, …).
+        // The `column` key repeats per value, but the guard makes the first
+        // occurrence append all of them and the rest no-op.
+        if (!params.has(k)) {
+          lastQuery.getAll(k).forEach((v) => params.append(k, v));
+        }
+      });
     }
   }
 
@@ -1466,7 +1527,7 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   if (!isColumnValid(params)) {
     params = setDefaultColumns(params);
   }
-  const userCols = getUserAddedCols();
+  const userCols = params.has(SAVED_VIEW_QUERY_PARAM) ? [] : getUserAddedCols();
   if (userCols.length > 0) {
     const currentCols = params.getAll(COLUMN_QUERY_PREFIX) as ColumnKey[];
     const merged = [...currentCols];

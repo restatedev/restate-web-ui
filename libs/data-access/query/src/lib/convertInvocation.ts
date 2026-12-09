@@ -1,8 +1,9 @@
-import type {
-  Invocation,
-  InvocationFuture,
-  RawInvocation,
-  components,
+import {
+  countAttempts,
+  type Invocation,
+  type InvocationFuture,
+  type RawInvocation,
+  type components,
 } from '@restate/data-access-admin-api-spec';
 import {
   getComputedInvocationStatus,
@@ -24,7 +25,16 @@ function applyVqueueOverlay(
 ): InvocationWithComputedStatus {
   if (!vqueue || !vqueueStatus) return invocation;
 
-  const failedAttempts = vqueue.retry_count_since_last_stored_command;
+  const failedAttempts =
+    vqueue.retry_attempts ?? vqueue.retry_count_since_last_stored_command;
+  const attemptNumber =
+    vqueue.num_attempts === undefined
+      ? undefined
+      : countAttempts({
+          starts: vqueue.num_attempts,
+          retries: vqueue.retry_attempts,
+          backoffs: vqueue.num_errors,
+        });
 
   return {
     ...invocation,
@@ -34,11 +44,12 @@ function applyVqueueOverlay(
     num_attempts: vqueue.num_attempts ?? invocation.num_attempts,
     num_errors: vqueue.num_errors ?? invocation.num_errors,
     retry_count:
-      failedAttempts === undefined
+      attemptNumber ??
+      (failedAttempts === undefined
         ? invocation.retry_count
         : vqueueStatus === 'running'
           ? failedAttempts + 1
-          : failedAttempts,
+          : failedAttempts),
     running_at: vqueue.first_attempt_at ?? invocation.running_at,
     last_start_at: vqueue.latest_attempt_at ?? invocation.last_start_at,
     next_retry_at:
@@ -65,7 +76,19 @@ export type TransientError = {
 function applyTransientError(
   invocation: InvocationWithComputedStatus,
   transientError?: TransientError,
+  pausedFailure?: TransientError,
 ): InvocationWithComputedStatus {
+  if (invocation.status === 'paused') {
+    return pausedFailure && !invocation.last_failure_error_code
+      ? {
+          ...invocation,
+          last_failure_error_code: pausedFailure.restate_doc_error_code,
+          last_failure_related_command_index:
+            pausedFailure.related_command_index,
+          last_failure_related_command_type: pausedFailure.related_command_type,
+        }
+      : invocation;
+  }
   if (invocation.status !== 'backing-off' || !transientError) {
     return invocation;
   }
@@ -128,6 +151,7 @@ export function convertInvocation(
   invocation: RawInvocation,
   vqueue?: VqueueStatus,
   transientError?: TransientError,
+  pausedFailure?: TransientError,
 ): components['schemas']['InvocationV2'] {
   // VQueue status is authoritative whenever its point lookup returns a row.
   // If the overlay is unavailable, retain invocation status rather than hiding
@@ -136,6 +160,7 @@ export function convertInvocation(
   const merged = applyTransientError(
     applyVqueueOverlay(invocation, vqueue, vqueueStatus),
     transientError,
+    pausedFailure,
   );
   const {
     last_awaiting_on_future_json,
@@ -180,8 +205,14 @@ export function convertInvocationV2(
   vqueue: VqueueStatus | undefined,
   requestTime: string,
   transientError?: TransientError,
+  pausedFailure?: TransientError,
 ): components['schemas']['InvocationV2'] {
-  const invocation = convertInvocation(rawInvocation, vqueue, transientError);
+  const invocation = convertInvocation(
+    rawInvocation,
+    vqueue,
+    transientError,
+    pausedFailure,
+  );
   const start =
     vqueue?.first_runnable_at ??
     invocation.scheduled_start_at ??

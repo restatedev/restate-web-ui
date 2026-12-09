@@ -1,0 +1,23 @@
+import { usesVqueueTargetColumns } from '../../../uiFeatures.js';
+import type { QueryContext } from '../../shared.js';
+import type { ResolvedInvocationModeV2 } from '../shared.js';
+
+export function semiJoinReadMode(
+  context: QueryContext,
+  mode: ResolvedInvocationModeV2,
+  semiJoin: string | undefined,
+): ResolvedInvocationModeV2 {
+  return semiJoin && !usesVqueueTargetColumns(context)
+    ? { type: 'exact' }
+    : mode;
+}
+
+export function readModeOfSources(
+  mode: ResolvedInvocationModeV2,
+  readModes: Array<ResolvedInvocationModeV2 | undefined>,
+): ResolvedInvocationModeV2 {
+  return readModes.length > 0 &&
+    readModes.every((readMode) => readMode?.type === 'exact')
+    ? { type: 'exact' }
+    : mode;
+}

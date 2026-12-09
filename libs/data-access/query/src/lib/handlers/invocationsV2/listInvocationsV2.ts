@@ -2,6 +2,10 @@ import type { components } from '@restate/data-access-admin-api-spec';
 import type { QueryContext } from '../shared.js';
 import { enrichInvocationFlowControl } from './list/enrichInvocationFlowControl.js';
 import {
+  loadInvocationLastFailures,
+  withLastFailures,
+} from './list/enrichInvocationLastFailure.js';
+import {
   candidateSortValues,
   nextInvocationListCursor,
   rowsWithinCursor,
@@ -80,7 +84,7 @@ export async function listInvocationsV2(
     Boolean(selected.partial) ||
     cappedCandidateHydrationWasIncomplete;
   const next =
-    sort && selected.mode.type === 'exact'
+    sort && requestedMode?.type !== 'sampled'
       ? nextInvocationListCursor({
           rows,
           limit: INVOCATIONS_V2_LIMIT,
@@ -90,9 +94,13 @@ export async function listInvocationsV2(
           readUpTo: selected.readUpTo,
         })
       : undefined;
-  const enrichedRows = includeFlowControl
-    ? await enrichInvocationFlowControl(this, limitedRows, requestTime)
-    : limitedRows;
+  const [flowControlRows, lastFailures] = await Promise.all([
+    includeFlowControl
+      ? enrichInvocationFlowControl(this, limitedRows, requestTime)
+      : limitedRows,
+    loadInvocationLastFailures(this, limitedRows),
+  ]);
+  const enrichedRows = withLastFailures(flowControlRows, lastFailures);
 
   return Response.json({
     rows: enrichedRows,
