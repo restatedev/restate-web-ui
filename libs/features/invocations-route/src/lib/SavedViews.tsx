@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useHref, useNavigate } from 'react-router';
 import { useInvocationTransitionSort } from '@restate/data-access-admin-api-hooks';
+import { useRestateContext } from '@restate/features-restate-context';
 import {
   showErrorNotification,
   showSuccessNotification,
@@ -53,6 +54,7 @@ export function InvocationsSavedViews({
   const transitionSort = useInvocationTransitionSort();
   const heldUp = useHeldUpCount();
   const { schema } = useSchema();
+  const { onAnalyticsEvent } = useRestateContext();
   const path = `${baseUrl}/invocations`;
   const pathHref = useHref(path);
   const search = searchParams.toString();
@@ -121,7 +123,12 @@ export function InvocationsSavedViews({
           return;
         }
         const view = views.find((candidate) => candidate.id === id);
-        if (view) go(savedViewHref(path, view));
+        if (!view) return;
+        onAnalyticsEvent?.('saved_view_opened', {
+          views: views.length,
+          is_default: Boolean(view.isDefault),
+        });
+        go(savedViewHref(path, view));
       }}
       onSaveNew={(name) => {
         const view = create(
@@ -132,6 +139,10 @@ export function InvocationsSavedViews({
           showErrorNotification('Couldn’t save the view in this browser');
           return;
         }
+        onAnalyticsEvent?.('saved_view_created', {
+          views: views.length + 1,
+          from_shared_link: model.params.has(SHARED_VIEW_NAME_PARAM),
+        });
         go(savedViewHref(path, view), true);
         showSuccessNotification(<>Saved view “{view.name}”</>);
       }}
@@ -143,12 +154,19 @@ export function InvocationsSavedViews({
             value: toSavedViewSearch(withScan(model.params, scan)),
           })
         ) {
+          onAnalyticsEvent?.('saved_view_updated', { views: views.length });
           showSuccessNotification(<>Saved changes to “{view.name}”</>);
         }
       }}
       onRename={(id, name) => update(id, { name })}
       onMove={move}
-      onSetDefault={setDefault}
+      onSetDefault={(id) => {
+        setDefault(id);
+        onAnalyticsEvent?.('saved_view_default_changed', {
+          views: views.length,
+          is_default: id !== undefined,
+        });
+      }}
       defaultLabel="Open this view from Invocations in the sidebar"
       onDelete={(id) => {
         const view = views.find((candidate) => candidate.id === id);
@@ -158,6 +176,7 @@ export function InvocationsSavedViews({
           next.delete(SAVED_VIEW_QUERY_PARAM);
           go(`${path}?${next.toString()}`, true);
         }
+        onAnalyticsEvent?.('saved_view_deleted', { views: views.length - 1 });
         showSuccessNotification(<>Deleted view “{view.name}”</>);
       }}
       onCopyLink={(id) => {
@@ -171,7 +190,12 @@ export function InvocationsSavedViews({
         navigator.clipboard
           .writeText(new URL(href, window.location.origin).toString())
           .then(
-            () => showSuccessNotification('Link copied'),
+            () => {
+              onAnalyticsEvent?.('saved_view_link_copied', {
+                views: views.length,
+              });
+              showSuccessNotification('Link copied');
+            },
             () => showErrorNotification('Couldn’t copy the link'),
           );
       }}
