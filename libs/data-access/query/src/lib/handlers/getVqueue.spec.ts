@@ -310,7 +310,7 @@ describe('GET /query/vqueues/:vqueueId', () => {
         scheduled_start_at: null,
         completed_at: null,
         pinned_service_protocol_version: 7,
-        retry_count: 0,
+        retry_count: 2,
         num_attempts: 2,
         num_errors: 1,
         isRetrying: false,

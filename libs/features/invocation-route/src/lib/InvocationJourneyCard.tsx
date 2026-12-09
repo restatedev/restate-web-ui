@@ -22,15 +22,17 @@ export type {
 
 export function InvocationJourneyCard({
   model,
+  linkService = true,
 }: {
   model: InvocationJourneyModel;
+  linkService?: boolean;
 }) {
   return (
     <Card intent="none">
       <CardHeader title="Lifecycle" icon={IconName.History}>
         <JourneyComparisonSummary comparison={model.comparison} />
       </CardHeader>
-      <InvocationJourneyTimeline scenario={model} />
+      <InvocationJourneyTimeline scenario={model} linkService={linkService} />
     </Card>
   );
 }

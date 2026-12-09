@@ -122,6 +122,7 @@ function TenantInvocationContent({ invocationId }: { invocationId: string }) {
               <InvocationLifecycleCard
                 invocation={data}
                 journalEntries={data.journal?.entries}
+                linkService={false}
               />
             </CardGrid>
             <ContentPanel

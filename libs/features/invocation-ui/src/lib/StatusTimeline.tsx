@@ -255,7 +255,7 @@ const STATUS_TIMELINE_COMPONENTS: Partial<
       compactPrefix: 'attempt for',
       field: 'last_start_at',
       tooltipTitle: 'Current attempt in progress since',
-      condition: (inv) => Boolean(inv.retry_count && inv.retry_count > 1),
+      condition: (inv) => Boolean(inv.isRetrying),
     },
     {
       prefix: 'for',

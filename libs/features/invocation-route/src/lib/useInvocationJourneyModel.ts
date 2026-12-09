@@ -5,6 +5,7 @@ import type {
   VqueueSnapshot,
 } from '@restate/data-access-admin-api-spec';
 import {
+  countAttempts,
   getInvocationStatusFromVqueue,
   TERMINAL_INVOCATION_STATUSES,
 } from '@restate/data-access-admin-api-spec';
@@ -337,14 +338,18 @@ export function useInvocationJourneyModel({
     : isEligibleAfterBackoff
       ? 'ready'
       : reportedCurrentStatus;
-  const attempts =
-    data?.focusEntry?.attempts ??
-    vqueue.num_attempts ??
-    effectiveInvocation.num_attempts ??
-    0;
   const retryAttempts = vqueue.retry_attempts ?? 0;
   const retryCountSinceLastStoredCommand =
     vqueue.retry_count_since_last_stored_command ?? 0;
+  const totalErrorYields = data?.focusEntry?.errors ?? vqueue.num_errors ?? 0;
+  const attempts = countAttempts({
+    starts:
+      data?.focusEntry?.attempts ??
+      vqueue.num_attempts ??
+      effectiveInvocation.num_attempts,
+    retries: vqueue.retry_attempts,
+    backoffs: totalErrorYields,
+  });
   const totalYields = data?.focusEntry?.yields ?? 0;
   const totalPauses =
     data?.focusEntry?.pauses ??
@@ -352,7 +357,6 @@ export function useInvocationJourneyModel({
   const totalSuspensions =
     data?.focusEntry?.suspensions ??
     journalEntriesOfType(journalEntries, 'Suspended').length;
-  const totalErrorYields = data?.focusEntry?.errors ?? vqueue.num_errors ?? 0;
   const yields = completedActivityCount(
     totalYields,
     data?.focusEntry?.status === 'yielded' || currentStatus === 'yielded',
@@ -370,7 +374,9 @@ export function useInvocationJourneyModel({
     0,
     attempts - (currentAttemptActive ? 1 : 0),
   );
-  const currentErrorBackoff = stage === 'inbox' && isWaitingForBackoff;
+  const currentErrorBackoff =
+    stage === 'inbox' &&
+    (data?.focusEntry?.status ?? vqueue.status) === 'backing-off';
   const errorBackoffs = Math.min(
     completedActivityCount(totalErrorYields, currentErrorBackoff),
     completedAttemptCount,
@@ -578,7 +584,7 @@ export function useInvocationJourneyModel({
     firstRunnableAfter,
     runnableIn,
     attempts,
-    retryAttempts,
+    retryAttempts: completedActivityCount(retryAttempts, currentErrorBackoff),
     attemptsDuration,
     firstAttemptTiming,
     latestAttemptTiming,
@@ -604,7 +610,7 @@ export function useInvocationJourneyModel({
               : effectiveInvocation.isRetrying,
           retry_count:
             currentStatus === 'running'
-              ? retryCountSinceLastStoredCommand + 1
+              ? Math.max(attempts, retryCountSinceLastStoredCommand + 1)
               : effectiveInvocation.retry_count,
         }
       : undefined,

@@ -283,7 +283,6 @@ export function JourneyAttemptActivitySummary({
       activity={scenario.activity}
       details={scenario.activityDetails}
       retryAttempts={scenario.retryAttempts}
-      currentAttemptActive={scenario.currentAttemptActive}
       inline
     />
   );
