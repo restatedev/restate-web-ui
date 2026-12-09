@@ -216,11 +216,13 @@ function Component() {
       ),
     [isHeldUp, journalAndInvocationData, relatedCommandIndex],
   );
-  const failureLineHash = hasRelatedCommandRow
-    ? `#command-${relatedCommandIndex}`
-    : hasOwnFailureRow
-      ? LAST_FAILURE_HASH
-      : undefined;
+  const failureLineHash = isExplicitRecovery
+    ? undefined
+    : hasRelatedCommandRow
+      ? `#command-${relatedCommandIndex}`
+      : hasOwnFailureRow
+        ? LAST_FAILURE_HASH
+        : undefined;
 
   const lastError = getRestateError(journalAndInvocationData) ?? pausedError;
   const shouldShowFailure =
