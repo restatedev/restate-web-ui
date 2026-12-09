@@ -29,6 +29,7 @@ import {
   getInvocationCodeErrorKind,
   LAST_ERROR_KIND_COPY,
 } from './lastErrorKind';
+import { useRetryLimit } from './retryLimit';
 
 export function getRestateError(invocation?: Invocation) {
   if (!invocation) {
@@ -303,6 +304,8 @@ export function Status({
   const lastFailureTitle =
     status === 'backing-off' ? getNextRetryText(invocation, now) : undefined;
   const codeErrorKind = getInvocationCodeErrorKind(invocation);
+  const retryLimitFor =
+    status === 'backing-off' && !isFit ? invocation : undefined;
   return (
     <StatusFitContext.Provider value={isFit}>
       <div className={row.root()}>
@@ -335,6 +338,7 @@ export function Status({
                   popoverTitle={lastFailureTitle}
                   isNextToTime={hasRetryTime}
                   kind={codeErrorKind}
+                  retryLimitFor={retryLimitFor}
                 />
               ) : (
                 <LastError
@@ -345,6 +349,7 @@ export function Status({
                   popoverTitle={lastFailureTitle}
                   isNextToTime={hasRetryTime}
                   kind={codeErrorKind}
+                  retryLimitFor={retryLimitFor}
                 />
               ))}
             {isPaused && (
@@ -453,12 +458,14 @@ function TransientLastError({
   popoverTitle,
   isNextToTime,
   kind,
+  retryLimitFor,
 }: {
   invocation: Invocation;
   error?: RestateError;
   popoverTitle?: string;
   isNextToTime?: boolean;
   kind?: LastErrorKind;
+  retryLimitFor?: Invocation;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const {
@@ -492,7 +499,29 @@ function TransientLastError({
       popoverTitle={popoverTitle}
       isNextToTime={isNextToTime}
       kind={kind}
+      retryLimitFor={retryLimitFor}
     />
+  );
+}
+
+function RetryLimitLabel({
+  invocation,
+  fallback,
+}: {
+  invocation: Invocation;
+  fallback: ReactNode;
+}) {
+  const limit = useRetryLimit(invocation);
+  if (!limit) {
+    return fallback;
+  }
+  return (
+    <span className="truncate">
+      {limit.failed}{' '}
+      <span className={attemptStyles({ isFit: false, isNextToTime: false })}>
+        · {limit.outcome}
+      </span>
+    </span>
   );
 }
 
@@ -596,6 +625,7 @@ export function LastError({
   onOpenChange,
   isNextToTime = false,
   kind,
+  retryLimitFor,
 }: {
   isRetrying: boolean;
   isFailed: boolean;
@@ -611,6 +641,7 @@ export function LastError({
   onOpenChange?: (isOpen: boolean) => void;
   isNextToTime?: boolean;
   kind?: LastErrorKind;
+  retryLimitFor?: Invocation;
 }) {
   const kindLabel = kind ? LAST_ERROR_KIND_COPY[kind].label : undefined;
   const hasStack = error?.message.includes('\n') || !!error?.stack;
@@ -629,6 +660,12 @@ export function LastError({
   const canOpen = Boolean(
     error || queryError || isLoading || loadingMessage || emptyMessage,
   );
+  const attemptLabel = attemptCount ? (
+    <span className={isFit ? fit.detailValue() : 'truncate'}>
+      {formatOrdinals(attemptCount)}{' '}
+      <span className={attemptStyles({ isFit, isNextToTime })}>attempt</span>
+    </span>
+  ) : null;
 
   return (
     <Popover onOpenChange={onOpenChange}>
@@ -665,14 +702,14 @@ export function LastError({
             ) : (
               errorCode
             )
-          ) : attemptCount ? (
-            <span className={isFit ? fit.detailValue() : 'truncate'}>
-              {formatOrdinals(attemptCount)}{' '}
-              <span className={attemptStyles({ isFit, isNextToTime })}>
-                attempt
-              </span>
-            </span>
-          ) : null}
+          ) : retryLimitFor ? (
+            <RetryLimitLabel
+              invocation={retryLimitFor}
+              fallback={attemptLabel}
+            />
+          ) : (
+            attemptLabel
+          )}
           {canOpen && (
             <Icon
               name={IconName.ChevronsUpDown}

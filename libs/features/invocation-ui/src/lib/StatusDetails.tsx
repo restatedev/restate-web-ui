@@ -12,6 +12,13 @@ import {
 import { useSnapshotTime } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
 import { getLastStatusChange } from './StatusTimeline';
+import {
+  formatRetryLimit,
+  getAttemptCount,
+  getRetryAttempt,
+  type RetryLimit,
+  useRetryLimit,
+} from './retryLimit';
 
 const factTextStyles = tv({
   base: 'text-inverse',
@@ -76,7 +83,7 @@ function retainedUntil(invocation: Invocation): Fact {
   };
 }
 
-function getFacts(invocation: Invocation): Fact[] {
+function getFacts(invocation: Invocation, retryLimit?: RetryLimit): Fact[] {
   const lastChange = getLastStatusChange(invocation);
   switch (invocation.status) {
     case 'new':
@@ -99,7 +106,7 @@ function getFacts(invocation: Invocation): Fact[] {
     case 'ready':
       return [
         { label: 'Ready since', date: lastChange },
-        attempts('Attempts so far', invocation.num_attempts),
+        attempts('Attempts so far', getAttemptCount(invocation)),
         { label: 'Created', date: invocation.created_at },
       ];
     case 'backing-off':
@@ -110,14 +117,16 @@ function getFacts(invocation: Invocation): Fact[] {
           date: invocation.next_retry_at,
           late: 'waiting to run',
         },
-        attempts('Failed attempts', invocation.retry_count),
+        ...(retryLimit
+          ? []
+          : [attempts('Failed attempts', getRetryAttempt(invocation))]),
         { label: 'First attempt', date: invocation.running_at },
         deployment(invocation),
       ];
     case 'yielded':
       return [
         { label: 'Yielded since', date: lastChange },
-        attempts('Attempts so far', invocation.num_attempts),
+        attempts('Attempts so far', getAttemptCount(invocation)),
         { label: 'First attempt', date: invocation.running_at },
       ];
     case 'running': {
@@ -149,7 +158,7 @@ function getFacts(invocation: Invocation): Fact[] {
     case 'paused':
       return [
         { label: 'Paused since', date: invocation.modified_at },
-        attempts('Failed attempts', invocation.retry_count),
+        attempts('Failed attempts', getRetryAttempt(invocation)),
         deployment(invocation),
       ];
     case 'succeeded':
@@ -164,7 +173,7 @@ function getFacts(invocation: Invocation): Fact[] {
             ? formatCompactISODuration(invocation.duration)
             : undefined,
         },
-        attempts('Attempts', invocation.num_attempts),
+        attempts('Attempts', getAttemptCount(invocation)),
         retainedUntil(invocation),
       ];
     default:
@@ -202,10 +211,22 @@ function RelativeDate({
 
 export function StatusDetails({ invocation }: { invocation: Invocation }) {
   const now = useSnapshotTime();
-  const facts = getFacts(invocation).filter((fact) => fact.date || fact.text);
+  const isBackingOff = invocation.status === 'backing-off';
+  const limit = useRetryLimit(invocation, { enabled: isBackingOff });
+  const retryLimit = isBackingOff ? limit : undefined;
+  const facts = getFacts(invocation, retryLimit).filter(
+    (fact) => fact.date || fact.text,
+  );
   return (
     <div className="flex max-w-xs flex-col gap-2 py-1 break-normal">
-      <p className="font-semibold text-inverse">{SUMMARY[invocation.status]}</p>
+      <div className="flex flex-col gap-0.5">
+        <p className="font-semibold text-inverse">
+          {SUMMARY[invocation.status]}
+        </p>
+        {retryLimit && (
+          <p className="text-inverse">{formatRetryLimit(retryLimit)}</p>
+        )}
+      </div>
       {facts.length > 0 && (
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
           {facts.map((fact) => (

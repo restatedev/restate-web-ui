@@ -18,7 +18,7 @@ describe('GET /query/invocations/:invocationId', () => {
                 status: 'yielded',
                 next_at: '2026-01-01T00:00:20.000Z',
                 deployment: 'dp-vqueue',
-                retry_attempts: 3,
+                retry_attempts: 9,
                 retry_count_since_last_stored_command: 7,
                 num_attempts: 4,
                 num_errors: 2,
@@ -51,7 +51,7 @@ describe('GET /query/invocations/:invocationId', () => {
         first_runnable_at: '2026-01-01T00:00:01.000Z',
         num_attempts: 4,
         num_errors: 2,
-        retry_count: 7,
+        retry_count: 11,
         running_at: '2026-01-01T00:00:02.000Z',
         last_start_at: '2026-01-01T00:00:10.000Z',
       });
