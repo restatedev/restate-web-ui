@@ -399,11 +399,13 @@ function getLoadedErrorKind(error: {
   relatedCommandIndex?: number | null;
   relatedCommandType?: string | null;
 }) {
-  return getLastErrorKind({
-    errorCode: error.relatedRestateErrorCode,
-    relatedCommandIndex: error.relatedCommandIndex,
-    relatedCommandType: error.relatedCommandType,
-  });
+  return (
+    getLastErrorKind({
+      errorCode: error.relatedRestateErrorCode,
+      relatedCommandIndex: error.relatedCommandIndex,
+      relatedCommandType: error.relatedCommandType,
+    }) ?? null
+  );
 }
 
 export function getNextRetryText(invocation: Invocation, now: number) {
@@ -460,7 +462,8 @@ function PausedLastError({
       label={isCompact ? undefined : 'after…'}
       ariaLabel={isCompact ? 'Why it paused' : undefined}
       onOpenChange={setIsOpen}
-      kind={data ? getLoadedErrorKind(data) : kind}
+      kind={kind}
+      popoverKind={data ? getLoadedErrorKind(data) : undefined}
     />
   );
 }
@@ -511,7 +514,8 @@ function TransientLastError({
       onOpenChange={setIsOpen}
       popoverTitle={popoverTitle}
       isNextToTime={isNextToTime}
-      kind={data ? getLoadedErrorKind(data) : kind}
+      kind={kind}
+      popoverKind={data ? getLoadedErrorKind(data) : undefined}
       retryLimitFor={retryLimitFor}
     />
   );
@@ -638,6 +642,7 @@ export function LastError({
   onOpenChange,
   isNextToTime = false,
   kind,
+  popoverKind,
   retryLimitFor,
 }: {
   isRetrying: boolean;
@@ -654,10 +659,15 @@ export function LastError({
   onOpenChange?: (isOpen: boolean) => void;
   isNextToTime?: boolean;
   kind?: LastErrorKind;
+  popoverKind?: LastErrorKind | null;
   retryLimitFor?: Invocation;
 }) {
   const kindCopy = kind ? LAST_ERROR_KIND_COPY[kind] : undefined;
   const kindLabel = kindCopy?.label;
+  const titleKind = popoverKind === undefined ? kind : popoverKind;
+  const titleKindLabel = titleKind
+    ? LAST_ERROR_KIND_COPY[titleKind].label
+    : undefined;
   const hasStack = error?.message.includes('\n') || !!error?.stack;
   const isLargeError = Boolean(error && error?.message.length > 200);
   const { trigger, errorIcon, errorBanner } = lastErrorStyles({
@@ -737,7 +747,7 @@ export function LastError({
       <PopoverContent>
         <DropdownSection
           title={[
-            kindLabel,
+            titleKindLabel,
             popoverTitle ?? (isFailed ? 'Completion failure' : 'Last failure'),
           ]
             .filter(Boolean)

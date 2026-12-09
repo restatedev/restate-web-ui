@@ -809,6 +809,27 @@ describe('kind of the last error', () => {
     expect(await screen.findByText('Deployment is unreachable')).toBeTruthy();
     expect(screen.getByText('Last failure')).toBeTruthy();
     expect(screen.queryByText(/Journal mismatch/)).toBeNull();
+    expect(screen.getByText('Mismatch')).toBeTruthy();
+  });
+
+  it('keeps the kind of the row on the chip when an error is cached', () => {
+    transientResult = {
+      data: {
+        message: 'Journal mismatch at command 2',
+        relatedRestateErrorCode: 'RT0016',
+        relatedCommandIndex: 2,
+        relatedCommandType: 'Run',
+      },
+      error: null,
+      isPending: false,
+    };
+    apiHooks.useGetTransientError.mockImplementation(() => transientResult);
+    render(
+      <Status invocation={heldUp('backing-off', 'RT0007')} timeline={false} />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Handler error' })).toBeTruthy();
+    expect(screen.queryByText('Mismatch')).toBeNull();
   });
 
   it('names the loaded error when the row had no kind yet', async () => {
