@@ -194,6 +194,19 @@ describe('buildTimelineWarp', () => {
     });
   });
 
+  it('cuts similar pauses next to a longer one', () => {
+    const activity = [];
+    let time = 0;
+    for (const pause of [600, 300, 300, 300, 300, 300]) {
+      activity.push({ start: time, end: time + 215 * SECOND });
+      time += (215 + pause) * SECOND;
+    }
+    activity.push({ start: time, end: time + 215 * SECOND });
+    const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });
+    expect(warp.gaps).toHaveLength(6);
+    expect(warp.gaps.filter((gap) => gap.isThin)).toHaveLength(5);
+  });
+
   it('keeps steps visible between pauses split by a step', () => {
     const warp = buildTimelineWarp({
       activity: [

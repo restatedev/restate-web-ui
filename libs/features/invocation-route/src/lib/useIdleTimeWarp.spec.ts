@@ -1,5 +1,5 @@
 import type { JournalEntryV2 } from '@restate/data-access-admin-api-spec';
-import { createWarp } from '@restate/features-invocation-ui';
+import { buildTimelineWarp, createWarp } from '@restate/features-invocation-ui';
 import { describe, expect, it } from 'vitest';
 import { classifyGaps, getActivityIntervals } from './useIdleTimeWarp';
 
@@ -65,6 +65,15 @@ describe('getActivityIntervals', () => {
     expect(intervals.map((interval) => interval.start)).toEqual([5 * SECOND]);
   });
 
+  it('keeps entries a moment after now', () => {
+    const intervals = getActivityIntervals(
+      [[entry({ category: 'event', type: 'Completed', start: at(101) })]],
+      0,
+      100 * SECOND,
+    );
+    expect(intervals).toHaveLength(1);
+  });
+
   it('marks the ends of waits', () => {
     const intervals = getActivityIntervals(
       [
@@ -84,6 +93,45 @@ describe('getActivityIntervals', () => {
     );
     expect(intervals).toHaveLength(3);
     expect(intervals.every((interval) => interval.isWaitEdge)).toBe(true);
+  });
+});
+
+describe('breaks of a live poll loop', () => {
+  it('stay when a refresh lands right after a sleep ends', () => {
+    const entries = [
+      entry({ category: 'event', type: 'Running', start: at(0) }),
+    ];
+    let time = 0;
+    for (let round = 0; round < 10; round++) {
+      entries.push(
+        entry({
+          category: 'command',
+          type: 'Run',
+          start: at(time),
+          end: at(time + 0.3),
+        }),
+        entry({
+          category: 'command',
+          type: 'Sleep',
+          start: at(time + 0.3),
+          end: at(time + 60.3),
+        }),
+        entry({
+          category: 'notification',
+          type: 'Sleep',
+          start: at(time + 60.3),
+        }),
+      );
+      time += 60.3;
+    }
+    const now = (time + 0.4) * SECOND;
+    const warp = buildTimelineWarp({
+      activity: getActivityIntervals([entries], 0, now),
+      rangeStart: 0,
+      openUntil: now,
+      widthPx: 1400,
+    });
+    expect(warp.gaps.length).toBeGreaterThan(0);
   });
 });
 

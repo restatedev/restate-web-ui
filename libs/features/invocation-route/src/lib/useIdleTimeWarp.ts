@@ -18,6 +18,7 @@ import {
 } from '@restate/features-invocation-ui';
 
 const HIDE_IDLE_TIME_KEY = 'journal-hide-idle-time';
+const CLOCK_SKEW_MS = 2_000;
 
 function readHideIdleTime() {
   if (typeof localStorage === 'undefined') {
@@ -57,8 +58,9 @@ export function getActivityIntervals(
   now: number,
 ): ActivityInterval[] {
   const intervals: ActivityInterval[] = [];
+  const limit = now + CLOCK_SKEW_MS;
   const pushPoint = (time?: number, isWaitEdge?: boolean) => {
-    if (time !== undefined && time >= rangeStart && time <= now) {
+    if (time !== undefined && time >= rangeStart && time <= limit) {
       intervals.push({ start: time, end: time, isWaitEdge });
     }
   };
@@ -72,7 +74,7 @@ export function getActivityIntervals(
         continue;
       }
       const start = toTime(entry.start);
-      if (start === undefined || start < rangeStart || start > now) {
+      if (start === undefined || start < rangeStart || start > limit) {
         continue;
       }
       if (entry.type === 'Suspended' || entry.type === 'Event: Suspended') {
@@ -86,7 +88,7 @@ export function getActivityIntervals(
           end: Math.max(
             start,
             end !== undefined
-              ? Math.min(end, now)
+              ? Math.min(end, limit)
               : entry.isPending
                 ? pendingEnd
                 : start,
@@ -125,57 +127,49 @@ function commandKind(entry: JournalEntryV2): IdleGapKind | undefined {
   return WAIT_TYPES.has(String(entry.type)) ? 'wait' : undefined;
 }
 
+type TimedEntry = { entry: JournalEntryV2; start?: number; end?: number };
+
 function classifyGap(
   gap: IdleGap,
-  entryLists: JournalEntryV2[][],
+  entries: TimedEntry[],
 ): IdleGapKind | undefined {
   const near = (time?: number) =>
     time !== undefined && Math.abs(time - gap.start) <= KIND_TOLERANCE_MS;
-  const covers = (entry: JournalEntryV2) => {
-    const start = toTime(entry.start);
-    const end = toTime(entry.end);
-    return (
-      start !== undefined &&
-      start <= gap.start + KIND_TOLERANCE_MS &&
-      ((end !== undefined && end >= gap.end - KIND_TOLERANCE_MS) ||
-        (end === undefined && entry.isPending === true))
-    );
-  };
+  const covers = ({ entry, start, end }: TimedEntry) =>
+    start !== undefined &&
+    start <= gap.start + KIND_TOLERANCE_MS &&
+    ((end !== undefined && end >= gap.end - KIND_TOLERANCE_MS) ||
+      (end === undefined && entry.isPending === true));
   const spans: { start: number; end: number; kind: IdleGapKind }[] = [];
   let isRetry = false;
-  for (const entries of entryLists) {
-    for (const entry of entries) {
-      if (entry.category === 'event') {
-        if (entry.type === 'Paused' && near(toTime(entry.start))) {
-          return 'paused';
-        }
-        if (entry.type === 'Scheduled' && covers(entry)) {
-          return 'scheduled';
-        }
-        if (entry.type === 'Pending' && covers(entry)) {
-          return 'queued';
-        }
-        if (
-          entry.type === 'Event: TransientError' &&
-          near(toTime(entry.start))
-        ) {
-          isRetry = true;
-        }
-        continue;
+  for (const timed of entries) {
+    const { entry, start } = timed;
+    if (entry.category === 'event') {
+      if (entry.type === 'Paused' && near(start)) {
+        return 'paused';
       }
-      const kind = entry.category === 'command' && commandKind(entry);
-      const start = toTime(entry.start);
-      if (!kind || start === undefined) {
-        continue;
+      if (entry.type === 'Scheduled' && covers(timed)) {
+        return 'scheduled';
       }
-      const end = toTime(entry.end) ?? (entry.isPending ? gap.end : start);
-      if (end > gap.start && start < gap.end) {
-        spans.push({
-          start: Math.max(start, gap.start),
-          end: Math.min(end, gap.end),
-          kind,
-        });
+      if (entry.type === 'Pending' && covers(timed)) {
+        return 'queued';
       }
+      if (entry.type === 'Event: TransientError' && near(start)) {
+        isRetry = true;
+      }
+      continue;
+    }
+    const kind = entry.category === 'command' && commandKind(entry);
+    if (!kind || start === undefined) {
+      continue;
+    }
+    const end = timed.end ?? (entry.isPending ? gap.end : start);
+    if (end > gap.start && start < gap.end) {
+      spans.push({
+        start: Math.max(start, gap.start),
+        end: Math.min(end, gap.end),
+        kind,
+      });
     }
   }
   if (isRetry) {
@@ -204,8 +198,15 @@ export function classifyGaps(
   if (warp.gaps.length === 0) {
     return warp;
   }
+  const entries = entryLists.flatMap((list) =>
+    list.map((entry) => ({
+      entry,
+      start: toTime(entry.start),
+      end: toTime(entry.end),
+    })),
+  );
   const kinds = new Map(
-    warp.gaps.map((gap) => [gap.start, classifyGap(gap, entryLists)]),
+    warp.gaps.map((gap) => [gap.start, classifyGap(gap, entries)]),
   );
   return createWarp(
     warp.gaps.map((gap) => {

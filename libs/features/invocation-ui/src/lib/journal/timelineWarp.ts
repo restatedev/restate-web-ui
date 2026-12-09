@@ -49,7 +49,6 @@ const MIN_GAP_MS = 1_000;
 const REFERENCE_WIDTH_PX = 1200;
 const FALLBACK_WIDTH_PX = 800;
 const MIN_WORTH_PX = 84;
-const WORTH_BREAKS = 3;
 const MIN_SAVED_SHARE = 0.25;
 const MAX_BREAKS_SHARE = 0.4;
 const SIMILAR_RATIO = 1.5;
@@ -166,18 +165,12 @@ function pickGaps(holes: Hole[], totalSpan: number, referencePx: number) {
     const smallest = group.at(-1)!;
     const pxPerMs =
       (referencePx - breaksPx) / Math.max(1, totalSpan - hiddenLength);
-    const worthPx = isThin
-      ? MIN_WORTH_PX
-      : Math.max(
-          MIN_WORTH_PX,
-          WORTH_BREAKS * getBreakWidthPx(lengthOf(smallest)),
-        );
     const groupPx = group.reduce(
       (sum, hole) => sum + (isThin ? THIN_PX : getBreakWidthPx(lengthOf(hole))),
       0,
     );
     if (
-      lengthOf(smallest) * pxPerMs < worthPx ||
+      lengthOf(smallest) * pxPerMs < MIN_WORTH_PX ||
       (!isThin && labeled + group.length > MAX_LABELED) ||
       breaksPx + groupPx > referencePx * MAX_BREAKS_SHARE
     ) {
