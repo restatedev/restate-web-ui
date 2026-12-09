@@ -24,12 +24,17 @@ export function getStateServiceHref({
   baseUrl,
   service,
   searchParams,
+  currentService,
 }: {
   baseUrl: string;
   service: string;
   searchParams: URLSearchParams;
+  currentService?: string;
 }) {
-  const search = getStateServiceSearch(searchParams);
+  const search =
+    service === currentService
+      ? searchParams.toString()
+      : getStateServiceSearch(searchParams);
   return `${baseUrl}/state/${encodeURIComponent(service)}${
     search ? `?${search}` : ''
   }`;

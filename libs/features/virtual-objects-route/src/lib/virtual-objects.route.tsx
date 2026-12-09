@@ -14,7 +14,12 @@ function serviceHref(
   pathname: string,
   searchParams: URLSearchParams,
   service: string,
+  currentService: string,
 ) {
+  if (service === currentService) {
+    const search = searchParams.toString();
+    return search ? `${pathname}?${search}` : pathname;
+  }
   const next = new URLSearchParams(searchParams);
   Array.from(next.keys())
     .filter(isTabStateParam)
@@ -71,11 +76,11 @@ function Component() {
         items: services.map((service) => ({
           id: service,
           label: service,
-          href: serviceHref(pathname, searchParams, service),
+          href: serviceHref(pathname, searchParams, service, selectedService),
         })),
       },
     ],
-    [pathname, searchParams, services],
+    [pathname, searchParams, selectedService, services],
   );
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">

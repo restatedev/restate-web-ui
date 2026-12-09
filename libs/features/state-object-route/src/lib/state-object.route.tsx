@@ -168,6 +168,12 @@ function hasStateFilters(searchParams: URLSearchParams) {
   );
 }
 
+function sortedSearch(searchParams: URLSearchParams) {
+  const sorted = new URLSearchParams(searchParams);
+  sorted.sort();
+  return sorted.toString();
+}
+
 function Component() {
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -355,7 +361,12 @@ function Component() {
     const item = (service: string) => ({
       id: service,
       label: service,
-      href: getStateServiceHref({ baseUrl, service, searchParams }),
+      href: getStateServiceHref({
+        baseUrl,
+        service,
+        searchParams,
+        currentService: serviceName,
+      }),
     });
     return [
       {
@@ -365,7 +376,7 @@ function Component() {
       },
       { id: 'workflows', title: 'Workflows', items: workflows.map(item) },
     ];
-  }, [baseUrl, searchParams, virtualObjects, workflows]);
+  }, [baseUrl, searchParams, serviceName, virtualObjects, workflows]);
   const hasServices = virtualObjects.length + workflows.length > 0;
   const s = toolbarStyles({ isFetching });
 
@@ -405,7 +416,7 @@ function Component() {
                 action={`/query/services/${serviceName}/state`}
                 method="POST"
                 className={s.form()}
-                onSubmit={async (event) => {
+                onSubmit={(event) => {
                   event.preventDefault();
                   const newSearchParams = new URLSearchParams(
                     getStateServiceSearch(searchParams),
@@ -415,8 +426,13 @@ function Component() {
                     .forEach((item) => {
                       newSearchParams.set(urlKeyForClause(item), String(item));
                     });
-                  const submission = newSearchParams.toString();
-                  if (submittingRef.current === submission) return;
+                  const submission = sortedSearch(newSearchParams);
+                  if (
+                    submission === sortedSearch(searchParams) ||
+                    submittingRef.current === submission
+                  ) {
+                    return;
+                  }
                   submittingRef.current = submission;
                   setTimeout(() => {
                     submittingRef.current = undefined;
@@ -424,7 +440,6 @@ function Component() {
                   setSearchParams(newSearchParams, {
                     preventScrollReset: true,
                   });
-                  await refetchState();
                 }}
               >
                 <FilterBuilder
