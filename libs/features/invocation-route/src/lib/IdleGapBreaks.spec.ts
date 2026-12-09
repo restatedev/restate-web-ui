@@ -38,6 +38,7 @@ describe('formatIdleDuration', () => {
   it.each([
     [5 * 3_600_000 + 23 * 60_000, '5h 23m'],
     [22 * 3_600_000 + 13 * 60_000, '22h'],
+    [10 * 3_600_000 + 31 * 60_000, '10h'],
     [26 * 3_600_000 + 10 * 60_000, '1d 2h'],
   ])('formats %d ms as %s', (durationMs, text) => {
     expect(formatIdleDuration(durationMs)).toBe(text);

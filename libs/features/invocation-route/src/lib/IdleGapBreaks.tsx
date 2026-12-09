@@ -111,8 +111,9 @@ export function formatIdleDuration(durationMs: number) {
         : durationMs >= 10_000
           ? 1_000
           : 100;
+  const round = step === 3_600_000 ? Math.floor : Math.round;
   return formatDurations(
-    getDuration(Math.max(step, Math.round(durationMs / step) * step)),
+    getDuration(Math.max(step, round(durationMs / step) * step)),
   );
 }
 
