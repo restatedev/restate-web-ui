@@ -152,16 +152,6 @@ function Component() {
       isInvocationCompleted,
     ],
   );
-  const requestedView = searchParams.get(INVOCATION_VIEW_PARAM);
-  const selectedView = isExplicitRecovery
-    ? requestedView === 'waterfall'
-      ? 'waterfall'
-      : 'attempts'
-    : attemptRecord
-      ? requestedView === 'waterfall' || requestedView === 'journal'
-        ? requestedView
-        : 'attempts'
-      : 'journal';
 
   const { baseUrl } = useRestateContext();
   const showFlowControl = Boolean(journalAndInvocationData?.vqueue);
@@ -426,41 +416,22 @@ function Component() {
         <ContentPanel
           className="-mt-[calc(var(--cp-toolbar-tuck,0px)-1.5rem)]"
           tabs={{
-            items: [
-              ...(attemptRecord
-                ? [
-                    {
-                      id: 'attempts',
-                      label: (
-                        <span className="inline-flex items-center gap-1.5">
-                          Attempts
-                          <span className="rounded-full bg-muted px-1.5 text-2xs text-tertiary tabular-nums">
-                            {attemptRecord.attempts.length}
-                          </span>
-                        </span>
-                      ),
-                    },
-                    { id: 'waterfall', label: 'Waterfall' },
-                  ]
-                : []),
-              ...(isExplicitRecovery
-                ? []
-                : [
-                    {
-                      id: 'journal',
-                      label: (
-                        <span className="inline-flex items-center">
-                          Journal
-                          {OnboardingGuide && (
-                            <OnboardingGuide stage="view-invocation" />
-                          )}
-                        </span>
-                      ),
-                    },
-                  ]),
-            ],
-            defaultId:
-              attemptRecord || isExplicitRecovery ? 'attempts' : 'journal',
+            items: isExplicitRecovery
+              ? [{ id: 'timeline', label: 'Timeline' }]
+              : [
+                  {
+                    id: 'journal',
+                    label: (
+                      <span className="inline-flex items-center">
+                        Journal
+                        {OnboardingGuide && (
+                          <OnboardingGuide stage="view-invocation" />
+                        )}
+                      </span>
+                    ),
+                  },
+                ],
+            defaultId: isExplicitRecovery ? 'timeline' : 'journal',
             queryParam: INVOCATION_VIEW_PARAM,
           }}
         >
@@ -476,11 +447,10 @@ function Component() {
                   No attempts yet: the handler has not started.
                 </div>
               </ContentPanelSection>
-            ) : attemptRecord && selectedView !== 'journal' ? (
+            ) : attemptRecord ? (
               <AttemptRecordView
                 key={String(id)}
                 record={attemptRecord}
-                view={selectedView}
                 title={journalAndInvocationData?.target ?? String(id)}
                 toolbarExtra={
                   <HoverTooltip content="Raw attempt events">

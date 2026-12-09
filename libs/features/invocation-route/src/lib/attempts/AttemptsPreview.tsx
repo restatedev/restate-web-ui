@@ -20,8 +20,6 @@ const fixtureStyles = tv({
 function Component() {
   const [searchParams, setSearchParams] = useSearchParams();
   const fixtureId = searchParams.get('fixture') ?? ATTEMPT_FIXTURES[0]?.id;
-  const view =
-    searchParams.get('view') === 'waterfall' ? 'waterfall' : 'attempts';
   const fixture =
     ATTEMPT_FIXTURES.find((item) => item.id === fixtureId) ??
     ATTEMPT_FIXTURES[0];
@@ -80,19 +78,14 @@ function Component() {
       <p className="text-xs text-muted">{fixture.description}</p>
       <ContentPanel
         tabs={{
-          items: [
-            { id: 'attempts', label: 'Attempts' },
-            { id: 'waterfall', label: 'Waterfall' },
-          ],
-          defaultId: 'attempts',
-          queryParam: 'view',
+          items: [{ id: 'timeline', label: 'Timeline' }],
+          defaultId: 'timeline',
         }}
       >
         <ContentPanelBody>
           <AttemptRecordView
             key={fixture.id}
             record={record}
-            view={view}
             title={fixture.invocation.target}
           />
         </ContentPanelBody>
