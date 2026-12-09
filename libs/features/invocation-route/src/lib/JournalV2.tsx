@@ -364,7 +364,7 @@ export function JournalV2({
 
   const journalAndInvocationData = data?.[invocationId];
 
-  const { baseUrl } = useRestateContext();
+  const { baseUrl, onAnalyticsEvent } = useRestateContext();
   const split = useJournalSplit(1 - timelineWidth);
   const entriesPanelId = useId();
   const { columns: splitColumns, timelineOverlay: splitTimelineOverlay } =
@@ -435,15 +435,34 @@ export function JournalV2({
       [...shownInvocationIds].map((id) => data?.[id]?.journal?.entries ?? []),
     [shownInvocationIds, data],
   );
-  const { warp, toggleGap, isAnimating, layoutWidthPx } = useIdleTimeWarp({
-    rawEntryLists,
-    start,
-    now: latestDataUpdatedAt,
-    openUntil: areAllInvocationsCompleted ? undefined : latestDataUpdatedAt,
-    widthPx: containerWidthPx,
-    isEnabled: Boolean(withTimeline) && collapseIdleTime,
-    isAvailable: Boolean(withTimeline),
-  });
+  const { warp, toggleGap, isAnimating, layoutWidthPx, breakCount } =
+    useIdleTimeWarp({
+      rawEntryLists,
+      start,
+      now: latestDataUpdatedAt,
+      openUntil: areAllInvocationsCompleted ? undefined : latestDataUpdatedAt,
+      widthPx: containerWidthPx,
+      isEnabled: Boolean(withTimeline) && collapseIdleTime,
+      isAvailable: Boolean(withTimeline),
+    });
+  const reportedIdleTimeFor = useRef<string>(undefined);
+  useEffect(() => {
+    if (breakCount === 0 || reportedIdleTimeFor.current === invocationId) {
+      return;
+    }
+    reportedIdleTimeFor.current = invocationId;
+    onAnalyticsEvent?.('idle_time_available', {
+      collapsed: collapseIdleTime,
+      breaks: breakCount,
+      live: !areAllInvocationsCompleted,
+    });
+  }, [
+    breakCount,
+    invocationId,
+    collapseIdleTime,
+    areAllInvocationsCompleted,
+    onAnalyticsEvent,
+  ]);
   const lastGap = warp.gaps.at(-1);
   const isIdleNow = Boolean(lastGap?.isOpen && !lastGap.isExpanded);
   const gapLayout =
@@ -974,6 +993,7 @@ export function JournalV2({
                     <CollapseIdleTimeToggle
                       className="hidden md:flex"
                       isCollapsed={collapseIdleTime}
+                      breaks={breakCount}
                       onChange={setCollapseIdleTime}
                     />
                     <ReturnToLiveButton

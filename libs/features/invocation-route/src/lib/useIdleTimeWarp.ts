@@ -408,5 +408,6 @@ export function useIdleTimeWarp({
     toggleGap,
     isAnimating: !isSettled,
     layoutWidthPx: roundedWidth,
+    breakCount: fullWarp.gaps.length,
   };
 }

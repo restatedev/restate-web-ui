@@ -9,6 +9,7 @@ import {
   type IdleGapKind,
   useJournalTimelineContext,
 } from '@restate/features-invocation-ui';
+import { useRestateContext } from '@restate/features-restate-context';
 import { Button as AriaButton } from 'react-aria-components';
 import { Button } from '@restate/ui-button';
 import { focusRing } from '@restate/ui-focus';
@@ -36,12 +37,15 @@ export function IdleGapActionsProvider({
 export function CollapseIdleTimeToggle({
   className,
   isCollapsed,
+  breaks,
   onChange,
 }: {
   className?: string;
   isCollapsed: boolean;
+  breaks: number;
   onChange: (isCollapsed: boolean) => void;
 }) {
+  const { onAnalyticsEvent } = useRestateContext();
   const label = isCollapsed ? 'Expand idle time' : 'Collapse idle time';
   return (
     <HoverTooltip content={label}>
@@ -49,7 +53,13 @@ export function CollapseIdleTimeToggle({
         aria-label={label}
         variant="icon"
         className={className}
-        onClick={() => onChange(!isCollapsed)}
+        onClick={() => {
+          onChange(!isCollapsed);
+          onAnalyticsEvent?.('idle_time_toggled', {
+            collapsed: !isCollapsed,
+            breaks,
+          });
+        }}
       >
         <Icon
           name={
@@ -171,7 +181,6 @@ function getGapTooltip(gap: IdleGap) {
 
 const NOW_BADGE_PX = 44;
 const LABEL_ROW_HEIGHT_PX = 18;
-const noop = () => undefined;
 const LABEL_GAP_PX = 4;
 
 type LabelPlacement = {
@@ -274,6 +283,7 @@ export function IdleGapLabels({
   layout: ReturnType<typeof useIdleGapLabelLayout>;
 }) {
   const toggleGap = use(IdleGapActionsContext);
+  const { onAnalyticsEvent } = useRestateContext();
   return (
     <>
       {layout.gaps.map((gap, index) => {
@@ -293,7 +303,15 @@ export function IdleGapLabels({
               gap={gap}
               text={layout.texts[index] ?? ''}
               placement={placement}
-              onToggle={toggleGap ?? noop}
+              onToggle={(gapStarts) => {
+                toggleGap?.(gapStarts);
+                onAnalyticsEvent?.('idle_break_toggled', {
+                  expanded: !gap.isExpanded,
+                  kind: gap.kind ?? 'mixed',
+                  open: gap.isOpen,
+                  pauses: gapStarts.length,
+                });
+              }}
             />
           </div>
         );
