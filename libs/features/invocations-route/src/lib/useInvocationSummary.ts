@@ -1,4 +1,5 @@
 import {
+  getSkipInvocationActionRefreshMeta,
   useInboxInvocationsBreakdownV2,
   useProgressiveInvocationSummaryV2,
   useSummaryInvocationsV2,
@@ -52,7 +53,7 @@ export function useInvocationSummary({
   enabled = true,
   withServiceTabs = false,
   scope,
-  staleTime,
+  fetchOnlyOnRefresh = false,
 }: {
   filters: InvocationFilter[] | undefined;
   countMode: 'estimate' | 'exact';
@@ -60,7 +61,7 @@ export function useInvocationSummary({
   enabled?: boolean;
   withServiceTabs?: boolean;
   scope?: string;
-  staleTime?: number;
+  fetchOnlyOnRefresh?: boolean;
 }) {
   const queryClient = useQueryClient();
   const statusFilter = getStatusFilter(filters);
@@ -85,7 +86,13 @@ export function useInvocationSummary({
     countMode === 'estimate'
       ? ({ type: 'sampled', sampleSize: breakdownSampleSize } as const)
       : ({ type: 'exact' } as const);
-  const cacheOptions = staleTime === undefined ? {} : { staleTime };
+  const cacheOptions = fetchOnlyOnRefresh
+    ? {
+        staleTime: Infinity,
+        refetchOnReconnect: false,
+        meta: getSkipInvocationActionRefreshMeta(),
+      }
+    : {};
   const summary = useProgressiveInvocationSummaryV2(
     {
       filters: appliedFilters,

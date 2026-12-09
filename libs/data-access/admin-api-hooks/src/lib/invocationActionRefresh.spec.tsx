@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
 import { useCancelInvocation, useKillInvocation } from './hooks';
+import { getSkipInvocationActionRefreshMeta } from './queryMatchers';
 
 const { mutationFn } = vi.hoisted(() => ({
   mutationFn: vi.fn<() => Promise<unknown>>(),
@@ -43,12 +44,12 @@ describe('invocation actions', () => {
     );
   }
 
-  async function observe(path: string) {
+  async function observe(path: string, meta: Record<string, unknown> = {}) {
     const queryFn = vi.fn(async () => ({ rows: [] }));
     const observer = new QueryObserver(client, {
-      queryKey: [path, { body: {} }],
+      queryKey: [path, { body: {} }, meta],
       queryFn,
-      meta: { path, method: 'post' },
+      meta: { path, method: 'post', ...meta },
     });
     const unsubscribe = observer.subscribe(() => undefined);
     await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(1));
@@ -82,6 +83,22 @@ describe('invocation actions', () => {
     for (const { unsubscribe } of [list, inbox, queues, services]) {
       unsubscribe();
     }
+  });
+
+  it('leaves queries that opt out alone after a kill', async () => {
+    mutationFn.mockResolvedValue({});
+    const list = await observe('/query/v2/invocations');
+    const poll = await observe(
+      '/query/v2/invocations/summary',
+      getSkipInvocationActionRefreshMeta(),
+    );
+
+    await kill();
+
+    await vi.waitFor(() => expect(list.queryFn).toHaveBeenCalledTimes(2));
+    expect(poll.queryFn).toHaveBeenCalledTimes(1);
+    list.unsubscribe();
+    poll.unsubscribe();
   });
 
   it('refetches again while the server applies an accepted action', async () => {

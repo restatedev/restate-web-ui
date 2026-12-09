@@ -3,12 +3,16 @@ import {
   onlineManager,
   QueryClient,
   QueryClientProvider,
+  useQueryClient,
 } from '@tanstack/react-query';
 import { useState, type PropsWithChildren } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { query } from '@restate/data-access-query';
-import { useListInvocationsV2 } from '@restate/data-access-admin-api-hooks';
+import {
+  refreshAfterInvocationAction,
+  useListInvocationsV2,
+} from '@restate/data-access-admin-api-hooks';
 import {
   TERMINAL_INVOCATION_STATUSES,
   type components,
@@ -532,7 +536,7 @@ describe('invocation page query composition', () => {
     expect(queries.filter((query) => query.isStale())).toEqual([]);
   });
 
-  it('fetches a request with an infinite stale time only when refreshed', async () => {
+  it('fetches a refresh-only request only when refreshed', async () => {
     const { result } = renderHook(
       () =>
         useInvocationSummary({
@@ -540,7 +544,7 @@ describe('invocation page query composition', () => {
           countMode: 'estimate',
           breakdownSampleSize: 1000,
           scope: 'new-count-poll',
-          staleTime: Infinity,
+          fetchOnlyOnRefresh: true,
         }),
       { wrapper: Wrapper },
     );
@@ -558,6 +562,80 @@ describe('invocation page query composition', () => {
     await waitFor(() =>
       expect(result.current.dataUpdatedAt).toBeGreaterThan(updatedAt),
     );
+  });
+
+  it('does not fetch a failed refresh-only request again on reconnect', async () => {
+    const { result } = renderHook(
+      () =>
+        useInvocationSummary({
+          filters: filters('all'),
+          countMode: 'estimate',
+          breakdownSampleSize: 1000,
+          scope: 'new-count-poll',
+          fetchOnlyOnRefresh: true,
+        }),
+      { wrapper: Wrapper },
+    );
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+    api.request.mockRejectedValue(new Error('Query timed out'));
+    act(() => result.current.refresh());
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    const requests = api.request.mock.calls.length;
+    act(() => {
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(api.request.mock.calls.length).toBe(requests);
+  });
+
+  it('leaves refresh-only requests alone after an invocation action', async () => {
+    const { result } = renderHook(
+      () => ({
+        client: useQueryClient(),
+        shown: useInvocationSummary({
+          filters: filters('all'),
+          countMode: 'estimate',
+          breakdownSampleSize: 1000,
+        }),
+        poll: useInvocationSummary({
+          filters: filters('all'),
+          countMode: 'estimate',
+          breakdownSampleSize: 1000,
+          scope: 'new-count-poll',
+          fetchOnlyOnRefresh: true,
+        }),
+      }),
+      { wrapper: Wrapper },
+    );
+    await waitFor(() => {
+      expect(result.current.shown.isFetching).toBe(false);
+      expect(result.current.poll.isFetching).toBe(false);
+    });
+    const shownUpdatedAt = result.current.shown.dataUpdatedAt;
+    const pollUpdatedAt = result.current.poll.dataUpdatedAt;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await act(() => refreshAfterInvocationAction(result.current.client));
+    await waitFor(() =>
+      expect(result.current.shown.dataUpdatedAt).toBeGreaterThan(
+        shownUpdatedAt,
+      ),
+    );
+    expect(result.current.poll.dataUpdatedAt).toBe(pollUpdatedAt);
+    const pollQueries = result.current.client
+      .getQueryCache()
+      .getAll()
+      .filter(({ queryKey }) =>
+        queryKey.some(
+          (part) =>
+            typeof part === 'object' &&
+            part !== null &&
+            'scope' in part &&
+            part.scope === 'new-count-poll',
+        ),
+      );
+    expect(pollQueries.length).toBeGreaterThan(0);
+    expect(pollQueries.filter(({ state }) => state.isInvalidated)).toEqual([]);
   });
 
   it('keeps a failed stage request unavailable even if the list returned rows', async () => {

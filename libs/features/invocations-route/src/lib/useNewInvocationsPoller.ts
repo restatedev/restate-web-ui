@@ -113,7 +113,7 @@ export function useNewInvocationsPoller({
     breakdownSampleSize,
     enabled: isPolling && startedFor === filtersKey,
     scope: 'new-count-poll',
-    staleTime: Infinity,
+    fetchOnlyOnRefresh: true,
   });
   const latestIsNewer = latest.dataUpdatedAt > (shown?.updatedAt ?? 0);
   const lastQueryDurationMs = latestIsNewer
