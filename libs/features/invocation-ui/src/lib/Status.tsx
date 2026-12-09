@@ -24,10 +24,10 @@ import { AwaitingOn } from './journal/entries/AwaitingOn';
 import { StatusFitContext, statusFitStyles, useStatusFit } from './StatusFit';
 import { type PropsWithChildren, type ReactNode, useState } from 'react';
 import { StatusDetails } from './StatusDetails';
-import type { LastErrorKind } from '@restate/data-access-admin-api-spec';
 import {
   getInvocationCodeErrorKind,
   LAST_ERROR_KIND_COPY,
+  type LastErrorKind,
 } from './lastErrorKind';
 import { useRetryLimit } from './retryLimit';
 

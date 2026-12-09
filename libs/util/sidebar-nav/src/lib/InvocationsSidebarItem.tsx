@@ -143,24 +143,6 @@ const INVOCATION_SHORTCUTS: InvocationShortcut[] = [
       },
     ],
   },
-  {
-    id: 'code-errors',
-    label: 'Code errors',
-    hint: 'Retrying or paused on a journal mismatch or a handler error',
-    filters: [
-      {
-        id: 'status',
-        operation: 'IN',
-        value: ['backing-off', 'paused'],
-      },
-      {
-        id: 'last_error',
-        operation: 'IN',
-        value: ['journal-mismatch', 'handler'],
-      },
-    ],
-    sort: { field: 'transitioned_at', order: 'ASC' },
-  },
 ];
 
 const ALL_INVOCATIONS_SHORTCUT: InvocationShortcut = {
@@ -391,8 +373,6 @@ function statusOnlyParams(searchParams: URLSearchParams) {
   const params = new URLSearchParams();
   const status = searchParams.get('filter_status');
   if (status) params.set('filter_status', status);
-  const lastError = searchParams.get('filter_last_error');
-  if (lastError) params.set('filter_last_error', lastError);
   return params;
 }
 
@@ -427,7 +407,6 @@ export type InvocationPreset =
   | 'all'
   | 'inflight'
   | 'stuck'
-  | 'code-errors'
   | 'processing'
   | 'idempotent'
   | 'scheduled'

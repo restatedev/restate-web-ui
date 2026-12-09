@@ -1,8 +1,16 @@
-import {
-  getLastErrorKind,
-  isCodeLastErrorKind,
-  type LastErrorKind,
-} from '@restate/data-access-admin-api-spec';
+export type LastErrorKind = 'journal-mismatch' | 'handler';
+
+export function getLastErrorKind({
+  errorCode,
+  relatedCommandType,
+}: {
+  errorCode?: string | null;
+  relatedCommandType?: string | null;
+}): LastErrorKind | undefined {
+  if (errorCode === 'RT0016') return 'journal-mismatch';
+  if (errorCode === 'RT0007' && !relatedCommandType) return 'handler';
+  return undefined;
+}
 
 export const LAST_ERROR_KIND_COPY: Record<
   LastErrorKind,
@@ -42,18 +50,6 @@ export const LAST_ERROR_KIND_COPY: Record<
       },
     ],
   },
-  run: {
-    label: 'Error in a run',
-    shortLabel: 'Error in a run',
-    lead: 'Often another system',
-    fix: 'a run block failed, often on a call to another system. Retries go on until it recovers or the retry policy runs out.',
-    links: [
-      {
-        href: 'https://docs.restate.dev/guides/error-handling#at-the-run-block-level',
-        label: 'Run retries',
-      },
-    ],
-  },
 };
 
 export function getInvocationCodeErrorKind(invocation: {
@@ -67,9 +63,8 @@ export function getInvocationCodeErrorKind(invocation: {
     invocation.status === 'paused' ||
     Boolean(invocation.isRetrying);
   if (!isHeldUp) return undefined;
-  const kind = getLastErrorKind({
+  return getLastErrorKind({
     errorCode: invocation.last_failure_error_code,
     relatedCommandType: invocation.last_failure_related_command_type,
   });
-  return isCodeLastErrorKind(kind) ? kind : undefined;
 }

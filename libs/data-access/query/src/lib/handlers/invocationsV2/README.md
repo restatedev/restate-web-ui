@@ -161,23 +161,11 @@ slower than `sys_invocation_status`, and V2 is no faster.
 
 ### Last error kind
 
-No table stores what kind of error a retrying or paused invocation last hit, so
-a `last_error` filter (`journal-mismatch`, `handler`, `run`) is turned into an
-id filter before planning, in both the list and the summary:
+Rows of a list page that are backing off or paused also get the error code and
+related command type of their last error, for the error chip. Only the rows of
+the page are read, and a failed read leaves them without a kind:
 
-1. `SELECT v.entry_id, v.created_at FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> v WHERE v.stage IN ('inbox', 'paused') AND (v.stage = 'paused' OR v.status = 'backing-off') [AND <the request's filters the entries have>] [ORDER BY v.created_at] LIMIT 2000`
-2. `sys_journal_events WHERE id IN (...) AND event_type IN ('TransientError', 'Paused') GROUP BY id`, taking the error code and related command of the last event (a `Paused` event's `last_failure`)
-3. RT0016 is a journal mismatch, RT0007 without a related command a handler error, RT0007 in a `Run` an error in a run
-
-The oldest matching ids (at most 250) become `id IN (...)`. The response is partial when
-either bound is reached. The resolved ids are kept for 5 seconds, so the list and
-summary requests of one page share one read. Batch actions resolve the filter
-with `ORDER BY v.created_at` and act on at most 250 invocations per page; the next
-page starts after the newest of those 250, or after the last entry read when the
-2,000 bound was reached. The cost grows with held-up invocations times their
-retry events, so a server column with the last error code would replace step 2.
-Rows of every list page that are backing off or paused also get their last
-error code and related command from step 2, for the error chip.
+`SELECT id, last_value(<error code>), last_value(<related command type>) FROM sys_journal_events WHERE id IN (...) AND event_type IN ('TransientError', 'Paused') GROUP BY id`, taking a `Paused` event's `last_failure`.
 
 ## `POST /query/v2/invocations/summary`
 

@@ -6,9 +6,6 @@ import {
 import { isInvocationId, type QueryContext } from './shared.js';
 import { selectInvocationCandidatesV2 } from './invocationsV2/index.js';
 import { normalizeInvocationStatusFilters } from './invocationsV2/shared.js';
-import { resolveLastErrorFilters } from './invocationsV2/list/lastErrorFilter.js';
-import { loadVqueueInvocationsByIds } from './invocationsV2/list/loadVqueueInvocationsByIds.js';
-import { sortRowsBySortValue } from './invocationsV2/list/invocationListCursor.js';
 
 const DEFAULT_PAGE_SIZE = 1000;
 
@@ -63,56 +60,23 @@ export async function getInvocationIds(
       ]
     : [];
 
+  const allFilters = [
+    ...normalizeInvocationStatusFilters(filters).map(toInvocationV2Filter),
+    ...createdAfterFilter,
+  ];
   if (pageSize <= 0) {
     return { invocationIds: [], hasMore: false, lastCreatedAt: undefined };
   }
-  const requestedFilters = [
-    ...normalizeInvocationStatusFilters(filters).map(toInvocationV2Filter),
-    ...createdAfterFilter,
-  ] as components['schemas']['InvocationV2FilterItem'][];
-  const lastError = await resolveLastErrorFilters(this, requestedFilters, {
-    ordered: true,
-  });
-  if ('error' in lastError) {
-    throw new Error(lastError.error);
-  }
-  const allFilters = lastError.filters;
 
-  const sort = { field: 'created_at', order: 'ASC' } as const;
   const data = await selectInvocationCandidatesV2(this, {
-    filters: allFilters,
-    sort,
+    filters: allFilters as components['schemas']['InvocationV2FilterItem'][],
+    sort: { field: 'created_at', order: 'ASC' },
     mode: { type: 'exact' },
     includeInvocationDetails: true,
     limit: pageSize,
   });
   if ('error' in data) {
     throw new Error(data.error);
-  }
-  if (requestedFilters.some(({ field }) => field === 'last_error')) {
-    const loaded = await loadVqueueInvocationsByIds(
-      this,
-      data.rows,
-      allFilters,
-      data.statusSelection,
-      sort,
-      new Date().toISOString(),
-    );
-    const changed = new Set(loaded.statusChangedInvocationIds);
-    const matching = sortRowsBySortValue(
-      loaded.rows,
-      loaded.sortValues,
-      'ASC',
-    ).flatMap((row) =>
-      isInvocationId(row.id) && !changed.has(row.id) && 'created_at' in row
-        ? [{ id: row.id, created_at: row.created_at }]
-        : [],
-    );
-    return {
-      invocationIds: matching.map(({ id }) => id),
-      hasMore: lastError.isPartial,
-      lastCreatedAt: lastError.lastCreatedAt ?? matching.at(-1)?.created_at,
-    };
   }
   const rows = data.rows.slice(0, Math.min(pageSize, data.limit));
   if (data.partial && rows.length === 0) {

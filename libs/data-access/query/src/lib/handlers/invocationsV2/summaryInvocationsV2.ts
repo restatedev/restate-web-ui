@@ -22,7 +22,6 @@ import {
 } from './summary/statsSources.js';
 import { countInvocationsFromIndexes } from './list/indexedInvocationCandidates.js';
 import { matchesStringFilter } from './summary/matchesStringFilter.js';
-import { resolveLastErrorFilters } from './list/lastErrorFilter.js';
 
 export type SummaryInvocationsV2Args =
   components['schemas']['SummaryInvocationsV2RequestBody'];
@@ -42,12 +41,7 @@ export async function summaryInvocationsV2(
   }: SummaryInvocationsV2Args,
 ): Promise<Response> {
   const queryStartedAt = performance.now();
-  const lastError = await resolveLastErrorFilters(
-    this,
-    normalizeInvocationStatusFilters(requestedFilters),
-  );
-  if ('error' in lastError) return badRequest(lastError.error);
-  const { filters } = lastError;
+  const filters = normalizeInvocationStatusFilters(requestedFilters);
   const filterError = validateInvocationFiltersV2(filters);
   if (filterError) return badRequest(filterError);
 
@@ -100,7 +94,7 @@ export async function summaryInvocationsV2(
     return Response.json({
       queryDurationMs: performance.now() - queryStartedAt,
       mode: countMode.type,
-      isPartial: countResult.isPartial || lastError.isPartial,
+      isPartial: countResult.isPartial,
       stageCountsArePartial: false,
       total: countResult.count,
       ...(countMode.type === 'sampled' && {
@@ -193,7 +187,7 @@ export async function summaryInvocationsV2(
   return Response.json({
     queryDurationMs: performance.now() - queryStartedAt,
     mode: resultMode.type,
-    isPartial: result.isPartial || lastError.isPartial,
+    isPartial: result.isPartial,
     stageCountsArePartial: result.stageCountsArePartial,
     total: stageBuckets.reduce((total, bucket) => total + bucket.count, 0),
     ...(resultMode.type === 'sampled' && {

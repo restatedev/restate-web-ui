@@ -9,8 +9,6 @@ type InvocationRow = components['schemas']['InvocationV2'];
 interface LastFailureRow {
   id?: unknown;
   error_code?: unknown;
-  related_command_index?: unknown;
-  related_command_name?: unknown;
   related_command_type?: unknown;
 }
 
@@ -20,21 +18,13 @@ function stringValue(value: unknown): string | undefined {
     : String(value);
 }
 
-function numberValue(value: unknown): number | undefined {
-  if (value === null || value === undefined) return undefined;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : undefined;
-}
-
 export function lastFailureQuery(ids: string[]) {
-  const last = (fn: string, field: string) =>
-    `last_value(CASE WHEN event_type = 'Paused' THEN ${fn}(event_json, 'last_failure', '${field}') ELSE ${fn}(event_json, '${field}') END ORDER BY appended_at)`;
+  const last = (field: string) =>
+    `last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', '${field}') ELSE json_get_str(event_json, '${field}') END ORDER BY appended_at)`;
   return `SELECT
   id,
-  ${last('json_get_str', 'restate_doc_error_code')} AS error_code,
-  ${last('json_get_int', 'related_command_index')} AS related_command_index,
-  ${last('json_get_str', 'related_command_name')} AS related_command_name,
-  ${last('json_get_str', 'related_command_type')} AS related_command_type
+  ${last('restate_doc_error_code')} AS error_code,
+  ${last('related_command_type')} AS related_command_type
 FROM sys_journal_events
 WHERE id IN (${sqlStringList(ids)}) AND event_type IN ('TransientError', 'Paused')
 GROUP BY id`;
@@ -56,10 +46,7 @@ function needsLastFailure(row: ListRow): row is InvocationRow {
 
 type LastFailure = Pick<
   InvocationRow,
-  | 'last_failure_error_code'
-  | 'last_failure_related_command_index'
-  | 'last_failure_related_command_name'
-  | 'last_failure_related_command_type'
+  'last_failure_error_code' | 'last_failure_related_command_type'
 >;
 
 export async function loadInvocationLastFailures(
@@ -82,12 +69,6 @@ export async function loadInvocationLastFailures(
               id,
               {
                 last_failure_error_code: errorCode,
-                last_failure_related_command_index: numberValue(
-                  row.related_command_index,
-                ),
-                last_failure_related_command_name: stringValue(
-                  row.related_command_name,
-                ),
                 last_failure_related_command_type: stringValue(
                   row.related_command_type,
                 ),

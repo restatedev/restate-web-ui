@@ -412,8 +412,6 @@ describe('POST /query/v2/invocations', () => {
           "SELECT
           id,
           last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'restate_doc_error_code') ELSE json_get_str(event_json, 'restate_doc_error_code') END ORDER BY appended_at) AS error_code,
-          last_value(CASE WHEN event_type = 'Paused' THEN json_get_int(event_json, 'last_failure', 'related_command_index') ELSE json_get_int(event_json, 'related_command_index') END ORDER BY appended_at) AS related_command_index,
-          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'related_command_name') ELSE json_get_str(event_json, 'related_command_name') END ORDER BY appended_at) AS related_command_name,
           last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'related_command_type') ELSE json_get_str(event_json, 'related_command_type') END ORDER BY appended_at) AS related_command_type
         FROM sys_journal_events
         WHERE id IN ('inv_live') AND event_type IN ('TransientError', 'Paused')
@@ -926,8 +924,6 @@ describe('POST /query/v2/invocations', () => {
           "SELECT
           id,
           last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'restate_doc_error_code') ELSE json_get_str(event_json, 'restate_doc_error_code') END ORDER BY appended_at) AS error_code,
-          last_value(CASE WHEN event_type = 'Paused' THEN json_get_int(event_json, 'last_failure', 'related_command_index') ELSE json_get_int(event_json, 'related_command_index') END ORDER BY appended_at) AS related_command_index,
-          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'related_command_name') ELSE json_get_str(event_json, 'related_command_name') END ORDER BY appended_at) AS related_command_name,
           last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'related_command_type') ELSE json_get_str(event_json, 'related_command_type') END ORDER BY appended_at) AS related_command_type
         FROM sys_journal_events
         WHERE id IN ('inv_b') AND event_type IN ('TransientError', 'Paused')
@@ -1533,8 +1529,6 @@ describe('POST /query/v2/invocations', () => {
           "SELECT
           id,
           last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'restate_doc_error_code') ELSE json_get_str(event_json, 'restate_doc_error_code') END ORDER BY appended_at) AS error_code,
-          last_value(CASE WHEN event_type = 'Paused' THEN json_get_int(event_json, 'last_failure', 'related_command_index') ELSE json_get_int(event_json, 'related_command_index') END ORDER BY appended_at) AS related_command_index,
-          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'related_command_name') ELSE json_get_str(event_json, 'related_command_name') END ORDER BY appended_at) AS related_command_name,
           last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'related_command_type') ELSE json_get_str(event_json, 'related_command_type') END ORDER BY appended_at) AS related_command_type
         FROM sys_journal_events
         WHERE id IN ('inv_live') AND event_type IN ('TransientError', 'Paused')

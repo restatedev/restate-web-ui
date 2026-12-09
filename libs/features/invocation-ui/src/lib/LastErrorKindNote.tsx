@@ -1,8 +1,7 @@
-import type { LastErrorKind } from '@restate/data-access-admin-api-spec';
 import { Link } from '@restate/ui-link';
 import { tv } from '@restate/util-styles';
 import { Fragment } from 'react';
-import { LAST_ERROR_KIND_COPY } from './lastErrorKind';
+import { LAST_ERROR_KIND_COPY, type LastErrorKind } from './lastErrorKind';
 
 const styles = tv({
   base: 'pl-7 text-sm text-danger-strong',
