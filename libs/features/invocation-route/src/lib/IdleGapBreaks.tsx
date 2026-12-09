@@ -151,12 +151,12 @@ function isGroupLead(gap: IdleGap) {
   return !gap.group || gap.group.starts[0] === gap.start;
 }
 
-function getGapText(gap: IdleGap) {
+export function getGapText(gap: IdleGap) {
   const prefix = gap.kind ? `${KIND_LABELS[gap.kind]} ` : '';
   if (gap.group) {
     const { starts, totalLength, shortest, longest } = gap.group;
     const approximately = longest > shortest * 1.15 ? '≈' : '';
-    return `${prefix}${starts.length} × ${approximately}${formatIdleDuration(totalLength / starts.length)}`;
+    return `${prefix}${starts.length}× ${approximately}${formatIdleDuration(totalLength / starts.length)}`;
   }
   const duration = formatIdleDuration(gap.end - gap.start);
   return `${prefix}${duration}${gap.isOpen ? ' so far' : ''}`;

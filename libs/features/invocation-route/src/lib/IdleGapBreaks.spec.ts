@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatIdleDuration, placeLabels } from './IdleGapBreaks';
+import { formatIdleDuration, getGapText, placeLabels } from './IdleGapBreaks';
 
 describe('placeLabels', () => {
   it('never lets labels overlap', () => {
@@ -42,5 +42,28 @@ describe('formatIdleDuration', () => {
     [26 * 3_600_000 + 10 * 60_000, '1d 2h'],
   ])('formats %d ms as %s', (durationMs, text) => {
     expect(formatIdleDuration(durationMs)).toBe(text);
+  });
+});
+
+describe('getGapText', () => {
+  it('writes the count of similar pauses next to the times sign', () => {
+    expect(
+      getGapText({
+        start: 0,
+        end: 30_000,
+        timelineStart: 0,
+        timelineEnd: 10,
+        isOpen: false,
+        isExpanded: false,
+        kind: 'sleep',
+        isThin: true,
+        group: {
+          starts: [0, 40_000, 80_000, 120_000],
+          totalLength: 120_000,
+          shortest: 30_000,
+          longest: 30_000,
+        },
+      }),
+    ).toBe('Sleep 4× 30s');
   });
 });
