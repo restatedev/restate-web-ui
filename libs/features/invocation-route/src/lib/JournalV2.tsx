@@ -435,7 +435,7 @@ export function JournalV2({
       [...shownInvocationIds].map((id) => data?.[id]?.journal?.entries ?? []),
     [shownInvocationIds, data],
   );
-  const { warp, toggleGap, isAnimating } = useIdleTimeWarp({
+  const { warp, toggleGap, isAnimating, layoutWidthPx } = useIdleTimeWarp({
     rawEntryLists,
     start,
     now: latestDataUpdatedAt,
@@ -446,9 +446,12 @@ export function JournalV2({
   });
   const lastGap = warp.gaps.at(-1);
   const isIdleNow = Boolean(lastGap?.isOpen && !lastGap.isExpanded);
-  const gapLayout = warp.gaps
-    .map((gap) => `${gap.start}:${gap.isExpanded}:${gap.isOpen}`)
-    .join(',');
+  const gapLayout =
+    warp.gaps.length > 0
+      ? `${layoutWidthPx}|${warp.gaps
+          .map((gap) => `${gap.start}:${gap.isExpanded}:${gap.isOpen}`)
+          .join(',')}`
+      : '';
   const rangeKey = isAnimating
     ? `${gapLayout}@${warp.toTimeline(latestDataUpdatedAt)}`
     : gapLayout;
@@ -1462,12 +1465,11 @@ function ReturnToLiveButton({
   const engine = useTimelineEngineContext();
   const { warp } = useJournalTimelineContext();
   const liveEdge = engine.coordinateStart + engine.actualDuration;
-  const isAtLiveEdge =
-    Math.max(0, liveEdge - engine.viewportEnd) <= LIVE_EDGE_THRESHOLD_MS;
   const lagMs = Math.max(
     0,
     warp.toTime(liveEdge) - warp.toTime(engine.viewportEnd),
   );
+  const isAtLiveEdge = lagMs <= LIVE_EDGE_THRESHOLD_MS;
   const lagLabel = `-${formatDurations(getDuration(Math.round(lagMs)))}`;
 
   if (areAllCompleted) return null;

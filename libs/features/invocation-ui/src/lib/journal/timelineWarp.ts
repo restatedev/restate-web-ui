@@ -158,13 +158,14 @@ function groupSimilar(holes: Hole[]) {
     .sort((a, b) => lengthOf(b) - lengthOf(a));
   const groups: Hole[][] = [];
   for (const hole of candidates) {
+    if (hole.isOpen) {
+      continue;
+    }
     const group = groups.at(-1);
     const largest = group?.[0];
     if (
       group &&
       largest &&
-      !hole.isOpen &&
-      !largest.isOpen &&
       lengthOf(largest) < SIMILAR_RATIO * lengthOf(hole)
     ) {
       group.push(hole);
@@ -172,7 +173,12 @@ function groupSimilar(holes: Hole[]) {
       groups.push([hole]);
     }
   }
-  return groups;
+  for (const hole of candidates) {
+    if (hole.isOpen) {
+      groups.push([hole]);
+    }
+  }
+  return groups.sort((a, b) => lengthOf(b[0]!) - lengthOf(a[0]!));
 }
 
 function describeGroup(group: Hole[]): IdleGapGroup {

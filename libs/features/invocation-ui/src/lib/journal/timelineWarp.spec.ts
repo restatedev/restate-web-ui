@@ -280,6 +280,27 @@ describe('buildTimelineWarp', () => {
     ]);
   });
 
+  it.each([27, 28.5, 32])(
+    'keeps a group of closed pauses while the open pause is %ss',
+    (openSeconds) => {
+      const { activity, end } = withPauses(
+        31 * SECOND,
+        30 * SECOND,
+        29 * SECOND,
+        28 * SECOND,
+      );
+      const warp = buildTimelineWarp({
+        activity,
+        rangeStart: 0,
+        openUntil: end + openSeconds * SECOND,
+        widthPx: 1200,
+      });
+      const closed = warp.gaps.filter((gap) => !gap.isOpen);
+      expect(closed).toHaveLength(4);
+      expect(closed.every((gap) => gap.isThin)).toBe(true);
+    },
+  );
+
   it('keeps the open pause apart from the pauses before it', () => {
     const activity = [
       ...busy(0, 5),

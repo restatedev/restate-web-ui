@@ -403,5 +403,10 @@ export function useIdleTimeWarp({
         : frameWarp(fullWarp, frames),
     [isSettled, isEnabled, fullWarp, frames],
   );
-  return { warp, toggleGap, isAnimating: !isSettled };
+  return {
+    warp,
+    toggleGap,
+    isAnimating: !isSettled,
+    layoutWidthPx: roundedWidth,
+  };
 }
