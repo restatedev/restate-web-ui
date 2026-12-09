@@ -26,6 +26,7 @@ import { type PropsWithChildren, type ReactNode, useState } from 'react';
 import { StatusDetails } from './StatusDetails';
 import {
   getInvocationCodeErrorKind,
+  getLastErrorKind,
   LAST_ERROR_KIND_COPY,
   type LastErrorKind,
 } from './lastErrorKind';
@@ -393,6 +394,18 @@ export function Status({
   );
 }
 
+function getLoadedErrorKind(error: {
+  relatedRestateErrorCode?: string | null;
+  relatedCommandIndex?: number | null;
+  relatedCommandType?: string | null;
+}) {
+  return getLastErrorKind({
+    errorCode: error.relatedRestateErrorCode,
+    relatedCommandIndex: error.relatedCommandIndex,
+    relatedCommandType: error.relatedCommandType,
+  });
+}
+
 export function getNextRetryText(invocation: Invocation, now: number) {
   if (!invocation.next_retry_at) return undefined;
   const nextRetryIn = new Date(invocation.next_retry_at).getTime() - now;
@@ -447,7 +460,7 @@ function PausedLastError({
       label={isCompact ? undefined : 'after…'}
       ariaLabel={isCompact ? 'Why it paused' : undefined}
       onOpenChange={setIsOpen}
-      kind={kind}
+      kind={data ? getLoadedErrorKind(data) : kind}
     />
   );
 }
@@ -498,7 +511,7 @@ function TransientLastError({
       onOpenChange={setIsOpen}
       popoverTitle={popoverTitle}
       isNextToTime={isNextToTime}
-      kind={kind}
+      kind={data ? getLoadedErrorKind(data) : kind}
       retryLimitFor={retryLimitFor}
     />
   );

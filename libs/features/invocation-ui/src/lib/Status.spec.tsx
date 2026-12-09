@@ -24,6 +24,8 @@ interface ErrorQueryResult {
   data?: {
     message?: string;
     relatedRestateErrorCode?: string;
+    relatedCommandIndex?: number;
+    relatedCommandType?: string;
     stack?: string;
     pausedAt?: string;
   };
@@ -782,5 +784,74 @@ describe('kind of the last error', () => {
 
     expect(screen.getByRole('button', { name: /3rd attempt/ })).toBeTruthy();
     expect(screen.queryByText('Handler error')).toBeNull();
+  });
+
+  it('names the error the popover loaded when the row is older', async () => {
+    transientResult = {
+      data: {
+        message: 'Deployment is unreachable',
+        relatedRestateErrorCode: 'RT0007',
+        relatedCommandIndex: 1,
+        relatedCommandType: 'Run',
+      },
+      error: null,
+      isPending: false,
+    };
+    render(
+      <Status
+        invocation={heldUp('backing-off', 'RT0016', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Journal mismatch' }));
+
+    expect(await screen.findByText('Deployment is unreachable')).toBeTruthy();
+    expect(screen.getByText('Last failure')).toBeTruthy();
+    expect(screen.queryByText(/Journal mismatch/)).toBeNull();
+  });
+
+  it('names the loaded error when the row had no kind yet', async () => {
+    pausedResult = {
+      data: {
+        message: 'Journal mismatch at command 2',
+        relatedRestateErrorCode: 'RT0016',
+        relatedCommandIndex: 2,
+        relatedCommandType: 'Run',
+      },
+      error: null,
+      isPending: false,
+    };
+    render(
+      <Status
+        invocation={heldUp('paused', 'RT0007', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /after…/ }));
+
+    expect(
+      await screen.findByText('Journal mismatch · Paused after'),
+    ).toBeTruthy();
+  });
+
+  it('drops the kind of the row when the pause was manual', async () => {
+    pausedResult = {
+      data: { pausedAt: '2026-11-25T15:42:16.165Z' },
+      error: null,
+      isPending: false,
+    };
+    render(
+      <Status
+        invocation={heldUp('paused', 'RT0016', 'Run')}
+        timeline={false}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Journal mismatch' }));
+
+    expect(await screen.findByText('Paused manually')).toBeTruthy();
+    expect(screen.queryByText(/Journal mismatch/)).toBeNull();
   });
 });
