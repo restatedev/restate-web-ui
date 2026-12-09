@@ -33,26 +33,28 @@ export function IdleGapActionsProvider({
   );
 }
 
-export function HideIdleTimeToggle({
+export function CollapseIdleTimeToggle({
   className,
-  isHidden,
+  isCollapsed,
   onChange,
 }: {
   className?: string;
-  isHidden: boolean;
-  onChange: (isHidden: boolean) => void;
+  isCollapsed: boolean;
+  onChange: (isCollapsed: boolean) => void;
 }) {
-  const label = isHidden ? 'Show idle time' : 'Hide idle time';
+  const label = isCollapsed ? 'Expand idle time' : 'Collapse idle time';
   return (
     <HoverTooltip content={label}>
       <Button
         aria-label={label}
         variant="icon"
         className={className}
-        onClick={() => onChange(!isHidden)}
+        onClick={() => onChange(!isCollapsed)}
       >
         <Icon
-          name={isHidden ? IconName.UnfoldHorizontal : IconName.FoldHorizontal}
+          name={
+            isCollapsed ? IconName.UnfoldHorizontal : IconName.FoldHorizontal
+          }
           size="md"
         />
       </Button>
@@ -144,9 +146,7 @@ function getGapText(gap: IdleGap) {
 }
 
 function getGapTooltip(gap: IdleGap) {
-  const action = gap.isExpanded
-    ? 'Click to collapse'
-    : 'Click to show at real scale';
+  const action = gap.isExpanded ? 'Click to collapse' : 'Click to expand';
   if (gap.group) {
     const { starts, totalLength, shortest, longest } = gap.group;
     const each =

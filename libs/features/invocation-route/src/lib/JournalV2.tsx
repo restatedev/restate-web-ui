@@ -87,8 +87,11 @@ import {
   useProcessedJournal,
 } from './useProcessedJournal';
 import { useContainerWidth } from './useContainerWidth';
-import { useHideIdleTime, useIdleTimeWarp } from './useIdleTimeWarp';
-import { HideIdleTimeToggle, IdleGapActionsProvider } from './IdleGapBreaks';
+import { useCollapseIdleTime, useIdleTimeWarp } from './useIdleTimeWarp';
+import {
+  CollapseIdleTimeToggle,
+  IdleGapActionsProvider,
+} from './IdleGapBreaks';
 import {
   useGrowRenderWindowWhenIdle,
   useQuietWindowVirtualizer,
@@ -426,7 +429,7 @@ export function JournalV2({
     [entriesWithoutInputUnfiltered],
   );
   const [containerWidthRef, containerWidthPx] = useContainerWidth();
-  const [hideIdleTime, setHideIdleTime] = useHideIdleTime();
+  const [collapseIdleTime, setCollapseIdleTime] = useCollapseIdleTime();
   const rawEntryLists = useMemo(
     () =>
       [...shownInvocationIds].map((id) => data?.[id]?.journal?.entries ?? []),
@@ -438,7 +441,7 @@ export function JournalV2({
     now: latestDataUpdatedAt,
     openUntil: areAllInvocationsCompleted ? undefined : latestDataUpdatedAt,
     widthPx: containerWidthPx,
-    isEnabled: Boolean(withTimeline) && hideIdleTime,
+    isEnabled: Boolean(withTimeline) && collapseIdleTime,
     isAvailable: Boolean(withTimeline),
   });
   const lastGap = warp.gaps.at(-1);
@@ -965,10 +968,10 @@ export function JournalV2({
                       onChange={journalDetail.setSelection}
                     />
                     <ZoomControlsPortalTarget className="hidden md:flex" />
-                    <HideIdleTimeToggle
+                    <CollapseIdleTimeToggle
                       className="hidden md:flex"
-                      isHidden={hideIdleTime}
-                      onChange={setHideIdleTime}
+                      isCollapsed={collapseIdleTime}
+                      onChange={setCollapseIdleTime}
                     />
                     <ReturnToLiveButton
                       areAllCompleted={areAllInvocationsCompleted}
@@ -1857,7 +1860,7 @@ const TimelineRow = memo(function TimelineRow({
       {hasProgress && (
         <>
           <div
-            className={timelineBaselineStyles({ isHidden: hasSendTrail })}
+            className={timelineBaselineStyles({ isCollapsed: hasSendTrail })}
             style={TIMELINE_DRAW_WINDOW_INSET}
           />
           <EntryProgress

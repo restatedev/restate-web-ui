@@ -17,30 +17,30 @@ import {
   type TimelineWarp,
 } from '@restate/features-invocation-ui';
 
-const HIDE_IDLE_TIME_KEY = 'journal-hide-idle-time';
+const COLLAPSE_IDLE_TIME_KEY = 'journal-collapse-idle-time';
 
-function readHideIdleTime() {
+function readCollapseIdleTime() {
   if (typeof localStorage === 'undefined') {
     return true;
   }
   try {
-    return localStorage.getItem(HIDE_IDLE_TIME_KEY) !== 'false';
+    return localStorage.getItem(COLLAPSE_IDLE_TIME_KEY) !== 'false';
   } catch {
     return true;
   }
 }
 
-export function useHideIdleTime() {
-  const [isHidden, setIsHidden] = useState(readHideIdleTime);
-  const setHidden = useCallback((value: boolean) => {
-    setIsHidden(value);
+export function useCollapseIdleTime() {
+  const [isCollapsed, setIsCollapsed] = useState(readCollapseIdleTime);
+  const setCollapsed = useCallback((value: boolean) => {
+    setIsCollapsed(value);
     try {
-      localStorage.setItem(HIDE_IDLE_TIME_KEY, String(value));
+      localStorage.setItem(COLLAPSE_IDLE_TIME_KEY, String(value));
     } catch {
       return;
     }
   }, []);
-  return [isHidden, setHidden] as const;
+  return [isCollapsed, setCollapsed] as const;
 }
 
 function toTime(value?: string) {
