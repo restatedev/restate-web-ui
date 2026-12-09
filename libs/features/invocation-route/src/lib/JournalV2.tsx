@@ -1860,7 +1860,7 @@ const TimelineRow = memo(function TimelineRow({
       {hasProgress && (
         <>
           <div
-            className={timelineBaselineStyles({ isCollapsed: hasSendTrail })}
+            className={timelineBaselineStyles({ isHidden: hasSendTrail })}
             style={TIMELINE_DRAW_WINDOW_INSET}
           />
           <EntryProgress
