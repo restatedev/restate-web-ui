@@ -56,6 +56,7 @@ const THIN_FROM = 4;
 const THIN_PX = 10;
 const MIN_BREAK_PX = 14;
 const JOIN_ISLAND_MS = 100;
+const MAX_BREAKS = 10;
 
 type Hole = { start: number; end: number; isOpen: boolean };
 type PickedHole = Hole & { isThin: boolean; group?: Hole[] };
@@ -87,7 +88,7 @@ function findHoles(
   };
 }
 
-function joinAcrossWaitEdges(holes: Hole[], activity: ActivityInterval[]) {
+function joinHoles(holes: Hole[], activity: ActivityInterval[]) {
   const steps = activity
     .filter((interval) => interval.end > interval.start || !interval.isWaitEdge)
     .sort((a, b) => a.start - b.start);
@@ -95,6 +96,20 @@ function joinAcrossWaitEdges(holes: Hole[], activity: ActivityInterval[]) {
   const joined: Hole[] = [];
   for (const hole of holes) {
     const previous = joined.at(-1);
+    if (
+      previous &&
+      !hole.isOpen &&
+      hole.start === previous.end &&
+      lengthOf(previous) >= MIN_GAP_MS &&
+      lengthOf(hole) >= MIN_GAP_MS
+    ) {
+      joined[joined.length - 1] = {
+        start: previous.start,
+        end: hole.end,
+        isOpen: false,
+      };
+      continue;
+    }
     if (previous && hole.start - previous.end <= JOIN_ISLAND_MS) {
       while (stepIndex < steps.length && steps[stepIndex]!.end < previous.end) {
         stepIndex++;
@@ -169,20 +184,21 @@ function pickGaps(holes: Hole[], totalSpan: number, referencePx: number) {
   const chosen: { length: number; isThin: boolean }[] = [];
   const prefix: { breaksPx: number; hiddenLength: number }[] = [];
   let hiddenLength = 0;
+  let breaks = 0;
   for (const group of groups) {
     const isThin = group.length >= THIN_FROM;
-    for (const hole of group) {
-      chosen.push({ length: lengthOf(hole), isThin });
-      hiddenLength += lengthOf(hole);
-    }
-    const breaksPx = getUncappedWidthsPx(chosen).reduce(
+    breaks += isThin ? 1 : group.length;
+    const members = group.map((hole) => ({ length: lengthOf(hole), isThin }));
+    const breaksPx = getUncappedWidthsPx([...chosen, ...members]).reduce(
       (sum, px) => sum + px,
       0,
     );
-    prefix.push({
-      breaksPx: Math.min(breaksPx, referencePx * MAX_BREAKS_SHARE),
-      hiddenLength,
-    });
+    if (breaks > MAX_BREAKS || breaksPx > referencePx * MAX_BREAKS_SHARE) {
+      break;
+    }
+    chosen.push(...members);
+    hiddenLength += members.reduce((sum, member) => sum + member.length, 0);
+    prefix.push({ breaksPx, hiddenLength });
   }
   let count = prefix.length;
   while (count > 0) {
@@ -236,11 +252,7 @@ export function buildTimelineWarp({
   const totalSpan = Math.max(1, lastActivity - rangeStart);
   const width = widthPx > 0 ? widthPx : FALLBACK_WIDTH_PX;
   const referencePx = Math.max(width, REFERENCE_WIDTH_PX);
-  const picked = pickGaps(
-    joinAcrossWaitEdges(holes, activity),
-    totalSpan,
-    referencePx,
-  );
+  const picked = pickGaps(joinHoles(holes, activity), totalSpan, referencePx);
   const hiddenLength = picked.reduce((sum, gap) => sum + lengthOf(gap), 0);
   const referenceBreaksPx = getBreakWidthsPx(picked, referencePx).reduce(
     (sum, px) => sum + px,

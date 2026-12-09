@@ -203,17 +203,59 @@ describe('buildTimelineWarp', () => {
     expect(warp.gaps.every((gap) => gap.isThin)).toBe(true);
   });
 
-  it('cuts an hour of one-minute polls within the break share', () => {
-    const { activity, end } = withPauses(
-      ...Array.from({ length: 60 }, () => MINUTE),
+  it('cuts a loop of polls while its thin breaks fit', () => {
+    const forty = withPauses(...Array.from({ length: 40 }, () => MINUTE));
+    const warp = buildTimelineWarp({
+      activity: forty.activity,
+      rangeStart: 0,
+      widthPx: 1200,
+    });
+    expect(warp.gaps).toHaveLength(40);
+    expect(breakWidthsPx(warp, forty.end, 1200).every((px) => px > 9.9)).toBe(
+      true,
+    );
+    const sixty = withPauses(...Array.from({ length: 60 }, () => MINUTE));
+    expect(
+      buildTimelineWarp({
+        activity: sixty.activity,
+        rangeStart: 0,
+        widthPx: 1200,
+      }),
+    ).toBe(LINEAR_WARP);
+  });
+
+  it('shows at most ten breaks', () => {
+    const { activity } = withPauses(
+      ...[1, 1.6, 2.6, 4.2, 7, 11, 18, 29, 47, 75, 120, 190].map(
+        (minutes) => minutes * MINUTE,
+      ),
     );
     const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });
-    expect(warp.gaps).toHaveLength(60);
-    const totalPx = breakWidthsPx(warp, end, 1200).reduce(
-      (sum, px) => sum + px,
-      0,
-    );
-    expect(totalPx).toBeLessThanOrEqual(1200 * 0.4 + 1);
+    expect(warp.gaps).toHaveLength(10);
+  });
+
+  it('merges pauses that touch at an instant event', () => {
+    const activity = [
+      ...busy(0, 5),
+      ...points(60 * SECOND, 125 * SECOND, 190 * SECOND),
+      ...busy(250 * SECOND, 5),
+    ];
+    const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });
+    expect(warp.gaps).toHaveLength(1);
+    expect(warp.gaps[0]?.start).toBe(4900);
+    expect(warp.gaps[0]?.end).toBe(250 * SECOND);
+  });
+
+  it('keeps the open pause apart from the pauses before it', () => {
+    const activity = [...busy(0, 5), ...points(60 * SECOND, 125 * SECOND)];
+    const warp = buildTimelineWarp({
+      activity,
+      rangeStart: 0,
+      openUntil: 3600 * SECOND,
+      widthPx: 1200,
+    });
+    expect(warp.gaps.map((gap) => gap.isOpen)).toEqual([false, true]);
+    expect(warp.gaps[0]?.end).toBe(125 * SECOND);
   });
 
   it.each([

@@ -175,11 +175,13 @@ type LabelPlacement = {
   right: number;
 };
 
+const COMPACT_LABEL_PX = 16;
+
 function estimateLabelWidth(text: string) {
   return text.length * 5.5 + 16;
 }
 
-function placeLabels(
+export function placeLabels(
   centersPx: number[],
   texts: string[],
   containerWidthPx: number,
@@ -190,10 +192,9 @@ function placeLabels(
   const order = centersPx
     .map((_, index) => index)
     .sort((a, b) => Number(isOpen[b]) - Number(isOpen[a]) || a - b);
-  const placements: LabelPlacement[] = [];
-  for (const index of order) {
+  const placements: (LabelPlacement | undefined)[] = [];
+  const place = (index: number, width: number, isCompact: boolean) => {
     const rawCenter = centersPx[index] ?? 0;
-    const width = estimateLabelWidth(texts[index] ?? '');
     const rightEdge = containerWidthPx - (isOpen[index] ? NOW_BADGE_PX : 0);
     const center = Math.min(
       Math.max(rawCenter, width / 2),
@@ -210,24 +211,16 @@ function placeLabels(
             right + LABEL_GAP_PX <= other.left,
         ),
     );
-    if (row >= 0) {
-      rows[row]!.push({ left, right });
-      placements[index] = {
-        row,
-        isCompact: false,
-        shiftPx: center - rawCenter,
-        left,
-        right,
-      };
-    } else {
-      placements[index] = {
-        row: 0,
-        isCompact: true,
-        shiftPx: 0,
-        left: rawCenter - 8,
-        right: rawCenter + 8,
-      };
+    if (row < 0) {
+      return undefined;
     }
+    rows[row]!.push({ left, right });
+    return { row, isCompact, shiftPx: center - rawCenter, left, right };
+  };
+  for (const index of order) {
+    placements[index] =
+      place(index, estimateLabelWidth(texts[index] ?? ''), false) ??
+      place(index, COMPACT_LABEL_PX, true);
   }
   return placements;
 }
@@ -261,7 +254,7 @@ export function useIdleGapLabelLayout({
     overlapsLabel: (left: number, right: number) =>
       placements.some(
         (placement) =>
-          placement.row === 0 &&
+          placement?.row === 0 &&
           left < placement.right + LABEL_GAP_PX &&
           right > placement.left - LABEL_GAP_PX,
       ),
@@ -276,30 +269,28 @@ export function IdleGapLabels({
   const toggleGap = use(IdleGapActionsContext);
   return (
     <>
-      {layout.gaps.map((gap, index) => (
-        <div
-          key={gap.start}
-          className="absolute top-0 w-0"
-          style={{
-            left: layout.toPx((gap.timelineStart + gap.timelineEnd) / 2),
-          }}
-        >
-          <GapLabel
-            gap={gap}
-            text={layout.texts[index] ?? ''}
-            placement={
-              layout.placements[index] ?? {
-                row: 0,
-                isCompact: true,
-                shiftPx: 0,
-                left: 0,
-                right: 0,
-              }
-            }
-            onToggle={toggleGap ?? noop}
-          />
-        </div>
-      ))}
+      {layout.gaps.map((gap, index) => {
+        const placement = layout.placements[index];
+        if (!placement) {
+          return null;
+        }
+        return (
+          <div
+            key={gap.start}
+            className="absolute top-0 w-0"
+            style={{
+              left: layout.toPx((gap.timelineStart + gap.timelineEnd) / 2),
+            }}
+          >
+            <GapLabel
+              gap={gap}
+              text={layout.texts[index] ?? ''}
+              placement={placement}
+              onToggle={toggleGap ?? noop}
+            />
+          </div>
+        );
+      })}
     </>
   );
 }

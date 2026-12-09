@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { placeLabels } from './IdleGapBreaks';
+
+describe('placeLabels', () => {
+  it('never lets labels overlap', () => {
+    const centers = Array.from({ length: 30 }, (_, index) => 200 + index * 6);
+    const placements = placeLabels(
+      centers,
+      centers.map(() => 'Retry 6s'),
+      1200,
+      centers.map(() => false),
+      centers.map(() => false),
+    );
+    const placed = placements.filter((placement) => placement !== undefined);
+    expect(placed.length).toBeLessThan(centers.length);
+    for (const [index, a] of placed.entries()) {
+      for (const b of placed.slice(index + 1)) {
+        expect(a.row !== b.row || a.right <= b.left || b.right <= a.left).toBe(
+          true,
+        );
+      }
+    }
+  });
+
+  it('places the open label first', () => {
+    const placements = placeLabels(
+      [1000, 1010],
+      ['Retry 1h 13m', 'Paused 23h 56m so far'],
+      1100,
+      [false, false],
+      [false, true],
+    );
+    expect(placements[1]).toMatchObject({ row: 0, isCompact: false });
+  });
+});
