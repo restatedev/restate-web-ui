@@ -117,6 +117,9 @@ import {
   resolveInvocationPopulationCount,
 } from './invocationSummaryMatchCount';
 import { RefreshButton } from './RefreshButton';
+import { NewInvocationsPill } from './NewInvocationsPill';
+import { NO_NEW_INVOCATIONS } from './newInvocationCounts';
+import { useNewInvocationsPoller } from './useNewInvocationsPoller';
 import { ViewMenu } from './ViewMenu';
 import {
   BatchBannerCell,
@@ -371,6 +374,7 @@ function Component() {
     dataUpdatedAt: summaryUpdatedAt,
     isBreakdownLoading,
     isBreakdownError,
+    queryDurationMs: summaryQueryDurationMs,
   } = useInvocationSummary({
     filters: listInvocationsParameters.filters,
     countMode: 'estimate',
@@ -449,6 +453,10 @@ function Component() {
     if (loadedPageCount > 1) setListResets((count) => count + 1);
     return refetch();
   }, [loadedPageCount, refetch]);
+  const showNewInvocations = useCallback(() => {
+    setListResets((count) => count + 1);
+    return refetch();
+  }, [refetch]);
   const changeListMode = useCallback(
     (sampled: boolean) => {
       if (sampled === listSampled) {
@@ -496,6 +504,33 @@ function Component() {
     const timer = setTimeout(() => setIsSlowQuery(true), slowQueryMs);
     return () => clearTimeout(timer);
   }, [isFetching, searchString, listSampled, slowQueryMs]);
+
+  const summaryIsSettled =
+    summaryData !== undefined &&
+    !isSummaryFetching &&
+    !hasSummaryError &&
+    !SUMMARY_STAGES.some(isBreakdownLoading);
+  const newInvocations = useNewInvocationsPoller({
+    filters: listInvocationsParameters.filters,
+    breakdownSampleSize,
+    shown: summaryIsSettled
+      ? {
+          updatedAt: summaryUpdatedAt,
+          matchingCount: summaryMatchingCount,
+          byStage,
+          byStatus,
+          stageCountsArePartial: Boolean(summaryData.stageCountsArePartial),
+        }
+      : undefined,
+    shownQueryDurationMs: summaryQueryDurationMs,
+    shownIsRefreshing: isSummaryFetching,
+    shownFailed: hasSummaryError,
+    rowsFetchStartedAt: listFetchStartedAt,
+    rowsUpdatedAt: dataUpdate,
+    resetKey: listSampled ? 'partial' : 'complete',
+    enabled: !isLoading && data != null && !listError && !healthError,
+    slowQueryMs,
+  });
 
   const { statusChangedCount, matchingRowCount: listRowCount } = useMemo(
     () => getListRowCounts(data),
@@ -966,6 +1001,10 @@ function Component() {
           <LoadMoreButton state={loadMoreState} onLoadMore={loadNextPage} />
         )}
       </Footnote>
+      <NewInvocationsPill
+        counts={isFetching ? NO_NEW_INVOCATIONS : newInvocations}
+        onClick={() => void showNewInvocations()}
+      />
     </InvocationTableLookContext.Provider>
   );
   const onboardingElement = (

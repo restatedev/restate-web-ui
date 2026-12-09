@@ -1,4 +1,5 @@
 import {
+  getSkipInvocationActionRefreshMeta,
   useInboxInvocationsBreakdownV2,
   useProgressiveInvocationSummaryV2,
   useSummaryInvocationsV2,
@@ -51,12 +52,16 @@ export function useInvocationSummary({
   breakdownSampleSize,
   enabled = true,
   withServiceTabs = false,
+  scope,
+  fetchOnlyOnRefresh = false,
 }: {
   filters: InvocationFilter[] | undefined;
   countMode: 'estimate' | 'exact';
   breakdownSampleSize: number;
   enabled?: boolean;
   withServiceTabs?: boolean;
+  scope?: string;
+  fetchOnlyOnRefresh?: boolean;
 }) {
   const queryClient = useQueryClient();
   const statusFilter = getStatusFilter(filters);
@@ -81,16 +86,24 @@ export function useInvocationSummary({
     countMode === 'estimate'
       ? ({ type: 'sampled', sampleSize: breakdownSampleSize } as const)
       : ({ type: 'exact' } as const);
+  const cacheOptions = fetchOnlyOnRefresh
+    ? {
+        staleTime: Infinity,
+        refetchOnReconnect: false,
+        meta: getSkipInvocationActionRefreshMeta(),
+      }
+    : {};
   const summary = useProgressiveInvocationSummaryV2(
     {
       filters: appliedFilters,
       highlightFields: ['target_service_name'],
       mode,
     },
-    { enabled, refetchOnWindowFocus: false },
+    { enabled, refetchOnWindowFocus: false, ...cacheOptions },
     {
       withBreakdowns:
         !hasServiceFilter || (withServiceTabs && selectsPartOfAStage),
+      scope,
     },
   );
   const isFromStats = summary.isFromStats;
@@ -104,7 +117,9 @@ export function useInvocationSummary({
     {
       enabled: enabled && usesContextualRequest,
       refetchOnWindowFocus: false,
+      ...cacheOptions,
     },
+    { scope },
   );
   const inboxBreakdownServiceNames = isFromStats
     ? undefined
@@ -118,7 +133,9 @@ export function useInvocationSummary({
     {
       enabled: enabled && inboxBreakdownServiceNames !== undefined,
       refetchOnWindowFocus: false,
+      ...cacheOptions,
     },
+    { scope },
   );
   const contextualInboxStatusBreakdown =
     contextualInboxBreakdown.data?.groupBy === 'status'
@@ -181,7 +198,10 @@ export function useInvocationSummary({
     // the list request. Reuse it instead of cancelling and issuing a duplicate.
     void Promise.all(
       queryKeys.map((queryKey) =>
-        queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false }),
+        queryClient.invalidateQueries(
+          { queryKey, exact: true },
+          { cancelRefetch: false },
+        ),
       ),
     );
   }, [queryClient, queryKeys]);
@@ -224,6 +244,12 @@ export function useInvocationSummary({
     selectedFocus: getSelectedFocusFromStatusFilter(statusFilter),
     statusFilter,
     hasServiceScope: facets.hasServiceFilter,
+    queryDurationMs: Math.max(
+      summary.data?.queryDurationMs ?? 0,
+      usesContextualRequest
+        ? (contextualBreakdown.data?.queryDurationMs ?? 0)
+        : 0,
+    ),
     breakdownIsSampled: !isFromStats && countMode === 'estimate',
     canSampleBreakdown: !isFromStats,
     fixedBreakdownMode: isFromStats
@@ -237,6 +263,7 @@ export function useInvocationSummary({
       count: bucket.count,
       statuses: bucket.statuses,
       breakdownIsPartial: bucket.breakdownIsPartial,
+      breakdownCoverage: bucket.breakdownCoverage,
     })),
     byStatus: facets.byStatus.map((bucket) => ({
       name: bucket.key,
