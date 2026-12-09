@@ -127,4 +127,44 @@ describe('InvocationsSavedViews', () => {
     expect(value.get('scan')).toBe('complete');
     expect(value.has('filter_status')).toBe(false);
   });
+
+  it('saves a status narrowing as a new view', async () => {
+    localStorage.setItem(
+      'invocations-saved-views',
+      JSON.stringify({
+        '': [
+          {
+            id: 'pay',
+            name: 'Payments',
+            value: `${PAYMENTS}&scan=partial`,
+            createdAt: 1,
+          },
+        ],
+      }),
+    );
+    const search = new URLSearchParams(`${PAYMENTS}&scan=partial`);
+    search.set(
+      'filter_status',
+      JSON.stringify({ operation: 'IN', value: ['paused'] }),
+    );
+    search.set('view', 'pay');
+    const user = renderViews(search);
+    await user.click(
+      document.querySelector('[data-saved-views-trigger]') as HTMLElement,
+    );
+    await user.click(
+      await screen.findByRole('button', { name: 'Save as new view…' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Save view' });
+    await user.click(
+      Array.from(dialog.querySelectorAll('button')).find(
+        (button) => button.textContent === 'Save view',
+      ) as HTMLButtonElement,
+    );
+    const views = JSON.parse(
+      localStorage.getItem('invocations-saved-views') ?? '{}',
+    )[''];
+    expect(views).toHaveLength(2);
+    expect(new URLSearchParams(views[1].value).has('filter_status')).toBe(true);
+  });
 });

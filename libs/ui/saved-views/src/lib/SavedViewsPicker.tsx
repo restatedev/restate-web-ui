@@ -217,7 +217,7 @@ export function SavedViewsPicker({
                 variant="ghost"
                 size="sm"
                 onClick={() => openDialog('save')}
-                disabled={isFull || !(canSaveNew || isEdited)}
+                disabled={isFull || !(canSaveNew || isEdited || detail)}
               >
                 Save as new view…
               </Button>

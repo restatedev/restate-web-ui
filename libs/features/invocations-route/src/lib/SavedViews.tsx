@@ -162,7 +162,7 @@ export function InvocationsSavedViews({
       onRename={(id, name) => update(id, { name })}
       onMove={move}
       onSetDefault={(id) => {
-        setDefault(id);
+        if (!setDefault(id)) return;
         onAnalyticsEvent?.('saved_view_default_changed', {
           views: views.length,
           is_default: id !== undefined,
