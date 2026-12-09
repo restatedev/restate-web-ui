@@ -8,6 +8,7 @@ import { Icon, IconName } from '@restate/ui-icons';
 import { SplitButton } from '@restate/ui-split-button';
 import { useMemo } from 'react';
 import { StateEntriesTable } from './StateObjectTable';
+import { useIsSessionObject } from '@restate/data-access-admin-api-hooks';
 
 type KeyedServiceType = 'virtual_object' | 'workflow';
 
@@ -43,8 +44,13 @@ export function KeyedServiceState({
       resolveCodecMetadata: true,
       scope: identity.scope,
     });
+  const isSessionObject = useIsSessionObject(identity.service);
   const resourceName =
-    serviceType === 'workflow' ? 'Workflow' : 'Virtual Object';
+    serviceType === 'workflow'
+      ? 'Workflow'
+      : isSessionObject
+        ? 'Session Object'
+        : 'Virtual Object';
 
   return (
     <>

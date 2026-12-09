@@ -3,6 +3,13 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { InvocationDetailsCard } from './InvocationDetailsCard';
 
+const sessionObjects = new Set<string>();
+vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useIsSessionObject: (service?: string) =>
+    service !== undefined && sessionObjects.has(service),
+}));
+
 const invocation: Invocation = {
   id: 'inv-details',
   created_at: '2026-01-01T00:00:00.000Z',
@@ -116,5 +123,26 @@ describe('InvocationDetailsCard', () => {
     expect(chevronIcon?.getAttribute('class')).toContain('-mr-1');
     expect(chevronIcon?.getAttribute('class')).not.toContain('group-hover');
     expect(row.querySelector(':scope > svg')).toBeNull();
+  });
+
+  it('names a Virtual Object on the explicit recovery protocol a Session Object', () => {
+    sessionObjects.add('Notes');
+    render(
+      <MemoryRouter>
+        <InvocationDetailsCard
+          invocation={{
+            ...invocation,
+            target: 'Notes/add',
+            target_service_name: 'Notes',
+            target_service_key: 'alice',
+            target_service_ty: 'virtual_object',
+          }}
+        />
+      </MemoryRouter>,
+    );
+    sessionObjects.clear();
+
+    expect(screen.getByText('Session Object')).toBeTruthy();
+    expect(screen.queryByText('Virtual Object')).toBeNull();
   });
 });

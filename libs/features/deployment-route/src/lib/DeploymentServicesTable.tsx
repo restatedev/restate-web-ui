@@ -11,6 +11,7 @@ import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
 import { serviceHref } from '@restate/util-panel';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
+import { serviceKind } from '@restate/features-explainers';
 
 type ColumnId = 'service' | 'revision';
 interface ServiceRow {
@@ -89,7 +90,7 @@ export function DeploymentServicesTable({
                 />
                 {row.service.ty && (
                   <ServiceType
-                    type={row.service.ty}
+                    type={serviceKind(row.service)}
                     variant="subtle"
                     className="ml-auto"
                   />

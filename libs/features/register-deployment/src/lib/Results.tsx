@@ -11,6 +11,7 @@ import { ServiceType, Handler } from '@restate/features-service';
 import { Link } from '@restate/ui-link';
 import { MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION } from '@restate/features-deployment';
 import { Heading } from '@restate/ui-heading';
+import { serviceKind } from '@restate/features-explainers';
 
 export function DeploymentProtocolCheck() {
   const { max_protocol_version } = useRegisterDeploymentContext();
@@ -92,7 +93,7 @@ function Service({
           <div className="flex flex-col items-start gap-1">
             <div className="flex items-center gap-2">
               <div className="font-medium">{service.name}</div>
-              <ServiceType type={service.ty} className="ml-auto" />
+              <ServiceType type={serviceKind(service)} className="ml-auto" />
             </div>
           </div>
           <div className="mr-7 ml-auto items-center rounded-xl bg-subtle px-2 font-mono text-2xs leading-4 font-semibold text-muted uppercase ring-1 ring-tint ring-inset">

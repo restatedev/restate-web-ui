@@ -56,6 +56,9 @@
       "path": "../register-deployment/tsconfig.lib.json"
     },
     {
+      "path": "../explainers/tsconfig.lib.json"
+    },
+    {
       "path": "../../util/panel/tsconfig.lib.json"
     },
     {

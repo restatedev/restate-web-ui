@@ -33,6 +33,7 @@ import { useLocation } from 'react-router';
 import {
   useGetJournalEntryMetadata,
   useListSubscriptions,
+  useIsSessionObject,
 } from '@restate/data-access-admin-api-hooks';
 import { Ellipsis, Spinner } from '@restate/ui-loading';
 import { ErrorBanner } from '@restate/ui-error';
@@ -139,7 +140,10 @@ const SERVICE_TYPE_NAME: Record<Invocation['target_service_ty'], ServiceType> =
   };
 
 function Type({ invocation }: CellProps) {
-  const type = SERVICE_TYPE_NAME[invocation.target_service_ty];
+  const isSessionObject = useIsSessionObject(invocation.target_service_name);
+  const type = isSessionObject
+    ? 'SessionObject'
+    : SERVICE_TYPE_NAME[invocation.target_service_ty];
   return (
     <Badge className="max-w-full bg-muted/80">
       <span className="truncate">{SERVICE_TYPE_LABELS[type]}</span>

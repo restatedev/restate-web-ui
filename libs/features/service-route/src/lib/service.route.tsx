@@ -28,6 +28,7 @@ import { formatPlurals } from '@restate/util-intl';
 import { ServiceDetails, serviceTabFromSearch } from './ServiceDetails';
 import { resolveServiceConfig } from './serviceConfig';
 import { ServiceEditActions } from './ServiceEditActions';
+import { serviceKind } from '@restate/features-explainers';
 
 function Component() {
   const { service = '' } = useParams<{ service: string }>();
@@ -76,7 +77,9 @@ function Component() {
           >
             <HandlerSelector handlers={handlers} selected={handler?.name} />
           </ServiceTarget>
-          {data?.ty && <ServiceType type={data.ty} className="shrink-0" />}
+          {data?.ty && (
+            <ServiceType type={serviceKind(data)} className="shrink-0" />
+          )}
           {isPrivate && (
             <HoverTooltip
               content={privateTargetNote(isHandlerMode ? 'handler' : 'service')}
