@@ -2,7 +2,7 @@ import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { HoverTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
-import type { CSSProperties, ReactNode } from 'react';
+import { type CSSProperties, type ReactNode, useState } from 'react';
 import type {
   ActionNode,
   Attempt,
@@ -10,6 +10,7 @@ import type {
   RecordNode,
 } from './attemptRecord';
 import { walkNodes } from './attemptRecord';
+import { AttemptDetail, NodeDetail } from './AttemptDetails';
 import {
   GAP_LABEL,
   OutcomeBadge,
@@ -28,8 +29,16 @@ import type { WaterfallScale } from './waterfallScale';
 type Row =
   | { type: 'root'; key: string }
   | { type: 'attempt'; key: string; attempt: Attempt }
+  | { type: 'attemptDetail'; key: string; attempt: Attempt }
   | {
       type: 'node';
+      key: string;
+      attempt: Attempt;
+      node: RecordNode;
+      depth: number;
+    }
+  | {
+      type: 'nodeDetail';
       key: string;
       attempt: Attempt;
       node: RecordNode;
@@ -99,6 +108,14 @@ const markerStyles = tv({
   },
 });
 
+const detailStyles = tv({
+  base: 'relative z-20 border-b border-muted/70 bg-surface py-2 pr-3 shadow-[inset_0_1px_0_0_var(--box-shadow-color-inset)]',
+});
+
+const toggleStyles = tv({
+  base: 'flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 self-stretch rounded text-left outline-offset-2 outline-focus focus-visible:outline-2',
+});
+
 const labelStyles = tv({
   base: 'flex min-w-0 items-center gap-1.5 border-r border-muted pr-2 text-xs',
 });
@@ -142,6 +159,7 @@ export function AttemptWaterfall({
   onExpandedChange,
   focusedAttempt,
   onFocusAttempt,
+  isNewestFirst,
 }: {
   record: AttemptRecord;
   scale: WaterfallScale;
@@ -150,13 +168,42 @@ export function AttemptWaterfall({
   onExpandedChange: (attempt: number, isExpanded: boolean) => void;
   focusedAttempt?: number;
   onFocusAttempt: (attempt?: number) => void;
+  isNewestFirst: boolean;
 }) {
+  const [openNodes, setOpenNodes] = useState<Set<string>>(() => new Set());
+  const toggleNode = (key: string) =>
+    setOpenNodes((current) => {
+      const next = new Set(current);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
   const rows: Row[] = [{ type: 'root', key: 'root' }];
-  for (const attempt of record.attempts) {
+  const attempts = isNewestFirst
+    ? [...record.attempts].reverse()
+    : record.attempts;
+  for (const attempt of attempts) {
     rows.push({ type: 'attempt', key: `attempt-${attempt.attempt}`, attempt });
     if (expanded.has(attempt.attempt)) {
+      rows.push({
+        type: 'attemptDetail',
+        key: `attempt-detail-${attempt.attempt}`,
+        attempt,
+      });
       walkNodes(attempt.nodes, (node, depth) => {
         rows.push({ type: 'node', key: node.key, attempt, node, depth });
+        if (openNodes.has(node.key)) {
+          rows.push({
+            type: 'nodeDetail',
+            key: `${node.key}-detail`,
+            attempt,
+            node,
+            depth,
+          });
+        }
       });
     }
   }
@@ -165,7 +212,7 @@ export function AttemptWaterfall({
     <div
       className="relative min-w-[44rem] overflow-hidden rounded-xl border border-default bg-surface shadow-xs [--label-w:clamp(15rem,34%,26rem)]"
       role="table"
-      aria-label="Attempt waterfall"
+      aria-label="Timeline"
     >
       <div className={headerRowStyles()}>
         <div className="flex items-end px-3 pb-1 font-medium text-muted">
@@ -254,6 +301,32 @@ export function AttemptWaterfall({
               />
             );
           }
+          if (row.type === 'attemptDetail') {
+            return (
+              <div
+                key={row.key}
+                role="row"
+                className={detailStyles()}
+                style={{ paddingLeft: '2.25rem' }}
+                data-attempt-detail={row.attempt.attempt}
+              >
+                <AttemptDetail attempt={row.attempt} />
+              </div>
+            );
+          }
+          if (row.type === 'nodeDetail') {
+            return (
+              <div
+                key={row.key}
+                role="row"
+                className={detailStyles()}
+                style={{ paddingLeft: `${2.75 + row.depth * 1}rem` }}
+                data-node-detail
+              >
+                <NodeDetail node={row.node} attempt={row.attempt} />
+              </div>
+            );
+          }
           return (
             <NodeRow
               key={row.key}
@@ -261,6 +334,8 @@ export function AttemptWaterfall({
               attempt={row.attempt}
               depth={row.depth}
               scale={scale}
+              isOpen={openNodes.has(row.node.key)}
+              onToggle={() => toggleNode(row.node.key)}
             />
           );
         })}
@@ -457,12 +532,20 @@ function NodeRow({
   attempt,
   depth,
   scale,
+  isOpen,
+  onToggle,
 }: {
   node: RecordNode;
   attempt: Attempt;
   depth: number;
   scale: WaterfallScale;
+  isOpen: boolean;
+  onToggle: () => void;
 }) {
+  const hasFailure =
+    (node.type === 'span' && Boolean(node.failure)) ||
+    (node.type === 'action' &&
+      Boolean(node.result?.failure ?? node.carried?.failure));
   const label =
     node.type === 'span'
       ? node.name
@@ -473,21 +556,38 @@ function NodeRow({
     <div className={rowStyles({ type: 'node' })} role="row">
       <div
         className={labelStyles()}
-        style={{ paddingLeft: `${1.75 + depth * 1}rem` }}
+        style={{ paddingLeft: `${0.5 + depth * 1}rem` }}
       >
-        <RowIcon name={actionIcon(node)} tone={nodeTone(node)} />
-        <span className="min-w-0 truncate text-tertiary">
-          {node.type === 'span' ? (
-            <span className="font-medium text-secondary">{label}</span>
-          ) : (
-            label
-          )}
-        </span>
-        {node.type === 'action' && node.kind === 'AtomicGroup' && (
-          <span className="shrink-0 rounded bg-muted px-1 text-2xs text-tertiary">
-            {node.members?.length ?? 0} atomic
+        <button
+          type="button"
+          className={toggleStyles()}
+          onClick={onToggle}
+          aria-expanded={isOpen}
+        >
+          <Icon
+            name={isOpen ? IconName.ChevronDown : IconName.ChevronRight}
+            className="h-3 w-3 shrink-0 text-subtle"
+          />
+          <RowIcon name={actionIcon(node)} tone={nodeTone(node)} />
+          <span className="min-w-0 truncate text-tertiary">
+            {node.type === 'span' ? (
+              <span className="font-medium text-secondary">{label}</span>
+            ) : (
+              label
+            )}
           </span>
-        )}
+          {node.type === 'action' && node.kind === 'AtomicGroup' && (
+            <span className="shrink-0 rounded bg-muted px-1 text-2xs text-tertiary">
+              {node.members?.length ?? 0} atomic
+            </span>
+          )}
+          {hasFailure && (
+            <Icon
+              name={IconName.CircleX}
+              className="h-3 w-3 shrink-0 text-danger"
+            />
+          )}
+        </button>
       </div>
       <HoverTooltip
         content={<NodeTooltip node={node} attempt={attempt} />}

@@ -8,12 +8,9 @@ import { HoverTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { AttemptRecord } from './attemptRecord';
-import { AttemptList } from './AttemptList';
 import { AttemptWaterfall } from './AttemptWaterfall';
 import { formatSpan } from './AttemptParts';
 import { buildWaterfallScale, idleShare } from './waterfallScale';
-
-export type AttemptRecordViewMode = 'attempts' | 'waterfall';
 
 const toggleStyles = tv({
   base: 'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs',
@@ -60,12 +57,10 @@ function useExpandedAttempts(record: AttemptRecord) {
 
 export function AttemptRecordView({
   record,
-  view,
   title,
   toolbarExtra,
 }: {
   record: AttemptRecord;
-  view: AttemptRecordViewMode;
   title: ReactNode;
   toolbarExtra?: ReactNode;
 }) {
@@ -73,6 +68,7 @@ export function AttemptRecordView({
     useExpandedAttempts(record);
   const [compress, setCompress] = useState<boolean>();
   const [focus, setFocus] = useState<number>();
+  const [isNewestFirst, setNewestFirst] = useState(true);
   const focusedRecord = useMemo(() => {
     const attempt = record.attempts.find((item) => item.attempt === focus);
     return attempt
@@ -103,7 +99,25 @@ export function AttemptRecordView({
     <ContentPanelSection>
       <div className="flex min-w-0 flex-col gap-3 px-3 pt-3 pb-6">
         <ContentPanelToolbar className="items-center">
-          {view === 'waterfall' && focus === undefined && (
+          {record.attempts.length > 1 && (
+            <div className="flex items-center rounded-xl border border-default bg-muted p-0.5">
+              <button
+                type="button"
+                className={toggleStyles({ isOn: isNewestFirst })}
+                onClick={() => setNewestFirst(true)}
+              >
+                Newest first
+              </button>
+              <button
+                type="button"
+                className={toggleStyles({ isOn: !isNewestFirst })}
+                onClick={() => setNewestFirst(false)}
+              >
+                Oldest first
+              </button>
+            </div>
+          )}
+          {focus === undefined && (
             <div className="flex items-center rounded-xl border border-default bg-muted p-0.5">
               <button
                 type="button"
@@ -155,39 +169,32 @@ export function AttemptRecordView({
             value={formatSpan(record.endAt - record.startAt)}
           />
         </div>
-        {view === 'attempts' ? (
-          <AttemptList
-            record={record}
+        <div className="min-w-0 overflow-x-auto">
+          {focus !== undefined && (
+            <div className="mb-2 flex items-center gap-2 rounded-lg border border-accent/30 bg-accent-subtle px-3 py-1.5 text-xs text-accent-strong">
+              <Icon name={IconName.ZoomIn} className="h-3.5 w-3.5" />
+              Zoomed to attempt {focus}: the time axis starts when it started.
+              <Button
+                variant="secondary"
+                onClick={() => setFocus(undefined)}
+                className="ml-auto px-2 py-0.5 text-xs"
+              >
+                Show every attempt
+              </Button>
+            </div>
+          )}
+          <AttemptWaterfall
+            record={focusedRecord}
+            focusedAttempt={focus}
+            onFocusAttempt={setFocus}
+            isNewestFirst={isNewestFirst}
+            scale={scale}
+            title={title}
             expanded={expanded}
             onExpandedChange={setOne}
           />
-        ) : (
-          <div className="min-w-0 overflow-x-auto">
-            {focus !== undefined && (
-              <div className="mb-2 flex items-center gap-2 rounded-lg border border-accent/30 bg-accent-subtle px-3 py-1.5 text-xs text-accent-strong">
-                <Icon name={IconName.ZoomIn} className="h-3.5 w-3.5" />
-                Zoomed to attempt {focus}: the time axis starts when it started.
-                <Button
-                  variant="secondary"
-                  onClick={() => setFocus(undefined)}
-                  className="ml-auto px-2 py-0.5 text-xs"
-                >
-                  Show every attempt
-                </Button>
-              </div>
-            )}
-            <AttemptWaterfall
-              record={focusedRecord}
-              focusedAttempt={focus}
-              onFocusAttempt={setFocus}
-              scale={scale}
-              title={title}
-              expanded={expanded}
-              onExpandedChange={setOne}
-            />
-            <Legend />
-          </div>
-        )}
+          <Legend />
+        </div>
       </div>
     </ContentPanelSection>
   );
