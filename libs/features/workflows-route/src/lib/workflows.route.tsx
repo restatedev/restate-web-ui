@@ -1,19 +1,32 @@
 import { useServiceCatalog } from '@restate/data-access-admin-api-hooks';
-import {
-  ContentPanel,
-  type ContentPanelTabs,
-  isTabStateParam,
-} from '@restate/ui-content-panel';
+import { ContentPanel, isTabStateParam } from '@restate/ui-content-panel';
 import { IconName } from '@restate/ui-icons';
 import { ListPageHeader } from '@restate/ui-layout';
 import { Link } from '@restate/ui-link';
-import { TruncateWithTooltip } from '@restate/ui-tooltip';
+import type { RailNavGroup } from '@restate/ui-rail';
 import { useMemo } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { WorkflowRuns } from './WorkflowRuns';
 
 const SERVICE_QUERY_PARAM = 'service';
-const MAX_VISIBLE_SERVICE_TABS = 5;
+
+function serviceHref(
+  pathname: string,
+  searchParams: URLSearchParams,
+  service: string,
+  currentService: string,
+) {
+  if (service === currentService) {
+    const search = searchParams.toString();
+    return search ? `${pathname}?${search}` : pathname;
+  }
+  const next = new URLSearchParams(searchParams);
+  Array.from(next.keys())
+    .filter(isTabStateParam)
+    .forEach((key) => next.delete(key));
+  next.set(SERVICE_QUERY_PARAM, service);
+  return `${pathname}?${next}`;
+}
 
 function WorkflowsHeader() {
   return (
@@ -36,6 +49,7 @@ function WorkflowsHeader() {
 
 function Component() {
   const [searchParams] = useSearchParams();
+  const { pathname } = useLocation();
   const {
     data: serviceData,
     isPending: isServicesPending,
@@ -45,7 +59,8 @@ function Component() {
     () =>
       Array.from(serviceData.values())
         .filter((service) => service.ty === 'Workflow')
-        .map((service) => service.name),
+        .map((service) => service.name)
+        .sort((a, b) => a.localeCompare(b)),
     [serviceData],
   );
   const requestedService = searchParams.get(SERVICE_QUERY_PARAM);
@@ -53,38 +68,27 @@ function Component() {
     services.find((service) => service === requestedService) ??
     services.at(0) ??
     '';
-  const tabs = useMemo<ContentPanelTabs | undefined>(
-    () =>
-      services.length > 0
-        ? {
-            items: services.map((service) => ({
-              id: service,
-              label: (
-                <span className="block max-w-[18ch]">
-                  <TruncateWithTooltip hideCopy tooltipContent={service}>
-                    {service}
-                  </TruncateWithTooltip>
-                </span>
-              ),
-              menuLabel: service,
-            })),
-            defaultId: services.at(0),
-            queryParam: SERVICE_QUERY_PARAM,
-            stateParams: isTabStateParam,
-            maxVisible: MAX_VISIBLE_SERVICE_TABS,
-          }
-        : undefined,
-    [services],
+  const serviceGroups = useMemo<RailNavGroup[]>(
+    () => [
+      {
+        id: 'services',
+        title: 'Workflows',
+        items: services.map((service) => ({
+          id: service,
+          label: service,
+          href: serviceHref(pathname, searchParams, service, selectedService),
+        })),
+      },
+    ],
+    [pathname, searchParams, selectedService, services],
   );
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <WorkflowsHeader />
-      <ContentPanel
-        tabs={tabs}
-        className="sm:[&_[data-cp-slot=toolbar]]:min-w-[min(28rem,40vw)]"
-      >
+      <ContentPanel>
         <WorkflowRuns
           service={selectedService}
+          serviceGroups={serviceGroups}
           hasServices={services.length > 0}
           isServicesPending={isServicesPending}
           servicesError={servicesError}

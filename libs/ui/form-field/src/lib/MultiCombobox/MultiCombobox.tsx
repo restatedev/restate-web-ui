@@ -24,6 +24,7 @@ import { ListData } from 'react-stately';
 import {
   FocusScope,
   type Placement,
+  useCollator,
   useFilter,
   useFocusManager,
 } from 'react-aria';
@@ -237,6 +238,7 @@ export function FormFieldMultiCombobox<
   ...props
 }: MultiSelectProps<T>) {
   const { contains } = useFilter({ sensitivity: 'base' });
+  const collator = useCollator({ sensitivity: 'base' });
 
   const selectedKeys = useMemo(
     () => selectedList.items.map((item) => item.id),
@@ -385,15 +387,26 @@ export function FormFieldMultiCombobox<
         deleteLast();
       }
       if (e.key === 'Enter' && !(e.metaKey || e.ctrlKey)) {
-        if (fieldState.inputValue && onInputSubmit?.(fieldState.inputValue)) {
+        const focusedOption = listBoxRef.current?.querySelector(
+          '[role=option][data-focused=true]',
+        );
+        const typedText = fieldState.inputValue.trim();
+        const namedItem = availableItems.find(
+          (item) =>
+            !item.allowCustomValue &&
+            collator.compare(item.textValue, typedText) === 0,
+        );
+        if (
+          !focusedOption &&
+          !namedItem &&
+          fieldState.inputValue &&
+          onInputSubmit?.(fieldState.inputValue)
+        ) {
           setFieldState({ inputValue: '', selectedKey: null });
           e.preventDefault();
           return;
         }
-        const id = availableItems.at(0)?.id;
-        const focusedOption = listBoxRef.current?.querySelector(
-          '[role=option][data-focused=true]',
-        );
+        const id = (namedItem ?? availableItems.at(0))?.id;
         const optionsCount =
           listBoxRef.current?.querySelectorAll('[role=option]').length;
 
@@ -407,6 +420,7 @@ export function FormFieldMultiCombobox<
     },
     [
       availableItems,
+      collator,
       deleteLast,
       fieldState.inputValue,
       onInputSubmit,

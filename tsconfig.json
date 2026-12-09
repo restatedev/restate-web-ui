@@ -349,6 +349,9 @@
     },
     {
       "path": "./libs/ui/saved-views"
+    },
+    {
+      "path": "./libs/ui/rail"
     }
   ]
 }

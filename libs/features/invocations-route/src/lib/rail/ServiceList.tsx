@@ -1,33 +1,27 @@
 import {
   memo,
-  useEffect,
   useMemo,
   useRef,
   useState,
   type FocusEvent,
   type PointerEvent,
 } from 'react';
-import { Input as AriaInput, Label, SearchField } from 'react-aria-components';
-import { Button } from '@restate/ui-button';
-import { Icon, IconName } from '@restate/ui-icons';
 import { Skeleton } from '@restate/ui-loading';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
+import {
+  matchesRailSearch,
+  RailCheckRow,
+  RailCount,
+  RailSearchField,
+  type RailSearch,
+} from '@restate/ui-rail';
 import { tv } from '@restate/util-styles';
 import type { ServiceListEntry } from '../useServiceTabs';
 import { toggleValues } from './model';
-import { RailCheckRow, RailCount } from './RailList';
 
 const styles = tv({
   slots: {
     root: 'flex min-h-0 flex-col gap-px transition-opacity',
     list: '-mx-1 flex min-h-0 flex-col gap-px overflow-y-auto px-1 pb-1',
-    field:
-      'mb-1 flex h-7 min-w-0 shrink-0 items-center rounded-lg border-[0.5px] border-tint-subtle bg-tint-subtle text-primary shadow-[inset_0_1px_0px_0px_--theme(--box-shadow-color-default/3%)] has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus',
-    searchIcon: 'ml-2 h-3.5 w-3.5 shrink-0 text-muted',
-    input:
-      'h-6.5 min-h-6.5 w-full min-w-0 border-0 bg-transparent py-0.5 pr-1 pl-1.5 text-0.5xs text-current shadow-none outline-none placeholder:text-muted focus:border-0 focus:ring-0 focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden',
-    clear:
-      'mr-0.5 flex h-5 w-5 shrink-0 rounded-md p-0 text-subtle shadow-none hover:bg-muted hover:text-tertiary pressed:bg-emphasis',
     empty: 'px-2 py-1 text-0.5xs text-subtle',
   },
   variants: {
@@ -50,44 +44,6 @@ const loadingStyles = tv({
 });
 
 const LOADING_ROWS = ['long', 'short', 'medium'] as const;
-
-const SEARCH_FROM = 8;
-
-const searchButtonStyles = tv({
-  base: '',
-  variants: {
-    isOpen: { true: 'bg-tint', false: '' },
-  },
-});
-
-export function useServiceSearch(entries: ServiceListEntry[]) {
-  const [isOpen, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const [focusRequest, setFocusRequest] = useState(0);
-  const isAvailable =
-    entries.filter(({ isAll }) => !isAll).length >= SEARCH_FROM;
-  const isShown = isAvailable && isOpen;
-  return useMemo(() => {
-    const close = () => {
-      setOpen(false);
-      setQuery('');
-    };
-    return {
-      isAvailable,
-      isOpen: isShown,
-      query: isShown ? query : '',
-      setQuery,
-      toggle: () => (isShown ? close() : setOpen(true)),
-      dismiss: () => {
-        close();
-        setFocusRequest((count) => count + 1);
-      },
-      focusRequest,
-    };
-  }, [isAvailable, isShown, query, focusRequest]);
-}
-
-export type ServiceSearch = ReturnType<typeof useServiceSearch>;
 
 function selectedFirst(
   services: ServiceListEntry[],
@@ -142,33 +98,6 @@ function useOrderWhileUsed(services: ServiceListEntry[]) {
   };
 }
 
-export function ServiceSearchButton({ search }: { search: ServiceSearch }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  const { focusRequest } = search;
-  useEffect(() => {
-    if (focusRequest) ref.current?.focus();
-  }, [focusRequest]);
-  if (!search.isAvailable) return null;
-  return (
-    <Tooltip delay={700} closeDelay={100}>
-      <TooltipTrigger>
-        <Button
-          ref={ref}
-          variant="icon"
-          size="2xs"
-          aria-label="Find a service"
-          aria-expanded={search.isOpen}
-          className={searchButtonStyles({ isOpen: search.isOpen })}
-          onClick={search.toggle}
-        >
-          <Icon name={IconName.Search} size="xs" tone="subtle" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent size="sm">Find a service</TooltipContent>
-    </Tooltip>
-  );
-}
-
 export const ServiceList = memo(function ServiceList({
   entries,
   selectedIds,
@@ -182,7 +111,7 @@ export const ServiceList = memo(function ServiceList({
   selectedIds?: Set<string>;
   isLoading: boolean;
   isRefreshing?: boolean;
-  search?: ServiceSearch;
+  search?: RailSearch;
   className?: string;
   onChange: (ids: string[] | undefined) => void;
 }) {
@@ -197,11 +126,10 @@ export const ServiceList = memo(function ServiceList({
     [entries, selectedIds],
   );
   const { ordered, listProps } = useOrderWhileUsed(services);
-  const visible = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return ordered;
-    return ordered.filter(({ name }) => name.toLowerCase().includes(needle));
-  }, [query, ordered]);
+  const visible = useMemo(
+    () => ordered.filter(({ name }) => matchesRailSearch(name, query)),
+    [query, ordered],
+  );
   const count = (entry: ServiceListEntry) => (
     <RailCount
       value={entry.badge?.count}
@@ -229,33 +157,7 @@ export const ServiceList = memo(function ServiceList({
       className={s.root({ className })}
       aria-busy={isRefreshing || undefined}
     >
-      {search?.isOpen && (
-        <SearchField
-          aria-label="Find a service"
-          value={query}
-          onChange={search.setQuery}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && !query) search.dismiss();
-          }}
-          autoFocus
-          className={s.field()}
-        >
-          <Label className="sr-only">Find a service</Label>
-          <Icon name={IconName.Search} className={s.searchIcon()} />
-          <AriaInput placeholder="Find a service" className={s.input()} />
-          {query && (
-            <Button
-              type="button"
-              variant="icon"
-              aria-label="Clear search"
-              className={s.clear()}
-              onClick={() => search.setQuery('')}
-            >
-              <Icon name={IconName.X} size="sm" />
-            </Button>
-          )}
-        </SearchField>
-      )}
+      {search && <RailSearchField search={search} label="Find a service" />}
       <div className={s.list()} {...listProps}>
         {visible.map(serviceRow)}
         {isLoading &&

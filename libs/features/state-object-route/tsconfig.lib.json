@@ -41,19 +41,16 @@
       "path": "../../util/feature-flag/tsconfig.lib.json"
     },
     {
-      "path": "../invocations-route/tsconfig.lib.json"
+      "path": "../../util/snapshot-time/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/query-builder/tsconfig.lib.json"
+      "path": "../../ui/rail/tsconfig.lib.json"
     },
     {
       "path": "../../ui/layout/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/keyboard/tsconfig.lib.json"
-    },
-    {
-      "path": "../../util/snapshot-time/tsconfig.lib.json"
+      "path": "../../ui/filter-builder/tsconfig.lib.json"
     },
     {
       "path": "../../data-access/admin-api/tsconfig.lib.json"
@@ -77,7 +74,13 @@
       "path": "../virtual-object-instance/tsconfig.lib.json"
     },
     {
+      "path": "../restate-context/tsconfig.lib.json"
+    },
+    {
       "path": "../../util/styles/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/tooltip/tsconfig.lib.json"
     },
     {
       "path": "../invocation-route/tsconfig.lib.json"
@@ -96,15 +99,6 @@
     },
     {
       "path": "../../ui/table/tsconfig.lib.json"
-    },
-    {
-      "path": "../restate-context/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/tooltip/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/issue-banner/tsconfig.lib.json"
     },
     {
       "path": "../../data-access/admin-api-hooks/tsconfig.lib.json"

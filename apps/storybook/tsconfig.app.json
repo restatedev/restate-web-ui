@@ -19,6 +19,9 @@
       "path": "../../libs/ui/dialog/tsconfig.lib.json"
     },
     {
+      "path": "../../libs/ui/rail/tsconfig.lib.json"
+    },
+    {
       "path": "../../libs/ui/breadcrumbs/tsconfig.lib.json"
     },
     {
@@ -94,6 +97,9 @@
       "path": "../../libs/ui/metric-comparison/tsconfig.lib.json"
     },
     {
+      "path": "../../libs/ui/popover/tsconfig.lib.json"
+    },
+    {
       "path": "../../libs/ui/json-schema/tsconfig.lib.json"
     },
     {
@@ -122,9 +128,6 @@
     },
     {
       "path": "../../libs/ui/charts/tsconfig.lib.json"
-    },
-    {
-      "path": "../../libs/ui/popover/tsconfig.lib.json"
     },
     {
       "path": "../../libs/ui/dropdown/tsconfig.lib.json"

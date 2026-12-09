@@ -201,24 +201,25 @@ export function StateObjectTable({
         id: 'object_key',
         name: getObjectIdentityColumnName(serviceType),
         isRowHeader: true,
-        defaultWidth: 360,
-        minWidth: 280,
+        defaultWidth: '1fr',
+        minWidth: 180,
       },
       {
         id: 'state_key',
         name: 'State key',
-        defaultWidth: 220,
-        minWidth: 160,
+        defaultWidth: 160,
+        minWidth: 120,
       },
       {
         id: 'value',
         name: 'Value',
-        minWidth: 360,
+        defaultWidth: '2fr',
+        minWidth: 240,
       },
       {
         id: 'size',
         name: 'Size',
-        width: 96,
+        width: 72,
       },
       {
         id: 'actions',
@@ -261,7 +262,7 @@ export function StateObjectTable({
     <PanelTable
       aria-label="State"
       columns={columns}
-      columnWidthsStorageKey="state-objects-user-col-widths"
+      columnWidthsStorageKey="state-objects-user-col-widths-v2"
       items={items}
       isLoading={isLoading}
       numOfRows={numOfRows}

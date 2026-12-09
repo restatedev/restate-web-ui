@@ -23,17 +23,19 @@ const countStyles = tv({
 
 export type RailCountTone = 'neutral' | 'empty' | 'warning' | 'danger';
 
+export interface RailCountProps {
+  value?: string;
+  tone?: RailCountTone;
+  isLoading?: boolean;
+  placeholder?: string;
+}
+
 export function RailCount({
   value,
   tone,
   isLoading,
   placeholder,
-}: {
-  value?: string;
-  tone?: RailCountTone;
-  isLoading?: boolean;
-  placeholder?: string;
-}) {
+}: RailCountProps) {
   if (isLoading) {
     return (
       <span aria-hidden className={countStyles({ isLoading })}>
@@ -48,13 +50,15 @@ export function RailCount({
 const INFO_OPEN_DELAY = 700;
 const INFO_CLOSE_DELAY = 100;
 
-export function InfoButton({
-  info,
-  label = 'About these counts',
-}: {
+export interface RailInfoButtonProps {
   info: string;
   label?: string;
-}) {
+}
+
+export function RailInfoButton({
+  info,
+  label = 'About these counts',
+}: RailInfoButtonProps) {
   return (
     <Tooltip delay={INFO_OPEN_DELAY} closeDelay={INFO_CLOSE_DELAY}>
       <TooltipTrigger>
@@ -77,29 +81,31 @@ const sectionStyles = tv({
   },
 });
 
+export interface RailSectionProps {
+  title: string;
+  info?: string;
+  action?: ReactNode;
+  summary?: ReactNode;
+  children: ReactNode;
+}
+
 export function RailSection({
   title,
   info,
   action,
   summary,
   children,
-}: {
-  title: string;
-  info?: string;
-  action?: ReactNode;
-  summary?: ReactNode;
-  children: ReactNode;
-}) {
+}: RailSectionProps) {
   const s = sectionStyles();
   return (
     <section className={s.root()}>
       <div className={s.head()}>
         <div className={s.heading()}>
           <h3 className={s.title()}>{title}</h3>
-          {info && !summary && <InfoButton info={info} />}
+          {info && !summary && <RailInfoButton info={info} />}
         </div>
         {summary}
-        {summary && info && <InfoButton info={info} />}
+        {summary && info && <RailInfoButton info={info} />}
         {action}
       </div>
       <div className={s.body()}>{children}</div>
@@ -118,6 +124,18 @@ const checkStyles = tv({
   },
 });
 
+export interface RailCheckRowProps {
+  label: ReactNode;
+  title?: string;
+  count?: ReactNode;
+  leading?: ReactNode;
+  isSelected: boolean;
+  isIndeterminate?: boolean;
+  isStrong?: boolean;
+  isEmpty?: boolean;
+  onChange: (isSelected: boolean) => void;
+}
+
 export function RailCheckRow({
   label,
   title,
@@ -128,17 +146,7 @@ export function RailCheckRow({
   isStrong,
   isEmpty,
   onChange,
-}: {
-  label: ReactNode;
-  title?: string;
-  count?: ReactNode;
-  leading?: ReactNode;
-  isSelected: boolean;
-  isIndeterminate?: boolean;
-  isStrong?: boolean;
-  isEmpty?: boolean;
-  onChange: (isSelected: boolean) => void;
-}) {
+}: RailCheckRowProps) {
   const s = checkStyles({ isStrong, isEmpty: isEmpty && !isSelected });
   return (
     <Checkbox
