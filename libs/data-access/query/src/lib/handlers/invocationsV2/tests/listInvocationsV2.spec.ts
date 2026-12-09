@@ -263,6 +263,59 @@ describe('POST /query/v2/invocations', () => {
       `);
     });
 
+    it('reads the last error of paused rows from their journal events', async () => {
+      setResponder((statement) => {
+        if (statement.includes('FROM sys_journal_events')) {
+          return [
+            {
+              id: 'inv_paused',
+              error_code: 'RT0016',
+              related_command_type: 'Run',
+            },
+          ];
+        }
+        if (statement.includes('FROM sys_vqueues v')) {
+          return [{ id: 'inv_paused' }];
+        }
+        if (statement.includes('FROM sys_invocation i')) {
+          return [rawInvocation('inv_paused', { status: 'paused' })];
+        }
+        return [
+          {
+            entry_id: 'inv_paused',
+            stage: 'paused',
+            status: 'paused',
+            transitioned_at: '2026-01-01T00:00:04.000Z',
+          },
+        ];
+      });
+
+      const response = await post('/v2/invocations', {
+        filters: [
+          {
+            field: 'status',
+            type: 'STRING_LIST',
+            operation: 'IN',
+            value: ['paused'],
+          },
+        ],
+      });
+
+      expect(await response.json()).toMatchObject({
+        rows: [
+          {
+            id: 'inv_paused',
+            status: 'paused',
+            last_failure_error_code: 'RT0016',
+            last_failure_related_command_type: 'Run',
+          },
+        ],
+      });
+      expect(
+        sql.filter((statement) => statement.includes('sys_journal_events')),
+      ).toHaveLength(1);
+    });
+
     it('uses a bounded service metadata semi-join and reports truncation', async () => {
       setResponder((statement) => {
         if (statement.includes('COUNT(1) AS queue_count')) {

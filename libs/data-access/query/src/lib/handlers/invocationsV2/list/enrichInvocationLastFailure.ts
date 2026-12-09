@@ -37,9 +37,7 @@ function isInvocationRow(row: ListRow): row is InvocationRow {
 function needsLastFailure(row: ListRow): row is InvocationRow {
   return (
     isInvocationRow(row) &&
-    (row.status === 'backing-off' ||
-      row.status === 'paused' ||
-      Boolean(row.isRetrying)) &&
+    (row.status === 'backing-off' || row.status === 'paused') &&
     !row.last_failure_error_code
   );
 }

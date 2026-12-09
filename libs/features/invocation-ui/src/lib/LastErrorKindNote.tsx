@@ -1,22 +1,11 @@
 import { Link } from '@restate/ui-link';
-import { tv } from '@restate/util-styles';
 import { Fragment } from 'react';
 import { LAST_ERROR_KIND_COPY, type LastErrorKind } from './lastErrorKind';
 
-const styles = tv({
-  base: 'pl-7 text-sm text-danger-strong',
-});
-
-export function LastErrorKindNote({
-  kind,
-  className,
-}: {
-  kind: LastErrorKind;
-  className?: string;
-}) {
+export function LastErrorKindNote({ kind }: { kind: LastErrorKind }) {
   const copy = LAST_ERROR_KIND_COPY[kind];
   return (
-    <p className={styles({ className })}>
+    <p className="pl-7 text-sm text-danger-strong">
       <span className="font-semibold">{copy.lead}:</span> {copy.fix}
       {copy.links.map((link, index) => (
         <Fragment key={link.href}>
