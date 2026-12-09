@@ -54,7 +54,6 @@ const MAX_BREAKS_SHARE = 0.4;
 const SIMILAR_RATIO = 1.5;
 const THIN_FROM = 4;
 const THIN_PX = 10;
-const MAX_LABELED = 8;
 const MIN_BREAK_PX = 14;
 const JOIN_ISLAND_MS = 100;
 
@@ -155,63 +154,62 @@ function describeGroup(group: Hole[]): IdleGapGroup {
   };
 }
 
+function getUncappedWidthsPx(gaps: { length: number; isThin: boolean }[]) {
+  const labeled = gaps.filter((gap) => !gap.isThin).length;
+  const countScale = Math.min(1, (2 / Math.max(1, labeled)) ** 0.75);
+  return gaps.map((gap) =>
+    gap.isThin
+      ? THIN_PX
+      : Math.max(MIN_BREAK_PX, getBreakWidthPx(gap.length) * countScale),
+  );
+}
+
 function pickGaps(holes: Hole[], totalSpan: number, referencePx: number) {
-  const prefix: {
-    group: Hole[];
-    isThin: boolean;
-    breaksPx: number;
-    hiddenLength: number;
-  }[] = [];
-  let labeled = 0;
-  let breaksPx = 0;
+  const groups = groupSimilar(holes);
+  const chosen: { length: number; isThin: boolean }[] = [];
+  const prefix: { breaksPx: number; hiddenLength: number }[] = [];
   let hiddenLength = 0;
-  for (const group of groupSimilar(holes)) {
+  for (const group of groups) {
     const isThin = group.length >= THIN_FROM;
-    const groupPx = group.reduce(
-      (sum, hole) => sum + (isThin ? THIN_PX : getBreakWidthPx(lengthOf(hole))),
+    for (const hole of group) {
+      chosen.push({ length: lengthOf(hole), isThin });
+      hiddenLength += lengthOf(hole);
+    }
+    const breaksPx = getUncappedWidthsPx(chosen).reduce(
+      (sum, px) => sum + px,
       0,
     );
-    if (
-      (!isThin && labeled + group.length > MAX_LABELED) ||
-      breaksPx + groupPx > referencePx * MAX_BREAKS_SHARE
-    ) {
-      break;
-    }
-    labeled += isThin ? 0 : group.length;
-    breaksPx += groupPx;
-    hiddenLength += group.reduce((sum, hole) => sum + lengthOf(hole), 0);
-    prefix.push({ group, isThin, breaksPx, hiddenLength });
+    prefix.push({
+      breaksPx: Math.min(breaksPx, referencePx * MAX_BREAKS_SHARE),
+      hiddenLength,
+    });
   }
   let count = prefix.length;
   while (count > 0) {
-    const last = prefix[count - 1]!;
+    const { breaksPx, hiddenLength } = prefix[count - 1]!;
     const pxPerMs =
-      (referencePx - last.breaksPx) /
-      Math.max(1, totalSpan - last.hiddenLength);
-    if (lengthOf(last.group.at(-1)!) * pxPerMs >= MIN_WORTH_PX) {
+      (referencePx - breaksPx) / Math.max(1, totalSpan - hiddenLength);
+    if (lengthOf(groups[count - 1]!.at(-1)!) * pxPerMs >= MIN_WORTH_PX) {
       break;
     }
     count--;
   }
-  return prefix
+  return groups
     .slice(0, count)
-    .flatMap(({ group, isThin }) =>
-      group.map((hole) => ({
+    .flatMap((group) => {
+      const isThin = group.length >= THIN_FROM;
+      return group.map((hole) => ({
         ...hole,
         isThin,
         group: isThin ? group : undefined,
-      })),
-    )
+      }));
+    })
     .sort((a, b) => a.start - b.start);
 }
 
 function getBreakWidthsPx(picked: PickedHole[], widthPx: number) {
-  const labeled = picked.filter((gap) => !gap.isThin).length;
-  const countScale = Math.min(1, (2 / Math.max(1, labeled)) ** 0.75);
-  const widthsPx = picked.map((gap) =>
-    gap.isThin
-      ? THIN_PX
-      : Math.max(MIN_BREAK_PX, getBreakWidthPx(lengthOf(gap)) * countScale),
+  const widthsPx = getUncappedWidthsPx(
+    picked.map((gap) => ({ length: lengthOf(gap), isThin: gap.isThin })),
   );
   const totalPx = widthsPx.reduce((sum, px) => sum + px, 0);
   const capScale = Math.min(1, (widthPx * MAX_BREAKS_SHARE) / totalPx);

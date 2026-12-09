@@ -203,6 +203,28 @@ describe('buildTimelineWarp', () => {
     expect(warp.gaps.every((gap) => gap.isThin)).toBe(true);
   });
 
+  it('cuts an hour of one-minute polls within the break share', () => {
+    const { activity, end } = withPauses(
+      ...Array.from({ length: 60 }, () => MINUTE),
+    );
+    const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });
+    expect(warp.gaps).toHaveLength(60);
+    const totalPx = breakWidthsPx(warp, end, 1200).reduce(
+      (sum, px) => sum + px,
+      0,
+    );
+    expect(totalPx).toBeLessThanOrEqual(1200 * 0.4 + 1);
+  });
+
+  it.each([
+    [[2, 20, 5, 3.5, 12, 8, 30]],
+    [[1, 1.6, 2.6, 4.2, 7, 11, 18, 29, 47]],
+  ])('cuts every one of the different waits %j minutes', (minutes) => {
+    const { activity } = withPauses(...minutes.map((m) => m * MINUTE));
+    const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });
+    expect(warp.gaps).toHaveLength(minutes.length);
+  });
+
   it('cuts similar pauses next to a longer one', () => {
     const activity = [];
     let time = 0;
