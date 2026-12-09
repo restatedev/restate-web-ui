@@ -257,17 +257,31 @@ describe('FormFieldMultiCombobox tag rendering', () => {
     expect(screen.getByRole('option', { name: 'Scope filter' })).toBeTruthy();
   });
 
-  it('submits the typed text on Enter when no option is highlighted', async () => {
+  it('submits the typed text on Enter when it matches no option', async () => {
     const user = userEvent.setup();
     const onInputSubmit = vi.fn(() => true);
     render(<InputSubmitHarness onInputSubmit={onInputSubmit} />);
 
     await user.type(
       screen.getByRole('combobox', { name: 'Filters' }),
-      'sco{Enter}',
+      'user-1{Enter}',
     );
 
-    expect(onInputSubmit).toHaveBeenCalledWith('sco');
+    expect(onInputSubmit).toHaveBeenCalledWith('user-1');
+  });
+
+  it('picks the matching option on Enter instead of submitting the text', async () => {
+    const user = userEvent.setup();
+    const onInputSubmit = vi.fn(() => true);
+    render(<InputSubmitHarness onInputSubmit={onInputSubmit} />);
+
+    await user.type(
+      screen.getByRole('combobox', { name: 'Filters' }),
+      'scope{Enter}',
+    );
+
+    expect(onInputSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Scope' })).toBeTruthy();
   });
 
   it('picks the highlighted option on Enter instead of submitting the text', async () => {

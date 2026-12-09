@@ -388,8 +388,12 @@ export function FormFieldMultiCombobox<
         const focusedOption = listBoxRef.current?.querySelector(
           '[role=option][data-focused=true]',
         );
+        const matchesOption = availableItems.some(
+          (item) => !item.allowCustomValue,
+        );
         if (
           !focusedOption &&
+          !matchesOption &&
           fieldState.inputValue &&
           onInputSubmit?.(fieldState.inputValue)
         ) {
