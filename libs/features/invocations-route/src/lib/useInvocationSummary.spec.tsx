@@ -504,6 +504,34 @@ describe('invocation page query composition', () => {
     expect(result.current.poll.dataUpdatedAt).toBe(pollUpdatedAt);
   });
 
+  it("keeps the client's default stale time when none is given", async () => {
+    const client = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, gcTime: 0, staleTime: 5 * 60_000 },
+      },
+    });
+    clients.push(client);
+    const { result } = renderHook(
+      () =>
+        useInvocationSummary({
+          filters: filters('all'),
+          countMode: 'estimate',
+          breakdownSampleSize: 1000,
+        }),
+      {
+        wrapper: ({ children }: PropsWithChildren) => (
+          <QueryClientProvider client={client}>
+            <MemoryRouter>{children}</MemoryRouter>
+          </QueryClientProvider>
+        ),
+      },
+    );
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+    const queries = client.getQueryCache().getAll();
+    expect(queries.length).toBeGreaterThan(0);
+    expect(queries.filter((query) => query.isStale())).toEqual([]);
+  });
+
   it('fetches a request with an infinite stale time only when refreshed', async () => {
     const { result } = renderHook(
       () =>

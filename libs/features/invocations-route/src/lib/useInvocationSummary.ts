@@ -85,13 +85,14 @@ export function useInvocationSummary({
     countMode === 'estimate'
       ? ({ type: 'sampled', sampleSize: breakdownSampleSize } as const)
       : ({ type: 'exact' } as const);
+  const cacheOptions = staleTime === undefined ? {} : { staleTime };
   const summary = useProgressiveInvocationSummaryV2(
     {
       filters: appliedFilters,
       highlightFields: ['target_service_name'],
       mode,
     },
-    { enabled, refetchOnWindowFocus: false, staleTime },
+    { enabled, refetchOnWindowFocus: false, ...cacheOptions },
     {
       withBreakdowns:
         !hasServiceFilter || (withServiceTabs && selectsPartOfAStage),
@@ -109,7 +110,7 @@ export function useInvocationSummary({
     {
       enabled: enabled && usesContextualRequest,
       refetchOnWindowFocus: false,
-      staleTime,
+      ...cacheOptions,
     },
     { scope },
   );
@@ -125,7 +126,7 @@ export function useInvocationSummary({
     {
       enabled: enabled && inboxBreakdownServiceNames !== undefined,
       refetchOnWindowFocus: false,
-      staleTime,
+      ...cacheOptions,
     },
     { scope },
   );

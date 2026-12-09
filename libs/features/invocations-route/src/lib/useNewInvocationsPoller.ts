@@ -27,7 +27,7 @@ export function useBackoffPoll({
   resetKey: string;
   enabled: boolean;
   firstDelayMs?: number;
-  onPoll: () => void;
+  onPoll: (attempt: number) => void;
 }) {
   const onPollRef = useRef(onPoll);
   const firstDelayRef = useRef(firstDelayMs);
@@ -56,7 +56,7 @@ export function useBackoffPoll({
         return;
       }
       attempt += 1;
-      onPollRef.current();
+      onPollRef.current(attempt);
       schedule();
     };
     const onVisibilityChange = () => {
@@ -80,6 +80,7 @@ export function useNewInvocationsPoller({
   shown,
   shownQueryDurationMs,
   shownIsRefreshing,
+  shownFailed,
   rowsFetchStartedAt,
   rowsUpdatedAt,
   resetKey,
@@ -91,12 +92,14 @@ export function useNewInvocationsPoller({
   shown: InvocationCountsSnapshot | undefined;
   shownQueryDurationMs: number | undefined;
   shownIsRefreshing: boolean;
+  shownFailed: boolean;
   rowsFetchStartedAt: number;
   rowsUpdatedAt: number;
   resetKey: string;
   enabled: boolean;
   slowQueryMs: number;
 }) {
+  const isPolling = enabled && !shownFailed;
   const filtersKey = JSON.stringify(filters ?? []);
   const [startedFor, setStartedFor] = useState<string>();
   const [polledFilters, setPolledFilters] = useState(filtersKey);
@@ -108,7 +111,7 @@ export function useNewInvocationsPoller({
     filters,
     countMode: 'estimate',
     breakdownSampleSize,
-    enabled: enabled && startedFor === filtersKey,
+    enabled: isPolling && startedFor === filtersKey,
     scope: 'new-count-poll',
     staleTime: Infinity,
   });
@@ -118,16 +121,16 @@ export function useNewInvocationsPoller({
     : shownQueryDurationMs;
 
   const pollKey = `${filtersKey}#${resetKey}#${rowsUpdatedAt}`;
+  const latestFailed =
+    latest.isError ||
+    latest.byStage.some(({ name }) => latest.isBreakdownError(name));
   const latestIsSettled =
     startedFor === filtersKey &&
     latest.data !== undefined &&
     !latest.isFetching &&
-    !latest.isError &&
+    !latestFailed &&
     !latest.isPlaceholderData &&
-    !latest.byStage.some(
-      ({ name }) =>
-        latest.isBreakdownLoading(name) || latest.isBreakdownError(name),
-    );
+    !latest.byStage.some(({ name }) => latest.isBreakdownLoading(name));
 
   const [polls, setPolls] = useState<PollSnapshots>({ key: pollKey });
   let next = polls.key === pollKey ? polls : { key: pollKey };
@@ -152,11 +155,12 @@ export function useNewInvocationsPoller({
 
   useBackoffPoll({
     resetKey: pollKey,
-    enabled,
+    enabled: isPolling,
     firstDelayMs:
       next.base || shownIsRefreshing ? undefined : NEW_COUNT_BASE_POLL_DELAY_MS,
-    onPoll: () => {
+    onPoll: (attempt) => {
       if (latest.isFetching) return;
+      if (attempt > 1 && latestFailed) return;
       if (
         lastQueryDurationMs !== undefined &&
         lastQueryDurationMs > slowQueryMs
@@ -168,7 +172,7 @@ export function useNewInvocationsPoller({
     },
   });
 
-  if (!enabled) return NO_NEW_INVOCATIONS;
+  if (!isPolling) return NO_NEW_INVOCATIONS;
   return getNewInvocationCounts(
     next.base,
     next.last,

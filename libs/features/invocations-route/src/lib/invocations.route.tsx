@@ -509,6 +509,7 @@ function Component() {
       : undefined,
     shownQueryDurationMs: summaryQueryDurationMs,
     shownIsRefreshing: isSummaryFetching,
+    shownFailed: hasSummaryError,
     rowsFetchStartedAt: listFetchStartedAt,
     rowsUpdatedAt: dataUpdate,
     resetKey: listSampled ? 'partial' : 'complete',

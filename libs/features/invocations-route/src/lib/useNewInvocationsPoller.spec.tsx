@@ -196,6 +196,7 @@ describe('useNewInvocationsPoller', () => {
           shown: undefined,
           shownQueryDurationMs: undefined,
           shownIsRefreshing: false,
+          shownFailed: false,
           rowsFetchStartedAt: 0,
           rowsUpdatedAt: 0,
           resetKey: 'complete',
@@ -238,6 +239,29 @@ describe('useNewInvocationsPoller', () => {
     rerender({ shownQueryDurationMs: 100 });
     act(() => vi.advanceTimersByTime(86_400));
     expect(summary.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not poll while the shown counts failed', () => {
+    renderPoller({ shownFailed: true });
+    act(() => vi.advanceTimersByTime(10 * 60_000));
+    expect(summary.refresh).not.toHaveBeenCalled();
+    expect(summary.enabled.at(-1)).toBe(false);
+  });
+
+  it('stops polling after a poll fails, but retries once after the rows reload', () => {
+    const { rerender } = renderPoller();
+    act(() => vi.advanceTimersByTime(5_000));
+    expect(summary.refresh).toHaveBeenCalledTimes(1);
+    summary.result = { isError: true };
+    rerender({});
+    act(() => vi.advanceTimersByTime(10 * 60_000));
+    expect(summary.refresh).toHaveBeenCalledTimes(1);
+
+    rerender({ rowsUpdatedAt: 2_000 });
+    act(() => vi.advanceTimersByTime(5_000));
+    expect(summary.refresh).toHaveBeenCalledTimes(2);
+    act(() => vi.advanceTimersByTime(10 * 60_000));
+    expect(summary.refresh).toHaveBeenCalledTimes(2);
   });
 
   it('keeps showing the last poll while the next one runs', () => {
