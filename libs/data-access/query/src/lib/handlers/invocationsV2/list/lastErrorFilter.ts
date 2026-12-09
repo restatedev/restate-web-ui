@@ -43,6 +43,18 @@ function createdAtTime(createdAt?: string) {
   return Number.isNaN(time) ? Infinity : time;
 }
 
+function takeOldest(entries: HeldUpEntry[], limit: number) {
+  let end = Math.min(limit, entries.length);
+  const boundary = createdAtTime(entries[end - 1]?.createdAt);
+  while (
+    end < entries.length &&
+    createdAtTime(entries[end]?.createdAt) === boundary
+  ) {
+    end += 1;
+  }
+  return entries.slice(0, end);
+}
+
 const resolved = new Map<
   string,
   { promise: Promise<HeldUpKinds>; expiresAt: number }
@@ -173,7 +185,7 @@ export async function resolveLastErrorFilters<
         )
       : { entries: [], isCapped: false };
   const matching = heldUp.entries.filter(({ kind }) => kinds.includes(kind));
-  const shown = matching.slice(0, INVOCATIONS_V2_LIMIT);
+  const shown = takeOldest(matching, INVOCATIONS_V2_LIMIT);
   const isPartial = heldUp.isCapped || matching.length > shown.length;
 
   return {

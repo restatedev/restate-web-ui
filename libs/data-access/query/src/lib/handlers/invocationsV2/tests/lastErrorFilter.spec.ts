@@ -331,6 +331,38 @@ describe('last_error filter', () => {
     expect(ids).not.toContain('inv_250');
   });
 
+  it('keeps invocations created at the same time as the last one on the same batch page', async () => {
+    clearResolvedLastErrors();
+    const population = Array.from({ length: 251 }, (_, index) => ({
+      entry_id: `inv_${index}`,
+      created_at: createdAt(Math.min(index, 249)),
+    }));
+    const result = await resolveLastErrorFilters(
+      staticContext(
+        population,
+        population.map(({ entry_id }) => ({
+          id: entry_id,
+          error_code: 'RT0016',
+        })),
+      ),
+      [lastError(['journal-mismatch'])] as Parameters<
+        typeof resolveLastErrorFilters
+      >[1],
+      { ordered: true },
+    );
+
+    expect(result).toMatchObject({
+      isPartial: false,
+      lastCreatedAt: undefined,
+    });
+    const ids =
+      'filters' in result
+        ? (result.filters.at(-1) as { value?: string[] } | undefined)?.value
+        : [];
+    expect(ids).toHaveLength(251);
+    expect(ids).toContain('inv_250');
+  });
+
   it('starts the next batch page after the last entry read when the read was capped', async () => {
     clearResolvedLastErrors();
     const population = Array.from({ length: 2000 }, (_, index) => ({
