@@ -122,7 +122,11 @@ function joinHoles(holes: Hole[], activity: ActivityInterval[]) {
       };
       continue;
     }
-    if (previous && hole.start - previous.end <= JOIN_ISLAND_MS) {
+    if (
+      previous &&
+      retryOnly.get(previous.start) !== true &&
+      hole.start - previous.end <= JOIN_ISLAND_MS
+    ) {
       while (stepIndex < steps.length && steps[stepIndex]!.end < previous.end) {
         stepIndex++;
       }

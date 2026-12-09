@@ -265,6 +265,21 @@ describe('buildTimelineWarp', () => {
     ]);
   });
 
+  it('keeps a sleep after a retry chain apart', () => {
+    const activity = [
+      ...busy(0, 5),
+      ...retries(5 * SECOND, 75 * SECOND, 145 * SECOND),
+      { start: 215 * SECOND, end: 215 * SECOND, isWaitEdge: true },
+      { start: 815 * SECOND, end: 815 * SECOND, isWaitEdge: true },
+      ...busy(815 * SECOND, 5),
+    ];
+    const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });
+    expect(warp.gaps.map((gap) => [gap.start, gap.end])).toEqual([
+      [5 * SECOND, 215 * SECOND],
+      [215 * SECOND, 815 * SECOND],
+    ]);
+  });
+
   it('keeps the open pause apart from the pauses before it', () => {
     const activity = [
       ...busy(0, 5),
