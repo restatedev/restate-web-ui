@@ -11,6 +11,9 @@ const MINUTE = 60 * SECOND;
 const points = (...times: number[]) =>
   times.map((time) => ({ start: time, end: time }));
 
+const retries = (...times: number[]) =>
+  times.map((time) => ({ start: time, end: time, isRetry: true }));
+
 const busy = (from: number, seconds: number) =>
   Array.from({ length: seconds }, (_, index) => ({
     start: from + index * SECOND,
@@ -234,20 +237,39 @@ describe('buildTimelineWarp', () => {
     expect(warp.gaps).toHaveLength(10);
   });
 
-  it('merges pauses that touch at an instant event', () => {
+  it('merges the pauses of a retry chain', () => {
     const activity = [
       ...busy(0, 5),
-      ...points(60 * SECOND, 125 * SECOND, 190 * SECOND),
+      ...retries(5 * SECOND, 60 * SECOND, 125 * SECOND, 190 * SECOND),
       ...busy(250 * SECOND, 5),
     ];
     const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });
     expect(warp.gaps).toHaveLength(1);
-    expect(warp.gaps[0]?.start).toBe(4900);
+    expect(warp.gaps[0]?.start).toBe(5 * SECOND);
     expect(warp.gaps[0]?.end).toBe(250 * SECOND);
   });
 
+  it('keeps breaks apart at instant steps and before a retry chain', () => {
+    const activity = [
+      ...busy(0, 5),
+      ...points(60 * SECOND, 125 * SECOND),
+      ...retries(190 * SECOND, 255 * SECOND),
+      ...busy(320 * SECOND, 5),
+    ];
+    const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });
+    expect(warp.gaps.map((gap) => [gap.start, gap.end])).toEqual([
+      [4900, 60 * SECOND],
+      [60 * SECOND, 125 * SECOND],
+      [125 * SECOND, 190 * SECOND],
+      [190 * SECOND, 320 * SECOND],
+    ]);
+  });
+
   it('keeps the open pause apart from the pauses before it', () => {
-    const activity = [...busy(0, 5), ...points(60 * SECOND, 125 * SECOND)];
+    const activity = [
+      ...busy(0, 5),
+      ...retries(5 * SECOND, 60 * SECOND, 125 * SECOND),
+    ];
     const warp = buildTimelineWarp({
       activity,
       rangeStart: 0,
@@ -255,6 +277,7 @@ describe('buildTimelineWarp', () => {
       widthPx: 1200,
     });
     expect(warp.gaps.map((gap) => gap.isOpen)).toEqual([false, true]);
+    expect(warp.gaps[0]?.start).toBe(5 * SECOND);
     expect(warp.gaps[0]?.end).toBe(125 * SECOND);
   });
 

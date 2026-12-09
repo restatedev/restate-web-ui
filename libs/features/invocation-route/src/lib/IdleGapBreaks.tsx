@@ -188,7 +188,7 @@ export function placeLabels(
   isExpanded: boolean[],
   isOpen: boolean[],
 ) {
-  const rows: { left: number; right: number }[][] = [[], []];
+  const rows: { left: number; right: number }[][] = [[], [], []];
   const order = centersPx
     .map((_, index) => index)
     .sort((a, b) => Number(isOpen[b]) - Number(isOpen[a]) || a - b);

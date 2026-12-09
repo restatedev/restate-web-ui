@@ -43,6 +43,7 @@ export interface ActivityInterval {
   start: number;
   end: number;
   isWaitEdge?: boolean;
+  isRetry?: boolean;
 }
 
 const MIN_GAP_MS = 1_000;
@@ -92,6 +93,17 @@ function joinHoles(holes: Hole[], activity: ActivityInterval[]) {
   const steps = activity
     .filter((interval) => interval.end > interval.start || !interval.isWaitEdge)
     .sort((a, b) => a.start - b.start);
+  const retryOnly = new Map<number, boolean>();
+  for (const interval of activity) {
+    retryOnly.set(
+      interval.start,
+      (retryOnly.get(interval.start) ?? true) &&
+        Boolean(interval.isRetry) &&
+        interval.end === interval.start,
+    );
+  }
+  const startsAtRetry = (hole: Hole) =>
+    retryOnly.get(hole.start) === true && lengthOf(hole) >= MIN_GAP_MS;
   let stepIndex = 0;
   const joined: Hole[] = [];
   for (const hole of holes) {
@@ -100,8 +112,8 @@ function joinHoles(holes: Hole[], activity: ActivityInterval[]) {
       previous &&
       !hole.isOpen &&
       hole.start === previous.end &&
-      lengthOf(previous) >= MIN_GAP_MS &&
-      lengthOf(hole) >= MIN_GAP_MS
+      startsAtRetry(previous) &&
+      startsAtRetry(hole)
     ) {
       joined[joined.length - 1] = {
         start: previous.start,

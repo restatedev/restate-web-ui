@@ -65,6 +65,27 @@ describe('getActivityIntervals', () => {
     expect(intervals.map((interval) => interval.start)).toEqual([5 * SECOND]);
   });
 
+  it('marks retry errors', () => {
+    const intervals = getActivityIntervals(
+      [
+        [
+          entry({
+            category: 'event',
+            type: 'Event: TransientError',
+            start: at(5),
+          }),
+          entry({ category: 'command', type: 'SetState', start: at(6) }),
+        ],
+      ],
+      0,
+      100 * SECOND,
+    );
+    expect(intervals.map((interval) => interval.isRetry)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   it('marks the ends of waits', () => {
     const intervals = getActivityIntervals(
       [

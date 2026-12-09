@@ -57,9 +57,13 @@ export function getActivityIntervals(
   now: number,
 ): ActivityInterval[] {
   const intervals: ActivityInterval[] = [];
-  const pushPoint = (time?: number, isWaitEdge?: boolean) => {
+  const pushPoint = (
+    time?: number,
+    isWaitEdge?: boolean,
+    isRetry?: boolean,
+  ) => {
     if (time !== undefined && time >= rangeStart && time <= now) {
-      intervals.push({ start: time, end: time, isWaitEdge });
+      intervals.push({ start: time, end: time, isWaitEdge, isRetry });
     }
   };
   for (const entries of entryLists) {
@@ -97,9 +101,10 @@ export function getActivityIntervals(
       const isWaitEdge =
         entry.category === 'notification' ||
         (entry.category === 'command' && commandKind(entry) !== undefined);
-      pushPoint(start, isWaitEdge);
+      const isRetry = entry.type === 'Event: TransientError';
+      pushPoint(start, isWaitEdge, isRetry);
       if (entry.type !== 'Running') {
-        pushPoint(end, isWaitEdge);
+        pushPoint(end, isWaitEdge, isRetry);
       }
     }
   }
