@@ -10,7 +10,14 @@ const meta = {
   argTypes: {
     variant: {
       control: 'inline-radio',
-      options: ['primary', 'secondary', 'destructive', 'icon', 'ghost'],
+      options: [
+        'primary',
+        'secondary',
+        'destructive',
+        'icon',
+        'ghost',
+        'floating',
+      ],
     },
     size: { control: 'inline-radio', options: ['2xs', 'xs', 'sm', 'md'] },
     disabled: { control: 'boolean' },
@@ -52,6 +59,19 @@ export const Variants: Story = {
       </Button>
       <Button {...args} variant="primary" disabled>
         Disabled
+      </Button>
+    </div>
+  ),
+};
+
+export const Floating: Story = {
+  render: (args) => (
+    <div className="flex flex-wrap items-center gap-3">
+      <Button {...args} variant="floating">
+        <Icon name={IconName.ArrowDown} size="sm" />5 new entries
+      </Button>
+      <Button {...args} variant="floating" size="xs">
+        <Icon name={IconName.Retry} size="sm" />3 new invocations
       </Button>
     </div>
   ),

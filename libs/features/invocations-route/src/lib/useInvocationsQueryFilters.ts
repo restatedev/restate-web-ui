@@ -54,15 +54,12 @@ export function supportsTransitionSort(
   );
 }
 
-export function getDefaultSort(
-  searchParams: URLSearchParams,
-  transitionSort: InvocationTransitionSort,
-): { field: InvocationUiSortField; order: InvocationV2Sort['order'] } {
+export function getDefaultSort(transitionSort: InvocationTransitionSort): {
+  field: InvocationUiSortField;
+  order: InvocationV2Sort['order'];
+} {
   return {
-    field: isTransitionSortDefault(
-      transitionSort,
-      urlFilterFields(searchParams),
-    )
+    field: isTransitionSortDefault(transitionSort)
       ? 'transitioned_at'
       : 'created_at',
     order: 'DESC',
@@ -107,7 +104,7 @@ export function setDefaultSort(
   searchParams: URLSearchParams,
   transitionSort: InvocationTransitionSort,
 ) {
-  return setSort(searchParams, getDefaultSort(searchParams, transitionSort));
+  return setSort(searchParams, getDefaultSort(transitionSort));
 }
 
 export function deriveSortFromUrl(
@@ -156,7 +153,7 @@ export function useListInvocationsParameters() {
     const selection = deriveSortFromUrl(
       searchParams,
       supportsTransitionSort(searchParams, transitionSort),
-      getDefaultSort(searchParams, transitionSort),
+      getDefaultSort(transitionSort),
     );
     const sort =
       selection.field === SORT_NONE
@@ -195,7 +192,7 @@ export function useInvocationsForm({
     deriveSortFromUrl(
       searchParams,
       supportsTransitionSort(searchParams, transitionSort),
-      getDefaultSort(searchParams, transitionSort),
+      getDefaultSort(transitionSort),
     ),
   );
   const sortManuallyChangedRef = useRef(false);

@@ -12,14 +12,25 @@ import { DropdownSection } from '@restate/ui-dropdown';
 import { ErrorBanner } from '@restate/ui-error';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Popover, PopoverContent, PopoverTrigger } from '@restate/ui-popover';
+import { HoverTooltip } from '@restate/ui-tooltip';
 import { RestateError } from '@restate/util-errors';
 import { tv } from '@restate/util-styles';
-import { formatOrdinals } from '@restate/util-intl';
+import { formatOrdinals, formatRoundedDuration } from '@restate/util-intl';
+import { useSnapshotTime } from '@restate/util-snapshot-time';
 import { Ellipsis, Spinner } from '@restate/ui-loading';
-import { StatusTimeline } from './StatusTimeline';
+import { getLastStatusChange, StatusTimeline } from './StatusTimeline';
 import { useInvocationTableLook } from './InvocationTableLook';
 import { AwaitingOn } from './journal/entries/AwaitingOn';
-import { type PropsWithChildren, useState } from 'react';
+import { StatusFitContext, statusFitStyles, useStatusFit } from './StatusFit';
+import { type PropsWithChildren, type ReactNode, useState } from 'react';
+import { StatusDetails } from './StatusDetails';
+import {
+  getInvocationCodeErrorKind,
+  getLastErrorKind,
+  LAST_ERROR_KIND_COPY,
+  type LastErrorKind,
+} from './lastErrorKind';
+import { useRetryLimit } from './retryLimit';
 
 export function getRestateError(invocation?: Invocation) {
   if (!invocation) {
@@ -109,7 +120,33 @@ const styles = tv({
       false: '',
       md: 'max-md:pr-2',
     },
+    isFit: {
+      true: 'h-6 shrink-0 gap-1 rounded-lg px-2 py-0',
+      false: '',
+    },
   },
+  compoundVariants: [
+    {
+      isFit: true,
+      isRetrying: true,
+      className: 'py-px pr-px',
+    },
+    {
+      isFit: true,
+      hasError: true,
+      className: 'py-px pr-px',
+    },
+    {
+      isFit: true,
+      hasPausedError: true,
+      className: 'py-px pr-px',
+    },
+    {
+      isFit: true,
+      hasAwaitingOn: true,
+      className: 'py-px pr-px',
+    },
+  ],
 });
 
 const statusRowStyles = tv({
@@ -121,6 +158,13 @@ const statusRowStyles = tv({
     isCompact: {
       true: { root: 'max-w-full min-w-0 flex-nowrap gap-1' },
       false: { root: 'flex-wrap' },
+    },
+    isFit: {
+      true: {
+        root: '@container/status w-full items-center gap-1',
+        timeline: 'flex-[0_1_auto]',
+      },
+      false: {},
     },
   },
 });
@@ -162,6 +206,12 @@ const STATUS_LABEL: Record<InvocationComputedStatus2, string> = {
   paused: 'Paused',
 };
 
+export type StatusDensity = 'default' | 'fit';
+
+const labelTriggerStyles = tv({
+  base: 'mx-[-0.1em] min-w-0 truncate rounded-xs px-[0.1em] underline decoration-current/40 decoration-dashed decoration-from-font underline-offset-[0.2em] hover:bg-tint hover:decoration-current/70',
+});
+
 export function InvocationStatusBadge({
   status,
   className,
@@ -170,6 +220,8 @@ export function InvocationStatusBadge({
   hasPausedError = false,
   hasAwaitingOn = false,
   mini = false,
+  density,
+  details,
   children,
 }: PropsWithChildren<{
   status: InvocationComputedStatus2;
@@ -179,12 +231,19 @@ export function InvocationStatusBadge({
   hasPausedError?: boolean;
   hasAwaitingOn?: boolean;
   mini?: boolean | 'md';
+  /** `fit` matches the height of fit target chips and keeps one line in a table cell. Defaults to the surrounding `Status` density. */
+  density?: StatusDensity;
+  /** Shows on hover over the status label. */
+  details?: ReactNode;
 }>) {
   const variant = getBadgeVariant(status, isRetrying);
   const isCompact = useInvocationTableLook() === 'compact';
+  const isInFitStatus = useStatusFit();
+  const isFit = density ? density === 'fit' : isInFitStatus;
   return (
     <Badge
       intent={variant}
+      size={isFit ? 'sm' : undefined}
       className={styles({
         className,
         status,
@@ -194,11 +253,18 @@ export function InvocationStatusBadge({
         variant,
         mini,
         hasAwaitingOn,
+        isFit,
       })}
     >
-      <Ellipsis visible={status === 'running' && !isCompact}>
-        {STATUS_LABEL[status]}
-      </Ellipsis>
+      {details ? (
+        <HoverTooltip className={labelTriggerStyles()} content={details}>
+          {STATUS_LABEL[status]}
+        </HoverTooltip>
+      ) : (
+        <Ellipsis visible={status === 'running' && !isCompact && !isFit}>
+          {STATUS_LABEL[status]}
+        </Ellipsis>
+      )}
       {children}
     </Badge>
   );
@@ -209,84 +275,154 @@ export function Status({
   className,
   mini = false,
   timeline = true,
+  density = 'default',
 }: {
   invocation: Invocation;
   className?: string;
   mini?: boolean | 'md';
   timeline?: boolean;
+  /** `fit` keeps the status on one line in a table cell: the detail chip drops its words and the time drops its "for" as the cell narrows, and the time hides when it does not fit whole. */
+  density?: StatusDensity;
 }) {
   const { status } = invocation;
   const isPaused = status === 'paused';
   const isRetrying = Boolean(invocation.isRetrying);
   const error = getRestateError(invocation);
-  const isCompact = useInvocationTableLook() === 'compact';
-  const row = statusRowStyles({ isCompact });
+  const isFit = density === 'fit';
+  const isCompact = useInvocationTableLook() === 'compact' || isFit;
+  const row = statusRowStyles({ isCompact, isFit });
+  const now = useSnapshotTime();
+  const hasRetryTime =
+    timeline &&
+    isRetrying &&
+    Boolean(
+      status === 'backing-off'
+        ? (getLastStatusChange(invocation) ??
+            (invocation.next_retry_at &&
+              new Date(invocation.next_retry_at).getTime() > now))
+        : (invocation.last_start_at ?? invocation.running_at),
+    );
+  const lastFailureTitle =
+    status === 'backing-off' ? getNextRetryText(invocation, now) : undefined;
+  const codeErrorKind = getInvocationCodeErrorKind(invocation);
+  const retryLimitFor =
+    status === 'backing-off' && !isFit ? invocation : undefined;
   return (
-    <div className={row.root()}>
-      <InvocationStatusBadge
-        status={status}
-        className={className}
-        isRetrying={Boolean(invocation.isRetrying)}
-        hasError={status === 'failed'}
-        hasPausedError={isPaused}
-        mini={mini}
-        hasAwaitingOn={Boolean(
-          (status === 'running' && invocation.last_awaiting_on_future_json) ||
-          (status === 'suspended' && invocation.suspended_waiting_future_json),
-        )}
-      >
-        {/* Secondary detail (error chip, awaiting-on, duration) — hidden
+    <StatusFitContext.Provider value={isFit}>
+      <div className={row.root()}>
+        <InvocationStatusBadge
+          status={status}
+          className={className}
+          isRetrying={Boolean(invocation.isRetrying)}
+          hasError={status === 'failed'}
+          hasPausedError={isPaused}
+          mini={mini}
+          details={
+            isFit ? <StatusDetails invocation={invocation} /> : undefined
+          }
+          hasAwaitingOn={Boolean(
+            (status === 'running' && invocation.last_awaiting_on_future_json) ||
+            (status === 'suspended' &&
+              invocation.suspended_waiting_future_json),
+          )}
+        >
+          {/* Secondary detail (error chip, awaiting-on, duration) — hidden
             below `md` so the status stays a single compact pill where space
             is tight (e.g. the invocation header). md:contents keeps these as
             inline children of the badge at md+. */}
-        <StatusSecondary mini={mini}>
-          {(status === 'failed' || isRetrying) &&
-            (isRetrying && !invocation.last_failure ? (
-              <TransientLastError invocation={invocation} error={error} />
-            ) : (
-              <LastError
-                isRetrying={isRetrying}
-                isFailed={status === 'failed'}
-                error={error}
-                attemptCount={invocation.retry_count}
+          <StatusSecondary mini={mini}>
+            {(status === 'failed' || isRetrying) &&
+              (isRetrying && !invocation.last_failure ? (
+                <TransientLastError
+                  invocation={invocation}
+                  error={error}
+                  popoverTitle={lastFailureTitle}
+                  isNextToTime={hasRetryTime}
+                  kind={codeErrorKind}
+                  retryLimitFor={retryLimitFor}
+                />
+              ) : (
+                <LastError
+                  isRetrying={isRetrying}
+                  isFailed={status === 'failed'}
+                  error={error}
+                  attemptCount={invocation.retry_count}
+                  popoverTitle={lastFailureTitle}
+                  isNextToTime={hasRetryTime}
+                  kind={codeErrorKind}
+                  retryLimitFor={retryLimitFor}
+                />
+              ))}
+            {isPaused && (
+              <PausedLastError
+                invocationId={invocation.id}
+                kind={codeErrorKind}
               />
-            ))}
-          {isPaused && <PausedLastError invocationId={invocation.id} />}
-          {status === 'running' && (
-            <AwaitingOn
-              future={invocation.last_awaiting_on_future_json}
-              invocationId={invocation.id}
-              state="running"
-              isPending
-              className=""
-            />
-          )}
-          {status === 'suspended' && (
-            <AwaitingOn
-              future={invocation.suspended_waiting_future_json}
-              invocationId={invocation.id}
-              state="suspended"
-              isPending
-            />
-          )}
-        </StatusSecondary>
-      </InvocationStatusBadge>
-      {timeline && (
-        <StatusSecondary mini={mini}>
-          {isCompact ? (
-            <span className={row.timeline()}>
+            )}
+            {status === 'running' && (
+              <AwaitingOn
+                future={invocation.last_awaiting_on_future_json}
+                invocationId={invocation.id}
+                state="running"
+                isPending
+                className=""
+              />
+            )}
+            {status === 'suspended' && (
+              <AwaitingOn
+                future={invocation.suspended_waiting_future_json}
+                invocationId={invocation.id}
+                state="suspended"
+                isPending
+              />
+            )}
+          </StatusSecondary>
+        </InvocationStatusBadge>
+        {timeline && (
+          <StatusSecondary mini={mini}>
+            {isCompact ? (
+              <span className={row.timeline()}>
+                <StatusTimeline invocation={invocation} />
+              </span>
+            ) : (
               <StatusTimeline invocation={invocation} />
-            </span>
-          ) : (
-            <StatusTimeline invocation={invocation} />
-          )}
-        </StatusSecondary>
-      )}
-    </div>
+            )}
+          </StatusSecondary>
+        )}
+      </div>
+    </StatusFitContext.Provider>
   );
 }
 
-function PausedLastError({ invocationId }: { invocationId: string }) {
+function getLoadedErrorKind(error: {
+  relatedRestateErrorCode?: string | null;
+  relatedCommandIndex?: number | null;
+  relatedCommandType?: string | null;
+}) {
+  return (
+    getLastErrorKind({
+      errorCode: error.relatedRestateErrorCode,
+      relatedCommandIndex: error.relatedCommandIndex,
+      relatedCommandType: error.relatedCommandType,
+    }) ?? null
+  );
+}
+
+export function getNextRetryText(invocation: Invocation, now: number) {
+  if (!invocation.next_retry_at) return undefined;
+  const nextRetryIn = new Date(invocation.next_retry_at).getTime() - now;
+  return nextRetryIn > 0
+    ? `Next retry in ${formatRoundedDuration(nextRetryIn, { relative: true })}`
+    : `Retry was due ${formatRoundedDuration(-nextRetryIn, { relative: true })} ago, still waiting to run`;
+}
+
+function PausedLastError({
+  invocationId,
+  kind,
+}: {
+  invocationId: string;
+  kind?: LastErrorKind;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const {
     data,
@@ -305,7 +441,9 @@ function PausedLastError({ invocationId }: { invocationId: string }) {
       )
     : undefined;
   const isManualPause = Boolean(data) && !error;
-  const isCompact = useInvocationTableLook() === 'compact';
+  const look = useInvocationTableLook();
+  const isFit = useStatusFit();
+  const isCompact = look === 'compact' || isFit;
 
   return (
     <LastError
@@ -324,6 +462,8 @@ function PausedLastError({ invocationId }: { invocationId: string }) {
       label={isCompact ? undefined : 'after…'}
       ariaLabel={isCompact ? 'Why it paused' : undefined}
       onOpenChange={setIsOpen}
+      kind={kind}
+      popoverKind={data ? getLoadedErrorKind(data) : undefined}
     />
   );
 }
@@ -331,9 +471,17 @@ function PausedLastError({ invocationId }: { invocationId: string }) {
 function TransientLastError({
   invocation,
   error: fallbackError,
+  popoverTitle,
+  isNextToTime,
+  kind,
+  retryLimitFor,
 }: {
   invocation: Invocation;
   error?: RestateError;
+  popoverTitle?: string;
+  isNextToTime?: boolean;
+  kind?: LastErrorKind;
+  retryLimitFor?: Invocation;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const {
@@ -364,7 +512,33 @@ function TransientLastError({
       emptyMessage="No transient error was recorded."
       attemptCount={invocation.retry_count}
       onOpenChange={setIsOpen}
+      popoverTitle={popoverTitle}
+      isNextToTime={isNextToTime}
+      kind={kind}
+      popoverKind={data ? getLoadedErrorKind(data) : undefined}
+      retryLimitFor={retryLimitFor}
     />
+  );
+}
+
+function RetryLimitLabel({
+  invocation,
+  fallback,
+}: {
+  invocation: Invocation;
+  fallback: ReactNode;
+}) {
+  const limit = useRetryLimit(invocation);
+  if (!limit) {
+    return fallback;
+  }
+  return (
+    <span className="truncate">
+      {limit.failed}{' '}
+      <span className={attemptStyles({ isFit: false, isNextToTime: false })}>
+        · {limit.outcome}
+      </span>
+    </span>
   );
 }
 
@@ -384,6 +558,10 @@ const lastErrorStyles = tv({
         errorIcon: 'text-warning',
       },
       false: { trigger: 'text-danger', errorIcon: 'text-danger-subtle' },
+    },
+    isCodeError: {
+      true: { trigger: 'text-danger', errorIcon: 'text-danger' },
+      false: {},
     },
     hasStack: {
       true: {
@@ -430,6 +608,24 @@ const lastErrorStyles = tv({
   ],
 });
 
+const attemptStyles = tv({
+  base: 'opacity2-80 font-normal',
+  variants: {
+    isFit: { true: '@max-[15rem]/status:hidden', false: '' },
+    isNextToTime: { true: '', false: '' },
+  },
+  compoundVariants: [{ isFit: true, isNextToTime: true, class: 'hidden' }],
+});
+
+const chevronStyles = tv({
+  base: '',
+  variants: {
+    isFit: { true: '@max-[12rem]/status:hidden', false: '' },
+    isNextToTime: { true: '', false: '' },
+  },
+  compoundVariants: [{ isFit: true, isNextToTime: true, class: 'hidden' }],
+});
+
 const ERROR_CODE_REGEXP = /^\[(?<restate_code>\d+)\]/;
 export function LastError({
   isRetrying,
@@ -444,6 +640,10 @@ export function LastError({
   loadingMessage,
   emptyMessage,
   onOpenChange,
+  isNextToTime = false,
+  kind,
+  popoverKind,
+  retryLimitFor,
 }: {
   isRetrying: boolean;
   isFailed: boolean;
@@ -457,54 +657,101 @@ export function LastError({
   loadingMessage?: string;
   emptyMessage?: string;
   onOpenChange?: (isOpen: boolean) => void;
+  isNextToTime?: boolean;
+  kind?: LastErrorKind;
+  popoverKind?: LastErrorKind | null;
+  retryLimitFor?: Invocation;
 }) {
+  const kindCopy = kind ? LAST_ERROR_KIND_COPY[kind] : undefined;
+  const kindLabel = kindCopy?.label;
+  const titleKind = popoverKind === undefined ? kind : popoverKind;
+  const titleKindLabel = titleKind
+    ? LAST_ERROR_KIND_COPY[titleKind].label
+    : undefined;
   const hasStack = error?.message.includes('\n') || !!error?.stack;
   const isLargeError = Boolean(error && error?.message.length > 200);
   const { trigger, errorIcon, errorBanner } = lastErrorStyles({
     isRetrying,
     hasStack,
     isLargeError,
+    isCodeError: Boolean(kind),
   });
+  const fit = statusFitStyles();
+  const isFit = useStatusFit();
   const errorCode =
     error?.restate_code ??
     error?.message.match(ERROR_CODE_REGEXP)?.groups?.restate_code;
   const canOpen = Boolean(
     error || queryError || isLoading || loadingMessage || emptyMessage,
   );
+  const attemptLabel = attemptCount ? (
+    <span className={isFit ? fit.detailValue() : 'truncate'}>
+      {formatOrdinals(attemptCount)}{' '}
+      <span className={attemptStyles({ isFit, isNextToTime })}>attempt</span>
+    </span>
+  ) : null;
 
   return (
     <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger>
         <Button
           variant="secondary"
-          className={trigger()}
+          className={trigger({ className: isFit ? fit.detail() : undefined })}
           disabled={!canOpen}
-          aria-label={ariaLabel}
+          aria-label={
+            kindLabel ??
+            ariaLabel ??
+            (isFit
+              ? isFailed
+                ? ['Completion failure', errorCode].filter(Boolean).join(' ')
+                : attemptCount
+                  ? `Last failure, ${formatOrdinals(attemptCount)} attempt`
+                  : 'Last failure'
+              : undefined)
+          }
         >
           <Icon
             name={isRetrying ? IconName.TriangleAlert : IconName.CircleX}
             className={errorIcon()}
           />
-          {label ? (
+          {kindCopy ? (
+            <span className={isFit ? fit.detailValue() : 'truncate'}>
+              {kindCopy.shortLabel}
+            </span>
+          ) : label ? (
             <span className="truncate">{label}</span>
           ) : isFailed ? (
-            errorCode
-          ) : attemptCount ? (
-            <span className="truncate">
-              {formatOrdinals(attemptCount)}{' '}
-              <span className="opacity2-80 font-normal">attempt</span>
-            </span>
-          ) : null}
+            isFit ? (
+              <span className={fit.detailValue()}>{errorCode}</span>
+            ) : (
+              errorCode
+            )
+          ) : retryLimitFor ? (
+            <RetryLimitLabel
+              invocation={retryLimitFor}
+              fallback={attemptLabel}
+            />
+          ) : (
+            attemptLabel
+          )}
           {canOpen && (
-            <Icon name={IconName.ChevronsUpDown} size="xs" tone="muted" />
+            <Icon
+              name={IconName.ChevronsUpDown}
+              size="xs"
+              tone="muted"
+              className={chevronStyles({ isFit, isNextToTime })}
+            />
           )}
         </Button>
       </PopoverTrigger>
       <PopoverContent>
         <DropdownSection
-          title={
-            popoverTitle ?? (isFailed ? 'Completion failure' : 'Last failure')
-          }
+          title={[
+            titleKindLabel,
+            popoverTitle ?? (isFailed ? 'Completion failure' : 'Last failure'),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
           className=""
         >
           {isLoading ? (

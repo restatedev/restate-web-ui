@@ -8,6 +8,7 @@ import {
   FOLLOW_LATEST_PAST_CONTEXT_RATIO,
   FOLLOW_LATEST_STEPS,
   FOLLOW_LATEST_THRESHOLD,
+  MIN_VISIBLE_WINDOW_DURATION,
   OVERSHOOT_FACTOR,
 } from './constants';
 import type {
@@ -73,6 +74,7 @@ export function resolveDomainWindows({
   viewportController,
   isComplete,
   isStreaming,
+  isNowPaused = false,
   currentCoordinateWindowMs,
 }: {
   timelineMode: TimelineZoomMode;
@@ -82,6 +84,7 @@ export function resolveDomainWindows({
   viewportController: ViewportControllerState;
   isComplete: boolean;
   isStreaming: boolean;
+  isNowPaused?: boolean;
   currentCoordinateWindowMs: number;
 }): DomainWindows {
   if (timelineMode === 'follow-latest') {
@@ -98,7 +101,10 @@ export function resolveDomainWindows({
       visibleWindowStartMs = renderDomainStartMs;
       visibleWindowEndMs =
         renderDomainStartMs +
-        Math.max(observedRangeDurationMs, FLOOR_FOLLOW_LATEST_END);
+        Math.max(
+          observedRangeDurationMs,
+          isNowPaused ? MIN_VISIBLE_WINDOW_DURATION : FLOOR_FOLLOW_LATEST_END,
+        );
     } else {
       visibleWindowEndMs = renderDomainStartMs + observedRangeDurationMs;
       const baseFollowWindow = computeFollowLatestWindow(

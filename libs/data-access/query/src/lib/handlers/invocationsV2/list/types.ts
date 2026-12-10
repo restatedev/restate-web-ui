@@ -1,5 +1,6 @@
 import type {
   InvocationFilterV2,
+  InvocationListCursorV2,
   InvocationSortV2,
   InvocationStatusV2,
 } from '../shared.js';
@@ -11,6 +12,7 @@ export type { VqueueStage } from '../../../invocationStatuses.js';
 export type InvocationCandidateRow = {
   id: string;
   created_at?: string;
+  transitioned_at?: string;
   raw_status?: string;
   completion_result?: string;
   completion_failure?: string;
@@ -30,6 +32,7 @@ type CandidateQuery = {
   filters: InvocationFilterV2[];
   statuses: InvocationStatusV2[] | undefined;
   sort: InvocationSortV2 | undefined;
+  after?: InvocationListCursorV2;
 };
 
 export type SysInvocationStatusQueryPlan = CandidateQuery & {
@@ -43,6 +46,7 @@ export type BestEffortSysInvocationStatusQueryPlan = CandidateQuery & {
 
 export type SysVqueuesQueryPlan = CandidateQuery & {
   source: 'sys_vqueues';
+  invocationStatusFilters?: InvocationFilterV2[];
 };
 
 export type SysVqueueMetaAndVqueuesQueryPlan = CandidateQuery & {

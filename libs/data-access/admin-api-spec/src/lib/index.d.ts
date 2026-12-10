@@ -3196,7 +3196,8 @@ export interface components {
         | 'vqueue_id'
         | 'stage'
         | 'scope'
-        | 'limit_key';
+        | 'limit_key'
+        | 'num_errors';
     };
     InvocationV2Sort: {
       /** @enum {string} */
@@ -3208,8 +3209,16 @@ export interface components {
       filters?: components['schemas']['InvocationV2FilterItem'][];
       sort?: components['schemas']['InvocationV2Sort'];
       mode?: components['schemas']['InvocationQueryModeV2'];
+      /** @description The previous page's `next`. Returns the rows that follow it in the requested sort. Requires a sort and exact mode. */
+      after?: components['schemas']['InvocationListCursorV2'];
       /** @description When true, enriches VQueue-backed rows with batched queue and scheduler context for flow-control presentation. Omitted is equivalent to false. */
       includeFlowControl?: boolean;
+    };
+    InvocationListCursorV2: {
+      /** @description Sort value (an RFC 3339 timestamp) of the last row already shown. */
+      value: string;
+      /** @description IDs already shown at that value; rows at the value whose IDs aren't listed come next. */
+      ids: string[];
     };
     VirtualObjectInstanceFilterItem: {
       /** @enum {string} */
@@ -3473,6 +3482,8 @@ export interface components {
             reason: 'candidate-limit';
             candidateLimit: number;
           };
+      /** @description Present when more rows may follow in the requested sort; send it as `after` to load them. */
+      next?: components['schemas']['InvocationListCursorV2'];
     };
     SummaryInvocationsV2RequestBody: {
       filters?: components['schemas']['InvocationV2FilterItem'][];
@@ -8554,7 +8565,10 @@ export interface operations {
   };
   get_invocation_journal_v2: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Set to false to leave out the VQueue snapshot, for journals shown without it. */
+        vqueueSnapshot?: boolean;
+      };
       header?: never;
       path: {
         /** @description Invocation id */

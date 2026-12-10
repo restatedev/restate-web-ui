@@ -54,7 +54,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.created_at AS created_at
             FROM sys_vqueues v
             WHERE v.stage = 'suspended'
               AND v.target_service_name IN ('Lab')
@@ -77,7 +78,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.created_at AS created_at
             FROM sys_vqueues v
             WHERE v.stage = 'inbox'
               AND (v.stage = 'inbox' AND v.status IN ('new'))
@@ -101,7 +103,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.created_at AS created_at
             FROM sys_invocation_status ss
             WHERE ss.effective_status IN ('new')
               AND ss.limit_key = 'eu/team-a'
@@ -124,7 +127,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.created_at AS created_at
             FROM sys_vqueue_entry_status v
             WHERE v.stage = 'inbox'
               AND (v.stage = 'inbox' AND v.status IN ('new'))
@@ -148,7 +152,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.created_at AS created_at
             FROM sys_invocation_status ss
             WHERE ss.effective_status IN ('paused')
               AND ss.target_handler_name = 'run'
@@ -171,7 +176,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.created_at AS created_at
             FROM sys_vqueue_entry_status v
             WHERE v.stage = 'paused'
               AND v.target_handler_name = 'run'
@@ -195,7 +201,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.created_at AS created_at
             FROM (
                 SELECT
                   entry_id,
@@ -232,6 +239,86 @@ describe('VQueue queries on servers whose entries name their target', () => {
             FROM sys_vqueues v
             WHERE v.stage = 'running'
               AND v.target_service_name IN ('Lab')",
+      ]
+    `);
+  });
+
+  it('samples entries before a limit-key semi-join on V1', async () => {
+    const response = await post(
+      '/v2/invocations',
+      {
+        filters: [filter('limit_key', 'tenant-1'), statuses(['running'])],
+        mode: { type: 'sampled', sampleSize: 1000 },
+      },
+      V1_HEADERS,
+    );
+
+    expect(await response.json()).toMatchObject({
+      mode: 'sampled',
+      isPartial: true,
+      sample: { sampleSize: 1000 },
+    });
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              v.entry_id AS id
+            FROM (
+                SELECT
+                  id,
+                  entry_id,
+                  stage
+                FROM sys_vqueues v
+                WHERE v.stage = 'running'
+                LIMIT 1000
+              ) v
+            WHERE v.id IN (
+              SELECT vm.id
+              FROM sys_vqueue_meta vm
+              WHERE vm.limit_key = 'tenant-1'
+                AND (vm.num_running > 0)
+              LIMIT 100000
+            )
+              AND v.stage = 'running'
+            LIMIT 250",
+      ]
+    `);
+  });
+
+  it('samples entries before a limit-key semi-join in a count on V1', async () => {
+    const response = await post(
+      '/v2/invocations/summary',
+      {
+        view: 'count',
+        filters: [filter('limit_key', 'tenant-1'), statuses(['running'])],
+        mode: { type: 'sampled', sampleSize: 1000 },
+      },
+      V1_HEADERS,
+    );
+
+    expect(await response.json()).toMatchObject({
+      mode: 'sampled',
+      isPartial: true,
+      sample: { sampleSize: 1000 },
+    });
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              COUNT(1) AS count
+            FROM (
+              SELECT
+                id,
+                stage
+              FROM sys_vqueues v
+              WHERE v.stage = 'running'
+              LIMIT 1000
+            ) v
+            WHERE v.id IN (
+              SELECT vm.id
+              FROM sys_vqueue_meta vm
+              WHERE vm.limit_key = 'tenant-1'
+                AND (vm.num_running > 0)
+            )
+              AND v.stage = 'running'",
       ]
     `);
   });
@@ -305,13 +392,15 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.created_at AS created_at
             FROM sys_invocation_status ss
             WHERE ss.target_service_name IN ('Lab')
             ORDER BY ss.created_at DESC NULLS LAST
             LIMIT 250",
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.created_at AS created_at
             FROM sys_vqueues v
             WHERE v.id IN (
               SELECT vm.id
@@ -338,6 +427,57 @@ describe('VQueue queries on servers whose entries name their target', () => {
             FROM sys_invocation_status ss
             WHERE ss.effective_status IN ('succeeded')
               AND ss.target_service_name IN ('Lab')",
+      ]
+    `);
+  });
+
+  it('reads statuses that entries can’t serve from invocation status when V2 reads complete indexes', async () => {
+    await post(
+      '/v2/invocations',
+      {
+        filters: [services(['Lab']), statuses(['running', 'succeeded'])],
+        sort: CREATED_SORT,
+      },
+      V2_HEADERS,
+    );
+    await post(
+      '/v2/invocations/summary',
+      {
+        view: 'count',
+        filters: [services(['Lab']), statuses(['running', 'succeeded'])],
+      },
+      V2_HEADERS,
+    );
+    await post(
+      '/v2/invocations',
+      {
+        filters: [filter('idempotency_key', 'order-1'), statuses(['ready'])],
+        sort: CREATED_SORT,
+      },
+      V2_HEADERS,
+    );
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id,
+              ss.created_at AS created_at
+            FROM sys_invocation_status ss
+            WHERE ss.effective_status IN ('running', 'succeeded')
+              AND ss.target_service_name IN ('Lab')
+            ORDER BY ss.created_at DESC NULLS LAST
+            LIMIT 250",
+        "SELECT service_name, handler, kind, stage, status, num_entries
+      FROM sys_service_stats
+      WHERE service_name IN ('Lab')",
+        "SELECT
+              ss.id AS id,
+              ss.created_at AS created_at
+            FROM sys_invocation_status ss
+            WHERE ss.effective_status IN ('ready')
+              AND ss.idempotency_key = 'order-1'
+            ORDER BY ss.created_at DESC NULLS LAST
+            LIMIT 250",
       ]
     `);
   });

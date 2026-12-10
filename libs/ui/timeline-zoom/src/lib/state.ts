@@ -54,7 +54,9 @@ function areTimelineInputsEqual(a: TimelineInputs, b: TimelineInputs): boolean {
     a.nowMs === b.nowMs &&
     a.isComplete === b.isComplete &&
     a.isStreaming === b.isStreaming &&
-    a.containerWidthPx === b.containerWidthPx
+    a.containerWidthPx === b.containerWidthPx &&
+    a.rangeKey === b.rangeKey &&
+    a.isNowPaused === b.isNowPaused
   );
 }
 
@@ -80,9 +82,10 @@ export function deriveTimelineFrame(
     0,
     inputs.rangeEndMs - inputs.rangeStartMs,
   );
-  const observedRangeDurationMs = inputs.isComplete
-    ? rawRangeDurationMs
-    : Math.max(state.observedRangeDurationMs, rawRangeDurationMs);
+  const observedRangeDurationMs =
+    inputs.isComplete || inputs.rangeKey !== state.latestInputs.rangeKey
+      ? rawRangeDurationMs
+      : Math.max(state.observedRangeDurationMs, rawRangeDurationMs);
 
   const domainWindows = resolveDomainWindows({
     timelineMode,
@@ -92,6 +95,7 @@ export function deriveTimelineFrame(
     viewportController: state.viewportController,
     isComplete: inputs.isComplete,
     isStreaming: inputs.isStreaming,
+    isNowPaused: inputs.isNowPaused,
     currentCoordinateWindowMs: state.coordinateWindowMs,
   });
   const shouldLockFollowWindowDurationBetweenPolls =
@@ -305,6 +309,7 @@ export function createInitialTimelineZoomState(
     viewportController: INITIAL_VIEWPORT_CONTROLLER_STATE,
     isComplete: inputs.isComplete,
     isStreaming: inputs.isStreaming,
+    isNowPaused: inputs.isNowPaused,
     currentCoordinateWindowMs: FLOOR_COORDINATE_WINDOW,
   });
   const initialVisibleWindowDurationMs = Math.max(
@@ -394,6 +399,31 @@ export function timelineZoomReducer(
       action.inputs.containerWidthPx,
       viewportController,
       action.inputs,
+    );
+  }
+
+  if (action.type === 'move-window') {
+    const current = state.viewportController.manualVisibleWindow;
+    if (
+      !current ||
+      action.window.endMs - action.window.startMs <
+        MIN_VISIBLE_WINDOW_DURATION ||
+      areWindowRangesEqual(current, action.window)
+    ) {
+      return state;
+    }
+    const nextViewportController = {
+      ...state.viewportController,
+      manualVisibleWindow: action.window,
+    };
+    return commitDerivedMemory(
+      state,
+      deriveTimelineFrame(
+        { ...state, viewportController: nextViewportController },
+        state.latestInputs,
+      ),
+      state.latestInputs.containerWidthPx,
+      nextViewportController,
     );
   }
 

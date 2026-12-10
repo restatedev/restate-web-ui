@@ -177,7 +177,7 @@ const orderFocusAverageStyles = tv({
 });
 
 const orderFocusEntryIdStyles = tv({
-  base: 'max-w-64 truncate text-3xs leading-none font-normal text-muted',
+  base: 'max-w-64 truncate text-3xs leading-3 font-normal text-muted',
 });
 
 const headIdentityAnchorStyles = tv({

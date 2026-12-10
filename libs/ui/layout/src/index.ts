@@ -15,7 +15,7 @@ export {
   useSidebar,
   SidebarBackdrop,
 } from './lib/Sidebar';
-export { SidebarNavItem } from './lib/SidebarNavItem';
+export { SidebarNavItem, sidebarSubLinkStyles } from './lib/SidebarNavItem';
 export type {
   SidebarLocation,
   SidebarMatch,

@@ -28,6 +28,8 @@ export function useTimelineZoom({
   isComplete,
   isStreaming,
   containerWidthPx,
+  rangeKey,
+  isNowPaused,
 }: {
   rangeStartMs: number;
   rangeEndMs: number;
@@ -35,6 +37,8 @@ export function useTimelineZoom({
   isComplete: boolean;
   isStreaming: boolean;
   containerWidthPx: number;
+  rangeKey?: string;
+  isNowPaused?: boolean;
 }): TimelineZoomOutput {
   const currentInputs: TimelineInputs = {
     rangeStartMs,
@@ -43,6 +47,8 @@ export function useTimelineZoom({
     isComplete,
     isStreaming,
     containerWidthPx,
+    rangeKey,
+    isNowPaused,
   };
 
   const [state, dispatch] = useReducer(
@@ -63,6 +69,8 @@ export function useTimelineZoom({
     isComplete,
     isStreaming,
     containerWidthPx,
+    rangeKey,
+    isNowPaused,
   ]);
 
   const derivedFrame = deriveTimelineFrame(state, currentInputs);
@@ -71,6 +79,13 @@ export function useTimelineZoom({
   const setVisibleWindow = useCallback((startMs: number, endMs: number) => {
     dispatch({
       type: 'set-window',
+      window: { startMs, endMs },
+    });
+  }, []);
+
+  const moveVisibleWindow = useCallback((startMs: number, endMs: number) => {
+    dispatch({
+      type: 'move-window',
       window: { startMs, endMs },
     });
   }, []);
@@ -104,9 +119,11 @@ export function useTimelineZoom({
     majorTickIntervalMs: derivedFrame.majorTickIntervalMs,
     isViewingFullRange: derivedFrame.isViewingFullRange,
     canFollowLatest: derivedFrame.canFollowLatest,
+    isStickyToLatestEdge: state.viewportController.stickyToLatestEdge,
     selectorDomainStartMs: derivedFrame.domainWindows.selectorDomainStartMs,
     selectorDomainEndMs: derivedFrame.domainWindows.selectorDomainEndMs,
     setVisibleWindow,
+    moveVisibleWindow,
     resetToAutomaticWindow,
     panVisibleWindowBy,
     followLatest,

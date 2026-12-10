@@ -38,6 +38,9 @@
   "include": ["src/**/*.js", "src/**/*.jsx", "src/**/*.ts", "src/**/*.tsx"],
   "references": [
     {
+      "path": "../../ui/json-schema/tsconfig.lib.json"
+    },
+    {
       "path": "../../util/styles/tsconfig.lib.json"
     },
     {
@@ -53,16 +56,7 @@
       "path": "../../ui/badge/tsconfig.lib.json"
     },
     {
-      "path": "../../util/feature-flag/tsconfig.lib.json"
-    },
-    {
       "path": "../../util/openapi/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/json-schema/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/api/tsconfig.lib.json"
     }
   ]
 }

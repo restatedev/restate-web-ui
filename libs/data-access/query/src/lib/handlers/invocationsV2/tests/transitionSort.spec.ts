@@ -4,6 +4,7 @@ import {
   entryTablesSupportFilters,
   getInvocationTransitionSort,
   isTransitionSortDefault,
+  isTransitionSortIndexed,
   transitionSortSupportsFilters,
 } from '../list/transitionSort.js';
 
@@ -110,33 +111,42 @@ describe('transitionSortSupportsFilters', () => {
   });
 });
 
+describe('isTransitionSortIndexed', () => {
+  it('needs a status filter on the V2 entry indexes', () => {
+    expect(isTransitionSortIndexed('stage-index', ['status'])).toBe(true);
+    expect(
+      isTransitionSortIndexed('stage-index', ['target_service_name']),
+    ).toBe(false);
+  });
+
+  it('is a full scan with the stage columns alone', () => {
+    expect(isTransitionSortIndexed('stage-columns', ['status'])).toBe(false);
+  });
+
+  it('accepts only entry-table filters with the legacy indexes', () => {
+    expect(isTransitionSortIndexed('entry-tables', ['status'])).toBe(true);
+    expect(
+      isTransitionSortIndexed('entry-tables', ['target_handler_name']),
+    ).toBe(false);
+  });
+
+  it('is never indexed without a transition sort', () => {
+    expect(isTransitionSortIndexed(undefined, ['status'])).toBe(false);
+  });
+});
+
 describe('isTransitionSortDefault', () => {
-  it('needs a status filter with the entry index', () => {
-    expect(isTransitionSortDefault('stage-index', ['status'])).toBe(true);
-    expect(
-      isTransitionSortDefault('stage-index', ['target_handler_name', 'status']),
-    ).toBe(true);
-    expect(isTransitionSortDefault('stage-index', [])).toBe(false);
-    expect(
-      isTransitionSortDefault('stage-index', ['target_service_name']),
-    ).toBe(false);
+  it('is never the default with the stage columns, whatever the filters', () => {
+    for (const transitionSort of ['stage-index', 'stage-columns'] as const) {
+      expect(isTransitionSortDefault(transitionSort)).toBe(false);
+    }
   });
 
-  it('is never the default when the stage columns are read by a scan', () => {
-    expect(isTransitionSortDefault('stage-columns', ['status'])).toBe(false);
-    expect(
-      isTransitionSortDefault('stage-columns', [
-        'target_service_name',
-        'status',
-      ]),
-    ).toBe(false);
-  });
-
-  it('keeps the legacy index default for every filter', () => {
-    expect(isTransitionSortDefault('entry-tables', [])).toBe(true);
+  it('keeps the legacy index default', () => {
+    expect(isTransitionSortDefault('entry-tables')).toBe(true);
   });
 
   it('is never the default without a transition sort', () => {
-    expect(isTransitionSortDefault(undefined, ['status'])).toBe(false);
+    expect(isTransitionSortDefault(undefined)).toBe(false);
   });
 });

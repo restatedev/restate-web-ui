@@ -12,19 +12,53 @@ import {
   readsInvocationEntryIndexes,
   type InvocationTransitionSort,
 } from '@restate/data-access-query';
-import { useQueries, useQuery } from '@tanstack/react-query';
-import { useCallback, useMemo, useState } from 'react';
+import {
+  hashKey,
+  useInfiniteQuery,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { alignInvocationSummaryBreakdowns } from './invocationSummaryBreakdowns';
+import {
+  mergeInvocationListPages,
+  showFirstPageOnly,
+  type InvocationListCursor,
+} from './invocationListPages';
 
 type InboxBreakdownData =
   components['schemas']['InboxInvocationsBreakdownV2Response'];
 
-type ListInvocationsV2Options = HookQueryOptions<
-  '/query/v2/invocations',
-  'post'
-> & {
+type ListInvocationsV2Options = {
+  enabled?: boolean;
+  staleTime?: number;
+  refetchInterval?: number | false;
+  refetchOnMount?: boolean | 'always';
+  refetchOnWindowFocus?: boolean | 'always';
+  refetchOnReconnect?: boolean | 'always';
+  retry?: boolean | number;
   onFetchStart?: (queryKey: readonly unknown[]) => void;
 };
+
+async function fetchInvocationListPage(
+  baseUrl: string,
+  body: components['schemas']['ListInvocationsV2RequestBody'],
+  signal: AbortSignal,
+) {
+  const { queryFn, queryKey } = adminApi(
+    'query',
+    '/query/v2/invocations',
+    'post',
+    { baseUrl, body },
+  );
+  const data = await queryFn({
+    signal,
+    queryKey,
+    meta: undefined,
+  } as Parameters<typeof queryFn>[0]);
+  return data && { ...data, fetchedAt: Date.now() };
+}
 
 export function useListInvocationsV2(
   body: components['schemas']['ListInvocationsV2RequestBody'],
@@ -32,42 +66,82 @@ export function useListInvocationsV2(
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
+  const queryClient = useQueryClient();
   const { onFetchStart, ...useQueryOptions } = options ?? {};
-  const { queryFn, ...queryOptions } = adminApi(
+  const { queryKey, meta, refetchOnMount } = adminApi(
     'query',
     '/query/v2/invocations',
     'post',
-    {
-      baseUrl,
-      body,
-    },
+    { baseUrl, body },
   );
-  const result = useQuery({
-    ...queryOptions,
+  const result = useInfiniteQuery({
+    queryKey,
+    meta,
+    refetchOnMount,
     ...useQueryOptions,
-    queryFn: (...args: Parameters<typeof queryFn>) => {
-      onFetchStart?.(args[0].queryKey);
-      return queryFn(...args);
+    queryFn: ({ pageParam, signal }) => {
+      if (!pageParam) onFetchStart?.(queryKey);
+      return fetchInvocationListPage(
+        baseUrl,
+        pageParam ? { ...body, after: pageParam } : body,
+        signal,
+      );
     },
-    meta: { ...queryOptions.meta, ...useQueryOptions.meta },
+    initialPageParam: undefined as InvocationListCursor | undefined,
+    getNextPageParam: (lastPage) => lastPage?.next,
     enabled: useQueryOptions.enabled !== false && enabled,
   });
+  const pages = result.data;
+  const data = useMemo(() => pages && mergeInvocationListPages(pages), [pages]);
+  const firstPage = pages?.pages[0];
+  const queryKeyHash = hashKey(queryKey);
+  useEffect(() => {
+    const query = queryClient.getQueryCache().get(queryKeyHash);
+    return () => showFirstPageOnly(query);
+  }, [queryClient, queryKeyHash]);
+  const { refetch } = result;
+  const refetchFirstPage = useCallback(() => {
+    showFirstPageOnly(queryClient.getQueryCache().get(queryKeyHash));
+    return refetch();
+  }, [queryClient, queryKeyHash, refetch]);
 
-  return { ...result, queryKey: queryOptions.queryKey };
+  return {
+    ...result,
+    data,
+    firstPage,
+    pages: pages?.pages,
+    dataUpdatedAt: firstPage?.fetchedAt ?? result.dataUpdatedAt,
+    refetch: refetchFirstPage,
+    queryKey,
+  };
+}
+
+export type QueryKeyScope = { scope?: string };
+
+function scopedQueryKey<Key extends readonly unknown[]>(
+  queryKey: Key,
+  scope: string | undefined,
+) {
+  return scope ? ([...queryKey, { scope }] as unknown as Key) : queryKey;
 }
 
 export function useSummaryInvocationsV2(
   body: components['schemas']['SummaryInvocationsV2RequestBody'],
   options?: HookQueryOptions<'/query/v2/invocations/summary', 'post'>,
+  { scope }: QueryKeyScope = {},
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
-  const queryOptions = adminApi(
+  const apiOptions = adminApi(
     'query',
     '/query/v2/invocations/summary',
     'post',
     { baseUrl, body },
   );
+  const queryOptions = {
+    ...apiOptions,
+    queryKey: scopedQueryKey(apiOptions.queryKey, scope),
+  };
   const result = useQuery({
     ...queryOptions,
     ...options,
@@ -200,7 +274,10 @@ export function useInvocationTransitionSort(): InvocationTransitionSort {
 export function useProgressiveInvocationSummaryV2(
   body: Omit<components['schemas']['SummaryInvocationsV2RequestBody'], 'view'>,
   options?: HookQueryOptions<'/query/v2/invocations/summary', 'post'>,
-  { withBreakdowns = true }: { withBreakdowns?: boolean } = {},
+  {
+    withBreakdowns = true,
+    scope,
+  }: { withBreakdowns?: boolean } & QueryKeyScope = {},
 ) {
   const isFromStats = useCanSummarizeInvocationsFromStats(body);
   const requestsBreakdowns = withBreakdowns && !isFromStats;
@@ -209,6 +286,7 @@ export function useProgressiveInvocationSummaryV2(
       ? { ...body, mode: { type: 'exact' }, view: 'all' }
       : { ...body, view: 'stages' },
     options,
+    { scope },
   );
   const refinableStageNames = useMemo(
     () =>
@@ -225,6 +303,7 @@ export function useProgressiveInvocationSummaryV2(
       ...options,
       enabled: options?.enabled !== false && requestsBreakdowns,
     },
+    { scope },
   );
   const data = useMemo(
     () =>
@@ -267,15 +346,18 @@ export function useProgressiveInvocationSummaryV2(
 export function useInboxInvocationsBreakdownV2(
   body: components['schemas']['InboxInvocationsBreakdownV2RequestBody'],
   options?: HookQueryOptions<'/query/v2/invocations/inbox', 'post'>,
+  { scope }: QueryKeyScope = {},
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
-  const queryOptions = adminApi(
-    'query',
-    '/query/v2/invocations/inbox',
-    'post',
-    { baseUrl, body },
-  );
+  const apiOptions = adminApi('query', '/query/v2/invocations/inbox', 'post', {
+    baseUrl,
+    body,
+  });
+  const queryOptions = {
+    ...apiOptions,
+    queryKey: scopedQueryKey(apiOptions.queryKey, scope),
+  };
   const result = useQuery({
     ...queryOptions,
     ...options,

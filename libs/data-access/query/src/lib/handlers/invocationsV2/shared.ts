@@ -23,6 +23,7 @@ export const INVOCATIONS_V2_LIMIT = 250;
 export const DEFAULT_SAMPLE_SIZE = 50_000;
 export const MAX_SAMPLE_SIZE = 1_000_000;
 export const VQUEUE_SERVICE_QUEUE_LIMIT = 100_000;
+export const INVOCATION_STATUS_SEMI_JOIN_LIMIT = 100_000;
 
 export type InvocationStatusV2 = InvocationStatus;
 export const STATUSES_RESOLVED_FROM_VQUEUE = new Set<InvocationStatusV2>([
@@ -40,6 +41,8 @@ export type InvocationFilterV2 =
   components['schemas']['InvocationV2FilterItem'];
 export type InvocationSortV2 = components['schemas']['InvocationV2Sort'];
 export type InvocationModeV2 = components['schemas']['InvocationQueryModeV2'];
+export type InvocationListCursorV2 =
+  components['schemas']['InvocationListCursorV2'];
 
 export type ResolvedInvocationModeV2 =
   | { type: 'exact' }
@@ -75,6 +78,12 @@ export function validateInvocationFiltersV2(
     const field = getInvocationListField(filter.field);
     if (!field?.filter) {
       return `Unsupported invocation filter field: ${filter.field}`;
+    }
+    if (filter.field === 'num_errors' && filter.type !== 'NUMBER') {
+      return 'num_errors must use a NUMBER filter';
+    }
+    if (filter.type === 'NUMBER' && !Number.isFinite(filter.value)) {
+      return `${filter.field} needs a number`;
     }
     if (
       filter.field === 'id' &&
@@ -145,6 +154,31 @@ export function validateInvocationSortV2(
     return 'sort.order must be ASC or DESC';
   }
   return undefined;
+}
+
+export function validateInvocationCursorV2(
+  after: InvocationListCursorV2 | undefined,
+  sort: InvocationSortV2 | undefined,
+  mode: ResolvedInvocationModeV2,
+): string | undefined {
+  if (!after) return undefined;
+  if (!sort || mode.type !== 'exact') {
+    return 'after requires a sort and exact mode';
+  }
+  if (Number.isNaN(Date.parse(after.value))) {
+    return 'after.value must be a timestamp';
+  }
+  return undefined;
+}
+
+export function sortBoundClauses(
+  { sort, after }: { sort?: InvocationSortV2; after?: InvocationListCursorV2 },
+  column: string | undefined,
+): string[] {
+  if (!sort || !after || !column) return [];
+  return [
+    `${column} ${sort.order === 'ASC' ? '>=' : '<='} ${sqlString(after.value)}`,
+  ];
 }
 
 export function validateInvocationFieldsForServer(

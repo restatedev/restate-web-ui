@@ -51,15 +51,19 @@ export function TenantInvocation({
 
 function TenantInvocationContent({ invocationId }: { invocationId: string }) {
   const { data, isPending, error, dataUpdatedAt } =
-    useGetInvocationJournalWithInvocationV2(invocationId, {
-      enabled: Boolean(invocationId),
-      retry: false,
-      staleTime: 0,
-      refetchInterval: (query) =>
-        query.state.status === 'success' && !query.state.data?.completed_at
-          ? 1000
-          : false,
-    });
+    useGetInvocationJournalWithInvocationV2(
+      invocationId,
+      {
+        enabled: Boolean(invocationId),
+        retry: false,
+        staleTime: 0,
+        refetchInterval: (query) =>
+          query.state.status === 'success' && !query.state.data?.completed_at
+            ? 1000
+            : false,
+      },
+      false,
+    );
   return (
     <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col pt-4 [--cp-toolbar-top:5rem] [--cp-toolbar-tuck:5rem] max-md:[--cp-toolbar-top:calc(0.75rem+var(--header-height,3.5rem)+0.5rem)] max-md:[--cp-toolbar-tuck:var(--cp-toolbar-top)]">
@@ -118,6 +122,7 @@ function TenantInvocationContent({ invocationId }: { invocationId: string }) {
               <InvocationLifecycleCard
                 invocation={data}
                 journalEntries={data.journal?.entries}
+                linkService={false}
               />
             </CardGrid>
             <ContentPanel
@@ -131,6 +136,7 @@ function TenantInvocationContent({ invocationId }: { invocationId: string }) {
                 <JournalV2
                   invocationId={invocationId}
                   showIntrospection={false}
+                  withVqueueSnapshot={false}
                 />
               </ContentPanelBody>
             </ContentPanel>

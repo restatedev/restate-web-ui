@@ -129,7 +129,17 @@ type RestateContext = {
   awsRolePolicy?: { value: string; url?: string };
   gcpServiceAccount?: { value: string; url?: string };
   isGoogleIdTokenAuthAvailable?: boolean;
+  onAnalyticsEvent?: AnalyticsEventHandler;
 };
+
+export type AnalyticsEventProperties = Record<
+  string,
+  string | number | boolean | undefined
+>;
+export type AnalyticsEventHandler = (
+  name: string,
+  properties?: AnalyticsEventProperties,
+) => void;
 
 const InternalRestateContext = createContext<RestateContext>({
   status: 'PENDING',
@@ -158,6 +168,7 @@ function InternalRestateContextProvider({
   isGoogleIdTokenAuthAvailable = true,
   queryHealthCheckEnabled = false,
   invocationsListOptions,
+  onAnalyticsEvent,
 }: PropsWithChildren<{
   isPending?: boolean;
   ingressUrl?: string;
@@ -180,6 +191,7 @@ function InternalRestateContextProvider({
   systemHealthMonitor?: { reset: () => void; cleanup: () => void };
   queryHealthCheckEnabled?: boolean;
   invocationsListOptions?: Partial<InvocationsListOptions>;
+  onAnalyticsEvent?: AnalyticsEventHandler;
 }>) {
   const { isSuccess, failureCount, error, failureReason, isPaused } = useHealth(
     {
@@ -280,6 +292,7 @@ function InternalRestateContextProvider({
         gcpServiceAccount,
         isGoogleIdTokenAuthAvailable,
         invocationsListOptions: resolvedInvocationsListOptions,
+        onAnalyticsEvent,
       }}
     >
       <APIStatusProvider enabled={status === 'HEALTHY'}>
@@ -309,6 +322,7 @@ export function RestateContextProvider({
   systemHealthMonitor,
   queryHealthCheckEnabled = false,
   invocationsListOptions,
+  onAnalyticsEvent,
 }: PropsWithChildren<{
   adminBaseUrl?: string;
   ingressUrl?: string;
@@ -332,6 +346,7 @@ export function RestateContextProvider({
   systemHealthMonitor?: { reset: () => void; cleanup: () => void };
   queryHealthCheckEnabled?: boolean;
   invocationsListOptions?: Partial<InvocationsListOptions>;
+  onAnalyticsEvent?: AnalyticsEventHandler;
 }>) {
   return (
     <AdminBaseURLProvider baseUrl={adminBaseUrl}>
@@ -353,6 +368,7 @@ export function RestateContextProvider({
         systemHealthMonitor={systemHealthMonitor}
         queryHealthCheckEnabled={queryHealthCheckEnabled}
         invocationsListOptions={invocationsListOptions}
+        onAnalyticsEvent={onAnalyticsEvent}
       >
         {children}
       </InternalRestateContextProvider>

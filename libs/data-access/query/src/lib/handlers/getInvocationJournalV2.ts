@@ -35,8 +35,12 @@ import {
   noteJournalFallback,
   setCachedJournal,
 } from './journalCache.js';
-import { fetchVqueueStatuses } from './vqueue.js';
-import { getVqueueSnapshot } from './getVqueue.js';
+import { toVqueueStatus } from './vqueue.js';
+import {
+  focusEntryQuery,
+  getVqueueSnapshot,
+  type FocusEntryRow,
+} from './getVqueue.js';
 
 type InvocationJournalV2Response =
   operations['get_invocation_journal_v2']['responses']['200']['content']['application/json'];
@@ -117,6 +121,23 @@ function getLastTransientError(
   }
   try {
     return JSON.parse(event.event_json) as TransientError;
+  } catch {
+    return undefined;
+  }
+}
+
+function getLastPausedFailure(
+  rows: { event_type?: string; event_json?: string }[],
+): TransientError | undefined {
+  const event = rows.findLast(
+    (row) => row?.event_type === 'Paused' && Boolean(row.event_json),
+  );
+  if (!event?.event_json) {
+    return undefined;
+  }
+  try {
+    return (JSON.parse(event.event_json) as { last_failure?: TransientError })
+      .last_failure;
   } catch {
     return undefined;
   }
@@ -228,31 +249,27 @@ function journalResponseBody(
 export async function getInvocationJournalV2(
   this: QueryContext,
   invocationId: string,
-  includeRaw = false,
+  withVqueueSnapshot = true,
 ): Promise<Response> {
   const requestTime = new Date().toISOString();
   const invocationIdSql = quoteSqlString(invocationId);
   const cacheKey = journalCacheKey(this.baseUrl, invocationId);
-  const cached = includeRaw ? undefined : getCachedJournal(cacheKey);
-  const [invocationQuery, journalQuery, eventsQuery, vqueueStatuses] =
+  const cached = getCachedJournal(cacheKey);
+  const [invocationQuery, journalQuery, eventsQuery, focusEntryQueryResult] =
     await Promise.all([
       this.query(
         `SELECT ${SYS_INVOCATION_SELECT_COLUMNS.join(', ')} FROM sys_invocation WHERE id = ${invocationIdSql}`,
         'invocations/get',
       ),
       this.query(
-        journalEntriesSql(
-          invocationIdSql,
-          includeRaw,
-          cached?.rows.at(-1)?.index,
-        ),
+        journalEntriesSql(invocationIdSql, false, cached?.rows.at(-1)?.index),
         'invocations/journal-entries',
       ),
       this.query(
         `SELECT after_journal_entry_index, appended_at, event_type, event_json from sys_journal_events WHERE id = ${invocationIdSql} ORDER BY appended_at`,
         'invocations/journal-events',
       ),
-      fetchVqueueStatuses(this, [invocationId]),
+      this.query(focusEntryQuery(invocationId), 'vqueues/focus-entry'),
     ]);
 
   const rawInvocation = invocationQuery.rows.at(0);
@@ -271,31 +288,39 @@ export async function getInvocationJournalV2(
       deleteCachedJournal(cacheKey);
       noteJournalFallback(cacheKey);
       const fullJournalQuery = await this.query(
-        journalEntriesSql(invocationIdSql, includeRaw),
+        journalEntriesSql(invocationIdSql, false),
         'invocations/journal-entries',
       );
       journalRows = fullJournalQuery.rows as JournalRawEntry[];
     }
   }
 
-  const shouldFetchWithRaw =
-    !includeRaw &&
-    journalRows.some(
-      (entry) =>
-        (!entry.version || entry.version === 1) && entry.entry_type !== 'Input',
-    );
+  const includeRaw = journalRows.some(
+    (entry) =>
+      (!entry.version || entry.version === 1) && entry.entry_type !== 'Input',
+  );
 
-  if (shouldFetchWithRaw) {
-    return getInvocationJournalV2.call(this, invocationId, true);
+  if (includeRaw) {
+    const rawJournalQuery = await this.query(
+      journalEntriesSql(invocationIdSql, true),
+      'invocations/journal-entries',
+    );
+    journalRows = rawJournalQuery.rows as JournalRawEntry[];
   }
 
-  const vqueueStatus = vqueueStatuses.get(invocationId);
+  const focusEntry = focusEntryQueryResult.rows.at(0) as
+    | FocusEntryRow
+    | undefined;
+  const vqueueStatus = focusEntry?.entry_id
+    ? toVqueueStatus(focusEntry)
+    : undefined;
   const invocation = rawInvocation
     ? convertInvocationV2(
         rawInvocation,
         vqueueStatus,
         requestTime,
         getLastTransientError(eventRows),
+        getLastPausedFailure(eventRows),
       )
     : undefined;
   if (!invocation) {
@@ -314,12 +339,14 @@ export async function getInvocationJournalV2(
   }
 
   const vqueueId = invocation.vqueue?.vqueue_id ?? invocation.vqueue_id;
-  const vqueueSnapshot = vqueueId
-    ? await getVqueueSnapshot.call(this, vqueueId, invocation.id, {
-        focusedInvocation: invocation,
-        requestTime,
-      })
-    : undefined;
+  const vqueueSnapshot =
+    withVqueueSnapshot && vqueueId
+      ? await getVqueueSnapshot.call(this, vqueueId, invocation.id, {
+          focusedInvocation: invocation,
+          focusEntry: focusEntry ?? null,
+          requestTime,
+        })
+      : undefined;
 
   const entriesKey = JSON.stringify([rawInvocation, vqueueStatus ?? null]);
   const entriesJson =

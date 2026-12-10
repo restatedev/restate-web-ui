@@ -1,8 +1,9 @@
 import type { QueryContext } from '../../shared.js';
 import { vqueueEntriesTable } from '../../vqueue.js';
-import type {
-  InvocationFilterV2,
-  ResolvedInvocationModeV2,
+import {
+  type InvocationFilterV2,
+  type ResolvedInvocationModeV2,
+  VQUEUE_SERVICE_QUEUE_LIMIT,
 } from '../shared.js';
 import { createVqueueListQueryPlan } from '../list/createVqueueListQueryPlan.js';
 import { sourcePlansToExecute } from '../list/selectVqueueInvocationCandidates.js';
@@ -19,12 +20,25 @@ import {
 } from '../list/invocationStatusFilters.js';
 import { invocationStatusSampleColumns } from '../list/invocationStatusPlan.js';
 import {
+  invocationStatusSemiJoin,
+  invocationStatusSemiJoinPartial,
+  selectsOnlyLiveStatuses,
+} from '../list/invocationStatusSemiJoin.js';
+import {
+  readModeOfSources,
+  semiJoinReadMode,
+} from '../list/semiJoinReadMode.js';
+import {
   vqueueFilterClauses,
   vqueueMetadataPredicates,
   vqueueSampleColumns,
   vqueueSampleStagePin,
   vqueueStatusPredicates,
 } from '../list/vqueueFilters.js';
+import {
+  vqueueMetaSemiJoin,
+  vqueueMetaSemiJoinPartial,
+} from '../list/vqueueMetaSemiJoin.js';
 import { queryInvocationCountFromInvocationStatusAndState } from './queryInvocationSummaryFromInvocationStatusAndState.js';
 
 type CountRow = {
@@ -34,6 +48,7 @@ type CountRow = {
 type InvocationCountResult = {
   count: number;
   isPartial: boolean;
+  mode?: ResolvedInvocationModeV2;
 };
 
 type CountableSourcePlan = Exclude<
@@ -47,25 +62,44 @@ async function queryCountFromSysVqueues(
   mode: ResolvedInvocationModeV2,
 ): Promise<InvocationCountResult> {
   const entries = vqueueEntriesTable(context.features);
+  const onlyLive = selectsOnlyLiveStatuses(query.statuses);
+  const semiJoin = invocationStatusSemiJoin(
+    query.invocationStatusFilters,
+    onlyLive,
+    'v',
+    '        ',
+  );
+  const readMode = semiJoinReadMode(context, mode, semiJoin);
   const clauses = [
     ...vqueueStatusPredicates(query.statuses, 'v'),
     ...vqueueFilterClauses(query.filters, entries.table, 'v', context.features),
+    ...(semiJoin ? [semiJoin] : []),
   ];
   const source =
-    mode.type === 'sampled'
-      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: [], features: context.features, table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${mode.sampleSize}\n      ) v`
+    readMode.type === 'sampled'
+      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: semiJoin ? ['entry_id'] : [], features: context.features, table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${readMode.sampleSize}\n      ) v`
       : `${entries.table} v`;
-  const { rows } = (await context.query(
-    `
+  const [{ rows }, partial] = await Promise.all([
+    context.query(
+      `
       SELECT
         COUNT(1) AS count
       FROM ${source}${clauses.length ? `\n      WHERE ${clauses.join('\n        AND ')}` : ''}
     `.trim(),
-    'invocations-v2/count-from-vqueues',
-  )) as { rows: CountRow[] };
+      'invocations-v2/count-from-vqueues',
+    ) as Promise<{ rows: CountRow[] }>,
+    readMode.type === 'sampled'
+      ? undefined
+      : invocationStatusSemiJoinPartial(
+          context,
+          query.invocationStatusFilters,
+          onlyLive,
+        ),
+  ]);
   return {
     count: Number(rows[0]?.count ?? 0),
-    isPartial: mode.type === 'sampled',
+    isPartial: readMode.type === 'sampled' || Boolean(partial),
+    mode: readMode,
   };
 }
 
@@ -80,30 +114,39 @@ async function queryCountFromSysVqueueMetaAndSysVqueues(
     'vm',
   );
   const entries = vqueueEntriesTable(context.features);
+  const queueId = `v.${entries.queueId}`;
+  const unboundedSemiJoin = vqueueMetaSemiJoin(queueId, queuePredicates);
+  const readMode = semiJoinReadMode(context, mode, unboundedSemiJoin);
+  const boundsQueues = readMode.type !== mode.type;
+  const semiJoin = boundsQueues
+    ? vqueueMetaSemiJoin(queueId, queuePredicates, VQUEUE_SERVICE_QUEUE_LIMIT)
+    : unboundedSemiJoin;
   const entryPredicates = [
     ...vqueueStatusPredicates(query.statuses, 'v'),
     ...vqueueFilterClauses(query.filters, entries.table, 'v'),
   ];
   const source =
-    mode.type === 'sampled'
-      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: [entries.queueId], table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${mode.sampleSize}\n      ) v`
+    readMode.type === 'sampled'
+      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: [entries.queueId], table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${readMode.sampleSize}\n      ) v`
       : `${entries.table} v`;
-  const { rows } = (await context.query(
-    `
+  const [{ rows }, partial] = await Promise.all([
+    context.query(
+      `
       SELECT
         COUNT(1) AS count
       FROM ${source}
-      WHERE v.${entries.queueId} IN (
-        SELECT vm.id
-        FROM sys_vqueue_meta vm
-        WHERE ${queuePredicates.join('\n          AND ')}
-      )${entryPredicates.map((predicate) => `\n        AND ${predicate}`).join('')}
+      WHERE ${semiJoin}${entryPredicates.map((predicate) => `\n        AND ${predicate}`).join('')}
     `.trim(),
-    'invocations-v2/count-from-vqueue-meta',
-  )) as { rows: CountRow[] };
+      'invocations-v2/count-from-vqueue-meta',
+    ) as Promise<{ rows: CountRow[] }>,
+    boundsQueues
+      ? vqueueMetaSemiJoinPartial(context, queuePredicates)
+      : undefined,
+  ]);
   return {
     count: Number(rows[0]?.count ?? 0),
-    isPartial: mode.type === 'sampled',
+    isPartial: readMode.type === 'sampled' || Boolean(partial),
+    mode: readMode,
   };
 }
 
@@ -209,5 +252,9 @@ export async function queryInvocationCountV2(
   return {
     count: results.reduce((total, result) => total + result.count, 0),
     isPartial: results.some(({ isPartial }) => isPartial),
+    mode: readModeOfSources(
+      mode,
+      results.map((result) => result.mode),
+    ),
   };
 }

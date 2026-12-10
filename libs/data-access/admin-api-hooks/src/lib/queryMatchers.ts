@@ -5,6 +5,11 @@ import type {
 } from '@tanstack/react-query';
 
 const QUERY_HEALTH_META_TAG = 'query-health-check';
+const SKIP_INVOCATION_ACTION_REFRESH_META_TAG = 'skipInvocationActionRefresh';
+
+export function getSkipInvocationActionRefreshMeta() {
+  return { [SKIP_INVOCATION_ACTION_REFRESH_META_TAG]: true } as const;
+}
 
 export function isQueryForPath(
   query: Query | QueryCacheNotifyEvent['query'],
@@ -51,6 +56,15 @@ export function isInvocationQuery(
         path.startsWith(prefix),
       ) &&
       INVOCATION_QUERY_PATHS.some((prefix) => path.startsWith(prefix)),
+  );
+}
+
+function isRefreshedAfterInvocationAction(
+  query: Query | QueryCacheNotifyEvent['query'],
+): boolean {
+  return (
+    query.meta?.[SKIP_INVOCATION_ACTION_REFRESH_META_TAG] !== true &&
+    isInvocationQuery(query)
   );
 }
 
@@ -104,7 +118,7 @@ export function isStateQuery(
 export function invalidateInvocationQueries(queryClient: QueryClient) {
   return queryClient.invalidateQueries({
     refetchType: 'active',
-    predicate: isInvocationQuery,
+    predicate: isRefreshedAfterInvocationAction,
   });
 }
 
@@ -129,7 +143,7 @@ async function refreshUntilApplied(
       return;
     }
     await queryClient.invalidateQueries(
-      { refetchType: 'active', predicate: isInvocationQuery },
+      { refetchType: 'active', predicate: isRefreshedAfterInvocationAction },
       { cancelRefetch: false },
     );
   }

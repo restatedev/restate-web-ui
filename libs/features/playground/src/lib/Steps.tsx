@@ -94,6 +94,7 @@ export function Steps({
           ? POLL_INTERVAL_MS
           : false,
     },
+    false,
   );
   useEffect(() => {
     if (isDone) {

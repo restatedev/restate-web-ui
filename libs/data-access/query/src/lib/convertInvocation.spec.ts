@@ -81,7 +81,7 @@ describe('convertInvocation VQueue overlay', () => {
         status: 'backing-off',
         next_at: '2026-01-01T00:00:20.000Z',
         deployment: 'dp-1',
-        retry_attempts: 3,
+        retry_attempts: 9,
         retry_count_since_last_stored_command: 7,
         num_attempts: 4,
         num_errors: 2,
@@ -98,12 +98,22 @@ describe('convertInvocation VQueue overlay', () => {
       first_runnable_at: '2026-01-01T00:00:01.000Z',
       num_attempts: 4,
       num_errors: 2,
-      retry_count: 7,
+      retry_count: 11,
       running_at: '2026-01-01T00:00:02.000Z',
       last_start_at: '2026-01-01T00:00:10.000Z',
       next_retry_at: '2026-01-01T00:00:20.000Z',
     });
     expect(invocation?.scheduled_start_at).toBeUndefined();
+  });
+
+  it('keeps when the invocation last changed status', () => {
+    const invocation = convertInvocation(rawInvocation(), {
+      stage: 'inbox',
+      status: 'backing-off',
+      transitioned_at: '2026-01-01T00:00:12.000Z',
+    });
+
+    expect(invocation.vqueue?.transitioned_at).toBe('2026-01-01T00:00:12.000Z');
   });
 
   it('preserves the requested scheduled start separately from first runnable', () => {
@@ -122,14 +132,37 @@ describe('convertInvocation VQueue overlay', () => {
     });
   });
 
-  it('falls back to the invocation retry count when the VQueue retry count is unavailable', () => {
+  it('falls back to the invocation retry count when the VQueue retry counts are unavailable', () => {
     const invocation = convertInvocation(rawInvocation({ retry_count: 5 }), {
       stage: 'inbox',
       status: 'backing-off',
-      retry_attempts: 2,
     });
 
     expect(invocation.retry_count).toBe(5);
+  });
+
+  it('counts failed attempts from the first one, not since the last stored command', () => {
+    const invocation = convertInvocation(rawInvocation({ retry_count: 5 }), {
+      stage: 'inbox',
+      status: 'backing-off',
+      retry_attempts: 61,
+      retry_count_since_last_stored_command: 1,
+    });
+
+    expect(invocation.retry_count).toBe(61);
+  });
+
+  it('numbers the running attempt with resumes and short retries included', () => {
+    const invocation = convertInvocation(rawInvocation(), {
+      stage: 'running',
+      status: 'started',
+      num_attempts: 3,
+      retry_attempts: 2,
+      num_errors: 1,
+      retry_count_since_last_stored_command: 1,
+    });
+
+    expect(invocation).toMatchObject({ retry_count: 4, isRetrying: true });
   });
 
   it('marks a running VQueue invocation as retrying and numbers the attempt in progress', () => {

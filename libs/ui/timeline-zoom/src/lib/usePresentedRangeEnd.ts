@@ -41,11 +41,13 @@ export function usePresentedRangeEnd({
   authoritativeNowMs,
   shouldAdvance,
   headroomStepMsRef,
+  rangeKey,
 }: {
   actualEndMs: number;
   authoritativeNowMs: number;
   shouldAdvance: boolean;
   headroomStepMsRef: RefObject<number>;
+  rangeKey?: string;
 }): {
   rangeEndMs: number;
   nowMs: number;
@@ -57,6 +59,7 @@ export function usePresentedRangeEnd({
   const presentedRangeEndMsRef = useRef(
     Math.max(actualEndMs, authoritativeNowMs),
   );
+  const lastRangeKeyRef = useRef(rangeKey);
 
   useEffect(() => {
     if (!shouldAdvance) {
@@ -120,6 +123,10 @@ export function usePresentedRangeEnd({
   const candidateRangeEndMs = shouldAdvance
     ? baseRangeEndMs + presentationHeadroomMs
     : baseRangeEndMs;
+  if (lastRangeKeyRef.current !== rangeKey) {
+    lastRangeKeyRef.current = rangeKey;
+    presentedRangeEndMsRef.current = baseRangeEndMs;
+  }
   const rangeEndMs = shouldAdvance
     ? Math.max(candidateRangeEndMs, presentedRangeEndMsRef.current)
     : candidateRangeEndMs;

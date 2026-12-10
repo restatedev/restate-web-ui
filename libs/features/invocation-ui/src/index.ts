@@ -12,11 +12,14 @@ export * from './lib/VqueueEntryCell';
 export { getSearchParams } from '@restate/util-panel';
 export { Target } from '@restate/features-service-target';
 export * from './lib/Status';
+export { getInvocationCodeErrorKind } from './lib/lastErrorKind';
+export { LastErrorKindNote } from './lib/LastErrorKindNote';
 export * from './lib/StatusTimeline';
 export { Retention } from './lib/Retention';
 export { InvocationPopoverContent } from './lib/InvocationPopoverContent';
 export * from './lib/journal/Entry';
 export * from './lib/journal/JournalContext';
+export * from './lib/journal/timelineWarp';
 export * from './lib/journal/useJournalDetail';
 export * from './lib/journal/useFailureRelatedCommandIndex';
 export * from './lib/journal/Value';
@@ -33,3 +36,14 @@ export { isTargetInvocationEntry } from './lib/journal/entries/EntryCodecProvide
 export * from './lib/journal/entries/RelativeTime';
 // Shared with tenant view so both invocation lists render duration identically.
 export { InvocationDuration } from './lib/InvocationDuration';
+export {
+  formatRetryBackoff,
+  formatRetryLimit,
+  formatRetryMaxAttempts,
+  getAttemptCount,
+  getRetryAttempt,
+  getRetryLimit,
+  useInvocationRetryPolicy,
+  useRetryLimit,
+  type RetryLimit,
+} from './lib/retryLimit';

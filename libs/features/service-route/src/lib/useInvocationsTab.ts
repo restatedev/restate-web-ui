@@ -9,6 +9,7 @@ import {
 import {
   isTransitionSortDefault,
   transitionSortSupportsFilters,
+  type InvocationTransitionSort,
 } from '@restate/data-access-query';
 import {
   deriveSortFromUrl,
@@ -37,10 +38,22 @@ type FilterItem = components['schemas']['InvocationV2FilterItem'];
 export const STATUS_FILTER_QUERY_PARAM = 'filter_status';
 const BREAKDOWN_SAMPLE_SIZE = 1_000_000;
 const NO_SORT: SortSelection = { field: SORT_NONE, order: 'DESC' };
+const CREATED_SORT: SortSelection = { field: 'created_at', order: 'DESC' };
 const TRANSITION_SORT: SortSelection = {
   field: 'transitioned_at',
   order: 'DESC',
 };
+
+export function getInvocationsTabDefaultSort(
+  transitionSort: InvocationTransitionSort,
+  canSortByTransition: boolean,
+  hasStatus: boolean,
+): SortSelection {
+  if (canSortByTransition && isTransitionSortDefault(transitionSort)) {
+    return TRANSITION_SORT;
+  }
+  return hasStatus && transitionSort === 'stage-index' ? CREATED_SORT : NO_SORT;
+}
 
 export function writeInvocationsTabSort(
   params: URLSearchParams,
@@ -56,6 +69,19 @@ export function writeInvocationsTabSort(
     next.set(SORT_QUERY_PREFIX + 'field', SORT_NONE);
   }
   return next;
+}
+
+export function getInvocationsPageParams(
+  filters: FilterItem[],
+  sort: Parameters<typeof setSort>[1] | undefined,
+) {
+  const params = toFilterParams(filters);
+  if (sort) {
+    setSort(params, sort);
+  } else {
+    params.set(SORT_QUERY_PREFIX + 'field', SORT_NONE);
+  }
+  return params;
 }
 
 function parseStatusFilter(value: string | null): StatusFilter {
@@ -102,10 +128,11 @@ export function useInvocationsTab(
     transitionSort,
     filterFields,
   );
-  const defaultSort =
-    canSortByTransition && isTransitionSortDefault(transitionSort, filterFields)
-      ? TRANSITION_SORT
-      : NO_SORT;
+  const defaultSort = getInvocationsTabDefaultSort(
+    transitionSort,
+    canSortByTransition,
+    Boolean(statusFilter),
+  );
   const sortParams = deriveSortFromUrl(
     searchParams,
     canSortByTransition,
@@ -231,9 +258,7 @@ export function useInvocationsTab(
     return `?${params.toString()}`;
   };
 
-  const invocationsPageParams = toFilterParams(filters);
-  if (sort) setSort(invocationsPageParams, sort);
-  const invocationsPageHref = `${baseUrl}/invocations?${invocationsPageParams.toString()}`;
+  const invocationsPageHref = `${baseUrl}/invocations?${getInvocationsPageParams(filters, sort).toString()}`;
 
   return {
     list,

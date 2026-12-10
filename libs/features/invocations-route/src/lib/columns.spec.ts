@@ -15,21 +15,15 @@ describe('invocation columns', () => {
     expect(searchParams.getAll('column')).not.toContain('limit_key');
   });
 
-  it('shows Last transition at instead of Modified at where the transition sort exists', () => {
-    expect(getDefaultInvocationColumns('stage-columns')).toEqual([
+  it('leaves Last status change and Modified at out of the defaults', () => {
+    expect(getDefaultInvocationColumns()).toEqual([
       'id',
       'created_at',
-      'transitioned_at',
       'duration',
       'target',
       'status',
     ]);
-    expect(getDefaultInvocationColumns('entry-tables')).toContain(
-      'transitioned_at',
-    );
-    expect(getDefaultInvocationColumns()).toContain('modified_at');
-    expect(getDefaultInvocationColumns()).not.toContain('transitioned_at');
-    expect(COLUMN_NAMES.transitioned_at).toBe('Last transition at');
+    expect(COLUMN_NAMES.transitioned_at).toBe('Last status change');
   });
 
   it('labels the journal column without the relocated last entry', () => {

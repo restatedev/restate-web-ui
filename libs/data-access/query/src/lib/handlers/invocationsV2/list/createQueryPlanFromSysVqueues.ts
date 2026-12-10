@@ -7,6 +7,7 @@ import { INVOCATION_STATUS_DEFINITIONS } from '../../../invocationStatuses.js';
 import { VQUEUE_TARGET_COLUMNS_FEATURE } from '../../../uiFeatures.js';
 import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.js';
 import { vqueueEntriesTable } from '../../vqueue.js';
+import { invocationStatusSemiJoinFilters } from './invocationStatusSemiJoin.js';
 import type { SysVqueuesSourcePlan } from './types.js';
 
 function featuresForSelectedStages(
@@ -38,16 +39,28 @@ export function createQueryPlanFromSysVqueues(
 ): SysVqueuesSourcePlan {
   const tableFeatures = featuresForSelectedStages(statuses, features);
   const { table } = vqueueEntriesTable(features);
-  if (
-    filters.some(
+  const entryFilters = filters.filter((filter) =>
+    isInvocationListFieldAvailableOnTable(filter.field, table, tableFeatures),
+  );
+  const filtersEntriesLack = filters.filter(
+    (filter) => !entryFilters.includes(filter),
+  );
+  const readsInvocationStatus =
+    filtersEntriesLack.length > 0 &&
+    entryFilters.some(
       (filter) =>
         !isInvocationListFieldAvailableOnTable(
           filter.field,
-          table,
-          tableFeatures,
+          'sys_invocation_status',
         ),
-    )
-  ) {
+    ) &&
+    filtersEntriesLack.every((filter) =>
+      isInvocationListFieldAvailableOnTable(
+        filter.field,
+        'sys_invocation_status',
+      ),
+    );
+  if (filtersEntriesLack.length > 0 && !readsInvocationStatus) {
     return { source: 'sys_vqueues', coverage: 'none' };
   }
   if (sort && !isInvocationListFieldAvailableOnTable(sort.field, table)) {
@@ -57,7 +70,13 @@ export function createQueryPlanFromSysVqueues(
   return {
     source: 'sys_vqueues',
     coverage: 'full',
-    filters,
+    filters: entryFilters,
+    ...(readsInvocationStatus && {
+      invocationStatusFilters: invocationStatusSemiJoinFilters(
+        filters,
+        filtersEntriesLack,
+      ),
+    }),
     statuses,
     sort,
   };

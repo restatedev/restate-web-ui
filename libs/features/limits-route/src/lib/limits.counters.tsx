@@ -16,7 +16,7 @@ import {
   AddFilterTrigger,
   FilterBuilder,
   FilterChip,
-  FilteredResultsCaption,
+  ClearFiltersButton,
   QueryClause,
   QueryClauseOption,
   QueryClauseSchema,
@@ -289,6 +289,15 @@ function CountersComponent() {
           </AddFilterTrigger>
         </FilterBuilder>
       </Form>
+      {hasFilteredResults && (
+        <ClearFiltersButton
+          onClear={() => {
+            const next = writeFilterClauses(searchParams, []);
+            next.set(LIMIT_COUNTER_RULE_QUERY_PARAM, ALL_LIMIT_COUNTERS);
+            setSearchParams(next, { preventScrollReset: true });
+          }}
+        />
+      )}
       <Tooltip>
         <TooltipTrigger>
           <Button
@@ -318,16 +327,6 @@ function CountersComponent() {
       </Tooltip>
     </>
   );
-  const filteredResultsCaption = hasFilteredResults ? (
-    <FilteredResultsCaption
-      noun="limit counters"
-      onClear={() => {
-        const next = writeFilterClauses(searchParams, []);
-        next.set(LIMIT_COUNTER_RULE_QUERY_PARAM, ALL_LIMIT_COUNTERS);
-        setSearchParams(next, { preventScrollReset: true });
-      }}
-    />
-  ) : undefined;
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -345,7 +344,6 @@ function CountersComponent() {
               variant="all"
               isLoading={counters.isFetching}
               error={counters.error as Error | null}
-              caption={filteredResultsCaption}
               dependencies={[searchString, ruleSelection, counters.isFetching]}
               sortDescriptor={sortDescriptor}
               onSortChange={setSortDescriptor}

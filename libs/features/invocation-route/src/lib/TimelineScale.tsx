@@ -93,9 +93,13 @@ export function TimelineScale({
   className,
   children,
 }: PropsWithChildren<{ className?: string }>) {
-  const { start, end } = useJournalTimelineContext();
+  const { start, end, warp } = useJournalTimelineContext();
   const { coordinateEnd } = useTimelineEngineContext();
-  const scale = getTimelineScale({ start, end, presentedEnd: coordinateEnd });
+  const scale = getTimelineScale({
+    start,
+    end: warp.toTimeline(end),
+    presentedEnd: coordinateEnd,
+  });
 
   return (
     <div

@@ -13,7 +13,7 @@ import {
 } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import { useSearchParams } from 'react-router';
-import { getStateServiceHref } from './ServiceSelector';
+import { getStateServiceHref } from './stateServices';
 import { Skeleton } from '@restate/ui-loading';
 
 const MAX_VISIBLE_STORAGE_SERVICES = 10;

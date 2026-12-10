@@ -17,13 +17,14 @@ invocation status rather than hiding an existing invocation.
 
 ## `POST /query/v2/invocations`
 
-| Request                                              | Candidate query                                                                                                                                                           |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ID equality/list                                     | Point-read `sys_invocation` and `sys_vqueue_entry_status`                                                                                                                 |
-| Request requiring invocation-status filters/sort     | `sys_invocation_status [status + filters] [ORDER BY created_at/transitioned_at] LIMIT N`                                                                                  |
-| Entire request available from VQueues                | `[stage/status-pruned] sys_vqueues [filters] [ORDER BY created_at/transitioned_at] LIMIT N`; omitted statuses means all VQueue entries                                    |
-| Granular live statuses plus queue metadata filter    | `sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service/scope/limit-key + counters LIMIT 100K) ... LIMIT N`                                                |
-| Granular live statuses plus other invocation filters | Read at most 500 ordered IDs from `sys_invocation_status`, point-refine them through `sys_vqueue_entry_status`, and report a full candidate set as partial; no pagination |
+| Request                                              | Candidate query                                                                                                                                                              |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ID equality/list                                     | Point-read `sys_invocation` and `sys_vqueue_entry_status`; with Backoffs, a first `sys_vqueue_entry_status` point read drops the IDs that don't match                        |
+| Request requiring invocation-status filters/sort     | `sys_invocation_status [status + filters] [ORDER BY created_at/transitioned_at] LIMIT N`                                                                                     |
+| Entire request available from VQueues                | `[stage/status-pruned] sys_vqueues [filters] [ORDER BY created_at/transitioned_at] LIMIT N`; omitted statuses means all VQueue entries                                       |
+| Granular live statuses plus queue metadata filter    | `sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service/scope/limit-key + counters LIMIT 100K) ... LIMIT N`                                                   |
+| Backoffs plus filters only invocation status has     | `sys_vqueues [stage/status] [entry filters] AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <those filters> [AND status <> 'completed'] LIMIT 100K) ... LIMIT N` |
+| Granular live statuses plus other invocation filters | Read at most 500 ordered IDs from `sys_invocation_status`, point-refine them through `sys_vqueue_entry_status`, and report a full candidate set as partial                   |
 
 Candidate plans are named by their physical source: `sys_invocation_status`,
 best-effort `sys_invocation_status`, `sys_vqueues`, or
@@ -34,25 +35,68 @@ runs only enough partial plans to cover every requested status, then merges and
 deduplicates their results during common hydration.
 
 Full-plan preference is direct `sys_vqueues`, exact `sys_invocation_status`,
-bounded `sys_vqueue_meta + sys_vqueues`, then best-effort
-`sys_invocation_status`.
+bounded `sys_vqueue_meta + sys_vqueues`, `sys_vqueues` with the bounded
+`sys_invocation_status` semi-join, then best-effort `sys_invocation_status`.
 
 The metadata branch runs `COUNT(*)` over the same queue predicates with
 `LIMIT 100,001` in parallel. Reaching the sentinel returns
-`isPartial: true` and `partial.reason: 'vqueue-limit'`. There is no
-`sys_vqueues`/`sys_invocation_status` population join.
+`isPartial: true` and `partial.reason: 'vqueue-limit'`. The only
+`sys_vqueues`/`sys_invocation_status` population join is the bounded semi-join
+for Backoffs below.
 
 Sampled mode puts `LIMIT S` on the candidate population before request
 predicates. A `sys_vqueues` sample keeps only the requested stages, so finished
 entries don't fill the sample of a live status. The service branch samples `sys_vqueues` and keeps the bounded
 metadata semi-join.
 
-| Filters                                                                                                                                          | Sorts                       |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
-| ID/status, target service/type/key/handler, pinned deployment, caller fields, idempotency, created/modified/completed time, scope, and limit key | none, created, transitioned |
+Restate 1.8.1 stalls every query on the server, until the client disconnects,
+while a `LIMIT` sample of `sys_vqueues` feeds an `IN` semi-join. Exact
+semi-joins, a `LIMIT` inside the `IN` and an outer `LIMIT` are fine, and 1.8.2
+answers every shape. So when entries have no target columns,
+`semiJoinReadMode` reads them exactly whenever a query has the metadata
+semi-join: the list's metadata branch, the count and the summary breakdowns.
+Each keeps the 100,000-queue bound (the list and the count also run the
+sentinel), the response says `mode: 'exact'` without `sample`, and the read
+scans the whole stage instead of `LIMIT S` rows.
+
+| Filters                                                                                                                                                    | Sorts                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| ID/status, target service/type/key/handler, pinned deployment, caller fields, idempotency, created/modified/completed time, scope, limit key, and backoffs | none, created, transitioned |
 
 `invocationListFields.ts` is the source of truth for API filter/sort exposure
 and the physical column names per table.
+
+Backoffs (`num_errors`) counts how often an entry went back to the inbox after
+a transient error, the invocation page's Backoffs plus a backoff in progress.
+Retries the invoker makes in place, under the 2 s yield threshold, aren't
+counted. Only VQueue entries have it, so it takes a number and the list reads
+`sys_vqueues` (V1) or `sys_vqueue_entry_status` (V2): pinned to the stages of
+the picked statuses, every stage without a status. On a lab with 188k entries,
+Running with backoffs took 37 ms on V2, and every stage sorted by `created_at`
+155 ms.
+
+Filters only `sys_invocation_status` has (key, service type, idempotency key,
+caller, modified or completed time, and the handler where entries can't filter
+it) then match through
+`v.entry_id IN (SELECT ss.id FROM sys_invocation_status ss WHERE ... LIMIT 100000)`.
+A parallel `COUNT(1)` over the same predicates with `LIMIT 100,001` marks the
+list, the count and the summary partial (`partial.reason: 'candidate-limit'`)
+when the bound is reached, as unselective filters such as Ingress callers do.
+The subquery also repeats the queue attributes both tables have (service,
+scope, limit key, VQueue), so Backoffs with a service and a handler reads only
+that service's invocations. Backoffs with only filters queue metadata has keeps
+the metadata semi-join. When every picked status is live, the subquery and its
+count also skip finished invocations (`ss.status <> 'completed'`), so completed
+history doesn't use up the bound. An invocation ID skips the population read,
+so one point read of `sys_vqueue_entry_status` for those IDs checks Backoffs,
+and the list, the count, the summary and batch actions get only the IDs that
+match (`withIdsMatchingEntryFilters`). On 1.8.1, whose entries lack the target
+columns, a `LIMIT` sample of entries combined with a semi-join stalls every
+query on the server until the client disconnects, so there the list, the count
+and the summary read the whole entries table instead (`semiJoinReadMode`) and
+report the mode as exact. On labs with 216k and 274k invocations, the list, count and summary took
+46–80 ms at the median, and counts matched a join wherever the result wasn't
+partial.
 
 Hydration point-reads `sys_invocation` and `sys_vqueue_entry_status` in
 parallel and rechecks filters/status. Candidate queries return only IDs. The
@@ -62,6 +106,37 @@ shared cross-source sort. `modified_at` is a filter only: ordering by it reads
 every partition. `transitioned_at` requires the complete selected population to
 come from VQueues, unless the server has the stage columns below; otherwise it
 is rejected for invocation-owned filters.
+
+### Next pages
+
+With a sort in exact mode, a response that may continue carries `next`: the
+sort value where it stops and the IDs already shown at that value. Sent back as
+`after`, it runs the same plan with one more bound on every candidate query,
+including each half of a merged plan and the entry indexes:
+`<sort column> <= value` for `DESC`, `>= value` for `ASC`. The limit grows by
+the number of shown IDs, which are dropped before hydration, so rows that share
+one millisecond can't stall paging. An `id` filter reads no candidate query,
+so its rows are bounded the same way after hydration. Breaking ties with
+`entry_id` in the
+`ORDER BY` instead made the Failed view 6× slower (74 → 458 ms on 2.8M
+invocations).
+
+Candidate queries also return the sort value they read. A page is the first
+250 hydrated rows by those values, shown in order of their current value, and
+`next` comes from the read values too. An entry that transitions between the
+two reads has a newer `transitioned_at`, and paging by it would skip rows: an
+`ASC` cursor would jump to now, and a `DESC` page would end at the entry's old
+value. A page ends at its 250th row when hydration kept more; otherwise where the
+candidate query stopped, so the next page doesn't read dropped candidates
+again. In a merged plan, the cursor never passes the point where a capped half
+stopped; rows the other half returned beyond it come again on the next page,
+and the UI drops repeated IDs. `created_at` never changes, so pages neither
+repeat nor skip rows. An entry that transitions after it was shown moves to the
+top of a `DESC` list (it shows up after a refresh) or comes again at the end of
+an `ASC` one. Without a sort (no stable order) or for a sampled request (the
+sample moves, and `after` needs exact mode even when the page was read
+exactly) there is no next page, and rows without a sort value (`NULLS LAST`)
+appear only on the first.
 
 ### Servers with stage columns (1.8.2)
 
@@ -78,14 +153,28 @@ the forms the server's entry indexes read:
 | Other exact sets          | `ss.effective_status IN (...)`             |
 | Granular live statuses    | Best-effort stream, `yielded` as `invoked` |
 
+On V2 with complete entry indexes, `effective_status` resolves every status,
+live ones included, so a status set that `sys_vqueues` can't serve with the
+request's filters (Running and Succeeded in one service, say, or a live status
+with `idempotency_key`) reads `sys_invocation_status WHERE effective_status IN
+(...)` once, instead of the queue metadata subquery with its queue count or the
+best-effort stream. Elsewhere that scan is slower, and the plans above stay.
+
 `transitioned_at` then also sorts invocation-owned filters. It reads an index
 only with a status or stage condition, so the UI offers it only for views with
-a status filter. Only the V2 engine reads the entry indexes, and only once they
-are complete, so the UI makes it the default for those views only when
-`/version` reports the `indexes` and `query_engine_v2_default` features and
-`query_engine.stats_tables`. Otherwise every sort is a full scan, and the
-defaults stay as on older servers: `created_at` for the list, no sorting for a
-service's invocations.
+a status filter. The list keeps `created_at`, so picking another status doesn't
+change the sort. The presets about time in a status sort by `transitioned_at`
+where the index serves it (Completed by the latest finish, Held up by the longest wait), and by `created_at` in the same direction
+elsewhere. Only the V2 engine reads the entry indexes, and only once they are complete.
+A service's or deployment's Invocations tab stays unsorted until a status is
+picked: sorting all of a service's invocations reads every one of them (about
+0.3 s per million on the lab), and no index holds the pinned deployment, so
+sorting those reads every entry and fetches its record. With a status, the tab
+sorts by `created_at` when `/version` reports the `indexes` and
+`query_engine_v2_default` features and `query_engine.stats_tables`; otherwise
+every sort is a full scan, and the tab stays unsorted, as on older servers.
+The tab's link to the Invocations page carries its sort, or No sorting, so the
+page reads the same rows.
 
 ### VQueue entries that name their target (1.8.2)
 
@@ -104,6 +193,15 @@ entries (no status filter, or any terminal status) keeps the plans above: V1
 resolves each entry's target from its queue, so filtering finished entries is
 slower than `sys_invocation_status`, and V2 is no faster.
 
+### Last error kind
+
+Rows of a list page that are backing off or paused and have no error code from
+`sys_invocation` also get the error code and related command index and type of
+their last error, for the error chip. Only the rows of the page are read, and a failed read
+leaves them without a kind:
+
+`SELECT id, last_value(<error code>), last_value(<related command index>), last_value(<related command type>) FROM sys_journal_events WHERE id IN (...) AND event_type IN ('TransientError', 'Paused') GROUP BY id`, taking a `Paused` event's `last_failure`.
+
 ## `POST /query/v2/invocations/summary`
 
 Fields listed in `highlightFields` are omitted from SQL and returned as
@@ -115,11 +213,25 @@ the aggregate population.
 | VQueue stages                      | Exact service/stage counters from `sys_vqueue_meta`                                                                                           |
 | VQueue stages with service filter  | The same metadata counters with `vm.service_name IN (...)`                                                                                    |
 | VQueue breakdowns                  | Independent stage-pruned inbox and finished status aggregates from `sys_vqueues`                                                              |
-| VQueue, sampled scope/limit filter | Exact filtered metadata counters; sampled breakdowns use a bounded metadata-ID semi-join                                                      |
+| VQueue, sampled scope/limit filter | Exact filtered metadata counters; breakdowns use a bounded metadata-ID semi-join, sampled only when entries have target columns (else exact)  |
 | The same on V2, scope `=` or `IN`  | Both breakdowns filter `v.scope` inside the sample, which reads only that scope's partition; exact unless the sample fills                    |
-| Count-only, VQueue-compatible      | Scalar filtered `COUNT(1)` from `sys_vqueues`: entry filters for live statuses when entries name their target, else a bounded semi-join       |
+| Count-only, VQueue-compatible      | Scalar filtered `COUNT(1)` from `sys_vqueues`: entry filters for live statuses when entries name their target, else a metadata semi-join      |
 | Count-only fallback                | Scalar filtered `COUNT(1)` from `sys_invocation_status`; without the stage columns, joining state only for statuses that require it           |
 | Applied service or other filter    | Filtered `sys_invocation_status`, grouped by service and response-defined bucket; without the stage columns, `LEFT JOIN sys_invocation_state` |
+| Filter only entries have           | Entries grouped by stage, status and service, pinned to picked statuses or live stages; sampled reads `LIMIT S` entries before the filter     |
+
+The last row runs only when no row above covers the filters, as with Backoffs,
+which only VQueue entries have. Filters only invocation status has go through
+the bounded semi-join described for the list. Where entries lack the target
+columns (1.8.1), they don't name their service, and joining `sys_vqueue_meta`
+for it is unbounded (one production server had 101M queues). The summary then
+returns no service buckets and sets `isPartial`, so the rail shows service
+counts as unknown instead of 0; stage counts stay exact, and with a service
+filter the rail takes them from its request that applies the filter.
+
+The count's metadata semi-join is unbounded for exact requests. A sampled
+request samples entries that have target columns; otherwise it reads them
+exactly with the 100,000-queue bound and the sentinel.
 
 The response keeps coarse `stageBuckets` separate from `statusBuckets`, so
 exact metadata totals are not reconstructed from rounded status estimates. With
@@ -288,3 +400,5 @@ All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists ar
 - Add metadata/status/state joins only when the requested fields require them.
 - In sampled list branches, put `LIMIT S` on the population before user
   filtering, sorting, and joins.
+- Never feed a `LIMIT` sample of `sys_vqueues` into an `IN` semi-join when
+  entries have no target columns (1.8.1 stalls); read exactly there.

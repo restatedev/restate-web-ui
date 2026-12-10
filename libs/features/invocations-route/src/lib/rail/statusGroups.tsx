@@ -6,7 +6,7 @@ import {
   isTerminalStatus,
   type PopulationEntry,
 } from './model';
-import type { RailCountTone } from './RailList';
+import type { RailCountTone } from '@restate/ui-rail';
 
 const FACET_ORDER = [
   'scheduled',

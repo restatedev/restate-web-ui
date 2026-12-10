@@ -200,7 +200,11 @@ function InvokedBy({ invocation }: CellProps) {
   } else if (invocation.invoked_by_target) {
     return (
       <div className="flex w-full flex-col items-start gap-0.5 pr-2">
-        <Target target={invocation.invoked_by_target} />
+        <Target
+          target={invocation.invoked_by_target}
+          density="fit"
+          className="w-full"
+        />
         {invocation.invoked_by_id && (
           <InvocationId
             id={invocation.invoked_by_id}
@@ -403,7 +407,7 @@ function TransitionedAtCell({ invocation }: CellProps) {
   return (
     <InvocationTableDate
       value={invocation.vqueue?.transitioned_at}
-      tooltipTitle="Last transition at"
+      tooltipTitle="Last status change"
     />
   );
 }
@@ -472,6 +476,7 @@ function JournalCell({ invocation }: CellProps) {
               invocationId={invocation.id}
               className="*:rounded-2xl *:text-xs"
               withTimeline={false}
+              withVqueueSnapshot={false}
             />
           </DropdownSection>
         </PopoverContent>

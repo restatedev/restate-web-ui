@@ -1,6 +1,16 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import type { QueryContext } from '../shared.js';
 import { enrichInvocationFlowControl } from './list/enrichInvocationFlowControl.js';
+import {
+  loadInvocationLastFailures,
+  withLastFailures,
+} from './list/enrichInvocationLastFailure.js';
+import {
+  candidateSortValues,
+  nextInvocationListCursor,
+  rowsWithinCursor,
+  sortRowsBySortValue,
+} from './list/invocationListCursor.js';
 import { loadVqueueInvocationsByIds } from './list/loadVqueueInvocationsByIds.js';
 import { selectInvocationCandidatesV2 } from './selectInvocationCandidatesV2.js';
 import {
@@ -24,6 +34,7 @@ export async function listInvocationsV2(
     filters: requestedFilters = [],
     sort,
     mode: requestedMode,
+    after,
     includeFlowControl = false,
   }: ListInvocationsV2Args,
 ): Promise<Response> {
@@ -32,6 +43,7 @@ export async function listInvocationsV2(
     filters,
     sort,
     mode: requestedMode,
+    after,
     includeInvocationDetails: false,
   });
   if ('error' in selected) return badRequest(selected.error);
@@ -45,8 +57,20 @@ export async function listInvocationsV2(
     sort,
     requestTime,
   );
-  const rows = loaded.rows;
-  const limitedRows = rows.slice(0, INVOCATIONS_V2_LIMIT);
+  const sourceSortValues = sort
+    ? candidateSortValues(selected.rows, sort.field, loaded.sortValues)
+    : loaded.sortValues;
+  const loadedRows =
+    sort && after && selected.needsCursorBound
+      ? rowsWithinCursor(loaded.rows, sourceSortValues, sort.order, after)
+      : loaded.rows;
+  const rows = sort
+    ? sortRowsBySortValue(loadedRows, sourceSortValues, sort.order)
+    : loadedRows;
+  const pageRows = rows.slice(0, INVOCATIONS_V2_LIMIT);
+  const limitedRows = sort
+    ? sortRowsBySortValue(pageRows, loaded.sortValues, sort.order)
+    : pageRows;
   const limitedRowIds = new Set(limitedRows.map((row) => row.id));
   const statusChangedInvocationIds = loaded.statusChangedInvocationIds.filter(
     (id) => limitedRowIds.has(id),
@@ -54,16 +78,29 @@ export async function listInvocationsV2(
   const currentMatchingRowCount =
     limitedRows.length - statusChangedInvocationIds.length;
   const cappedCandidateHydrationWasIncomplete =
-    selected.limit > 0 &&
-    selected.rows.length >= selected.limit &&
-    currentMatchingRowCount < selected.limit;
+    selected.isCapped && currentMatchingRowCount < INVOCATIONS_V2_LIMIT;
   const isPartial =
     selected.mode.type === 'sampled' ||
     Boolean(selected.partial) ||
     cappedCandidateHydrationWasIncomplete;
-  const enrichedRows = includeFlowControl
-    ? await enrichInvocationFlowControl(this, limitedRows, requestTime)
-    : limitedRows;
+  const next =
+    sort && requestedMode?.type !== 'sampled'
+      ? nextInvocationListCursor({
+          rows,
+          limit: INVOCATIONS_V2_LIMIT,
+          sortValues: sourceSortValues,
+          order: sort.order,
+          after,
+          readUpTo: selected.readUpTo,
+        })
+      : undefined;
+  const [flowControlRows, lastFailures] = await Promise.all([
+    includeFlowControl
+      ? enrichInvocationFlowControl(this, limitedRows, requestTime)
+      : limitedRows,
+    loadInvocationLastFailures(this, limitedRows),
+  ]);
+  const enrichedRows = withLastFailures(flowControlRows, lastFailures);
 
   return Response.json({
     rows: enrichedRows,
@@ -79,5 +116,6 @@ export async function listInvocationsV2(
         sampleSize: selected.mode.sampleSize,
       },
     }),
+    ...(next && { next }),
   } satisfies ListInvocationsV2Response);
 }

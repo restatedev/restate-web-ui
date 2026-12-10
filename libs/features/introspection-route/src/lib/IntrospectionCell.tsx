@@ -75,7 +75,14 @@ function IntrospectionValue({
     isServiceColumn(col) &&
     services.has(value)
   ) {
-    return <Target target={value} showHandler={false} />;
+    return (
+      <Target
+        target={value}
+        showHandler={false}
+        density="fit"
+        className="w-full"
+      />
+    );
   }
 
   if (typeof value === 'string' && isISODateString(value)) {

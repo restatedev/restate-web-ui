@@ -1,16 +1,6 @@
 import { useNavigate } from 'react-router';
-import { Button } from '@restate/ui-button';
-import { Icon, IconName } from '@restate/ui-icons';
-import { tv } from '@restate/util-styles';
+import { ClearFiltersButton as ClearButton } from '@restate/ui-filter-builder';
 import { hasAnyFilter, withoutFiltersHref } from './model';
-
-const styles = tv({
-  slots: {
-    button:
-      'flex shrink-0 items-center gap-1.5 self-end rounded-lg p-0.5 px-2 text-0.5xs',
-    icon: 'aspect-square opacity-70',
-  },
-});
 
 export function ClearFiltersButton({
   baseUrl,
@@ -23,19 +13,13 @@ export function ClearFiltersButton({
   if (!hasAnyFilter(searchParams)) {
     return null;
   }
-  const s = styles();
   return (
-    <Button
-      variant="secondary"
-      className={s.button()}
-      onClick={() =>
+    <ClearButton
+      onClear={() =>
         navigate(withoutFiltersHref(baseUrl, searchParams), {
           preventScrollReset: true,
         })
       }
-    >
-      <Icon name={IconName.X} size="sm" className={s.icon()} />
-      Clear filters
-    </Button>
+    />
   );
 }

@@ -352,21 +352,18 @@ export function JourneyActivityRows({
   activity,
   details,
   retryAttempts = 0,
-  currentAttemptActive = false,
   inline = false,
 }: {
   activity: JourneyActivityCounts;
   details?: Partial<Record<JourneyActivityKind, JourneyActivityDetailGroup>>;
   retryAttempts?: number;
-  currentAttemptActive?: boolean;
   inline?: boolean;
 }) {
   const visible = ACTIVITY_KINDS.filter(
     ({ key }) => key !== 'errorBackoffs' && activity[key] > 0,
   );
   const errorBackoffs = activity.errorBackoffs;
-  const visibleRetries =
-    !currentAttemptActive && retryAttempts > 0 ? retryAttempts : 0;
+  const visibleRetries = retryAttempts > 0 ? retryAttempts : 0;
   const hasRetryActivity = visibleRetries > 0 || errorBackoffs > 0;
   if (!hasRetryActivity && visible.length === 0) return null;
   const retryLabel = [

@@ -1,4 +1,4 @@
-import { type QueryContext } from './shared.js';
+import { type QueryContext, quoteSqlString } from './shared.js';
 
 interface TransientErrorEventJson {
   error_code: number;
@@ -22,7 +22,7 @@ export async function getTransientError(
   invocationId: string,
 ) {
   const { rows } = await this.query(
-    `SELECT id, appended_at, event_type, event_json FROM sys_journal_events WHERE id = '${invocationId}' AND event_type = 'TransientError' ORDER BY appended_at DESC LIMIT 1`,
+    `SELECT id, appended_at, event_type, event_json FROM sys_journal_events WHERE id = ${quoteSqlString(invocationId)} AND event_type = 'TransientError' ORDER BY appended_at DESC LIMIT 1`,
     'invocations/transient-error',
   );
 

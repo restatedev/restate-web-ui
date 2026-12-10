@@ -4,7 +4,7 @@ import {
   type SidebarMatch,
   type SidebarSubItem,
 } from '@restate/ui-layout';
-import { IconName } from '@restate/ui-icons';
+import { Icon, IconName } from '@restate/ui-icons';
 import { TruncateMiddle } from '@restate/ui-tooltip';
 import { useLocation } from 'react-router';
 import { useEffect } from 'react';
@@ -14,9 +14,19 @@ import { TERMINAL_INVOCATION_STATUSES } from '@restate/data-access-admin-api-spe
 import { useInvocationTransitionSort } from '@restate/data-access-admin-api-hooks';
 import {
   isTransitionSortDefault,
+  isTransitionSortIndexed,
   type InvocationTransitionSort,
 } from '@restate/data-access-query';
 import { describeStatusFilter } from './describeStatusFilter';
+import { StatusDot } from '@restate/ui-loading';
+import { tv } from '@restate/util-styles';
+import { useSavedInvocationViews } from './useSavedInvocationViews';
+import {
+  findSavedInvocationView,
+  getSavedViewState,
+  savedViewHref,
+  type SavedInvocationView,
+} from './savedInvocationViews';
 
 // ─────────────────────────────────────────────────────────────
 // Preset definitions
@@ -40,7 +50,6 @@ interface InvocationShortcut {
 const DEFAULT_PRESET_COLUMNS = [
   'id',
   'created_at',
-  'modified_at',
   'duration',
   'target',
   'status',
@@ -86,12 +95,12 @@ const INVOCATION_SHORTCUTS: InvocationShortcut[] = [
         value: ['new', 'backing-off', 'paused', 'ready', 'yielded'],
       },
     ],
-    sort: { field: 'created_at', order: 'ASC' },
+    sort: { field: 'transitioned_at', order: 'ASC' },
   },
   {
     id: 'completed',
     label: 'Completed',
-    sort: { field: 'created_at', order: 'DESC' },
+    sort: { field: 'transitioned_at', order: 'DESC' },
     filters: [
       {
         id: 'status',
@@ -160,11 +169,16 @@ function shortcutSort(
   s: InvocationShortcut,
   transitionSort: InvocationTransitionSort,
 ): InvocationShortcut['sort'] {
-  return s.sort?.field === 'created_at' &&
-    isTransitionSortDefault(
+  if (s.sort?.field === 'transitioned_at') {
+    return isTransitionSortIndexed(
       transitionSort,
       s.filters.map(({ id }) => id),
     )
+      ? s.sort
+      : { field: 'created_at', order: s.sort.order };
+  }
+  return s.sort?.field === 'created_at' &&
+    isTransitionSortDefault(transitionSort)
     ? { field: 'transitioned_at', order: 'DESC' }
     : s.sort;
 }
@@ -191,10 +205,7 @@ function shortcutSearch(
   }
   if (s.columns) {
     for (const col of s.columns) {
-      params.append(
-        'column',
-        col === 'modified_at' && transitionSort ? 'transitioned_at' : col,
-      );
+      params.append('column', col);
     }
   }
   return params.toString();
@@ -301,6 +312,7 @@ type InvocationsUrlKind =
   | { kind: 'all' }
   | { kind: 'preset'; id: string }
   | { kind: 'custom' }
+  | { kind: 'view'; id: string }
   | null;
 
 function isFilterParamEmpty(value: string | null): boolean {
@@ -378,7 +390,12 @@ function classifyInvocationsUrl(
   path: string,
   pathname: string,
   searchParams: URLSearchParams,
+  views: SavedInvocationView[] = [],
 ): InvocationsUrlKind {
+  if (pathname === path) {
+    const view = findSavedInvocationView(views, searchParams);
+    if (view) return { kind: 'view', id: view.id };
+  }
   const detail = pathname.match(new RegExp(`^${path}/([^/]+)`));
   if (detail?.[1]) return { kind: 'detail', id: detail[1] };
   if (pathname !== path) return null;
@@ -413,6 +430,13 @@ export type InvocationPreset =
   | 'notcompleted'
   | 'custom';
 
+export function hasScopingFilter(searchParams: URLSearchParams) {
+  return Array.from(searchParams.entries()).some(
+    ([key, value]) =>
+      SCOPING_FILTER_KEYS.has(key) && !isFilterParamEmpty(value),
+  );
+}
+
 /**
  * Classifies a query by its `filter_*` params into the preset it matches, or
  * `'custom'` for any other filter combination. Same matching semantics as
@@ -439,6 +463,32 @@ export function getInvocationStatusPreset(
 // Component
 // ─────────────────────────────────────────────────────────────
 
+const MAX_VISIBLE_SAVED_VIEWS = 5;
+
+const labelStyles = tv({
+  slots: {
+    root: 'flex min-w-0 flex-auto items-center gap-2',
+    name: 'min-w-0 flex-auto truncate',
+  },
+});
+
+function SavedViewLabel({
+  name,
+  isEdited,
+}: {
+  name: string;
+  isEdited: boolean;
+}) {
+  const s = labelStyles();
+  return (
+    <span className={s.root()}>
+      <Icon name={IconName.Bookmark} size="sm" tone="subtle" aria-hidden />
+      <span className={s.name()}>{name}</span>
+      {isEdited && <StatusDot intent="warning" size="xs" />}
+    </span>
+  );
+}
+
 interface InvocationsSidebarItemProps {
   baseUrl?: string;
   disabled?: boolean;
@@ -456,6 +506,7 @@ export function InvocationsSidebarItem({
   const transitionSort = useInvocationTransitionSort();
   const location = useLocation();
   const shortcuts = INVOCATION_SHORTCUTS;
+  const { views } = useSavedInvocationViews();
 
   const resolvedDefaultInvocationsPreset =
     defaultInvocationsPreset ?? FALLBACK_INVOCATIONS_PRESET;
@@ -474,16 +525,18 @@ export function InvocationsSidebarItem({
   const defaultShortcut =
     shortcuts.find((s) => s.id === resolvedDefaultInvocationsPreset) ??
     ALL_INVOCATIONS_SHORTCUT;
+  const defaultView = views.find((view) => view.isDefault);
   const current = classifyInvocationsUrl(
     path,
     location.pathname,
     new URLSearchParams(location.search),
+    views,
   );
 
   // Sub-item match functions all derive from the same classifier — the
   // active preset (if any) wins exactly one highlight.
   const classify = (loc: SidebarLocation) =>
-    classifyInvocationsUrl(path, loc.pathname, loc.searchParams);
+    classifyInvocationsUrl(path, loc.pathname, loc.searchParams, views);
 
   const presetSubItems: SidebarSubItem[] = shortcuts.map((s) => ({
     href: shortcutHref(path, s, transitionSort),
@@ -503,10 +556,33 @@ export function InvocationsSidebarItem({
   };
   // Requested rail order: Running, In-flight, Held up, then All, then the
   // rest — so All sits after the first three presets in the sub-item list.
+  const locationParams = new URLSearchParams(location.search);
+  const savedSubItems: SidebarSubItem[] = views.map((view) => {
+    const isEdited =
+      current?.kind === 'view' &&
+      current.id === view.id &&
+      getSavedViewState(
+        view,
+        locationParams,
+        (key) => key === 'scan' && !locationParams.has('scan'),
+      ).isEdited;
+    return {
+      href: savedViewHref(path, view),
+      label: <SavedViewLabel name={view.name} isEdited={isEdited} />,
+      match: (loc) => {
+        const k = classify(loc);
+        return k?.kind === 'view' && k.id === view.id;
+      },
+      preserveSearchParams: false,
+    };
+  });
+  const visibleSaved = savedSubItems.slice(0, MAX_VISIBLE_SAVED_VIEWS);
   const subItems: SidebarSubItem[] = [
     ...presetSubItems.slice(0, 3),
     allSubItem,
+    ...visibleSaved,
     ...presetSubItems.slice(3),
+    ...savedSubItems.slice(MAX_VISIBLE_SAVED_VIEWS),
   ];
 
   // The 5th slot (rendered between the fixed rail and the More dropdown)
@@ -557,7 +633,7 @@ export function InvocationsSidebarItem({
         preserveSearchParams,
       });
     }
-  } else if (recent?.type === 'invocation') {
+  } else if (current?.kind !== 'view' && recent?.type === 'invocation') {
     const id = recent.value;
     extraSubItems.push({
       href: `${path}/${id}`,
@@ -569,7 +645,7 @@ export function InvocationsSidebarItem({
       match: (loc) => loc.pathname === `${path}/${id}`,
       preserveSearchParams: false,
     });
-  } else if (recent?.type === 'custom') {
+  } else if (current?.kind !== 'view' && recent?.type === 'custom') {
     extraSubItems.push({
       href: `${path}?${recent.value}`,
       label: 'Last query',
@@ -580,14 +656,27 @@ export function InvocationsSidebarItem({
 
   return (
     <SidebarNavItem
-      href={shortcutHref(path, defaultShortcut, transitionSort)}
+      href={
+        defaultView
+          ? savedViewHref(path, defaultView)
+          : shortcutHref(path, defaultShortcut, transitionSort)
+      }
       icon={IconName.Invocation}
       label="Invocations"
       preserveSearchParams={preserveSearchParams}
       disabled={disabled}
       subItems={subItems}
       extraSubItems={extraSubItems}
-      visibleSubCount={4}
+      visibleSubCount={4 + visibleSaved.length}
     />
   );
+}
+
+export function describeStatusView(raw: string | null | undefined) {
+  if (!raw) return undefined;
+  const params = new URLSearchParams();
+  params.set('filter_status', raw);
+  const preset = getInvocationPreset(params);
+  const shortcut = INVOCATION_SHORTCUTS.find(({ id }) => id === preset);
+  return shortcut?.label ?? describeStatusFilter(raw);
 }

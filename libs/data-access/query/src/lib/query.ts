@@ -103,7 +103,10 @@ type BoundHandlers = {
     invocationId: string,
     entryIndex: number,
   ) => Promise<Response>;
-  getInvocationJournalV2: (invocationId: string) => Promise<Response>;
+  getInvocationJournalV2: (
+    invocationId: string,
+    withVqueueSnapshot?: boolean,
+  ) => Promise<Response>;
   getState: (
     service: string,
     key: string,
@@ -554,7 +557,10 @@ router.map(routes.invocationsV2, {
     },
     async get(ctx) {
       const { getInvocationJournalV2 } = ctx.get(handlersKey);
-      return getInvocationJournalV2(ctx.params.invocationId);
+      return getInvocationJournalV2(
+        ctx.params.invocationId,
+        ctx.url.searchParams.get('vqueueSnapshot') !== 'false',
+      );
     },
   },
 });

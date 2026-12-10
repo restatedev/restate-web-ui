@@ -69,21 +69,21 @@ export const QUERY_DEFINITIONS = {
     description:
       'List a service’s entries by most recent stage transition from the per-service index.',
     shape:
-      'SELECT entry_id FROM _idx_entry_by_service WHERE [stage IN (…) AND] service_name IN (…) [ORDER BY transitioned_at DESC] LIMIT ?',
+      'SELECT entry_id[, transitioned_at] FROM _idx_entry_by_service WHERE [stage IN (…) AND] service_name IN (…) [AND transitioned_at <=|>= ?] [ORDER BY transitioned_at DESC] LIMIT ?',
     tables: ['_idx_entry_by_service'],
   },
   'indexes/entries-by-stage': {
     description:
       'List entries in a stage by most recent transition from the per-stage index.',
     shape:
-      'SELECT entry_id FROM _idx_entry_by_stage [WHERE stage IN (…)] [ORDER BY transitioned_at DESC] LIMIT ?',
+      'SELECT entry_id[, transitioned_at] FROM _idx_entry_by_stage [WHERE [stage IN (…)] [AND transitioned_at <=|>= ?]] [ORDER BY transitioned_at DESC] LIMIT ?',
     tables: ['_idx_entry_by_stage'],
   },
   'indexes/entries-by-virtual-object': {
     description:
       'List a virtual object’s entries by most recent stage transition from the per-object index.',
     shape:
-      'SELECT entry_id FROM _idx_entry_by_virtual_object WHERE service_name = ? [AND scope …] AND key = ? [AND stage IN (…)] [ORDER BY transitioned_at DESC] LIMIT ?',
+      'SELECT entry_id[, transitioned_at] FROM _idx_entry_by_virtual_object WHERE service_name = ? [AND scope …] AND key = ? [AND stage IN (…)] [AND transitioned_at <=|>= ?] [ORDER BY transitioned_at DESC] LIMIT ?',
     tables: ['_idx_entry_by_virtual_object'],
   },
   'indexes/entries-next-at-by-virtual-object': {
@@ -131,7 +131,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Fetch a journal entry’s payloads (input/output/results) when the user opens them.',
     shape:
-      'SELECT entry_type, entry_json, raw FROM sys_journal WHERE id = ? AND index = ?',
+      "SELECT entry_type, entry_json, CASE WHEN entry_type = 'Input' THEN raw END AS raw FROM sys_journal WHERE id = ? AND index = ?",
     tables: ['sys_journal'],
   },
   'invocations/journal-events': {
@@ -165,12 +165,19 @@ export const QUERY_DEFINITIONS = {
     description:
       'Select coarse invocation candidates for the invocations list when VQueue-owned statuses cannot be resolved from one source.',
     shape:
-      'SELECT id FROM sys_invocation_status WHERE status IN (…) [AND <filters>] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
+      'SELECT id[, <sort>] FROM sys_invocation_status WHERE status IN (…) [AND <filters>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
+    tables: ['sys_invocation_status'],
+  },
+  'invocations-v2/candidate-invocation-count': {
+    description:
+      'Count invocations matching the filters only invocation status has, to detect when the bounded semi-join made a list, count or summary read from VQueue entries partial.',
+    shape:
+      'SELECT COUNT(1) FROM (SELECT id FROM sys_invocation_status WHERE <filters> LIMIT 100001)',
     tables: ['sys_invocation_status'],
   },
   'invocations-v2/candidate-queue-count': {
     description:
-      'Count matching VQueues to detect when the bounded queue selection made the invocations list partial.',
+      'Count matching VQueues to detect when the bounded queue selection made the invocations list or count partial.',
     shape:
       'SELECT COUNT(1) FROM (SELECT id FROM sys_vqueue_meta WHERE <queue filters> LIMIT 100001)',
     tables: ['sys_vqueue_meta'],
@@ -186,22 +193,22 @@ export const QUERY_DEFINITIONS = {
     description:
       'Select terminal-status invocation candidates from the status table within a VQueue-planned invocations list.',
     shape:
-      'SELECT id FROM sys_invocation_status WHERE <status predicate> [AND <filters>] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
+      'SELECT id[, <sort>] FROM sys_invocation_status WHERE <status predicate> [AND <filters>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
     tables: ['sys_invocation_status'],
   },
   'invocations-v2/candidates-from-vqueue-meta': {
     description:
       'Select invocation candidates for the invocations list from VQueues bounded by queue-level metadata filters.',
     shape:
-      'SELECT entry_id FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters> LIMIT 100000) [AND <stage/status>] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000',
+      'SELECT entry_id[, <sort>] FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters> LIMIT 100000) [AND <stage/status>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled, entries with target columns: FROM (… LIMIT 1000000)]',
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'invocations-v2/candidates-from-vqueues': {
     description:
       'Select invocation candidates for the invocations list directly from VQueue entries (preferred source).',
     shape:
-      'SELECT entry_id FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> [WHERE <stage/status> AND <filters>] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
-    tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
+      'SELECT entry_id[, <sort>] FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> [WHERE <stage/status> AND <filters> [AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <filters only it has> LIMIT 100000)] [AND <sort> <=|>= ?]] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
+    tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_invocation_status'],
   },
   'invocations-v2/count-from-status-and-state': {
     description:
@@ -221,15 +228,15 @@ export const QUERY_DEFINITIONS = {
     description:
       'Count invocations matching the current filters, using queue metadata to narrow the VQueues scanned.',
     shape:
-      'SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters>) [AND <stage/status>] [sampled: FROM (… LIMIT 1000000)]',
+      'SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters> [LIMIT 100000, sampled request on entries without target columns]) [AND <stage/status>] [sampled, entries with target columns: FROM (… LIMIT 1000000)]',
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'invocations-v2/count-from-vqueues': {
     description:
       'Count invocations matching the current filters directly from VQueue entries.',
     shape:
-      'SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> [WHERE <stage/status> AND <filters>] [sampled: FROM (… LIMIT 1000000)]',
-    tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
+      'SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> [WHERE <stage/status> AND <filters> [AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <filters only it has> LIMIT 100000)]] [sampled: FROM (… LIMIT 1000000)]',
+    tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_invocation_status'],
   },
   'invocations-v2/finished-breakdown-from-vqueues': {
     description:
@@ -363,6 +370,13 @@ export const QUERY_DEFINITIONS = {
       'SELECT <counters, stage averages> FROM sys_vqueue_meta WHERE id IN (…)',
     tables: ['sys_vqueue_meta'],
   },
+  'invocations-v2/last-failure': {
+    description:
+      'Read the error code and related command index and type of the last retry error, or of the failure that paused the invocation, for the error kind on list rows.',
+    shape:
+      "SELECT id, last_value(<error code, related command index and type of the error or of the pause's last failure> ORDER BY appended_at) FROM sys_journal_events WHERE id IN (…) AND event_type IN ('TransientError', 'Paused') GROUP BY id",
+    tables: ['sys_journal_events'],
+  },
   'invocations-v2/flow-control-scheduler': {
     description:
       'Hydrate scheduler status (blocked reasons, head entry) for the VQueues of the listed invocations.',
@@ -410,18 +424,25 @@ export const QUERY_DEFINITIONS = {
       'SELECT service, effective_status | <status CASE>, COUNT(1) FROM sys_invocation_status [LEFT JOIN sys_invocation_state ON id, without stage columns] [WHERE <filters>] GROUP BY service, bucket [sampled: FROM (… LIMIT 1000000)]',
     tables: ['sys_invocation_status', 'sys_invocation_state'],
   },
+  'invocations-v2/summary-vqueue-entries': {
+    description:
+      'Count invocations per stage, status and service from VQueue entries when a summary filter exists only there, such as Backoffs.',
+    shape:
+      'SELECT stage, status [, target_service_name], COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE [<stage/status pin> AND] <entry filters> [AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <filters only it has> LIMIT 100000)] GROUP BY stage, status [, target_service_name] [sampled: FROM (SELECT <columns> FROM … [WHERE <stage pin>] LIMIT 1000000)]',
+    tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_invocation_status'],
+  },
   'invocations-v2/summary-vqueue-finished': {
     description:
       'Break down finished-entry outcomes for the invocations summary’s Completed stage.',
     shape:
-      "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'finished' [AND scope IN (…), V2 | AND id IN (SELECT id FROM sys_vqueue_meta WHERE <filters> AND num_finished > 0 LIMIT 100000)] GROUP BY status [sampled: FROM (… [AND scope IN (…), V2] LIMIT 1000000)]",
+      "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'finished' [AND scope IN (…), V2 | AND id IN (SELECT id FROM sys_vqueue_meta WHERE <filters> AND num_finished > 0 LIMIT 100000)] GROUP BY status [sampled, unless the sys_vqueue_meta subquery runs on entries without target columns: FROM (… [AND scope IN (…), V2] LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'invocations-v2/summary-vqueue-inbox': {
     description:
       'Break down inbox-stage entry statuses for the invocations summary’s Inbox stage.',
     shape:
-      "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'inbox' [AND scope IN (…), V2 | AND id IN (SELECT id FROM sys_vqueue_meta WHERE <filters> AND num_inbox > 0 LIMIT 100000)] GROUP BY status [sampled: FROM (… [AND scope IN (…), V2] LIMIT 1000000)]",
+      "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'inbox' [AND scope IN (…), V2 | AND id IN (SELECT id FROM sys_vqueue_meta WHERE <filters> AND num_inbox > 0 LIMIT 100000)] GROUP BY status [sampled, unless the sys_vqueue_meta subquery runs on entries without target columns: FROM (… [AND scope IN (…), V2] LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'invocations-v2/summary-vqueue-meta': {
@@ -643,7 +664,7 @@ export const QUERY_DEFINITIONS = {
   },
   'vqueues/focus-entry': {
     description:
-      'Read the focused entry’s VQueue status and block durations for the VQueue snapshot.',
+      'Read the focused entry’s VQueue status and block durations, once per invocation page for both its status and the VQueue snapshot.',
     shape:
       'SELECT <status + block-duration columns> FROM sys_vqueue_entry_status WHERE entry_id = ?',
     tables: ['sys_vqueue_entry_status'],
@@ -697,10 +718,16 @@ export const QUERY_DEFINITIONS = {
   },
   'vqueues/snapshot-scheduler': {
     description:
-      'Read a VQueue’s scheduler state joined with its head entry status for the details snapshot.',
+      'Read a VQueue’s scheduler state (blocked reasons, head entry id) for the details snapshot.',
+    shape: 'SELECT <scheduler columns> FROM sys_scheduler WHERE id = ?',
+    tables: ['sys_scheduler'],
+  },
+  'vqueues/snapshot-head': {
+    description:
+      'Point-read the status of the VQueue’s head entry, after the scheduler names it, for the details snapshot.',
     shape:
-      'SELECT s.<scheduler>, h.<head status> FROM sys_scheduler s LEFT JOIN sys_vqueue_entry_status h ON h.vqueue_id = s.id AND h.entry_id = s.head_entry_id WHERE s.id = ?',
-    tables: ['sys_scheduler', 'sys_vqueue_entry_status'],
+      'SELECT <head entry status columns> FROM sys_vqueue_entry_status WHERE entry_id = ?',
+    tables: ['sys_vqueue_entry_status'],
   },
   'vqueues/stage-entries': {
     description:

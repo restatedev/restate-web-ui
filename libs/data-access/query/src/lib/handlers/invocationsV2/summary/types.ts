@@ -1,5 +1,8 @@
 import type { InvocationStatus } from '../../../invocationStatuses.js';
-import type { InvocationSummaryStageV2 } from '../shared.js';
+import type {
+  InvocationSummaryStageV2,
+  ResolvedInvocationModeV2,
+} from '../shared.js';
 
 export type InvocationStatusSummaryBucket = {
   key: string;
@@ -36,4 +39,5 @@ export type InvocationSummaryQueryResult = {
   statusBuckets: InvocationStatusSummaryBucket[];
   serviceBuckets: InvocationServiceSummaryBucket[];
   isPartial: boolean;
+  mode?: ResolvedInvocationModeV2;
 };

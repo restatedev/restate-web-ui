@@ -41,16 +41,13 @@
       "path": "../../data-access/admin-api/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/form-field/tsconfig.lib.json"
+      "path": "../../ui/query-builder/tsconfig.lib.json"
     },
     {
       "path": "../../ui/content-panel/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/query-builder/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/notification/tsconfig.lib.json"
+      "path": "../../ui/rail/tsconfig.lib.json"
     },
     {
       "path": "../../util/panel/tsconfig.lib.json"
@@ -74,9 +71,6 @@
       "path": "../../ui/keyboard/tsconfig.lib.json"
     },
     {
-      "path": "../../util/sidebar-nav/tsconfig.lib.json"
-    },
-    {
       "path": "../status-chart/tsconfig.lib.json"
     },
     {
@@ -92,12 +86,6 @@
       "path": "../../ui/error/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/loading/tsconfig.lib.json"
-    },
-    {
-      "path": "../restate-context/tsconfig.lib.json"
-    },
-    {
       "path": "../../ui/link/tsconfig.lib.json"
     },
     {
@@ -107,16 +95,10 @@
       "path": "../invocation-route/tsconfig.lib.json"
     },
     {
-      "path": "../../util/intl/tsconfig.lib.json"
-    },
-    {
       "path": "../explainers/tsconfig.lib.json"
     },
     {
       "path": "../../ui/badge/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/table/tsconfig.lib.json"
     },
     {
       "path": "../../util/snapshot-time/tsconfig.lib.json"
@@ -125,7 +107,16 @@
       "path": "../../data-access/admin-api-spec/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/tooltip/tsconfig.lib.json"
+      "path": "../../util/sidebar-nav/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/saved-views/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/notification/tsconfig.lib.json"
+    },
+    {
+      "path": "../restate-context/tsconfig.lib.json"
     },
     {
       "path": "../../data-access/admin-api-hooks/tsconfig.lib.json"
@@ -137,10 +128,22 @@
       "path": "../../util/styles/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/icons/tsconfig.lib.json"
+      "path": "../../ui/dropdown/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/dropdown/tsconfig.lib.json"
+      "path": "../../util/intl/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/tooltip/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/table/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/loading/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/icons/tsconfig.lib.json"
     },
     {
       "path": "../../ui/button/tsconfig.lib.json"

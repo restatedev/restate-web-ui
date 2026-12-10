@@ -2,12 +2,9 @@ import { useInvocationSearchParams } from './useInvocationSearchParams';
 import { Button, SubmitButton } from '@restate/ui-button';
 import { PanelTable, PanelTableColumn } from '@restate/ui-table';
 import {
-  Dropdown,
   DropdownItem,
   DropdownMenu,
-  DropdownPopover,
   DropdownSection,
-  DropdownTrigger,
 } from '@restate/ui-dropdown';
 import { Icon, IconName } from '@restate/ui-icons';
 import {
@@ -26,10 +23,12 @@ import {
 import {
   getInvocationPreset,
   getInvocationPresetSearch,
+  getDefaultInvocationView,
   getDefaultInvocationsPreset,
   getInvocationsLastQuery,
   getInvocationsTransitionSort,
   matchesAnyInvocationPreset,
+  savedViewHref,
   useInvocationsLastQuery,
   useInvocationsRecent,
   type InvocationPreset,
@@ -37,7 +36,7 @@ import {
 import { InvocationCell } from './cells';
 import {
   SnapshotTimeProvider,
-  useDurationSinceLastSnapshot,
+  useSnapshotTime,
 } from '@restate/util-snapshot-time';
 import {
   ReactNode,
@@ -49,11 +48,8 @@ import {
   useState,
 } from 'react';
 import { useSubmitShortcut } from '@restate/ui-keyboard';
-import {
-  formatDurations,
-  formatNumber,
-  formatPlurals,
-} from '@restate/util-intl';
+import { RelativeDate } from '@restate/ui-tooltip';
+import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import { ListPageHeader } from '@restate/ui-layout';
 import { EmptyState } from '@restate/ui-empty-state';
@@ -121,6 +117,18 @@ import {
   resolveInvocationPopulationCount,
 } from './invocationSummaryMatchCount';
 import { RefreshButton } from './RefreshButton';
+import { NewInvocationsPill } from './NewInvocationsPill';
+import { NO_NEW_INVOCATIONS } from './newInvocationCounts';
+import { useNewInvocationsPoller } from './useNewInvocationsPoller';
+import { ViewMenu } from './ViewMenu';
+import {
+  BatchBannerCell,
+  type BatchBannerRow,
+  isBatchBannerRow,
+  LoadMoreButton,
+  type LoadMoreState,
+  withBatchBanners,
+} from './BatchBanner';
 import { CountsDisagreeEmptyState } from './resultsNotice';
 import {
   INVOCATION_TABLE_COLUMN_CONFIG,
@@ -137,10 +145,16 @@ import {
   statusesInStages,
   withoutFiltersHref,
 } from './rail/model';
-import { useIsRailVisible } from './rail/useIsRailVisible';
+import { RailInfoButton, useIsRailVisible } from '@restate/ui-rail';
 import { Link } from '@restate/ui-link';
 import { InvocationsPanel } from './rail/InvocationsPanel';
 import { Sort } from './QueryButton';
+import { InvocationsSavedViews } from './SavedViews';
+import {
+  SAVED_VIEW_QUERY_PARAM,
+  SCAN_QUERY_PARAM,
+  SHARED_VIEW_NAME_PARAM,
+} from '@restate/util-sidebar-nav';
 
 const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   id: INVOCATION_TABLE_COLUMN_CONFIG.id.defaultWidth,
@@ -148,7 +162,7 @@ const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   limit_key: INVOCATION_TABLE_COLUMN_CONFIG.limit_key.defaultWidth,
   created_at: INVOCATION_TABLE_COLUMN_CONFIG.created_at.defaultWidth,
   modified_at: 200,
-  transitioned_at: 150,
+  transitioned_at: 112,
   duration: 110,
   scheduled_at: 110,
   scheduled_start_at: 110,
@@ -163,13 +177,13 @@ const COMPACT_COLUMN_WIDTH: Partial<
   id: 152,
   modified_at: 100,
   duration: 72,
-  target: '2fr',
-  status: '3fr',
+  target: '3fr',
+  status: '2fr',
 };
 const COMPACT_MIN_COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   duration: 56,
   target: 120,
-  status: 150,
+  status: 205,
 };
 const SUMMARY_MAX_AGE_MS = 30_000;
 const SUMMARY_STAGES = ['inbox', 'running', 'suspended', 'paused', 'finished'];
@@ -339,7 +353,9 @@ function Component() {
   const [listSampledOverride, setListSampledOverride] = useState<
     boolean | null
   >(null);
+  const urlScan = searchParams.get(SCAN_QUERY_PARAM);
   const listSampled =
+    (urlScan === 'partial' ? true : urlScan === 'complete' ? false : null) ??
     listSampledOverride ??
     invocationsListOptions.listSampledDefaultByPreset[listPreset] ??
     listSampledDefault;
@@ -357,6 +373,7 @@ function Component() {
     dataUpdatedAt: summaryUpdatedAt,
     isBreakdownLoading,
     isBreakdownError,
+    queryDurationMs: summaryQueryDurationMs,
   } = useInvocationSummary({
     filters: listInvocationsParameters.filters,
     countMode: 'estimate',
@@ -404,7 +421,13 @@ function Component() {
     errorUpdatedAt,
     error,
     data,
-    isFetching,
+    firstPage,
+    pages,
+    isFetching: isFetchingAnyPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    hasNextPage,
+    fetchNextPage,
     queryKey,
     refetch,
   } = useListInvocationsV2(
@@ -420,24 +443,45 @@ function Component() {
       enabled: !isLoading,
     },
   );
-  const listError = error ?? healthError;
+  const isFetching = isFetchingAnyPage && !isFetchingNextPage;
+  const pageError = isFetchNextPageError ? null : error;
+  const listError = pageError ?? healthError;
+  const [listResets, setListResets] = useState(0);
+  const loadedPageCount = pages?.length ?? 0;
+  const refreshList = useCallback(() => {
+    if (loadedPageCount > 1) setListResets((count) => count + 1);
+    return refetch();
+  }, [loadedPageCount, refetch]);
+  const showNewInvocations = useCallback(() => {
+    setListResets((count) => count + 1);
+    return refetch();
+  }, [refetch]);
   const changeListMode = useCallback(
     (sampled: boolean) => {
       if (sampled === listSampled) {
-        void refetch();
+        void refreshList();
+      } else if (urlScan) {
+        setSearchParams((prev) => {
+          prev.set(SCAN_QUERY_PARAM, sampled ? 'partial' : 'complete');
+          return prev;
+        });
       } else {
         setListSampledOverride(sampled);
       }
     },
-    [listSampled, refetch],
+    [listSampled, refreshList, urlScan, setSearchParams],
   );
 
-  const dataUpdate = error ? errorUpdatedAt : dataUpdatedAt;
+  const dataUpdate = pageError ? errorUpdatedAt : dataUpdatedAt;
+  const rowsSnapshot = Math.max(
+    dataUpdate,
+    ...(pages ?? []).map((page) => page?.fetchedAt ?? 0),
+  );
   const listSort = listInvocationsParameters.sort;
   const isTransitionSortError =
     listSort?.field === 'transitioned_at' &&
-    error instanceof Error &&
-    error.message.includes('transitioned_at');
+    pageError instanceof Error &&
+    pageError.message.includes('transitioned_at');
   const sortByCreatedAt = () =>
     setSearchParams(
       setSort(new URLSearchParams(searchParams), {
@@ -459,6 +503,33 @@ function Component() {
     const timer = setTimeout(() => setIsSlowQuery(true), slowQueryMs);
     return () => clearTimeout(timer);
   }, [isFetching, searchString, listSampled, slowQueryMs]);
+
+  const summaryIsSettled =
+    summaryData !== undefined &&
+    !isSummaryFetching &&
+    !hasSummaryError &&
+    !SUMMARY_STAGES.some(isBreakdownLoading);
+  const newInvocations = useNewInvocationsPoller({
+    filters: listInvocationsParameters.filters,
+    breakdownSampleSize,
+    shown: summaryIsSettled
+      ? {
+          updatedAt: summaryUpdatedAt,
+          matchingCount: summaryMatchingCount,
+          byStage,
+          byStatus,
+          stageCountsArePartial: Boolean(summaryData.stageCountsArePartial),
+        }
+      : undefined,
+    shownQueryDurationMs: summaryQueryDurationMs,
+    shownIsRefreshing: isSummaryFetching,
+    shownFailed: hasSummaryError,
+    rowsFetchStartedAt: listFetchStartedAt,
+    rowsUpdatedAt: dataUpdate,
+    resetKey: listSampled ? 'partial' : 'complete',
+    enabled: !isLoading && data != null && !listError && !healthError,
+    slowQueryMs,
+  });
 
   const { statusChangedCount, matchingRowCount: listRowCount } = useMemo(
     () => getListRowCounts(data),
@@ -571,7 +642,6 @@ function Component() {
     deploymentsData,
     statusFilter,
     isStageSummaryLoading || isFilteredListLoading,
-    { count: effectiveTotal, accuracy: totalAccuracy },
     listServiceCounts,
   );
 
@@ -582,7 +652,7 @@ function Component() {
   const listSortSelection = deriveSortFromUrl(
     searchParams,
     canSortByLastTransition,
-    getDefaultSort(searchParams, transitionSort),
+    getDefaultSort(transitionSort),
   );
   const headerSortDescriptor: SortDescriptor | undefined =
     listSortSelection.field === SORT_NONE
@@ -621,12 +691,55 @@ function Component() {
     setSelectedIds: setSelectedInvocationIds,
   } = useInvocationSelection(data?.rows, JSON.stringify(queryKey));
 
-  const tableItems = data?.rows ?? [];
-  const hash = 'hash' + tableItems.map(({ id }) => id).join('');
+  const listRows = data?.rows;
+  const hash = 'hash' + (firstPage?.rows ?? []).map(({ id }) => id).join('');
+  const hasListSort = Boolean(listSort);
+  const lastPage = pages?.at(-1);
+  const isLastBatchShort =
+    lastPage !== undefined && lastPage.rows.length < lastPage.limit;
+  const loadMoreState = useMemo<LoadMoreState | undefined>(
+    () =>
+      hasNextPage
+        ? {
+            isAvailable: true,
+            isLoading: isFetchingNextPage,
+            isBusy: isFetchingAnyPage,
+            isPaused: isLastBatchShort,
+            error: isFetchNextPageError ? error : null,
+          }
+        : !data || data.rows.length < data.limit
+          ? undefined
+          : !hasListSort
+            ? { isAvailable: false, reason: 'Sort the list to load more' }
+            : listSampled
+              ? {
+                  isAvailable: false,
+                  reason: 'Run a complete scan to load more',
+                }
+              : undefined,
+    [
+      hasNextPage,
+      isFetchingNextPage,
+      isFetchingAnyPage,
+      isLastBatchShort,
+      isFetchNextPageError,
+      error,
+      data,
+      hasListSort,
+      listSampled,
+    ],
+  );
+  const tableItems = useMemo<
+    (NonNullable<typeof listRows>[number] | BatchBannerRow)[]
+  >(() => withBatchBanners(pages, loadMoreState), [pages, loadMoreState]);
   const entryRowIds = tableItems
-    .filter((row) => isVqueueEntry(row))
+    .filter((row) => isBatchBannerRow(row) || isVqueueEntry(row))
     .map(({ id }) => id);
-  const firstInvocation = tableItems.find((row) => !isVqueueEntry(row));
+  const firstInvocation = listRows?.find((row) => !isVqueueEntry(row));
+  const firstColumnId = sortedColumnsList[0]?.id;
+  const loadNextPage = useCallback(() => {
+    void fetchNextPage({ cancelRefetch: false });
+  }, [fetchNextPage]);
 
   const panelColumns = useMemo<PanelTableColumn<ColumnKey>[]>(
     () =>
@@ -687,7 +800,10 @@ function Component() {
     const restorableSearchParams = stripTransientQueryParams(searchParams);
     saveLastQuery(restorableSearchParams);
     if (!matchesAnyInvocationPreset(restorableSearchParams)) {
-      setRecent({ type: 'custom', value: restorableSearchParams.toString() });
+      const recent = new URLSearchParams(restorableSearchParams);
+      recent.delete(SAVED_VIEW_QUERY_PARAM);
+      recent.delete(SHARED_VIEW_NAME_PARAM);
+      setRecent({ type: 'custom', value: recent.toString() });
     }
   }, [searchParams, saveLastQuery, setRecent]);
 
@@ -698,7 +814,7 @@ function Component() {
         dashboardUrl={observabilityDashboardUrl}
         onSwitchToPartial={() => {
           queryClient.cancelQueries({ queryKey });
-          setListSampledOverride(true);
+          changeListMode(true);
         }}
       />
     ) : undefined;
@@ -720,8 +836,6 @@ function Component() {
       </DropdownMenu>
     </DropdownSection>
   );
-  const scanMode =
-    listSampled || Boolean(data?.isPartial) ? 'partial' : 'complete';
   const toolbarControls = (
     <>
       <Sort
@@ -736,49 +850,12 @@ function Component() {
           ({ field }) => field,
         )}
       />
-      <Dropdown>
-        <DropdownTrigger>
-          <Button
-            variant="secondary"
-            className="flex items-center gap-1.5 self-end rounded-lg p-0.5 px-2 text-0.5xs max-sm:py-1.25"
-          >
-            <Icon
-              name={IconName.TableProperties}
-              size="sm"
-              className="aspect-square opacity-70"
-            />
-            <span className="max-sm:sr-only">View</span>
-          </Button>
-        </DropdownTrigger>
-        <DropdownPopover>
-          <DropdownSection title="Scan">
-            <DropdownMenu
-              selectable
-              selectedItems={[scanMode]}
-              onSelect={(key) => changeListMode(key === 'partial')}
-              aria-label="Scan"
-            >
-              <DropdownItem value="partial">
-                <div className="flex flex-col gap-0.5 whitespace-normal">
-                  <span>Partial</span>
-                  <span className="text-xs font-normal opacity-70">
-                    Loads fast, but may leave some invocations out
-                  </span>
-                </div>
-              </DropdownItem>
-              <DropdownItem value="complete">
-                <div className="flex flex-col gap-0.5 whitespace-normal">
-                  <span>Complete</span>
-                  <span className="text-xs font-normal opacity-70">
-                    Scans every invocation for exact totals and sorting
-                  </span>
-                </div>
-              </DropdownItem>
-            </DropdownMenu>
-          </DropdownSection>
-          {columnsSection}
-        </DropdownPopover>
-      </Dropdown>
+      <ViewMenu
+        scan={listSampled ? 'partial' : 'complete'}
+        onScanChange={(scan) => changeListMode(scan === 'partial')}
+      >
+        {columnsSection}
+      </ViewMenu>
       {/* Share the batch menu with tenant view while preserving the main list's counts and filter schema. */}
       <InvocationBatchActions
         invocationIds={Array.from(selectedInvocationIds)}
@@ -790,118 +867,127 @@ function Component() {
       <RefreshButton
         isFetching={isFetching || isSummaryFetching}
         label="Refresh invocations"
-        onClick={() => void refetch()}
+        onClick={() => void refreshList()}
       />
     </>
   );
   const tableElement = (
     <InvocationTableLookContext.Provider value="compact">
-      <PanelTable
-        aria-label="Invocations"
-        bodyHeadingHeight={36}
-        caption={tableCaption}
-        columns={panelColumns}
-        sortDescriptor={headerSortDescriptor}
-        onSortChange={changeHeaderSort}
-        columnWidthsStorageKey="invocations-user-col-widths"
-        items={tableItems}
-        selectionMode="multiple"
-        selectedKeys={selectedInvocationIds}
-        disabledKeys={entryRowIds}
-        onSelectionChange={(keys) =>
-          setSelectedInvocationIds(keys as Set<string>)
-        }
-        onRowAction={(key) => {
-          const { pathname, search } = invocationRouteLocation(
-            baseUrl,
-            String(key),
-            searchParams,
-          );
-          if (isModifierPressed.current) {
-            const fullPath = `${basePath}${pathname}`.replace('//', '/');
-            window.open(`${fullPath}${search ? `?${search}` : ''}`, '_blank');
-          } else {
-            navigate({ pathname, search });
+      <SnapshotTimeProvider lastSnapshot={rowsSnapshot}>
+        <PanelTable
+          aria-label="Invocations"
+          bodyHeadingHeight={36}
+          caption={tableCaption}
+          columns={panelColumns}
+          sortDescriptor={headerSortDescriptor}
+          onSortChange={changeHeaderSort}
+          columnWidthsStorageKey="invocations-user-col-widths"
+          items={tableItems}
+          selectionMode="multiple"
+          selectedKeys={selectedInvocationIds}
+          disabledKeys={entryRowIds}
+          onSelectionChange={(keys) =>
+            setSelectedInvocationIds(keys as Set<string>)
           }
-        }}
-        bodyKey={hash}
-        bodyDependencies={[selectedColumns, listError]}
-        isLoading={
-          isFetching || isQueryNavigationPending || (isLoading && !listError)
-        }
-        numOfRows={8}
-        emptyPlaceholder={
-          isTransitionSortError ? (
-            <EmptyState
-              icon={IconName.ChevronsUpDown}
-              title="Can’t sort by last transition with these filters"
-              description="Some filters, such as handler or idempotency key, can only be sorted by creation time."
-            >
-              <Button variant="secondary" onClick={sortByCreatedAt} size="xs">
-                Sort by created at
-              </Button>
-            </EmptyState>
-          ) : listError ? (
-            <EmptyState
-              icon={IconName.TriangleAlert}
-              intent="danger"
-              title="Couldn’t load invocations"
-            >
-              <ErrorBanner error={listError} className="w-full" />
-            </EmptyState>
-          ) : countsDisagree ? (
-            <CountsDisagreeEmptyState />
-          ) : offerCompleteScan ? (
-            <EmptyState
-              icon={IconName.ScanSearch}
-              title="No matches in this partial scan"
-              description="Some invocations match, but this partial scan didn’t surface them. Run a complete scan to search every invocation."
-            >
-              <Button
-                variant="primary"
-                onClick={() => setListSampledOverride(false)}
-                size="xs"
+          onRowAction={(key) => {
+            const { pathname, search } = invocationRouteLocation(
+              baseUrl,
+              String(key),
+              searchParams,
+            );
+            if (isModifierPressed.current) {
+              const fullPath = `${basePath}${pathname}`.replace('//', '/');
+              window.open(`${fullPath}${search ? `?${search}` : ''}`, '_blank');
+            } else {
+              navigate({ pathname, search });
+            }
+          }}
+          bodyKey={hash}
+          bodyDependencies={[selectedColumns, listError]}
+          isLoading={
+            isFetching || isQueryNavigationPending || (isLoading && !listError)
+          }
+          numOfRows={8}
+          emptyPlaceholder={
+            isTransitionSortError ? (
+              <EmptyState
+                icon={IconName.ChevronsUpDown}
+                title="Can’t sort by Last status change with these filters"
+                description="Some filters, such as handler or idempotency key, can only be sorted by creation time."
               >
-                Run a complete scan
-              </Button>
-            </EmptyState>
-          ) : (
-            <EmptyState
-              icon={IconName.Invocation}
-              title="No invocations found"
-              description={
-                hasActiveFilters ? (
-                  <>
-                    No invocations match the current filters. Try adjusting them
-                    or{' '}
-                    <Link
-                      href={withoutFiltersHref(baseUrl, searchParams)}
-                      variant="secondary"
-                    >
-                      clear all filters
-                    </Link>
-                    .
-                  </>
-                ) : (
-                  'Invocations will appear here as your services handle requests.'
-                )
-              }
-            />
-          )
-        }
-        rowClassName={(row) =>
-          isVqueueEntry(row)
-            ? 'cursor-default bg-transparent [content-visibility:auto]'
-            : 'bg-transparent [content-visibility:auto]'
-        }
-        renderCell={(row, { id }) =>
-          isVqueueEntry(row) ? (
-            <VqueueEntryCell key={id} entry={row} column={id} />
-          ) : (
-            <InvocationCell key={id} column={id} invocation={row} isVisible />
-          )
-        }
-      />
+                <Button variant="secondary" onClick={sortByCreatedAt} size="xs">
+                  Sort by Created at
+                </Button>
+              </EmptyState>
+            ) : listError ? (
+              <EmptyState
+                icon={IconName.TriangleAlert}
+                intent="danger"
+                title="Couldn’t load invocations"
+              >
+                <ErrorBanner error={listError} className="w-full" />
+              </EmptyState>
+            ) : countsDisagree ? (
+              <CountsDisagreeEmptyState />
+            ) : offerCompleteScan ? (
+              <EmptyState
+                icon={IconName.ScanSearch}
+                title="No matches in this partial scan"
+                description="Some invocations match, but this partial scan didn’t surface them. Run a complete scan to search every invocation."
+              >
+                <Button
+                  variant="primary"
+                  onClick={() => changeListMode(false)}
+                  size="xs"
+                >
+                  Run a complete scan
+                </Button>
+              </EmptyState>
+            ) : (
+              <EmptyState
+                icon={IconName.Invocation}
+                title="No invocations found"
+                description={
+                  hasActiveFilters ? (
+                    <>
+                      No invocations match the current filters. Try adjusting
+                      them or{' '}
+                      <Link
+                        href={withoutFiltersHref(baseUrl, searchParams)}
+                        variant="secondary"
+                      >
+                        clear all filters
+                      </Link>
+                      .
+                    </>
+                  ) : (
+                    'Invocations will appear here as your services handle requests.'
+                  )
+                }
+              />
+            )
+          }
+          rowClassName={(row) =>
+            isBatchBannerRow(row) || isVqueueEntry(row)
+              ? 'cursor-default bg-transparent [content-visibility:auto]'
+              : 'bg-transparent [content-visibility:auto]'
+          }
+          renderCell={(row, { id }) =>
+            isBatchBannerRow(row) ? (
+              <BatchBannerCell
+                key={id}
+                banner={row.batchBanner}
+                hasContent={id === firstColumnId}
+                onLoadMore={loadNextPage}
+              />
+            ) : isVqueueEntry(row) ? (
+              <VqueueEntryCell key={id} entry={row} column={id} />
+            ) : (
+              <InvocationCell key={id} column={id} invocation={row} isVisible />
+            )
+          }
+        />
+      </SnapshotTimeProvider>
       <Footnote
         data={data}
         totalCount={effectiveTotal}
@@ -909,6 +995,14 @@ function Component() {
         hasActiveFilters={hasActiveFilters}
         statusChangedCount={statusChangedCount}
         key={dataUpdate}
+      >
+        {loadMoreState && (
+          <LoadMoreButton state={loadMoreState} onLoadMore={loadNextPage} />
+        )}
+      </Footnote>
+      <NewInvocationsPill
+        counts={isFetching ? NO_NEW_INVOCATIONS : newInvocations}
+        onClick={() => void showNewInvocations()}
       />
     </InvocationTableLookContext.Provider>
   );
@@ -934,7 +1028,7 @@ function Component() {
     selectedColumns,
     isFetching,
     submitRef,
-    queryKey,
+    onRefresh: refreshList,
     refocusFilterRef,
   };
   const formKey = `${getFormUrlSignature(searchParams)}|${transitionSort}`;
@@ -947,6 +1041,13 @@ function Component() {
           inspect their journals, and intervene when execution needs attention.
         </ListPageHeader>
         <InvocationsPanel
+          leading={
+            <InvocationsSavedViews
+              searchParams={searchParams}
+              baseUrl={baseUrl}
+              scan={listSampled ? 'partial' : 'complete'}
+            />
+          }
           filterBar={
             <InvocationsForm
               key={formKey}
@@ -969,6 +1070,7 @@ function Component() {
           isSummaryFetching={isSummaryFetching || isQueryNavigationPending}
           countsArePartial={displayedStageCountsArePartial}
           searchParams={searchParams}
+          listResets={listResets}
           baseUrl={baseUrl}
         />
       </div>
@@ -982,7 +1084,7 @@ interface InvocationsFormProps {
   selectedColumns: ReturnType<typeof useColumns>['selectedColumns'];
   isFetching: boolean;
   submitRef: RefObject<HTMLButtonElement | null>;
-  queryKey: readonly unknown[];
+  onRefresh: () => Promise<unknown>;
   refocusFilterRef: RefObject<boolean>;
   railFilters: string[];
 }
@@ -1137,11 +1239,10 @@ function InvocationsForm({
   selectedColumns,
   isFetching,
   submitRef,
-  queryKey,
+  onRefresh,
   refocusFilterRef,
   railFilters,
 }: InvocationsFormProps) {
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { baseUrl } = useRestateContext();
   const [searchParams] = useInvocationSearchParams();
@@ -1192,7 +1293,7 @@ function InvocationsForm({
         if (changed || !isExplicitSubmit) {
           return;
         }
-        await queryClient.invalidateQueries({ queryKey });
+        await onRefresh();
       }}
     >
       <FilterBuilder
@@ -1223,35 +1324,23 @@ function Footnote({
   totalAccuracy,
   hasActiveFilters,
   statusChangedCount,
+  children,
 }: {
   data?: ReturnType<typeof useListInvocationsV2>['data'];
   totalCount: number;
   totalAccuracy: 'exact' | 'estimate' | 'lower-bound';
   hasActiveFilters: boolean;
   statusChangedCount: number;
+  children?: ReactNode;
 }) {
-  const [now, setNow] = useState(() => Date.now());
-  const durationSinceLastSnapshot = useDurationSinceLastSnapshot();
-
-  useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | null = null;
-    setNow(Date.now());
-
-    if (data) {
-      interval = setInterval(() => {
-        setNow(Date.now());
-      }, 30_000);
-    }
-
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [data]);
-
-  const duration = formatDurations(durationSinceLastSnapshot(now));
-
+  const lastSnapshot = useSnapshotTime();
   const visibleCount = data?.rows?.length ?? 0;
   const isTruncated = visibleCount > 0 && visibleCount < totalCount;
+  const partialScanHint = data?.isPartial
+    ? data.mode === 'sampled'
+      ? 'Switch to Complete in View to see every matching invocation'
+      : 'Some matching invocations may be missing'
+    : undefined;
 
   return (
     <div className="flex w-full flex-row-reverse flex-wrap items-center gap-2 pt-3 pr-4 pb-2 pl-2 text-center text-xs text-subtle">
@@ -1304,9 +1393,29 @@ function Footnote({
               })}
             </>
           )}{' '}
-          as of <span className="font-medium text-muted">{duration} ago</span>
+          as of{' '}
+          <span className="font-medium">
+            <RelativeDate
+              date={new Date(lastSnapshot).toISOString()}
+              title="Loaded at"
+              live
+            />
+          </span>
+          {partialScanHint && (
+            <>
+              {' · '}
+              <span className="-my-1 inline-flex items-center gap-0.5">
+                <span className="font-medium text-muted">Partial scan</span>
+                <RailInfoButton
+                  info={partialScanHint}
+                  label="About the partial scan"
+                />
+              </span>
+            </>
+          )}
         </div>
       )}
+      {data && children}
     </div>
   );
 }
@@ -1340,7 +1449,6 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
     'scheduled_start_at',
     'restarted_from',
     'first_runnable_at',
-    'num_errors',
   ]) {
     params.delete(`${FILTER_QUERY_PREFIX}${field}`);
   }
@@ -1351,6 +1459,10 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   // both carry params, so only a truly empty URL reaches here — this avoids
   // trapping a user who explicitly cleared their filters back to the All view.
   if (originalSearch === '') {
+    const defaultView = getDefaultInvocationView(scope);
+    if (defaultView) {
+      return redirect(savedViewHref('', defaultView));
+    }
     const preset = getDefaultInvocationsPreset();
     if (preset && preset !== 'all') {
       const presetSearch = getInvocationPresetSearch(preset, transitionSort);
@@ -1370,26 +1482,19 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
     params.delete('restore');
     const lastQuery = getInvocationsLastQuery(scope);
     if (lastQuery) {
-      Array.from(lastQuery.keys())
-        .filter(
-          (k) =>
-            k.startsWith(FILTER_QUERY_PREFIX) ||
-            k.startsWith(SORT_QUERY_PREFIX) ||
-            k === COLUMN_QUERY_PREFIX,
-        )
-        .forEach((k) => {
-          // Only restore keys the caller hasn't already set — explicit
-          // filter_*/sort_*/column on the URL always wins over the saved
-          // state. Restoring sort_* (incl. the `sort_field=none` no-sort
-          // marker) keeps a chosen No sorting from picking up the default
-          // sort on back-navigation; restoring column keeps
-          // preset-specific columns (idempotency_key, scheduled_start_at, …).
-          // The `column` key repeats per value, but the guard makes the first
-          // occurrence append all of them and the rest no-op.
-          if (!params.has(k)) {
-            lastQuery.getAll(k).forEach((v) => params.append(k, v));
-          }
-        });
+      Array.from(lastQuery.keys()).forEach((k) => {
+        // Only restore keys the caller hasn't already set — explicit
+        // filter_*/sort_*/column on the URL always wins over the saved
+        // state. Restoring sort_* (incl. the `sort_field=none` no-sort
+        // marker) keeps a chosen No sorting from picking up the default
+        // sort on back-navigation; restoring column keeps
+        // preset-specific columns (idempotency_key, scheduled_start_at, …).
+        // The `column` key repeats per value, but the guard makes the first
+        // occurrence append all of them and the rest no-op.
+        if (!params.has(k)) {
+          lastQuery.getAll(k).forEach((v) => params.append(k, v));
+        }
+      });
     }
   }
 
@@ -1418,9 +1523,9 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   }
 
   if (!isColumnValid(params)) {
-    params = setDefaultColumns(params, transitionSort);
+    params = setDefaultColumns(params);
   }
-  const userCols = getUserAddedCols();
+  const userCols = params.has(SAVED_VIEW_QUERY_PARAM) ? [] : getUserAddedCols();
   if (userCols.length > 0) {
     const currentCols = params.getAll(COLUMN_QUERY_PREFIX) as ColumnKey[];
     const merged = [...currentCols];

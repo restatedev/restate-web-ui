@@ -7,5 +7,5 @@ export {
 export {
   getDefaultStateService,
   useStateServiceCatalog,
-} from './lib/ServiceSelector';
+} from './lib/stateServices';
 export * from './lib/state-object.route';

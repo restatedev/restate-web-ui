@@ -13,7 +13,6 @@ import { getVisibleMetadataEntries } from '@restate/features-options';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
   Handler as ServiceHandler,
-  PlaygroundIconLink,
   PrivatePlayButton,
   QuickRunPlayButton,
   ServiceType,
@@ -38,11 +37,8 @@ import {
 } from '@restate/ui-table';
 import { HoverTooltip, RelativeDate } from '@restate/ui-tooltip';
 import { toServiceAndHandlerInvocationsHref } from '@restate/util-invocation-links';
-import {
-  useIsFeatureFlagEnabled,
-  useOnboarding,
-} from '@restate/util-feature-flag';
-import { panelHref, serviceHref } from '@restate/util-panel';
+import { useOnboarding } from '@restate/util-feature-flag';
+import { serviceHref } from '@restate/util-panel';
 import { tv } from '@restate/util-styles';
 import { NotCompletedInvocationsCell } from './NotCompletedInvocationsCell';
 import { OVERVIEW_ROW_WAVE } from './overviewWave';
@@ -301,19 +297,12 @@ function PlaygroundLink({
   isOnboarding?: boolean;
   OnboardingGuide?: ReturnType<typeof useRestateContext>['OnboardingGuide'];
 }) {
-  const isQuickRun = useIsFeatureFlagEnabled('FEATURE_NEW_PLAYGROUND');
   const target = handlerName ? `${serviceName}/${handlerName}` : serviceName;
-  const link = isQuickRun ? (
+  const link = (
     <QuickRunPlayButton
       aria-label={`Quick run ${target}`}
       service={serviceName}
       handler={handlerName}
-      isHighlighted={isOnboarding}
-    />
-  ) : (
-    <PlaygroundIconLink
-      aria-label={`Open ${target} in Playground`}
-      href={panelHref({ playground: serviceName, handler: handlerName })}
       isHighlighted={isOnboarding}
     />
   );

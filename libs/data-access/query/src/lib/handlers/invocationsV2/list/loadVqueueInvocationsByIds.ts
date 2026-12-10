@@ -18,6 +18,13 @@ import type {
   VqueueRow,
 } from './types.js';
 
+function columnValue(row: object | undefined, column: string | undefined) {
+  const value = column
+    ? (row as Record<string, unknown> | undefined)?.[column]
+    : undefined;
+  return typeof value === 'string' ? value : undefined;
+}
+
 /** Loads details and VQueue overlays in parallel, then rechecks every filter. */
 export async function loadVqueueInvocationsByIds(
   context: QueryContext,
@@ -28,7 +35,11 @@ export async function loadVqueueInvocationsByIds(
   requestTime: string,
 ) {
   if (candidates.length === 0) {
-    return { rows: [], statusChangedInvocationIds: [] };
+    return {
+      rows: [],
+      statusChangedInvocationIds: [],
+      sortValues: new Map<string, string>(),
+    };
   }
   const ids = candidates.map((candidate) => candidate.id);
   const invocationIds = ids.filter(isInvocationId);
@@ -63,6 +74,22 @@ export async function loadVqueueInvocationsByIds(
   const candidatesById = new Map(
     candidates.map((candidate) => [candidate.id, candidate]),
   );
+  const sortValues = new Map<string, string>();
+  if (sort) {
+    const invocationColumn = invocationSort
+      ? getInvocationListFieldOnTable(sort.field, 'sys_invocation')?.column
+      : undefined;
+    const vqueueColumn = getInvocationListFieldOnTable(
+      sort.field,
+      'sys_vqueue_entry_status',
+    )?.column;
+    for (const id of ids) {
+      const value =
+        columnValue(invocationsById.get(id), invocationColumn) ??
+        columnValue(vqueuesById.get(id), vqueueColumn);
+      if (value !== undefined) sortValues.set(id, value);
+    }
+  }
   const orderedHydrationIds = invocationSort
     ? rawInvocations.map((row) => row.id as string)
     : vqueueSort
@@ -109,5 +136,5 @@ export async function loadVqueueInvocationsByIds(
     if (requiresVqueue && !vqueue) continue;
     rows.push(invocation);
   }
-  return { rows, statusChangedInvocationIds };
+  return { rows, statusChangedInvocationIds, sortValues };
 }

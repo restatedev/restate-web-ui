@@ -61,11 +61,22 @@ const styles = tv({
         container: 'p-px',
       },
     },
+    isFit: {
+      true: {
+        icon: '@max-[10rem]/id:mr-1 @max-[10rem]/id:size-5 @max-[10rem]/id:rounded-md @max-[7rem]/id:hidden',
+        link: '@max-[10rem]/id:m-0 @max-[10rem]/id:outline-none @max-[10rem]/id:before:outline-focus @max-[10rem]/id:focus-visible:before:outline-2',
+        linkIcon: '@max-[10rem]/id:hidden',
+      },
+      false: {},
+    },
   },
   defaultVariants: {
     size: 'default',
+    isFit: false,
   },
 });
+
+const fitContainerStyles = tv({ base: '@container/id w-full min-w-0' });
 
 const ID_TOOLTIP_OPEN_DELAY = 900;
 const ID_TOOLTIP_CLOSE_DELAY = 250;
@@ -80,6 +91,8 @@ interface InvocationIdProps {
   popover?: boolean;
   link?: boolean;
   title?: ReactNode;
+  /** `fit` sizes the ID to its table cell: the tail always shows, the chevron hides and the icon shrinks below 10rem, and the icon hides below 7rem. */
+  density?: 'default' | 'fit';
 }
 
 export function InvocationId({
@@ -91,7 +104,9 @@ export function InvocationId({
   popover = true,
   link = true,
   title,
+  density = 'default',
 }: InvocationIdProps) {
+  const isFit = density === 'fit';
   const linkRef = useRef<HTMLAnchorElement>(null);
   const {
     base,
@@ -100,7 +115,7 @@ export function InvocationId({
     link: linkStyle,
     container,
     linkIcon,
-  } = styles({ size });
+  } = styles({ size, isFit });
 
   const { baseUrl } = useRestateContext();
   const isIcon = size === 'icon';
@@ -120,14 +135,18 @@ export function InvocationId({
   );
 
   const textClassName = text();
-  const idContent = truncateInMiddle ? <TruncateMiddle text={id} /> : id;
+  const idContent = truncateInMiddle ? (
+    <TruncateMiddle text={id} start={isFit ? 6 : undefined} />
+  ) : (
+    id
+  );
   const idText = textClassName ? (
     <span className={textClassName}>{idContent}</span>
   ) : (
     idContent
   );
 
-  const element = (
+  const idElement = (
     <div className={base({ className })}>
       <div className={container({})}>
         <div className={icon()} data-invocation-icon>
@@ -160,6 +179,12 @@ export function InvocationId({
           ))}
       </div>
     </div>
+  );
+
+  const element = isFit ? (
+    <div className={fitContainerStyles()}>{idElement}</div>
+  ) : (
+    idElement
   );
 
   if (hasPopover) {

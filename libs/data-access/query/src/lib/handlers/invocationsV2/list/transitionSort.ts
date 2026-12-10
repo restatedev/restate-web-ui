@@ -1,5 +1,5 @@
 import {
-  readsInvocationEntryIndexes,
+  readsInvocationStageIndexes,
   usesIndexesV1,
   usesInvocationStageColumns,
 } from '../../../uiFeatures.js';
@@ -36,11 +36,8 @@ export type InvocationTransitionSort =
 export function getInvocationTransitionSort(context: {
   features: ReadonlySet<string>;
 }): InvocationTransitionSort {
-  if (usesInvocationStageColumns(context)) {
-    return readsInvocationEntryIndexes(context)
-      ? 'stage-index'
-      : 'stage-columns';
-  }
+  if (readsInvocationStageIndexes(context)) return 'stage-index';
+  if (usesInvocationStageColumns(context)) return 'stage-columns';
   if (usesIndexesV1(context)) return 'entry-tables';
   return undefined;
 }
@@ -64,12 +61,22 @@ export function transitionSortSupportsFilters(
   }
 }
 
-export function isTransitionSortDefault(
+export function isTransitionSortIndexed(
   transitionSort: InvocationTransitionSort,
   filterFields: Iterable<string>,
 ) {
-  return (
-    transitionSort === 'entry-tables' ||
-    (transitionSort === 'stage-index' && hasStatusFilter(filterFields))
-  );
+  switch (transitionSort) {
+    case 'stage-index':
+      return hasStatusFilter(filterFields);
+    case 'entry-tables':
+      return entryTablesSupportFilters(filterFields);
+    default:
+      return false;
+  }
+}
+
+export function isTransitionSortDefault(
+  transitionSort: InvocationTransitionSort,
+) {
+  return transitionSort === 'entry-tables';
 }

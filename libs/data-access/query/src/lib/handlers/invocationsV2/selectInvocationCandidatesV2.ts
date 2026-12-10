@@ -10,6 +10,8 @@ import { createVqueueListQueryPlan } from './list/createVqueueListQueryPlan.js';
 import { selectVqueueInvocationCandidates } from './list/selectVqueueInvocationCandidates.js';
 import { queryVqueueCandidateStatusesByIds } from './list/queryVqueueCandidateStatusesByIds.js';
 import { selectInvocationCandidatesFromIndexes } from './list/indexedInvocationCandidates.js';
+import { readUpToSortValue } from './list/invocationListCursor.js';
+import { invocationIdsMatchingEntryFilters } from './list/invocationIdFilters.js';
 import type {
   InvocationCandidate,
   InvocationStatusSelection,
@@ -19,9 +21,11 @@ import {
   INVOCATIONS_V2_LIMIT,
   resolveInvocationModeV2,
   type InvocationFilterV2,
+  type InvocationListCursorV2,
   type InvocationModeV2,
   type InvocationSortV2,
   type ResolvedInvocationModeV2,
+  validateInvocationCursorV2,
   validateInvocationFieldsForServer,
   validateInvocationFiltersV2,
   validateInvocationSortV2,
@@ -31,6 +35,7 @@ type SelectInvocationCandidatesV2Args = {
   filters?: InvocationFilterV2[];
   sort?: InvocationSortV2;
   mode?: InvocationModeV2;
+  after?: InvocationListCursorV2;
   includeInvocationDetails: boolean;
   limit?: number;
 };
@@ -39,28 +44,14 @@ export type SelectInvocationCandidatesV2Result =
   | {
       rows: InvocationCandidate[];
       limit: number;
+      isCapped: boolean;
       mode: ResolvedInvocationModeV2;
       statusSelection: InvocationStatusSelection;
+      readUpTo?: string;
       partial?: VqueueListPartialResult;
+      needsCursorBound?: boolean;
     }
   | { error: string };
-
-function invocationIdsFromFilters(filters: InvocationFilterV2[]) {
-  const idFilters = filters.filter((filter) => filter.field === 'id');
-  if (idFilters.length === 0) return undefined;
-
-  const values = idFilters.map((filter) =>
-    filter.type === 'STRING_LIST'
-      ? filter.value
-      : filter.type === 'STRING' && typeof filter.value === 'string'
-        ? [filter.value]
-        : [],
-  );
-  const additionalFilters = values.slice(1).map((ids) => new Set(ids));
-  return [...new Set(values[0] ?? [])].filter((id) =>
-    additionalFilters.every((ids) => ids.has(id)),
-  );
-}
 
 function storedCandidateStatus(
   candidate: InvocationCandidate,
@@ -145,6 +136,7 @@ export async function selectInvocationCandidatesV2(
     filters = [],
     sort,
     mode: requestedMode,
+    after,
     includeInvocationDetails,
     limit = INVOCATIONS_V2_LIMIT,
   }: SelectInvocationCandidatesV2Args,
@@ -156,6 +148,11 @@ export async function selectInvocationCandidatesV2(
 
   const { mode, error: modeError } = resolveInvocationModeV2(requestedMode);
   if (modeError || !mode) return { error: modeError ?? 'Invalid mode' };
+  const cursorError = validateInvocationCursorV2(after, sort, mode);
+  if (cursorError) return { error: cursorError };
+  const shownIds = new Set(after?.ids);
+  const isNew = ({ id }: InvocationCandidate) => !shownIds.has(id);
+  const candidateLimit = limit + shownIds.size;
 
   const fieldAvailabilityError = validateInvocationFieldsForServer(
     filters,
@@ -165,25 +162,37 @@ export async function selectInvocationCandidatesV2(
   if (fieldAvailabilityError) return { error: fieldAvailabilityError };
 
   const queryPlan = createVqueueListQueryPlan(filters, sort, context.features);
-  const invocationIds = invocationIdsFromFilters(filters);
+  const invocationIds = await invocationIdsMatchingEntryFilters(
+    context,
+    filters,
+  );
   if (invocationIds) {
     return {
-      rows: invocationIds.map((id) => ({ id })),
+      rows: invocationIds.map((id) => ({ id })).filter(isNew),
       limit,
+      isCapped: false,
       mode,
       statusSelection: queryPlan.statusSelection,
+      needsCursorBound: true,
     };
   }
   const indexedCandidates = await selectInvocationCandidatesFromIndexes(
     context,
     filters,
     sort,
-    limit,
+    candidateLimit,
+    after,
   );
   if (indexedCandidates) {
+    const isCapped = indexedCandidates.length >= candidateLimit;
+    const readUpTo = isCapped
+      ? readUpToSortValue([indexedCandidates], sort)
+      : undefined;
     return {
-      rows: indexedCandidates,
+      rows: indexedCandidates.filter(isNew),
       limit,
+      isCapped,
+      ...(readUpTo !== undefined && { readUpTo }),
       mode: { type: 'exact' },
       statusSelection: queryPlan.statusSelection,
     };
@@ -193,23 +202,26 @@ export async function selectInvocationCandidatesV2(
     queryPlan,
     sort,
     mode,
-    { includeInvocationDetails, limit },
+    { includeInvocationDetails, limit: candidateLimit, after },
   );
   if ('error' in result) return result;
+  const newCandidates = result.rows.filter(isNew);
   const candidates = includeInvocationDetails
     ? await refineBestEffortCandidates(
         context,
-        result.rows,
+        newCandidates,
         queryPlan.statusSelection,
       )
-    : result.rows;
+    : newCandidates;
   if (includeInvocationDetails && sort?.field === 'created_at') {
     candidates.sort((left, right) => compareCreatedAt(left, right, sort.order));
   }
   return {
     rows: candidates,
     limit,
-    mode,
+    isCapped: result.isCapped,
+    ...(result.readUpTo !== undefined && { readUpTo: result.readUpTo }),
+    mode: result.mode,
     statusSelection: queryPlan.statusSelection,
     ...(result.partial && { partial: result.partial }),
   };

@@ -29,9 +29,11 @@ export interface TimelineEngineOutput {
   tickInterval: number;
   isFullTrace: boolean;
   canReturnToLive: boolean;
+  isStickyToLatestEdge: boolean;
   overviewStart: number;
   overviewEnd: number;
   setViewport: (start: number, end: number) => void;
+  moveViewport: (start: number, end: number) => void;
   resetViewport: () => void;
   panViewport: (deltaMs: number) => void;
   returnToLive: () => void;
@@ -57,18 +59,22 @@ export function TimelineEngineProvider({
   actualEnd,
   authoritativeNowMs,
   areAllCompleted,
+  isNowPaused = false,
   isLiveEnabled,
   containerWidthPx,
+  rangeKey,
   children,
 }: PropsWithChildren<{
   actualStart: number;
   actualEnd: number;
   authoritativeNowMs: number;
   areAllCompleted: boolean;
+  isNowPaused?: boolean;
   isLiveEnabled: boolean;
   containerWidthPx: number;
+  rangeKey?: string;
 }>) {
-  const shouldAdvanceNow = isLiveEnabled && !areAllCompleted;
+  const shouldAdvanceNow = isLiveEnabled && !areAllCompleted && !isNowPaused;
   const headroomStepMsRef = useRef(0);
   const { rangeEndMs: effectiveRangeEndMs, nowMs: effectiveNowMs } =
     usePresentedRangeEnd({
@@ -76,6 +82,7 @@ export function TimelineEngineProvider({
       authoritativeNowMs,
       shouldAdvance: shouldAdvanceNow,
       headroomStepMsRef,
+      rangeKey,
     });
 
   const zoom = useTimelineZoom({
@@ -85,6 +92,8 @@ export function TimelineEngineProvider({
     isComplete: areAllCompleted,
     isStreaming: isLiveEnabled,
     containerWidthPx,
+    rangeKey,
+    isNowPaused,
   });
 
   useEffect(() => {
@@ -107,9 +116,11 @@ export function TimelineEngineProvider({
     majorTickIntervalMs,
     isViewingFullRange,
     canFollowLatest,
+    isStickyToLatestEdge,
     selectorDomainStartMs,
     selectorDomainEndMs,
     setVisibleWindow,
+    moveVisibleWindow,
     resetToAutomaticWindow,
     panVisibleWindowBy,
     followLatest,
@@ -129,9 +140,11 @@ export function TimelineEngineProvider({
       tickInterval: majorTickIntervalMs,
       isFullTrace: isViewingFullRange,
       canReturnToLive: canFollowLatest,
+      isStickyToLatestEdge,
       overviewStart: selectorDomainStartMs,
       overviewEnd: selectorDomainEndMs,
       setViewport: setVisibleWindow,
+      moveViewport: moveVisibleWindow,
       resetViewport: resetToAutomaticWindow,
       panViewport: panVisibleWindowBy,
       returnToLive: followLatest,
@@ -150,9 +163,11 @@ export function TimelineEngineProvider({
       majorTickIntervalMs,
       isViewingFullRange,
       canFollowLatest,
+      isStickyToLatestEdge,
       selectorDomainStartMs,
       selectorDomainEndMs,
       setVisibleWindow,
+      moveVisibleWindow,
       resetToAutomaticWindow,
       panVisibleWindowBy,
       followLatest,

@@ -24,7 +24,7 @@ import {
   SERVICE_PLAYGROUND_QUERY_PARAM,
 } from '@restate/util-panel';
 import { tv } from '@restate/util-styles';
-import { HeaderButton } from './NextServicePlayground';
+import { HeaderButton } from './PlaygroundViews';
 
 const markStyles = tv({
   base: 'relative inline-flex shrink-0 items-center rounded-md px-1 py-1 align-middle text-subtle hover:bg-transparent pressed:bg-transparent',

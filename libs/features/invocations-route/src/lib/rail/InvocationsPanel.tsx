@@ -19,27 +19,23 @@ import {
   StackedStatusBar,
 } from '@restate/features-status-chart';
 import type { ServiceListEntry } from '../useServiceTabs';
+import {
+  Rail,
+  RailLayout,
+  RailMain,
+  RailSearchButton,
+  RailSection,
+  useRailSearch,
+} from '@restate/ui-rail';
 import { ClearFiltersButton } from './ClearFiltersButton';
 import type { PopulationEntry } from './model';
-import { RailSection } from './RailList';
-import { RailResizer, useRailWidth } from './RailResizer';
-import {
-  ServiceList,
-  ServiceSearchButton,
-  useServiceSearch,
-} from './ServiceList';
+import { ServiceList } from './ServiceList';
 import { StatusTree } from './StatusTree';
 import { useFilterNavigation } from './useFilterNavigation';
 import { useHeld } from './useHeld';
 
 const styles = tv({
   slots: {
-    split: 'flex min-h-0 flex-1',
-    railColumn: 'flex shrink-0 border-r border-default/80 max-md:hidden',
-    railFrame:
-      'sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)-var(--cp-toolbar-tuck,0px)-var(--cp-toolbar-tuck,0px))] flex max-h-[calc(100dvh-var(--cp-toolbar-top,0px)-var(--cp-toolbar-height,0px)+var(--cp-toolbar-tuck,0px)+var(--cp-toolbar-tuck,0px))] w-[var(--invocations-rail-width,16rem)] shrink-0 flex-col self-start',
-    rail: 'relative flex min-h-0 [scrollbar-width:thin] flex-col gap-3 overflow-x-hidden overflow-y-auto px-2 pt-[calc(0.5rem+var(--cp-toolbar-tuck,0px))] pb-4',
-    main: 'min-w-0 flex-1 pb-32',
     toolbar:
       '@container flex w-full min-w-0 flex-wrap items-end justify-end gap-2',
     filter:
@@ -98,8 +94,11 @@ export function InvocationsPanel({
   isSummaryFetching,
   countsArePartial,
   searchParams,
+  listResets = 0,
   baseUrl,
+  leading,
 }: {
+  leading?: ReactNode;
   filterBar: ReactNode;
   toolbarControls: ReactNode;
   table: ReactNode;
@@ -114,10 +113,10 @@ export function InvocationsPanel({
   isSummaryFetching: boolean;
   countsArePartial: boolean;
   searchParams: URLSearchParams;
+  listResets?: number;
   baseUrl: string;
 }) {
   const railId = useId();
-  const railWidth = useRailWidth();
   const s = styles();
   const filters = useFilterNavigation(baseUrl, searchParams);
   const statusTotal = byStatus.reduce((sum, { count }) => sum + count, 0);
@@ -129,13 +128,17 @@ export function InvocationsPanel({
   const heldServices = useHeld(services.entries, services.isLoading);
   const isServicesRefreshing =
     services.isLoading && heldServices !== services.entries;
-  const serviceSearch = useServiceSearch(heldServices);
+  const serviceSearch = useRailSearch(serviceCount(heldServices));
   const servicesTitle =
     services.isLoading && !isServicesRefreshing
       ? 'Services'
       : `Services · ${serviceCount(heldServices)}`;
   const splitRef = useRef<HTMLDivElement>(null);
-  useResultsScrollReset(resultsKey(searchParams), splitRef, railId);
+  useResultsScrollReset(
+    `${resultsKey(searchParams)}#${listResets}`,
+    splitRef,
+    railId,
+  );
 
   const heldStatusTotal = heldByStatus.reduce(
     (sum, { count }) => sum + count,
@@ -200,66 +203,70 @@ export function InvocationsPanel({
     <ContentPanel>
       <ContentPanelToolbar variant="search">
         <div className={s.toolbar()}>
+          {leading}
           <div className={s.filter()}>{filterBar}</div>
           <ClearFiltersButton baseUrl={baseUrl} searchParams={searchParams} />
           {toolbarControls}
         </div>
       </ContentPanelToolbar>
       <ContentPanelBody>
-        <div ref={splitRef} className={s.split()}>
-          <div className={s.railColumn()}>
-            <div ref={railWidth.frameRef} className={s.railFrame()}>
-              <aside id={railId} className={s.rail()} aria-label="Filters">
-                <RailSection
-                  title="Status"
-                  info={estimated}
-                  summary={statusBar}
-                  action={clearStatuses}
-                >
-                  {countsMessage && (
-                    <p role="status" className={s.countsError()}>
-                      {countsMessage}
-                    </p>
-                  )}
-                  <StatusTree
-                    byStatus={heldByStatus}
-                    byStage={heldByStage}
-                    pendingStatuses={pendingStatuses}
-                    unavailableStatuses={unavailableStatuses}
-                    selected={filters.statuses}
-                    isLoading={isStatusPending && !isStatusRefreshing}
-                    isRefreshing={isStatusRefreshing}
-                    onChange={filters.setStatuses}
-                  />
-                </RailSection>
-                <RailSection
-                  title={servicesTitle}
-                  info={estimated}
-                  action={
-                    <span className={s.actions()}>
-                      {clearServices}
-                      <ServiceSearchButton search={serviceSearch} />
-                    </span>
-                  }
-                >
-                  <ServiceList
-                    entries={heldServices}
-                    selectedIds={filters.services}
-                    isLoading={services.isLoading && !isServicesRefreshing}
-                    isRefreshing={isServicesRefreshing}
+        <RailLayout ref={splitRef}>
+          <Rail
+            id={railId}
+            aria-label="Filters"
+            resizeLabel="Resize filters"
+            widthStorageKey="restate:invocations-rail-width"
+          >
+            <RailSection
+              title="Status"
+              info={estimated}
+              summary={statusBar}
+              action={clearStatuses}
+            >
+              {countsMessage && (
+                <p role="status" className={s.countsError()}>
+                  {countsMessage}
+                </p>
+              )}
+              <StatusTree
+                byStatus={heldByStatus}
+                byStage={heldByStage}
+                pendingStatuses={pendingStatuses}
+                unavailableStatuses={unavailableStatuses}
+                selected={filters.statuses}
+                isLoading={isStatusPending && !isStatusRefreshing}
+                isRefreshing={isStatusRefreshing}
+                onChange={filters.setStatuses}
+              />
+            </RailSection>
+            <RailSection
+              title={servicesTitle}
+              info={estimated}
+              action={
+                <span className={s.actions()}>
+                  {clearServices}
+                  <RailSearchButton
                     search={serviceSearch}
-                    onChange={filters.setServices}
+                    label="Find a service"
                   />
-                </RailSection>
-              </aside>
-              <RailResizer rail={railWidth} controls={railId} />
-            </div>
-          </div>
-          <div className={s.main()}>
+                </span>
+              }
+            >
+              <ServiceList
+                entries={heldServices}
+                selectedIds={filters.services}
+                isLoading={services.isLoading && !isServicesRefreshing}
+                isRefreshing={isServicesRefreshing}
+                search={serviceSearch}
+                onChange={filters.setServices}
+              />
+            </RailSection>
+          </Rail>
+          <RailMain bottomSpace>
             <ContentPanelSection flush>{table}</ContentPanelSection>
             {onboarding}
-          </div>
-        </div>
+          </RailMain>
+        </RailLayout>
       </ContentPanelBody>
     </ContentPanel>
   );

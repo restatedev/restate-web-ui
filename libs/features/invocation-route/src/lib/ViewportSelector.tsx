@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useMove } from 'react-aria';
 import { tv } from '@restate/util-styles';
 import { formatDurations, formatRange } from '@restate/util-intl';
+import { useJournalTimelineContext } from '@restate/features-invocation-ui';
 import { getDuration } from '@restate/util-snapshot-time';
 import { Tooltip, TooltipContent } from '@restate/ui-tooltip';
 
@@ -84,6 +85,7 @@ export function ViewportSelector({
   const rawDisplayStart = optimisticViewportRef.current?.start ?? viewportStart;
   const rawDisplayEnd = optimisticViewportRef.current?.end ?? viewportEnd;
 
+  const { warp } = useJournalTimelineContext();
   const traceDuration = end - start;
 
   const pixelToTime = useCallback(
@@ -248,9 +250,18 @@ export function ViewportSelector({
   const isTooltipOpen = isZoomed && (isHovering || isDragging);
   const tooltipContent = isZoomed ? (
     <span>
-      {formatRange(new Date(displayStart), new Date(displayEnd))}{' '}
+      {formatRange(
+        new Date(warp.toTime(displayStart)),
+        new Date(warp.toTime(displayEnd)),
+      )}{' '}
       <strong>
-        ({formatDurations(getDuration(Math.round(displayEnd - displayStart)))})
+        (
+        {formatDurations(
+          getDuration(
+            Math.round(warp.toTime(displayEnd) - warp.toTime(displayStart)),
+          ),
+        )}
+        )
       </strong>
     </span>
   ) : null;

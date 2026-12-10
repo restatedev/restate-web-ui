@@ -34,7 +34,8 @@ describe('invocation queries on servers with stage columns', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.transitioned_at AS transitioned_at
             FROM sys_invocation_status ss
             WHERE ss.target_handler_name = 'run'
             ORDER BY ss.transitioned_at DESC NULLS LAST
@@ -56,7 +57,8 @@ describe('invocation queries on servers with stage columns', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.transitioned_at AS transitioned_at
             FROM sys_invocation_status ss
             WHERE NOT ss.completed
               AND ss.target_handler_name = 'run'
@@ -79,7 +81,8 @@ describe('invocation queries on servers with stage columns', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.created_at AS created_at
             FROM sys_invocation_status ss
             WHERE ss.completed
               AND ss.target_handler_name = 'run'
@@ -102,7 +105,8 @@ describe('invocation queries on servers with stage columns', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.transitioned_at AS transitioned_at
             FROM sys_invocation_status ss
             WHERE ss.effective_status IN ('paused', 'failed')
               AND ss.target_handler_name = 'run'
@@ -125,7 +129,8 @@ describe('invocation queries on servers with stage columns', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.transitioned_at AS transitioned_at
             FROM sys_invocation_status ss
             WHERE ss.status IN ('invoked')
               AND ss.target_handler_name = 'run'
@@ -151,7 +156,8 @@ describe('invocation queries on servers with stage columns', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.transitioned_at AS transitioned_at
             FROM sys_invocation_status ss
             WHERE ss.status IN ('inboxed', 'invoked', 'paused')
               AND ss.target_handler_name = 'run'
@@ -170,7 +176,8 @@ describe('invocation queries on servers with stage columns', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.created_at AS created_at
             FROM sys_invocation_status ss
             WHERE ss.target_handler_name = 'run'
             ORDER BY ss.created_at DESC NULLS LAST
@@ -192,7 +199,8 @@ describe('invocation queries on servers with stage columns', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              v.entry_id AS id
+              v.entry_id AS id,
+              v.transitioned_at AS transitioned_at
             FROM sys_vqueues v
             WHERE v.stage IN ('inbox', 'running', 'suspended', 'paused')
               AND ((v.stage = 'inbox' AND v.status IN ('new', 'scheduled', 'backing-off', 'started', 'ready', 'yielded')) OR v.stage = 'running' OR v.stage = 'suspended' OR v.stage = 'paused')
@@ -216,7 +224,8 @@ describe('invocation queries on servers with stage columns', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id
+              ss.id AS id,
+              ss.transitioned_at AS transitioned_at
             FROM (
                 SELECT
                   id,

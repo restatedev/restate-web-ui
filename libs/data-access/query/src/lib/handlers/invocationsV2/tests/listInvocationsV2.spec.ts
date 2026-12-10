@@ -47,7 +47,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                ss.id AS id
+                ss.id AS id,
+                ss.created_at AS created_at
               FROM sys_invocation_status ss
               WHERE (ss.status = 'paused' OR (ss.status = 'completed' AND ss.completion_result = 'failure' AND COALESCE(LOWER(ss.completion_failure), '') NOT IN ('[409] killed', '[409] canceled', '[409] cancelled')))
                 AND ss.target_service_name IN ('myService')
@@ -173,7 +174,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                v.entry_id AS id
+                v.entry_id AS id,
+                v.created_at AS created_at
               FROM sys_vqueues v
               WHERE v.id = 'vq_orders'
                 AND v.stage = 'inbox'
@@ -199,7 +201,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                v.entry_id AS id
+                v.entry_id AS id,
+                v.transitioned_at AS transitioned_at
               FROM sys_vqueues v
               WHERE v.stage IN ('inbox', 'paused')
                 AND ((v.stage = 'inbox' AND v.status IN ('new', 'backing-off', 'started', 'ready', 'yielded')) OR v.stage = 'paused')
@@ -225,7 +228,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                v.entry_id AS id
+                v.entry_id AS id,
+                v.created_at AS created_at
               FROM sys_vqueues v
               WHERE v.stage IN ('inbox', 'running', 'suspended', 'paused')
                 AND ((v.stage = 'inbox' AND v.status IN ('new', 'backing-off', 'started', 'ready', 'yielded')) OR v.stage = 'running' OR v.stage = 'suspended' OR v.stage = 'paused')
@@ -257,6 +261,59 @@ describe('POST /query/v2/invocations', () => {
               LIMIT 250",
         ]
       `);
+    });
+
+    it('reads the last error of paused rows from their journal events', async () => {
+      setResponder((statement) => {
+        if (statement.includes('FROM sys_journal_events')) {
+          return [
+            {
+              id: 'inv_paused',
+              error_code: 'RT0016',
+              related_command_type: 'Run',
+            },
+          ];
+        }
+        if (statement.includes('FROM sys_vqueues v')) {
+          return [{ id: 'inv_paused' }];
+        }
+        if (statement.includes('FROM sys_invocation i')) {
+          return [rawInvocation('inv_paused', { status: 'paused' })];
+        }
+        return [
+          {
+            entry_id: 'inv_paused',
+            stage: 'paused',
+            status: 'paused',
+            transitioned_at: '2026-01-01T00:00:04.000Z',
+          },
+        ];
+      });
+
+      const response = await post('/v2/invocations', {
+        filters: [
+          {
+            field: 'status',
+            type: 'STRING_LIST',
+            operation: 'IN',
+            value: ['paused'],
+          },
+        ],
+      });
+
+      expect(await response.json()).toMatchObject({
+        rows: [
+          {
+            id: 'inv_paused',
+            status: 'paused',
+            last_failure_error_code: 'RT0016',
+            last_failure_related_command_type: 'Run',
+          },
+        ],
+      });
+      expect(
+        sql.filter((statement) => statement.includes('sys_journal_events')),
+      ).toHaveLength(1);
     });
 
     it('uses a bounded service metadata semi-join and reports truncation', async () => {
@@ -315,7 +372,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                v.entry_id AS id
+                v.entry_id AS id,
+                v.transitioned_at AS transitioned_at
               FROM sys_vqueues v
               WHERE v.id IN (
                 SELECT vm.id
@@ -370,6 +428,9 @@ describe('POST /query/v2/invocations', () => {
         last_attempt_server,
         last_failure,
         last_failure_error_code,
+        last_failure_related_command_type,
+        last_failure_related_command_index,
+        last_failure_related_entry_index,
         status,
         completion_result,
         completion_failure,
@@ -403,6 +464,14 @@ describe('POST /query/v2/invocations', () => {
               FROM sys_vqueue_entry_status v
               WHERE v.entry_id IN ('inv_live')
               ORDER BY v.transitioned_at DESC NULLS LAST",
+          "SELECT
+          id,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'restate_doc_error_code') ELSE json_get_str(event_json, 'restate_doc_error_code') END ORDER BY appended_at) AS error_code,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_int(event_json, 'last_failure', 'related_command_index') ELSE json_get_int(event_json, 'related_command_index') END ORDER BY appended_at) AS related_command_index,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'related_command_type') ELSE json_get_str(event_json, 'related_command_type') END ORDER BY appended_at) AS related_command_type
+        FROM sys_journal_events
+        WHERE id IN ('inv_live') AND event_type IN ('TransientError', 'Paused')
+        GROUP BY id",
         ]
       `);
     });
@@ -545,7 +614,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                ss.id AS id
+                ss.id AS id,
+                ss.created_at AS created_at
               FROM sys_invocation_status ss
               WHERE ss.status IN ('invoked')
                 AND ss.target_service_name IN ('myService')
@@ -646,7 +716,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                ss.id AS id
+                ss.id AS id,
+                ss.created_at AS created_at
               FROM sys_invocation_status ss
               WHERE ss.status IN ('invoked', 'completed')
                 AND ss.target_handler_name IN ('run')
@@ -672,7 +743,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                v.entry_id AS id
+                v.entry_id AS id,
+                v.created_at AS created_at
               FROM sys_vqueues v
               WHERE v.stage IN ('inbox', 'finished')
                 AND ((v.stage = 'inbox' AND v.status IN ('new', 'backing-off')) OR (v.stage = 'finished' AND v.status IN ('succeeded')))
@@ -785,7 +857,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                v.entry_id AS id
+                v.entry_id AS id,
+                v.transitioned_at AS transitioned_at
               FROM sys_vqueues v
               ORDER BY v.transitioned_at DESC NULLS LAST
               LIMIT 250",
@@ -871,6 +944,9 @@ describe('POST /query/v2/invocations', () => {
         last_attempt_server,
         last_failure,
         last_failure_error_code,
+        last_failure_related_command_type,
+        last_failure_related_command_index,
+        last_failure_related_entry_index,
         status,
         completion_result,
         completion_failure,
@@ -903,6 +979,14 @@ describe('POST /query/v2/invocations', () => {
               FROM sys_vqueue_entry_status v
               WHERE v.entry_id IN ('inv_a', 'inv_b')
               ORDER BY v.transitioned_at DESC NULLS LAST",
+          "SELECT
+          id,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'restate_doc_error_code') ELSE json_get_str(event_json, 'restate_doc_error_code') END ORDER BY appended_at) AS error_code,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_int(event_json, 'last_failure', 'related_command_index') ELSE json_get_int(event_json, 'related_command_index') END ORDER BY appended_at) AS related_command_index,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'related_command_type') ELSE json_get_str(event_json, 'related_command_type') END ORDER BY appended_at) AS related_command_type
+        FROM sys_journal_events
+        WHERE id IN ('inv_b') AND event_type IN ('TransientError', 'Paused')
+        GROUP BY id",
         ]
       `);
     });
@@ -976,6 +1060,9 @@ describe('POST /query/v2/invocations', () => {
         last_attempt_server,
         last_failure,
         last_failure_error_code,
+        last_failure_related_command_type,
+        last_failure_related_command_index,
+        last_failure_related_entry_index,
         status,
         completion_result,
         completion_failure,
@@ -1131,6 +1218,9 @@ describe('POST /query/v2/invocations', () => {
         last_attempt_server,
         last_failure,
         last_failure_error_code,
+        last_failure_related_command_type,
+        last_failure_related_command_index,
+        last_failure_related_entry_index,
         status,
         completion_result,
         completion_failure,
@@ -1263,6 +1353,9 @@ describe('POST /query/v2/invocations', () => {
         last_attempt_server,
         last_failure,
         last_failure_error_code,
+        last_failure_related_command_type,
+        last_failure_related_command_index,
+        last_failure_related_entry_index,
         status,
         completion_result,
         completion_failure,
@@ -1424,7 +1517,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                ss.id AS id
+                ss.id AS id,
+                ss.created_at AS created_at
               FROM sys_invocation_status ss
               WHERE ss.status IN ('invoked', 'completed')
                 AND ss.target_handler_name IN ('run')
@@ -1463,6 +1557,9 @@ describe('POST /query/v2/invocations', () => {
         last_attempt_server,
         last_failure,
         last_failure_error_code,
+        last_failure_related_command_type,
+        last_failure_related_command_index,
+        last_failure_related_entry_index,
         status,
         completion_result,
         completion_failure,
@@ -1496,6 +1593,14 @@ describe('POST /query/v2/invocations', () => {
                 v.deployment
               FROM sys_vqueue_entry_status v
               WHERE v.entry_id IN ('inv_live', 'inv_finished')",
+          "SELECT
+          id,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'restate_doc_error_code') ELSE json_get_str(event_json, 'restate_doc_error_code') END ORDER BY appended_at) AS error_code,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_int(event_json, 'last_failure', 'related_command_index') ELSE json_get_int(event_json, 'related_command_index') END ORDER BY appended_at) AS related_command_index,
+          last_value(CASE WHEN event_type = 'Paused' THEN json_get_str(event_json, 'last_failure', 'related_command_type') ELSE json_get_str(event_json, 'related_command_type') END ORDER BY appended_at) AS related_command_type
+        FROM sys_journal_events
+        WHERE id IN ('inv_live') AND event_type IN ('TransientError', 'Paused')
+        GROUP BY id",
         ]
       `);
     });
@@ -1628,7 +1733,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                ss.id AS id
+                ss.id AS id,
+                ss.created_at AS created_at
               FROM (
                   SELECT
                     id,
@@ -1704,7 +1810,8 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                ss.id AS id
+                ss.id AS id,
+                ss.created_at AS created_at
               FROM (
                   SELECT
                     id,
@@ -1722,8 +1829,8 @@ describe('POST /query/v2/invocations', () => {
       `);
     });
 
-    it('bounds the VQueue side before the sampled service semi-join', async () => {
-      await post('/v2/invocations', {
+    it('reads entries exactly before a service semi-join when entries lack target columns', async () => {
+      const response = await post('/v2/invocations', {
         filters: [
           {
             field: 'status',
@@ -1740,21 +1847,15 @@ describe('POST /query/v2/invocations', () => {
         ],
         mode: { type: 'sampled', sampleSize: 50000 },
       });
+      const body = await response.json();
 
+      expect(body).toMatchObject({ mode: 'exact', isPartial: false });
+      expect(body.sample).toBeUndefined();
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
                 v.entry_id AS id
-              FROM (
-                  SELECT
-                    id,
-                    entry_id,
-                    stage,
-                    status
-                  FROM sys_vqueues v
-                  WHERE v.stage = 'inbox'
-                  LIMIT 50000
-                ) v
+              FROM sys_vqueues v
               WHERE v.id IN (
                 SELECT vm.id
                 FROM sys_vqueue_meta vm
@@ -1765,11 +1866,20 @@ describe('POST /query/v2/invocations', () => {
                 AND v.stage = 'inbox'
                 AND (v.stage = 'inbox' AND v.status IN ('backing-off'))
               LIMIT 250",
+          "SELECT
+                COUNT(1) AS queue_count
+              FROM (
+                SELECT vm.id
+                FROM sys_vqueue_meta vm
+                WHERE vm.service_name IN ('myService')
+                  AND (vm.num_inbox > 0)
+                LIMIT 100001
+              ) limited_service_queues",
         ]
       `);
     });
 
-    it('samples one VQueue branch for mixed live statuses and service', async () => {
+    it('reads one VQueue branch exactly for mixed live statuses and service', async () => {
       await post('/v2/invocations', {
         filters: [
           {
@@ -1792,18 +1902,9 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT
-                v.entry_id AS id
-              FROM (
-                  SELECT
-                    id,
-                    entry_id,
-                    stage,
-                    status,
-                    created_at
-                  FROM sys_vqueues v
-                  WHERE v.stage IN ('inbox', 'paused')
-                  LIMIT 1000
-                ) v
+                v.entry_id AS id,
+                v.created_at AS created_at
+              FROM sys_vqueues v
               WHERE v.id IN (
                 SELECT vm.id
                 FROM sys_vqueue_meta vm
@@ -1815,6 +1916,15 @@ describe('POST /query/v2/invocations', () => {
                 AND ((v.stage = 'inbox' AND v.status IN ('yielded')) OR v.stage = 'paused')
               ORDER BY v.created_at DESC NULLS LAST
               LIMIT 250",
+          "SELECT
+                COUNT(1) AS queue_count
+              FROM (
+                SELECT vm.id
+                FROM sys_vqueue_meta vm
+                WHERE vm.service_name IN ('myService')
+                  AND (vm.num_inbox > 0 OR vm.num_paused > 0)
+                LIMIT 100001
+              ) limited_service_queues",
         ]
       `);
     });
@@ -1938,11 +2048,11 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toEqual([]);
     });
 
-    it('rejects num_errors as a filter', async () => {
+    it('rejects a filter field the list doesn’t know', async () => {
       const response = await post('/v2/invocations', {
         filters: [
           {
-            field: 'num_errors',
+            field: 'retry_count',
             type: 'NUMBER',
             operation: 'GREATER_THAN',
             value: 0,
@@ -1952,7 +2062,7 @@ describe('POST /query/v2/invocations', () => {
 
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({
-        message: 'Unsupported invocation filter field: num_errors',
+        message: 'Unsupported invocation filter field: retry_count',
       });
       expect(sql).toEqual([]);
     });

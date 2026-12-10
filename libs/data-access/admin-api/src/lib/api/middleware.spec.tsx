@@ -409,7 +409,8 @@ describe('/query UI table flags', () => {
       ).toMatchInlineSnapshot(`
         [
           "SELECT
-                ss.id AS id
+                ss.id AS id,
+                ss.transitioned_at AS transitioned_at
               FROM sys_invocation_status ss
               WHERE ss.target_handler_name = 'run'
               ORDER BY ss.transitioned_at DESC NULLS LAST

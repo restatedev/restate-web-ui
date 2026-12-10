@@ -134,11 +134,7 @@ export function createFetcherWithCodec(
     });
     const token = getAuthToken();
 
-    if (
-      token &&
-      (!nextRequest.headers.has('Authorization') ||
-        nextRequest.headers.get('Authorization') === 'Bearer 123')
-    ) {
+    if (token && !nextRequest.headers.has('Authorization')) {
       nextRequest.headers.set('Authorization', `Bearer ${token}`);
     }
 

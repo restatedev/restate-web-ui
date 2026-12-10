@@ -324,6 +324,119 @@ describe('ServiceTarget', () => {
     ).toContain('[&_[data-chip]]:[--chip-height:1.5rem]');
   });
 
+  it('fits a scoped keyed target into separate chips that shrink by priority', () => {
+    const { container } = renderTarget(
+      <ServiceTarget
+        scope="tenant-a"
+        service="Counter"
+        serviceKey="0b8c2f9e-41b8-4d0e-9c55-6a2d1e7f3c19"
+        handler="add"
+        serviceType="VirtualObject"
+        density="fit"
+      />,
+    );
+
+    const group = container.querySelector('[data-chip-group]');
+    expect(group?.getAttribute('class')).toContain('@container/chips');
+    expect(screen.queryByText('SCOPE')).toBeNull();
+    expect(screen.getByText('tenant-a').getAttribute('class')).toContain(
+      '@max-[16rem]/chips:sr-only',
+    );
+    const chips = container.querySelectorAll('[data-chip]');
+    expect(chips).toHaveLength(4);
+    expect(chips[0]?.getAttribute('class')).toContain('flex-[0_40_auto]');
+    expect(chips[1]?.getAttribute('class')).toContain('flex-[0_3_auto]');
+    expect(chips[2]?.getAttribute('class')).toContain(
+      '@max-[12rem]/chips:hidden',
+    );
+    expect(chips[2]?.getAttribute('class')).toContain('min-w-19');
+    expect(chips[2]?.getAttribute('class')).toContain('flex-[0_10_auto]');
+    expect(chips[3]?.getAttribute('class')).toContain('flex-[0_1_auto]');
+    expect(
+      screen.getByText('0b8c2f9e-41b8-4d0e-9c55-6a2d1e7f3').textContent,
+    ).toBe('0b8c2f9e-41b8-4d0e-9c55-6a2d1e7f3');
+    expect(screen.getByText('c19')).toBeTruthy();
+    expect(screen.getByText('add()').getAttribute('class')).toContain(
+      'text-muted',
+    );
+    expect(
+      screen
+        .getByRole('link', { name: 'Open Counter / add handler' })
+        .getAttribute('href'),
+    ).toBe('/services/Counter?handler=add');
+    expect(container.querySelector('[data-target-link-chevron]')).toBeNull();
+  });
+
+  it('keeps a short fit key at its own width instead of a minimum width', () => {
+    const { container } = renderTarget(
+      <ServiceTarget
+        service="LightStore"
+        serviceKey="cap"
+        handler="reserve"
+        serviceType="VirtualObject"
+        density="fit"
+      />,
+    );
+
+    const key = container.querySelectorAll('[data-chip]')[1];
+    expect(key?.textContent).toBe('cap');
+    expect(key?.getAttribute('class')).toContain('flex-none');
+    expect(key?.getAttribute('class')).toContain('@max-[12rem]/chips:hidden');
+    expect(key?.getAttribute('class')).not.toContain('min-w-19');
+  });
+
+  it('fits a service-only target into one fading chip', () => {
+    const { container } = renderTarget(
+      <ServiceTarget
+        service="Greeter"
+        handler="greet"
+        showHandler={false}
+        serviceType="Service"
+        density="fit"
+      />,
+    );
+
+    expect(container.querySelectorAll('[data-chip]')).toHaveLength(1);
+    expect(screen.getByText('Greeter').hasAttribute('data-chip-text')).toBe(
+      true,
+    );
+  });
+
+  it('keeps trailing content and end content in a fit target', () => {
+    const { container, rerender } = renderTarget(
+      <ServiceTarget
+        service="Greeter"
+        handler="greet"
+        serviceType="Service"
+        density="fit"
+        endContent="end"
+      >
+        trailing
+      </ServiceTarget>,
+    );
+
+    expect(container.querySelectorAll('[data-chip]')).toHaveLength(3);
+    expect(screen.getByText('trailing')).toBeTruthy();
+    expect(
+      screen.getByText('end').hasAttribute('data-service-target-end-content'),
+    ).toBe(true);
+
+    rerender(
+      <MemoryRouter>
+        <ServiceTarget
+          service="Greeter"
+          handler="greet"
+          serviceType="Service"
+          density="fit"
+          endContent="end"
+        />
+      </MemoryRouter>,
+    );
+
+    expect(container.querySelectorAll('[data-chip]')).toHaveLength(2);
+    expect(screen.getByText('end')).toBeTruthy();
+  });
+
   it('renders trailing compatibility content in its own chip', () => {
     renderTarget(
       <ServiceTarget service="Greeter" handler="greet" serviceType="Service">

@@ -7,7 +7,7 @@ import {
   toggleValues,
   type PopulationEntry,
 } from './model';
-import { RailCheckRow, RailCount, type RailCountTone } from './RailList';
+import { RailCheckRow, RailCount, type RailCountTone } from '@restate/ui-rail';
 import {
   countTone,
   splitStatusGroups,

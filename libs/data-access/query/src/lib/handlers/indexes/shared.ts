@@ -93,6 +93,7 @@ export async function selectFromIndex<
   {
     keys,
     where,
+    clauses = [],
     columns,
     sorted = false,
     orderBy,
@@ -101,6 +102,7 @@ export async function selectFromIndex<
   }: {
     keys?: IndexKeys<Key>;
     where?: IndexWhere<Key>;
+    clauses?: readonly string[];
     columns?: readonly Column[];
     sorted?: boolean;
     orderBy?: string;
@@ -115,7 +117,7 @@ export async function selectFromIndex<
     buildSql({
       table: table.name,
       columns: columns ?? table.columns,
-      where: whereClauses(table, keys, where),
+      where: [...whereClauses(table, keys, where), ...clauses],
       orderBy: sorted ? table.order : orderBy,
       limit,
     }),

@@ -1,7 +1,7 @@
 import { withConfirmation } from '@restate/ui-dialog';
 import { FormEvent } from 'react';
 import {
-  useGetInvocationJournalWithInvocationV2,
+  useGetCachedInvocationJournalWithInvocationV2,
   useRestartWorkflowAsNew,
 } from '@restate/data-access-admin-api-hooks';
 import { showSuccessNotification } from '@restate/ui-notification';
@@ -20,7 +20,7 @@ function RestartWorkflowContent() {
   const [searchParams] = useSearchParams();
   const invocationId = searchParams.get(RESTART_AS_NEW_WORKFLOW_QUERY_PARAM);
 
-  const journalQuery = useGetInvocationJournalWithInvocationV2(
+  const journalQuery = useGetCachedInvocationJournalWithInvocationV2(
     String(invocationId),
     {
       refetchOnMount: false,
