@@ -677,27 +677,18 @@ export function PanelTable<
         scrollElement={scrollEdgesElement}
         contentKey={columnWidths}
       >
-        {isVirtualized ? (
-          <div
-            ref={setDataTableScrollEl}
-            data-panel-table-body-scroll
-            style={bodyHeadingStyle}
-            className={dataTableScroll({
-              className: bodyContainerClassName,
-            })}
-          >
-            {body}
-          </div>
-        ) : (
-          <div
-            ref={setDataTableScrollEl}
-            data-panel-table-body-scroll
-            style={bodyHeadingStyle}
-            className={dataTableScroll({ className: bodyContainerClassName })}
-          >
+        <div
+          ref={setDataTableScrollEl}
+          data-panel-table-body-scroll
+          style={bodyHeadingStyle}
+          className={dataTableScroll({ className: bodyContainerClassName })}
+        >
+          {isVirtualized ? (
+            body
+          ) : (
             <ResizableTableContainer>{body}</ResizableTableContainer>
-          </div>
-        )}
+          )}
+        </div>
       </ScrollEdgeFades>
     </>
   );

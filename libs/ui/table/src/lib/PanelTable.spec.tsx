@@ -1233,17 +1233,19 @@ describe('PanelTable windowed', () => {
   it('moves between the controls of a light cell with arrow keys like a live cell', () => {
     render(renderWithActions());
     const trigger = screen.getByRole('button', { name: 'Actions for Item 1' });
+    const link = screen.getByRole('link', { name: 'Open Item 1' });
     expect(trigger.closest('[data-light-cell]')).not.toBeNull();
 
-    act(() => trigger.focus());
-    fireEvent.keyDown(trigger, { key: 'ArrowLeft' });
-    expect(document.activeElement).toBe(
-      screen.getByRole('link', { name: 'Open Item 1' }),
-    );
+    fireEvent.pointerDown(link, { pointerId: 1, pointerType: 'mouse' });
+    act(() => link.focus());
+    fireEvent.pointerUp(link, { pointerId: 1, pointerType: 'mouse' });
+    fireEvent.keyDown(link, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(trigger);
 
-    fireEvent.keyDown(document.activeElement as Element, {
-      key: 'ArrowRight',
-    });
+    fireEvent.keyDown(trigger, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(link);
+
+    fireEvent.keyDown(link, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(trigger);
 
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
@@ -1258,22 +1260,79 @@ describe('PanelTable windowed', () => {
         <button type="button">Outside</button>
       </>,
     );
-    const trigger = screen.getByRole('button', { name: 'Actions for Item 1' });
-    act(() => trigger.focus());
+    const link = screen.getByRole('link', { name: 'Open Item 1' });
+    fireEvent.pointerDown(link, { pointerId: 1, pointerType: 'mouse' });
+    act(() => link.focus());
+    fireEvent.pointerUp(link, { pointerId: 1, pointerType: 'mouse' });
 
     act(() => screen.getByRole('button', { name: 'Outside' }).focus());
 
-    expect(trigger.isConnected).toBe(true);
-    expect(trigger.closest('[data-light-cell]')).not.toBeNull();
+    expect(link.isConnected).toBe(true);
+    expect(link.closest('[data-light-cell]')).not.toBeNull();
+  });
+
+  it('returns focus to the last focused control when focus comes back to its light cell', async () => {
+    render(
+      <>
+        {renderWithActions()}
+        <button type="button">Outside</button>
+      </>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Actions for Item 1' });
+    const link = screen.getByRole('link', { name: 'Open Item 1' });
+    fireEvent.pointerDown(link, { pointerId: 1, pointerType: 'mouse' });
+    act(() => link.focus());
+    fireEvent.pointerUp(link, { pointerId: 1, pointerType: 'mouse' });
+    fireEvent.keyDown(link, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(trigger);
+
+    act(() => screen.getByRole('button', { name: 'Outside' }).focus());
+    act(() => trigger.closest<HTMLElement>('[data-light-cell]')?.focus());
+
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
+  it('keeps a light cell in place when the pointer focuses it', () => {
+    render(renderWithActions());
+    const cell = screen
+      .getByRole('link', { name: 'Open Item 1' })
+      .closest<HTMLElement>('[data-light-cell]');
+    expect(cell).not.toBeNull();
+
+    fireEvent.pointerDown(cell as HTMLElement, {
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+    act(() => cell?.focus());
+    fireEvent.pointerUp(cell as HTMLElement, {
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+
+    expect(cell?.isConnected).toBe(true);
+    expect(cell?.hasAttribute('data-light-cell')).toBe(true);
+  });
+
+  it('keeps focus in the first row when ArrowUp has no row to move to', () => {
+    render(renderWithActions());
+    act(() => screen.getByRole('rowheader', { name: 'Item 0' }).focus());
+    fireEvent.keyDown(document.activeElement as Element, {
+      key: 'ArrowRight',
+    });
+    expect(rowOf('Item 0').contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.closest('[data-light-cell]')).toBeNull();
+
+    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowUp' });
+
+    expect(rowOf('Item 0').contains(document.activeElement)).toBe(true);
   });
 
   it('returns focus to the menu button of a light cell when its menu closes', async () => {
     render(renderWithActions());
     const trigger = screen.getByRole('button', { name: 'Actions for Item 1' });
-    act(() => trigger.focus());
-    fireEvent.keyDown(trigger, { key: 'Enter' });
-    fireEvent.keyUp(trigger, { key: 'Enter' });
-    const menu = screen.getByRole('menu');
+    fireEvent.pointerDown(trigger, { pointerId: 1, pointerType: 'mouse' });
+    fireEvent.pointerUp(trigger, { pointerId: 1, pointerType: 'mouse' });
+    const menu = await screen.findByRole('menu');
 
     fireEvent.keyDown(menu, { key: 'Escape' });
 

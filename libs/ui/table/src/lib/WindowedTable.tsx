@@ -15,6 +15,7 @@ import {
   type ComponentProps,
   type ContextType,
   type CSSProperties,
+  type FocusEvent as ReactFocusEvent,
   type PropsWithChildren,
   type ReactNode,
 } from 'react';
@@ -100,7 +101,30 @@ const WindowedTableContext = createContext<WindowedTableOptions>({
 
 const PersistedKeysContext = createContext<RootProps['persistedKeys']>(null);
 
-const FocusCellContext = createContext<(key: Key) => void>(() => undefined);
+interface LightCells {
+  focus: (key: Key, event: ReactFocusEvent<HTMLElement>) => void;
+  isHeld: (key: Key) => boolean;
+  getActiveCell: () => Element | null;
+}
+
+function getFocusables(cell: Element) {
+  return Array.from(cell.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (element) =>
+      element.checkVisibility?.({ visibilityProperty: true }) ?? true,
+  );
+}
+
+function copyRowCollection(cell: HTMLElement | null) {
+  const collection =
+    cell?.closest<HTMLElement>('[role=row]')?.dataset.collection;
+  if (cell && collection) cell.dataset.collection = collection;
+}
+
+const LightCellsContext = createContext<LightCells>({
+  focus: () => undefined,
+  isHeld: () => false,
+  getActiveCell: () => null,
+});
 
 type LayoutDelegate = NonNullable<CollectionRenderer['layoutDelegate']>;
 
@@ -297,30 +321,6 @@ function getStaticRowsInUse(container: Element, rows: readonly { key: Key }[]) {
   return keys;
 }
 
-const lightCellKeys = new WeakMap<Element, Key>();
-let lastFocusedLightCell: Element | null = null;
-
-function getLightCellsInUse() {
-  const keys = new Set<Key>();
-  const active = document.activeElement;
-  const elements = [
-    ...document.querySelectorAll(`${LIGHT_CELL} [aria-expanded=true]`),
-    ...(active ? [active] : []),
-  ];
-  for (const element of elements) {
-    const cell = element.parentElement?.closest(LIGHT_CELL);
-    const key = cell ? lightCellKeys.get(cell) : undefined;
-    if (key != null) keys.add(key);
-  }
-  const last = lastFocusedLightCell?.isConnected ? lastFocusedLightCell : null;
-  const lastKey =
-    last && !last.closest('[role=grid],[role=treegrid]')?.contains(active)
-      ? lightCellKeys.get(last)
-      : undefined;
-  if (lastKey != null) keys.add(lastKey);
-  return keys;
-}
-
 function addKeys(keys: Key[]) {
   return (current: ReadonlySet<Key>) => {
     let next: Set<Key> | null = null;
@@ -421,7 +421,7 @@ function RowCells({
 }: Pick<BranchProps, 'collection' | 'parent'>) {
   const { columnWidths } = useContext(WindowedTableContext);
   const persistedKeys = useContext(PersistedKeysContext);
-  const focusCell = useContext(FocusCellContext);
+  const lightCells = useContext(LightCellsContext);
   const state = useContext(TableStateContext);
   const tableCollection = collection as TableCollection;
   const columns = tableCollection.columns;
@@ -430,11 +430,12 @@ function RowCells({
   const level = (parent.level ?? 0) + 1;
   const tree = getTreeRow(tableCollection, parent);
   const treeColumn = state?.treeColumn;
-  let lightCellsInUse: Set<Key> | null = null;
-  const isLightCellInUse = (key: Key) => {
-    lightCellsInUse ??= getLightCellsInUse();
-    return lightCellsInUse.has(key);
-  };
+  const activeCell = lightCells.getActiveCell();
+  const activeColumn =
+    activeCell?.closest('[role=row]')?.getAttribute('data-key') ===
+    String(parent.key)
+      ? activeCell?.getAttribute('aria-colindex')
+      : null;
   return Array.from(collection.getChildren?.(parent.key) ?? [], (node) => {
     const cell = node as TableCellNode;
     const start = cell.colIndex ?? cell.index;
@@ -449,7 +450,9 @@ function RowCells({
         (tableCollection.rowHeaderColumnKeys?.has(column.key) ||
           column.props?.isRowHeader),
       ) ||
-      (isPromoted && !isLightCellInUse(cell.key));
+      (activeColumn === String(start + 1)
+        ? !activeCell?.hasAttribute('data-light-cell')
+        : isPromoted && !lightCells.isHeld(cell.key));
     if (isLive) {
       return (
         <div
@@ -481,7 +484,7 @@ function RowCells({
           isExpanded={tree.isExpanded}
           hasChildItems={tree.hasChildItems}
           isTreeColumn={isTreeColumn}
-          onFocusCell={focusCell}
+          onFocusCell={lightCells.focus}
           values={
             needsValues
               ? {
@@ -579,7 +582,7 @@ const StaticCell = memo(function StaticCell({
   hasChildItems: boolean;
   isTreeColumn: boolean;
   values: Record<string, unknown> | undefined;
-  onFocusCell?: (key: Key) => void;
+  onFocusCell?: LightCells['focus'];
 }>) {
   const start = cell.colIndex ?? cell.index;
   const content = cell.props?.children;
@@ -592,22 +595,12 @@ const StaticCell = memo(function StaticCell({
       <div
         id={isRowHeader ? id : undefined}
         role={isRowHeader ? 'rowheader' : 'gridcell'}
-        ref={
-          onFocusCell
-            ? (element) => {
-                if (element) lightCellKeys.set(element, cell.key);
-              }
-            : undefined
-        }
+        ref={onFocusCell ? copyRowCollection : undefined}
         data-light-cell={onFocusCell ? '' : undefined}
+        data-key={onFocusCell ? cell.key : undefined}
         tabIndex={onFocusCell ? -1 : undefined}
         onFocus={
-          onFocusCell
-            ? (event) => {
-                lastFocusedLightCell = event.currentTarget;
-                onFocusCell(cell.key);
-              }
-            : undefined
+          onFocusCell ? (event) => onFocusCell(cell.key, event) : undefined
         }
         className={resolveClassName(
           cell.props?.className,
@@ -867,6 +860,9 @@ function WindowedRows({
   const rowsRef = useRef(rows);
   const selectionManagerRef = useRef(liveState?.selectionManager);
   const pressedPointersRef = useRef<Set<number>>(new Set());
+  const heldLightCellRef = useRef<Key | null>(null);
+  const lastFocusedControlsRef = useRef(new WeakMap<Element, HTMLElement>());
+  const pointerInputRef = useRef(false);
   const [sizerCallbackRef, scrollMargin] = useWindowScrollMargin(sizerRef);
   const cellsPerRow = staticColumns.keys.length;
   const renderWindowOptions = useMemo(
@@ -991,6 +987,9 @@ function WindowedRows({
     };
     rowsRef.current = rows;
     selectionManagerRef.current = liveState?.selectionManager;
+    if (liveState?.selectionManager.focusedKey !== heldLightCellRef.current) {
+      heldLightCellRef.current = null;
+    }
   });
 
   const visibleRange = virtualizer.calculateRange();
@@ -1124,6 +1123,7 @@ function WindowedRows({
     };
     const press = (event: PointerEvent) => {
       pressed.add(event.pointerId);
+      pointerInputRef.current = true;
       endLongPress();
       const hit = event.pointerType === 'touch' ? getStaticTarget(event) : null;
       if (!hit || hit.slot === 'chevron') return;
@@ -1148,6 +1148,9 @@ function WindowedRows({
     const releaseAll = () => {
       pressed.clear();
       endLongPress();
+    };
+    const markKeyboardInput = () => {
+      pointerInputRef.current = false;
     };
     const blockContextMenu = (event: Event) => {
       if (longPress) event.preventDefault();
@@ -1219,12 +1222,7 @@ function WindowedRows({
       event.preventDefault();
       event.stopPropagation();
       const step = ARROW_STEPS[event.key] ?? 0;
-      const focusables = step
-        ? Array.from(cell.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-            (element) =>
-              element.checkVisibility?.({ visibilityProperty: true }) ?? true,
-          )
-        : [];
+      const focusables = step ? getFocusables(cell) : [];
       const index = focusables.indexOf(target);
       const next = index < 0 ? undefined : focusables[index + step];
       if (next) {
@@ -1240,6 +1238,7 @@ function WindowedRows({
     container.addEventListener('contextmenu', blockContextMenu);
     container.addEventListener('click', replayClick, true);
     container.addEventListener('focusin', keepFocusInStaticRow, true);
+    window.addEventListener('keydown', markKeyboardInput, true);
     window.addEventListener('pointerup', release, true);
     window.addEventListener('pointercancel', release, true);
     window.addEventListener('blur', releaseAll);
@@ -1251,6 +1250,7 @@ function WindowedRows({
       container.removeEventListener('contextmenu', blockContextMenu);
       container.removeEventListener('click', replayClick, true);
       container.removeEventListener('focusin', keepFocusInStaticRow, true);
+      window.removeEventListener('keydown', markKeyboardInput, true);
       window.removeEventListener('pointerup', release, true);
       window.removeEventListener('pointercancel', release, true);
       window.removeEventListener('blur', releaseAll);
@@ -1258,8 +1258,38 @@ function WindowedRows({
     };
   }, []);
 
-  const focusCell = useCallback(
-    (key: Key) => selectionManagerRef.current?.setFocusedKey(key),
+  const lightCells = useMemo<LightCells>(
+    () => ({
+      focus: (key, event) => {
+        const cell = event.currentTarget;
+        if (event.target !== cell) {
+          if (event.target instanceof HTMLElement) {
+            lastFocusedControlsRef.current.set(cell, event.target);
+          }
+          if (!pointerInputRef.current) return;
+        } else if (
+          !(event.relatedTarget instanceof Node) ||
+          !cell.contains(event.relatedTarget)
+        ) {
+          requestAnimationFrame(() => {
+            if (document.activeElement !== cell) return;
+            const control = lastFocusedControlsRef.current.get(cell);
+            if (control && cell.contains(control)) control.focus();
+            else getFocusables(cell)[0]?.focus();
+          });
+        }
+        heldLightCellRef.current = key;
+        selectionManagerRef.current?.setFocusedKey(key);
+      },
+      isHeld: (key) => heldLightCellRef.current === key,
+      getActiveCell: () => {
+        const active = document.activeElement;
+        const container = sizerRef.current?.parentElement;
+        return active && container?.contains(active)
+          ? active.closest('[role=gridcell]')
+          : null;
+      },
+    }),
     [],
   );
 
@@ -1330,9 +1360,9 @@ function WindowedRows({
         data-panel-table-skeleton=""
         style={{ ...skeletonStyle, height: virtualizer.getTotalSize() }}
       />
-      <FocusCellContext.Provider value={focusCell}>
+      <LightCellsContext.Provider value={lightCells}>
         {renderedRows}
-      </FocusCellContext.Provider>
+      </LightCellsContext.Provider>
     </>
   );
 }
