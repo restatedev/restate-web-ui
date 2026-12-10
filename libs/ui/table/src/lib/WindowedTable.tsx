@@ -1226,10 +1226,18 @@ function WindowedRows({
     };
     const keepArrowKeysInLightCell = (event: KeyboardEvent) => {
       const target = event.target instanceof HTMLElement ? event.target : null;
-      const cell = target?.parentElement?.closest(LIGHT_CELL);
-      if (!target || !cell || !event.key.startsWith('Arrow') || event.altKey) {
+      if (!target || !event.key.startsWith('Arrow') || event.altKey) return;
+      if (target.matches(LIGHT_CELL)) {
+        const first =
+          event.key === 'ArrowRight' ? getFocusables(target)[0] : undefined;
+        if (!first) return;
+        event.preventDefault();
+        event.stopPropagation();
+        first.focus();
         return;
       }
+      const cell = target.parentElement?.closest(LIGHT_CELL);
+      if (!cell) return;
       event.preventDefault();
       event.stopPropagation();
       const step = ARROW_STEPS[event.key] ?? 0;

@@ -1253,6 +1253,20 @@ describe('PanelTable windowed', () => {
     expect(rowOf('Item 2').contains(document.activeElement)).toBe(true);
   });
 
+  it('moves ArrowRight from a focused light cell into its first control', () => {
+    render(renderWithActions());
+    const link = screen.getByRole('link', { name: 'Open Item 1' });
+    const cell = link.closest<HTMLElement>('[data-light-cell]');
+    fireEvent.pointerDown(link, { pointerId: 1, pointerType: 'mouse' });
+    act(() => link.focus());
+    fireEvent.pointerUp(link, { pointerId: 1, pointerType: 'mouse' });
+    act(() => cell?.focus());
+
+    fireEvent.keyDown(cell as HTMLElement, { key: 'ArrowRight' });
+
+    expect(document.activeElement).toBe(link);
+  });
+
   it('keeps the controls of a focused light cell in place while focus is outside the table', () => {
     render(
       <>
