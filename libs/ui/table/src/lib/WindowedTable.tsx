@@ -1130,7 +1130,8 @@ function WindowedRows({
       if (!container.contains(event.target)) return;
       pressed.add(event.pointerId);
       pointerInputRef.current = true;
-      pressedCellRef.current = event.target.closest('[role=gridcell]');
+      pressedCellRef.current =
+        event.button === 0 ? event.target.closest('[role=gridcell]') : null;
       endLongPress();
       const hit = event.pointerType === 'touch' ? getStaticTarget(event) : null;
       if (!hit || hit.slot === 'chevron') return;
@@ -1160,6 +1161,7 @@ function WindowedRows({
     };
     const markKeyboardInput = () => {
       pointerInputRef.current = false;
+      pressedCellRef.current = null;
     };
     const blockContextMenu = (event: Event) => {
       if (longPress) event.preventDefault();

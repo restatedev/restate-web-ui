@@ -1329,6 +1329,32 @@ describe('PanelTable windowed', () => {
     expect(link.isConnected).toBe(true);
   });
 
+  it.each([
+    ['a right-click', { button: 2 }],
+    ['a Ctrl+click', { button: 0, ctrlKey: true }],
+  ])(
+    'moves keyboard focus into a cell after %s without a release',
+    (_, press) => {
+      render(renderWithActions());
+      const cellOf = () =>
+        screen
+          .getByRole('link', { name: 'Open Item 0' })
+          .closest<HTMLElement>('[role=gridcell]');
+      act(() => screen.getByRole('rowheader', { name: 'Item 0' }).focus());
+      fireEvent.pointerDown(cellOf() as HTMLElement, {
+        pointerId: 1,
+        pointerType: 'mouse',
+        ...press,
+      });
+
+      fireEvent.keyDown(document.activeElement as Element, {
+        key: 'ArrowRight',
+      });
+
+      expect(cellOf()?.contains(document.activeElement)).toBe(true);
+    },
+  );
+
   it('keeps a light cell in place when the pointer focuses it', () => {
     render(renderWithActions());
     const cell = screen
