@@ -35,6 +35,7 @@ import {
 } from './overviewPolling';
 import type { OverviewService } from './sortServices';
 import { getMetadataKeys } from './serviceGroups';
+import { getFailureRateProblem } from './problems';
 
 export function useOverviewData({
   deploymentStatusEnabled,
@@ -170,6 +171,14 @@ export function useOverviewData({
     () => getInvocationStatusBreakdownV2(summary.data),
     [summary.data],
   );
+  const failureRateProblem = useMemo(() => {
+    const stages = summary.data?.stageBuckets;
+    if (!readsEntryIndexes || !stages) return undefined;
+    if (stages.some((stage) => stage.breakdownCanRefine)) return undefined;
+    return getFailureRateProblem(
+      new Map(byStatus.map(({ name, count }) => [name, count])),
+    );
+  }, [readsEntryIndexes, summary.data?.stageBuckets, byStatus]);
   const byStage = useMemo(
     () =>
       (summary.data?.stageBuckets ?? []).map((bucket) => ({
@@ -343,6 +352,7 @@ export function useOverviewData({
     isWaitingError: waiting.isError,
     waitingError: waiting.error,
     attentionGroups: attention.data?.groups,
+    failureRateProblem,
     attentionAsOf: attention.data?.asOf,
     attentionUnavailable,
     refetchAttention,

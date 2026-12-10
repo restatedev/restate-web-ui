@@ -34,7 +34,7 @@ function closeKeys(keys: string[]) {
 
 type SummaryData = components['schemas']['SummaryInvocationsV2Response'];
 
-function showsNeedsAttention(queryClient: QueryClient) {
+function showsProblems(queryClient: QueryClient) {
   return queryClient
     .getQueryCache()
     .findAll({
@@ -61,7 +61,7 @@ function globalInvocationIssues(
         count,
       ]),
     ),
-    { showsNeedsAttention: showsNeedsAttention(queryClient) },
+    { showsProblems: showsProblems(queryClient) },
   );
 }
 
