@@ -137,7 +137,7 @@ export function getInvocationSummaryFacets(
   }
 
   const services =
-    summary.serviceBuckets.length === 0 && summary.total > 0
+    summary.serviceBuckets.length === 0
       ? undefined
       : summary.serviceBuckets.filter(({ isIncluded }) => isIncluded);
   const contextualStages = contextualSummary?.stageBuckets.map((stage) =>
