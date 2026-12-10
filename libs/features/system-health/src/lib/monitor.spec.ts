@@ -68,7 +68,7 @@ function fetchSummary(client: QueryClient, view: string, data: unknown) {
   });
 }
 
-function showNeedsAttention(client: QueryClient) {
+function showProblems(client: QueryClient) {
   return new QueryObserver(client, {
     queryKey: [ATTENTION_PATH],
     queryFn: async () => ({ groups: [], queryDurationMs: 0 }),
@@ -100,18 +100,18 @@ describe('createSystemHealthMonitor', () => {
     ]);
   });
 
-  it('leaves paused, retrying and waiting invocations to Needs attention while it is shown', async () => {
+  it('leaves paused, retrying and waiting invocations to the Problems card while it is shown', async () => {
     const client = new QueryClient();
     cleanup = createSystemHealthMonitor(client).cleanup;
 
     await fetchSummary(client, 'all', SUMMARY_WITH_STUCK_WORK);
     expect(issueLabels()).toHaveLength(4);
 
-    const hideNeedsAttention = showNeedsAttention(client);
+    const hideProblems = showProblems(client);
     await fetchSummary(client, 'all', SUMMARY_WITH_STUCK_WORK);
     expect(issueLabels()).toEqual([]);
 
-    hideNeedsAttention();
+    hideProblems();
     await fetchSummary(client, 'all', SUMMARY_WITH_STUCK_WORK);
     expect(issueLabels()).toHaveLength(4);
   });

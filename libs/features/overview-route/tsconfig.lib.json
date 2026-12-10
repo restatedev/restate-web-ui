@@ -65,6 +65,21 @@
       "path": "../system-health/tsconfig.lib.json"
     },
     {
+      "path": "../../ui/callout/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/badge/tsconfig.lib.json"
+    },
+    {
+      "path": "../service-target/tsconfig.lib.json"
+    },
+    {
+      "path": "../invocations-route/tsconfig.lib.json"
+    },
+    {
+      "path": "../batch-operations/tsconfig.lib.json"
+    },
+    {
       "path": "../../ui/heading/tsconfig.lib.json"
     },
     {
@@ -72,18 +87,6 @@
     },
     {
       "path": "../explainers/tsconfig.lib.json"
-    },
-    {
-      "path": "../service-target/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/metric-comparison/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/callout/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/badge/tsconfig.lib.json"
     },
     {
       "path": "../../ui/popover/tsconfig.lib.json"
@@ -131,9 +134,6 @@
       "path": "../../ui/split-button/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/icons/tsconfig.lib.json"
-    },
-    {
       "path": "../../ui/dropdown/tsconfig.lib.json"
     },
     {
@@ -159,6 +159,9 @@
     },
     {
       "path": "../../ui/loading/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/icons/tsconfig.lib.json"
     },
     {
       "path": "../../ui/error/tsconfig.lib.json"

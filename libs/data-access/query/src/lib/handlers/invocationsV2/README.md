@@ -319,26 +319,30 @@ when one of its locks gets stuck.
 
 ## `POST /query/v2/invocations/attention`
 
-The invocations that Needs attention on Overview lists, per service and handler:
+The invocations that the Problems card on Overview lists, per service and handler:
 paused, backing off in the inbox, running again after failed attempts, running
 for 15 minutes or more without errors, failing more often than usual in the
-last hour, and pinned to a deployment that is no longer registered. Each group
-says how many joined it in the last hour and when the oldest was created, and up
-to ten groups carry the latest error of one of their invocations. Since 1.8.2 an
+last hour, and pinned to a deployment that is no longer registered (one group
+per service and deployment). Each group says how many joined it in the last hour
+and when the oldest was created, or for paused groups when the first one paused,
+and up to ten groups carry the latest error of one of their invocations, the
+newest groups first. The sample is the latest invocation of the last hour, or
+for a group without one the smallest id, which keeps the same sample, and so the
+same row, from one refresh to the next. Since 1.8.2 an
 entry's status follows from its stage, so `status IN ('paused', 'backing-off')`
 is exactly the paused stage plus the inbox entries backing off. Retries that a
 deployment handles without the scheduler stay `running` with no errors counted.
 
 | Scenario           | Query shape                                                                                                                                                                                                                                                   |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Problems           | `SELECT target_service_name, target_handler_name, status, COUNT(1), MIN(created_at), SUM(CASE WHEN created_at >= now - 1 hour …) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') GROUP BY 1, 2, 3`                                     |
+| Problems           | `SELECT target_service_name, target_handler_name, status, COUNT(1), MIN(created_at), MIN(entry_id), SUM(CASE WHEN created_at >= now - 1 hour …) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') GROUP BY 1, 2, 3`                      |
+| Paused since       | `SELECT target_service_name, target_handler_name, MIN(transitioned_at) FROM sys_vqueue_entry_status WHERE status = 'paused' GROUP BY 1, 2`                                                                                                                    |
 | Recent samples     | `SELECT target_service_name, target_handler_name, status, COUNT(1), first_value(entry_id ORDER BY transitioned_at DESC) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND transitioned_at >= now - 1 hour GROUP BY 1, 2, 3`          |
 | Running            | `SELECT target_service_name, target_handler_name, <counts, oldest and a sample of retried entries>, <counts and oldest of the other entries running since 15 minutes or more> FROM sys_vqueue_entry_status WHERE stage = 'running' GROUP BY 1, 2`             |
 | Recent completions | `SELECT target_service_name, target_handler_name, status, COUNT(1), first_value(entry_id ORDER BY transitioned_at DESC) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= now - 1 hour GROUP BY 1, 2, 3`                           |
 | Kept completions   | `SELECT service_name, handler, status, SUM(num_entries) FROM sys_service_stats WHERE stage = 'finished' GROUP BY 1, 2, 3`                                                                                                                                     |
 | Pinned deployments | `SELECT deployment_id, service_name, status, SUM(num_entries) FROM sys_deployment_stats WHERE stage IN ('inbox', 'running', 'suspended', 'paused') GROUP BY 1, 2, 3`, and `GET /deployments`                                                                  |
 | Pinned problems    | Only when deleted deployments hold paused or backing-off invocations: `SELECT target_service_name, target_handler_name, status, COUNT(1) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND deployment IN (deleted) GROUP BY 1, 2, 3` |
-| Any sample         | For a group without changes in the last hour: `SELECT entry_id FROM sys_vqueue_entry_status WHERE status = ? AND target_service_name = ? AND target_handler_name = ? LIMIT 1`                                                                                 |
 | Latest error times | `SELECT id, MAX(appended_at) FROM sys_journal_events WHERE id IN (samples) AND event_type IN ('Paused', 'TransientError') GROUP BY id`                                                                                                                        |
 | Latest errors      | `SELECT id, event_type, appended_at, event_json FROM sys_journal_events WHERE id IN (samples) AND event_type IN (...) AND appended_at IN (latest times)`                                                                                                      |
 | Failures           | `SELECT id, completion_failure, completion_failure_code, completed_at FROM sys_invocation_status WHERE id IN (failed samples)`                                                                                                                                |
@@ -351,7 +355,10 @@ lab), the running read takes the running stage, and the stats don't grow with
 the history. Adding
 `created_at` to a `transitioned_at` range read would make it scan the table: the
 transition index doesn't hold it, which is why the problems and the recent
-samples are two reads.
+samples are two reads. For the same reason the time the first invocation paused
+is its own read: with `transitioned_at` the problems read scans the table
+instead of the `entry_by_status_created` index (checked on a lab with
+`EXPLAIN ANALYZE`), while the paused-only read uses `entry_by_status_transitioned`.
 
 A running entry counts as retried when `num_errors > 0` and it never suspended
 or paused. The error counters never reset, so without that an invocation that

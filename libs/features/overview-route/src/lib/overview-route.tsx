@@ -43,7 +43,7 @@ import { ServicesTable } from './ServicesTable';
 import { DeploymentsTable } from './DeploymentsTable';
 import { CompletionTimeRangeToggle } from './TimeRangeToggle';
 import { CompletedTimelineCard } from './CompletedTimelineCard';
-import { NeedsAttentionCard } from './NeedsAttentionCard';
+import { ProblemsCard } from './ProblemsCard';
 import { useCompletionChart } from './useCompletionChart';
 import { useInFlightChart } from './useInFlightChart';
 
@@ -441,55 +441,11 @@ function HeroGauge({
   );
 }
 
-const heroCellStyles = tv({
-  base: 'flex min-w-0 flex-col',
-  variants: {
-    isPinned: { true: 'self-start' },
-  },
-});
-
-type HeroCard = 'chart' | 'attention';
-
 function HeroCards() {
-  const chartRef = useRef<HTMLDivElement>(null);
-  const attentionRef = useRef<HTMLDivElement>(null);
-  const [expanded, setExpanded] = useState<ReadonlySet<HeroCard>>(new Set());
-  const [heights, setHeights] = useState<Partial<Record<HeroCard, number>>>({});
-  const onExpandedChange = (card: HeroCard) => (isExpanded: boolean) => {
-    if (isExpanded && expanded.size === 0) {
-      setHeights({
-        chart: chartRef.current?.offsetHeight,
-        attention: attentionRef.current?.offsetHeight,
-      });
-    }
-    setExpanded((current) => {
-      const next = new Set(current);
-      if (isExpanded) next.add(card);
-      else next.delete(card);
-      return next;
-    });
-  };
-  const cellProps = (card: HeroCard, other: HeroCard) => {
-    const height = expanded.has(other) ? heights[card] : undefined;
-    return {
-      className: heroCellStyles({ isPinned: height !== undefined }),
-      style: height === undefined ? undefined : { minHeight: height },
-    };
-  };
   return (
-    <div className="relative z-30 grid w-full grid-cols-1 gap-3 px-4 @min-[64rem]/hero:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @min-[108rem]/hero:px-8">
-      <div ref={chartRef} {...cellProps('chart', 'attention')}>
-        <CompletedTimelineCard
-          className="flex-auto"
-          onExpandedChange={onExpandedChange('chart')}
-        />
-      </div>
-      <div ref={attentionRef} {...cellProps('attention', 'chart')}>
-        <NeedsAttentionCard
-          className="flex-auto"
-          onExpandedChange={onExpandedChange('attention')}
-        />
-      </div>
+    <div className="relative z-30 flex w-full flex-col gap-3 px-4 @min-[108rem]/hero:px-8">
+      <ProblemsCard />
+      <CompletedTimelineCard />
     </div>
   );
 }

@@ -23,9 +23,10 @@ type Group = AttentionGroup & { status?: string; sampleId?: string };
 type RemovedDeployments = Map<
   string,
   {
+    service: string;
+    deployment: string;
     count: number;
     byStatus: Map<string, number>;
-    deployments: Map<string, number>;
   }
 >;
 
@@ -98,6 +99,10 @@ function byKind(a: Group, b: Group) {
   );
 }
 
+function isNewGroup(group: Group) {
+  return group.kind === 'failed' || (group.recent ?? 0) > 0;
+}
+
 async function queryProblems(context: QueryContext, since: string) {
   const { rows } = (await context.query(
     `
@@ -107,6 +112,7 @@ async function queryProblems(context: QueryContext, since: string) {
         status,
         COUNT(1) AS count,
         MIN(created_at) AS oldest_at,
+        MIN(entry_id) AS sample_id,
         SUM(CASE WHEN created_at >= ${quoteSqlString(since)} THEN 1 ELSE 0 END) AS created_recently
       FROM sys_vqueue_entry_status
       WHERE ${PROBLEM_STATUSES}
@@ -115,6 +121,29 @@ async function queryProblems(context: QueryContext, since: string) {
     'invocations-v2/attention-problems',
   )) as { rows: Row[] };
   return rows;
+}
+
+async function queryPausedSince(context: QueryContext) {
+  const { rows } = (await context.query(
+    `
+      SELECT
+        target_service_name AS service_name,
+        target_handler_name AS handler,
+        MIN(transitioned_at) AS paused_at
+      FROM sys_vqueue_entry_status
+      WHERE status = 'paused'
+      GROUP BY target_service_name, target_handler_name
+    `.trim(),
+    'invocations-v2/attention-paused-since',
+  )) as { rows: Row[] };
+  const pausedSince = new Map<string, string>();
+  for (const row of rows) {
+    const group = target(row);
+    const pausedAt = dateValue(row.paused_at);
+    if (!group || !pausedAt) continue;
+    pausedSince.set(handlerKey(group.service, group.handler), pausedAt);
+  }
+  return pausedSince;
 }
 
 async function queryRecent(context: QueryContext, since: string) {
@@ -150,6 +179,7 @@ async function queryRecent(context: QueryContext, since: string) {
 function toProblemGroups(
   rows: Row[],
   recent: Map<string, { count: number; sampleId?: string }> | undefined,
+  pausedSince: Map<string, string> | undefined,
 ) {
   return rows.flatMap((row): Group[] => {
     const group = target(row);
@@ -161,7 +191,10 @@ function toProblemGroups(
     const joined = paused
       ? recent && (latest?.count ?? 0)
       : countValue(row.created_recently);
-    const oldestAt = dateValue(row.oldest_at);
+    const oldestAt =
+      (paused && pausedSince?.get(handlerKey(group.service, group.handler))) ||
+      dateValue(row.oldest_at);
+    const sampleId = latest?.sampleId ?? stringValue(row.sample_id);
     return [
       {
         kind: paused ? 'paused' : 'retrying',
@@ -170,7 +203,7 @@ function toProblemGroups(
         ...(joined !== undefined && { recent: Math.min(count, joined) }),
         ...(oldestAt && { oldestAt }),
         status,
-        ...(latest?.sampleId && { sampleId: latest.sampleId }),
+        ...(sampleId && { sampleId }),
       },
     ];
   });
@@ -352,37 +385,27 @@ async function queryRemovedDeployments(
     const count = countValue(row.count);
     if (!deployment || !service || !status || count <= 0) continue;
     if (ids.has(deployment)) continue;
-    const current = removed.get(service) ?? {
+    const key = [deployment, service].join('\x00');
+    const current = removed.get(key) ?? {
+      service,
+      deployment,
       count: 0,
       byStatus: new Map<string, number>(),
-      deployments: new Map<string, number>(),
     };
     current.count += count;
     current.byStatus.set(status, (current.byStatus.get(status) ?? 0) + count);
-    current.deployments.set(
-      deployment,
-      (current.deployments.get(deployment) ?? 0) + count,
-    );
-    removed.set(service, current);
+    removed.set(key, current);
   }
   return removed;
 }
 
 function toRemovedDeploymentGroups(removed: RemovedDeployments): Group[] {
-  return [...removed].map(([service, { count, deployments }]) => {
-    const [deployment] = [...deployments].reduce((top, entry) =>
-      entry[1] > top[1] || (entry[1] === top[1] && entry[0] < top[0])
-        ? entry
-        : top,
-    );
-    return {
-      kind: 'removed-deployment',
-      service,
-      count,
-      deployment,
-      deployments: deployments.size,
-    };
-  });
+  return [...removed.values()].map(({ service, deployment, count }) => ({
+    kind: 'removed-deployment',
+    service,
+    count,
+    deployment,
+  }));
 }
 
 async function queryPinnedProblems(
@@ -391,9 +414,9 @@ async function queryPinnedProblems(
 ) {
   const deployments = [
     ...new Set(
-      [...removed.values()].flatMap(({ byStatus, deployments }) =>
+      [...removed.values()].flatMap(({ byStatus, deployment }) =>
         PROBLEM_STATUS_VALUES.some((status) => byStatus.has(status))
-          ? [...deployments.keys()]
+          ? [deployment]
           : [],
       ),
     ),
@@ -449,27 +472,6 @@ function withoutPinned(groups: Group[], pinned: Map<string, number>) {
       },
     ];
   });
-}
-
-async function queryAnySample(context: QueryContext, group: Group) {
-  if (!group.status) return undefined;
-  const conditions = [
-    `status = ${quoteSqlString(group.status)}`,
-    `target_service_name = ${quoteSqlString(group.service)}`,
-    ...(group.handler
-      ? [`target_handler_name = ${quoteSqlString(group.handler)}`]
-      : []),
-  ];
-  const { rows } = (await context.query(
-    `
-      SELECT entry_id AS sample_id
-      FROM sys_vqueue_entry_status
-      WHERE ${conditions.join('\n        AND ')}
-      LIMIT 1
-    `.trim(),
-    'invocations-v2/attention-sample',
-  )) as { rows: Row[] };
-  return stringValue(rows[0]?.sample_id);
 }
 
 function parseError(row: Row): AttentionError | undefined {
@@ -568,16 +570,10 @@ async function queryCompletionFailures(context: QueryContext, ids: string[]) {
 async function attachErrors(context: QueryContext, groups: Group[]) {
   const sampled = groups
     .filter((group) => SAMPLED_KINDS.has(group.kind))
-    .toSorted(byKind)
+    .toSorted(
+      (a, b) => Number(isNewGroup(b)) - Number(isNewGroup(a)) || byKind(a, b),
+    )
     .slice(0, ERROR_SAMPLES);
-  await Promise.all(
-    sampled
-      .filter((group) => !group.sampleId)
-      .map(async (group) => {
-        const sampleId = await queryAnySample(context, group);
-        if (sampleId) group.sampleId = sampleId;
-      }),
-  );
   const ids = (failed: boolean) => [
     ...new Set(
       sampled.flatMap((group) =>
@@ -617,19 +613,21 @@ export async function attentionInvocationsV2(
   const startedAt = Date.now();
   const asOf = new Date(startedAt).toISOString();
   const since = new Date(startedAt - HOUR_MS).toISOString();
-  const [problems, recent, running, failures, deleted] = await Promise.all([
-    queryProblems(this, since),
-    queryRecent(this, since).catch(() => undefined),
-    check('running', queryRunning(this, startedAt)),
-    check('failures', queryFailures(this, since)),
-    check('deployments', queryDeletedDeployments(this)),
-  ]);
+  const [problems, recent, pausedSince, running, failures, deleted] =
+    await Promise.all([
+      queryProblems(this, since),
+      queryRecent(this, since).catch(() => undefined),
+      queryPausedSince(this).catch(() => undefined),
+      check('running', queryRunning(this, startedAt)),
+      check('failures', queryFailures(this, since)),
+      check('deployments', queryDeletedDeployments(this)),
+    ]);
   const { removed: removedDeployments, pinned } = deleted.value ?? {
     removed: new Map(),
     pinned: new Map<string, number>(),
   };
   const groups = [
-    ...withoutPinned(toProblemGroups(problems, recent), pinned),
+    ...withoutPinned(toProblemGroups(problems, recent, pausedSince), pinned),
     ...toRemovedDeploymentGroups(removedDeployments),
     ...(running.value ?? []),
     ...(failures.value ?? []),

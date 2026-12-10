@@ -158,13 +158,7 @@ function ServiceCompletionsRow({
   );
 }
 
-export function CompletedTimelineCard({
-  className,
-  onExpandedChange,
-}: {
-  className?: string;
-  onExpandedChange?: (isExpanded: boolean) => void;
-}) {
+export function CompletedTimelineCard({ className }: { className?: string }) {
   const { baseUrl, linkParams } = useOverviewContext();
   const navigate = useNavigate();
   const timeline = useCompletedTimeline();
@@ -203,10 +197,6 @@ export function CompletedTimelineCard({
   const visibleServices = showsAllServices
     ? services
     : services.slice(0, VISIBLE_SERVICES);
-  const showAllServices = (showsAll: boolean) => {
-    onExpandedChange?.(showsAll);
-    setShowsAllServices(showsAll);
-  };
   const toggleOutcome = (outcome: CompletedTimelineOutcome) =>
     setHiddenOutcomes((hidden) =>
       hidden.includes(outcome)
@@ -273,7 +263,7 @@ export function CompletedTimelineCard({
         ]}
         selectedTab={view}
         onTabChange={(tab) => {
-          if (showsAllServices) showAllServices(false);
+          if (showsAllServices) setShowsAllServices(false);
           setView(tab as CompletedView);
         }}
         action={rangeDropdown}
@@ -303,7 +293,7 @@ export function CompletedTimelineCard({
             <CardRow>
               <Button
                 variant="ghost"
-                onClick={() => showAllServices(!showsAllServices)}
+                onClick={() => setShowsAllServices(!showsAllServices)}
               >
                 <Icon
                   name={

@@ -95,12 +95,9 @@ export function getServiceIssues({
 
 export function getGlobalIssues(
   globalStatusCounts: Map<string, number>,
-  { showsNeedsAttention = false }: { showsNeedsAttention?: boolean } = {},
+  { showsProblems = false }: { showsProblems?: boolean } = {},
 ): ServiceIssue[] {
-  const issues = checkSlaThresholds(globalStatusCounts);
-  return showsNeedsAttention
-    ? issues.filter(({ status }) => status === 'failed')
-    : issues;
+  return showsProblems ? [] : checkSlaThresholds(globalStatusCounts);
 }
 
 export function issuesSortScore(issues: ServiceIssue[]): number {

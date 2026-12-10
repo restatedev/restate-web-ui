@@ -3712,7 +3712,7 @@ export interface components {
     };
     AttentionInvocationsGroupV2: {
       /**
-       * @description paused: stopped until someone resumes them. retrying: waiting in the inbox for the next attempt after a failure. retrying-running: running again after failed attempts, without having suspended or paused. running-long: running without errors for 15 minutes or more. failed: failed in the last hour, more often than before. removed-deployment: live invocations pinned to a deployment that is no longer registered.
+       * @description paused: stopped until someone resumes them. retrying: waiting in the inbox for the next attempt after a failure. retrying-running: running again after failed attempts, without having suspended or paused. running-long: running without errors for 15 minutes or more. failed: failed in the last hour, more often than before. removed-deployment: live invocations of one service pinned to one deployment that is no longer registered.
        * @enum {string}
        */
       kind:
@@ -3723,7 +3723,7 @@ export interface components {
         | 'failed'
         | 'removed-deployment';
       service: string;
-      /** @description Missing when the server's queues do not name the handler, and for removed-deployment groups, which are per service. */
+      /** @description Missing when the server's queues do not name the handler, and for removed-deployment groups, which are per service and deployment. */
       handler?: string;
       /** @description Invocations in the group. For failed groups, the failures in the last hour. */
       count: number;
@@ -3731,17 +3731,15 @@ export interface components {
       recent?: number;
       /**
        * Format: date-time
-       * @description When the oldest invocation of the group was created, or started running for running-long groups.
+       * @description When the oldest invocation of the group was created. For paused groups, when the first of them paused; for running-long groups, when it started running.
        */
       oldestAt?: string;
       /** @description For failed groups: the share of the handler's completions in the last hour that failed. */
       failureRate?: number;
       /** @description For failed groups: the share of its earlier kept completions that failed. Missing when there are too few to compare. */
       usualFailureRate?: number;
-      /** @description For removed-deployment groups: the removed deployment holding the most of them. */
+      /** @description For removed-deployment groups: the deployment they are pinned to. */
       deployment?: string;
-      /** @description For removed-deployment groups: how many removed deployments they are pinned to. */
-      deployments?: number;
       error?: components['schemas']['AttentionInvocationsErrorV2'];
     };
     AttentionInvocationsErrorV2: {
