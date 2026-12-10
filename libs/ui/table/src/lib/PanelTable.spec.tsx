@@ -1292,6 +1292,43 @@ describe('PanelTable windowed', () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 
+  it('makes a light cell focused with the pointer the tab stop of the table', () => {
+    render(renderWithActions());
+    const cell = screen
+      .getByRole('link', { name: 'Open Item 1' })
+      .closest<HTMLElement>('[data-light-cell]');
+    expect(cell?.tabIndex).toBe(-1);
+
+    fireEvent.pointerDown(cell as HTMLElement, {
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+    act(() => cell?.focus());
+    fireEvent.pointerUp(cell as HTMLElement, {
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+
+    expect(cell?.isConnected).toBe(true);
+    expect(cell?.tabIndex).toBe(0);
+  });
+
+  it('keeps the pressed cell in place when focus has just left it', () => {
+    render(renderWithActions());
+    act(() => screen.getByRole('rowheader', { name: 'Item 0' }).focus());
+    fireEvent.keyDown(document.activeElement as Element, {
+      key: 'ArrowRight',
+    });
+    const link = screen.getByRole('link', { name: 'Open Item 0' });
+    expect(link.closest('[data-light-cell]')).toBeNull();
+    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowLeft' });
+    expect(document.activeElement?.getAttribute('role')).toBe('rowheader');
+
+    fireEvent.pointerDown(link, { pointerId: 1, pointerType: 'mouse' });
+
+    expect(link.isConnected).toBe(true);
+  });
+
   it('keeps a light cell in place when the pointer focuses it', () => {
     render(renderWithActions());
     const cell = screen

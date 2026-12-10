@@ -485,6 +485,7 @@ function RowCells({
           hasChildItems={tree.hasChildItems}
           isTreeColumn={isTreeColumn}
           onFocusCell={lightCells.focus}
+          isTabStop={cell.key === manager?.focusedKey}
           values={
             needsValues
               ? {
@@ -571,6 +572,7 @@ const StaticCell = memo(function StaticCell({
   isTreeColumn,
   values,
   onFocusCell,
+  isTabStop,
   children,
 }: PropsWithChildren<{
   cell: TableCellNode;
@@ -583,6 +585,7 @@ const StaticCell = memo(function StaticCell({
   isTreeColumn: boolean;
   values: Record<string, unknown> | undefined;
   onFocusCell?: LightCells['focus'];
+  isTabStop?: boolean;
 }>) {
   const start = cell.colIndex ?? cell.index;
   const content = cell.props?.children;
@@ -598,7 +601,7 @@ const StaticCell = memo(function StaticCell({
         ref={onFocusCell ? copyRowCollection : undefined}
         data-light-cell={onFocusCell ? '' : undefined}
         data-key={onFocusCell ? cell.key : undefined}
-        tabIndex={onFocusCell ? -1 : undefined}
+        tabIndex={onFocusCell ? (isTabStop ? 0 : -1) : undefined}
         onFocus={
           onFocusCell ? (event) => onFocusCell(cell.key, event) : undefined
         }
@@ -863,6 +866,7 @@ function WindowedRows({
   const heldLightCellRef = useRef<Key | null>(null);
   const lastFocusedControlsRef = useRef(new WeakMap<Element, HTMLElement>());
   const pointerInputRef = useRef(false);
+  const pressedCellRef = useRef<Element | null>(null);
   const [sizerCallbackRef, scrollMargin] = useWindowScrollMargin(sizerRef);
   const cellsPerRow = staticColumns.keys.length;
   const renderWindowOptions = useMemo(
@@ -1122,8 +1126,11 @@ function WindowedRows({
       longPress = null;
     };
     const press = (event: PointerEvent) => {
+      if (!(event.target instanceof Element)) return;
+      if (!container.contains(event.target)) return;
       pressed.add(event.pointerId);
       pointerInputRef.current = true;
+      pressedCellRef.current = event.target.closest('[role=gridcell]');
       endLongPress();
       const hit = event.pointerType === 'touch' ? getStaticTarget(event) : null;
       if (!hit || hit.slot === 'chevron') return;
@@ -1143,10 +1150,12 @@ function WindowedRows({
     };
     const release = (event: PointerEvent) => {
       pressed.delete(event.pointerId);
+      pressedCellRef.current = null;
       if (longPress?.timer) endLongPress();
     };
     const releaseAll = () => {
       pressed.clear();
+      pressedCellRef.current = null;
       endLongPress();
     };
     const markKeyboardInput = () => {
@@ -1232,7 +1241,7 @@ function WindowedRows({
       }
     };
     container.addEventListener('pointermove', promote);
-    container.addEventListener('pointerdown', press, true);
+    window.addEventListener('pointerdown', press, true);
     container.addEventListener(RESTORE_FOCUS_EVENT, restoreLightCellFocus);
     container.addEventListener('keydown', keepArrowKeysInLightCell, true);
     container.addEventListener('contextmenu', blockContextMenu);
@@ -1244,7 +1253,7 @@ function WindowedRows({
     window.addEventListener('blur', releaseAll);
     return () => {
       container.removeEventListener('pointermove', promote);
-      container.removeEventListener('pointerdown', press, true);
+      window.removeEventListener('pointerdown', press, true);
       container.removeEventListener(RESTORE_FOCUS_EVENT, restoreLightCellFocus);
       container.removeEventListener('keydown', keepArrowKeysInLightCell, true);
       container.removeEventListener('contextmenu', blockContextMenu);
@@ -1283,6 +1292,7 @@ function WindowedRows({
       },
       isHeld: (key) => heldLightCellRef.current === key,
       getActiveCell: () => {
+        if (pressedCellRef.current?.isConnected) return pressedCellRef.current;
         const active = document.activeElement;
         const container = sizerRef.current?.parentElement;
         return active && container?.contains(active)
