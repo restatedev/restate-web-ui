@@ -129,7 +129,8 @@ const problemStyles = tv({
     cause: 'flex min-w-0 flex-col',
     title: 'truncate text-xs font-medium text-tertiary',
     detail: 'hidden truncate text-2xs text-muted @min-[60rem]/problems:block',
-    meta: 'truncate text-2xs text-muted tabular-nums @min-[60rem]/problems:hidden',
+    meta: 'flex flex-wrap gap-x-1 text-2xs text-muted tabular-nums @min-[60rem]/problems:hidden',
+    metaPart: 'max-w-full truncate',
     where: 'hidden min-w-0 items-center gap-1 @min-[60rem]/problems:flex',
     more: 'shrink-0 text-2xs text-subtle tabular-nums',
     count: 'justify-self-end',
@@ -158,10 +159,23 @@ function getMore({ handlers, services }: Problem) {
   return Math.max((handlers ?? services ?? []).length - 1, 0);
 }
 
-function whereText(problem: Problem) {
+function whereText(
+  problem: Problem,
+  formatMore = (more: number) => `+${formatNumber(more)}`,
+) {
   if (problem.kind === 'failure-rate') return 'All services';
   const more = getMore(problem);
-  return `${problem.service}${problem.handler ? `/${problem.handler}` : ''}${more > 0 ? ` +${formatNumber(more)}` : ''}`;
+  const where = `${problem.service}${problem.handler ? `/${problem.handler}` : ''}`;
+  return more > 0 ? `${where} ${formatMore(more)}` : where;
+}
+
+function titleText(problem: Problem) {
+  if (problem.kind === 'removed-deployment') {
+    return KINDS[problem.kind].fallback;
+  }
+  return (
+    problem.error?.message ?? problem.reason ?? KINDS[problem.kind].fallback
+  );
 }
 
 function newText(recent: number | undefined, suffix = '') {
@@ -180,24 +194,21 @@ function sinceText(oldestAt: string | undefined, asOf: string | undefined) {
 
 function Title({ problem }: { problem: Problem }) {
   const { error } = problem;
-  if (problem.kind === 'removed-deployment') {
-    return <>{KINDS[problem.kind].fallback}</>;
-  }
-  if (error) {
-    const showCode =
-      error.code !== undefined &&
-      error.code !== 500 &&
-      !error.message.includes(String(error.code));
-    return (
-      <>
-        {showCode && (
-          <code className="mr-1.5 font-mono text-subtle">{error.code}</code>
-        )}
-        {error.message}
-      </>
-    );
-  }
-  return <>{problem.reason ?? KINDS[problem.kind].fallback}</>;
+  const code =
+    problem.kind !== 'removed-deployment' &&
+    error?.code !== undefined &&
+    error.code !== 500 &&
+    !error.message.includes(String(error.code))
+      ? error.code
+      : undefined;
+  return (
+    <>
+      {code !== undefined && (
+        <code className="mr-1.5 font-mono text-subtle">{code}</code>
+      )}
+      {titleText(problem)}
+    </>
+  );
 }
 
 function Detail({ problem }: { problem: Problem }) {
@@ -213,7 +224,8 @@ function Detail({ problem }: { problem: Problem }) {
     if (problem.failureRate === undefined) return null;
     return (
       <>
-        {formatPercent(problem.failureRate)} of calls failed in the last hour
+        {formatPercent(problem.failureRate)} of invocations failed in the last
+        hour
         {problem.usualFailureRate !== undefined &&
           `, usually ${formatPercent(problem.usualFailureRate)}`}
       </>
@@ -269,13 +281,14 @@ function ProblemRow({
     whereText(problem),
     since && `since ${since}`,
     recent && (recent === 'none' ? 'none new in 1 h' : recent),
-  ].filter(Boolean);
+  ].filter((part): part is string => Boolean(part));
+  const label = [
+    titleText(problem),
+    count,
+    whereText(problem, (more) => `and ${formatNumber(more)} more`),
+  ].join(', ');
   return (
-    <CardLinkRow
-      href={href}
-      allowsInteractiveChildren
-      aria-label={`${count}, ${whereText(problem)}`}
-    >
+    <CardLinkRow href={href} allowsInteractiveChildren aria-label={label}>
       <span className={styles.grid()}>
         <Icon name={kind.icon} size="sm" tone="subtle" />
         <span className={styles.cause()}>
@@ -285,7 +298,13 @@ function ProblemRow({
           <span className={styles.detail()}>
             <Detail problem={problem} />
           </span>
-          <span className={styles.meta()}>{meta.join(' · ')}</span>
+          <span className={styles.meta()}>
+            {meta.map((part, index) => (
+              <span key={part} className={styles.metaPart()}>
+                {index < meta.length - 1 ? `${part} ·` : part}
+              </span>
+            ))}
+          </span>
         </span>
         <span className={styles.where()}>
           {problem.kind === 'failure-rate' ? (
