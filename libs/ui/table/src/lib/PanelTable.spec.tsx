@@ -1313,21 +1313,33 @@ describe('PanelTable windowed', () => {
     expect(cell?.tabIndex).toBe(0);
   });
 
-  it('keeps the pressed cell in place when focus has just left it', () => {
-    render(renderWithActions());
-    act(() => screen.getByRole('rowheader', { name: 'Item 0' }).focus());
-    fireEvent.keyDown(document.activeElement as Element, {
-      key: 'ArrowRight',
-    });
-    const link = screen.getByRole('link', { name: 'Open Item 0' });
-    expect(link.closest('[data-light-cell]')).toBeNull();
-    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowLeft' });
-    expect(document.activeElement?.getAttribute('role')).toBe('rowheader');
+  it.each([
+    ['primary', 0],
+    ['middle', 1],
+  ])(
+    'keeps the cell pressed with the %s button in place when focus has just left it',
+    (_, button) => {
+      render(renderWithActions());
+      act(() => screen.getByRole('rowheader', { name: 'Item 0' }).focus());
+      fireEvent.keyDown(document.activeElement as Element, {
+        key: 'ArrowRight',
+      });
+      const link = screen.getByRole('link', { name: 'Open Item 0' });
+      expect(link.closest('[data-light-cell]')).toBeNull();
+      fireEvent.keyDown(document.activeElement as Element, {
+        key: 'ArrowLeft',
+      });
+      expect(document.activeElement?.getAttribute('role')).toBe('rowheader');
 
-    fireEvent.pointerDown(link, { pointerId: 1, pointerType: 'mouse' });
+      fireEvent.pointerDown(link, {
+        pointerId: 1,
+        pointerType: 'mouse',
+        button,
+      });
 
-    expect(link.isConnected).toBe(true);
-  });
+      expect(link.isConnected).toBe(true);
+    },
+  );
 
   it.each([
     ['a right-click', { button: 2 }],

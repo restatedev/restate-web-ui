@@ -1131,7 +1131,7 @@ function WindowedRows({
       pressed.add(event.pointerId);
       pointerInputRef.current = true;
       pressedCellRef.current =
-        event.button === 0 ? event.target.closest('[role=gridcell]') : null;
+        event.button === 2 ? null : event.target.closest('[role=gridcell]');
       endLongPress();
       const hit = event.pointerType === 'touch' ? getStaticTarget(event) : null;
       if (!hit || hit.slot === 'chevron') return;
