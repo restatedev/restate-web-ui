@@ -25,6 +25,6 @@ export const FEATURE_FLAG_METADATA: Record<FeatureFlag, FeatureFlagMetadata> = {
   FEATURE_NEW_OVERVIEW: {
     title: 'New Overview',
     description:
-      'Show problems, completions and wait times on Overview. Needs Restate 1.8.2 or newer with query engine V2 as the default and the index tables.',
+      'Show problems, completions and wait times on Overview. Needs Restate 1.8.2 or newer with query engine V2 as the default and indexes enabled.',
   },
 };
