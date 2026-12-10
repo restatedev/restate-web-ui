@@ -46,6 +46,7 @@ export type BestEffortSysInvocationStatusQueryPlan = CandidateQuery & {
 
 export type SysVqueuesQueryPlan = CandidateQuery & {
   source: 'sys_vqueues';
+  invocationStatusFilters?: InvocationFilterV2[];
 };
 
 export type SysVqueueMetaAndVqueuesQueryPlan = CandidateQuery & {

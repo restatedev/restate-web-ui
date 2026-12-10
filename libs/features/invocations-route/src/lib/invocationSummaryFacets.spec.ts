@@ -180,6 +180,53 @@ describe('getInvocationSummaryFacets', () => {
     ]);
   });
 
+  it('takes stage counts from the filtered request when the population has no service buckets', () => {
+    const inboxStage = required(summary.stageBuckets[0]);
+    const finishedStage = required(summary.stageBuckets[1]);
+    const facets = getInvocationSummaryFacets(
+      { ...summary, isPartial: true, serviceBuckets: [] },
+      [serviceFilter],
+      {
+        ...summary,
+        total: 12,
+        stageBuckets: [
+          { ...inboxStage, count: 9 },
+          { ...finishedStage, count: 3 },
+        ],
+      },
+    );
+
+    expect(facets.byStage.map(({ count }) => count)).toEqual([9, 3]);
+  });
+
+  it('takes stage counts from the filtered request when the sample found nothing', () => {
+    const inboxStage = required(summary.stageBuckets[0]);
+    const finishedStage = required(summary.stageBuckets[1]);
+    const facets = getInvocationSummaryFacets(
+      {
+        ...summary,
+        isPartial: true,
+        total: 0,
+        stageBuckets: [
+          { ...inboxStage, count: 0 },
+          { ...finishedStage, count: 0 },
+        ],
+        serviceBuckets: [],
+      },
+      [serviceFilter],
+      {
+        ...summary,
+        total: 5000,
+        stageBuckets: [
+          { ...inboxStage, count: 5000 },
+          { ...finishedStage, count: 0 },
+        ],
+      },
+    );
+
+    expect(facets.byStage.map(({ count }) => count)).toEqual([5000, 0]);
+  });
+
   it('does not replace a pending contextual breakdown with coarse service buckets', () => {
     const facets = getInvocationSummaryFacets(summary, [serviceFilter]);
 

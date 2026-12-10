@@ -35,13 +35,18 @@ export function sourcePlansToExecute(
       sourcePlan.coverage === 'full',
   );
   const fullPlan =
-    fullPlans.find((sourcePlan) => sourcePlan.source === 'sys_vqueues') ??
+    fullPlans.find(
+      (sourcePlan) =>
+        sourcePlan.source === 'sys_vqueues' &&
+        !sourcePlan.invocationStatusFilters,
+    ) ??
     fullPlans.find(
       (sourcePlan) => sourcePlan.source === 'sys_invocation_status',
     ) ??
     fullPlans.find(
       (sourcePlan) => sourcePlan.source === 'sys_vqueue_meta_and_sys_vqueues',
     ) ??
+    fullPlans.find((sourcePlan) => sourcePlan.source === 'sys_vqueues') ??
     fullPlans.find(
       (sourcePlan) => sourcePlan.source === 'best_effort_sys_invocation_status',
     ) ??
@@ -149,6 +154,8 @@ async function queryCandidates(
           matchedStatusAtSelection: query.statuses !== undefined,
         })),
         isCapped: result.rows.length >= limit,
+        partial: result.partial,
+        mode: result.mode,
       };
     }
 

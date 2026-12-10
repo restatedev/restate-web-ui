@@ -12,6 +12,7 @@ import {
 } from './shared.js';
 import { queryInvocationSummaryFromInvocationStatusAndState } from './summary/queryInvocationSummaryFromInvocationStatusAndState.js';
 import { queryInvocationSummaryFromVqueues } from './summary/queryInvocationSummaryFromVqueues.js';
+import { queryInvocationSummaryFromEntries } from './summary/queryInvocationSummaryFromEntries.js';
 import type { InvocationSummaryQueryResult } from './summary/types.js';
 import { createInvocationSummaryQueryPlan } from './summary/createInvocationSummaryQueryPlan.js';
 import { queryInvocationCountV2 } from './summary/queryInvocationCountV2.js';
@@ -21,6 +22,7 @@ import {
   queryInvocationSummaryFromStats,
 } from './summary/statsSources.js';
 import { countInvocationsFromIndexes } from './list/indexedInvocationCandidates.js';
+import { withIdsMatchingEntryFilters } from './list/invocationIdFilters.js';
 import { matchesStringFilter } from './summary/matchesStringFilter.js';
 
 export type SummaryInvocationsV2Args =
@@ -69,11 +71,12 @@ export async function summaryInvocationsV2(
       deploymentBuckets,
     });
   }
+  const queryFilters = await withIdsMatchingEntryFilters(this, filters);
   const indexedCount =
     view !== 'count'
       ? undefined
-      : ((await queryInvocationCountFromStats(this, filters)) ??
-        (await countInvocationsFromIndexes(this, filters)));
+      : ((await queryInvocationCountFromStats(this, queryFilters)) ??
+        (await countInvocationsFromIndexes(this, queryFilters)));
   if (indexedCount !== undefined) {
     return Response.json({
       queryDurationMs: performance.now() - queryStartedAt,
@@ -88,7 +91,7 @@ export async function summaryInvocationsV2(
     });
   }
   if (view === 'count') {
-    const countResult = await queryInvocationCountV2(this, filters, mode);
+    const countResult = await queryInvocationCountV2(this, queryFilters, mode);
     if ('error' in countResult) return badRequest(countResult.error);
     const countMode = countResult.mode ?? mode;
     return Response.json({
@@ -123,7 +126,7 @@ export async function summaryInvocationsV2(
 
   const { selectedPlan } = createInvocationSummaryQueryPlan(
     this,
-    appliedFilters,
+    queryFilters.filter((filter) => !highlightedFields.has(filter.field)),
     mode,
     view,
   );
@@ -145,6 +148,13 @@ export async function summaryInvocationsV2(
     result = statsResult;
   } else if (selectedPlan.source === 'sys_vqueue_meta_and_sys_vqueues') {
     result = await queryInvocationSummaryFromVqueues(
+      this,
+      mode,
+      selectedPlan.filters,
+      view,
+    );
+  } else if (selectedPlan.source === 'vqueue_entries') {
+    result = await queryInvocationSummaryFromEntries(
       this,
       mode,
       selectedPlan.filters,

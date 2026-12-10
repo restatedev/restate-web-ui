@@ -11,6 +11,7 @@ import { selectVqueueInvocationCandidates } from './list/selectVqueueInvocationC
 import { queryVqueueCandidateStatusesByIds } from './list/queryVqueueCandidateStatusesByIds.js';
 import { selectInvocationCandidatesFromIndexes } from './list/indexedInvocationCandidates.js';
 import { readUpToSortValue } from './list/invocationListCursor.js';
+import { invocationIdsMatchingEntryFilters } from './list/invocationIdFilters.js';
 import type {
   InvocationCandidate,
   InvocationStatusSelection,
@@ -51,23 +52,6 @@ export type SelectInvocationCandidatesV2Result =
       needsCursorBound?: boolean;
     }
   | { error: string };
-
-function invocationIdsFromFilters(filters: InvocationFilterV2[]) {
-  const idFilters = filters.filter((filter) => filter.field === 'id');
-  if (idFilters.length === 0) return undefined;
-
-  const values = idFilters.map((filter) =>
-    filter.type === 'STRING_LIST'
-      ? filter.value
-      : filter.type === 'STRING' && typeof filter.value === 'string'
-        ? [filter.value]
-        : [],
-  );
-  const additionalFilters = values.slice(1).map((ids) => new Set(ids));
-  return [...new Set(values[0] ?? [])].filter((id) =>
-    additionalFilters.every((ids) => ids.has(id)),
-  );
-}
 
 function storedCandidateStatus(
   candidate: InvocationCandidate,
@@ -178,7 +162,10 @@ export async function selectInvocationCandidatesV2(
   if (fieldAvailabilityError) return { error: fieldAvailabilityError };
 
   const queryPlan = createVqueueListQueryPlan(filters, sort, context.features);
-  const invocationIds = invocationIdsFromFilters(filters);
+  const invocationIds = await invocationIdsMatchingEntryFilters(
+    context,
+    filters,
+  );
   if (invocationIds) {
     return {
       rows: invocationIds.map((id) => ({ id })).filter(isNew),
