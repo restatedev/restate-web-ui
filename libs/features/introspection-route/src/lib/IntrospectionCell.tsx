@@ -14,6 +14,12 @@ function isISODateString(str: string) {
   return iso8601UTCPattern.test(str);
 }
 
+const invocationIdPattern = /^inv_[0-9a-zA-Z]+$/;
+
+function isInvocationIdString(str: string) {
+  return invocationIdPattern.test(str);
+}
+
 type IntrospectionValueType = string | number | boolean | undefined | null;
 type IntrospectionRow = Record<string, IntrospectionValueType>;
 
@@ -33,7 +39,7 @@ export function renderIntrospectionCell(col: string, row: IntrospectionRow) {
   const value = row[col];
   const className =
     typeof value === 'string' &&
-    (value.startsWith('inv_') || value.startsWith('dp_'))
+    (isInvocationIdString(value) || value.startsWith('dp_'))
       ? undefined
       : typeof value === 'string' && isServiceColumn(col)
         ? 'pr-2'
@@ -56,7 +62,7 @@ function IntrospectionValue({
   value: IntrospectionValueType | IntrospectionValueType[];
 }) {
   const services = use(IntrospectionServicesContext);
-  if (typeof value === 'string' && value.startsWith('inv_')) {
+  if (typeof value === 'string' && isInvocationIdString(value)) {
     return <InvocationId id={value} />;
   }
 
