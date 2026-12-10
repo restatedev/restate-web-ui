@@ -296,6 +296,19 @@ describe('needs attention', () => {
     });
     expect(
       href({
+        kind: 'retrying-running',
+        service: 'Reports',
+        handler: 'build',
+        count: 3,
+      }),
+    ).toEqual({
+      filter_target_service_name: { operation: 'IN', value: ['Reports'] },
+      filter_target_handler_name: { operation: 'IN', value: ['build'] },
+      filter_status: { operation: 'IN', value: ['running'] },
+      filter_num_errors: { operation: 'GREATER_THAN', value: 0 },
+    });
+    expect(
+      href({
         kind: 'failed',
         service: 'Emails',
         handler: 'send',

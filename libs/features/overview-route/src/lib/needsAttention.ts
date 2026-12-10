@@ -1,4 +1,7 @@
-import type { components } from '@restate/data-access-admin-api-spec';
+import type {
+  components,
+  FilterItem,
+} from '@restate/data-access-admin-api-spec';
 import {
   toCompletedInvocationsBucketHref,
   toDeploymentInvocationsHref,
@@ -189,6 +192,13 @@ export function getVisibleItems(
   });
 }
 
+const BACKOFFS: FilterItem = {
+  type: 'NUMBER',
+  field: 'num_errors',
+  operation: 'GREATER_THAN',
+  value: 0,
+};
+
 const LINK_STATUSES: Partial<Record<AttentionKind, string>> = {
   paused: 'paused',
   retrying: 'backing-off',
@@ -235,6 +245,7 @@ export function getAttentionHref(
     ...(item.kind === 'running-long' && {
       sort: { field: 'transitioned_at', order: 'ASC' as const },
     }),
+    ...(item.kind === 'retrying-running' && { filters: [BACKOFFS] }),
   };
   return item.handler
     ? toServiceAndHandlerStatusInvocationsHref(

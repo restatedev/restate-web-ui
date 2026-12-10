@@ -127,4 +127,32 @@ describe('toServiceAndHandlerStatusInvocationsHref', () => {
     expect(params.get('sort_field')).toBe('transitioned_at');
     expect(params.get('sort_order')).toBe('ASC');
   });
+
+  it('adds the filters it is given', () => {
+    expect(
+      filters(
+        toServiceAndHandlerStatusInvocationsHref(
+          '/ui',
+          'Reports',
+          'build',
+          'running',
+          {
+            filters: [
+              {
+                type: 'NUMBER',
+                field: 'num_errors',
+                operation: 'GREATER_THAN',
+                value: 0,
+              },
+            ],
+          },
+        ),
+      ),
+    ).toEqual({
+      filter_target_service_name: { operation: 'IN', value: ['Reports'] },
+      filter_target_handler_name: { operation: 'IN', value: ['build'] },
+      filter_status: { operation: 'IN', value: ['running'] },
+      filter_num_errors: { operation: 'GREATER_THAN', value: 0 },
+    });
+  });
 });

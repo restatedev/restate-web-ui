@@ -28,6 +28,12 @@ function setSort(params: URLSearchParams, sort: InvocationsSort | undefined) {
   params.set('sort_order', sort.order);
 }
 
+function setFilters(params: URLSearchParams, filters: FilterItem[] = []) {
+  for (const [key, value] of toFilterParams(filters)) {
+    params.set(key, value);
+  }
+}
+
 function resolveStatuses(
   statusName: string | readonly string[],
   expandFailed = true,
@@ -290,10 +296,12 @@ export function toServiceStatusInvocationsHref(
     expandFailed = true,
     existingParams,
     sort,
+    filters,
   }: {
     expandFailed?: boolean;
     existingParams?: URLSearchParams;
     sort?: InvocationsSort;
+    filters?: FilterItem[];
   } = {},
 ) {
   const params = buildParams(existingParams);
@@ -308,6 +316,7 @@ export function toServiceStatusInvocationsHref(
       value: resolveStatuses(statusName, expandFailed),
     }),
   );
+  setFilters(params, filters);
   setSort(params, sort);
   return `${baseUrl}/invocations?${params.toString()}`;
 }
@@ -321,10 +330,12 @@ export function toServiceAndHandlerStatusInvocationsHref(
     expandFailed = true,
     existingParams,
     sort,
+    filters,
   }: {
     expandFailed?: boolean;
     existingParams?: URLSearchParams;
     sort?: InvocationsSort;
+    filters?: FilterItem[];
   } = {},
 ) {
   const params = buildParams(existingParams);
@@ -343,6 +354,7 @@ export function toServiceAndHandlerStatusInvocationsHref(
       value: resolveStatuses(statusName, expandFailed),
     }),
   );
+  setFilters(params, filters);
   setSort(params, sort);
   return `${baseUrl}/invocations?${params.toString()}`;
 }
