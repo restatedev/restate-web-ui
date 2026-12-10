@@ -1,4 +1,5 @@
 import {
+  ComponentProps,
   CSSProperties,
   ReactElement,
   ReactNode,
@@ -14,10 +15,16 @@ import {
   TableProps as AriaTableProps,
   ColumnProps as AriaColumnProps,
   Column as AriaColumn,
+  CollectionRendererContext,
+  DefaultCollectionRenderer,
   ResizableTableContainer,
   Toolbar as AriaToolbar,
 } from 'react-aria-components';
-import type { Key, SortDescriptor } from 'react-aria-components';
+import type {
+  CollectionRenderer,
+  Key,
+  SortDescriptor,
+} from 'react-aria-components';
 import { tv } from '@restate/util-styles';
 import { Cell, Row, type RowDataAttributes } from './Row';
 import { Column, TableHeader, TableBody } from './Table';
@@ -120,6 +127,18 @@ function toNumericWidths(widths: Map<Key, number | string>) {
 
 const spacerCellStyles = tv({ base: 'p-0 last:pr-0' });
 
+function StickyHeaderBranch(
+  props: ComponentProps<CollectionRenderer['CollectionBranch']>,
+) {
+  if (props.parent.type === 'tablebody') return null;
+  return <DefaultCollectionRenderer.CollectionBranch {...props} />;
+}
+
+const stickyHeaderRenderer: CollectionRenderer = {
+  ...DefaultCollectionRenderer,
+  CollectionBranch: StickyHeaderBranch,
+};
+
 const styles = tv({
   slots: {
     stickyHeaderWrapper:
@@ -137,7 +156,7 @@ const styles = tv({
     stickyToolbar:
       'relative flex h-full min-w-0 items-center gap-1.5 border-y border-accent bg-accent-subtle/90 px-2 text-xs backdrop-blur-3xl backdrop-saturate-200 supports-[-moz-appearance:none]:bg-accent-subtle',
     dataTableScroll:
-      'relative [scrollbar-width:thin] overflow-x-auto overflow-y-hidden',
+      '@container relative [scrollbar-width:thin] overflow-x-auto overflow-y-hidden [--panel-table-viewport-width:100cqw]',
     dataTableInner: 'w-full border-separate border-spacing-0',
     dataTableSpacerHeader:
       'invisible static z-auto h-(--panel-table-body-heading-height) w-[inherit] overflow-hidden bg-transparent drop-shadow-none backdrop-blur-none backdrop-saturate-100 supports-[-moz-appearance:none]:bg-transparent [&_[role=columnheader]]:overflow-hidden [&_[role=columnheader]]:border-0 [&_[role=columnheader]]:p-0 [&_th]:h-(--panel-table-body-heading-height) [&_th]:overflow-hidden [&_th]:border-0 [&_th]:p-0',
@@ -146,7 +165,7 @@ const styles = tv({
     virtualized: {
       true: {
         dataTableInner:
-          'block [&_[role=columnheader]]:box-border [&_[role=columnheader]]:h-full [&_[role=columnheader]]:w-full [&_[role=gridcell]]:box-border [&_[role=gridcell]]:h-full [&_[role=gridcell]]:min-h-[43px] [&_[role=gridcell]]:w-full [&_[role=gridcell]]:border-b! [&_[role=row]]:flex [&_[role=row]]:h-[inherit] [&_[role=row]]:w-[inherit] [&_[role=row]]:[content-visibility:visible] [&_[role=rowgroup]]:relative [&_[role=rowgroup]]:h-[inherit] [&_[role=rowgroup]]:w-[inherit] [&_[role=rowgroup]]:[background-image:linear-gradient(to_top,var(--border-color-default)_1px,transparent_1px)] [&_[role=rowgroup]]:[background-size:var(--panel-table-skeleton-size)] [&_[role=rowgroup]]:[background-repeat:repeat-y] [&_[role=rowgroup]]:before:pointer-events-none [&_[role=rowgroup]]:before:absolute [&_[role=rowgroup]]:before:inset-0 [&_[role=rowgroup]]:before:bg-emphasis/70 [&_[role=rowgroup]]:before:[mask-image:var(--panel-table-skeleton)] [&_[role=rowgroup]]:before:[mask-size:var(--panel-table-skeleton-size)] [&_[role=rowgroup]]:before:[mask-repeat:repeat-y] [&_[role=rowgroup]]:before:content-[""] [&_[role=rowgroup]>[role=presentation]]:bg-subtle [&_[role=rowheader]]:box-border [&_[role=rowheader]]:h-full [&_[role=rowheader]]:min-h-[43px] [&_[role=rowheader]]:w-full [&_[role=rowheader]]:border-b!',
+          'block [&_[data-panel-table-skeleton]]:relative [&_[data-panel-table-skeleton]]:[background-image:linear-gradient(to_top,var(--border-color-default)_1px,transparent_1px)] [&_[data-panel-table-skeleton]]:[background-size:var(--panel-table-skeleton-size)] [&_[data-panel-table-skeleton]]:[background-repeat:repeat-y] [&_[data-panel-table-skeleton]]:before:pointer-events-none [&_[data-panel-table-skeleton]]:before:absolute [&_[data-panel-table-skeleton]]:before:inset-0 [&_[data-panel-table-skeleton]]:before:bg-emphasis/70 [&_[data-panel-table-skeleton]]:before:[mask-image:var(--panel-table-skeleton)] [&_[data-panel-table-skeleton]]:before:[mask-size:var(--panel-table-skeleton-size)] [&_[data-panel-table-skeleton]]:before:[mask-repeat:repeat-y] [&_[data-panel-table-skeleton]]:before:content-[""] [&_[role=columnheader]]:box-border [&_[role=columnheader]]:h-full [&_[role=columnheader]]:w-full [&_[role=gridcell]]:box-border [&_[role=gridcell]]:h-full [&_[role=gridcell]]:min-h-[43px] [&_[role=gridcell]]:w-full [&_[role=gridcell]]:border-b! [&_[role=row]]:flex [&_[role=row]]:h-[inherit] [&_[role=row]]:w-[inherit] [&_[role=row]]:[content-visibility:visible] [&_[role=rowgroup]]:relative [&_[role=rowgroup]]:h-[inherit] [&_[role=rowgroup]]:w-[inherit] [&_[role=rowgroup]>[role=presentation]]:bg-subtle [&_[role=rowheader]]:box-border [&_[role=rowheader]]:h-full [&_[role=rowheader]]:min-h-[43px] [&_[role=rowheader]]:w-full [&_[role=rowheader]]:border-b!',
       },
     },
   },
@@ -221,22 +240,6 @@ export function PanelTable<
   const scrollEdgesElement = items.length > 0 ? stickyHeaderScrollEl : null;
   const [dataTableScrollEl, setDataTableScrollEl] =
     useState<HTMLDivElement | null>(null);
-
-  const dataTableScrollRef = useCallback((element: HTMLDivElement | null) => {
-    setDataTableScrollEl(element);
-    if (!element) return;
-    const observer = new ResizeObserver(() => {
-      element.style.setProperty(
-        '--panel-table-viewport-width',
-        `${element.clientWidth}px`,
-      );
-    });
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      setDataTableScrollEl(null);
-    };
-  }, []);
 
   useEffect(() => {
     if (!stickyHeaderScrollEl || !dataTableScrollEl) return;
@@ -543,7 +546,7 @@ export function PanelTable<
     return {
       '--panel-table-skeleton': `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
       '--panel-table-skeleton-size': `${total}px ${height}px`,
-    };
+    } as CSSProperties;
   }, [
     isVirtualized,
     estimatedRowHeight,
@@ -553,7 +556,6 @@ export function PanelTable<
   ]);
   const bodyHeadingStyle = {
     '--panel-table-body-heading-height': `${bodyHeadingHeight}px`,
-    ...skeletonStyle,
   } as CSSProperties;
 
   const dataTable = (
@@ -599,6 +601,7 @@ export function PanelTable<
       totalWidth={dataTableWidth}
       estimatedRowHeight={estimatedRowHeight}
       headingHeight={bodyHeadingHeight}
+      skeletonStyle={skeletonStyle}
     >
       {dataTable}
     </WindowedTable>
@@ -620,35 +623,37 @@ export function PanelTable<
               onResizeStart={handleResizeStart}
               onResizeEnd={handleResizeEnd}
             >
-              <AriaTable
-                aria-label={ariaLabel ? `${ariaLabel} columns` : undefined}
-                selectionMode={selectionMode}
-                selectedKeys={stickyHeaderSelectedKeys}
-                onSelectionChange={handleSelectionChange}
-                sortDescriptor={stickyHeaderSortDescriptor}
-                onSortChange={handleSortChange}
-                className={stickyHeaderTable()}
-              >
-                <TableHeader className={stickyHeaderInner()}>
-                  {renderColumns('stickyHeader', columns)}
-                </TableHeader>
-                <AriaTableBody
-                  {...tableBodyKeyProps}
-                  items={stickyHeaderItems}
-                  dependencies={[columns]}
+              <CollectionRendererContext.Provider value={stickyHeaderRenderer}>
+                <AriaTable
+                  aria-label={ariaLabel ? `${ariaLabel} columns` : undefined}
+                  selectionMode={selectionMode}
+                  selectedKeys={stickyHeaderSelectedKeys}
+                  onSelectionChange={handleSelectionChange}
+                  sortDescriptor={stickyHeaderSortDescriptor}
+                  onSortChange={handleSortChange}
+                  className={stickyHeaderTable()}
                 >
-                  {(row) => (
-                    <Row
-                      id={row.id}
-                      columns={columns}
-                      dependencies={[columns]}
-                      className="hidden"
-                    >
-                      {(col) => <Cell key={col.id} />}
-                    </Row>
-                  )}
-                </AriaTableBody>
-              </AriaTable>
+                  <TableHeader className={stickyHeaderInner()}>
+                    {renderColumns('stickyHeader', columns)}
+                  </TableHeader>
+                  <AriaTableBody
+                    {...tableBodyKeyProps}
+                    items={stickyHeaderItems}
+                    dependencies={[columns]}
+                  >
+                    {(row) => (
+                      <Row
+                        id={row.id}
+                        columns={columns}
+                        dependencies={[columns]}
+                        className="hidden"
+                      >
+                        {(col) => <Cell key={col.id} />}
+                      </Row>
+                    )}
+                  </AriaTableBody>
+                </AriaTable>
+              </CollectionRendererContext.Provider>
             </ResizableTableContainer>
           </div>
         </ScrollEdgeButtons>
@@ -673,21 +678,19 @@ export function PanelTable<
         contentKey={columnWidths}
       >
         {isVirtualized ? (
-          <ResizableTableContainer>
-            <div
-              ref={dataTableScrollRef}
-              data-panel-table-body-scroll
-              style={bodyHeadingStyle}
-              className={dataTableScroll({
-                className: bodyContainerClassName,
-              })}
-            >
-              {body}
-            </div>
-          </ResizableTableContainer>
+          <div
+            ref={setDataTableScrollEl}
+            data-panel-table-body-scroll
+            style={bodyHeadingStyle}
+            className={dataTableScroll({
+              className: bodyContainerClassName,
+            })}
+          >
+            {body}
+          </div>
         ) : (
           <div
-            ref={dataTableScrollRef}
+            ref={setDataTableScrollEl}
             data-panel-table-body-scroll
             style={bodyHeadingStyle}
             className={dataTableScroll({ className: bodyContainerClassName })}

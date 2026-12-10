@@ -152,10 +152,10 @@ describe('PanelTable', () => {
     expect(bodyContainer?.className).toContain('overflow-x-auto');
     expect(bodyContainer?.className).toContain('overflow-y-hidden');
     expect(bodyContainer?.className).not.toContain('max-h-');
-    expect(bodyContainer?.parentElement?.className).toContain(
-      'react-aria-ResizableTableContainer',
-    );
-    expect(headerTable.querySelectorAll('[role="row"]')).toHaveLength(3);
+    expect(
+      bodyContainer?.closest('.react-aria-ResizableTableContainer'),
+    ).toBeNull();
+    expect(headerTable.querySelectorAll('[role="row"]')).toHaveLength(1);
     const selectAll = headerTable.querySelector<HTMLInputElement>(
       'input[type="checkbox"]',
     );
@@ -300,7 +300,7 @@ describe('PanelTable', () => {
       .parentElement?.parentElement;
     const bodyFrame = screen
       .getByRole('grid', { name: 'Items' })
-      .closest('[data-panel-table-body-scroll]')?.parentElement?.parentElement;
+      .closest('[data-panel-table-body-scroll]')?.parentElement;
     if (!headerScroll || !bodyFrame) throw new Error('Table was not rendered');
     const fades = () => bodyFrame.querySelectorAll(':scope > [aria-hidden]');
 
@@ -1204,6 +1204,81 @@ describe('PanelTable windowed', () => {
 
     fireEvent.keyDown(button, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(rowOf('Item 26'));
+  });
+
+  const renderWithActions = () =>
+    renderWindowed({
+      columns: [
+        { id: 'name', name: 'Name', isRowHeader: true },
+        { id: 'actions', name: 'Actions' },
+      ],
+      renderCell: (row, col) =>
+        col.id === 'name' ? (
+          <Cell>{row.name}</Cell>
+        ) : (
+          <Cell>
+            <a href={`#${row.id}`}>{`Open ${row.name}`}</a>
+            <MenuTrigger>
+              <Button>{`Actions for ${row.name}`}</Button>
+              <Popover>
+                <Menu>
+                  <MenuItem id="kill">Kill</MenuItem>
+                </Menu>
+              </Popover>
+            </MenuTrigger>
+          </Cell>
+        ),
+    });
+
+  it('moves between the controls of a light cell with arrow keys like a live cell', () => {
+    render(renderWithActions());
+    const trigger = screen.getByRole('button', { name: 'Actions for Item 1' });
+    expect(trigger.closest('[data-light-cell]')).not.toBeNull();
+
+    act(() => trigger.focus());
+    fireEvent.keyDown(trigger, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(
+      screen.getByRole('link', { name: 'Open Item 1' }),
+    );
+
+    fireEvent.keyDown(document.activeElement as Element, {
+      key: 'ArrowRight',
+    });
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(rowOf('Item 2').contains(document.activeElement)).toBe(true);
+  });
+
+  it('keeps the controls of a focused light cell in place while focus is outside the table', () => {
+    render(
+      <>
+        {renderWithActions()}
+        <button type="button">Outside</button>
+      </>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Actions for Item 1' });
+    act(() => trigger.focus());
+
+    act(() => screen.getByRole('button', { name: 'Outside' }).focus());
+
+    expect(trigger.isConnected).toBe(true);
+    expect(trigger.closest('[data-light-cell]')).not.toBeNull();
+  });
+
+  it('returns focus to the menu button of a light cell when its menu closes', async () => {
+    render(renderWithActions());
+    const trigger = screen.getByRole('button', { name: 'Actions for Item 1' });
+    act(() => trigger.focus());
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    fireEvent.keyUp(trigger, { key: 'Enter' });
+    const menu = screen.getByRole('menu');
+
+    fireEvent.keyDown(menu, { key: 'Escape' });
+
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(trigger.isConnected).toBe(true);
   });
 
   it('keeps a static row that holds focus static when the mouse moves over it', () => {
