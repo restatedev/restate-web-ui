@@ -603,9 +603,9 @@ export function ServicesTable() {
     waitingByService,
     waitingAsOf,
     isWaitingLoading,
-    readsEntryIndexes,
+    showsNewOverview,
   } = useOverviewContext();
-  const tableColumns = readsEntryIndexes ? COLUMNS : COLUMNS_WITHOUT_WAITING;
+  const tableColumns = showsNewOverview ? COLUMNS : COLUMNS_WITHOUT_WAITING;
   const { OnboardingGuide } = useRestateContext();
   const isOnboarding = useOnboarding();
   const navigate = useNavigate();

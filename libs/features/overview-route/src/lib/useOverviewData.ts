@@ -14,7 +14,6 @@ import {
   useServiceCatalog,
   useWaitingInvocationsV2,
   useAttentionInvocationsV2,
-  useReadsInvocationEntryIndexes,
 } from '@restate/data-access-admin-api-hooks';
 import { getOverviewRefreshMeta } from '@restate/data-access-admin-api';
 import {
@@ -35,6 +34,7 @@ import {
 import type { OverviewService } from './sortServices';
 import { getMetadataKeys } from './serviceGroups';
 import { getFailureRateProblem } from './problems';
+import { useShowsNewOverview } from './useShowsNewOverview';
 
 export function useOverviewData({
   deploymentStatusEnabled,
@@ -112,9 +112,9 @@ export function useOverviewData({
     meta: getOverviewRefreshMeta(),
   });
   const inboxCount = getInvocationSummaryStageCount(summary.data, 'inbox');
-  const readsEntryIndexes = useReadsInvocationEntryIndexes();
+  const showsNewOverview = useShowsNewOverview();
   const waiting = useWaitingInvocationsV2({
-    enabled: readsEntryIndexes,
+    enabled: showsNewOverview,
     refetchInterval: (query) =>
       getOverviewRefetchInterval(query.state.data?.queryDurationMs ?? 0, false),
     refetchOnMount: false,
@@ -122,7 +122,7 @@ export function useOverviewData({
     meta: getOverviewRefreshMeta(),
   });
   const attention = useAttentionInvocationsV2({
-    enabled: readsEntryIndexes,
+    enabled: showsNewOverview,
     refetchInterval: (query) =>
       getOverviewRefetchInterval(query.state.data?.queryDurationMs ?? 0, false),
     refetchOnMount: false,
@@ -164,12 +164,12 @@ export function useOverviewData({
   );
   const failureRateProblem = useMemo(() => {
     const stages = summary.data?.stageBuckets;
-    if (!readsEntryIndexes || !stages) return undefined;
+    if (!showsNewOverview || !stages) return undefined;
     if (stages.some((stage) => stage.breakdownCanRefine)) return undefined;
     return getFailureRateProblem(
       new Map(byStatus.map(({ name, count }) => [name, count])),
     );
-  }, [readsEntryIndexes, summary.data?.stageBuckets, byStatus]);
+  }, [showsNewOverview, summary.data?.stageBuckets, byStatus]);
   const byStage = useMemo(
     () =>
       (summary.data?.stageBuckets ?? []).map((bucket) => ({
@@ -335,7 +335,7 @@ export function useOverviewData({
     isServiceDetailsPending: isHandlersPending,
     isServiceDetailsError: isHandlersError,
     metadataKeys,
-    readsEntryIndexes,
+    showsNewOverview,
     waitingServices: waiting.data?.services,
     waitingByService,
     waitingAsOf: waiting.data?.asOf,

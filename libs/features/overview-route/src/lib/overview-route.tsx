@@ -473,7 +473,7 @@ function OverviewContent() {
     filter,
     setFilter,
     triggerManualRefresh,
-    readsEntryIndexes,
+    showsNewOverview,
   } = useOverviewContext();
   const completionChart = useCompletionChart();
   const inFlightChart = useInFlightChart();
@@ -778,7 +778,7 @@ function OverviewContent() {
         </div>
       </div>
 
-      {readsEntryIndexes && (
+      {showsNewOverview && (
         <>
           <div
             ref={setPanelEl}
@@ -797,7 +797,7 @@ function OverviewContent() {
         <div className="h-5" />
       </div>
 
-      {!readsEntryIndexes && (
+      {!showsNewOverview && (
         <div ref={setPanelEl} aria-hidden className="h-0 w-full shrink-0" />
       )}
 
