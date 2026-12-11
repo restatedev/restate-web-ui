@@ -33,7 +33,7 @@ import {
   HistoryList,
 } from './DockLists';
 import type { RunTarget } from './editorTypes';
-import type { TargetListener } from './EditorHint';
+import type { TargetListener } from './editorTypes';
 import { SaveQueryButton } from './SavedQueries';
 import { StartPage } from './StartPage';
 import type { SqlFix } from './errors';
@@ -80,16 +80,45 @@ const styles = tv({
 export function IntrospectionConsole() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const [reset, setReset] = useState({ key: location.key, count: 0 });
-  if (!searchParams.has(QUERY_PARAM) && reset.key !== location.key) {
-    setReset({ key: location.key, count: reset.count + 1 });
+  const urlQuery = searchParams.get(QUERY_PARAM);
+  const [reset, setReset] = useState({
+    key: location.key,
+    count: 0,
+    query: urlQuery ?? '',
+  });
+  const [onUrlQuery] = useState(
+    () => (query: string) => setReset((current) => ({ ...current, query })),
+  );
+  if (reset.key !== location.key) {
+    const isOutside = urlQuery === null || urlQuery !== reset.query;
+    setReset({
+      key: location.key,
+      count: isOutside ? reset.count + 1 : reset.count,
+      query: urlQuery ?? '',
+    });
   }
-  return <Console key={reset.count} fresh={reset.count > 0} />;
+  return (
+    <Console
+      key={reset.count}
+      fresh={reset.count > 0}
+      onUrlQuery={onUrlQuery}
+    />
+  );
 }
 
-function Console({ fresh }: { fresh: boolean }) {
+function Console({
+  fresh,
+  onUrlQuery,
+}: {
+  fresh: boolean;
+  onUrlQuery: (query: string) => void;
+}) {
   const schema = useSchema();
-  const session = useConsoleSession({ tables: schema.tables, fresh });
+  const session = useConsoleSession({
+    tables: schema.tables,
+    fresh,
+    onUrlQuery,
+  });
   const tableNames = useMemo(
     () => schema.tables.map((table) => table.name),
     [schema.tables],
@@ -155,10 +184,20 @@ function Console({ fresh }: { fresh: boolean }) {
     setPreview(toSingleLine(editorRef.current?.getValue() ?? ''));
     setIsCollapsed(true);
   }, [editorRef]);
-  const onRecordClosed = useCallback(() => {
-    const { view, isCollapsed } = dockState.current;
-    if (view === 'query' && !isCollapsed) focusEditor();
-  }, [focusEditor]);
+  const onRecordClosed = useCallback(
+    (index: number) => {
+      const row = document.querySelector<HTMLElement>(
+        `[data-console-results] [data-console-row="${index}"]`,
+      );
+      if (row) {
+        row.focus();
+        return;
+      }
+      const { view, isCollapsed } = dockState.current;
+      if (view === 'query' && !isCollapsed) focusEditor();
+    },
+    [focusEditor],
+  );
   const openRow = useCallback(
     (index: number) => {
       const outcome = shownRef.current;
@@ -264,7 +303,11 @@ function Console({ fresh }: { fresh: boolean }) {
               <Results
                 run={run}
                 shown={shown ?? null}
-                problem={session.problem}
+                problem={
+                  isEdited && session.problem
+                    ? { ...session.problem, fix: undefined }
+                    : session.problem
+                }
                 onFix={onFix}
                 showBar={false}
                 density="console"
@@ -278,7 +321,7 @@ function Console({ fresh }: { fresh: boolean }) {
               aria-label="SQL console"
               className={s.dock()}
             >
-              {!isCollapsed && (
+              {!isCollapsed && view === 'query' && (
                 <ConsoleResizer height={height} controls={bodyId} />
               )}
               <div className={s.header()}>
@@ -290,7 +333,10 @@ function Console({ fresh }: { fresh: boolean }) {
                   onRun={() => runStatement('run')}
                   onExplain={() => runStatement('explain')}
                   onFormat={() => editorRef.current?.formatTarget()}
-                  onCancel={run.cancel}
+                  onCancel={() => {
+                    run.cancel();
+                    focusEditor();
+                  }}
                 />
                 <div className={s.tools()}>
                   {isCollapsed ? (
@@ -363,8 +409,6 @@ function Console({ fresh }: { fresh: boolean }) {
                     onRun={() => runStatement('run')}
                     onTargetChange={onTargetChange}
                     placeholder="Write a query, or start from Tables or Examples"
-                    surface="flat"
-                    fill
                     autoFocus
                   />
                 </div>

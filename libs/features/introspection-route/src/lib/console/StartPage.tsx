@@ -1,5 +1,4 @@
 import { Button as AriaButton } from 'react-aria-components';
-import { Badge } from '@restate/ui-badge';
 import { Heading } from '@restate/ui-heading';
 import { Icon, IconName } from '@restate/ui-icons';
 import { SqlText } from '@restate/features-query-stats-route';
@@ -36,7 +35,6 @@ const styles = tv({
     tileDescription: 'line-clamp-2 text-xs leading-4.5 text-muted',
     tileFoot: 'mt-1 flex min-w-0 items-center justify-between gap-2',
     tileTables: 'min-w-0 truncate font-mono text-2xs text-subtle',
-    badge: 'shrink-0',
     tileSql: 'mt-0.5 truncate font-mono text-2xs text-muted',
   },
 });
@@ -120,11 +118,6 @@ export function StartPage({
                     <span className={s.tileTables()}>
                       {tablesIn(example.query).join(', ')}
                     </span>
-                    {example.performance !== 'safe' && (
-                      <Badge intent="warning" size="xs" className={s.badge()}>
-                        Can be slow
-                      </Badge>
-                    )}
                   </span>
                 </span>
               </AriaButton>

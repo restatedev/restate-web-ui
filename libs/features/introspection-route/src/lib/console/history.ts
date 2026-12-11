@@ -42,13 +42,27 @@ function read(): RunEntry[] {
       }));
     }
     const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as RunEntry[]) : EMPTY;
+    return Array.isArray(parsed) ? parsed.filter(isRunEntry) : EMPTY;
   } catch {
     return EMPTY;
   }
 }
 
+function isRunEntry(value: unknown): value is RunEntry {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as RunEntry).id === 'string' &&
+    typeof (value as RunEntry).sql === 'string'
+  );
+}
+
 let snapshot: RunEntry[] = read();
+
+function latest() {
+  snapshot = read();
+  return snapshot;
+}
 const listeners = new Set<VoidFunction>();
 
 function write(entries: RunEntry[]) {
@@ -62,9 +76,21 @@ function write(entries: RunEntry[]) {
   }
 }
 
+function onStorage(event: StorageEvent) {
+  if (event.key !== STORAGE_KEY) return;
+  latest();
+  listeners.forEach((listener) => listener());
+}
+
 function subscribe(listener: VoidFunction) {
+  if (listeners.size === 0) window.addEventListener('storage', onStorage);
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) {
+      window.removeEventListener('storage', onStorage);
+    }
+  };
 }
 
 export function useRunHistory() {
@@ -76,16 +102,17 @@ export function useRunHistory() {
 }
 
 export function recordRun(entry: Omit<RunEntry, 'id' | 'saved'>) {
+  const entries = latest();
   const key = toSingleLine(entry.sql);
   if (!key) return;
-  const existing = snapshot.find((item) => toSingleLine(item.sql) === key);
+  const existing = entries.find((item) => toSingleLine(item.sql) === key);
   const next: RunEntry = {
     ...entry,
     id: existing?.id ?? newId(),
     saved: existing?.saved,
     name: existing?.name,
   };
-  const rest = snapshot.filter((item) => item !== existing);
+  const rest = entries.filter((item) => item !== existing);
   const saved = rest.filter((item) => item.saved);
   const recent = rest.filter((item) => !item.saved);
   write(
@@ -113,10 +140,11 @@ export function savedName(entry: RunEntry) {
 }
 
 export function saveQuery(sql: string, name: string) {
+  const entries = latest();
   const statement = trimStatement(sql);
   const key = toSingleLine(statement);
   if (!key) return;
-  const existing = snapshot.find((item) => toSingleLine(item.sql) === key);
+  const existing = entries.find((item) => toSingleLine(item.sql) === key);
   const next: RunEntry = existing
     ? { ...existing, saved: true, name: cleanViewName(name) }
     : {
@@ -126,20 +154,22 @@ export function saveQuery(sql: string, name: string) {
         saved: true,
         name: cleanViewName(name),
       };
-  write([next, ...snapshot.filter((item) => item !== existing)]);
+  write([next, ...entries.filter((item) => item !== existing)]);
 }
 
 export function renameQuery(id: string, name: string) {
+  const entries = latest();
   write(
-    snapshot.map((item) =>
+    entries.map((item) =>
       item.id === id ? { ...item, name: cleanViewName(name) } : item,
     ),
   );
 }
 
 export function unsaveQuery(id: string) {
+  const entries = latest();
   write(
-    snapshot.map((item) =>
+    entries.map((item) =>
       item.id === id ? { ...item, saved: false, name: undefined } : item,
     ),
   );
@@ -161,12 +191,8 @@ export function suggestQueryName(sql: string) {
     : name;
 }
 
-export function removeRun(id: string) {
-  write(snapshot.filter((item) => item.id !== id));
-}
-
 export function clearRecentRuns() {
-  write(snapshot.filter((item) => item.saved));
+  write(latest().filter((item) => item.saved));
 }
 
 export function runMeta(entry: RunEntry) {

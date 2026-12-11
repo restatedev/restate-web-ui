@@ -3,7 +3,6 @@ import {
   memo,
   use,
   useMemo,
-  useState,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -65,7 +64,6 @@ const styles = tv({
       'border-b px-3 py-2 text-xs font-semibold [overflow-wrap:anywhere] text-secondary',
     planBody:
       'overflow-x-auto p-3 font-mono text-xs leading-5 whitespace-pre text-secondary',
-    more: 'flex justify-center px-3 pt-1 pb-3',
     nullCell: 'min-h-6',
     openCell: 'px-1.5',
     openRow: 'relative flex h-6 items-center justify-center',
@@ -154,7 +152,6 @@ export interface ResultsBarProps {
   run: RunState;
   isEdited?: boolean;
   onLoadMore?: (limit: RowLimit) => void;
-  extraActions?: ReactNode;
   idle?: ReactNode;
   density?: 'page' | 'cell' | 'toolbar';
 }
@@ -163,7 +160,6 @@ export function ResultsBar({
   run,
   isEdited = false,
   onLoadMore,
-  extraActions,
   idle,
   density = 'page',
 }: ResultsBarProps) {
@@ -255,7 +251,6 @@ export function ResultsBar({
         <span className="text-subtle">Showing the previous result</span>
       )}
       <div className={s.actions()}>
-        {extraActions}
         {current &&
           current.request.mode === 'run' &&
           current.rows.length > 0 && <DownloadMenu outcome={current} />}
@@ -274,9 +269,7 @@ export interface ResultsProps {
   isEdited?: boolean;
   onLoadMore?: (limit: RowLimit) => void;
   density?: 'page' | 'cell' | 'console';
-  previewRows?: number;
   empty?: ReactNode;
-  extraActions?: ReactNode;
   shown?: RunOutcome | null;
 }
 
@@ -291,9 +284,7 @@ export function Results({
   isEdited = false,
   onLoadMore,
   density = 'page',
-  previewRows,
   empty,
-  extraActions,
 }: ResultsProps) {
   const s = styles({ density });
   const shown =
@@ -310,7 +301,6 @@ export function Results({
           run={run}
           isEdited={isEdited}
           onLoadMore={onLoadMore}
-          extraActions={extraActions}
           density={density === 'console' ? 'page' : density}
         />
       )}
@@ -351,11 +341,7 @@ export function Results({
         ) : (
           <>
             {openRow !== null && <RowHighlight index={openRow} />}
-            <ResultTable
-              outcome={shown}
-              onOpenRow={onOpenRow}
-              previewRows={previewRows}
-            />
+            <ResultTable outcome={shown} onOpenRow={onOpenRow} />
           </>
         ))}
     </div>
@@ -488,15 +474,12 @@ function minColumnWidth(column: string, rows: RunOutcome['rows']) {
 const ResultTable = memo(function ResultTable({
   outcome,
   onOpenRow,
-  previewRows,
 }: {
   outcome: RunOutcome;
   onOpenRow?: (index: number) => void;
-  previewRows?: number;
 }) {
   const s = styles();
   const services = useIntrospectionServices();
-  const [showAll, setShowAll] = useState(false);
   const hasOpen = Boolean(onOpenRow);
   const rowCount = outcome.rows.length;
   const columns = useMemo<PanelTableColumn[]>(
@@ -542,13 +525,13 @@ const ResultTable = memo(function ResultTable({
         : undefined,
     [onOpenRow],
   );
-  const limit = previewRows && !showAll ? previewRows : outcome.rows.length;
   const items = useMemo(
     () =>
-      outcome.rows
-        .slice(0, limit)
-        .map((row, index) => ({ id: String(index), row: row as CellRow })),
-    [outcome.rows, limit],
+      outcome.rows.map((row, index) => ({
+        id: String(index),
+        row: row as CellRow,
+      })),
+    [outcome.rows],
   );
 
   return (
@@ -580,17 +563,6 @@ const ResultTable = memo(function ResultTable({
               onRowAction={onRowAction}
               renderCell={renderResultCell}
             />
-            {limit < outcome.rows.length && (
-              <div className={s.more()}>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => setShowAll(true)}
-                >
-                  Show all {formatNumber(outcome.rows.length)} rows
-                </Button>
-              </div>
-            )}
           </div>
         </OpenRowContext>
       </IntrospectionServicesContext>

@@ -11,7 +11,7 @@ import { Icon, IconName } from '@restate/ui-icons';
 import { SaveViewDialog } from '@restate/ui-saved-views';
 import { HoverTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
-import type { TargetListener } from './EditorHint';
+import type { TargetListener } from './editorTypes';
 import type { RunTarget } from './editorTypes';
 import {
   findSaved,

@@ -24,3 +24,5 @@ export interface ConsoleEditorHandle {
   getTarget(): RunTarget | undefined;
   formatTarget(): void;
 }
+
+export type TargetListener = (target: RunTarget | undefined) => void;

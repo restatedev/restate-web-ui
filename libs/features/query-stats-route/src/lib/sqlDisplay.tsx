@@ -7,14 +7,17 @@ import { useMemo, type CSSProperties } from 'react';
 const BREAK_KEYWORDS =
   /^(GROUP BY|ORDER BY|CROSS JOIN|LEFT JOIN|INNER JOIN|FULL JOIN|SELECT|FROM|WHERE|HAVING|LIMIT|UNION|EXCEPT|JOIN|WITH)\b/i;
 const AND_OR = /^(AND|OR)\b/i;
-const STRING_LITERAL = /^'(?:[^']|'')*'/;
+const STRING_LITERAL = /^(?:'(?:[^']|'')*'|"(?:[^"]|"")*")/;
+const QUOTED_OR_SPACE = /('(?:[^']|'')*'|"(?:[^"]|"")*")|\s+/g;
 
 // Heuristic pretty-printer: collapses the statement to one line, then breaks
 // before major clauses (indented by paren/bracket depth), puts AND/OR on
 // their own indented lines, and starts subqueries and optional […] groups on
 // new lines. String literals are never split.
 export function formatSql(sql: string): string {
-  const collapsed = sql.replaceAll(/\s+/g, ' ').trim();
+  const collapsed = sql
+    .replace(QUOTED_OR_SPACE, (match, quoted?: string) => quoted ?? ' ')
+    .trim();
   let out = '';
   let depth = 0;
   let index = 0;

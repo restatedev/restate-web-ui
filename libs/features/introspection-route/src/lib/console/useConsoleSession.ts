@@ -1,6 +1,6 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import type { ConsoleEditorHandle, EditorMark, RunTarget } from './editorTypes';
+import type { ConsoleEditorHandle, EditorMark } from './editorTypes';
 import { parseSqlError, type SqlFix, type SqlProblem } from './errors';
 import {
   DEFAULT_LIMIT,
@@ -9,7 +9,6 @@ import {
   type RowLimit,
 } from './RunControls';
 import { EXPLAIN_PREFIX, useRun, type RunMode, type RunRequest } from './run';
-import { ROW_PARAM } from './RowDetails';
 import type { SchemaTable } from './schema';
 import { splitStatements, trimStatement } from './sql';
 
@@ -63,10 +62,12 @@ export function useConsoleSession({
   tables,
   syncUrl = true,
   fresh = false,
+  onUrlQuery,
 }: {
   tables: SchemaTable[];
   syncUrl?: boolean;
   fresh?: boolean;
+  onUrlQuery?: (query: string) => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [initial] = useState(() => {
@@ -92,7 +93,6 @@ export function useConsoleSession({
   const nextId = useRef(initial.request?.id ?? 0);
   const [limit, setLimit] = useState<RowLimit>(initial.limit);
   const [request, setRequest] = useState<RunRequest | null>(initial.request);
-  const [target, setTarget] = useState<RunTarget>();
   const run = useRun(request, tables);
   const { problem, mark } = useProblem(run.error, request, tables);
 
@@ -113,21 +113,20 @@ export function useConsoleSession({
       });
       editorRef.current?.focus();
       if (syncUrl && mode === 'run') {
+        onUrlQuery?.(trimStatement(current.text));
         setSearchParams(
           (prev) => {
             const params = new URLSearchParams(prev);
             params.set(QUERY_PARAM, trimStatement(current.text));
             if (limit === DEFAULT_LIMIT) params.delete(LIMIT_PARAM);
             else params.set(LIMIT_PARAM, limitParam(limit));
-            params.delete('panel');
-            params.delete(ROW_PARAM);
             return params;
           },
-          { preventScrollReset: true },
+          { preventScrollReset: true, replace: true },
         );
       }
     },
-    [limit, setSearchParams, syncUrl],
+    [limit, setSearchParams, syncUrl, onUrlQuery],
   );
 
   const load = useCallback((sql: string) => {
@@ -161,7 +160,7 @@ export function useConsoleSession({
             params.set(LIMIT_PARAM, limitParam(next));
             return params;
           },
-          { preventScrollReset: true },
+          { preventScrollReset: true, replace: true },
         );
       }
     },
@@ -181,32 +180,10 @@ export function useConsoleSession({
     [request, start],
   );
 
-  const latestSetSearchParams = useRef(setSearchParams);
-  useLayoutEffect(() => {
-    latestSetSearchParams.current = setSearchParams;
-  }, [setSearchParams]);
-
-  const openRow = useCallback(
-    (index: number) =>
-      latestSetSearchParams.current(
-        (prev) => {
-          const params = new URLSearchParams(prev);
-          params.set('panel', ROW_PARAM);
-          params.set(ROW_PARAM, String(index));
-          return params;
-        },
-        { preventScrollReset: true },
-      ),
-    [],
-  );
-
   return {
     editorRef,
     initialValue: initial.value,
     limit,
-    setLimit,
-    target,
-    setTarget,
     run,
     problem,
     mark,
@@ -216,6 +193,5 @@ export function useConsoleSession({
     queryTable,
     loadMore,
     applyFix,
-    openRow,
   };
 }

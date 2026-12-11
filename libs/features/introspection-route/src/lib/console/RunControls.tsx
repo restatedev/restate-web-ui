@@ -12,11 +12,9 @@ import {
 import { Icon, IconName } from '@restate/ui-icons';
 import { Spinner } from '@restate/ui-loading';
 import { showSuccessNotification } from '@restate/ui-notification';
-import { SplitButton } from '@restate/ui-split-button';
 import { SubmitShortcutKey } from '@restate/ui-keyboard';
 import { HoverTooltip } from '@restate/ui-tooltip';
 import { useAdminBaseUrl } from '@restate/data-access-admin-api';
-import { formatNumber } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import { toCurl, toRestateSql, toSingleLine, trimStatement } from './sql';
 
@@ -82,133 +80,6 @@ function Elapsed({ startedAt }: { startedAt: number }) {
     <span className="font-normal text-muted tabular-nums">
       {((now - startedAt) / 1000).toFixed(1)} s
     </span>
-  );
-}
-
-export function RunButton({
-  isRunning,
-  startedAt,
-  onRun,
-  onCancel,
-  label = 'Run',
-}: {
-  isRunning: boolean;
-  startedAt: number | null;
-  onRun: () => void;
-  onCancel: () => void;
-  label?: string;
-}) {
-  if (isRunning) {
-    return (
-      <Button
-        variant="secondary"
-        size="xs"
-        onClick={onCancel}
-        className={textButtonStyles()}
-      >
-        <Spinner size="xs" />
-        Cancel
-        {startedAt !== null && <Elapsed startedAt={startedAt} />}
-      </Button>
-    );
-  }
-  return (
-    <HoverTooltip
-      content={`Runs the statement at the cursor, or the selection (${isMac() ? '⌘' : 'Ctrl'}↵)`}
-    >
-      <Button
-        variant="primary"
-        size="xs"
-        onClick={onRun}
-        className={textButtonStyles()}
-      >
-        <Icon name={IconName.Play} size="sm" />
-        {label}
-      </Button>
-    </HoverTooltip>
-  );
-}
-
-const runStyles = tv({
-  base: 'flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1 text-sm font-medium',
-  variants: {
-    isSplit: { true: '-mr-px rounded-r-none', false: '' },
-  },
-});
-
-const RUN_MODES = {
-  run: {
-    label: 'Run',
-    description: 'The statement at the cursor, or the selection',
-  },
-  explain: {
-    label: 'Explain',
-    description: 'Shows how the server would run it, without running it',
-  },
-} as const;
-
-export function RunSplitButton({
-  isRunning,
-  startedAt,
-  isDisabled = false,
-  onRun,
-  onExplain,
-  onCancel,
-}: {
-  isRunning: boolean;
-  startedAt: number | null;
-  isDisabled?: boolean;
-  onRun: () => void;
-  onExplain: () => void;
-  onCancel: () => void;
-}) {
-  if (isRunning) {
-    return (
-      <Button variant="secondary" onClick={onCancel} className={runStyles()}>
-        <Spinner size="sm" />
-        Cancel
-        {startedAt !== null && <Elapsed startedAt={startedAt} />}
-      </Button>
-    );
-  }
-  if (isDisabled) {
-    return (
-      <Button variant="primary" disabled className={runStyles()}>
-        <Icon name={IconName.Play} size="sm" className="fill-current" />
-        Run
-      </Button>
-    );
-  }
-  return (
-    <SplitButton
-      mini={false}
-      variant="primary"
-      className="shrink-0 text-sm"
-      splitClassName="rounded-r-lg px-1.5"
-      onSelect={(key) => (key === 'explain' ? onExplain() : onRun())}
-      menus={(Object.keys(RUN_MODES) as (keyof typeof RUN_MODES)[]).map(
-        (mode) => (
-          <DropdownItem key={mode} value={mode}>
-            <span className="flex flex-col">
-              <span className="font-medium">{RUN_MODES[mode].label}</span>
-              <span className="text-xs opacity-80">
-                {RUN_MODES[mode].description}
-              </span>
-            </span>
-          </DropdownItem>
-        ),
-      )}
-    >
-      <Button
-        variant="primary"
-        onClick={onRun}
-        aria-keyshortcuts="Meta+Enter Control+Enter"
-        className={runStyles({ isSplit: true })}
-      >
-        <Icon name={IconName.Play} size="sm" className="fill-current" />
-        Run
-      </Button>
-    </SplitButton>
   );
 }
 
@@ -318,7 +189,7 @@ export function RunBlock({
             isDisabled={isDisabled || isBusy}
             aria-label="Explain or format"
           >
-            <Icon name={IconName.ChevronDown} size="xs" />
+            <Icon name={IconName.ChevronsUpDown} size="xs" />
           </AriaButton>
         </DropdownTrigger>
         <DropdownPopover placement="top start">
@@ -343,44 +214,6 @@ export function RunBlock({
         </DropdownPopover>
       </Dropdown>
     </div>
-  );
-}
-
-export function LimitMenu({
-  value,
-  onChange,
-}: {
-  value: RowLimit;
-  onChange: (value: RowLimit) => void;
-}) {
-  return (
-    <Dropdown>
-      <DropdownTrigger>
-        <Button variant="ghost" size="xs" className="tabular-nums">
-          {value === null ? 'No limit' : `Limit ${formatNumber(value)}`}
-          <Icon name={IconName.ChevronsUpDown} size="xs" />
-        </Button>
-      </DropdownTrigger>
-      <DropdownPopover placement="bottom end">
-        <DropdownSection title="Rows to show">
-          <DropdownMenu
-            aria-label="Row limit"
-            selectable
-            selectedItems={[limitParam(value)]}
-            onSelect={(key) => onChange(parseLimit(key))}
-          >
-            {LIMIT_OPTIONS.map((option) => (
-              <DropdownItem key={limitParam(option)} value={limitParam(option)}>
-                {option === null ? 'No limit' : formatNumber(option)}
-              </DropdownItem>
-            ))}
-          </DropdownMenu>
-        </DropdownSection>
-        <p className="max-w-56 px-4 pb-3 text-xs text-muted">
-          Added as LIMIT to SELECT statements that don’t have one.
-        </p>
-      </DropdownPopover>
-    </Dropdown>
   );
 }
 

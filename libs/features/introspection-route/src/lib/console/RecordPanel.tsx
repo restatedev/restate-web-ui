@@ -14,7 +14,7 @@ import { HoverTooltip } from '@restate/ui-tooltip';
 import { formatNumber } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import { RowHighlight } from './Results';
-import { FieldValue } from './RowDetails';
+import { FieldValue } from './FieldValue';
 import { textButtonStyles } from './RunControls';
 import type { RunOutcome } from './run';
 
@@ -409,7 +409,7 @@ export function RecordLayer({
 }: {
   store: RecordStore;
   shown: RunOutcome | undefined;
-  onClosed?: () => void;
+  onClosed?: (index: number) => void;
   onQuery?: (sql: string) => void;
 }) {
   const record = useSyncExternalStore(store.subscribe, store.get, store.get);
@@ -428,8 +428,9 @@ export function RecordLayer({
   useEffect(() => {
     if (!isClosing) return;
     const timer = window.setTimeout(() => {
+      const index = store.get()?.index;
       store.clear();
-      onClosedRef.current?.();
+      if (index !== undefined) onClosedRef.current?.(index);
     }, EXIT_MS);
     return () => window.clearTimeout(timer);
   }, [isClosing, store]);

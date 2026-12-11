@@ -275,6 +275,7 @@ export function ConsoleEditor({
     );
     const editor = monaco.editor.create(element, {
       model,
+      tabFocusMode: true,
       theme: monaco.MONACO_THEME,
       ariaLabel,
       placeholder,

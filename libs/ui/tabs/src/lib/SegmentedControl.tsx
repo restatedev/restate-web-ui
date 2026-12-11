@@ -54,7 +54,7 @@ const indicatorStyles = tv({
   variants: {
     size: {
       sm: 'rounded-md bg-raised shadow-[0_1px_2px_0_--theme(--box-shadow-color-default/12%),0_0_0_0.5px_--theme(--box-shadow-color-default/16%)]',
-      md: 'rounded-xl bg-raised shadow-[0_1px_2px_0_--theme(--box-shadow-color-default/12%),0_0_0_0.5px_--theme(--box-shadow-color-default/16%)]',
+      md: 'rounded-xl border border-tint bg-raised shadow-xs',
     },
   },
   defaultVariants: { size: 'sm' },

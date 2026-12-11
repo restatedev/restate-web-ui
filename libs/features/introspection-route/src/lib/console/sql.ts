@@ -128,8 +128,17 @@ export function withRowLimit(statement: string, limit: number | null) {
   return { sql: `${statement}\nLIMIT ${limit + 1}`, limited: true };
 }
 
+const QUOTED_OR_SPACE = /('(?:[^']|'')*'|"(?:[^"]|"")*")|\s+/g;
+
+export function collapseWhitespace(sql: string) {
+  return sql.replace(
+    QUOTED_OR_SPACE,
+    (match, quoted?: string) => quoted ?? ' ',
+  );
+}
+
 export function toSingleLine(sql: string) {
-  return stripComments(sql).replace(/\s+/g, ' ').trim();
+  return collapseWhitespace(stripComments(sql)).trim();
 }
 
 function shellQuote(value: string) {
@@ -204,11 +213,6 @@ export function trimStatement(sql: string) {
     .trim()
     .replace(/;+\s*$/, '')
     .trim();
-}
-
-export function firstLine(sql: string) {
-  const code = stripComments(sql).replace(/\s+/g, ' ').trim();
-  return code || sql.trim().split('\n')[0] || '';
 }
 
 interface TopLevelPart {
@@ -340,26 +344,6 @@ export function mergeColumns(
 const LIST_CLAUSE = /^(\s*)(SELECT(?:\s+DISTINCT)?|GROUP BY|ORDER BY)\s+(.*)$/i;
 const LONG_LINE = 80;
 
-function splitTopLevel(text: string) {
-  const items: string[] = [];
-  let depth = 0;
-  let start = 0;
-  let isQuoted = false;
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    if (char === "'") isQuoted = !isQuoted;
-    else if (isQuoted) continue;
-    else if (char === '(' || char === '[') depth += 1;
-    else if (char === ')' || char === ']') depth -= 1;
-    else if (char === ',' && depth === 0) {
-      items.push(text.slice(start, index).trim());
-      start = index + 1;
-    }
-  }
-  items.push(text.slice(start).trim());
-  return items;
-}
-
 export function splitLongLists(sql: string) {
   return sql
     .split('\n')
@@ -367,7 +351,7 @@ export function splitLongLists(sql: string) {
       const match = line.length > LONG_LINE ? line.match(LIST_CLAUSE) : null;
       if (!match) return line;
       const [, indent = '', clause = '', rest = ''] = match;
-      const items = splitTopLevel(rest);
+      const items = splitTopLevelCommas(rest).map((part) => part.text.trim());
       if (items.length < 2) return line;
       return `${indent}${clause}\n${items.map((item) => `${indent}  ${item}`).join(',\n')}`;
     })

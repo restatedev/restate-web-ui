@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
-import { Badge } from '@restate/ui-badge';
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { HoverTooltip } from '@restate/ui-tooltip';
@@ -210,11 +209,6 @@ export function ExamplesList({ onLoad }: { onLoad: (sql: string) => void }) {
           >
             <span className={s.exampleTitle()}>
               <span className={s.exampleName()}>{example.title}</span>
-              {example.performance !== 'safe' && (
-                <Badge intent="warning" size="xs">
-                  Can be slow
-                </Badge>
-              )}
             </span>
             <span className={s.exampleDescription()}>
               {example.description}
