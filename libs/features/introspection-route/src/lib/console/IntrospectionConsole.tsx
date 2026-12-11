@@ -90,7 +90,7 @@ export function IntrospectionConsole() {
     () => (query: string) => setReset((current) => ({ ...current, query })),
   );
   if (reset.key !== location.key) {
-    const isOutside = urlQuery === null || urlQuery !== reset.query;
+    const isOutside = (urlQuery ?? '') !== reset.query;
     setReset({
       key: location.key,
       count: isOutside ? reset.count + 1 : reset.count,

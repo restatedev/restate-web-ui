@@ -7,8 +7,8 @@ import { useMemo, type CSSProperties } from 'react';
 const BREAK_KEYWORDS =
   /^(GROUP BY|ORDER BY|CROSS JOIN|LEFT JOIN|INNER JOIN|FULL JOIN|SELECT|FROM|WHERE|HAVING|LIMIT|UNION|EXCEPT|JOIN|WITH)\b/i;
 const AND_OR = /^(AND|OR)\b/i;
-const STRING_LITERAL = /^(?:'(?:[^']|'')*'|"(?:[^"]|"")*")/;
-const QUOTED_OR_SPACE = /('(?:[^']|'')*'|"(?:[^"]|"")*")|\s+/g;
+const STRING_LITERAL = /^(?:'(?:[^']|'')*'|"(?:[^"]|"")*"|\/\*[\s\S]*?\*\/)/;
+const QUOTED_OR_SPACE = /('(?:[^']|'')*'|"(?:[^"]|"")*"|\/\*[\s\S]*?\*\/)|\s+/g;
 
 // Heuristic pretty-printer: collapses the statement to one line, then breaks
 // before major clauses (indented by paren/bracket depth), puts AND/OR on
