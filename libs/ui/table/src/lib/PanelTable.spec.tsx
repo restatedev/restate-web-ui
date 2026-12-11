@@ -18,6 +18,7 @@ import {
   Popover,
 } from 'react-aria-components';
 import { vi } from 'vitest';
+import { columnKey } from './keys';
 import { Cell, Row } from './Row';
 import {
   PanelTable,
@@ -51,11 +52,17 @@ function stubResizeObservers() {
     },
   );
   return (target: Element) => {
-    const observer = observers.find(({ targets }) => targets.includes(target));
+    const matching = observers.filter(({ targets }) =>
+      targets.includes(target),
+    );
+    const observer = matching[0];
     if (!observer) throw new Error('Element was not observed');
     return {
       targets: observer.targets,
-      notify: () => observer.callback([], new ResizeObserver(() => undefined)),
+      notify: () =>
+        matching.forEach(({ callback }) =>
+          callback([], new ResizeObserver(() => undefined)),
+        ),
     };
   };
 }
@@ -1992,5 +1999,38 @@ describe('PanelTable column windowing', () => {
     expect(renderedColumns()).toContain(cellText(16));
     expect(gapWidths()).toEqual(['8px', '1550px']);
     expect(gapWidths(29)).toEqual(['8px', '1550px']);
+  });
+
+  it('renders the columns that a narrower column brings into view while it is resized', () => {
+    const observerOf = stubResizeObservers();
+    headerWidths.set(columnKey('col-2'), 700);
+    renderTable();
+    const headerTable = screen.getByRole('grid', { name: 'Items columns' });
+    const resizer = headerTable.querySelector(
+      'input[aria-label="Resizer"]',
+    )?.parentElement;
+    const firstHeader = headerTable.querySelector('th');
+    const rows = document.querySelector(
+      '[data-panel-table-body-scroll] [data-panel-table-skeleton]',
+    )?.parentElement;
+    if (!resizer || !firstHeader || !rows) {
+      throw new Error('Table was not rendered');
+    }
+
+    expect(renderedColumns()).toContain(cellText(8));
+    expect(renderedColumns()).not.toContain(cellText(9));
+
+    act(() => {
+      fireEvent.pointerDown(resizer, { pointerId: 1, button: 0, clientX: 0 });
+      fireEvent.pointerMove(document, { pointerId: 1, clientX: -600 });
+    });
+    headerWidths.set(columnKey('col-2'), 100);
+    observerOf(firstHeader).notify();
+    act(() => {
+      observerOf(rows).notify();
+    });
+
+    expect(renderedColumns()).toContain(cellText(14));
+    expect(renderedColumns()).not.toContain(cellText(15));
   });
 });

@@ -1076,7 +1076,10 @@ function WindowedRows({
     if (!container || !scroller) return;
     const update = () => {
       const range = getColumnRange(
-        columnWidthList,
+        Array.from(
+          scroller.querySelectorAll<HTMLElement>('[role=columnheader]'),
+          (header) => parseFloat(header.style.width) || 0,
+        ),
         scroller.scrollLeft,
         scroller.clientWidth || window.innerWidth,
       );
@@ -1092,6 +1095,7 @@ function WindowedRows({
     };
     const observer = new ResizeObserver(update);
     observer.observe(scroller);
+    observer.observe(container);
     scroller.addEventListener('scroll', update, { passive: true });
     update();
     return () => {
