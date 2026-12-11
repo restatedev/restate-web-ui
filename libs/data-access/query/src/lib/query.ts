@@ -24,6 +24,10 @@ import {
   type InboxInvocationsBreakdownV2Args,
   finishedInvocationsBreakdownV2,
   type FinishedInvocationsBreakdownV2Args,
+  completedInvocationsTimelineV2,
+  type CompletedInvocationsTimelineV2Args,
+  waitingInvocationsV2,
+  attentionInvocationsV2,
   getInvocation,
   getInvocationJournalV2,
   getJournalEntryPayloads,
@@ -74,6 +78,11 @@ type BoundHandlers = {
   finishedInvocationsBreakdownV2: (
     args: FinishedInvocationsBreakdownV2Args,
   ) => Promise<Response>;
+  completedInvocationsTimelineV2: (
+    args: CompletedInvocationsTimelineV2Args,
+  ) => Promise<Response>;
+  waitingInvocationsV2: () => Promise<Response>;
+  attentionInvocationsV2: () => Promise<Response>;
   getInvocationsStatus: (invocationIds: string[]) => Promise<Response>;
   getStateStorageSize: () => Promise<Response>;
   listLimitRules: (
@@ -193,6 +202,10 @@ function bindHandlers(context: QueryContext): BoundHandlers {
     inboxInvocationsBreakdownV2: inboxInvocationsBreakdownV2.bind(context),
     finishedInvocationsBreakdownV2:
       finishedInvocationsBreakdownV2.bind(context),
+    completedInvocationsTimelineV2:
+      completedInvocationsTimelineV2.bind(context),
+    waitingInvocationsV2: waitingInvocationsV2.bind(context),
+    attentionInvocationsV2: attentionInvocationsV2.bind(context),
     getInvocationsStatus: getInvocationsStatus.bind(context),
     getStateStorageSize: getStateStorageSize.bind(context),
     listLimitRules: listLimitRules.bind(context),
@@ -338,6 +351,12 @@ export const routes = createRoutes('/query', {
       method: 'POST',
       pattern: '/v2/invocations/finished-breakdown',
     },
+    completedTimeline: {
+      method: 'POST',
+      pattern: '/v2/invocations/completed-timeline',
+    },
+    waiting: { method: 'POST', pattern: '/v2/invocations/waiting' },
+    attention: { method: 'POST', pattern: '/v2/invocations/attention' },
     get: { method: 'GET', pattern: '/v2/invocations/:invocationId' },
   },
   virtualObjects: {
@@ -521,6 +540,20 @@ router.map(routes.invocationsV2, {
       const body =
         (await ctx.request.json()) as FinishedInvocationsBreakdownV2Args;
       return finishedInvocationsBreakdownV2(body);
+    },
+    async completedTimeline(ctx) {
+      const { completedInvocationsTimelineV2 } = ctx.get(handlersKey);
+      const body =
+        (await ctx.request.json()) as CompletedInvocationsTimelineV2Args;
+      return completedInvocationsTimelineV2(body);
+    },
+    async waiting(ctx) {
+      const { waitingInvocationsV2 } = ctx.get(handlersKey);
+      return waitingInvocationsV2();
+    },
+    async attention(ctx) {
+      const { attentionInvocationsV2 } = ctx.get(handlersKey);
+      return attentionInvocationsV2();
     },
     async get(ctx) {
       const { getInvocationJournalV2 } = ctx.get(handlersKey);

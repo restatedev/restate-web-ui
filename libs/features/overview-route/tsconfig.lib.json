@@ -38,6 +38,9 @@
   "include": ["src/**/*.js", "src/**/*.jsx", "src/**/*.ts", "src/**/*.tsx"],
   "references": [
     {
+      "path": "../vqueue-ui/tsconfig.lib.json"
+    },
+    {
       "path": "../user-preference/tsconfig.lib.json"
     },
     {
@@ -56,19 +59,25 @@
       "path": "../../ui/issue-banner/tsconfig.lib.json"
     },
     {
-      "path": "../service-target/tsconfig.lib.json"
-    },
-    {
       "path": "../options/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/badge/tsconfig.lib.json"
     },
     {
       "path": "../system-health/tsconfig.lib.json"
     },
     {
-      "path": "../../util/invocation-links/tsconfig.lib.json"
+      "path": "../../ui/callout/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/badge/tsconfig.lib.json"
+    },
+    {
+      "path": "../service-target/tsconfig.lib.json"
+    },
+    {
+      "path": "../invocations-route/tsconfig.lib.json"
+    },
+    {
+      "path": "../batch-operations/tsconfig.lib.json"
     },
     {
       "path": "../../ui/heading/tsconfig.lib.json"
@@ -83,25 +92,13 @@
       "path": "../../ui/popover/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/error/tsconfig.lib.json"
-    },
-    {
       "path": "../../ui/restate-server/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/loading/tsconfig.lib.json"
-    },
-    {
-      "path": "../../util/styles/tsconfig.lib.json"
     },
     {
       "path": "../../util/snapshot-time/tsconfig.lib.json"
     },
     {
       "path": "../../util/panel/tsconfig.lib.json"
-    },
-    {
-      "path": "../../util/intl/tsconfig.lib.json"
     },
     {
       "path": "../../ui/tooltip/tsconfig.lib.json"
@@ -113,13 +110,7 @@
       "path": "../../ui/empty-state/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/button/tsconfig.lib.json"
-    },
-    {
       "path": "../service/tsconfig.lib.json"
-    },
-    {
-      "path": "../status-chart/tsconfig.lib.json"
     },
     {
       "path": "../../data-access/query/tsconfig.lib.json"
@@ -143,9 +134,6 @@
       "path": "../../ui/split-button/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/icons/tsconfig.lib.json"
-    },
-    {
       "path": "../../ui/dropdown/tsconfig.lib.json"
     },
     {
@@ -153,6 +141,36 @@
     },
     {
       "path": "../prune-deployments/tsconfig.lib.json"
+    },
+    {
+      "path": "../../util/invocation-links/tsconfig.lib.json"
+    },
+    {
+      "path": "../../util/styles/tsconfig.lib.json"
+    },
+    {
+      "path": "../../util/intl/tsconfig.lib.json"
+    },
+    {
+      "path": "../status-chart/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/charts/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/loading/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/icons/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/error/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/button/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/card/tsconfig.lib.json"
     }
   ]
 }

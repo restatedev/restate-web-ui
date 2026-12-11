@@ -27,6 +27,12 @@ const compactTimeFormatter = new Intl.DateTimeFormat('en', {
   hourCycle: 'h23',
 });
 
+const shortTimeFormatter = new Intl.DateTimeFormat('en', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
 const compactDateFormatter = new Intl.DateTimeFormat('en', {
   month: 'short',
   day: 'numeric',
@@ -54,6 +60,13 @@ export function formatCompactTime(value: Date) {
     return '';
   }
   return compactTimeFormatter.format(value);
+}
+
+export function formatShortTime(value: Date) {
+  if (isNaN(value.valueOf())) {
+    return '';
+  }
+  return shortTimeFormatter.format(value);
 }
 
 export function formatCompactDateTime(

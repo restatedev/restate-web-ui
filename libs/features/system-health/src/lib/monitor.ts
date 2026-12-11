@@ -34,7 +34,20 @@ function closeKeys(keys: string[]) {
 
 type SummaryData = components['schemas']['SummaryInvocationsV2Response'];
 
-function globalInvocationIssues(summary: SummaryData | undefined) {
+function showsProblems(queryClient: QueryClient) {
+  return queryClient
+    .getQueryCache()
+    .findAll({
+      predicate: (query) =>
+        isQueryForPath(query, '/query/v2/invocations/attention', 'post'),
+    })
+    .some((query) => query.isActive());
+}
+
+function globalInvocationIssues(
+  summary: SummaryData | undefined,
+  queryClient: QueryClient,
+) {
   if (
     !summary ||
     summary.stageBuckets.some((stage) => stage.breakdownCanRefine)
@@ -48,6 +61,7 @@ function globalInvocationIssues(summary: SummaryData | undefined) {
         count,
       ]),
     ),
+    { showsProblems: showsProblems(queryClient) },
   );
 }
 
@@ -139,6 +153,7 @@ export function createSystemHealthMonitor(
           invocationData.stages,
           invocationData.breakdowns,
         ),
+        queryClient,
       );
       if (issues) {
         closeKeys(tracked.invocationIssues);

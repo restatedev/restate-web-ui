@@ -12,6 +12,8 @@ import {
   useCanSummarizeInvocationsFromStats,
   useProgressiveInvocationSummaryV2,
   useServiceCatalog,
+  useWaitingInvocationsV2,
+  useAttentionInvocationsV2,
 } from '@restate/data-access-admin-api-hooks';
 import { getOverviewRefreshMeta } from '@restate/data-access-admin-api';
 import {
@@ -31,6 +33,8 @@ import {
 } from './overviewPolling';
 import type { OverviewService } from './sortServices';
 import { getMetadataKeys } from './serviceGroups';
+import { getFailureRateProblem } from './problems';
+import { useShowsNewOverview } from './useShowsNewOverview';
 
 export function useOverviewData({
   deploymentStatusEnabled,
@@ -108,11 +112,64 @@ export function useOverviewData({
     meta: getOverviewRefreshMeta(),
   });
   const inboxCount = getInvocationSummaryStageCount(summary.data, 'inbox');
+  const showsNewOverview = useShowsNewOverview();
+  const waiting = useWaitingInvocationsV2({
+    enabled: showsNewOverview,
+    refetchInterval: (query) =>
+      getOverviewRefetchInterval(query.state.data?.queryDurationMs ?? 0, false),
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    meta: getOverviewRefreshMeta(),
+  });
+  const attention = useAttentionInvocationsV2({
+    enabled: showsNewOverview,
+    refetchInterval: (query) =>
+      getOverviewRefetchInterval(query.state.data?.queryDurationMs ?? 0, false),
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    meta: getOverviewRefreshMeta(),
+  });
+  const attentionUnavailable = useMemo(
+    () => [
+      ...(attention.data?.unavailable ?? []),
+      ...(waiting.data?.blockedIsUnavailable ? ['blocked'] : []),
+      ...(waiting.data?.holdersIsUnavailable ? ['holders'] : []),
+    ],
+    [
+      attention.data?.unavailable,
+      waiting.data?.blockedIsUnavailable,
+      waiting.data?.holdersIsUnavailable,
+    ],
+  );
+  const { refetch: refetchAttentionGroups } = attention;
+  const { refetch: refetchWaiting } = waiting;
+  const refetchAttention = useCallback(() => {
+    void refetchAttentionGroups();
+    void refetchWaiting();
+  }, [refetchAttentionGroups, refetchWaiting]);
+  const waitingByService = useMemo(
+    () =>
+      new Map(
+        (waiting.data?.services ?? []).map((service) => [
+          service.service,
+          service,
+        ]),
+      ),
+    [waiting.data?.services],
+  );
 
   const byStatus = useMemo(
     () => getInvocationStatusBreakdownV2(summary.data),
     [summary.data],
   );
+  const failureRateProblem = useMemo(() => {
+    const stages = summary.data?.stageBuckets;
+    if (!showsNewOverview || !stages) return undefined;
+    if (stages.some((stage) => stage.breakdownCanRefine)) return undefined;
+    return getFailureRateProblem(
+      new Map(byStatus.map(({ name, count }) => [name, count])),
+    );
+  }, [showsNewOverview, summary.data?.stageBuckets, byStatus]);
   const byStage = useMemo(
     () =>
       (summary.data?.stageBuckets ?? []).map((bucket) => ({
@@ -278,5 +335,20 @@ export function useOverviewData({
     isServiceDetailsPending: isHandlersPending,
     isServiceDetailsError: isHandlersError,
     metadataKeys,
+    showsNewOverview,
+    waitingServices: waiting.data?.services,
+    waitingByService,
+    waitingAsOf: waiting.data?.asOf,
+    isWaitingLoading: waiting.isPending,
+    isWaitingError: waiting.isError,
+    waitingError: waiting.error,
+    attentionGroups: attention.data?.groups,
+    failureRateProblem,
+    attentionAsOf: attention.data?.asOf,
+    attentionUnavailable,
+    refetchAttention,
+    isAttentionLoading: attention.isPending || waiting.isPending,
+    isAttentionError: attention.isError || waiting.isError,
+    attentionError: attention.error ?? waiting.error,
   };
 }

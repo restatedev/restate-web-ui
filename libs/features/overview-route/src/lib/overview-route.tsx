@@ -42,6 +42,8 @@ import { ServicesGroupBy } from './ServicesGroupBy';
 import { ServicesTable } from './ServicesTable';
 import { DeploymentsTable } from './DeploymentsTable';
 import { CompletionTimeRangeToggle } from './TimeRangeToggle';
+import { CompletedTimelineCard } from './CompletedTimelineCard';
+import { ProblemsCard } from './ProblemsCard';
 import { useCompletionChart } from './useCompletionChart';
 import { useInFlightChart } from './useInFlightChart';
 
@@ -439,6 +441,15 @@ function HeroGauge({
   );
 }
 
+function HeroCards() {
+  return (
+    <div className="relative z-30 flex w-full flex-col gap-3 px-4 @min-[108rem]/hero:px-8">
+      <ProblemsCard />
+      <CompletedTimelineCard />
+    </div>
+  );
+}
+
 function OverviewContent() {
   const {
     servicesMap,
@@ -462,6 +473,7 @@ function OverviewContent() {
     filter,
     setFilter,
     triggerManualRefresh,
+    showsNewOverview,
   } = useOverviewContext();
   const completionChart = useCompletionChart();
   const inFlightChart = useInFlightChart();
@@ -766,6 +778,17 @@ function OverviewContent() {
         </div>
       </div>
 
+      {showsNewOverview && (
+        <>
+          <div
+            ref={setPanelEl}
+            aria-hidden
+            className="mt-8 h-0 w-full shrink-0"
+          />
+          <HeroCards />
+        </>
+      )}
+
       <div
         data-overview-refresh-bounce=""
         className="relative z-40 mt-3 -mb-8 flex flex-col items-center"
@@ -774,7 +797,10 @@ function OverviewContent() {
         <div className="h-5" />
       </div>
 
-      <div ref={setPanelEl} aria-hidden className="h-0 w-full shrink-0" />
+      {!showsNewOverview && (
+        <div ref={setPanelEl} aria-hidden className="h-0 w-full shrink-0" />
+      )}
+
       <ContentPanel
         className="z-20 w-full"
         tabs={{

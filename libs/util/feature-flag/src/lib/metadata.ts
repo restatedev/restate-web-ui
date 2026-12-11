@@ -22,4 +22,9 @@ export const FEATURE_FLAG_METADATA: Record<FeatureFlag, FeatureFlagMetadata> = {
       "Use the server's secondary index tables for invocation lists sorted by Last status change, Virtual Object details, and flow control.",
     serverFeature: 'indexes_v1',
   },
+  FEATURE_NEW_OVERVIEW: {
+    title: 'New Overview',
+    description:
+      'Show problems, completions and wait times on Overview. Needs Restate 1.8.2 or newer with query engine V2 as the default and indexes enabled.',
+  },
 };

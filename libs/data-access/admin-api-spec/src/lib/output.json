@@ -2139,6 +2139,129 @@
         }
       }
     },
+    "/query/v2/invocations/waiting": {
+      "post": {
+        "tags": ["query-invocations"],
+        "summary": "Count due inbox invocations per service",
+        "description": "Counts the inbox invocations whose next run time has passed, per service, with when the longest-waiting one first became runnable and what holds the blocked queues of each service.",
+        "operationId": "waiting_invocations_v2",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaitingInvocationsV2RequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Due inbox invocations per service",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitingInvocationsV2Response"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/query/v2/invocations/attention": {
+      "post": {
+        "tags": ["query-invocations"],
+        "summary": "Find invocations that need attention, per handler",
+        "description": "Groups the invocations that are paused, back off after a failure, retry while running, run for a long time, failed more often than usual in the last hour, or are pinned to a removed deployment, per service and handler, with how many joined each group in the last hour, the oldest of each and the latest error of one of them.",
+        "operationId": "attention_invocations_v2",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttentionInvocationsV2RequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Invocations that need attention, per handler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttentionInvocationsV2Response"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/query/v2/invocations/completed-timeline": {
+      "post": {
+        "tags": ["query-invocations"],
+        "summary": "Count completed invocations per time bucket",
+        "description": "Counts the kept invocations that completed in each bucket since startTime, by outcome, from their VQueue transition time.",
+        "operationId": "completed_invocations_timeline_v2",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletedInvocationsTimelineV2RequestBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Completed invocations per bucket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletedInvocationsTimelineV2Response"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/query/invocations/statuses": {
       "post": {
         "tags": ["query-invocations"],
@@ -8925,6 +9048,315 @@
             "items": {
               "$ref": "#/components/schemas/FinishedInvocationOutcomeBreakdownV2"
             }
+          }
+        }
+      },
+      "WaitingInvocationsV2RequestBody": {
+        "type": "object",
+        "properties": {}
+      },
+      "WaitingInvocationsV2Response": {
+        "type": "object",
+        "required": ["asOf", "services", "queryDurationMs"],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time the due state was evaluated at."
+          },
+          "queryDurationMs": {
+            "type": "integer"
+          },
+          "services": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitingInvocationsServiceV2"
+            }
+          },
+          "blockedIsUnavailable": {
+            "type": "boolean",
+            "description": "The scheduler state could not be read, so no service lists what holds it."
+          },
+          "holdersIsUnavailable": {
+            "type": "boolean",
+            "description": "The holders of the locks that queues wait for could not be read, so no service lists them."
+          }
+        }
+      },
+      "WaitingInvocationsServiceV2": {
+        "type": "object",
+        "required": ["service", "due", "blocked"],
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "due": {
+            "type": "integer",
+            "description": "Inbox invocations whose next run time has passed."
+          },
+          "recentlyDue": {
+            "type": "integer",
+            "description": "Due inbox invocations that became due in the hour before asOf."
+          },
+          "oldestDueAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the longest-waiting due invocation became due: the later of its last move into the inbox and its next run time."
+          },
+          "blocked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitingInvocationsBlockedV2"
+            }
+          },
+          "holders": {
+            "type": "array",
+            "description": "The invocations that have held, for 5 minutes or more, the locks that this service's blocked queues wait for, grouped by their handler and status.",
+            "items": {
+              "$ref": "#/components/schemas/WaitingInvocationsHolderV2"
+            }
+          }
+        }
+      },
+      "WaitingInvocationsHolderV2": {
+        "type": "object",
+        "required": ["service", "status", "keys", "invocations"],
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "handler": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "The holders' status, as sys_vqueue_entry_status names it, or unknown when a holder has no entry."
+          },
+          "keys": {
+            "type": "integer",
+            "description": "Locks these invocations hold."
+          },
+          "invocations": {
+            "type": "integer",
+            "description": "Inbox invocations in the queues waiting for those locks, due or not."
+          },
+          "oldestAcquiredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the longest-held of those locks was acquired."
+          }
+        }
+      },
+      "WaitingInvocationsBlockedV2": {
+        "type": "object",
+        "required": ["blockedOn", "queues", "invocations"],
+        "properties": {
+          "blockedOn": {
+            "type": "string",
+            "description": "What the scheduler waits for, as sys_scheduler.blocked_on names it."
+          },
+          "queues": {
+            "type": "integer",
+            "description": "Blocked queues of the service."
+          },
+          "invocations": {
+            "type": "integer",
+            "description": "Inbox invocations in those queues, due or not."
+          },
+          "example": {
+            "$ref": "#/components/schemas/VqueueBlockedResource"
+          }
+        }
+      },
+      "AttentionInvocationsV2RequestBody": {
+        "type": "object",
+        "properties": {}
+      },
+      "AttentionInvocationsV2Response": {
+        "type": "object",
+        "required": ["asOf", "groups", "queryDurationMs"],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time the checks ran at. Recent counts cover the hour before it."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttentionInvocationsGroupV2"
+            }
+          },
+          "unavailable": {
+            "type": "array",
+            "description": "Checks that could not run, so their groups are missing.",
+            "items": {
+              "type": "string",
+              "enum": ["running", "failures", "deployments"]
+            }
+          },
+          "queryDurationMs": {
+            "type": "integer"
+          }
+        }
+      },
+      "AttentionInvocationsGroupV2": {
+        "type": "object",
+        "required": ["kind", "service", "count"],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "paused",
+              "retrying",
+              "retrying-running",
+              "running-long",
+              "failed",
+              "removed-deployment"
+            ],
+            "description": "paused: stopped until someone resumes them. retrying: waiting in the inbox for the next attempt after a failure. retrying-running: running again after failed attempts, without having suspended or paused. running-long: running without errors for 15 minutes or more. failed: failed in the last hour, more often than before. removed-deployment: live invocations of one service pinned to one deployment that is no longer registered."
+          },
+          "service": {
+            "type": "string"
+          },
+          "handler": {
+            "type": "string",
+            "description": "Missing when the server's queues do not name the handler, and for removed-deployment groups, which are per service and deployment."
+          },
+          "count": {
+            "type": "integer",
+            "description": "Invocations in the group. For failed groups, the failures in the last hour."
+          },
+          "recent": {
+            "type": "integer",
+            "description": "Invocations that joined the group in the hour before asOf: paused or started running long in it, or were created in it for the other kinds. Missing when it could not be counted."
+          },
+          "oldestAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the oldest invocation of the group was created. For paused groups, when the first of them paused; for running-long groups, when it started running."
+          },
+          "failureRate": {
+            "type": "number",
+            "description": "For failed groups: the share of the handler's completions in the last hour that failed."
+          },
+          "usualFailureRate": {
+            "type": "number",
+            "description": "For failed groups: the share of its earlier kept completions that failed. Missing when there are too few to compare."
+          },
+          "deployment": {
+            "type": "string",
+            "description": "For removed-deployment groups: the deployment they are pinned to."
+          },
+          "error": {
+            "$ref": "#/components/schemas/AttentionInvocationsErrorV2"
+          }
+        }
+      },
+      "AttentionInvocationsErrorV2": {
+        "type": "object",
+        "required": ["message", "invocationId"],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "code": {
+            "type": "integer"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the error was recorded."
+          },
+          "invocationId": {
+            "type": "string",
+            "description": "The invocation the error comes from, one of the group."
+          }
+        }
+      },
+      "CompletedInvocationsTimelineV2RequestBody": {
+        "type": "object",
+        "required": ["startTime", "bucket"],
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start of the first bucket. Buckets are aligned to it."
+          },
+          "bucket": {
+            "type": "string",
+            "enum": ["PT5M", "PT1H", "P1D"],
+            "description": "Bucket length."
+          }
+        }
+      },
+      "CompletedInvocationsTimelineV2Response": {
+        "type": "object",
+        "required": [
+          "startTime",
+          "bucket",
+          "buckets",
+          "services",
+          "queryDurationMs"
+        ],
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "bucket": {
+            "type": "string",
+            "enum": ["PT5M", "PT1H", "P1D"]
+          },
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompletedInvocationsTimelineBucketV2"
+            }
+          },
+          "services": {
+            "type": "array",
+            "description": "Completions per service over the whole window.",
+            "items": {
+              "$ref": "#/components/schemas/CompletedInvocationsTimelineServiceV2"
+            }
+          },
+          "queryDurationMs": {
+            "type": "integer"
+          }
+        }
+      },
+      "CompletedInvocationsTimelineBucketV2": {
+        "type": "object",
+        "required": ["start", "outcome", "count"],
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start of the bucket."
+          },
+          "outcome": {
+            "type": "string",
+            "enum": ["succeeded", "failed", "cancelled", "killed"]
+          },
+          "count": {
+            "type": "integer"
+          }
+        }
+      },
+      "CompletedInvocationsTimelineServiceV2": {
+        "type": "object",
+        "required": ["service", "outcome", "count"],
+        "properties": {
+          "service": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": ["succeeded", "failed", "cancelled", "killed"]
+          },
+          "count": {
+            "type": "integer"
           }
         }
       },
