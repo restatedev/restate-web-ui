@@ -58,6 +58,8 @@ const THIN_PX = 10;
 const MIN_BREAK_PX = 14;
 const JOIN_ISLAND_MS = 100;
 const MAX_BREAKS = 10;
+const MIN_ACTIVITY_MS = 1;
+const MIN_SHARE_OF_LONGEST = 0.01;
 
 type Hole = { start: number; end: number; isOpen: boolean };
 type PickedHole = Hole & { isThin: boolean; group?: Hole[] };
@@ -212,7 +214,11 @@ function pickGaps(holes: Hole[], totalSpan: number, referencePx: number) {
   let hiddenLength = 0;
   let shortest = Infinity;
   let breaks = 0;
+  const longest = groups[0] ? lengthOf(groups[0][0]!) : 0;
   for (const group of groups) {
+    if (lengthOf(group[0]!) < longest * MIN_SHARE_OF_LONGEST) {
+      break;
+    }
     const isThin = group.length >= THIN_FROM;
     breaks += isThin ? 1 : group.length;
     const members = group.map((hole) => ({ length: lengthOf(hole), isThin }));
@@ -288,6 +294,7 @@ export function buildTimelineWarp({
   );
   if (
     picked.length === 0 ||
+    totalSpan - hiddenLength < MIN_ACTIVITY_MS ||
     hiddenLength / totalSpan - referenceBreaksPx / referencePx < MIN_SAVED_SHARE
   ) {
     return LINEAR_WARP;

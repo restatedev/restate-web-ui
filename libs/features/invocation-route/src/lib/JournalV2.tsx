@@ -990,12 +990,14 @@ export function JournalV2({
                       onChange={journalDetail.setSelection}
                     />
                     <ZoomControlsPortalTarget className="hidden md:flex" />
-                    <CollapseIdleTimeToggle
-                      className="hidden md:flex"
-                      isCollapsed={collapseIdleTime}
-                      breaks={breakCount}
-                      onChange={setCollapseIdleTime}
-                    />
+                    {breakCount > 0 && (
+                      <CollapseIdleTimeToggle
+                        className="hidden md:flex"
+                        isCollapsed={collapseIdleTime}
+                        breaks={breakCount}
+                        onChange={setCollapseIdleTime}
+                      />
+                    )}
                     <ReturnToLiveButton
                       areAllCompleted={areAllInvocationsCompleted}
                       isLive={isLive}
