@@ -18,7 +18,7 @@ import {
 } from 'react-aria-components';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Checkbox } from '@restate/ui-form-field';
-import { PropsWithChildren, ReactNode } from 'react';
+import { memo, PropsWithChildren, ReactNode } from 'react';
 import { TableError, LoadingRows } from './Placeholder';
 import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import {
@@ -103,6 +103,40 @@ interface ColumnProps extends Pick<
   allowsResizing?: boolean;
 }
 
+const ColumnLabel = memo(function ColumnLabel({
+  children,
+  allowsSorting,
+  sortDirection,
+}: PropsWithChildren<{
+  allowsSorting?: boolean;
+  sortDirection?: 'ascending' | 'descending';
+}>) {
+  return (
+    <Group role="presentation" tabIndex={-1} className={columnGroupStyles}>
+      <TruncateWithTooltip hideCopy>{children}</TruncateWithTooltip>
+      {allowsSorting && (
+        <span
+          aria-hidden
+          className="flex h-4 w-3 shrink-0 flex-col items-center justify-center -space-y-1"
+        >
+          <Icon
+            name={IconName.ChevronUp}
+            className={sortArrowStyles({
+              isActive: sortDirection === 'ascending',
+            })}
+          />
+          <Icon
+            name={IconName.ChevronDown}
+            className={sortArrowStyles({
+              isActive: sortDirection === 'descending',
+            })}
+          />
+        </span>
+      )}
+    </Group>
+  );
+});
+
 export function Column({
   className,
   allowsResizing = true,
@@ -120,32 +154,12 @@ export function Column({
         props.children,
         (children, { allowsSorting, sortDirection }) => (
           <div className="relative flex items-center">
-            <Group
-              role="presentation"
-              tabIndex={-1}
-              className={columnGroupStyles}
+            <ColumnLabel
+              allowsSorting={allowsSorting}
+              sortDirection={sortDirection}
             >
-              <TruncateWithTooltip hideCopy>{children}</TruncateWithTooltip>
-              {allowsSorting && (
-                <span
-                  aria-hidden
-                  className="flex h-4 w-3 shrink-0 flex-col items-center justify-center -space-y-1"
-                >
-                  <Icon
-                    name={IconName.ChevronUp}
-                    className={sortArrowStyles({
-                      isActive: sortDirection === 'ascending',
-                    })}
-                  />
-                  <Icon
-                    name={IconName.ChevronDown}
-                    className={sortArrowStyles({
-                      isActive: sortDirection === 'descending',
-                    })}
-                  />
-                </span>
-              )}
-            </Group>
+              {children}
+            </ColumnLabel>
             {allowsResizing && !props.width && (
               <ColumnResizer className={resizerStyles()} />
             )}

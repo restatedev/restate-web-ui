@@ -106,7 +106,7 @@ export function Row<T extends { id?: string }>({
 
 const cellStyles = tv({
   extend: focusRing,
-  base: 'content-center truncate border-b py-2 pl-2 align-middle text-xs font-medium text-tertiary -outline-offset-2 [--selected-border:var(--border-color-accent)] group-last/row:border-b-0 group-selected/row:border-[--selected-border] focus-visible:outline-2 [&.align-baseline]:content-start [&.align-bottom]:content-end [&.align-top]:content-start',
+  base: 'content-center truncate border-b py-2 pl-2 align-middle text-xs font-medium text-tertiary -outline-offset-2 [--selected-border:var(--border-color-accent)] group-selected/row:border-[--selected-border] focus-visible:outline-2 [&.align-baseline]:content-start [&.align-bottom]:content-end [&.align-top]:content-start',
   variants: {
     align: {
       middle: '',
@@ -120,7 +120,8 @@ const cellStyles = tv({
     },
     isWindowed: {
       true: 'in-[[data-before-selected]]:border-(--selected-border)',
-      false: 'in-[:has(+[data-selected])]:border-(--selected-border)',
+      false:
+        'in-[:has(+[data-selected])]:border-(--selected-border) [:last-child>&]:border-b-0',
     },
   },
   defaultVariants: {

@@ -15,6 +15,8 @@ import {
   type ComponentProps,
   type ContextType,
   type CSSProperties,
+  type FocusEvent as ReactFocusEvent,
+  type MouseEvent as ReactMouseEvent,
   type PropsWithChildren,
   type ReactNode,
 } from 'react';
@@ -60,6 +62,11 @@ const LONG_PRESS_MS = 500;
 const REPLAYED_SLOTS = '[slot=selection], [slot=chevron]';
 const STATIC_ROW_IN_USE =
   '[data-static-row] [aria-expanded=true]:not([role=row])';
+const LIGHT_CELL = '[data-light-cell]';
+const RESTORE_FOCUS_EVENT = 'react-aria-focus-scope-restore';
+const FOCUSABLE =
+  'a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex],[contenteditable]';
+const ARROW_STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
 const NATIVE_CONTROLS =
   'a[href], button, input, select, textarea, label, summary, [tabindex]:not([tabindex="-1"]), [contenteditable]:not([contenteditable="false"]), [role=button], [role=link]';
 
@@ -83,6 +90,7 @@ interface WindowedTableOptions {
   totalWidth: number;
   estimatedRowHeight: number;
   headingHeight: number;
+  skeletonStyle?: CSSProperties;
 }
 
 const WindowedTableContext = createContext<WindowedTableOptions>({
@@ -93,6 +101,59 @@ const WindowedTableContext = createContext<WindowedTableOptions>({
 });
 
 const PersistedKeysContext = createContext<RootProps['persistedKeys']>(null);
+
+interface LightCells {
+  focus: (key: Key, event: ReactFocusEvent<HTMLElement>) => void;
+  isHeld: (key: Key) => boolean;
+  getActiveCell: () => Element | null;
+}
+
+function getFocusables(cell: Element) {
+  return Array.from(cell.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+    (element) =>
+      element.checkVisibility?.({ visibilityProperty: true }) ?? true,
+  );
+}
+
+function copyRowCollection(cell: HTMLElement | null) {
+  const collection =
+    cell?.closest<HTMLElement>('[role=row]')?.dataset.collection;
+  if (cell && collection) cell.dataset.collection = collection;
+}
+
+function isChildInteraction(cell: HTMLElement, target: Element) {
+  for (
+    let element: Element | null = target;
+    element && element !== cell;
+    element = element.parentElement
+  ) {
+    const collection = element.getAttribute('data-collection');
+    if (collection !== null) return collection !== cell.dataset.collection;
+  }
+  return target.matches(FOCUSABLE) && !target.matches('[tabindex="-1"]');
+}
+
+function stopChildInteraction(event: ReactMouseEvent<HTMLElement>) {
+  const { target, currentTarget } = event;
+  if (
+    target instanceof Element &&
+    target !== currentTarget &&
+    isChildInteraction(currentTarget, target)
+  ) {
+    event.stopPropagation();
+  }
+}
+
+function focusControl(element: HTMLElement) {
+  element.focus({ preventScroll: true });
+  element.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+
+const LightCellsContext = createContext<LightCells>({
+  focus: () => undefined,
+  isHeld: () => false,
+  getActiveCell: () => null,
+});
 
 type LayoutDelegate = NonNullable<CollectionRenderer['layoutDelegate']>;
 
@@ -388,21 +449,95 @@ function RowCells({
   parent,
 }: Pick<BranchProps, 'collection' | 'parent'>) {
   const { columnWidths } = useContext(WindowedTableContext);
-  const columns = (collection as TableCollection).columns;
+  const persistedKeys = useContext(PersistedKeysContext);
+  const lightCells = useContext(LightCellsContext);
+  const state = useContext(TableStateContext);
+  const tableCollection = collection as TableCollection;
+  const columns = tableCollection.columns;
   const columnKeyAt = (index: number) => columns?.[index]?.key;
-  return Array.from(collection.getChildren?.(parent.key) ?? [], (cell) => (
-    <div
-      key={cell.key}
-      role="presentation"
-      data-panel-table-cell=""
-      style={{
-        flex: 'none',
-        width: cellWidth(cell, columnKeyAt, columnWidths),
-      }}
-    >
-      {renderNode(cell)}
-    </div>
-  ));
+  const manager = state?.selectionManager;
+  const level = (parent.level ?? 0) + 1;
+  const tree = getTreeRow(tableCollection, parent);
+  const treeColumn = state?.treeColumn;
+  const activeCell = lightCells.getActiveCell();
+  const activeColumn =
+    activeCell?.closest('[role=row]')?.getAttribute('data-key') ===
+    String(parent.key)
+      ? activeCell?.getAttribute('aria-colindex')
+      : null;
+  return Array.from(collection.getChildren?.(parent.key) ?? [], (node) => {
+    const cell = node as TableCellNode;
+    const start = cell.colIndex ?? cell.index;
+    const width = cellWidth(cell, columnKeyAt, columnWidths);
+    const column = columns?.[start];
+    const isPromoted =
+      cell.key === manager?.focusedKey || Boolean(persistedKeys?.has(cell.key));
+    const isLive =
+      cell.type !== 'cell' ||
+      Boolean(
+        column &&
+        (tableCollection.rowHeaderColumnKeys?.has(column.key) ||
+          column.props?.isRowHeader),
+      ) ||
+      (activeColumn === String(start + 1)
+        ? !activeCell?.hasAttribute('data-light-cell')
+        : isPromoted && !lightCells.isHeld(cell.key));
+    if (isLive) {
+      return (
+        <div
+          key={cell.key}
+          role="presentation"
+          data-panel-table-cell=""
+          style={{ flex: 'none', width }}
+        >
+          {renderNode(cell)}
+        </div>
+      );
+    }
+    const isTreeColumn = treeColumn != null && column?.key === treeColumn;
+    const needsValues =
+      typeof cell.props?.className === 'function' ||
+      typeof cell.props?.children === 'function';
+    const isSelected = manager?.isSelected(parent.key) ?? false;
+    return (
+      <CollectionRendererContext.Provider
+        key={cell.key}
+        value={DefaultCollectionRenderer}
+      >
+        <StaticCell
+          cell={cell}
+          width={width}
+          id=""
+          isRowHeader={false}
+          level={level}
+          isExpanded={tree.isExpanded}
+          hasChildItems={tree.hasChildItems}
+          isTreeColumn={isTreeColumn}
+          onFocusCell={lightCells.focus}
+          isTabStop={cell.key === manager?.focusedKey}
+          values={
+            needsValues
+              ? {
+                  isSelected,
+                  isDisabled: manager?.isDisabled(parent.key) ?? false,
+                  isFocused: false,
+                  isFocusVisible: false,
+                  isFocusVisibleWithinRow: false,
+                  isHovered: false,
+                  isPressed: false,
+                  id: cell.key,
+                  level,
+                  hasChildItems: tree.hasChildItems,
+                  isExpanded: tree.isExpanded,
+                  columnIndex: start,
+                  isTreeColumn,
+                }
+              : undefined
+          }
+        />
+      </CollectionRendererContext.Provider>
+    );
+  });
 }
 
 const WindowedRow = memo(function WindowedRow({
@@ -465,6 +600,8 @@ const StaticCell = memo(function StaticCell({
   hasChildItems,
   isTreeColumn,
   values,
+  onFocusCell,
+  isTabStop,
   children,
 }: PropsWithChildren<{
   cell: TableCellNode;
@@ -476,6 +613,8 @@ const StaticCell = memo(function StaticCell({
   hasChildItems: boolean;
   isTreeColumn: boolean;
   values: Record<string, unknown> | undefined;
+  onFocusCell?: LightCells['focus'];
+  isTabStop?: boolean;
 }>) {
   const start = cell.colIndex ?? cell.index;
   const content = cell.props?.children;
@@ -488,6 +627,15 @@ const StaticCell = memo(function StaticCell({
       <div
         id={isRowHeader ? id : undefined}
         role={isRowHeader ? 'rowheader' : 'gridcell'}
+        ref={onFocusCell ? copyRowCollection : undefined}
+        data-light-cell={onFocusCell ? '' : undefined}
+        data-key={onFocusCell ? cell.key : undefined}
+        tabIndex={onFocusCell ? (isTabStop ? 0 : -1) : undefined}
+        onFocus={
+          onFocusCell ? (event) => onFocusCell(cell.key, event) : undefined
+        }
+        onPointerDown={onFocusCell ? stopChildInteraction : undefined}
+        onMouseDown={onFocusCell ? stopChildInteraction : undefined}
         className={resolveClassName(
           cell.props?.className,
           values ?? {},
@@ -695,7 +843,8 @@ function WindowedRows({
   collection,
   parent,
 }: Pick<BranchProps, 'collection' | 'parent'>) {
-  const { estimatedRowHeight, totalWidth } = useContext(WindowedTableContext);
+  const { estimatedRowHeight, totalWidth, skeletonStyle } =
+    useContext(WindowedTableContext);
   const persistedKeys = useContext(PersistedKeysContext);
   const layoutStateRef = useContext(LayoutStateContext);
   const [rowsSnapshot, setRowsSnapshot] = useState(() => ({
@@ -745,6 +894,10 @@ function WindowedRows({
   const rowsRef = useRef(rows);
   const selectionManagerRef = useRef(liveState?.selectionManager);
   const pressedPointersRef = useRef<Set<number>>(new Set());
+  const heldLightCellRef = useRef<Key | null>(null);
+  const lastFocusedControlsRef = useRef(new WeakMap<Element, HTMLElement>());
+  const pointerInputRef = useRef(false);
+  const pressedCellRef = useRef<Element | null>(null);
   const [sizerCallbackRef, scrollMargin] = useWindowScrollMargin(sizerRef);
   const cellsPerRow = staticColumns.keys.length;
   const renderWindowOptions = useMemo(
@@ -869,6 +1022,9 @@ function WindowedRows({
     };
     rowsRef.current = rows;
     selectionManagerRef.current = liveState?.selectionManager;
+    if (liveState?.selectionManager.focusedKey !== heldLightCellRef.current) {
+      heldLightCellRef.current = null;
+    }
   });
 
   const visibleRange = virtualizer.calculateRange();
@@ -1001,7 +1157,12 @@ function WindowedRows({
       longPress = null;
     };
     const press = (event: PointerEvent) => {
+      if (!(event.target instanceof Element)) return;
+      if (!container.contains(event.target)) return;
       pressed.add(event.pointerId);
+      pointerInputRef.current = true;
+      pressedCellRef.current =
+        event.button === 2 ? null : event.target.closest('[role=gridcell]');
       endLongPress();
       const hit = event.pointerType === 'touch' ? getStaticTarget(event) : null;
       if (!hit || hit.slot === 'chevron') return;
@@ -1021,11 +1182,17 @@ function WindowedRows({
     };
     const release = (event: PointerEvent) => {
       pressed.delete(event.pointerId);
+      pressedCellRef.current = null;
       if (longPress?.timer) endLongPress();
     };
     const releaseAll = () => {
       pressed.clear();
+      pressedCellRef.current = null;
       endLongPress();
+    };
+    const markKeyboardInput = () => {
+      pointerInputRef.current = false;
+      pressedCellRef.current = null;
     };
     const blockContextMenu = (event: Event) => {
       if (longPress) event.preventDefault();
@@ -1083,26 +1250,102 @@ function WindowedRows({
       );
       if (isPointerClick) setInteractionModality('pointer');
     };
+    const restoreLightCellFocus = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest(LIGHT_CELL)) {
+        event.stopPropagation();
+      }
+    };
+    const keepArrowKeysInLightCell = (event: KeyboardEvent) => {
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (!target || !event.key.startsWith('Arrow') || event.altKey) return;
+      if (target.matches(LIGHT_CELL)) {
+        const first =
+          event.key === 'ArrowRight' ? getFocusables(target)[0] : undefined;
+        if (!first) return;
+        event.preventDefault();
+        event.stopPropagation();
+        focusControl(first);
+        return;
+      }
+      const cell = target.parentElement?.closest(LIGHT_CELL);
+      if (!cell) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const step = ARROW_STEPS[event.key] ?? 0;
+      const focusables = step ? getFocusables(cell) : [];
+      const index = focusables.indexOf(target);
+      const next = index < 0 ? undefined : focusables[index + step];
+      if (next) {
+        focusControl(next);
+      } else {
+        cell.parentElement?.dispatchEvent(new KeyboardEvent(event.type, event));
+      }
+    };
     container.addEventListener('pointermove', promote);
-    container.addEventListener('pointerdown', press, true);
+    window.addEventListener('pointerdown', press, true);
+    container.addEventListener(RESTORE_FOCUS_EVENT, restoreLightCellFocus);
+    container.addEventListener('keydown', keepArrowKeysInLightCell, true);
     container.addEventListener('contextmenu', blockContextMenu);
     container.addEventListener('click', replayClick, true);
     container.addEventListener('focusin', keepFocusInStaticRow, true);
+    window.addEventListener('keydown', markKeyboardInput, true);
     window.addEventListener('pointerup', release, true);
     window.addEventListener('pointercancel', release, true);
     window.addEventListener('blur', releaseAll);
     return () => {
       container.removeEventListener('pointermove', promote);
-      container.removeEventListener('pointerdown', press, true);
+      window.removeEventListener('pointerdown', press, true);
+      container.removeEventListener(RESTORE_FOCUS_EVENT, restoreLightCellFocus);
+      container.removeEventListener('keydown', keepArrowKeysInLightCell, true);
       container.removeEventListener('contextmenu', blockContextMenu);
       container.removeEventListener('click', replayClick, true);
       container.removeEventListener('focusin', keepFocusInStaticRow, true);
+      window.removeEventListener('keydown', markKeyboardInput, true);
       window.removeEventListener('pointerup', release, true);
       window.removeEventListener('pointercancel', release, true);
       window.removeEventListener('blur', releaseAll);
       releaseAll();
     };
   }, []);
+
+  const lightCells = useMemo<LightCells>(
+    () => ({
+      focus: (key, event) => {
+        const cell = event.currentTarget;
+        if (event.target !== cell) {
+          if (event.target instanceof HTMLElement) {
+            lastFocusedControlsRef.current.set(cell, event.target);
+          }
+          if (!pointerInputRef.current) return;
+        } else if (
+          !(event.relatedTarget instanceof Node) ||
+          !cell.contains(event.relatedTarget)
+        ) {
+          requestAnimationFrame(() => {
+            if (document.activeElement !== cell) return;
+            const control = lastFocusedControlsRef.current.get(cell);
+            const next =
+              control && cell.contains(control)
+                ? control
+                : getFocusables(cell)[0];
+            next?.focus({ preventScroll: true });
+          });
+        }
+        heldLightCellRef.current = key;
+        selectionManagerRef.current?.setFocusedKey(key);
+      },
+      isHeld: (key) => heldLightCellRef.current === key,
+      getActiveCell: () => {
+        if (pressedCellRef.current?.isConnected) return pressedCellRef.current;
+        const active = document.activeElement;
+        const container = sizerRef.current?.parentElement;
+        return active && container?.contains(active)
+          ? active.closest('[role=gridcell]')
+          : null;
+      },
+    }),
+    [],
+  );
 
   const items = virtualizer.getVirtualItems();
   let staticRowsInUse: ReadonlySet<Key> | null = null;
@@ -1168,14 +1411,40 @@ function WindowedRows({
       <div
         ref={sizerCallbackRef}
         aria-hidden
-        style={{ height: virtualizer.getTotalSize() }}
+        data-panel-table-skeleton=""
+        style={{ ...skeletonStyle, height: virtualizer.getTotalSize() }}
       />
-      {renderedRows}
+      <LightCellsContext.Provider value={lightCells}>
+        {renderedRows}
+      </LightCellsContext.Provider>
     </>
   );
 }
 
+function HeaderCells({
+  collection,
+  parent,
+}: Pick<BranchProps, 'collection' | 'parent'>) {
+  const { columnWidths } = useContext(WindowedTableContext);
+  return Array.from(collection.getChildren?.(parent.key) ?? [], (node) => {
+    const column = node as TableCellNode;
+    return (
+      <div
+        key={column.key}
+        role="columnheader"
+        data-key={column.key}
+        aria-colindex={(column.colIndex ?? column.index) + 1}
+        aria-label={column.textValue}
+        style={{ flex: 'none', width: columnWidths.get(column.key) }}
+      />
+    );
+  });
+}
+
 function WindowedCollectionBranch(props: BranchProps) {
+  if (props.parent.type === 'headerrow') {
+    return <HeaderCells collection={props.collection} parent={props.parent} />;
+  }
   if (props.parent.type === 'tablebody') {
     return <WindowedRows collection={props.collection} parent={props.parent} />;
   }
@@ -1190,6 +1459,7 @@ export function WindowedTable({
   totalWidth,
   estimatedRowHeight,
   headingHeight,
+  skeletonStyle,
   children,
 }: PropsWithChildren<WindowedTableOptions>) {
   const layoutStateRef = useRef<LayoutState | null>(null);
@@ -1203,8 +1473,20 @@ export function WindowedTable({
     [],
   );
   const options = useMemo(
-    () => ({ columnWidths, totalWidth, estimatedRowHeight, headingHeight }),
-    [columnWidths, totalWidth, estimatedRowHeight, headingHeight],
+    () => ({
+      columnWidths,
+      totalWidth,
+      estimatedRowHeight,
+      headingHeight,
+      skeletonStyle,
+    }),
+    [
+      columnWidths,
+      totalWidth,
+      estimatedRowHeight,
+      headingHeight,
+      skeletonStyle,
+    ],
   );
   return (
     <CollectionRendererContext.Provider value={renderer}>

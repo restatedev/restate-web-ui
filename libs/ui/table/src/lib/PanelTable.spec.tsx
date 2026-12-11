@@ -152,10 +152,10 @@ describe('PanelTable', () => {
     expect(bodyContainer?.className).toContain('overflow-x-auto');
     expect(bodyContainer?.className).toContain('overflow-y-hidden');
     expect(bodyContainer?.className).not.toContain('max-h-');
-    expect(bodyContainer?.parentElement?.className).toContain(
-      'react-aria-ResizableTableContainer',
-    );
-    expect(headerTable.querySelectorAll('[role="row"]')).toHaveLength(3);
+    expect(
+      bodyContainer?.closest('.react-aria-ResizableTableContainer'),
+    ).toBeNull();
+    expect(headerTable.querySelectorAll('[role="row"]')).toHaveLength(1);
     const selectAll = headerTable.querySelector<HTMLInputElement>(
       'input[type="checkbox"]',
     );
@@ -300,7 +300,7 @@ describe('PanelTable', () => {
       .parentElement?.parentElement;
     const bodyFrame = screen
       .getByRole('grid', { name: 'Items' })
-      .closest('[data-panel-table-body-scroll]')?.parentElement?.parentElement;
+      .closest('[data-panel-table-body-scroll]')?.parentElement;
     if (!headerScroll || !bodyFrame) throw new Error('Table was not rendered');
     const fades = () => bodyFrame.querySelectorAll(':scope > [aria-hidden]');
 
@@ -1204,6 +1204,285 @@ describe('PanelTable windowed', () => {
 
     fireEvent.keyDown(button, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(rowOf('Item 26'));
+  });
+
+  const renderWithActions = () =>
+    renderWindowed({
+      columns: [
+        { id: 'name', name: 'Name', isRowHeader: true },
+        { id: 'actions', name: 'Actions' },
+      ],
+      renderCell: (row, col) =>
+        col.id === 'name' ? (
+          <Cell>{row.name}</Cell>
+        ) : (
+          <Cell>
+            <a href={`#${row.id}`}>{`Open ${row.name}`}</a>
+            <MenuTrigger>
+              <Button>{`Actions for ${row.name}`}</Button>
+              <Popover>
+                <Menu>
+                  <MenuItem id="kill">Kill</MenuItem>
+                </Menu>
+              </Popover>
+            </MenuTrigger>
+          </Cell>
+        ),
+    });
+
+  it('keeps a press on a light cell control from selecting or running its row', () => {
+    const onRowAction = vi.fn();
+    const onSelectionChange = vi.fn();
+    render(
+      renderWindowed({
+        columns: [
+          { id: 'name', name: 'Name', isRowHeader: true },
+          { id: 'link', name: 'Link' },
+          { id: 'button', name: 'Button' },
+        ],
+        selectedKeys: new Set(['item-0']),
+        onRowAction,
+        onSelectionChange,
+        renderCell: (row, col) => (
+          <Cell>
+            {col.id === 'name' ? (
+              row.name
+            ) : col.id === 'link' ? (
+              <a href={`#${row.id}`}>{`Open ${row.name}`}</a>
+            ) : (
+              <button type="button">{`Run ${row.name}`}</button>
+            )}
+          </Cell>
+        ),
+      }),
+    );
+    const link = screen.getByRole('link', { name: 'Open Item 1' });
+    const button = screen.getByRole('button', { name: 'Run Item 1' });
+    expect(link.closest('[data-light-cell]')).not.toBeNull();
+
+    for (const control of [link, button]) {
+      fireEvent.pointerDown(control, { pointerId: 1, pointerType: 'mouse' });
+      fireEvent.mouseDown(control);
+      fireEvent.pointerUp(control, { pointerId: 1, pointerType: 'mouse' });
+      fireEvent.mouseUp(control);
+      fireEvent.click(control, { detail: 1 });
+    }
+
+    expect(onRowAction).not.toHaveBeenCalled();
+    expect(onSelectionChange).not.toHaveBeenCalled();
+  });
+
+  it('moves between the controls of a light cell with arrow keys like a live cell', () => {
+    render(renderWithActions());
+    const trigger = screen.getByRole('button', { name: 'Actions for Item 1' });
+    const link = screen.getByRole('link', { name: 'Open Item 1' });
+    expect(trigger.closest('[data-light-cell]')).not.toBeNull();
+
+    fireEvent.pointerDown(link, { pointerId: 1, pointerType: 'mouse' });
+    act(() => link.focus());
+    fireEvent.pointerUp(link, { pointerId: 1, pointerType: 'mouse' });
+    fireEvent.keyDown(link, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.keyDown(trigger, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(link);
+
+    fireEvent.keyDown(link, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(rowOf('Item 2').contains(document.activeElement)).toBe(true);
+  });
+
+  it('moves focus from a light cell into its control without scrolling', async () => {
+    render(renderWithActions());
+    const link = screen.getByRole('link', { name: 'Open Item 1' });
+    const focus = vi.spyOn(link, 'focus');
+
+    act(() => link.closest<HTMLElement>('[data-light-cell]')?.focus());
+
+    await waitFor(() =>
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true }),
+    );
+  });
+
+  it('moves ArrowRight from a focused light cell into its first control', () => {
+    render(renderWithActions());
+    const link = screen.getByRole('link', { name: 'Open Item 1' });
+    const cell = link.closest<HTMLElement>('[data-light-cell]');
+    fireEvent.pointerDown(link, { pointerId: 1, pointerType: 'mouse' });
+    act(() => link.focus());
+    fireEvent.pointerUp(link, { pointerId: 1, pointerType: 'mouse' });
+    act(() => cell?.focus());
+    const focus = vi.spyOn(link, 'focus');
+
+    fireEvent.keyDown(cell as HTMLElement, { key: 'ArrowRight' });
+
+    expect(document.activeElement).toBe(link);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+  });
+
+  it('keeps the controls of a focused light cell in place while focus is outside the table', () => {
+    render(
+      <>
+        {renderWithActions()}
+        <button type="button">Outside</button>
+      </>,
+    );
+    const link = screen.getByRole('link', { name: 'Open Item 1' });
+    fireEvent.pointerDown(link, { pointerId: 1, pointerType: 'mouse' });
+    act(() => link.focus());
+    fireEvent.pointerUp(link, { pointerId: 1, pointerType: 'mouse' });
+
+    act(() => screen.getByRole('button', { name: 'Outside' }).focus());
+
+    expect(link.isConnected).toBe(true);
+    expect(link.closest('[data-light-cell]')).not.toBeNull();
+  });
+
+  it('returns focus to the last focused control when focus comes back to its light cell', async () => {
+    render(
+      <>
+        {renderWithActions()}
+        <button type="button">Outside</button>
+      </>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Actions for Item 1' });
+    const link = screen.getByRole('link', { name: 'Open Item 1' });
+    fireEvent.pointerDown(link, { pointerId: 1, pointerType: 'mouse' });
+    act(() => link.focus());
+    fireEvent.pointerUp(link, { pointerId: 1, pointerType: 'mouse' });
+    fireEvent.keyDown(link, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(trigger);
+
+    act(() => screen.getByRole('button', { name: 'Outside' }).focus());
+    act(() => trigger.closest<HTMLElement>('[data-light-cell]')?.focus());
+
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
+  it('makes a light cell focused with the pointer the tab stop of the table', () => {
+    render(renderWithActions());
+    const cell = screen
+      .getByRole('link', { name: 'Open Item 1' })
+      .closest<HTMLElement>('[data-light-cell]');
+    expect(cell?.tabIndex).toBe(-1);
+
+    fireEvent.pointerDown(cell as HTMLElement, {
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+    act(() => cell?.focus());
+    fireEvent.pointerUp(cell as HTMLElement, {
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+
+    expect(cell?.isConnected).toBe(true);
+    expect(cell?.tabIndex).toBe(0);
+  });
+
+  it.each([
+    ['primary', 0],
+    ['middle', 1],
+  ])(
+    'keeps the cell pressed with the %s button in place when focus has just left it',
+    (_, button) => {
+      render(renderWithActions());
+      act(() => screen.getByRole('rowheader', { name: 'Item 0' }).focus());
+      fireEvent.keyDown(document.activeElement as Element, {
+        key: 'ArrowRight',
+      });
+      const link = screen.getByRole('link', { name: 'Open Item 0' });
+      expect(link.closest('[data-light-cell]')).toBeNull();
+      fireEvent.keyDown(document.activeElement as Element, {
+        key: 'ArrowLeft',
+      });
+      expect(document.activeElement?.getAttribute('role')).toBe('rowheader');
+
+      fireEvent.pointerDown(link, {
+        pointerId: 1,
+        pointerType: 'mouse',
+        button,
+      });
+
+      expect(link.isConnected).toBe(true);
+    },
+  );
+
+  it.each([
+    ['a right-click', { button: 2 }],
+    ['a Ctrl+click', { button: 0, ctrlKey: true }],
+  ])(
+    'moves keyboard focus into a cell after %s without a release',
+    (_, press) => {
+      render(renderWithActions());
+      const cellOf = () =>
+        screen
+          .getByRole('link', { name: 'Open Item 0' })
+          .closest<HTMLElement>('[role=gridcell]');
+      act(() => screen.getByRole('rowheader', { name: 'Item 0' }).focus());
+      fireEvent.pointerDown(cellOf() as HTMLElement, {
+        pointerId: 1,
+        pointerType: 'mouse',
+        ...press,
+      });
+
+      fireEvent.keyDown(document.activeElement as Element, {
+        key: 'ArrowRight',
+      });
+
+      expect(cellOf()?.contains(document.activeElement)).toBe(true);
+    },
+  );
+
+  it('keeps a light cell in place when the pointer focuses it', () => {
+    render(renderWithActions());
+    const cell = screen
+      .getByRole('link', { name: 'Open Item 1' })
+      .closest<HTMLElement>('[data-light-cell]');
+    expect(cell).not.toBeNull();
+
+    fireEvent.pointerDown(cell as HTMLElement, {
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+    act(() => cell?.focus());
+    fireEvent.pointerUp(cell as HTMLElement, {
+      pointerId: 1,
+      pointerType: 'mouse',
+    });
+
+    expect(cell?.isConnected).toBe(true);
+    expect(cell?.hasAttribute('data-light-cell')).toBe(true);
+  });
+
+  it('keeps focus in the first row when ArrowUp has no row to move to', () => {
+    render(renderWithActions());
+    act(() => screen.getByRole('rowheader', { name: 'Item 0' }).focus());
+    fireEvent.keyDown(document.activeElement as Element, {
+      key: 'ArrowRight',
+    });
+    expect(rowOf('Item 0').contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.closest('[data-light-cell]')).toBeNull();
+
+    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowUp' });
+
+    expect(rowOf('Item 0').contains(document.activeElement)).toBe(true);
+  });
+
+  it('returns focus to the menu button of a light cell when its menu closes', async () => {
+    render(renderWithActions());
+    const trigger = screen.getByRole('button', { name: 'Actions for Item 1' });
+    fireEvent.pointerDown(trigger, { pointerId: 1, pointerType: 'mouse' });
+    fireEvent.pointerUp(trigger, { pointerId: 1, pointerType: 'mouse' });
+    const menu = await screen.findByRole('menu');
+
+    fireEvent.keyDown(menu, { key: 'Escape' });
+
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(trigger.isConnected).toBe(true);
   });
 
   it('keeps a static row that holds focus static when the mouse moves over it', () => {
