@@ -261,19 +261,27 @@ export function BatchOperationDialog({
       view: 'count',
     },
     {
-      enabled: paramsWithFilters !== undefined,
+      enabled: paramsWithFilters !== undefined && mutation.isIdle,
       staleTime: 0,
       refetchOnMount: true,
     },
   );
+
+  const [confirmedSummary, setConfirmedSummary] = useState<{
+    data: NonNullable<typeof invocationSummary.data>;
+    updatedAt: number;
+  }>();
+  const summaryData = confirmedSummary?.data ?? invocationSummary.data;
+  const summaryUpdatedAt =
+    confirmedSummary?.updatedAt ?? invocationSummary.dataUpdatedAt;
 
   const config = OPERATION_CONFIG[state.type];
   const { count, isLowerBound } =
     'invocationIds' in state.params
       ? { count: state.params.invocationIds.length, isLowerBound: false }
       : {
-          count: invocationSummary.data?.total,
-          isLowerBound: invocationSummary.data?.isPartial,
+          count: summaryData?.total,
+          isLowerBound: summaryData?.isPartial,
         };
   const showOperationDetails =
     paramsWithFilters !== undefined || (count !== undefined && count > 0);
@@ -285,7 +293,7 @@ export function BatchOperationDialog({
   }, [count, state.progressStore]);
 
   return (
-    <SnapshotTimeProvider lastSnapshot={invocationSummary.dataUpdatedAt}>
+    <SnapshotTimeProvider lastSnapshot={summaryUpdatedAt}>
       <ConfirmationDialog
         open={state.isDialogOpen}
         surface={`batch-${state.type}`}
@@ -332,6 +340,12 @@ export function BatchOperationDialog({
             | 'Latest'
             | undefined;
 
+          if (!confirmedSummary && invocationSummary.data) {
+            setConfirmedSummary({
+              data: invocationSummary.data,
+              updatedAt: invocationSummary.dataUpdatedAt,
+            });
+          }
           mutation.mutate({
             body: (state.type === 'resume'
               ? { ...params, deployment: selectedDeployment }
