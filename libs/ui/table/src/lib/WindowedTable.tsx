@@ -1293,8 +1293,11 @@ function WindowedRows({
           requestAnimationFrame(() => {
             if (document.activeElement !== cell) return;
             const control = lastFocusedControlsRef.current.get(cell);
-            if (control && cell.contains(control)) control.focus();
-            else getFocusables(cell)[0]?.focus();
+            const next =
+              control && cell.contains(control)
+                ? control
+                : getFocusables(cell)[0];
+            next?.focus({ preventScroll: true });
           });
         }
         heldLightCellRef.current = key;

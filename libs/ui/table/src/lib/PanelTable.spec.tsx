@@ -1253,6 +1253,18 @@ describe('PanelTable windowed', () => {
     expect(rowOf('Item 2').contains(document.activeElement)).toBe(true);
   });
 
+  it('moves focus from a light cell into its control without scrolling', async () => {
+    render(renderWithActions());
+    const link = screen.getByRole('link', { name: 'Open Item 1' });
+    const focus = vi.spyOn(link, 'focus');
+
+    act(() => link.closest<HTMLElement>('[data-light-cell]')?.focus());
+
+    await waitFor(() =>
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true }),
+    );
+  });
+
   it('moves ArrowRight from a focused light cell into its first control', () => {
     render(renderWithActions());
     const link = screen.getByRole('link', { name: 'Open Item 1' });
