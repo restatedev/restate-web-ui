@@ -10,7 +10,11 @@ import { createVqueueListQueryPlan } from './list/createVqueueListQueryPlan.js';
 import { selectVqueueInvocationCandidates } from './list/selectVqueueInvocationCandidates.js';
 import { queryVqueueCandidateStatusesByIds } from './list/queryVqueueCandidateStatusesByIds.js';
 import { selectInvocationCandidatesFromIndexes } from './list/indexedInvocationCandidates.js';
-import { readUpToSortValue } from './list/invocationListCursor.js';
+import {
+  candidateSortValues,
+  readUpToSortValue,
+  sortRowsBySortValue,
+} from './list/invocationListCursor.js';
 import { invocationIdsMatchingEntryFilters } from './list/invocationIdFilters.js';
 import type {
   InvocationCandidate,
@@ -118,18 +122,6 @@ async function refineBestEffortCandidates(
   });
 }
 
-function compareCreatedAt(
-  left: InvocationCandidate,
-  right: InvocationCandidate,
-  order: InvocationSortV2['order'],
-) {
-  const leftCreatedAt = left.created_at ?? '';
-  const rightCreatedAt = right.created_at ?? '';
-  const compared = leftCreatedAt.localeCompare(rightCreatedAt);
-  const ordered = order === 'ASC' ? compared : -compared;
-  return ordered || left.id.localeCompare(right.id);
-}
-
 export async function selectInvocationCandidatesV2(
   context: QueryContext,
   {
@@ -213,11 +205,15 @@ export async function selectInvocationCandidatesV2(
         queryPlan.statusSelection,
       )
     : newCandidates;
-  if (includeInvocationDetails && sort?.field === 'created_at') {
-    candidates.sort((left, right) => compareCreatedAt(left, right, sort.order));
-  }
   return {
-    rows: candidates,
+    rows:
+      includeInvocationDetails && sort?.field === 'created_at'
+        ? sortRowsBySortValue(
+            candidates,
+            candidateSortValues(candidates, sort.field, new Map()),
+            sort.order,
+          )
+        : candidates,
     limit,
     isCapped: result.isCapped,
     ...(result.readUpTo !== undefined && { readUpTo: result.readUpTo }),

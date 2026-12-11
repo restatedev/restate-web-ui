@@ -5,14 +5,17 @@ import {
 } from '@restate/data-access-admin-api-spec';
 import { isInvocationId, type QueryContext } from './shared.js';
 import { selectInvocationCandidatesV2 } from './invocationsV2/index.js';
-import { normalizeInvocationStatusFilters } from './invocationsV2/shared.js';
+import {
+  normalizeInvocationStatusFilters,
+  type InvocationListCursorV2,
+} from './invocationsV2/shared.js';
 
 const DEFAULT_PAGE_SIZE = 1000;
 
 type GetInvocationIdsOptions = {
   filters: FilterItem[];
   pageSize?: number;
-  createdAfter?: string;
+  after?: InvocationListCursorV2;
 };
 
 function toInvocationV2Filter(filter: FilterItem): FilterItem {
@@ -43,35 +46,19 @@ function toInvocationV2Filter(filter: FilterItem): FilterItem {
 
 export async function getInvocationIds(
   this: QueryContext,
-  {
-    filters,
-    pageSize = DEFAULT_PAGE_SIZE,
-    createdAfter,
-  }: GetInvocationIdsOptions,
+  { filters, pageSize = DEFAULT_PAGE_SIZE, after }: GetInvocationIdsOptions,
 ) {
-  const createdAfterFilter: FilterItem[] = createdAfter
-    ? [
-        {
-          field: 'created_at',
-          type: 'DATE',
-          operation: 'AFTER',
-          value: createdAfter,
-        },
-      ]
-    : [];
-
-  const allFilters = [
-    ...normalizeInvocationStatusFilters(filters).map(toInvocationV2Filter),
-    ...createdAfterFilter,
-  ];
   if (pageSize <= 0) {
-    return { invocationIds: [], hasMore: false, lastCreatedAt: undefined };
+    return { invocationIds: [], hasMore: false, next: undefined };
   }
 
   const data = await selectInvocationCandidatesV2(this, {
-    filters: allFilters as components['schemas']['InvocationV2FilterItem'][],
+    filters: normalizeInvocationStatusFilters(filters).map(
+      toInvocationV2Filter,
+    ) as components['schemas']['InvocationV2FilterItem'][],
     sort: { field: 'created_at', order: 'ASC' },
     mode: { type: 'exact' },
+    after,
     includeInvocationDetails: true,
     limit: pageSize,
   });
@@ -79,19 +66,34 @@ export async function getInvocationIds(
     throw new Error(data.error);
   }
   const rows = data.rows.slice(0, Math.min(pageSize, data.limit));
-  if (data.partial && rows.length === 0) {
+  const isCut = data.rows.length > rows.length;
+  const nextValue =
+    (isCut ? undefined : data.readUpTo) ?? rows.at(-1)?.created_at;
+  const isAtNext = (value = '') =>
+    Date.parse(value) === Date.parse(nextValue ?? '');
+  if (
+    data.partial &&
+    rows.length === 0 &&
+    (!nextValue || isAtNext(after?.value))
+  ) {
     throw new Error('Unable to continue partial batch invocation selection');
   }
 
   const invocationIds = rows.map(({ id }) => id).filter(isInvocationId);
-  const lastCreatedAt = rows.at(-1)?.created_at;
+  const next = nextValue
+    ? {
+        value: nextValue,
+        ids: [
+          ...(isAtNext(after?.value) ? (after?.ids ?? []) : []),
+          ...rows.filter((row) => isAtNext(row.created_at)).map(({ id }) => id),
+        ],
+      }
+    : undefined;
 
   return {
     invocationIds,
     hasMore:
-      data.rows.length > rows.length ||
-      data.rows.length >= data.limit ||
-      data.partial !== undefined,
-    lastCreatedAt,
+      isCut || data.rows.length >= data.limit || data.partial !== undefined,
+    next,
   };
 }

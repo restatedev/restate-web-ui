@@ -47,7 +47,7 @@ describe('getInvocationIds', () => {
         },
       ],
       pageSize: 100,
-      createdAfter: '2026-08-20T10:00:00.000Z',
+      after: { value: '2026-08-20T10:00:02.000Z', ids: ['inv_0'] },
     });
 
     expect(selectInvocationCandidatesV2).toHaveBeenCalledWith(context, {
@@ -58,22 +58,17 @@ describe('getInvocationIds', () => {
           operation: 'EQUALS',
           value: 'running',
         },
-        {
-          field: 'created_at',
-          type: 'DATE',
-          operation: 'AFTER',
-          value: '2026-08-20T10:00:00.000Z',
-        },
       ],
       sort: { field: 'created_at', order: 'ASC' },
       mode: { type: 'exact' },
+      after: { value: '2026-08-20T10:00:02.000Z', ids: ['inv_0'] },
       includeInvocationDetails: true,
       limit: 100,
     });
     expect(result).toEqual({
       invocationIds: ['inv_1', 'inv_2'],
       hasMore: false,
-      lastCreatedAt: '2026-08-20T10:00:02.000Z',
+      next: { value: '2026-08-20T10:00:02.000Z', ids: ['inv_0', 'inv_2'] },
     });
   });
 
@@ -93,7 +88,7 @@ describe('getInvocationIds', () => {
     expect(result).toEqual({
       invocationIds: ['inv_1'],
       hasMore: true,
-      lastCreatedAt: '2026-08-20T10:00:01.000Z',
+      next: { value: '2026-08-20T10:00:01.000Z', ids: ['inv_1'] },
     });
   });
 

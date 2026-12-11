@@ -25,14 +25,11 @@ export async function batchPauseInvocations(
     });
   }
 
-  const { invocationIds, hasMore, lastCreatedAt } = await getInvocationIds.call(
-    this,
-    {
-      filters: request.filters,
-      pageSize: request.pageSize,
-      createdAfter: request.createdAfter,
-    },
-  );
+  const { invocationIds, hasMore, next } = await getInvocationIds.call(this, {
+    filters: request.filters,
+    pageSize: request.pageSize,
+    after: request.after,
+  });
 
   const result = await batchProcessInvocations(invocationIds, (invocationIds) =>
     this.adminApi('/internal/invocations_batch_operations/pause', {
@@ -44,6 +41,6 @@ export async function batchPauseInvocations(
   return Response.json({
     ...result,
     hasMore,
-    lastCreatedAt,
+    next,
   });
 }

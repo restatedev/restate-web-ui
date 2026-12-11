@@ -41,18 +41,14 @@ function toBatchMutationFn<Body extends BatchInvocationsRequestBody>(
     onProgress?.(response);
     const operationId = args.id;
 
-    if (
-      'filters' in (args.body ?? {}) &&
-      response.hasMore &&
-      response.lastCreatedAt
-    ) {
+    if ('filters' in (args.body ?? {}) && response.hasMore && response.next) {
       let currentHasMore: boolean | undefined = response.hasMore;
-      let currentLastCreatedAt: string | undefined = response.lastCreatedAt;
+      let currentNext: BatchInvocationsResponse['next'] = response.next;
       let totalSuccessful = response.successful;
       let totalFailed = response.failed;
       const allFailedIds = [...(response.failedInvocationIds ?? [])];
 
-      while (currentHasMore && currentLastCreatedAt) {
+      while (currentHasMore && currentNext) {
         // Wait for resume if paused (only if operationId provided)
         if (operationId) {
           await Promise.resolve(
@@ -64,7 +60,7 @@ function toBatchMutationFn<Body extends BatchInvocationsRequestBody>(
           ...args,
           body: {
             ...(args.body as Body),
-            createdAfter: currentLastCreatedAt,
+            after: currentNext,
             pageSize: batchSize,
           },
         });
@@ -77,7 +73,7 @@ function toBatchMutationFn<Body extends BatchInvocationsRequestBody>(
         totalFailed += nextResponse.failed;
         allFailedIds.push(...(nextResponse.failedInvocationIds ?? []));
         currentHasMore = nextResponse.hasMore;
-        currentLastCreatedAt = nextResponse.lastCreatedAt;
+        currentNext = nextResponse.next;
 
         onProgress?.(nextResponse);
       }

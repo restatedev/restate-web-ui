@@ -65,7 +65,7 @@ describe('getInvocationIds SQL', () => {
         },
       ],
       pageSize: 1000,
-      createdAfter: '2026-08-20T10:00:00.000Z',
+      after: { value: '2026-08-20T10:00:00.000Z', ids: [] },
     });
 
     expect(sql).toMatchInlineSnapshot(`
@@ -76,7 +76,7 @@ describe('getInvocationIds SQL', () => {
             FROM sys_vqueues v
             WHERE v.id = 'vq_orders'
               AND v.stage = 'inbox'
-              AND v.created_at > '2026-08-20T10:00:00.000Z'
+              AND v.created_at >= '2026-08-20T10:00:00.000Z'
             ORDER BY v.created_at ASC NULLS LAST
             LIMIT 1000",
       ]
@@ -84,7 +84,7 @@ describe('getInvocationIds SQL', () => {
     expect(result).toEqual({
       invocationIds: [],
       hasMore: false,
-      lastCreatedAt: undefined,
+      next: undefined,
     });
   });
 
@@ -129,8 +129,141 @@ describe('getInvocationIds SQL', () => {
     expect(result).toEqual({
       invocationIds: ['inv_1'],
       hasMore: true,
-      lastCreatedAt: '2026-08-20T10:00:01.000Z',
+      next: { value: '2026-08-20T10:00:01.000Z', ids: ['mut_1'] },
     });
+  });
+
+  it('kills every invocation once when pages end inside a millisecond', async () => {
+    let entries = [
+      ['inv_1', '2026-08-20T10:00:00.500Z'],
+      ['inv_2', '2026-08-20T10:00:00.900Z'],
+      ['inv_3', '2026-08-20T10:00:00.900Z'],
+      ['inv_4', '2026-08-20T10:00:01Z'],
+      ['inv_5', '2026-08-20T10:00:01.500Z'],
+      ['inv_6', '2026-08-20T10:00:01.700Z'],
+    ].map(([id = '', created_at = '']) => ({ id, created_at }));
+    const context = {
+      features: new Set(),
+      query(statement: string) {
+        const [, operator, bound = ''] =
+          statement.match(/created_at (>=?) '([^']+)'/) ?? [];
+        const limit = Number(statement.match(/LIMIT (\d+)/)?.[1]);
+        return Promise.resolve({
+          rows: entries
+            .filter(({ created_at }) => {
+              const time = Date.parse(created_at);
+              const boundTime = Date.parse(bound);
+              return operator === '>'
+                ? time > boundTime
+                : !operator || time >= boundTime;
+            })
+            .slice(0, limit),
+        });
+      },
+    } as unknown as QueryContext;
+
+    const killed: string[] = [];
+    let page: Awaited<ReturnType<typeof getInvocationIds>> | undefined;
+    do {
+      page = await getInvocationIds.call(context, {
+        filters: [
+          {
+            field: 'vqueue_id',
+            type: 'STRING',
+            operation: 'EQUALS',
+            value: 'vq_orders',
+          },
+        ],
+        pageSize: 2,
+        after: page?.next,
+      });
+      const pageIds = new Set(page.invocationIds);
+      killed.push(...pageIds);
+      entries = entries.filter(({ id }) => !pageIds.has(id));
+    } while (page.hasMore && page.next);
+
+    expect(killed).toEqual([
+      'inv_1',
+      'inv_2',
+      'inv_3',
+      'inv_4',
+      'inv_5',
+      'inv_6',
+    ]);
+    expect(entries).toEqual([]);
+  });
+
+  it('moves past full reads without matching invocations', async () => {
+    const at = (ms: number) =>
+      new Date(Date.UTC(2026, 7, 20, 10) + ms).toISOString();
+    const running = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, index) => ({
+        id: `inv_r${from + index}`,
+        created_at: at(from + index),
+        status: 'running',
+      }));
+    let entries = [
+      ...running(0, 599),
+      { id: 'inv_m1', created_at: at(600), status: 'backing-off' },
+      ...running(601, 1200),
+      { id: 'inv_m2', created_at: at(1300), status: 'backing-off' },
+    ];
+    const context = {
+      features: new Set(),
+      query(statement: string, id: string) {
+        if (id !== 'invocations-v2/best-effort-candidates') {
+          return Promise.resolve({
+            rows: entries
+              .filter((entry) => statement.includes(`'${entry.id}'`))
+              .map((entry) => ({
+                entry_id: entry.id,
+                stage: 'inbox',
+                status: entry.status,
+              })),
+          });
+        }
+        const bound = statement.match(/created_at >= '([^']+)'/)?.[1];
+        const limit = Number(statement.match(/LIMIT (\d+)/)?.[1]);
+        return Promise.resolve({
+          rows: entries
+            .filter(({ created_at }) => !bound || created_at >= bound)
+            .slice(0, limit)
+            .map(({ id, created_at }) => ({
+              id,
+              created_at,
+              raw_status: 'invoked',
+            })),
+        });
+      },
+    } as unknown as QueryContext;
+
+    const pages: string[][] = [];
+    let page: Awaited<ReturnType<typeof getInvocationIds>> | undefined;
+    do {
+      page = await getInvocationIds.call(context, {
+        filters: [
+          {
+            field: 'status',
+            type: 'STRING',
+            operation: 'EQUALS',
+            value: 'backing-off',
+          },
+          {
+            field: 'target_handler_name',
+            type: 'STRING',
+            operation: 'EQUALS',
+            value: 'run',
+          },
+        ],
+        pageSize: 1,
+        after: page?.next,
+      });
+      const pageIds = new Set(page.invocationIds);
+      pages.push(page.invocationIds);
+      entries = entries.filter(({ id }) => !pageIds.has(id));
+    } while (page.hasMore && page.next);
+
+    expect(pages).toEqual([[], ['inv_m1'], ['inv_m2'], []]);
   });
 
   it('refines a 1000-invocation batch page in groups of 500', async () => {

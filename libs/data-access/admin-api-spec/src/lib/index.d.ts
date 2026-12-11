@@ -3738,8 +3738,8 @@ export interface components {
             isActionImplicitFilter?: boolean;
           })[];
           pageSize?: number;
-          /** Format: date-time */
-          createdAfter?: string;
+          /** @description The previous page's `next`. */
+          after?: components['schemas']['InvocationListCursorV2'];
         };
     BatchResumeInvocationsRequestBody:
       | {
@@ -3756,8 +3756,8 @@ export interface components {
             isActionImplicitFilter?: boolean;
           })[];
           pageSize?: number;
-          /** Format: date-time */
-          createdAfter?: string;
+          /** @description The previous page's `next`. */
+          after?: components['schemas']['InvocationListCursorV2'];
           /**
            * @description Deployment selection strategy: 'keep' uses the current deployment, 'latest' uses the latest deployment
            * @enum {string}
@@ -3778,11 +3778,8 @@ export interface components {
       }[];
       /** @description Whether there are more pages available (only for filter-based requests) */
       hasMore?: boolean;
-      /**
-       * Format: date-time
-       * @description The created_at timestamp of the last invocation in the current page, used for pagination
-       */
-      lastCreatedAt?: string;
+      /** @description Where the current page stops, in `created_at` order; send it back as `after` for the next page */
+      next?: components['schemas']['InvocationListCursorV2'];
     };
     BatchInvocationRequest: {
       /** @description List of invocation IDs to operate on (max 1000) */
