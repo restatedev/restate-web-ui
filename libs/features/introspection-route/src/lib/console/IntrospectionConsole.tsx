@@ -208,10 +208,9 @@ function Console({
 
   const runStatement = useCallback(
     (mode: RunMode = 'run') => {
-      setIsEdited(false);
       setView('query');
       records.clear();
-      start(mode);
+      if (start(mode)) setIsEdited(false);
     },
     [start, records],
   );

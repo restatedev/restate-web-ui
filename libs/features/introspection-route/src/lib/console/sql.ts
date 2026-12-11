@@ -117,12 +117,23 @@ export function statementAt(statements: SqlStatement[], offset: number) {
   return statement;
 }
 
-const TRAILING_LIMIT = /\blimit\s+\d+(?:\s+offset\s+\d+)?\s*$/i;
+const LIMIT_WORD = /limit\b/iy;
 const READS_ROWS = /^\(?\s*(select|with)\b/i;
+
+function hasTopLevelLimit(code: string) {
+  let found = false;
+  scanTopLevel(code, (index) => {
+    if (index > 0 && /\w/.test(code[index - 1] ?? '')) return false;
+    LIMIT_WORD.lastIndex = index;
+    found = LIMIT_WORD.test(code);
+    return found;
+  });
+  return found;
+}
 
 export function withRowLimit(statement: string, limit: number | null) {
   const code = stripComments(statement).trim();
-  if (!limit || !READS_ROWS.test(code) || TRAILING_LIMIT.test(code)) {
+  if (!limit || !READS_ROWS.test(code) || hasTopLevelLimit(code)) {
     return { sql: statement, limited: false };
   }
   return { sql: `${statement}\nLIMIT ${limit + 1}`, limited: true };
@@ -159,15 +170,14 @@ export function toRestateSql(sql: string) {
   return `restate sql ${shellQuote(sql)}`;
 }
 
-export function toCsv(rows: Record<string, unknown>[]) {
-  const columns = Array.from(new Set(rows.flatMap((row) => Object.keys(row))));
+export function toCsv(rows: Record<string, unknown>[], columns: string[]) {
   const escape = (value: unknown) => {
     if (value === null || value === undefined) return '';
     const text = typeof value === 'string' ? value : JSON.stringify(value);
     return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   return [
-    columns.join(','),
+    columns.map(escape).join(','),
     ...rows.map((row) => columns.map((col) => escape(row[col])).join(',')),
   ].join('\n');
 }

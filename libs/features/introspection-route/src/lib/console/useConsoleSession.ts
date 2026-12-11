@@ -101,7 +101,7 @@ export function useConsoleSession({
       const current = editorRef.current?.getTarget();
       if (!current?.text.trim()) {
         editorRef.current?.focus();
-        return;
+        return false;
       }
       nextId.current += 1;
       setRequest({
@@ -125,6 +125,7 @@ export function useConsoleSession({
           { preventScrollReset: true, replace: true },
         );
       }
+      return true;
     },
     [limit, setSearchParams, syncUrl, onUrlQuery],
   );

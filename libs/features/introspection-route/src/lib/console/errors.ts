@@ -28,9 +28,12 @@ function lineColumnToOffset(text: string, line: number, column: number) {
   return Math.min(text.length, offset + column - 1);
 }
 
+const NOT_CODE = /'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g;
+
 function findWord(text: string, word: string) {
   const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(`(?<![\\w.])${escaped}(?!\\w)`, 'i').exec(text);
+  const code = text.replace(NOT_CODE, (match) => ' '.repeat(match.length));
+  const match = new RegExp(`(?<![\\w.])${escaped}(?!\\w)`, 'i').exec(code);
   return match ? match.index : -1;
 }
 

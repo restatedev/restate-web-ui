@@ -55,7 +55,7 @@ export function executedSql(request: RunRequest) {
 function columnsOf(rows: Row[]) {
   const columns: string[] = [];
   const seen = new Set<string>();
-  for (const row of rows.slice(0, 200)) {
+  for (const row of rows) {
     for (const key of Object.keys(row)) {
       if (!seen.has(key)) {
         seen.add(key);
@@ -105,7 +105,10 @@ export function useRun(
   const [resultRequest, setResultRequest] = useState(request);
   if (
     request !== resultRequest &&
-    (!request || !resultRequest || executedSql(resultRequest) !== sql)
+    (!request ||
+      !resultRequest ||
+      executedSql(resultRequest) !== sql ||
+      resultRequest.statement !== request.statement)
   ) {
     setResultRequest(request);
   }

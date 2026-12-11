@@ -103,7 +103,7 @@ function download(outcome: RunOutcome, format: 'json' | 'csv') {
           null,
           2,
         )
-      : toCsv(outcome.rows);
+      : toCsv(outcome.rows, outcome.columns);
   const blob = new Blob([content], {
     type: format === 'json' ? 'application/json' : 'text/csv',
   });
