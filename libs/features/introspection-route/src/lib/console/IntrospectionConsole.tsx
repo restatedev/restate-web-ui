@@ -280,7 +280,10 @@ function Console({
           <ResultsBar
             run={run}
             isEdited={isEdited}
-            onLoadMore={loadMore}
+            onLoadMore={(next) => {
+              records.close();
+              loadMore(next);
+            }}
             density="toolbar"
             idle={
               <span className={s.idle()}>

@@ -325,10 +325,11 @@ export function ConsoleEditor({
         const end = model.getOffsetAt(selection.getEndPosition());
         const selected = text.slice(start, end);
         const lead = selected.length - selected.trimStart().length;
+        const trimmed = selected.trim();
         return {
-          text: selected.trim(),
+          text: trimmed,
           start: start + lead,
-          end,
+          end: start + lead + trimmed.length,
           startLine: selection.startLineNumber,
           endLine: selection.endLineNumber,
           isSelection: true,
