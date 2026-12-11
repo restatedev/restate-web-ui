@@ -66,20 +66,26 @@ export async function getInvocationIds(
     throw new Error(data.error);
   }
   const rows = data.rows.slice(0, Math.min(pageSize, data.limit));
-  if (data.partial && rows.length === 0) {
+  const isCut = data.rows.length > rows.length;
+  const nextValue =
+    (isCut ? undefined : data.readUpTo) ?? rows.at(-1)?.created_at;
+  const isAtNext = (value = '') =>
+    Date.parse(value) === Date.parse(nextValue ?? '');
+  if (
+    data.partial &&
+    rows.length === 0 &&
+    (!nextValue || isAtNext(after?.value))
+  ) {
     throw new Error('Unable to continue partial batch invocation selection');
   }
 
   const invocationIds = rows.map(({ id }) => id).filter(isInvocationId);
-  const lastCreatedAt = rows.at(-1)?.created_at;
-  const isAtLast = (value = '') =>
-    Date.parse(value) === Date.parse(lastCreatedAt ?? '');
-  const next = lastCreatedAt
+  const next = nextValue
     ? {
-        value: lastCreatedAt,
+        value: nextValue,
         ids: [
-          ...(isAtLast(after?.value) ? (after?.ids ?? []) : []),
-          ...rows.filter((row) => isAtLast(row.created_at)).map(({ id }) => id),
+          ...(isAtNext(after?.value) ? (after?.ids ?? []) : []),
+          ...rows.filter((row) => isAtNext(row.created_at)).map(({ id }) => id),
         ],
       }
     : undefined;
@@ -87,9 +93,7 @@ export async function getInvocationIds(
   return {
     invocationIds,
     hasMore:
-      data.rows.length > rows.length ||
-      data.rows.length >= data.limit ||
-      data.partial !== undefined,
+      isCut || data.rows.length >= data.limit || data.partial !== undefined,
     next,
   };
 }
