@@ -368,7 +368,7 @@ export function ConsoleEditor({
         decorations.clear();
       }
       const key = target
-        ? `${target.start}:${target.end}:${target.isSelection}:${target.statementCount}:${target.startLine}:${target.endLine}`
+        ? `${target.start}:${target.end}:${target.isSelection}:${target.statementCount}:${target.startLine}:${target.endLine}:${target.text}`
         : '';
       if (key !== lastTargetKey) {
         lastTargetKey = key;
