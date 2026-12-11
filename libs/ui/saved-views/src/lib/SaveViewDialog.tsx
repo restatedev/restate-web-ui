@@ -15,11 +15,17 @@ export function SaveViewDialog({
   onOpenChange,
   suggestedName,
   onSave,
+  title = 'Save view',
+  description = 'Keeps the filters, sort and columns under a name, so you can open them again in one click. Views are saved in this browser.',
+  submitLabel = 'Save view',
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   suggestedName?: string;
   onSave: (name: string) => void;
+  title?: string;
+  description?: string;
+  submitLabel?: string;
 }) {
   const formId = useId();
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -35,11 +41,8 @@ export function SaveViewDialog({
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md" surface="save-view">
         <div className="flex flex-col gap-2">
-          <DialogTitle>Save view</DialogTitle>
-          <p className="text-sm text-muted">
-            Keeps the filters, sort and columns under a name, so you can open
-            them again in one click. Views are saved in this browser.
-          </p>
+          <DialogTitle>{title}</DialogTitle>
+          <p className="text-sm text-muted">{description}</p>
           <form id={formId} onSubmit={submit} className="mt-2">
             <FormFieldInput
               name="name"
@@ -58,7 +61,7 @@ export function SaveViewDialog({
                 </Button>
               </DialogClose>
               <SubmitButton form={formId} className="flex-auto">
-                Save view
+                {submitLabel}
               </SubmitButton>
             </div>
           </DialogFooter>
