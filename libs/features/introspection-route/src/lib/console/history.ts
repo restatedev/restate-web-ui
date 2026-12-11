@@ -13,7 +13,7 @@ import { predefinedQueries } from '../predefinedQueries';
 import { addQueryToHistory, getQueryHistory } from '../queryHistory';
 import { toSingleLine, trimStatement } from './sql';
 
-const STORAGE_KEY = 'restate.introspection.prototype.runs';
+const STORAGE_KEY = 'restate.introspection.runs';
 const MAX_RECENT = 40;
 
 export interface RunEntry {

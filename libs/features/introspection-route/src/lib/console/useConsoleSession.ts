@@ -13,7 +13,7 @@ import { ROW_PARAM } from './RowDetails';
 import type { SchemaTable } from './schema';
 import { splitStatements, trimStatement } from './sql';
 
-const DRAFT_KEY = 'restate.introspection.prototype.draft';
+const DRAFT_KEY = 'restate.introspection.draft';
 export const QUERY_PARAM = 'query';
 export const LIMIT_PARAM = 'limit';
 
