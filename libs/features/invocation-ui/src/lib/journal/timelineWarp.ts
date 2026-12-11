@@ -155,9 +155,11 @@ function getBreakWidthPx(durationMs: number) {
 }
 
 function groupSimilar(holes: Hole[]) {
-  const candidates = holes
+  const sorted = holes
     .filter((hole) => lengthOf(hole) >= MIN_GAP_MS)
     .sort((a, b) => lengthOf(b) - lengthOf(a));
+  const cutoff = sorted[0] ? lengthOf(sorted[0]) * MIN_SHARE_OF_LONGEST : 0;
+  const candidates = sorted.filter((hole) => lengthOf(hole) >= cutoff);
   const groups: Hole[][] = [];
   for (const hole of candidates) {
     if (hole.isOpen) {
@@ -214,11 +216,7 @@ function pickGaps(holes: Hole[], totalSpan: number, referencePx: number) {
   let hiddenLength = 0;
   let shortest = Infinity;
   let breaks = 0;
-  const longest = groups[0] ? lengthOf(groups[0][0]!) : 0;
   for (const group of groups) {
-    if (lengthOf(group[0]!) < longest * MIN_SHARE_OF_LONGEST) {
-      break;
-    }
     const isThin = group.length >= THIN_FROM;
     breaks += isThin ? 1 : group.length;
     const members = group.map((hole) => ({ length: lengthOf(hole), isThin }));

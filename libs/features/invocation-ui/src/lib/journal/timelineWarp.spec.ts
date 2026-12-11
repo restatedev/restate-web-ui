@@ -123,6 +123,20 @@ describe('buildTimelineWarp', () => {
     expect(warp.toTimeline(queued + 2) - warp.toTimeline(queued)).toBe(2);
   });
 
+  it('leaves a pause under the cutoff even when it is similar to a longer one', () => {
+    const openUntil = 23_500 + 20 * MINUTE;
+    const warp = buildTimelineWarp({
+      activity: points(0, 500, 13_500, 14_000, 23_000, 23_500),
+      rangeStart: 0,
+      openUntil,
+      widthPx: 800,
+    });
+    expect(warp.gaps.map((gap) => [gap.start, gap.end])).toEqual([
+      [500, 13_500],
+      [23_500, openUntil],
+    ]);
+  });
+
   it('shows an expanded gap at its real length', () => {
     const activity = points(0, 600, 20 * MINUTE, 20 * MINUTE + 400);
     const collapsed = buildTimelineWarp({
