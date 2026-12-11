@@ -173,13 +173,15 @@ export function SavedViewsPicker({
             <div className={s.section()}>
               <div className={s.heading()}>
                 <span>My views</span>
-                <span className={s.meta()}>
-                  {views.length} of {MAX_SAVED_VIEWS}
-                </span>
+                {isFull && (
+                  <span className={s.meta()}>
+                    {views.length} of {MAX_SAVED_VIEWS}
+                  </span>
+                )}
               </div>
               {views.length === 0 && (
                 <p className={s.empty()}>
-                  Filter the list, then save it to come back in one click.
+                  Save filters to reopen them in one click
                 </p>
               )}
               {views.map((item) => (
