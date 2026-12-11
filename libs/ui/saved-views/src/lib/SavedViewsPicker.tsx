@@ -59,7 +59,6 @@ const styles = tv({
     section: 'flex flex-col',
     heading:
       'flex items-baseline justify-between px-2 pt-1 pb-1 text-xs font-semibold text-muted',
-    meta: 'font-normal',
     empty: 'px-2 pb-1 text-xs text-muted',
     footer: 'flex items-center gap-1 border-t border-default pt-1.5',
   },
@@ -171,15 +170,10 @@ export function SavedViewsPicker({
         <PopoverContent placement="bottom start">
           <div className={s.panel()}>
             <div className={s.section()}>
-              <div className={s.heading()}>
-                <span>My views</span>
-                <span className={s.meta()}>
-                  {views.length} of {MAX_SAVED_VIEWS}
-                </span>
-              </div>
+              <div className={s.heading()}>My views</div>
               {views.length === 0 && (
                 <p className={s.empty()}>
-                  Filter the list, then save it to come back in one click.
+                  Save filters to reopen them in one click.
                 </p>
               )}
               {views.map((item) => (
