@@ -150,6 +150,7 @@ export async function selectInvocationCandidatesV2(
     filters,
     sort,
     ['sys_vqueues', 'sys_vqueue_meta', 'sys_invocation_status'],
+    context.features,
   );
   if (fieldAvailabilityError) return { error: fieldAvailabilityError };
 

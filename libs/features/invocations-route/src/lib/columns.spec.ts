@@ -1,5 +1,6 @@
 import {
   COLUMN_NAMES,
+  getAvailableColumnNames,
   getDefaultInvocationColumns,
   setDefaultColumns,
 } from './columns';
@@ -28,5 +29,17 @@ describe('invocation columns', () => {
 
   it('labels the journal column without the relocated last entry', () => {
     expect(COLUMN_NAMES.journal_size).toBe('Journal');
+  });
+
+  it('offers the Deployment tag column, off by default, only on servers that record tags', () => {
+    expect(getDefaultInvocationColumns()).not.toContain('deployment_tag');
+    expect(getAvailableColumnNames(new Set())).not.toHaveProperty(
+      'deployment_tag',
+    );
+    expect(
+      getAvailableColumnNames(
+        new Set(['sys_invocation_status.deployment_tag']),
+      ),
+    ).toHaveProperty('deployment_tag', 'Deployment tag');
   });
 });

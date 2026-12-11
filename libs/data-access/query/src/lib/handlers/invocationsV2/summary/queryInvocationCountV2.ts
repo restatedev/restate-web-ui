@@ -68,6 +68,7 @@ async function queryCountFromSysVqueues(
     onlyLive,
     'v',
     '        ',
+    context.features,
   );
   const readMode = semiJoinReadMode(context, mode, semiJoin);
   const clauses = [
@@ -173,14 +174,14 @@ async function queryCountFromSysInvocationStatus(
         : invocationStatusPredicate(query.statuses, 'ss', context.features);
   const clauses = [
     statusPredicate,
-    ...invocationStatusFilterClauses(query.filters, 'ss'),
+    ...invocationStatusFilterClauses(query.filters, 'ss', context.features),
   ].filter((clause): clause is string => Boolean(clause));
   const where = clauses.length
     ? `\n      WHERE ${clauses.join('\n        AND ')}`
     : '';
   const source =
     mode.type === 'sampled'
-      ? `(\n        SELECT\n          ${invocationStatusSampleColumns(query.filters, undefined, invocationStatusRequiredColumns(query, context.features))}\n        FROM sys_invocation_status\n        LIMIT ${mode.sampleSize}\n      ) ss`
+      ? `(\n        SELECT\n          ${invocationStatusSampleColumns(query.filters, undefined, invocationStatusRequiredColumns(query, context.features), context.features)}\n        FROM sys_invocation_status\n        LIMIT ${mode.sampleSize}\n      ) ss`
       : 'sys_invocation_status ss';
   const { rows } = (await context.query(
     `

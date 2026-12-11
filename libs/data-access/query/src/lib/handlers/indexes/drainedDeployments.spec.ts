@@ -39,6 +39,19 @@ describe('drained deployments', () => {
     `);
   });
 
+  it('reads the routes of every deployment tag when the server has them', async () => {
+    await harness.get('/deployments/drained', {
+      ...INDEX_HEADERS,
+      'x-restate-features':
+        'indexes_v1,track_status_gauges,sys_service_deployment.table',
+    });
+
+    expect(harness.sql[0]).toContain(
+      'SELECT deployment_id AS id\n    FROM sys_service_deployment\n',
+    );
+    expect(harness.sql[0]).toContain('FROM sys_deployment_stats');
+  });
+
   it('keeps the VQueue query without the stats server feature', async () => {
     await harness.get('/deployments/drained', {
       ...INDEX_HEADERS,

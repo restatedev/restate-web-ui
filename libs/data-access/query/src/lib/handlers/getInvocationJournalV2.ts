@@ -20,7 +20,7 @@ import {
 } from '@restate/features-service-protocol';
 import {
   type QueryContext,
-  SYS_INVOCATION_SELECT_COLUMNS,
+  getSysInvocationSelectColumns,
   quoteSqlString,
 } from './shared.js';
 import {
@@ -258,7 +258,7 @@ export async function getInvocationJournalV2(
   const [invocationQuery, journalQuery, eventsQuery, focusEntryQueryResult] =
     await Promise.all([
       this.query(
-        `SELECT ${SYS_INVOCATION_SELECT_COLUMNS.join(', ')} FROM sys_invocation WHERE id = ${invocationIdSql}`,
+        `SELECT ${getSysInvocationSelectColumns(this.features).join(', ')} FROM sys_invocation WHERE id = ${invocationIdSql}`,
         'invocations/get',
       ),
       this.query(

@@ -646,6 +646,50 @@ export const TABLES = [
         name: 'max_service_protocol_version	',
         description: 'Maximum supported protocol version.',
       },
+      {
+        name: 'tags',
+        description:
+          "The deployment tags that route new invocations of at least one of the deployment's services to it.",
+      },
+      {
+        name: 'draining',
+        description:
+          'Whether the deployment was drained: no route leads new invocations to it anymore, while its invocations in flight keep running on it.',
+      },
+    ],
+  },
+  {
+    name: 'sys_service_deployment',
+    description:
+      'Table to inspect the deployments that new invocations of each service are routed to: one row per service and route',
+    columns: [
+      {
+        name: 'name',
+        description: 'The name of the registered user service.',
+      },
+      {
+        name: 'tag',
+        description:
+          'The deployment tag of the route. Null for the invocations without a tag.',
+      },
+      {
+        name: 'revision',
+        description: 'The revision of the service that the route leads to.',
+      },
+      {
+        name: 'public',
+        description:
+          'Whether the service is accessible through the ingress endpoint or not.',
+      },
+      {
+        name: 'ty',
+        description:
+          'The service type. Either service or virtual_object or workflow.',
+      },
+      {
+        name: 'deployment_id',
+        description: 'The ID of the deployment that the route leads to.',
+      },
     ],
   },
   {
@@ -816,6 +860,11 @@ export const TABLES = [
         description:
           "If status = 'completed' AND completion_result = 'failure', this contains the error cause",
       },
+      {
+        name: 'deployment_tag',
+        description:
+          'The deployment tag of the invocation, which routes it and the calls and sends it makes. Null if it has none.',
+      },
     ],
   },
   {
@@ -941,6 +990,11 @@ export const TABLES = [
         name: 'completed_at',
         description:
           'Timestamp indicating when the invocation was completed, if ever.',
+      },
+      {
+        name: 'deployment_tag',
+        description:
+          'The deployment tag of the invocation, which routes it and the calls and sends it makes. Null if it has none.',
       },
     ],
   },

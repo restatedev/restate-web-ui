@@ -1,6 +1,9 @@
 import type { FilterItem } from '@restate/data-access-admin-api-spec';
 import type { QueryId } from '../../../queryDefinitions.js';
-import { usesIndexesV1 } from '../../../uiFeatures.js';
+import {
+  usesIndexesV1,
+  usesServiceDeploymentTable,
+} from '../../../uiFeatures.js';
 import {
   countFromIndex,
   ENTRY_BY_SERVICE,
@@ -120,8 +123,11 @@ async function areVirtualObjectServices(
   services: KeyValue,
 ) {
   if (!Array.isArray(services) || services.length === 0) return false;
+  const names = services.map(quoteSqlString).join(', ');
   const { rows } = await context.query(
-    `SELECT name FROM sys_service WHERE ty = 'virtual_object' AND name IN (${services.map(quoteSqlString).join(', ')})`,
+    usesServiceDeploymentTable(context)
+      ? `SELECT DISTINCT name FROM sys_service_deployment WHERE ty = 'virtual_object' AND name IN (${names})`
+      : `SELECT name FROM sys_service WHERE ty = 'virtual_object' AND name IN (${names})`,
     'indexes/service-type',
   );
   return rows.length === new Set(services).size;

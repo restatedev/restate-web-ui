@@ -2,6 +2,7 @@ export const PANEL_QUERY_PARAM = 'panel';
 
 const SERVICE_QUERY_PARAM = 'service';
 export const HANDLER_QUERY_PARAM = 'handler';
+export const SERVICE_TAG_QUERY_PARAM = 'tag';
 export const SERVICE_PLAYGROUND_QUERY_PARAM = 'servicePlayground';
 export const PLAYGROUND_HANDLER_QUERY_PARAM = 'playgroundHandler';
 export const ONBOARDING_QUERY_PARAM = 'onboarding';
@@ -53,11 +54,16 @@ export function panelHref({
 
 export function serviceHref(
   baseUrl: string,
-  { service, handler }: { service: string; handler?: string | null },
+  {
+    service,
+    handler,
+    tag,
+  }: { service: string; handler?: string | null; tag?: string | null },
 ): string {
-  const search = handler
-    ? `?${HANDLER_QUERY_PARAM}=${encodeURIComponent(handler)}`
-    : '';
+  const params = new URLSearchParams();
+  if (handler) params.set(HANDLER_QUERY_PARAM, handler);
+  if (tag) params.set(SERVICE_TAG_QUERY_PARAM, tag);
+  const search = params.size > 0 ? `?${params.toString()}` : '';
   return `${baseUrl}/services/${encodeURIComponent(service)}${search}`;
 }
 

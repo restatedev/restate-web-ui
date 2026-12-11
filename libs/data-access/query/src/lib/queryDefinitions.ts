@@ -21,22 +21,28 @@ export interface QueryDefinition {
 export const QUERY_DEFINITIONS = {
   'deployments/drained': {
     description:
-      'Identify deployments no longer referenced by any service or unfinished invocation, so the UI can mark them as drained.',
+      'Identify deployments no longer referenced by any service route or unfinished invocation, so the UI can mark them as drained.',
     shape:
-      "WITH active AS (SELECT deployment_id FROM sys_service WHERE deployment_id IS NOT NULL UNION SELECT deployment FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage != 'finished') SELECT id FROM sys_deployment EXCEPT SELECT id FROM active",
+      "WITH active AS (SELECT deployment_id FROM <sys_service_deployment (tagged deployments) | sys_service> WHERE deployment_id IS NOT NULL UNION SELECT deployment FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage != 'finished') SELECT id FROM sys_deployment EXCEPT SELECT id FROM active",
     tables: [
       'sys_deployment',
       'sys_service',
+      'sys_service_deployment',
       'sys_vqueues',
       'sys_vqueue_entry_status',
     ],
   },
   'deployments/drained-from-stats': {
     description:
-      'Identify deployments no longer referenced by any service or unfinished entry, using the deployment stats table.',
+      'Identify deployments no longer referenced by any service route or unfinished entry, using the deployment stats table.',
     shape:
-      "WITH active AS (SELECT deployment_id FROM sys_service WHERE deployment_id IS NOT NULL UNION SELECT deployment_id FROM sys_deployment_stats WHERE stage IN ('inbox', 'running', 'suspended', 'paused')) SELECT id FROM sys_deployment EXCEPT SELECT id FROM active",
-    tables: ['sys_deployment', 'sys_service', 'sys_deployment_stats'],
+      "WITH active AS (SELECT deployment_id FROM <sys_service_deployment (tagged deployments) | sys_service> WHERE deployment_id IS NOT NULL UNION SELECT deployment_id FROM sys_deployment_stats WHERE stage IN ('inbox', 'running', 'suspended', 'paused')) SELECT id FROM sys_deployment EXCEPT SELECT id FROM active",
+    tables: [
+      'sys_deployment',
+      'sys_service',
+      'sys_service_deployment',
+      'sys_deployment_stats',
+    ],
   },
   'indexes/busy-vqueues': {
     description:
@@ -97,8 +103,8 @@ export const QUERY_DEFINITIONS = {
     description:
       'Check that the filtered services are virtual objects before using the per-object entry index.',
     shape:
-      "SELECT name FROM sys_service WHERE ty = 'virtual_object' AND name IN (…)",
-    tables: ['sys_service'],
+      "SELECT [DISTINCT] name FROM <sys_service_deployment (tagged deployments) | sys_service> WHERE ty = 'virtual_object' AND name IN (…)",
+    tables: ['sys_service', 'sys_service_deployment'],
   },
   'invocations/by-ids': {
     description:

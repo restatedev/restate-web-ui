@@ -9,14 +9,20 @@ import {
 
 const {
   invalidateQueriesMock,
+  restateContext,
   useDeleteDeploymentsMock,
   useListDeploymentsMock,
   useListDrainedDeploymentsMock,
 } = vi.hoisted(() => ({
   invalidateQueriesMock: vi.fn(),
+  restateContext: { supportsSafeDeploymentDelete: false },
   useDeleteDeploymentsMock: vi.fn(),
   useListDeploymentsMock: vi.fn(),
   useListDrainedDeploymentsMock: vi.fn(),
+}));
+
+vi.mock('@restate/features-restate-context', () => ({
+  useRestateContext: () => restateContext,
 }));
 
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
@@ -46,6 +52,16 @@ vi.mock('@restate/ui-dialog', () => ({
   DialogTitle: ({ children }: { children: ReactNode }) => <h3>{children}</h3>,
   QueryDialog: ({ children }: { children: ReactNode }) => children,
 }));
+
+function renderInRouter(element: ReactNode, url: string) {
+  render(
+    <RouterProvider
+      router={createMemoryRouter([{ path: '/', element }], {
+        initialEntries: [url],
+      })}
+    />,
+  );
+}
 
 describe('PruneDrainedDeploymentsDialog', () => {
   beforeEach(() => {
@@ -101,5 +117,59 @@ describe('PruneDrainedDeploymentsDialog', () => {
     expect(
       screen.getByText(/1 selected deployment is active/).textContent,
     ).toContain('Active deployments selected: 1 selected deployment is active');
+  });
+
+  it.each([
+    { supportsSafeDeploymentDelete: true, force: false },
+    { supportsSafeDeploymentDelete: false, force: true },
+  ])(
+    'deletes drained deployments with force $force when safe deletion is $supportsSafeDeploymentDelete',
+    ({ supportsSafeDeploymentDelete, force }) => {
+      restateContext.supportsSafeDeploymentDelete =
+        supportsSafeDeploymentDelete;
+      useListDrainedDeploymentsMock.mockReturnValue({
+        data: new Set(['dp_drained']),
+        isPending: false,
+        error: null,
+        queryKey: ['drained-deployments'],
+      });
+      useListDeploymentsMock.mockReturnValue({
+        isPending: false,
+        error: null,
+        queryKey: ['deployments'],
+      });
+
+      renderInRouter(
+        <PruneDrainedDeploymentsDialog />,
+        '/?pruneDrainedDeployments=true',
+      );
+
+      expect(useDeleteDeploymentsMock).toHaveBeenLastCalledWith({ force });
+    },
+  );
+
+  it('always forces the deletion of selected deployments', () => {
+    restateContext.supportsSafeDeploymentDelete = true;
+    useListDrainedDeploymentsMock.mockReturnValue({
+      data: new Set(),
+      isPending: false,
+      error: null,
+      queryKey: ['drained-deployments'],
+    });
+    useListDeploymentsMock.mockReturnValue({
+      isPending: false,
+      error: null,
+      queryKey: ['deployments'],
+    });
+
+    renderInRouter(
+      <DeleteSelectedDeploymentsDialog
+        deploymentIds={['dp_active']}
+        onDeleted={vi.fn()}
+      />,
+      '/?deleteSelectedDeployments=true',
+    );
+
+    expect(useDeleteDeploymentsMock).toHaveBeenLastCalledWith({ force: true });
   });
 });

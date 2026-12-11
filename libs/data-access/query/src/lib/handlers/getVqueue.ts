@@ -11,7 +11,7 @@ import {
   type VqueueStatus,
 } from '../convertInvocation.js';
 import {
-  SYS_INVOCATION_SELECT_COLUMNS,
+  getSysInvocationSelectColumns,
   isInvocationId,
   type QueryContext,
   quoteSqlString,
@@ -332,8 +332,11 @@ FROM sys_vqueue_entry_status e
 WHERE e.entry_id = ${quoteSqlString(focusEntryId)}`;
 }
 
-function focusedInvocationQuery(focusEntryId: string) {
-  return `SELECT ${SYS_INVOCATION_SELECT_COLUMNS.join(', ')} FROM sys_invocation WHERE id = ${quoteSqlString(focusEntryId)}`;
+function focusedInvocationQuery(
+  focusEntryId: string,
+  features: ReadonlySet<string>,
+) {
+  return `SELECT ${getSysInvocationSelectColumns(features).join(', ')} FROM sys_invocation WHERE id = ${quoteSqlString(focusEntryId)}`;
 }
 
 function focusEntryPositionQuery(
@@ -455,7 +458,10 @@ export async function getVqueueSnapshot(
       focusEntryId &&
       isInvocationId(focusEntryId) &&
       !options?.focusedInvocation
-        ? this.query(focusedInvocationQuery(focusEntryId), 'invocations/get')
+        ? this.query(
+            focusedInvocationQuery(focusEntryId, this.features),
+            'invocations/get',
+          )
         : Promise.resolve(undefined),
     ]);
 

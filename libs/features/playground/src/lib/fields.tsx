@@ -17,7 +17,13 @@ import { BodyEditor } from './BodyEditor';
 import { SegmentedControl } from '@restate/ui-tabs';
 import { bodyModelUri, isTextContentType, randomId } from './request';
 import { InfoPeek, Peek } from './floating';
-import type { BaseMode, HandlerRun, OperationRun } from './useHandlerRun';
+import {
+  DEPLOYMENT_TAG_FIELD,
+  type BaseMode,
+  type HandlerRun,
+  type OperationRun,
+} from './useHandlerRun';
+import { DEPLOYMENT_TAG_HEADER } from '@restate/features-deployment';
 
 const FIELD_LABEL: Partial<Record<string, string>> = {
   invocationId: 'Invocation ID',
@@ -474,9 +480,10 @@ export function submitRun(
   if (issues.length === 0) {
     return true;
   }
-  const hidden = new Set(
-    [...run.advancedParameters, ...run.scopeParameters].map(parameterField),
-  );
+  const hidden = new Set([
+    ...[...run.advancedParameters, ...run.scopeParameters].map(parameterField),
+    DEPLOYMENT_TAG_FIELD,
+  ]);
   if (onHiddenIssue && issues.some(({ field }) => hidden.has(field))) {
     onHiddenIssue();
   }
@@ -553,7 +560,64 @@ const flowControlStyles = tv({
 
 function hasAdvancedOptions(run: HandlerRun) {
   return (
-    run.advancedParameters.length > 0 || run.canScope || run.requiresApiKey
+    run.advancedParameters.length > 0 ||
+    run.canScope ||
+    run.requiresApiKey ||
+    Boolean(run.deploymentTag?.onChange)
+  );
+}
+
+export function DeploymentTagField({ run }: { run: OperationRun }) {
+  const id = useId();
+  const listId = `${id}-tags`;
+  const errorId = `${id}-error`;
+  const { deploymentTag } = run;
+  if (!deploymentTag?.onChange) {
+    return null;
+  }
+  const { value, options, error, onChange } = deploymentTag;
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="flex min-h-5 min-w-0 items-center gap-1">
+        <label
+          htmlFor={id}
+          className="min-w-0 truncate text-0.5xs font-medium text-secondary"
+        >
+          Deployment tag
+        </label>
+        <InfoPeek label="Deployment tag">
+          Sends the {DEPLOYMENT_TAG_HEADER} header, so the invocation starts on
+          the deployment that the tag routes this service to
+        </InfoPeek>
+      </div>
+      <input
+        id={id}
+        name={DEPLOYMENT_TAG_FIELD}
+        value={value}
+        list={options.length > 0 ? listId : undefined}
+        placeholder="e.g. canary"
+        autoComplete="off"
+        spellCheck={false}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
+        className={fieldInputStyles({ isInvalid: Boolean(error) })}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {options.length > 0 && (
+        <datalist id={listId}>
+          {options.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </datalist>
+      )}
+      {error && (
+        <p id={errorId} className="text-xs text-danger">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -651,6 +715,7 @@ export function AdvancedFields({
   return (
     <section aria-label="Advanced" className={advancedStyles({ isWide })}>
       {run.requiresApiKey && <ApiKeyField run={run} isWide={isWide} />}
+      <DeploymentTagField run={run} />
       {run.advancedParameters.map((parameter) => (
         <ParamField
           key={parameter.name}

@@ -6,6 +6,7 @@ const FILTER_GROUPS = [
       'target_handler_name',
       'target_service_key',
       'deployment',
+      'deployment_tag',
       'target_service_ty',
     ],
   },

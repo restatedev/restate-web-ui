@@ -59,7 +59,10 @@ import { Support } from '@restate/features-support';
 import { EditState } from '@restate/features-edit-state';
 import { FeatureFlags } from '@restate/util-feature-flag';
 import { QueryCache, QueryClient, timeoutManager } from '@tanstack/react-query';
-import { DeleteDeployment } from '@restate/features-deployment';
+import {
+  DeleteDeployment,
+  DeploymentRoutingDialogs,
+} from '@restate/features-deployment';
 import { ServicePlayground } from '@restate/features-service';
 import { EditService } from '@restate/features-service-details';
 import { GettingStarted } from '@restate/features-getting-started';
@@ -507,6 +510,7 @@ function AppContent() {
                     <SidebarPanels />
                     <TopbarPanels />
                     <DeleteDeployment />
+                    <DeploymentRoutingDialogs />
                     <ServicePlayground />
                     <EditService />
                     <InvocationActions />

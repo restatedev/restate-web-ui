@@ -1,6 +1,6 @@
 import type { FilterItem } from '@restate/data-access-admin-api-spec';
 import {
-  SYS_INVOCATION_LIST_SELECT_COLUMNS,
+  getSysInvocationListSelectColumns,
   type QueryContext,
 } from '../../shared.js';
 import { getInvocationListFieldOnTable } from '../invocationListFields.js';
@@ -25,14 +25,16 @@ export function queryInvocationRowsByIds(
   filters: InvocationFilterV2[],
   sort?: InvocationSortV2,
 ) {
-  const columns = SYS_INVOCATION_LIST_SELECT_COLUMNS.join(',\n');
+  const columns = getSysInvocationListSelectColumns(context.features).join(
+    ',\n',
+  );
   const source = { type: 'invocation', alias: 'i' } as const;
   const clauses = (filters as FilterItem[])
     .filter((filter) => filter.field !== 'id')
     .map((filter) =>
       filter.field === 'status'
         ? statusFilterClause(filter, source)
-        : fieldFilterClause(filter, source),
+        : fieldFilterClause(filter, source, context.features),
     )
     .filter((clause): clause is string => Boolean(clause));
   const filterClauses = clauses.length

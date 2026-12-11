@@ -185,10 +185,12 @@ export function validateInvocationFieldsForServer(
   filters: InvocationFilterV2[],
   sort: InvocationSortV2 | undefined,
   tables: readonly InvocationListTable[],
+  features?: ReadonlySet<string>,
 ): string | undefined {
   const unavailableFilter = filters.find((filter) =>
     tables.every(
-      (table) => !isInvocationListFieldAvailableOnTable(filter.field, table),
+      (table) =>
+        !isInvocationListFieldAvailableOnTable(filter.field, table, features),
     ),
   );
   if (unavailableFilter) {
@@ -197,7 +199,8 @@ export function validateInvocationFieldsForServer(
   if (
     sort &&
     tables.every(
-      (table) => !isInvocationListFieldAvailableOnTable(sort.field, table),
+      (table) =>
+        !isInvocationListFieldAvailableOnTable(sort.field, table, features),
     )
   ) {
     return `${sort.field} is not available on this Restate server`;
