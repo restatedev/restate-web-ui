@@ -16,6 +16,7 @@ import {
   type ContextType,
   type CSSProperties,
   type FocusEvent as ReactFocusEvent,
+  type MouseEvent as ReactMouseEvent,
   type PropsWithChildren,
   type ReactNode,
 } from 'react';
@@ -118,6 +119,29 @@ function copyRowCollection(cell: HTMLElement | null) {
   const collection =
     cell?.closest<HTMLElement>('[role=row]')?.dataset.collection;
   if (cell && collection) cell.dataset.collection = collection;
+}
+
+function isChildInteraction(cell: HTMLElement, target: Element) {
+  for (
+    let element: Element | null = target;
+    element && element !== cell;
+    element = element.parentElement
+  ) {
+    const collection = element.getAttribute('data-collection');
+    if (collection !== null) return collection !== cell.dataset.collection;
+  }
+  return target.matches(FOCUSABLE) && !target.matches('[tabindex="-1"]');
+}
+
+function stopChildInteraction(event: ReactMouseEvent<HTMLElement>) {
+  const { target, currentTarget } = event;
+  if (
+    target instanceof Element &&
+    target !== currentTarget &&
+    isChildInteraction(currentTarget, target)
+  ) {
+    event.stopPropagation();
+  }
 }
 
 function focusControl(element: HTMLElement) {
@@ -610,6 +634,8 @@ const StaticCell = memo(function StaticCell({
         onFocus={
           onFocusCell ? (event) => onFocusCell(cell.key, event) : undefined
         }
+        onPointerDown={onFocusCell ? stopChildInteraction : undefined}
+        onMouseDown={onFocusCell ? stopChildInteraction : undefined}
         className={resolveClassName(
           cell.props?.className,
           values ?? {},

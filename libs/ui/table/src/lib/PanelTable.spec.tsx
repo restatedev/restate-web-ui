@@ -1230,6 +1230,48 @@ describe('PanelTable windowed', () => {
         ),
     });
 
+  it('keeps a press on a light cell control from selecting or running its row', () => {
+    const onRowAction = vi.fn();
+    const onSelectionChange = vi.fn();
+    render(
+      renderWindowed({
+        columns: [
+          { id: 'name', name: 'Name', isRowHeader: true },
+          { id: 'link', name: 'Link' },
+          { id: 'button', name: 'Button' },
+        ],
+        selectedKeys: new Set(['item-0']),
+        onRowAction,
+        onSelectionChange,
+        renderCell: (row, col) => (
+          <Cell>
+            {col.id === 'name' ? (
+              row.name
+            ) : col.id === 'link' ? (
+              <a href={`#${row.id}`}>{`Open ${row.name}`}</a>
+            ) : (
+              <button type="button">{`Run ${row.name}`}</button>
+            )}
+          </Cell>
+        ),
+      }),
+    );
+    const link = screen.getByRole('link', { name: 'Open Item 1' });
+    const button = screen.getByRole('button', { name: 'Run Item 1' });
+    expect(link.closest('[data-light-cell]')).not.toBeNull();
+
+    for (const control of [link, button]) {
+      fireEvent.pointerDown(control, { pointerId: 1, pointerType: 'mouse' });
+      fireEvent.mouseDown(control);
+      fireEvent.pointerUp(control, { pointerId: 1, pointerType: 'mouse' });
+      fireEvent.mouseUp(control);
+      fireEvent.click(control, { detail: 1 });
+    }
+
+    expect(onRowAction).not.toHaveBeenCalled();
+    expect(onSelectionChange).not.toHaveBeenCalled();
+  });
+
   it('moves between the controls of a light cell with arrow keys like a live cell', () => {
     render(renderWithActions());
     const trigger = screen.getByRole('button', { name: 'Actions for Item 1' });
