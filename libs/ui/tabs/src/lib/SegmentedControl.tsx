@@ -11,7 +11,7 @@ const groupStyles = tv({
   base: 'isolate',
   variants: {
     size: {
-      sm: 'inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-tint-subtle p-0.5',
+      sm: 'inline-flex shrink-0 items-center gap-0.5 rounded-[0.5625rem] bg-tint-subtle p-[3px] shadow-[inset_0_0_0_0.5px_--theme(--box-shadow-color-default/10%),inset_0_1px_2px_0_--theme(--box-shadow-color-default/6%)]',
       md: 'relative flex max-w-full gap-0 rounded-xl border-[0.5px] border-tint-subtle bg-tint-subtle shadow-[inset_0_1px_0_0_--theme(--box-shadow-color-default/3%)]',
     },
     hasDescriptions: { true: 'max-w-full shrink flex-wrap items-stretch' },
@@ -23,7 +23,7 @@ const itemStyles = tv({
   base: 'relative isolate outline-offset-2 outline-focus focus-visible:outline-2',
   variants: {
     size: {
-      sm: 'rounded-md px-2 py-0.5 text-0.5xs font-medium',
+      sm: 'rounded-md px-2.5 py-px text-0.5xs font-medium transition-colors duration-150',
       md: 'flex min-h-0 cursor-default items-baseline justify-center gap-1.5 rounded-xl px-3 py-1.5 font-sans text-xs whitespace-nowrap transition forced-color-adjust-none [-webkit-tap-highlight-color:transparent]',
     },
     isSelected: {
@@ -38,7 +38,7 @@ const itemStyles = tv({
     {
       size: 'sm',
       isSelected: false,
-      className: 'text-muted hover:text-secondary',
+      className: 'text-muted hover:text-primary',
     },
     {
       size: 'md',
@@ -53,8 +53,8 @@ const indicatorStyles = tv({
   base: 'absolute inset-0 -z-10 motion-safe:transition-[translate,width,height] motion-safe:duration-300 motion-safe:ease-out',
   variants: {
     size: {
-      sm: 'rounded-md bg-raised shadow-xs ring-1 ring-tint',
-      md: 'rounded-xl border border-tint bg-raised shadow-xs',
+      sm: 'rounded-md bg-raised shadow-[0_1px_2px_0_--theme(--box-shadow-color-default/12%),0_0_0_0.5px_--theme(--box-shadow-color-default/16%)]',
+      md: 'rounded-xl bg-raised shadow-[0_1px_2px_0_--theme(--box-shadow-color-default/12%),0_0_0_0.5px_--theme(--box-shadow-color-default/16%)]',
     },
   },
   defaultVariants: { size: 'sm' },
