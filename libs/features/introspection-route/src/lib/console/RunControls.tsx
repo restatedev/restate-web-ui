@@ -6,7 +6,6 @@ import {
   DropdownItem,
   DropdownMenu,
   DropdownPopover,
-  DropdownSection,
   DropdownTrigger,
 } from '@restate/ui-dropdown';
 import { Icon, IconName } from '@restate/ui-icons';
