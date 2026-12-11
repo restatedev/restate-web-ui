@@ -5612,9 +5612,9 @@
                 "type": "integer",
                 "minimum": 1
               },
-              "createdAfter": {
-                "type": "string",
-                "format": "date-time"
+              "after": {
+                "$ref": "#/components/schemas/InvocationListCursorV2",
+                "description": "The previous page's `next`."
               }
             }
           }
@@ -5667,9 +5667,9 @@
                 "type": "integer",
                 "minimum": 1
               },
-              "createdAfter": {
-                "type": "string",
-                "format": "date-time"
+              "after": {
+                "$ref": "#/components/schemas/InvocationListCursorV2",
+                "description": "The previous page's `next`."
               },
               "deployment": {
                 "type": "string",
@@ -5714,10 +5714,9 @@
             "type": "boolean",
             "description": "Whether there are more pages available (only for filter-based requests)"
           },
-          "lastCreatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "The created_at timestamp of the last invocation in the current page, used for pagination"
+          "next": {
+            "$ref": "#/components/schemas/InvocationListCursorV2",
+            "description": "Where the current page stops, in `created_at` order; send it back as `after` for the next page"
           }
         }
       },
