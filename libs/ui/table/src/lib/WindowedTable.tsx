@@ -42,8 +42,9 @@ import {
   useWindowScrollMargin,
   type RenderWindowOptions,
 } from '@restate/util-render-window';
+import { tv } from '@restate/util-styles';
 import { afterFastScroll, isScrollingFast } from './scrollSpeed';
-import { internalCellKey } from './keys';
+import { DRAG_COLUMN_KEY, internalCellKey, SELECTION_COLUMN_KEY } from './keys';
 import { WindowedCellsContext } from './window/WindowedCellsContext';
 
 const IDLE_CELLS_PER_SIDE = 800;
@@ -60,8 +61,11 @@ const SETTLE_BATCH = 8;
 const SETTLE_DELAY_MS = 30;
 const LONG_PRESS_MS = 500;
 const REPLAYED_SLOTS = '[slot=selection], [slot=chevron]';
-const STATIC_ROW_IN_USE =
-  '[data-static-row] [aria-expanded=true]:not([role=row])';
+const CELL_IN_USE = '[aria-expanded=true]:not([role=row])';
+const STATIC_ROW_IN_USE = `[data-static-row] ${CELL_IN_USE}`;
+const BODY_SCROLL = '[data-panel-table-body-scroll]';
+const COLUMN_STEPS_PER_VIEWPORT = 4;
+const MIN_COLUMN_STEP = 160;
 const LIGHT_CELL = '[data-light-cell]';
 const RESTORE_FOCUS_EVENT = 'react-aria-focus-scope-restore';
 const FOCUSABLE =
@@ -154,6 +158,112 @@ const LightCellsContext = createContext<LightCells>({
   isHeld: () => false,
   getActiveCell: () => null,
 });
+
+interface ColumnWindow {
+  first: number;
+  last: number;
+  cellsInUse: ReadonlyMap<Key, ReadonlySet<number>>;
+}
+
+const ALL_COLUMNS: ColumnWindow = {
+  first: 0,
+  last: Infinity,
+  cellsInUse: new Map(),
+};
+
+const ColumnWindowContext = createContext<ColumnWindow>(ALL_COLUMNS);
+
+function getColumnRange(
+  widths: readonly number[],
+  scrollLeft: number,
+  viewportWidth: number,
+) {
+  const step = Math.max(
+    MIN_COLUMN_STEP,
+    Math.round(viewportWidth / COLUMN_STEPS_PER_VIEWPORT),
+  );
+  const bucket = Math.floor(scrollLeft / step);
+  const from = (bucket - 1) * step;
+  const to = (bucket + 2) * step + viewportWidth;
+  let first = -1;
+  let last = -1;
+  let start = 0;
+  widths.forEach((width, index) => {
+    if (start + width > from && start < to) {
+      if (first < 0) first = index;
+      last = index;
+    }
+    start += width;
+  });
+  return { first: Math.max(0, first), last };
+}
+
+function isInColumnWindow(
+  columnWindow: ColumnWindow,
+  start: number,
+  span: number,
+) {
+  return start <= columnWindow.last && start + span - 1 >= columnWindow.first;
+}
+
+function isInternalColumn(key: Key | undefined) {
+  return key === SELECTION_COLUMN_KEY || key === DRAG_COLUMN_KEY;
+}
+
+const columnGapStyles = tv({ base: 'box-border border-b' });
+
+function ColumnGap({
+  first,
+  last,
+  width,
+}: {
+  first: number;
+  last: number;
+  width: number;
+}) {
+  return (
+    <div
+      role="presentation"
+      data-panel-table-gap=""
+      data-first-column={first + 1}
+      data-last-column={last + 1}
+      className={columnGapStyles()}
+      style={{ flex: 'none', width }}
+    />
+  );
+}
+
+function renderWindowedCells(
+  nodes: Iterable<CollectionNode>,
+  isRendered: (cell: TableCellNode, start: number) => boolean,
+  widthAt: (index: number) => number,
+  renderCell: (cell: TableCellNode) => ReactNode,
+) {
+  const rendered: ReactNode[] = [];
+  let next = 0;
+  for (const node of nodes) {
+    const cell = node as TableCellNode;
+    const start = cell.colIndex ?? cell.index;
+    if (cell.type === 'cell') {
+      if (!isRendered(cell, start)) continue;
+      if (start > next) {
+        let width = 0;
+        for (let index = next; index < start; index++) width += widthAt(index);
+        rendered.push(
+          <ColumnGap
+            key={`\u0000gap:${next}`}
+            first={next}
+            last={start - 1}
+            width={width}
+          />,
+        );
+      }
+      next = start + (cell.colSpan ?? 1);
+    }
+    rendered.push(renderCell(cell));
+  }
+  return rendered;
+}
 
 type LayoutDelegate = NonNullable<CollectionRenderer['layoutDelegate']>;
 
@@ -334,20 +444,38 @@ function getStaticCells(collection: TableCollection, row: CollectionNode) {
   return entry.cells;
 }
 
-function getStaticRowsInUse(container: Element, rows: readonly { key: Key }[]) {
-  const keys = new Set<Key>();
+function getElementsInUse(container: Element, selector: string) {
   const active = document.activeElement;
-  const elements = [
-    ...container.querySelectorAll(STATIC_ROW_IN_USE),
+  return [
+    ...container.querySelectorAll(selector),
     ...(active && container.contains(active) ? [active] : []),
   ];
-  for (const element of elements) {
+}
+
+function getStaticRowsInUse(container: Element, rows: readonly { key: Key }[]) {
+  const keys = new Set<Key>();
+  for (const element of getElementsInUse(container, STATIC_ROW_IN_USE)) {
     const index =
       element.closest<HTMLElement>('[data-static-row]')?.dataset.index;
     const key = index ? rows[Number(index)]?.key : undefined;
     if (key != null) keys.add(key);
   }
   return keys;
+}
+
+function getCellsInUse(container: Element, rows: readonly { key: Key }[]) {
+  const cells = new Map<Key, Set<number>>();
+  for (const element of getElementsInUse(container, CELL_IN_USE)) {
+    const index = element.closest<HTMLElement>('[data-index]')?.dataset.index;
+    const key = index ? rows[Number(index)]?.key : undefined;
+    const column =
+      Number(
+        element.closest('[aria-colindex]')?.getAttribute('aria-colindex'),
+      ) - 1;
+    if (key == null || !(column >= 0)) continue;
+    cells.set(key, (cells.get(key) ?? new Set()).add(column));
+  }
+  return cells;
 }
 
 function addKeys(keys: Key[]) {
@@ -451,6 +579,7 @@ function RowCells({
   const { columnWidths } = useContext(WindowedTableContext);
   const persistedKeys = useContext(PersistedKeysContext);
   const lightCells = useContext(LightCellsContext);
+  const columnWindow = useContext(ColumnWindowContext);
   const state = useContext(TableStateContext);
   const tableCollection = collection as TableCollection;
   const columns = tableCollection.columns;
@@ -465,8 +594,24 @@ function RowCells({
     String(parent.key)
       ? activeCell?.getAttribute('aria-colindex')
       : null;
-  return Array.from(collection.getChildren?.(parent.key) ?? [], (node) => {
-    const cell = node as TableCellNode;
+  const cellsInUse = columnWindow.cellsInUse.get(parent.key);
+  const isRowHeader = (column: CollectionNode | undefined) =>
+    Boolean(
+      column &&
+      (tableCollection.rowHeaderColumnKeys?.has(column.key) ||
+        column.props?.isRowHeader),
+    );
+  const isRendered = (cell: TableCellNode, start: number) =>
+    isInColumnWindow(columnWindow, start, cell.colSpan ?? 1) ||
+    isRowHeader(columns?.[start]) ||
+    isInternalColumn(columns?.[start]?.key) ||
+    cell.key === manager?.focusedKey ||
+    Boolean(persistedKeys?.has(cell.key)) ||
+    Boolean(cellsInUse?.has(start)) ||
+    activeColumn === String(start + 1);
+  const widthAt = (index: number) =>
+    columnWidths.get(columnKeyAt(index) ?? '') ?? 0;
+  const renderCell = (cell: TableCellNode) => {
     const start = cell.colIndex ?? cell.index;
     const width = cellWidth(cell, columnKeyAt, columnWidths);
     const column = columns?.[start];
@@ -474,11 +619,7 @@ function RowCells({
       cell.key === manager?.focusedKey || Boolean(persistedKeys?.has(cell.key));
     const isLive =
       cell.type !== 'cell' ||
-      Boolean(
-        column &&
-        (tableCollection.rowHeaderColumnKeys?.has(column.key) ||
-          column.props?.isRowHeader),
-      ) ||
+      isRowHeader(column) ||
       (activeColumn === String(start + 1)
         ? !activeCell?.hasAttribute('data-light-cell')
         : isPromoted && !lightCells.isHeld(cell.key));
@@ -537,7 +678,13 @@ function RowCells({
         />
       </CollectionRendererContext.Provider>
     );
-  });
+  };
+  return renderWindowedCells(
+    collection.getChildren?.(parent.key) ?? [],
+    isRendered,
+    widthAt,
+    renderCell,
+  );
 }
 
 const WindowedRow = memo(function WindowedRow({
@@ -671,6 +818,7 @@ const StaticRow = memo(function StaticRow({
   isExpanded,
   posInSet,
   setSize,
+  columnWindow,
   measureElement,
 }: {
   node: CollectionNode;
@@ -687,6 +835,7 @@ const StaticRow = memo(function StaticRow({
   isExpanded: boolean;
   posInSet: number;
   setSize: number;
+  columnWindow: ColumnWindow;
   measureElement: (element: Element | null) => void;
 }) {
   const { columnWidths, estimatedRowHeight } = useContext(WindowedTableContext);
@@ -798,40 +947,49 @@ const StaticRow = memo(function StaticRow({
       >
         <CollectionRendererContext.Provider value={DefaultCollectionRenderer}>
           <ButtonContext.Provider value={buttonSlots}>
-            {cells.map((cell) => {
-              const start = cell.colIndex ?? cell.index;
-              const isTreeColumn = cell.index === columns.treeIndex;
-              const needsValues =
-                typeof cell.props?.className === 'function' ||
-                typeof cell.props?.children === 'function';
-              return (
-                <StaticCell
-                  key={cell.key}
-                  cell={cell}
-                  width={cellWidth(cell, columnKeyAt, columnWidths)}
-                  id={`${id}-${start}`}
-                  isRowHeader={columns.rowHeaders.has(start)}
-                  level={level}
-                  isExpanded={isExpanded}
-                  hasChildItems={hasChildItems}
-                  isTreeColumn={isTreeColumn}
-                  values={
-                    needsValues
-                      ? { ...values, columnIndex: start, isTreeColumn }
-                      : undefined
-                  }
-                >
-                  {cell.key === selectionCellKey ? (
-                    <StaticSelectionCheckbox
-                      id={`${id}-selection`}
-                      labelledBy={labelledBy(`${id}-selection`)}
-                      isSelected={isSelected}
-                      isDisabled={isSelectionDisabled}
-                    />
-                  ) : undefined}
-                </StaticCell>
-              );
-            })}
+            {renderWindowedCells(
+              cells,
+              (cell, start) =>
+                isInColumnWindow(columnWindow, start, cell.colSpan ?? 1) ||
+                columns.rowHeaders.has(start) ||
+                isInternalColumn(columns.keys[start]) ||
+                Boolean(columnWindow.cellsInUse.get(node.key)?.has(start)),
+              (index) => columnWidths.get(columns.keys[index] ?? '') ?? 0,
+              (cell) => {
+                const start = cell.colIndex ?? cell.index;
+                const isTreeColumn = cell.index === columns.treeIndex;
+                const needsValues =
+                  typeof cell.props?.className === 'function' ||
+                  typeof cell.props?.children === 'function';
+                return (
+                  <StaticCell
+                    key={cell.key}
+                    cell={cell}
+                    width={cellWidth(cell, columnKeyAt, columnWidths)}
+                    id={`${id}-${start}`}
+                    isRowHeader={columns.rowHeaders.has(start)}
+                    level={level}
+                    isExpanded={isExpanded}
+                    hasChildItems={hasChildItems}
+                    isTreeColumn={isTreeColumn}
+                    values={
+                      needsValues
+                        ? { ...values, columnIndex: start, isTreeColumn }
+                        : undefined
+                    }
+                  >
+                    {cell.key === selectionCellKey ? (
+                      <StaticSelectionCheckbox
+                        id={`${id}-selection`}
+                        labelledBy={labelledBy(`${id}-selection`)}
+                        isSelected={isSelected}
+                        isDisabled={isSelectionDisabled}
+                      />
+                    ) : undefined}
+                  </StaticCell>
+                );
+              },
+            )}
           </ButtonContext.Provider>
         </CollectionRendererContext.Provider>
       </div>
@@ -843,7 +1001,7 @@ function WindowedRows({
   collection,
   parent,
 }: Pick<BranchProps, 'collection' | 'parent'>) {
-  const { estimatedRowHeight, totalWidth, skeletonStyle } =
+  const { columnWidths, estimatedRowHeight, totalWidth, skeletonStyle } =
     useContext(WindowedTableContext);
   const persistedKeys = useContext(PersistedKeysContext);
   const layoutStateRef = useContext(LayoutStateContext);
@@ -899,6 +1057,52 @@ function WindowedRows({
   const pointerInputRef = useRef(false);
   const pressedCellRef = useRef<Element | null>(null);
   const [sizerCallbackRef, scrollMargin] = useWindowScrollMargin(sizerRef);
+  const columnWidthList = useMemo(
+    () => staticColumns.keys.map((key) => columnWidths.get(key) ?? 0),
+    [staticColumns.keys, columnWidths],
+  );
+  const [columnWindow, setColumnWindow] = useState<ColumnWindow>(() =>
+    typeof window === 'undefined'
+      ? ALL_COLUMNS
+      : {
+          ...getColumnRange(columnWidthList, 0, window.innerWidth),
+          cellsInUse: new Map(),
+        },
+  );
+  const columnWindowRef = useRef(columnWindow);
+  useEffect(() => {
+    const container = sizerRef.current?.parentElement;
+    const scroller = container?.closest<HTMLElement>(BODY_SCROLL);
+    if (!container || !scroller) return;
+    const update = () => {
+      const range = getColumnRange(
+        Array.from(
+          scroller.querySelectorAll<HTMLElement>('[role=columnheader]'),
+          (header) => parseFloat(header.style.width) || 0,
+        ),
+        scroller.scrollLeft,
+        scroller.clientWidth || window.innerWidth,
+      );
+      const current = columnWindowRef.current;
+      if (range.first === current.first && range.last === current.last) {
+        return;
+      }
+      columnWindowRef.current = {
+        ...range,
+        cellsInUse: getCellsInUse(container, rowsRef.current),
+      };
+      setColumnWindow(columnWindowRef.current);
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(scroller);
+    observer.observe(container);
+    scroller.addEventListener('scroll', update, { passive: true });
+    update();
+    return () => {
+      observer.disconnect();
+      scroller.removeEventListener('scroll', update);
+    };
+  }, [columnWidthList]);
   const cellsPerRow = staticColumns.keys.length;
   const renderWindowOptions = useMemo(
     () => getRenderWindowOptions(cellsPerRow),
@@ -1401,6 +1605,7 @@ function WindowedRows({
         isExpanded={tree.isExpanded}
         posInSet={tree.posInSet}
         setSize={tree.setSize}
+        columnWindow={columnWindow}
         measureElement={virtualizer.measureElement}
       />
     );
@@ -1415,7 +1620,9 @@ function WindowedRows({
         style={{ ...skeletonStyle, height: virtualizer.getTotalSize() }}
       />
       <LightCellsContext.Provider value={lightCells}>
-        {renderedRows}
+        <ColumnWindowContext.Provider value={columnWindow}>
+          {renderedRows}
+        </ColumnWindowContext.Provider>
       </LightCellsContext.Provider>
     </>
   );

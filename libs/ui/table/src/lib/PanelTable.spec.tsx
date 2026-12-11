@@ -18,6 +18,7 @@ import {
   Popover,
 } from 'react-aria-components';
 import { vi } from 'vitest';
+import { columnKey } from './keys';
 import { Cell, Row } from './Row';
 import {
   PanelTable,
@@ -51,11 +52,17 @@ function stubResizeObservers() {
     },
   );
   return (target: Element) => {
-    const observer = observers.find(({ targets }) => targets.includes(target));
+    const matching = observers.filter(({ targets }) =>
+      targets.includes(target),
+    );
+    const observer = matching[0];
     if (!observer) throw new Error('Element was not observed');
     return {
       targets: observer.targets,
-      notify: () => observer.callback([], new ResizeObserver(() => undefined)),
+      notify: () =>
+        matching.forEach(({ callback }) =>
+          callback([], new ResizeObserver(() => undefined)),
+        ),
     };
   };
 }
@@ -1776,5 +1783,254 @@ describe('PanelTable windowed', () => {
     expect(onSelectionChange).toHaveBeenLastCalledWith(
       new Set(items.map((item) => item.id)),
     );
+  });
+});
+
+describe('PanelTable column windowing', () => {
+  const items = Array.from({ length: 30 }, (_, index) => ({
+    id: `item-${index}`,
+    name: `Item ${index}`,
+  }));
+  const columns = [
+    { id: 'name', name: 'Name', isRowHeader: true },
+    ...Array.from({ length: 29 }, (_, index) => ({
+      id: `col-${index + 1}`,
+      name: `Column ${index + 1}`,
+    })),
+  ];
+  const headerWidths = new Map<string, number>();
+  const cellText = (column: number, row = 0) => `col-${column} of Item ${row}`;
+  const rowOf = (row: number) => {
+    const element = screen
+      .getByText(`Item ${row}`)
+      .closest<HTMLElement>('[role=row]');
+    if (!element) throw new Error(`Row ${row} was not rendered`);
+    return element;
+  };
+  const renderedColumns = (row = 0) =>
+    Array.from(
+      rowOf(row).querySelectorAll('[role=gridcell]'),
+      (cell) => cell.textContent,
+    ).filter(Boolean);
+  const gapWidths = (row = 0) =>
+    Array.from(
+      rowOf(row).querySelectorAll<HTMLElement>('[data-panel-table-gap]'),
+      (gap) => gap.style.width,
+    );
+  const bodyScroller = () => {
+    const element = document.querySelector<HTMLElement>(
+      '[data-panel-table-body-scroll]',
+    );
+    if (!element) throw new Error('Body was not rendered');
+    return element;
+  };
+  const scrollBodyTo = (left: number) => {
+    const scroller = bodyScroller();
+    Object.defineProperty(scroller, 'scrollLeft', {
+      configurable: true,
+      writable: true,
+      value: left,
+    });
+    act(() => {
+      fireEvent.scroll(scroller);
+    });
+  };
+  const renderTable = (
+    props: Partial<PanelTableProps<(typeof items)[number]>> = {},
+  ) =>
+    render(
+      <PanelTable
+        aria-label="Items"
+        columns={columns}
+        items={items}
+        estimatedRowHeight={44}
+        renderCell={(row, col) => (
+          <Cell>
+            {col.id === 'name' ? row.name : `${col.id} of ${row.name}`}
+          </Cell>
+        )}
+        {...props}
+      />,
+    );
+
+  beforeEach(() => {
+    headerWidths.clear();
+    globalThis.ResizeObserver = ResizeObserverMock;
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(
+      function (this: HTMLElement) {
+        return this.hasAttribute('data-index') ? 44 : 0;
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(
+      function (this: HTMLElement) {
+        return this.hasAttribute('data-panel-table-body-scroll') ? 1000 : 0;
+      },
+    );
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      function (this: Element) {
+        const key = this.matches('th') ? this.getAttribute('data-key') : null;
+        const width = key ? (headerWidths.get(key) ?? 100) : 0;
+        return { left: 0, top: 0, width, height: 0 } as DOMRect;
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('renders the columns near the viewport and the row header of each row', () => {
+    renderTable();
+
+    expect(renderedColumns()).toContain(cellText(14));
+    expect(renderedColumns()).not.toContain(cellText(15));
+    expect(gapWidths()).toEqual([]);
+
+    scrollBodyTo(2000);
+
+    expect(screen.getByRole('rowheader', { name: 'Item 0' })).not.toBeNull();
+    expect(renderedColumns()).not.toContain(cellText(16));
+    expect(renderedColumns()).toContain(cellText(17));
+    expect(renderedColumns()).toContain(cellText(29));
+    expect(gapWidths()).toEqual(['8px', '1600px']);
+    expect(rowOf(29).closest('[data-static-row]')).not.toBeNull();
+    expect(renderedColumns(29)).not.toContain(cellText(16, 29));
+    expect(renderedColumns(29)).toContain(cellText(17, 29));
+    expect(gapWidths(29)).toEqual(['8px', '1600px']);
+  });
+
+  it('keeps the selection column rendered', () => {
+    renderTable({ selectionMode: 'multiple' });
+    scrollBodyTo(2000);
+
+    expect(
+      within(rowOf(0)).getByRole('checkbox', { name: /select/i }),
+    ).not.toBeNull();
+    expect(
+      within(rowOf(29)).getByRole('checkbox', { name: /select/i }),
+    ).not.toBeNull();
+  });
+
+  it('moves focus with ArrowRight into the first column after the rendered ones', () => {
+    renderTable();
+    const cell = screen
+      .getByText(cellText(14))
+      .closest<HTMLElement>('[role=gridcell]');
+    act(() => cell?.focus());
+
+    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowRight' });
+
+    expect(document.activeElement?.textContent).toBe(cellText(15));
+    expect(renderedColumns()).not.toContain(cellText(16));
+    expect(gapWidths()).toEqual([]);
+  });
+
+  it('moves focus with End to the last cell of the row', () => {
+    renderTable();
+    act(() => screen.getByRole('rowheader', { name: 'Item 0' }).focus());
+
+    fireEvent.keyDown(document.activeElement as Element, { key: 'End' });
+
+    expect(document.activeElement?.getAttribute('aria-colindex')).toBe(
+      String(columns.length + 2),
+    );
+    expect(rowOf(0).contains(document.activeElement)).toBe(true);
+    expect(gapWidths()).toEqual(['1500px']);
+  });
+
+  it('keeps a static row cell whose menu is open when it leaves the rendered columns', () => {
+    renderTable({
+      renderCell: (row, col) =>
+        col.id === 'name' ? (
+          <Cell>{row.name}</Cell>
+        ) : (
+          <Cell>
+            <MenuTrigger>
+              <Button>{`Actions for ${col.id} of ${row.name}`}</Button>
+              <Popover>
+                <Menu aria-label="Actions">
+                  <MenuItem id="kill">Kill</MenuItem>
+                </Menu>
+              </Popover>
+            </MenuTrigger>
+          </Cell>
+        ),
+    });
+    fireEvent.click(screen.getByText('Actions for col-2 of Item 29'));
+    expect(screen.getByRole('menu')).not.toBeNull();
+    expect(rowOf(29).closest('[data-static-row]')).not.toBeNull();
+
+    scrollBodyTo(2000);
+
+    expect(screen.getByText('Actions for col-2 of Item 29')).not.toBeNull();
+    expect(screen.queryByText('Actions for col-2 of Item 28')).toBeNull();
+    expect(screen.getByRole('menu')).not.toBeNull();
+  });
+
+  it('moves the gaps of live rows with the header while a column is resized', () => {
+    const observerOf = stubResizeObservers();
+    renderTable();
+    scrollBodyTo(2000);
+    const headerTable = screen.getByRole('grid', { name: 'Items columns' });
+    const resizer = headerTable.querySelector(
+      'input[aria-label="Resizer"]',
+    )?.parentElement;
+    const firstHeader = headerTable.querySelector('th');
+    if (!resizer || !firstHeader) throw new Error('Header was not rendered');
+
+    act(() => {
+      fireEvent.pointerDown(resizer, { pointerId: 1, button: 0, clientX: 0 });
+      fireEvent.pointerMove(document, { pointerId: 1, clientX: 40 });
+    });
+    headerWidths.set(
+      firstHeader.nextElementSibling?.getAttribute('data-key') ?? '',
+      150,
+    );
+    observerOf(firstHeader).notify();
+
+    expect(gapWidths()).toEqual(['8px', '1650px']);
+    expect(gapWidths(29)).toEqual(['8px', '1600px']);
+
+    act(() => {
+      fireEvent.pointerUp(document, { pointerId: 1, clientX: 40 });
+    });
+
+    expect(renderedColumns()).toContain(cellText(16));
+    expect(gapWidths()).toEqual(['8px', '1550px']);
+    expect(gapWidths(29)).toEqual(['8px', '1550px']);
+  });
+
+  it('renders the columns that a narrower column brings into view while it is resized', () => {
+    const observerOf = stubResizeObservers();
+    headerWidths.set(columnKey('col-2'), 700);
+    renderTable();
+    const headerTable = screen.getByRole('grid', { name: 'Items columns' });
+    const resizer = headerTable.querySelector(
+      'input[aria-label="Resizer"]',
+    )?.parentElement;
+    const firstHeader = headerTable.querySelector('th');
+    const rows = document.querySelector(
+      '[data-panel-table-body-scroll] [data-panel-table-skeleton]',
+    )?.parentElement;
+    if (!resizer || !firstHeader || !rows) {
+      throw new Error('Table was not rendered');
+    }
+
+    expect(renderedColumns()).toContain(cellText(8));
+    expect(renderedColumns()).not.toContain(cellText(9));
+
+    act(() => {
+      fireEvent.pointerDown(resizer, { pointerId: 1, button: 0, clientX: 0 });
+      fireEvent.pointerMove(document, { pointerId: 1, clientX: -600 });
+    });
+    headerWidths.set(columnKey('col-2'), 100);
+    observerOf(firstHeader).notify();
+    act(() => {
+      observerOf(rows).notify();
+    });
+
+    expect(renderedColumns()).toContain(cellText(14));
+    expect(renderedColumns()).not.toContain(cellText(15));
   });
 });

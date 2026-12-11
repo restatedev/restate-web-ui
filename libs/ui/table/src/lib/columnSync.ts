@@ -61,6 +61,21 @@ export function syncDataTableColumns(
         element.parentElement.style.width = `${width}px`;
       }
     });
+  dataTable
+    .querySelectorAll<HTMLElement>(
+      ':not([data-static-row]) > [role=row] > [data-panel-table-gap]',
+    )
+    .forEach((gap) => {
+      let width = 0;
+      for (
+        let index = Number(gap.dataset['firstColumn']);
+        index <= Number(gap.dataset['lastColumn']);
+        index++
+      ) {
+        width += widths.get(keysByIndex.get(String(index)) ?? '') ?? 0;
+      }
+      gap.style.width = `${width}px`;
+    });
   const totalWidth = `${
     2 * SPACER_WIDTH + headerTable.getBoundingClientRect().width
   }px`;
