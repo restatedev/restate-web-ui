@@ -58,6 +58,8 @@ const THIN_PX = 10;
 const MIN_BREAK_PX = 14;
 const JOIN_ISLAND_MS = 100;
 const MAX_BREAKS = 10;
+const MIN_ACTIVITY_MS = 1;
+const MIN_SHARE_OF_LONGEST = 0.01;
 
 type Hole = { start: number; end: number; isOpen: boolean };
 type PickedHole = Hole & { isThin: boolean; group?: Hole[] };
@@ -153,9 +155,11 @@ function getBreakWidthPx(durationMs: number) {
 }
 
 function groupSimilar(holes: Hole[]) {
-  const candidates = holes
+  const sorted = holes
     .filter((hole) => lengthOf(hole) >= MIN_GAP_MS)
     .sort((a, b) => lengthOf(b) - lengthOf(a));
+  const cutoff = sorted[0] ? lengthOf(sorted[0]) * MIN_SHARE_OF_LONGEST : 0;
+  const candidates = sorted.filter((hole) => lengthOf(hole) >= cutoff);
   const groups: Hole[][] = [];
   for (const hole of candidates) {
     if (hole.isOpen) {
@@ -288,6 +292,7 @@ export function buildTimelineWarp({
   );
   if (
     picked.length === 0 ||
+    totalSpan - hiddenLength < MIN_ACTIVITY_MS ||
     hiddenLength / totalSpan - referenceBreaksPx / referencePx < MIN_SAVED_SHARE
   ) {
     return LINEAR_WARP;

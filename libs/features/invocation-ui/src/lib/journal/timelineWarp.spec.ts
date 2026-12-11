@@ -101,6 +101,42 @@ describe('buildTimelineWarp', () => {
     expect(warp.gaps[0]).toMatchObject({ start: 800, isOpen: true });
   });
 
+  it.each([
+    ['queued', { activity: points(0), openUntil: 3 * 24 * 60 * MINUTE }],
+    [
+      'sleeping between instant steps',
+      { activity: points(0, 20 * MINUTE, 40 * MINUTE) },
+    ],
+  ])('keeps the timeline linear with nothing to show besides %s', (_, args) => {
+    const warp = buildTimelineWarp({ ...args, rangeStart: 0, widthPx: 800 });
+    expect(warp).toBe(LINEAR_WARP);
+  });
+
+  it('collapses a long queue before a short run', () => {
+    const queued = 3 * 24 * 60 * MINUTE;
+    const warp = buildTimelineWarp({
+      activity: [...points(0), { start: queued, end: queued + 2 }],
+      rangeStart: 0,
+      widthPx: 800,
+    });
+    expect(warp.gaps).toHaveLength(1);
+    expect(warp.toTimeline(queued + 2) - warp.toTimeline(queued)).toBe(2);
+  });
+
+  it('leaves a pause under the cutoff even when it is similar to a longer one', () => {
+    const openUntil = 23_500 + 20 * MINUTE;
+    const warp = buildTimelineWarp({
+      activity: points(0, 500, 13_500, 14_000, 23_000, 23_500),
+      rangeStart: 0,
+      openUntil,
+      widthPx: 800,
+    });
+    expect(warp.gaps.map((gap) => [gap.start, gap.end])).toEqual([
+      [500, 13_500],
+      [23_500, openUntil],
+    ]);
+  });
+
   it('shows an expanded gap at its real length', () => {
     const activity = points(0, 600, 20 * MINUTE, 20 * MINUTE + 400);
     const collapsed = buildTimelineWarp({
@@ -120,7 +156,7 @@ describe('buildTimelineWarp', () => {
 
   it('gives longer waits wider breaks with the log width', () => {
     const warp = buildTimelineWarp({
-      activity: points(0, 500, 30 * SECOND, 30 * SECOND + 500, 60 * MINUTE),
+      activity: points(0, 500, 2 * MINUTE, 2 * MINUTE + 500, 60 * MINUTE),
       rangeStart: 0,
       widthPx: 800,
     });
@@ -129,6 +165,20 @@ describe('buildTimelineWarp', () => {
       (gap) => gap.timelineEnd - gap.timelineStart,
     );
     expect(long!).toBeGreaterThan(short!);
+  });
+
+  it('leaves a pause a hundred times shorter than the longest one', () => {
+    const warp = buildTimelineWarp({
+      activity: points(0, 500, 30 * SECOND, 30 * SECOND + 500),
+      rangeStart: 0,
+      openUntil: 3 * 24 * 60 * MINUTE,
+      widthPx: 800,
+    });
+    expect(warp.gaps).toHaveLength(1);
+    expect(warp.gaps[0]).toMatchObject({
+      start: 30 * SECOND + 500,
+      isOpen: true,
+    });
   });
 
   it('keeps a pause that frees little width', () => {
