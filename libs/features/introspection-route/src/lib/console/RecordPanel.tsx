@@ -276,7 +276,9 @@ function RecordPanel({
     const dock = ref.current?.offsetParent;
     if (isClosing || !(dock instanceof HTMLElement)) return;
     dock.setAttribute(RECORD_OPEN, '');
-    return () => dock.removeAttribute(RECORD_OPEN);
+    return () => {
+      dock.removeAttribute(RECORD_OPEN);
+    };
   }, [isClosing]);
 
   useLayoutEffect(() => {
