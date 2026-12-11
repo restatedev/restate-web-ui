@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   focusManager,
@@ -12,7 +12,11 @@ import { BatchOperationDialog } from './BatchOperationDialog';
 import { ProgressStore } from './ProgressStore';
 import type { BatchState, ProgressState } from './types';
 
-const summary = vi.hoisted(() => ({ total: 70_000, calls: 0 }));
+const summary = vi.hoisted(() => ({
+  total: 70_000,
+  calls: 0,
+  gate: undefined as Promise<void> | undefined,
+}));
 
 vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -21,6 +25,7 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
       queryKey: ['/query/v2/invocations/summary', body],
       queryFn: async () => {
         summary.calls += 1;
+        await summary.gate;
         return { total: summary.total, isPartial: false };
       },
       ...options,
@@ -43,6 +48,7 @@ const originalScrollTo = Element.prototype.scrollTo;
 beforeEach(() => {
   summary.total = 70_000;
   summary.calls = 0;
+  summary.gate = undefined;
   Element.prototype.getAnimations = () => [];
   Element.prototype.scrollTo = vi.fn();
   vi.stubGlobal('CSS', { ...globalThis.CSS, escape: (value: string) => value });
@@ -90,29 +96,33 @@ function killState(): BatchState {
   };
 }
 
+function renderDialog(state: BatchState, queryClient: QueryClient) {
+  const router = createMemoryRouter([
+    {
+      path: '/',
+      element: (
+        <BatchOperationDialog
+          state={state}
+          batchSize={1000}
+          onOpenChange={vi.fn()}
+          onProgress={vi.fn()}
+        />
+      ),
+    },
+  ]);
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+}
+
 describe('BatchOperationDialog', () => {
   it('keeps the confirmed count while the operation runs', async () => {
     const user = userEvent.setup();
     const queryClient = new QueryClient();
     const state = killState();
-    const router = createMemoryRouter([
-      {
-        path: '/',
-        element: (
-          <BatchOperationDialog
-            state={state}
-            batchSize={1000}
-            onOpenChange={vi.fn()}
-            onProgress={vi.fn()}
-          />
-        ),
-      },
-    ]);
-    render(
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
+    renderDialog(state, queryClient);
 
     expect(await screen.findByText(/70K invocations/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Kill' }));
@@ -125,6 +135,31 @@ describe('BatchOperationDialog', () => {
     });
 
     expect(summary.calls).toBe(1);
+    expect(screen.getByText(/70K invocations/)).toBeTruthy();
+    expect(state.progressStore.getSnapshot()?.total).toBe(70_000);
+  });
+
+  it('keeps the confirmed count when a count started before submit lands during the run', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient();
+    const state = killState();
+    renderDialog(state, queryClient);
+
+    expect(await screen.findByText(/70K invocations/)).toBeTruthy();
+
+    const gate = Promise.withResolvers<void>();
+    summary.gate = gate.promise;
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    expect(summary.calls).toBe(2);
+
+    await user.click(screen.getByRole('button', { name: 'Kill' }));
+    summary.total = 27_620;
+    gate.resolve();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
     expect(screen.getByText(/70K invocations/)).toBeTruthy();
     expect(state.progressStore.getSnapshot()?.total).toBe(70_000);
   });
