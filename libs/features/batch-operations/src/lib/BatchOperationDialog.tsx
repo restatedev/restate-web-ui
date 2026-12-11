@@ -261,7 +261,7 @@ export function BatchOperationDialog({
       view: 'count',
     },
     {
-      enabled: paramsWithFilters !== undefined,
+      enabled: paramsWithFilters !== undefined && mutation.isIdle,
       staleTime: 0,
       refetchOnMount: true,
     },
