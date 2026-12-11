@@ -22,6 +22,10 @@ workflows:
         - 'peter-evans/create-pull-request@v8.1.1'
         - 'peter-evans/enable-pull-request-automerge@v3.0.0'
         - 'pnpm/setup@v3.1.2'
+    '.github/workflows/session-objects-ui.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'pnpm/setup@v3.1.2'
     '.github/workflows/verify-lockfile.yml': []
 dependencies:
     'actions/checkout@v6.1.0':

@@ -1,0 +1,26 @@
+# Session objects prototype only: builds the UI archive that
+# restate-web-ui-crate's session-objects-protocol branch embeds, the same way
+# release.yml does, without publishing a release. Lives only on this branch.
+name: Session objects UI archive
+on:
+  push:
+    branches: [session-objects-protocol]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: warp-ubuntu-latest-x64-4x
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+      - uses: pnpm/setup@v3.1.2
+        with:
+          require-lockfile: true
+      - run: pnpm nx build web-ui --skip-nx-cache
+      # restate-web-ui-crate reads this archive without a tar library, so it must stay uncompressed ustar
+      - run: cd dist/apps/web-ui && tar --format=ustar -cf ../../../ui.tar .
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ui-tar
+          path: ui.tar
+          retention-days: 7
