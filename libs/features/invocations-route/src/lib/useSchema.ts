@@ -4,7 +4,10 @@ import {
   useListDeployments,
   useListSubscriptions,
   useListServices,
+  useServiceRoutes,
 } from '@restate/data-access-admin-api-hooks';
+import { useFeatures } from '@restate/data-access-admin-api';
+import { INVOCATION_DEPLOYMENT_TAG_COLUMN_FEATURE } from '@restate/data-access-query';
 import { QueryClauseSchema, QueryClauseType } from '@restate/ui-query-builder';
 import { useMemo } from 'react';
 
@@ -14,6 +17,10 @@ export function useSchema() {
   const { data: listSubscriptions, isPending: subscriptionsIsLoading } =
     useListSubscriptions();
   const { data: listServices } = useListServices();
+  const { allTags } = useServiceRoutes();
+  const hasDeploymentTags = useFeatures().has(
+    INVOCATION_DEPLOYMENT_TAG_COLUMN_FEATURE,
+  );
 
   const schema = useMemo(() => {
     const serviceNames = [
@@ -136,6 +143,20 @@ export function useSchema() {
           description: deployment.id,
         })),
       },
+      ...(hasDeploymentTags
+        ? [
+            {
+              id: 'deployment_tag',
+              label: 'Deployment tag',
+              operations: [
+                { value: 'IN' as const, label: 'is' },
+                { value: 'NOT_IN' as const, label: 'is not' },
+              ],
+              type: 'STRING_LIST' as const,
+              options: allTags.map((tag) => ({ label: tag, value: tag })),
+            },
+          ]
+        : []),
       {
         id: 'invoked_by_subscription_id',
         label: 'Invoked by subscription',
@@ -244,6 +265,8 @@ export function useSchema() {
     listDeploymentsData?.deployments,
     listServices,
     listSubscriptions?.subscriptions,
+    allTags,
+    hasDeploymentTags,
   ]);
 
   return {

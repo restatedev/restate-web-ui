@@ -12,6 +12,7 @@ import {
   useCanSummarizeInvocationsFromStats,
   useProgressiveInvocationSummaryV2,
   useServiceCatalog,
+  useServiceRoutes,
 } from '@restate/data-access-admin-api-hooks';
 import { getOverviewRefreshMeta } from '@restate/data-access-admin-api';
 import {
@@ -67,6 +68,7 @@ export function useOverviewData({
   } = useListDeployments();
   const { data: serviceSummaries, isPending: isServicesPending } =
     useServiceCatalog();
+  const serviceRoutes = useServiceRoutes();
   const {
     data: fullServices,
     isPending: isHandlersPending,
@@ -252,6 +254,10 @@ export function useOverviewData({
     serviceIssuesMap,
     loadServiceInboxBreakdown,
     drainedDeploymentIds,
+    serviceRoutes,
+    deploymentRoutes: serviceRoutes.isLoaded
+      ? serviceRoutes.byDeployment
+      : undefined,
     isDeploymentStatusLoading,
     isSummaryLoading,
     breakdownMode,

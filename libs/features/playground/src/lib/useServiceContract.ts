@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import {
+  getPrimaryServiceRoute,
   useServiceDetails,
   useServiceOpenApi,
+  useServiceRoutes,
 } from '@restate/data-access-admin-api-hooks';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
@@ -11,15 +13,30 @@ import {
   type RestateServiceType,
 } from '@restate/util-openapi';
 
-export function useServiceContract(service?: string | null) {
-  const enabled = typeof service === 'string' && service.length > 0;
+export function useServiceContract(
+  service?: string | null,
+  requestedTag?: string,
+) {
+  const { byService, isLoaded } = useServiceRoutes();
+  const routes = service ? byService.get(service) : undefined;
+  const tag =
+    requestedTag && routes?.taggedRoutes.has(requestedTag)
+      ? requestedTag
+      : routes && !routes.defaultRoute
+        ? getPrimaryServiceRoute(routes)?.tag
+        : undefined;
+  const enabled =
+    typeof service === 'string' &&
+    service.length > 0 &&
+    (isLoaded || Boolean(requestedTag));
   const { data, error, refetch, isFetching, isPending } = useServiceOpenApi(
     String(service),
-    { enabled },
+    { enabled, tag },
   );
   const { data: details } = useServiceDetails(String(service), {
     enabled,
     refetchOnMount: false,
+    tag,
   });
   const { ingressUrl } = useRestateContext();
 
@@ -37,6 +54,8 @@ export function useServiceContract(service?: string | null) {
 
   return {
     contract,
+    deploymentTag: tag,
+    serviceTags: [...(routes?.taggedRoutes.keys() ?? [])].sort(),
     serviceType: details?.ty as RestateServiceType | undefined,
     handlerKinds,
     ingressUrl: ingressUrl || contract?.serverUrl || '',

@@ -58,10 +58,15 @@ export const VQUEUE_TARGET_COLUMNS = [
   'limit_key',
 ] as const;
 
+export const SERVICE_DEPLOYMENT_TABLE_FEATURE = 'sys_service_deployment.table';
+
+export const INVOCATION_DEPLOYMENT_TAG_COLUMN_FEATURE =
+  'sys_invocation_status.deployment_tag';
+
 const sqlColumnList = (columns: readonly string[]) =>
   columns.map((column) => `'${column}'`).join(', ');
 
-export const SERVER_COLUMNS_QUERY = `SELECT table_name, column_name FROM information_schema.columns WHERE (table_name = 'sys_invocation_status' AND column_name IN (${sqlColumnList(INVOCATION_STAGE_COLUMNS)})) OR (table_name = 'sys_vqueues' AND column_name IN (${sqlColumnList(VQUEUE_TARGET_COLUMNS)}))`;
+export const SERVER_COLUMNS_QUERY = `SELECT table_name, column_name FROM information_schema.columns WHERE (table_name = 'sys_invocation_status' AND column_name IN (${sqlColumnList([...INVOCATION_STAGE_COLUMNS, 'deployment_tag'])})) OR (table_name = 'sys_vqueues' AND column_name IN (${sqlColumnList(VQUEUE_TARGET_COLUMNS)})) OR (table_name = 'sys_service_deployment' AND column_name = 'tag')`;
 
 function hasColumns(
   rows: unknown,
@@ -83,6 +88,26 @@ export function hasInvocationStageColumns(rows: unknown): boolean {
 
 export function hasVqueueTargetColumns(rows: unknown): boolean {
   return hasColumns(rows, 'sys_vqueues', VQUEUE_TARGET_COLUMNS);
+}
+
+export function hasServiceDeploymentTable(rows: unknown): boolean {
+  return hasColumns(rows, 'sys_service_deployment', ['tag']);
+}
+
+export function hasInvocationDeploymentTagColumn(rows: unknown): boolean {
+  return hasColumns(rows, 'sys_invocation_status', ['deployment_tag']);
+}
+
+export function usesServiceDeploymentTable(context: {
+  features: ReadonlySet<string>;
+}) {
+  return context.features.has(SERVICE_DEPLOYMENT_TABLE_FEATURE);
+}
+
+export function usesInvocationDeploymentTagColumn(context: {
+  features: ReadonlySet<string>;
+}) {
+  return context.features.has(INVOCATION_DEPLOYMENT_TAG_COLUMN_FEATURE);
 }
 
 export function usesInvocationStageColumns(context: {

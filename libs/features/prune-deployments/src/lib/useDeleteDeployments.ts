@@ -29,7 +29,9 @@ function toErrorMessage(error: unknown) {
   return String(error);
 }
 
-export function useDeleteDeployments() {
+export function useDeleteDeployments({
+  force = true,
+}: { force?: boolean } = {}) {
   const baseUrl = useAdminBaseUrl();
   const queryClient = useQueryClient();
   const { isVersionGte } = useRestateContext();
@@ -106,7 +108,7 @@ export function useDeleteDeployments() {
         deleteDeployment.mutateAsync({
           parameters: {
             path: { deployment: deploymentId },
-            query: { force: true },
+            query: { force },
           },
         }),
       ),
@@ -138,7 +140,7 @@ export function useDeleteDeployments() {
       try {
         const { succeeded = [], failed = [] } =
           (await bulkDeleteDeployments.mutateAsync({
-            body: { deployment_ids: batch, force: true },
+            body: { deployment_ids: batch, force },
           })) ?? {};
         settleDeployments(
           succeeded,

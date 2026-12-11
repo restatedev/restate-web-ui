@@ -4,9 +4,12 @@ import {
   useListDrainedDeployments,
 } from '@restate/data-access-admin-api-hooks';
 import {
+  DeploymentRoutesBadges,
   DeploymentStatusBadge,
   MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION,
   resolveDeploymentEndpoint,
+  useDeploymentLifecycleStatus,
+  useDeploymentRoutes,
 } from '@restate/features-deployment';
 import { DeploymentActions } from '@restate/features-register-deployment';
 import { useRestateContext } from '@restate/features-restate-context';
@@ -30,6 +33,7 @@ import {
   DetailsCard,
   HeadersCard,
   MetadataCard,
+  RoutingCard,
   hasHeadersCardContent,
   hasMetadataCardContent,
 } from './DeploymentCards';
@@ -106,7 +110,7 @@ function Component() {
   }>();
   const [searchParams] = useSearchParams();
   const tab = deploymentTabFromSearch(searchParams);
-  const { tunnel } = useRestateContext();
+  const { tunnel, supportsDeploymentTags } = useRestateContext();
   const { data, error, isPending, dataUpdatedAt } = useDeploymentDetails(
     deploymentId,
     {
@@ -120,9 +124,15 @@ function Component() {
   const { data: drainedDeploymentIds } = useListDrainedDeployments();
   const listedDeployment = deploymentsData?.deployments.get(deploymentId);
   const services = data?.services ?? [];
-  const isDrained = drainedDeploymentIds
-    ? drainedDeploymentIds.has(deploymentId)
+  const getLifecycleStatus = useDeploymentLifecycleStatus();
+  const routes = useDeploymentRoutes(deploymentId);
+  const status = drainedDeploymentIds
+    ? getLifecycleStatus(deploymentId)
     : undefined;
+  const showsRouting =
+    supportsDeploymentTags ||
+    routes.tags.length > 0 ||
+    (listedDeployment?.tags ?? []).length > 0;
   const isDeprecated = Boolean(
     data && data.max_protocol_version < MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION,
   );
@@ -149,10 +159,14 @@ function Component() {
             tunnelName={tunnelName}
             isPending={isPending}
           />
-          {isDrained !== undefined && (
-            <DeploymentStatusBadge
-              status={isDrained ? 'drained' : 'active'}
-              className="shrink-0"
+          {status && (
+            <DeploymentStatusBadge status={status} className="shrink-0" />
+          )}
+          {showsRouting && (
+            <DeploymentRoutesBadges
+              servesDefault={routes.servesDefault}
+              tags={routes.tags}
+              className="shrink-0 flex-nowrap"
             />
           )}
           {data && (
@@ -178,6 +192,12 @@ function Component() {
                 deployment={data}
                 registeredAt={listedDeployment?.created_at}
               />
+              {showsRouting && (
+                <RoutingCard
+                  deploymentId={deploymentId}
+                  servicesCount={services.length}
+                />
+              )}
               {data && hasHeadersCardContent(data) && (
                 <HeadersCard deployment={data} />
               )}

@@ -1,4 +1,7 @@
-import { useListDeployments } from '@restate/data-access-admin-api-hooks';
+import {
+  useListDeployments,
+  useServiceRoutes,
+} from '@restate/data-access-admin-api-hooks';
 import {
   getProtocolType,
   isHttpDeployment,
@@ -8,6 +11,8 @@ import {
 } from '@restate/data-access-admin-api-spec';
 import {
   Deployment,
+  DeploymentRoutesBadges,
+  DeploymentTagBadge,
   MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION,
   SDK,
 } from '@restate/features-deployment';
@@ -247,22 +252,50 @@ export function RegisteredCaption({ date }: { date?: string }) {
 }
 
 export function DeploymentCard({
+  service,
   deploymentId,
   revision,
+  tag,
 }: {
+  service: string;
   deploymentId?: string;
   revision?: number;
+  tag?: string;
 }) {
-  const { baseUrl } = useRestateContext();
+  const { baseUrl, supportsDeploymentTags } = useRestateContext();
   const { data } = useListDeployments();
+  const { byDeployment, byService } = useServiceRoutes();
   const deployment = deploymentId
     ? data?.deployments.get(deploymentId)
     : undefined;
   const isDeprecated = useIsDeprecatedDeployment(deployment);
+  const serviceRoutes = deploymentId
+    ? byDeployment.get(deploymentId)?.get(service)
+    : undefined;
+  const showsRoutes =
+    supportsDeploymentTags ||
+    Boolean(byService.get(service)?.taggedRoutes.size);
+  const title = tag
+    ? 'Deployment'
+    : showsRoutes
+      ? 'Default deployment'
+      : 'Latest deployment';
 
   return (
     <Card intent={isDeprecated ? 'warning' : 'none'}>
-      <CardHeader title="Latest deployment" icon={IconName.Http}>
+      <CardHeader
+        title={title}
+        icon={IconName.Http}
+        titleAddon={tag ? <DeploymentTagBadge tag={tag} /> : undefined}
+      >
+        {showsRoutes && serviceRoutes && (
+          <DeploymentRoutesBadges
+            servesDefault={serviceRoutes.servesDefault}
+            tags={serviceRoutes.tags}
+            maxVisible={3}
+            className="ml-auto"
+          />
+        )}
         <RegisteredCaption date={deployment?.created_at} />
       </CardHeader>
       {deploymentId ? (

@@ -90,6 +90,7 @@ export async function queryInvocationSummaryFromEntries(
     onlyLive,
     'v',
     '        ',
+    context.features,
   );
   const readMode = semiJoinReadMode(context, mode, semiJoin);
   const filterClauses = [

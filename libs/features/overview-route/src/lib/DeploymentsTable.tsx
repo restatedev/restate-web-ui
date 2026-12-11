@@ -4,8 +4,15 @@ import {
 } from '@restate/data-access-admin-api-spec';
 import {
   Deployment,
+  DeploymentRoutesBadges,
   DeploymentStatusBadge,
+  getDeploymentLifecycleStatus,
+  summarizeDeploymentRoutes,
 } from '@restate/features-deployment';
+import type {
+  DeploymentServiceRoutes,
+  ServiceRoutesData,
+} from '@restate/data-access-admin-api-hooks';
 import {
   DELETE_SELECTED_DEPLOYMENTS_QUERY,
   DeleteSelectedDeploymentsDialog,
@@ -60,6 +67,7 @@ import { Skeleton } from '@restate/ui-loading';
 type DeploymentColumn =
   | 'deployment'
   | 'status'
+  | 'routes'
   | 'services'
   | 'invocations'
   | 'created_at'
@@ -90,6 +98,13 @@ const COLUMNS: PanelTableColumn<DeploymentColumn>[] = [
     defaultWidth: 120,
     minWidth: 100,
     maxWidth: 140,
+  },
+  {
+    id: 'routes',
+    name: 'Routes',
+    defaultWidth: 170,
+    minWidth: 120,
+    maxWidth: 260,
   },
   {
     id: 'services',
@@ -126,6 +141,10 @@ const deploymentTableStyles = tv({
   },
 });
 
+function hasTags({ allTags }: Pick<ServiceRoutesData, 'allTags'>) {
+  return allTags.length > 0;
+}
+
 function includesFilter(value: string | null | undefined, filter: string) {
   return value?.toLowerCase().includes(filter) ?? false;
 }
@@ -133,12 +152,17 @@ function includesFilter(value: string | null | undefined, filter: string) {
 export function getDeploymentTableRows({
   deploymentsMap,
   drainedDeploymentIds,
+  deploymentRoutes,
   filter,
   sortDescriptor,
   invocationCounts,
 }: {
   deploymentsMap?: Map<string, DeploymentMetadata>;
   drainedDeploymentIds: Set<string>;
+  deploymentRoutes?: ReadonlyMap<
+    string,
+    ReadonlyMap<string, DeploymentServiceRoutes>
+  >;
   filter: string;
   sortDescriptor: Parameters<typeof sortDeployments>[1];
   invocationCounts?: Map<string, number>;
@@ -146,10 +170,24 @@ export function getDeploymentTableRows({
   const normalizedFilter = filter.trim().toLowerCase();
   const deployments: OverviewDeployment[] = Array.from(
     deploymentsMap?.values() ?? [],
-  ).map((deployment) => ({
-    ...deployment,
-    status: drainedDeploymentIds.has(deployment.id) ? 'drained' : 'active',
-  }));
+  ).map((deployment) => {
+    const isDrained = drainedDeploymentIds.has(deployment.id);
+    const routes = summarizeDeploymentRoutes(
+      deploymentRoutes?.get(deployment.id),
+    );
+    return {
+      ...deployment,
+      status: deploymentRoutes
+        ? getDeploymentLifecycleStatus({ isRouted: routes.isRouted, isDrained })
+        : isDrained
+          ? 'drained'
+          : 'active',
+      routes: {
+        servesDefault: routes.servesDefault,
+        tags: deploymentRoutes ? routes.tags : (deployment.tags ?? []),
+      },
+    };
+  });
   const filtered = normalizedFilter
     ? deployments.filter(
         (deployment) =>
@@ -157,6 +195,9 @@ export function getDeploymentTableRows({
           includesFilter(getEndpoint(deployment), normalizedFilter) ||
           deployment.services.some((service) =>
             includesFilter(service.name, normalizedFilter),
+          ) ||
+          deployment.routes.tags.some((tag) =>
+            includesFilter(tag, normalizedFilter),
           ),
       )
     : deployments;
@@ -166,8 +207,10 @@ export function getDeploymentTableRows({
 
 function DeploymentServices({
   deployment,
+  routes,
 }: {
   deployment: OverviewDeployment;
+  routes?: ReadonlyMap<string, DeploymentServiceRoutes>;
 }) {
   const { baseUrl } = useRestateContext();
   const services = sortDeploymentServices(deployment.services);
@@ -199,7 +242,12 @@ function DeploymentServices({
             {services.map((service) => (
               <DropdownItem
                 key={`${service.name}-${service.revision}`}
-                href={serviceHref(baseUrl, { service: service.name })}
+                href={serviceHref(baseUrl, {
+                  service: service.name,
+                  tag: routes?.get(service.name)?.servesDefault
+                    ? undefined
+                    : routes?.get(service.name)?.tags[0],
+                })}
                 value={service.name}
               >
                 <MiniService
@@ -279,6 +327,8 @@ export function DeploymentsTable() {
     filter,
     deploymentsMap,
     drainedDeploymentIds,
+    deploymentRoutes,
+    serviceRoutes,
     isDeploymentStatusLoading,
     isDeploymentsFetching,
     resolvedDeploymentSortDescriptor,
@@ -296,18 +346,23 @@ export function DeploymentsTable() {
       ),
     [deploymentInvocations.stageCounts],
   );
+  const { baseUrl, supportsDeploymentTags } = useRestateContext();
+  const showsRoutes = supportsDeploymentTags || hasTags(serviceRoutes);
   const columns = useMemo(
     () =>
-      deploymentInvocations.isEnabled
-        ? COLUMNS
-        : COLUMNS.filter(({ id }) => id !== 'invocations'),
-    [deploymentInvocations.isEnabled],
+      COLUMNS.filter(
+        ({ id }) =>
+          (id !== 'invocations' || deploymentInvocations.isEnabled) &&
+          (id !== 'routes' || showsRoutes),
+      ),
+    [deploymentInvocations.isEnabled, showsRoutes],
   );
   const deployments = useMemo(
     () =>
       getDeploymentTableRows({
         deploymentsMap,
         drainedDeploymentIds,
+        deploymentRoutes,
         filter,
         sortDescriptor: resolvedDeploymentSortDescriptor,
         invocationCounts,
@@ -315,6 +370,7 @@ export function DeploymentsTable() {
     [
       deploymentsMap,
       drainedDeploymentIds,
+      deploymentRoutes,
       filter,
       resolvedDeploymentSortDescriptor,
       invocationCounts,
@@ -324,7 +380,6 @@ export function DeploymentsTable() {
     new Set<string>(),
   );
   const [, setSearchParams] = useSearchParams();
-  const { baseUrl } = useRestateContext();
 
   useEffect(() => {
     if (!deploymentsMap) return;
@@ -451,10 +506,24 @@ export function DeploymentsTable() {
               </Cell>
             );
           }
+          if (column.id === 'routes') {
+            return (
+              <Cell>
+                <DeploymentRoutesBadges
+                  servesDefault={deployment.routes.servesDefault}
+                  tags={deployment.routes.tags}
+                  className="flex-nowrap"
+                />
+              </Cell>
+            );
+          }
           if (column.id === 'services') {
             return (
               <Cell overflow="visible">
-                <DeploymentServices deployment={deployment} />
+                <DeploymentServices
+                  deployment={deployment}
+                  routes={deploymentRoutes?.get(deployment.id)}
+                />
               </Cell>
             );
           }

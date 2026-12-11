@@ -2048,6 +2048,70 @@ describe('POST /query/v2/invocations', () => {
       expect(sql).toEqual([]);
     });
 
+    it('filters by deployment tag only when the server has the column, matching untagged invocations for negative filters', async () => {
+      const filters = [
+        {
+          field: 'deployment_tag',
+          type: 'STRING_LIST',
+          operation: 'NOT_IN',
+          value: ['canary', 'beta'],
+        },
+        {
+          field: 'target_service_name',
+          type: 'STRING',
+          operation: 'EQUALS',
+          value: 'Greeter',
+        },
+      ];
+
+      const unsupported = await post('/v2/invocations', { filters });
+      expect(unsupported.status).toBe(400);
+      expect(await unsupported.json()).toEqual({
+        message: 'deployment_tag is not available on this Restate server',
+      });
+      expect(sql).toEqual([]);
+
+      await post(
+        '/v2/invocations',
+        {
+          filters: [
+            {
+              field: 'status',
+              type: 'STRING',
+              operation: 'EQUALS',
+              value: 'succeeded',
+            },
+            {
+              field: 'deployment_tag',
+              type: 'STRING',
+              operation: 'NOT_EQUALS',
+              value: 'canary',
+            },
+          ],
+        },
+        {
+          'content-type': 'application/json',
+          'x-restate-features': 'sys_invocation_status.deployment_tag',
+        },
+      );
+      expect(sql.join('\n')).toContain(
+        "(ss.deployment_tag != 'canary' OR ss.deployment_tag IS NULL)",
+      );
+
+      sql.length = 0;
+      await post(
+        '/v2/invocations',
+        { filters },
+        {
+          'content-type': 'application/json',
+          'x-restate-features': 'sys_invocation_status.deployment_tag',
+        },
+      );
+      expect(sql.join('\n')).toContain(
+        "(ss.deployment_tag NOT IN ('canary', 'beta') OR ss.deployment_tag IS NULL)",
+      );
+    });
+
     it('rejects a filter field the list doesn’t know', async () => {
       const response = await post('/v2/invocations', {
         filters: [

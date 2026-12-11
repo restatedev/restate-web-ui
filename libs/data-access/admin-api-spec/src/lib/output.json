@@ -90,6 +90,9 @@
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -98,7 +101,7 @@
       "post": {
         "tags": ["deployment"],
         "summary": "Bulk delete deployments",
-        "description": "Delete up to 1000 deployments at once. Duplicate ids are ignored, and an empty list succeeds with empty\nresults. The request is rejected as a whole if it lists more than 1000 ids, or a malformed id.\n\nAll the existing deployments of the request are deleted together, with a single update of the schema.\nDeployments that can't be deleted, e.g. because they don't exist, are reported in `failed`, with a\nmachine-readable `reason`, without failing the others.\n\nCurrently, only forced deletions are supported.\n**Use with caution**: forcing a deployment deletion can break in-flight invocations.",
+        "description": "Delete up to 1000 deployments at once. Duplicate ids are ignored, and an empty list succeeds with empty\nresults. The request is rejected as a whole if it lists more than 1000 ids, or a malformed id.\n\nAll the existing deployments of the request are deleted together, with a single update of the schema.\nDeployments that can't be deleted, e.g. because they don't exist, are reported in `failed`, with a\nmachine-readable `reason`, without failing the others.\n\nWithout `force`, only the deployments that no route leads new invocations to, and that have no\ninvocations in flight, are deleted. Deleting without `force` requires Admin API v6.\n**Use with caution**: forcing a deployment deletion can break in-flight invocations.",
         "operationId": "bulk_delete_deployments",
         "requestBody": {
           "content": {
@@ -128,7 +131,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "501": {
-            "description": "Not implemented. Graceful deployment deletion (force=false) is not yet supported.",
+            "description": "Not implemented. Graceful deployment deletion (force=false) requires Admin API v6.",
             "content": {
               "application/json": {
                 "schema": {
@@ -136,6 +139,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -182,13 +188,16 @@
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       },
       "delete": {
         "tags": ["deployment"],
         "summary": "Delete deployment",
-        "description": "Delete a deployment. Currently, only forced deletions are supported.\n**Use with caution**: forcing a deployment deletion can break in-flight invocations.",
+        "description": "Delete a deployment. Without `force`, the deployment is deleted only if no route leads new\ninvocations to it, with or without a deployment tag, and it has no invocations in flight: see\n`POST /deployments/{deployment}/drain`. Deleting without `force` requires Admin API v6.\n**Use with caution**: forcing a deployment deletion can break in-flight invocations.",
         "operationId": "delete_deployment",
         "parameters": [
           {
@@ -230,7 +239,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "501": {
-            "description": "Not implemented. Graceful deployment deletion (force=false) is not yet supported.",
+            "description": "Not implemented. Graceful deployment deletion (force=false) requires Admin API v6.",
             "content": {
               "application/json": {
                 "schema": {
@@ -238,6 +247,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       },
@@ -292,6 +304,221 @@
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/deployments/{deployment}/drain": {
+      "post": {
+        "tags": ["deployment"],
+        "summary": "Drain deployment",
+        "description": "Stops routing new invocations to this deployment, with or without a deployment tag. Its\ninvocations in flight keep running on it: once they complete, `DELETE\n/deployments/{deployment}` removes it. The services whose new invocations without a tag went to\nthis deployment have no deployment for them anymore, until another one is promoted or\nregistered. Requires the server option `experimental-enable-deployment-tags`.",
+        "operationId": "drain_deployment",
+        "parameters": [
+          {
+            "name": "deployment",
+            "in": "path",
+            "description": "Deployment identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The drained deployment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetailedDeploymentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/deployments/{deployment}/promote": {
+      "post": {
+        "tags": ["deployment"],
+        "summary": "Promote deployment",
+        "description": "Routes the new invocations without a deployment tag to this deployment, for all its services.\nThe deployment tags that route to it keep doing so, so a deployment tested with a tag can take\nover without a gap. Requires the server option `experimental-enable-deployment-tags`.",
+        "operationId": "promote_deployment",
+        "parameters": [
+          {
+            "name": "deployment",
+            "in": "path",
+            "description": "Deployment identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The promoted deployment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetailedDeploymentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      }
+    },
+    "/deployments/{deployment}/tags/{tag}": {
+      "put": {
+        "tags": ["deployment"],
+        "summary": "Tag deployment",
+        "description": "Routes the new invocations with the deployment tag to this deployment, for all its services: the\nrequests to the ingress with the header `x-restate-deployment-tag: <tag>`, and the calls and\nsends they make. Requires the server option `experimental-enable-deployment-tags`.",
+        "operationId": "tag_deployment",
+        "parameters": [
+          {
+            "name": "deployment",
+            "in": "path",
+            "description": "Deployment identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "description": "Deployment tag",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deployment, with the deployment tags that route to it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetailedDeploymentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["deployment"],
+        "summary": "Untag deployment",
+        "description": "Stops routing the new invocations with the deployment tag to this deployment. A deployment that\nno route leads to afterwards is drained. Its invocations in flight keep running on it.",
+        "operationId": "untag_deployment",
+        "parameters": [
+          {
+            "name": "deployment",
+            "in": "path",
+            "description": "Deployment identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "path",
+            "description": "Deployment tag",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The deployment, with the deployment tags that route to it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetailedDeploymentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -1459,6 +1686,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "Deployment tag. If set, the revision of the service that the tag routes new invocations\nto, instead of the one that the invocations without a tag go to. Since v1.8.2.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
           }
         ],
         "responses": {
@@ -1486,13 +1722,16 @@
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       },
       "patch": {
         "tags": ["service"],
         "summary": "Modify service configuration",
-        "description": "Updates the configuration of a registered service, such as public visibility, retention policies, and timeout settings.\nNote: Service re-discovery will update these settings based on the service endpoint configuration.",
+        "description": "Updates the configuration of a registered service, such as public visibility, retention policies, and timeout settings.\nWith `tag`, it updates the revision of the service that the deployment tag routes new invocations to.\nNote: Service re-discovery will update these settings based on the service endpoint configuration.",
         "operationId": "modify_service",
         "parameters": [
           {
@@ -1502,6 +1741,15 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "Deployment tag. If set, the revision of the service that the tag routes new invocations\nto, instead of the one that the invocations without a tag go to. Since v1.8.2.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
             }
           }
         ],
@@ -1540,6 +1788,9 @@
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -1558,6 +1809,15 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "Deployment tag. If set, the revision of the service that the tag routes new invocations\nto, instead of the one that the invocations without a tag go to. Since v1.8.2.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
             }
           }
         ],
@@ -1586,6 +1846,9 @@
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -1614,6 +1877,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "Deployment tag. If set, the revision of the service that the tag routes new invocations\nto, instead of the one that the invocations without a tag go to. Since v1.8.2.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
           }
         ],
         "responses": {
@@ -1641,6 +1913,9 @@
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
           }
         }
       }
@@ -1659,6 +1934,15 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "Deployment tag. If set, the revision of the service that the tag routes new invocations\nto, instead of the one that the invocations without a tag go to. Since v1.8.2.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
             }
           }
         ],
@@ -5651,7 +5935,7 @@
           },
           "force": {
             "type": "boolean",
-            "description": "# Force\n\nIf true, the deployments will be forcefully deleted. This might break in-flight\ninvocations, use with caution. Currently, only forced deletions are supported."
+            "description": "# Force\n\nIf true, the deployments will be forcefully deleted. This might break in-flight\ninvocations, use with caution. Otherwise, only the deployments that no route leads new\ninvocations to, and that have no invocations in flight, are deleted. Deleting without\nforce requires Admin API v6."
           }
         }
       },
@@ -5753,7 +6037,7 @@
       "DeploymentDeletionFailureReason": {
         "type": "string",
         "description": "Why a deployment of a bulk deletion was not deleted. More reasons might be added in the\nfuture: clients should handle values they don't know.",
-        "enum": ["not_found"]
+        "enum": ["not_found", "active", "draining"]
       },
       "DeploymentId": {
         "type": "string"
@@ -6035,6 +6319,10 @@
           "created_at": {
             "type": "string"
           },
+          "draining": {
+            "type": "boolean",
+            "description": "# Draining\n\nIf `true`, the deployment was drained: no route leads new invocations to it anymore,\nwhile its invocations in flight keep running on it. Since v1.8.2."
+          },
           "http_version": {
             "type": "string",
             "description": "# HTTP Version\n\nHTTP Version used to invoke this service deployment."
@@ -6085,6 +6373,13 @@
             },
             "description": "# Services\n\nList of services exposed by this deployment."
           },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "# Tags\n\nThe deployment tags that route new invocations of at least one of the deployment's\nservices to it. Since v1.8.2."
+          },
           "type": {
             "$ref": "#/components/schemas/HttpDeploymentType",
             "description": "# Type\n\nDeployment type discriminator, always `http`."
@@ -6133,6 +6428,10 @@
           },
           "created_at": {
             "type": "string"
+          },
+          "draining": {
+            "type": "boolean",
+            "description": "# Draining\n\nIf `true`, the deployment was drained: no route leads new invocations to it anymore,\nwhile its invocations in flight keep running on it. Since v1.8.2."
           },
           "http_version": {
             "type": "string",
@@ -6183,6 +6482,13 @@
               "$ref": "#/components/schemas/ServiceMetadata"
             },
             "description": "# Services\n\nList of services exposed by this deployment."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "# Tags\n\nThe deployment tags that route new invocations of at least one of the deployment's\nservices to it. Since v1.8.2."
           },
           "type": {
             "$ref": "#/components/schemas/HttpDeploymentType",
@@ -6284,6 +6590,10 @@
           "created_at": {
             "type": "string"
           },
+          "draining": {
+            "type": "boolean",
+            "description": "# Draining\n\nIf `true`, the deployment was drained: no route leads new invocations to it anymore,\nwhile its invocations in flight keep running on it. Since v1.8.2."
+          },
           "id": {
             "$ref": "#/components/schemas/DeploymentId",
             "description": "# Deployment ID"
@@ -6325,6 +6635,13 @@
               "$ref": "#/components/schemas/ServiceNameRevPair"
             },
             "description": "# Services\n\nList of services exposed by this deployment."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "# Tags\n\nThe deployment tags that route new invocations of at least one of the deployment's\nservices to it. Since v1.8.2."
           },
           "type": {
             "$ref": "#/components/schemas/LambdaDeploymentType",
@@ -6376,6 +6693,10 @@
           "created_at": {
             "type": "string"
           },
+          "draining": {
+            "type": "boolean",
+            "description": "# Draining\n\nIf `true`, the deployment was drained: no route leads new invocations to it anymore,\nwhile its invocations in flight keep running on it. Since v1.8.2."
+          },
           "id": {
             "$ref": "#/components/schemas/DeploymentId",
             "description": "# Deployment ID"
@@ -6417,6 +6738,13 @@
               "$ref": "#/components/schemas/ServiceMetadata"
             },
             "description": "# Services\n\nList of services exposed by this deployment."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "# Tags\n\nThe deployment tags that route new invocations of at least one of the deployment's\nservices to it. Since v1.8.2."
           },
           "type": {
             "$ref": "#/components/schemas/LambdaDeploymentType",
@@ -6692,6 +7020,10 @@
                   "type": "string"
                 }
               },
+              "tag": {
+                "type": ["string", "null"],
+                "description": "# Tag\n\nDeployment tag. If set, the requests to the ingress with the header\n`x-restate-deployment-tag: <tag>` start their invocations on this deployment, and the\nrequests without the header keep going where they went. Registering an existing\ndeployment again with a tag binds the tag to it. Requires the server option\n`experimental-enable-deployment-tags`. Since v1.8.2."
+              },
               "uri": {
                 "type": "string",
                 "format": "uri",
@@ -6750,6 +7082,10 @@
                 "propertyNames": {
                   "type": "string"
                 }
+              },
+              "tag": {
+                "type": ["string", "null"],
+                "description": "# Tag\n\nDeployment tag. If set, the requests to the ingress with the header\n`x-restate-deployment-tag: <tag>` start their invocations on this deployment, and the\nrequests without the header keep going where they went. Registering an existing\ndeployment again with a tag binds the tag to it. Requires the server option\n`experimental-enable-deployment-tags`. Since v1.8.2."
               }
             }
           }
@@ -7729,6 +8065,7 @@
                   "stage",
                   "scope",
                   "limit_key",
+                  "deployment_tag",
                   "num_errors"
                 ]
               }
@@ -12658,6 +12995,9 @@
           "limit_key": {
             "type": "string"
           },
+          "deployment_tag": {
+            "type": "string"
+          },
           "completion_result": {
             "type": "string",
             "enum": ["success", "failure"]
@@ -12884,6 +13224,9 @@
             "type": "string"
           },
           "limit_key": {
+            "type": "string"
+          },
+          "deployment_tag": {
             "type": "string"
           },
           "completion_result": {
@@ -13199,6 +13542,16 @@
       },
       "NotFound": {
         "description": "Not found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorDescriptionResponse"
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "Service unavailable",
         "content": {
           "application/json": {
             "schema": {

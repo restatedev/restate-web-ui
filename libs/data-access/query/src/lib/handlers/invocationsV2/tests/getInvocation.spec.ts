@@ -57,6 +57,25 @@ describe('GET /query/invocations/:invocationId', () => {
       });
     });
 
+    it('reads the deployment tag only from servers that have the column', async () => {
+      setResponder((statement) =>
+        statement.includes('FROM sys_vqueue_entry_status')
+          ? []
+          : [rawInvocation('inv-a', { deployment_tag: 'canary' })],
+      );
+
+      await get('/invocations/inv-a');
+      expect(sql[0]).not.toContain('deployment_tag');
+
+      sql.length = 0;
+      const response = await get('/invocations/inv-a', {
+        'content-type': 'application/json',
+        'x-restate-features': 'sys_invocation_status.deployment_tag',
+      });
+      expect(sql[0]).toContain(', deployment_tag FROM sys_invocation');
+      expect(await response.json()).toMatchObject({ deployment_tag: 'canary' });
+    });
+
     it('uses the authoritative terminal VQueue outcome', async () => {
       setResponder((statement) =>
         statement.includes('FROM sys_vqueue_entry_status')

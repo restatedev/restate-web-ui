@@ -1,11 +1,16 @@
 import {
   useListDeployments,
   useListDrainedDeployments,
+  useServiceRoutes,
 } from '@restate/data-access-admin-api-hooks';
 import {
   Deployment,
+  DeploymentRoutesBadges,
   DeploymentStatusBadge,
+  getDeploymentLifecycleStatus,
   Revision,
+  summarizeDeploymentRoutes,
+  type DeploymentLifecycleStatus,
 } from '@restate/features-deployment';
 import { useRestateContext } from '@restate/features-restate-context';
 import { Badge } from '@restate/ui-badge';
@@ -18,23 +23,39 @@ import { useMemo } from 'react';
 import { useNavigate } from 'react-router';
 import { Skeleton } from '@restate/ui-loading';
 
-type ColumnId = 'deployment' | 'revision' | 'status' | 'registered';
-interface DeploymentRow {
+type ColumnId = 'deployment' | 'revision' | 'routes' | 'status' | 'registered';
+export interface ServiceDeploymentRow {
   id: string;
   deploymentId: string;
   revision: number;
   isLatest: boolean;
+  servesDefault: boolean;
+  tags: string[];
+  status?: DeploymentLifecycleStatus;
 }
 
 const COLUMNS = [
   { id: 'deployment', name: 'Deployment', isRowHeader: true, minWidth: 320 },
   { id: 'revision', name: 'Revision', width: 160 },
+  { id: 'routes', name: 'Routes', width: 200 },
   { id: 'status', name: 'Status', width: 120 },
   { id: 'registered', name: 'Registered', width: 150 },
 ] satisfies PanelTableColumn<ColumnId>[];
 
+function routeRank({ servesDefault, tags, status }: ServiceDeploymentRow) {
+  if (servesDefault) return 0;
+  if (tags.length > 0) return 1;
+  return status === 'drained' ? 3 : 2;
+}
+
+export function sortServiceDeploymentRows(rows: ServiceDeploymentRow[]) {
+  return [...rows].sort(
+    (a, b) => routeRank(a) - routeRank(b) || b.revision - a.revision,
+  );
+}
+
 export function ServiceDeploymentsTable({ service }: { service: string }) {
-  const { baseUrl } = useRestateContext();
+  const { baseUrl, supportsDeploymentTags } = useRestateContext();
   const navigate = useNavigate();
   const { data, isPending, error } = useListDeployments();
   const {
@@ -43,29 +64,61 @@ export function ServiceDeploymentsTable({ service }: { service: string }) {
     isPending: isStatusPending,
     fetchStatus: statusFetchStatus,
   } = useListDrainedDeployments();
+  const {
+    byService,
+    byDeployment,
+    isLoaded: areRoutesLoaded,
+  } = useServiceRoutes();
+  const hasTaggedRoutes = Boolean(byService.get(service)?.taggedRoutes.size);
+  const showsRoutes = supportsDeploymentTags || hasTaggedRoutes;
   const isStatusUnavailable =
     isStatusError || (isStatusPending && statusFetchStatus === 'idle');
   const columns = useMemo(
     () =>
-      isStatusUnavailable
-        ? COLUMNS.filter((column) => column.id !== 'status')
-        : COLUMNS,
-    [isStatusUnavailable],
+      COLUMNS.filter(
+        (column) =>
+          (column.id !== 'status' || !isStatusUnavailable) &&
+          (column.id !== 'routes' || showsRoutes),
+      ),
+    [isStatusUnavailable, showsRoutes],
   );
-  const rows = useMemo<DeploymentRow[]>(() => {
+  const rows = useMemo<ServiceDeploymentRow[]>(() => {
     const serviceDeployments = data?.services.get(service);
     if (!serviceDeployments) {
       return [];
     }
-    return serviceDeployments.sortedRevisions.flatMap((revision, index) =>
-      (serviceDeployments.deployments[revision] ?? []).map((deploymentId) => ({
-        id: `${revision}:${deploymentId}`,
-        deploymentId,
-        revision,
-        isLatest: index === 0,
-      })),
+    const rows = serviceDeployments.sortedRevisions.flatMap((revision, index) =>
+      (serviceDeployments.deployments[revision] ?? []).map((deploymentId) => {
+        const deploymentRoutes = byDeployment.get(deploymentId);
+        const serviceRoutes = deploymentRoutes?.get(service);
+        const isDrained = drainedDeploymentIds?.has(deploymentId) ?? false;
+        return {
+          id: `${revision}:${deploymentId}`,
+          deploymentId,
+          revision,
+          isLatest: index === 0,
+          servesDefault: serviceRoutes?.servesDefault ?? false,
+          tags: serviceRoutes?.tags ?? [],
+          status: drainedDeploymentIds
+            ? getDeploymentLifecycleStatus({
+                isRouted: areRoutesLoaded
+                  ? summarizeDeploymentRoutes(deploymentRoutes).isRouted
+                  : !isDrained,
+                isDrained,
+              })
+            : undefined,
+        };
+      }),
     );
-  }, [data, service]);
+    return showsRoutes ? sortServiceDeploymentRows(rows) : rows;
+  }, [
+    data,
+    service,
+    byDeployment,
+    drainedDeploymentIds,
+    areRoutesLoaded,
+    showsRoutes,
+  ]);
 
   return (
     <PanelTable
@@ -109,7 +162,7 @@ export function ServiceDeploymentsTable({ service }: { service: string }) {
             <Cell>
               <div className="flex items-center gap-1.5">
                 <Revision revision={row.revision} />
-                {row.isLatest && (
+                {!showsRoutes && row.isLatest && (
                   <Badge size="xs" intent="info">
                     Latest
                   </Badge>
@@ -118,17 +171,22 @@ export function ServiceDeploymentsTable({ service }: { service: string }) {
             </Cell>
           );
         }
+        if (column.id === 'routes') {
+          return (
+            <Cell>
+              <DeploymentRoutesBadges
+                servesDefault={row.servesDefault}
+                tags={row.tags}
+                className="flex-nowrap"
+              />
+            </Cell>
+          );
+        }
         if (column.id === 'status') {
           return (
             <Cell>
-              {drainedDeploymentIds ? (
-                <DeploymentStatusBadge
-                  status={
-                    drainedDeploymentIds.has(row.deploymentId)
-                      ? 'drained'
-                      : 'active'
-                  }
-                />
+              {row.status ? (
+                <DeploymentStatusBadge status={row.status} />
               ) : isStatusPending ? (
                 <Skeleton shape="pill" className="block h-5 w-16" />
               ) : null}

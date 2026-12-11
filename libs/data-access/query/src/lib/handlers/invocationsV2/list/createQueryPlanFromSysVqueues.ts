@@ -52,12 +52,14 @@ export function createQueryPlanFromSysVqueues(
         !isInvocationListFieldAvailableOnTable(
           filter.field,
           'sys_invocation_status',
+          features,
         ),
     ) &&
     filtersEntriesLack.every((filter) =>
       isInvocationListFieldAvailableOnTable(
         filter.field,
         'sys_invocation_status',
+        features,
       ),
     );
   if (filtersEntriesLack.length > 0 && !readsInvocationStatus) {

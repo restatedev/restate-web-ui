@@ -26,6 +26,7 @@ import {
 } from './constants';
 import { PruneDeploymentsProgressBar } from './PruneDeploymentsProgressBar';
 import { useDeleteDeployments } from './useDeleteDeployments';
+import { useRestateContext } from '@restate/features-restate-context';
 import { Skeleton } from '@restate/ui-loading';
 
 const INITIAL_VISIBLE_DEPLOYMENTS = 25;
@@ -198,7 +199,10 @@ function DeleteDeploymentsDialogContent({
   } = useListDeployments({
     refetchOnMount: 'always',
   });
-  const deleteDeployments = useDeleteDeployments();
+  const { supportsSafeDeploymentDelete } = useRestateContext();
+  const deleteDeployments = useDeleteDeployments({
+    force: !(mode === 'drained' && supportsSafeDeploymentDelete),
+  });
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_DEPLOYMENTS);
 
   const isSelectedMode = mode === 'selected';

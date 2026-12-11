@@ -34,7 +34,7 @@ vi.mock('@restate/features-restate-context', () => ({
   useRestateContext: () => ({ isVersionGte: isVersionGteMock }),
 }));
 
-function renderDeleteDeployments() {
+function renderDeleteDeployments(options?: { force?: boolean }) {
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
   });
@@ -42,7 +42,7 @@ function renderDeleteDeployments() {
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
 
-  return renderHook(() => useDeleteDeployments(), { wrapper });
+  return renderHook(() => useDeleteDeployments(options), { wrapper });
 }
 
 describe('useDeleteDeployments', () => {
@@ -80,6 +80,28 @@ describe('useDeleteDeployments', () => {
       failedCount: 1,
       failedDeployments: [{ deploymentId: 'dp_3', error: 'not found' }],
     });
+  });
+
+  it('deletes without force when asked to, reporting the deployments still in use', async () => {
+    isVersionGteMock.mockReturnValue(true);
+    bulkDeleteMock.mockResolvedValue({
+      succeeded: ['dp_1'],
+      failed: [
+        { deployment_id: 'dp_2', reason: 'draining', error: 'in flight' },
+      ],
+    });
+    const { result } = renderDeleteDeployments({ force: false });
+
+    await act(async () => {
+      await result.current.mutateAsync(['dp_1', 'dp_2']);
+    });
+
+    expect(bulkDeleteMock).toHaveBeenCalledWith({
+      body: { deployment_ids: ['dp_1', 'dp_2'], force: false },
+    });
+    expect(result.current.progress?.failedDeployments).toEqual([
+      { deploymentId: 'dp_2', error: 'in flight' },
+    ]);
   });
 
   it('sends at most 1000 deployments per request and fails a rejected batch', async () => {

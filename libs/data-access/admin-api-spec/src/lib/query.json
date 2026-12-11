@@ -138,6 +138,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "Deployment tag. If set, the revision of the service that the tag routes new invocations\nto, instead of the one that the invocations without a tag go to. Since v1.8.2.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
           }
         ],
         "responses": {
@@ -4138,6 +4147,7 @@
                   "stage",
                   "scope",
                   "limit_key",
+                  "deployment_tag",
                   "num_errors"
                 ]
               }
@@ -8379,6 +8389,9 @@
           "limit_key": {
             "type": "string"
           },
+          "deployment_tag": {
+            "type": "string"
+          },
           "completion_result": {
             "type": "string",
             "enum": ["success", "failure"]
@@ -8605,6 +8618,9 @@
             "type": "string"
           },
           "limit_key": {
+            "type": "string"
+          },
+          "deployment_tag": {
             "type": "string"
           },
           "completion_result": {

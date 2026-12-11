@@ -15,6 +15,17 @@ import {
   useIsDeprecatedDeployment,
 } from '@restate/features-service-route';
 import { Badge } from '@restate/ui-badge';
+import {
+  DefaultRouteBadge,
+  DeploymentTagBadge,
+  drainDeploymentHref,
+  promoteDeploymentHref,
+  tagDeploymentHref,
+  untagDeploymentHref,
+  useDeploymentRoutes,
+} from '@restate/features-deployment';
+import { useRestateContext } from '@restate/features-restate-context';
+import { Link } from '@restate/ui-link';
 import { Card, CardHeader, CardRow } from '@restate/ui-card';
 import { Copy } from '@restate/ui-copy';
 import { Icon, IconName } from '@restate/ui-icons';
@@ -114,6 +125,116 @@ export function DetailsCard({
         </>
       )}
       <ServerInfoRows info={deployment?.info} />
+    </Card>
+  );
+}
+
+const routingStyles = tv({
+  slots: {
+    tags: 'flex min-w-0 flex-wrap items-center justify-end gap-1',
+    tag: 'flex items-center',
+    actions: 'flex flex-wrap items-center gap-1.5',
+  },
+});
+
+export function getDefaultRoutingCoverage(
+  defaultServicesCount: number,
+  servicesCount: number,
+) {
+  if (defaultServicesCount === 0) return 'Not serving default';
+  if (defaultServicesCount >= servicesCount) {
+    return `Serving default for all ${formatNumber(servicesCount)} ${formatPlurals(
+      servicesCount,
+      { one: 'service', other: 'services' },
+    )}`;
+  }
+  return `Serving default for ${formatNumber(defaultServicesCount)} of ${formatNumber(servicesCount)} services`;
+}
+
+export function RoutingCard({
+  deploymentId,
+  servicesCount,
+}: {
+  deploymentId: string;
+  servicesCount: number;
+}) {
+  const { supportsDeploymentTags } = useRestateContext();
+  const { tags, defaultServices, isRouted, isLoaded } =
+    useDeploymentRoutes(deploymentId);
+  const styles = routingStyles();
+  const servesDefaultForAll =
+    servicesCount > 0 && defaultServices.length >= servicesCount;
+
+  return (
+    <Card intent="none">
+      <CardHeader title="Routing" icon={IconName.Tag} />
+      <CardRow label="Default">
+        {isLoaded ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            {defaultServices.length > 0 && <DefaultRouteBadge />}
+            <span className={valueStyles()}>
+              {getDefaultRoutingCoverage(defaultServices.length, servicesCount)}
+            </span>
+          </span>
+        ) : (
+          <Skeleton shape="pill" className="h-4 w-32" />
+        )}
+      </CardRow>
+      <CardRow label="Tags">
+        <span className={styles.tags()}>
+          {tags.length === 0 && (
+            <span className={valueStyles()}>No deployment tags</span>
+          )}
+          {tags.map((tag) => (
+            <span key={tag} className={styles.tag()}>
+              <DeploymentTagBadge tag={tag} />
+              {supportsDeploymentTags && (
+                <Link
+                  variant="icon"
+                  href={untagDeploymentHref(deploymentId, tag)}
+                  aria-label={`Remove deployment tag ${tag}`}
+                >
+                  <Icon name={IconName.X} size="2xs" tone="muted" />
+                </Link>
+              )}
+            </span>
+          ))}
+        </span>
+      </CardRow>
+      {supportsDeploymentTags && (
+        <CardRow>
+          <span className={styles.actions()}>
+            <Link
+              variant="secondary-button"
+              size="xs"
+              href={tagDeploymentHref(deploymentId)}
+            >
+              <Icon name={IconName.Plus} size="xs" tone="dimmed" />
+              Add tag
+            </Link>
+            {!servesDefaultForAll && (
+              <Link
+                variant="secondary-button"
+                size="xs"
+                href={promoteDeploymentHref(deploymentId)}
+              >
+                <Icon name={IconName.ArrowUp} size="xs" tone="dimmed" />
+                Promote
+              </Link>
+            )}
+            {isRouted && (
+              <Link
+                variant="secondary-button"
+                size="xs"
+                href={drainDeploymentHref(deploymentId)}
+              >
+                <Icon name={IconName.CircleStop} size="xs" tone="dimmed" />
+                Drain
+              </Link>
+            )}
+          </span>
+        </CardRow>
+      )}
     </Card>
   );
 }

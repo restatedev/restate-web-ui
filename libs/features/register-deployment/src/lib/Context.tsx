@@ -34,6 +34,7 @@ import {
   parseTunnelEndpoint,
 } from './utils';
 import { UPDATE_DEPLOYMENT_QUERY } from './constant';
+import { isValidDeploymentTag } from '@restate/features-deployment';
 
 type NavigateToAdvancedAction = {
   type: 'NavigateToAdvancedAction';
@@ -67,6 +68,10 @@ type UpdateAuthAction = {
   type: 'UpdateAuthAction';
   payload: Pick<DeploymentRegistrationContextInterface, 'googleAuth'>;
 };
+type UpdateTagAction = {
+  type: 'UpdateTagAction';
+  payload: Pick<DeploymentRegistrationContextInterface, 'tag'>;
+};
 type UpdateUseHttp11Action = {
   type: 'UpdateUseHttp11Action';
   payload: Pick<DeploymentRegistrationContextInterface, 'useHttp11'>;
@@ -97,6 +102,7 @@ type Action =
   | UpdateEndpointAction
   | UpdateRoleArnAction
   | UpdateAuthAction
+  | UpdateTagAction
   | UpdateUseHttp11Action
   | UpdateServicesActions
   | UpdateShouldForce
@@ -114,6 +120,7 @@ interface DeploymentRegistrationContextInterface {
   stage: 'endpoint' | 'advanced' | 'confirm';
   assumeRoleArn?: string;
   googleAuth?: GoogleAuth;
+  tag?: string;
   useHttp11?: boolean;
   isLambda: boolean;
   isTunnel: boolean;
@@ -144,6 +151,7 @@ interface DeploymentRegistrationContextInterface {
   register?: (isDryRun: boolean) => void;
   updateAssumeRoleArn?: (value: string) => void;
   updateGoogleAuth?: (value?: GoogleAuth) => void;
+  updateTag?: (value: string) => void;
   updateUseHttp11Arn?: (value: boolean) => void;
   updateShouldForce?: (value: boolean) => void;
   updateShouldAllowBreakingChange?: (value: boolean) => void;
@@ -163,6 +171,7 @@ type State = Pick<
   | 'services'
   | 'assumeRoleArn'
   | 'googleAuth'
+  | 'tag'
   | 'useHttp11'
   | 'shouldForce'
   | 'isDuplicate'
@@ -193,6 +202,8 @@ function reducer(state: State, action: Action): State {
       return { ...state, assumeRoleArn: action.payload.assumeRoleArn };
     case 'UpdateAuthAction':
       return { ...state, googleAuth: action.payload.googleAuth };
+    case 'UpdateTagAction':
+      return { ...state, tag: action.payload.tag };
     case 'UpdateUseHttp11Action':
       return { ...state, useHttp11: action.payload.useHttp11 };
     case 'UpdateServicesActions':
@@ -295,7 +306,8 @@ export function DeploymentRegistrationState({
   additionalHeaders?: Record<string, string>;
 }>) {
   const id = useId();
-  const { tunnel, isGoogleIdTokenAuthAvailable } = useRestateContext();
+  const { tunnel, isGoogleIdTokenAuthAvailable, supportsDeploymentTags } =
+    useRestateContext();
   const formRef = useRef<HTMLFormElement>(null);
   const isResettingRef = useRef(false);
   useEffect(() => {
@@ -536,6 +548,13 @@ export function DeploymentRegistrationState({
     },
     [reset],
   );
+  const updateTag = useCallback(
+    (tag: string) => {
+      reset();
+      dispatch({ type: 'UpdateTagAction', payload: { tag } });
+    },
+    [reset],
+  );
   const updateUseHttp11Arn = useCallback(
     (useHttp11: boolean) => {
       reset();
@@ -561,6 +580,12 @@ export function DeploymentRegistrationState({
       tunnelMode,
       shouldAllowBreakingChange,
     } = state;
+    const tag =
+      supportsDeploymentTags && state.tag?.trim() ? state.tag.trim() : '';
+    if (mode === 'register' && tag && !isValidDeploymentTag(tag)) {
+      formRef.current?.reportValidity();
+      return;
+    }
     const auth = isGoogleIdTokenAuthAvailable
       ? toAuthBody(googleAuth)
       : undefined;
@@ -642,6 +667,7 @@ export function DeploymentRegistrationState({
           additional_headers,
           breaking: Boolean(shouldAllowBreakingChange),
           metadata,
+          ...(tag ? { tag } : {}),
         },
       });
     }
@@ -659,6 +685,7 @@ export function DeploymentRegistrationState({
         additionalHeaders,
         updateAssumeRoleArn,
         updateGoogleAuth,
+        updateTag,
         updateUseHttp11Arn,
         updateShouldForce,
         updateShouldAllowBreakingChange,
@@ -698,6 +725,7 @@ export function useRegisterDeploymentContext() {
     services,
     updateAssumeRoleArn,
     updateGoogleAuth,
+    updateTag,
     updateUseHttp11Arn,
     updateShouldForce,
     updateShouldAllowBreakingChange,
@@ -706,6 +734,7 @@ export function useRegisterDeploymentContext() {
     useHttp11,
     assumeRoleArn,
     googleAuth,
+    tag,
     error,
     isPending,
     isDuplicate,
@@ -772,12 +801,14 @@ export function useRegisterDeploymentContext() {
     sdk_version,
     updateAssumeRoleArn,
     updateGoogleAuth,
+    updateTag,
     updateUseHttp11Arn,
     updateShouldForce,
     shouldForce,
     useHttp11,
     assumeRoleArn,
     googleAuth,
+    tag: tag?.trim() || undefined,
     error,
     canSkipAdvanced,
     isTunnel,

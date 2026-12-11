@@ -8,6 +8,7 @@ import {
 import { SERVICE_TIMEOUT_EDIT } from './constants';
 import { FormEvent, useId } from 'react';
 import { Form, useSearchParams } from 'react-router';
+import { SERVICE_TAG_QUERY_PARAM } from '@restate/util-panel';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useModifyService,
@@ -35,6 +36,7 @@ export function EditTimeoutDialog() {
   const { startsWith } = useFilter({ sensitivity: 'base' });
   const [searchParams] = useSearchParams();
   const service = searchParams.get(SERVICE_TIMEOUT_EDIT);
+  const tag = searchParams.get(SERVICE_TAG_QUERY_PARAM) ?? undefined;
 
   const {
     data,
@@ -42,6 +44,7 @@ export function EditTimeoutDialog() {
     error: fetchError,
     isPending,
   } = useServiceDetails(String(service), {
+    tag,
     ...(!service && { enabled: false }),
   });
   const [, setSearchParams] = useSearchParams();
@@ -53,6 +56,7 @@ export function EditTimeoutDialog() {
     isPending: isSubmitting,
     reset,
   } = useModifyService(String(service), {
+    tag,
     onSuccess(data, variables) {
       queryClient.setQueryData(queryKey, data);
       setSearchParams(

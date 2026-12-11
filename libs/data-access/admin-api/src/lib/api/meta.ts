@@ -5,11 +5,15 @@ import type {
   UseQueryOptions,
 } from '@tanstack/react-query';
 import {
+  hasInvocationDeploymentTagColumn,
   hasInvocationStageColumns,
+  hasServiceDeploymentTable,
   hasVqueueTargetColumns,
+  INVOCATION_DEPLOYMENT_TAG_COLUMN_FEATURE,
   INVOCATION_STAGE_COLUMNS_FEATURE,
   QUERY_ENGINE_V2_DEFAULT_FEATURE,
   SERVER_COLUMNS_QUERY,
+  SERVICE_DEPLOYMENT_TABLE_FEATURE,
   STATS_SERVER_FEATURE,
   STATS_TABLES_QUERY_ENGINE_FEATURE,
   VQUEUE_TARGET_COLUMNS_FEATURE,
@@ -24,11 +28,14 @@ import { adminApi } from './adminApi';
  */
 export interface MetaSnapshot {
   version?: string;
+  max_admin_api_version?: number;
   /** Raw flags; the middleware filters to enabled names when building the header. */
   features?: Record<string, boolean>;
   query_engine?: { default_engine?: string; stats_tables?: boolean };
   invocation_stage_columns?: boolean;
   vqueue_target_columns?: boolean;
+  service_deployment_table?: boolean;
+  invocation_deployment_tag_column?: boolean;
 }
 
 function resolveBaseUrl(baseUrl: string): string {
@@ -45,6 +52,18 @@ export function getServerQueryEngine(
 ): QueryEngine | undefined {
   const engine = meta?.query_engine?.default_engine;
   return isQueryEngine(engine) ? engine : undefined;
+}
+
+export function getDeploymentCapabilities(
+  meta?: Pick<MetaSnapshot, 'max_admin_api_version' | 'features'>,
+) {
+  const supportsSafeDeploymentDelete = (meta?.max_admin_api_version ?? 0) >= 6;
+  return {
+    supportsSafeDeploymentDelete,
+    supportsDeploymentTags:
+      supportsSafeDeploymentDelete &&
+      meta?.features?.['deployment_tags'] === true,
+  };
 }
 
 function getServerFeatures(meta?: MetaSnapshot): string[] {
@@ -69,6 +88,12 @@ export function getEnabledFeatures(
       ? [INVOCATION_STAGE_COLUMNS_FEATURE]
       : []),
     ...(meta?.vqueue_target_columns ? [VQUEUE_TARGET_COLUMNS_FEATURE] : []),
+    ...(meta?.service_deployment_table
+      ? [SERVICE_DEPLOYMENT_TABLE_FEATURE]
+      : []),
+    ...(meta?.invocation_deployment_tag_column
+      ? [INVOCATION_DEPLOYMENT_TAG_COLUMN_FEATURE]
+      : []),
   ];
   if (!queryEngine || !getServerQueryEngine(meta)) {
     return features;
@@ -156,7 +181,13 @@ export function setMetaPersister(p: MetaPersisterFn): void {
 async function fetchServerColumns(
   baseUrl: string,
 ): Promise<
-  Pick<MetaSnapshot, 'invocation_stage_columns' | 'vqueue_target_columns'>
+  Pick<
+    MetaSnapshot,
+    | 'invocation_stage_columns'
+    | 'vqueue_target_columns'
+    | 'service_deployment_table'
+    | 'invocation_deployment_tag_column'
+  >
 > {
   try {
     const data = await getQueryClient().ensureQueryData(
@@ -169,6 +200,10 @@ async function fetchServerColumns(
     return {
       invocation_stage_columns: hasInvocationStageColumns(data?.rows),
       vqueue_target_columns: hasVqueueTargetColumns(data?.rows),
+      service_deployment_table: hasServiceDeploymentTable(data?.rows),
+      invocation_deployment_tag_column: hasInvocationDeploymentTagColumn(
+        data?.rows,
+      ),
     };
   } catch {
     return {};
@@ -183,6 +218,7 @@ async function fetchMeta(baseUrl: string): Promise<MetaSnapshot> {
     );
     return {
       version: data?.version,
+      max_admin_api_version: data?.max_admin_api_version,
       features: data?.features,
       query_engine: data?.query_engine ?? undefined,
       ...(await serverColumns),
