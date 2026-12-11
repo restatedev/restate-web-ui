@@ -120,6 +120,11 @@ function copyRowCollection(cell: HTMLElement | null) {
   if (cell && collection) cell.dataset.collection = collection;
 }
 
+function focusControl(element: HTMLElement) {
+  element.focus({ preventScroll: true });
+  element.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+
 const LightCellsContext = createContext<LightCells>({
   focus: () => undefined,
   isHeld: () => false,
@@ -1233,7 +1238,7 @@ function WindowedRows({
         if (!first) return;
         event.preventDefault();
         event.stopPropagation();
-        first.focus();
+        focusControl(first);
         return;
       }
       const cell = target.parentElement?.closest(LIGHT_CELL);
@@ -1245,7 +1250,7 @@ function WindowedRows({
       const index = focusables.indexOf(target);
       const next = index < 0 ? undefined : focusables[index + step];
       if (next) {
-        next.focus();
+        focusControl(next);
       } else {
         cell.parentElement?.dispatchEvent(new KeyboardEvent(event.type, event));
       }

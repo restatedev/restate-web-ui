@@ -1273,10 +1273,12 @@ describe('PanelTable windowed', () => {
     act(() => link.focus());
     fireEvent.pointerUp(link, { pointerId: 1, pointerType: 'mouse' });
     act(() => cell?.focus());
+    const focus = vi.spyOn(link, 'focus');
 
     fireEvent.keyDown(cell as HTMLElement, { key: 'ArrowRight' });
 
     expect(document.activeElement).toBe(link);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
   });
 
   it('keeps the controls of a focused light cell in place while focus is outside the table', () => {
