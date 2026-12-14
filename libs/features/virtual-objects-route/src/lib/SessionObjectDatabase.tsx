@@ -332,7 +332,7 @@ export function SessionObjectDatabase({
   }
 
   const rail = (
-    <Rail aria-label="Tables" resizeLabel="Resize tables">
+    <Rail aria-label="Tables" resizeLabel="Resize tables" side="end">
       <RailNav
         groups={groups}
         selectedId={selected ?? ''}
@@ -343,54 +343,44 @@ export function SessionObjectDatabase({
     </Rail>
   );
 
-  if (isPending) {
-    return (
-      <RailLayout>
-        {rail}
-        <RailMain>
-          <ContentPanelToolbar>{refreshButton}</ContentPanelToolbar>
-        </RailMain>
-      </RailLayout>
-    );
-  }
-
   return (
-    <SqlConsole
-      tables={schema}
-      useQuery={useKeyQuery}
-      initialQuery={startTable ? tableSql(startTable.name) : ''}
-      tools={false}
-      maxLimit={MAX_ROWS}
-      placeholder="SELECT * FROM …"
-      idle={
-        <span className="text-xs text-muted">
-          Queries read this key’s database. Writes are rejected.
-        </span>
-      }
-      empty={
-        <div className="px-5 py-16">
-          {tables.length ? (
-            <EmptyState
-              icon={IconName.Database}
-              title="Run a query"
-              description="Pick a table on the left, or write SQL below."
-            />
-          ) : (
-            <EmptyState
-              icon={IconName.Database}
-              title="No tables yet"
-              description="Tables appear after the object’s schema runs on its first invocation."
-            />
-          )}
-        </div>
-      }
-      toolbarActions={refreshButton}
-      wrapResults={(results) => (
-        <RailLayout>
-          {rail}
-          <RailMain>{results}</RailMain>
-        </RailLayout>
-      )}
-    />
+    <RailLayout>
+      <RailMain>
+        {!isPending && (
+          <SqlConsole
+            tables={schema}
+            useQuery={useKeyQuery}
+            initialQuery={startTable ? tableSql(startTable.name) : ''}
+            variant="embedded"
+            maxLimit={MAX_ROWS}
+            placeholder="SELECT * FROM …"
+            idle={
+              <span className="truncate">
+                Queries read this key’s database. Writes are rejected.
+              </span>
+            }
+            empty={
+              <div className="px-5 py-16">
+                {tables.length ? (
+                  <EmptyState
+                    icon={IconName.Database}
+                    title="Run a query"
+                    description="Pick a table on the right, or write SQL below."
+                  />
+                ) : (
+                  <EmptyState
+                    icon={IconName.Database}
+                    title="No tables yet"
+                    description="Tables appear after the object’s schema runs on its first invocation."
+                  />
+                )}
+              </div>
+            }
+            actions={refreshButton}
+          />
+        )}
+      </RailMain>
+      {rail}
+    </RailLayout>
   );
 }

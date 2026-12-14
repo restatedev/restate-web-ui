@@ -26,3 +26,5 @@ export interface ConsoleEditorHandle {
 }
 
 export type TargetListener = (target: RunTarget | undefined) => void;
+
+export type SqlDialect = 'datafusion' | 'sqlite';

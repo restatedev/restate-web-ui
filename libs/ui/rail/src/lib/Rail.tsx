@@ -24,6 +24,13 @@ const styles = tv({
     bottomSpace: {
       true: { main: 'pb-32' },
     },
+    side: {
+      start: {},
+      end: {
+        column: 'border-r-0 border-l',
+        separator: 'right-auto left-0 -translate-x-1/2',
+      },
+    },
   },
 });
 
@@ -52,12 +59,13 @@ function saveWidth(storageKey: string, width: number) {
   }
 }
 
-function getKeyboardWidth(key: string, width: number) {
+function getKeyboardWidth(key: string, width: number, side: RailSide) {
+  const grow = side === 'end' ? -KEYBOARD_STEP : KEYBOARD_STEP;
   switch (key) {
     case 'ArrowLeft':
-      return width - KEYBOARD_STEP;
+      return width - grow;
     case 'ArrowRight':
-      return width + KEYBOARD_STEP;
+      return width + grow;
     case 'Home':
       return MIN_WIDTH;
     case 'End':
@@ -111,13 +119,15 @@ function RailResizer({
   rail,
   controls,
   label,
+  side,
 }: {
   rail: RailWidth;
   controls: string;
   label: string;
+  side: RailSide;
 }) {
   const dragRef = useRef<{ x: number; width: number }>(null);
-  const s = styles();
+  const s = styles({ side });
 
   return (
     <div
@@ -143,7 +153,8 @@ function RailResizer({
         if (!drag) {
           return;
         }
-        rail.setWidth(drag.width + event.clientX - drag.x);
+        const moved = event.clientX - drag.x;
+        rail.setWidth(drag.width + (side === 'end' ? -moved : moved));
       }}
       onLostPointerCapture={() => {
         if (dragRef.current) {
@@ -156,7 +167,7 @@ function RailResizer({
         rail.save();
       }}
       onKeyDown={(event) => {
-        const nextWidth = getKeyboardWidth(event.key, rail.getWidth());
+        const nextWidth = getKeyboardWidth(event.key, rail.getWidth(), side);
         if (nextWidth === undefined) {
           return;
         }
@@ -184,11 +195,14 @@ export function RailLayout({ ref, className, children }: RailLayoutProps) {
   );
 }
 
+export type RailSide = 'start' | 'end';
+
 export interface RailProps {
   id?: string;
   'aria-label': string;
   resizeLabel: string;
   widthStorageKey?: string;
+  side?: RailSide;
   children: ReactNode;
 }
 
@@ -197,12 +211,13 @@ export function Rail({
   'aria-label': ariaLabel,
   resizeLabel,
   widthStorageKey = DEFAULT_STORAGE_KEY,
+  side = 'start',
   children,
 }: RailProps) {
   const generatedId = useId();
   const railId = id ?? generatedId;
   const [width] = useState(() => createRailWidth(widthStorageKey));
-  const s = styles();
+  const s = styles({ side });
   return (
     <div className={s.column()}>
       <div ref={width.frameRef} className={s.frame()}>
@@ -214,7 +229,12 @@ export function Rail({
         >
           {children}
         </aside>
-        <RailResizer rail={width} controls={railId} label={resizeLabel} />
+        <RailResizer
+          rail={width}
+          controls={railId}
+          label={resizeLabel}
+          side={side}
+        />
       </div>
     </div>
   );

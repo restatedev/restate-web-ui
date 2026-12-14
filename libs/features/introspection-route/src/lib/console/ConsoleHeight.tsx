@@ -15,7 +15,13 @@ const styles = tv({
   },
 });
 
-function defaultHeight() {
+export interface ConsoleHeightOptions {
+  storageKey?: string;
+  preferred?: number;
+}
+
+function defaultHeight(preferred?: number) {
+  if (preferred !== undefined) return preferred;
   if (typeof window === 'undefined') return 220;
   return Math.round(Math.min(300, Math.max(180, window.innerHeight * 0.25)));
 }
@@ -29,21 +35,27 @@ function clampHeight(height: number) {
   return Math.round(Math.min(maxHeight(), Math.max(MIN_HEIGHT, height)));
 }
 
-function readHeight() {
+function readHeight({
+  storageKey = STORAGE_KEY,
+  preferred,
+}: ConsoleHeightOptions) {
   try {
-    const stored = Number(window.localStorage.getItem(STORAGE_KEY));
-    return stored > 0 ? clampHeight(stored) : defaultHeight();
+    const stored = Number(window.localStorage.getItem(storageKey));
+    return stored > 0 ? clampHeight(stored) : defaultHeight(preferred);
   } catch {
-    return defaultHeight();
+    return defaultHeight(preferred);
   }
 }
 
-function saveHeight(height: number) {
+function saveHeight(
+  height: number,
+  { storageKey = STORAGE_KEY, preferred }: ConsoleHeightOptions,
+) {
   try {
-    if (height === defaultHeight()) {
-      window.localStorage.removeItem(STORAGE_KEY);
+    if (height === defaultHeight(preferred)) {
+      window.localStorage.removeItem(storageKey);
     } else {
-      window.localStorage.setItem(STORAGE_KEY, String(height));
+      window.localStorage.setItem(storageKey, String(height));
     }
   } catch {
     return;
@@ -65,7 +77,7 @@ function getKeyboardHeight(key: string, height: number) {
   }
 }
 
-export function createConsoleHeight() {
+export function createConsoleHeight(options: ConsoleHeightOptions = {}) {
   let height: number | undefined;
   let isTall = false;
   let dock: HTMLElement | null = null;
@@ -73,7 +85,7 @@ export function createConsoleHeight() {
 
   const apply = () => {
     if (height === undefined) {
-      height = readHeight();
+      height = readHeight(options);
     }
     dock?.style.setProperty(HEIGHT_PROPERTY, `${height}px`);
     dock?.toggleAttribute(TALL_ATTRIBUTE, isTall);
@@ -104,17 +116,17 @@ export function createConsoleHeight() {
       separator = element;
       apply();
     },
-    get: () => height ?? readHeight(),
+    get: () => height ?? readHeight(options),
     set: (next: number) => {
       height = clampHeight(next);
       apply();
     },
     reset: () => {
-      height = defaultHeight();
+      height = defaultHeight(options.preferred);
       apply();
-      saveHeight(height);
+      saveHeight(height, options);
     },
-    save: () => saveHeight(height ?? readHeight()),
+    save: () => saveHeight(height ?? readHeight(options), options),
     setTall: (next: boolean) => {
       isTall = next;
       apply();

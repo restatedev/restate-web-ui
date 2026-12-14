@@ -5,7 +5,12 @@ import { Spinner } from '@restate/ui-loading';
 import { useHydrated } from '@restate/util-remix';
 import { tv } from '@restate/util-styles';
 import type { SchemaTable } from './schema';
-import type { ConsoleEditorHandle, EditorMark, RunTarget } from './editorTypes';
+import type {
+  ConsoleEditorHandle,
+  EditorMark,
+  RunTarget,
+  SqlDialect,
+} from './editorTypes';
 
 const ClientConsoleEditor = lazy(() =>
   import('./.client/ConsoleEditor').then((module) => ({
@@ -34,7 +39,7 @@ export interface ConsoleEditorProps {
   onFocus?: () => void;
   handleRef?: RefObject<ConsoleEditorHandle | null>;
   schema: SchemaTable[];
-  functions?: boolean;
+  dialect?: SqlDialect;
   mark?: EditorMark;
   placeholder?: string;
   ariaLabel?: string;

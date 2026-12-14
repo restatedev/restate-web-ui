@@ -26,6 +26,7 @@ import {
   stripComments,
 } from '../sql';
 import type { SchemaTable } from '../schema';
+import type { SqlDialect } from '../editorTypes';
 import type {
   ConsoleEditorHandle,
   EditorMark,
@@ -38,16 +39,32 @@ const MARKER_OWNER = 'introspection-console';
 type CompletionItem = Omit<monaco.languages.CompletionItem, 'range'>;
 
 let schemaTables: SchemaTable[] = [];
-let schemaFunctions = true;
+let schemaDialect: SqlDialect = 'datafusion';
 let provider: monaco.IDisposable | null = null;
 let providerUsers = 0;
 
-const KEYWORD_ITEMS: CompletionItem[] = KEYWORDS.map((keyword) => ({
-  label: keyword,
-  insertText: keyword,
-  kind: monaco.languages.CompletionItemKind.Keyword,
-  sortText: `4${keyword}`,
-}));
+const DATAFUSION_ONLY_KEYWORDS = new Set([
+  'TRY_CAST',
+  'SHOW TABLES',
+  'SHOW COLUMNS',
+]);
+
+function keywordItem(keyword: string): CompletionItem {
+  return {
+    label: keyword,
+    insertText: keyword,
+    kind: monaco.languages.CompletionItemKind.Keyword,
+    sortText: `4${keyword}`,
+  };
+}
+
+const KEYWORD_ITEMS: Record<SqlDialect, CompletionItem[]> = {
+  datafusion: KEYWORDS.map(keywordItem),
+  sqlite: [
+    ...KEYWORDS.filter((keyword) => !DATAFUSION_ONLY_KEYWORDS.has(keyword)),
+    'PRAGMA',
+  ].map(keywordItem),
+};
 
 const FUNCTION_ITEMS: CompletionItem[] = [
   ...AGG_GENERAL_FUNCTIONS,
@@ -157,18 +174,18 @@ function provideCompletionItems(
       items = [];
       break;
     case 'keyword':
-      items = KEYWORD_ITEMS;
+      items = KEYWORD_ITEMS[schemaDialect];
       break;
     case 'table':
-      items = [...tableItems(), ...KEYWORD_ITEMS];
+      items = [...tableItems(), ...KEYWORD_ITEMS[schemaDialect]];
       break;
     case 'column':
       items = context.isQualified
         ? columnItems(context.table ? [context.table.toLowerCase()] : [])
         : [
             ...columnItems(referencedTables(text.slice(start, end))),
-            ...(schemaFunctions ? FUNCTION_ITEMS : []),
-            ...KEYWORD_ITEMS,
+            ...(schemaDialect === 'datafusion' ? FUNCTION_ITEMS : []),
+            ...KEYWORD_ITEMS[schemaDialect],
           ];
       break;
   }
@@ -206,7 +223,7 @@ export interface ConsoleEditorProps {
   onFocus?: () => void;
   handleRef?: RefObject<ConsoleEditorHandle | null>;
   schema: SchemaTable[];
-  functions?: boolean;
+  dialect?: SqlDialect;
   mark?: EditorMark;
   minHeight: number;
   maxHeight: number;
@@ -227,7 +244,7 @@ export function ConsoleEditor({
   onFocus,
   handleRef,
   schema,
-  functions = true,
+  dialect = 'datafusion',
   mark,
   minHeight,
   maxHeight,
@@ -252,8 +269,8 @@ export function ConsoleEditor({
 
   useEffect(() => {
     schemaTables = schema;
-    schemaFunctions = functions;
-  }, [schema, functions]);
+    schemaDialect = dialect;
+  }, [schema, dialect]);
 
   useEffect(() => {
     sizes.current = { minHeight, maxHeight, fixedHeight, fill };

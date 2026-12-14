@@ -80,8 +80,10 @@ const styles = tv({
       page: {},
       cell: { bar: 'px-3' },
       toolbar: { bar: 'w-full px-4 pb-1' },
+      dock: { bar: 'min-h-0 min-w-0 flex-1 flex-nowrap px-1' },
       console: {
-        error: 'px-2 pt-[calc(var(--cp-section-pt,0px)+0.5rem)]',
+        error:
+          'relative z-10 mb-[calc(-1*var(--cp-toolbar-tuck,0px))] px-2 pt-[calc(var(--cp-section-pt,0px)+0.5rem)]',
         plan: 'px-2 pt-[calc(var(--cp-section-pt,0px)+0.5rem)]',
       },
     },
@@ -156,7 +158,7 @@ export interface ResultsBarProps {
   maxLimit?: number;
   idle?: ReactNode;
   actions?: ReactNode;
-  density?: 'page' | 'cell' | 'toolbar';
+  density?: 'page' | 'cell' | 'toolbar' | 'dock';
 }
 
 export function ResultsBar({

@@ -61,8 +61,8 @@ const styles = tv({
     page: 'flex min-h-0 flex-1 flex-col',
     main: 'flex min-h-[calc(100dvh-var(--cp-toolbar-height,0px)+var(--cp-toolbar-tuck,0px))] min-w-0 flex-col',
     results:
-      'flex min-w-0 flex-1 flex-col [&_[data-panel-table-body-scroll]_:focus]:scroll-mb-[calc(var(--console-dock-height,0px)+0.5rem)]',
-    dock: 'group/dock sticky bottom-0 z-30 flex flex-col border-t border-default bg-surface shadow-[0_-12px_32px_-24px_--theme(--box-shadow-color-default/30%)] data-[record-open]:border-transparent data-[record-open]:shadow-none',
+      'flex min-w-0 flex-1 flex-col pb-6 [&_[data-panel-table-body-scroll]_:focus]:scroll-mb-[calc(var(--console-dock-height,0px)+0.5rem)]',
+    dock: 'group/dock sticky bottom-0 z-40 flex flex-col border-t border-default bg-surface shadow-[0_-12px_32px_-24px_--theme(--box-shadow-color-default/30%)] data-[record-open]:border-transparent data-[record-open]:shadow-none',
     header:
       'flex h-11 shrink-0 items-stretch bg-subtle transition-[opacity,visibility] duration-150 group-data-[record-open]/dock:invisible group-data-[record-open]/dock:opacity-0',
     tools: 'flex min-w-0 flex-1 items-center gap-1.5 px-2.5',
@@ -87,10 +87,9 @@ export interface SqlConsoleProps {
   idle?: ReactNode;
   empty?: ReactNode;
   placeholder?: string;
-  tools?: boolean;
+  variant?: 'page' | 'embedded';
   maxLimit?: number;
-  toolbarActions?: ReactNode;
-  wrapResults?: (results: ReactNode) => ReactNode;
+  actions?: ReactNode;
 }
 
 export function IntrospectionConsole() {
@@ -163,10 +162,9 @@ function Console({
   idle,
   empty,
   placeholder = 'Write a query, or start from Tables or Examples',
-  tools = true,
+  variant = 'page',
   maxLimit,
-  toolbarActions,
-  wrapResults = (results) => results,
+  actions,
 }: SqlConsoleProps & {
   fresh: boolean;
   onUrlQuery: (query: string) => void;
@@ -192,7 +190,14 @@ function Console({
     initialValue,
   } = session;
   const [records] = useState(createRecordStore);
-  const [height] = useState(createConsoleHeight);
+  const isPage = variant === 'page';
+  const [height] = useState(() =>
+    createConsoleHeight(
+      isPage
+        ? undefined
+        : { storageKey: 'restate:embedded-console-height', preferred: 120 },
+    ),
+  );
   const bodyId = useId();
   const [view, setView] = useState<DockView>('query');
   const [pickedTable, setPickedTable] = useState<string>();
@@ -332,41 +337,41 @@ function Console({
   useRunShortcut(() => runStatement('run'));
   useFocusShortcut({ onFocus: () => selectView('query') });
 
+  const resultsBar = (
+    <ResultsBar
+      run={run}
+      isEdited={isEdited}
+      onLoadMore={(next) => {
+        records.close();
+        loadMore(next);
+      }}
+      maxLimit={maxLimit}
+      density={isPage ? 'toolbar' : 'dock'}
+      idle={idle}
+      actions={actions}
+    />
+  );
+
   return (
     <>
-      <ContentPanelToolbar>
-        <ResultsBar
-          run={run}
-          isEdited={isEdited}
-          onLoadMore={(next) => {
-            records.close();
-            loadMore(next);
-          }}
-          maxLimit={maxLimit}
-          density="toolbar"
-          idle={idle}
-          actions={toolbarActions}
-        />
-      </ContentPanelToolbar>
+      {isPage && <ContentPanelToolbar>{resultsBar}</ContentPanelToolbar>}
       <div className={s.main()}>
-        {wrapResults(
-          <div data-console-results-area="" className={s.results()}>
-            <Results
-              run={run}
-              shown={shown ?? null}
-              problem={
-                isEdited && session.problem
-                  ? { ...session.problem, fix: undefined }
-                  : session.problem
-              }
-              onFix={onFix}
-              showBar={false}
-              density="console"
-              onOpenRow={openRow}
-              empty={empty ?? <StartPage onLoad={onLoad} tables={tableNames} />}
-            />
-          </div>,
-        )}
+        <div data-console-results-area="" className={s.results()}>
+          <Results
+            run={run}
+            shown={shown ?? null}
+            problem={
+              isEdited && session.problem
+                ? { ...session.problem, fix: undefined }
+                : session.problem
+            }
+            onFix={onFix}
+            showBar={false}
+            density="console"
+            onOpenRow={openRow}
+            empty={empty ?? <StartPage onLoad={onLoad} tables={tableNames} />}
+          />
+        </div>
         <section
           ref={height.attachDock}
           data-console-dock=""
@@ -383,7 +388,7 @@ function Console({
               startedAt={run.startedAt}
               isDisabled={isEmpty}
               onRun={() => runStatement('run')}
-              onExplain={tools ? () => runStatement('explain') : undefined}
+              onExplain={isPage ? () => runStatement('explain') : undefined}
               onFormat={() => editorRef.current?.formatTarget()}
               onCancel={() => {
                 run.cancel();
@@ -395,7 +400,9 @@ function Console({
                 <AriaButton className={s.preview()} onPress={openQuery}>
                   {preview || 'Write a query'}
                 </AriaButton>
-              ) : !tools ? null : view === 'query' ? (
+              ) : !isPage ? (
+                resultsBar
+              ) : view === 'query' ? (
                 <>
                   <CopyAsMenu
                     getStatement={() => editorRef.current?.getTarget()?.text}
@@ -415,7 +422,7 @@ function Console({
               ) : null}
             </div>
             <div className={s.tabs()}>
-              {tools && (
+              {isPage && (
                 <SegmentedControl
                   label="Console view"
                   value={isCollapsed ? null : view}
@@ -452,7 +459,7 @@ function Console({
                 defaultValue={initialValue}
                 handleRef={editorRef}
                 schema={tables}
-                functions={tools}
+                dialect={isPage ? 'datafusion' : 'sqlite'}
                 mark={session.mark}
                 onChange={onChange}
                 onRun={() => runStatement('run')}
