@@ -74,14 +74,14 @@ const styles = tv({
       placement: 'dock',
       isClosing: true,
       class: {
-        root: 'duration-150 ease-in animate-out fade-out fill-mode-forwards slide-out-to-bottom-4',
+        root: 'origin-bottom duration-150 ease-in animate-out fade-out fill-mode-forwards zoom-out-[0.98]',
       },
     },
     {
       placement: 'dock',
       isClosing: false,
       class: {
-        root: 'duration-200 ease-out animate-in fade-in slide-in-from-bottom-8',
+        root: 'origin-bottom duration-200 ease-out animate-in fade-in zoom-in-[0.98]',
       },
     },
   ],

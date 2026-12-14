@@ -367,3 +367,14 @@ export function splitLongLists(sql: string) {
     })
     .join('\n');
 }
+
+const SELECT_ALL = /^select\s+\*\s+from\s+("(?:[^"]|"")+"|[a-z_][\w$]*)$/i;
+
+export function selectAllTable(sql: string) {
+  const match = SELECT_ALL.exec(trimStatement(toSingleLine(sql)));
+  const name = match?.[1];
+  if (!name) return undefined;
+  return name.startsWith('"')
+    ? { name: name.slice(1, -1).replace(/""/g, '"'), quoted: true }
+    : { name, quoted: false };
+}

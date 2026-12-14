@@ -84,8 +84,16 @@ function AttemptOutcome({ entry, invocation }: EntryProps<AttemptEntry>) {
 }
 
 export function Attempt({ entry, invocation }: EntryProps<AttemptEntry>) {
-  const { openKeys, toggle } = useJournalAttempts();
+  const { openKeys, toggle, soleInvocationIds } = useJournalAttempts();
   const key = getAttemptOpenKey(invocation?.id, entry.attemptKey);
+  const s = styles();
+  if (invocation?.id && soleInvocationIds?.has(invocation.id)) {
+    return (
+      <div className={s.base()}>
+        <AttemptOutcome entry={entry} invocation={invocation} />
+      </div>
+    );
+  }
   const canOpen = (entry.stepCount ?? 0) > 0;
   const isOpen = canOpen && openKeys.has(key);
   const count = entry.count ?? 1;
@@ -93,7 +101,6 @@ export function Attempt({ entry, invocation }: EntryProps<AttemptEntry>) {
     count > 1
       ? `Attempts ${entry.attempt}–${entry.lastAttempt}`
       : `Attempt ${entry.attempt}`;
-  const s = styles();
 
   return (
     <div className={s.base()}>

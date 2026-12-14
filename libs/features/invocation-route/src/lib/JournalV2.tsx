@@ -39,6 +39,7 @@ import {
   JournalInvocationProvider,
   JournalAttemptsProvider,
   getOpenAttemptKeys,
+  getSoleAttemptInvocationIds,
   type TimelineWarp,
   useJournalTimelineContext,
 } from '@restate/features-invocation-ui';
@@ -404,9 +405,17 @@ export function JournalV2({
   const toggleAttempt = useCallback((key: string, isOpen: boolean) => {
     setAttemptToggles((toggles) => new Map(toggles).set(key, isOpen));
   }, []);
+  const soleAttemptInvocationIds = useMemo(
+    () => getSoleAttemptInvocationIds(data ?? {}),
+    [data],
+  );
   const attemptsContext = useMemo(
-    () => ({ openKeys: openAttemptKeys, toggle: toggleAttempt }),
-    [openAttemptKeys, toggleAttempt],
+    () => ({
+      openKeys: openAttemptKeys,
+      soleInvocationIds: soleAttemptInvocationIds,
+      toggle: toggleAttempt,
+    }),
+    [openAttemptKeys, soleAttemptInvocationIds, toggleAttempt],
   );
 
   // The detailed-view selection lives in the URL (?detail=). The toggle is only

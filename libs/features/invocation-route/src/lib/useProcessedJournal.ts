@@ -3,6 +3,7 @@ import { useGetInvocationsJournalWithInvocationsV2 } from '@restate/data-access-
 import { useMemo } from 'react';
 import {
   getAttemptOpenKey,
+  getSoleAttemptInvocationIds,
   type JournalDetail,
 } from '@restate/features-invocation-ui';
 import { isHiddenEntryName, type HiddenEntryMatcher } from './hiddenEntries';
@@ -457,22 +458,7 @@ export function useProcessedJournal(
         )
         .map(([id]) => id),
     );
-    const singleAttemptInvocationIds = new Set(
-      Object.entries(data ?? {})
-        .filter(([, invocationData]) => {
-          const attempts =
-            invocationData?.journal?.entries?.filter(
-              (entry) => entry.type === 'Attempt' && entry.category === 'event',
-            ) ?? [];
-          const [attempt] = attempts;
-          return (
-            attempts.length === 1 &&
-            attempt?.resultType !== 'failure' &&
-            ((attempt as { count?: number } | undefined)?.count ?? 1) === 1
-          );
-        })
-        .map(([id]) => id),
-    );
+    const singleAttemptInvocationIds = getSoleAttemptInvocationIds(data ?? {});
     const stepShifts: { depth: number; shift: number }[] = [];
     let skipDeeperThan: number | undefined;
 
@@ -507,7 +493,8 @@ export function useProcessedJournal(
       if (
         isSingleAttempt &&
         rawCombinedEntry.entry?.type === 'Attempt' &&
-        rawCombinedEntry.entry.category === 'event'
+        rawCombinedEntry.entry.category === 'event' &&
+        rawCombinedEntry.entry.resultType !== 'failure'
       ) {
         continue;
       }

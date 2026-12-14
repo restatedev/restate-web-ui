@@ -43,7 +43,7 @@ import { Results, ResultsBar, shownOutcome } from './Results';
 import type { RunMode, SqlQueryHook } from './run';
 import { CopyAsMenu, RunBlock, useRunShortcut } from './RunControls';
 import { useSchema, type SchemaTable } from './schema';
-import { toSingleLine } from './sql';
+import { selectAllTable, toSingleLine } from './sql';
 import { TablesBrowser } from './TablesBrowser';
 import { QUERY_PARAM, saveDraft, useConsoleSession } from './useConsoleSession';
 
@@ -76,6 +76,7 @@ const styles = tv({
   variants: {
     isCollapsed: { true: { body: 'hidden' }, false: {} },
     isEditorHidden: { true: { editor: 'hidden' }, false: {} },
+    isPage: { true: {}, false: { tools: 'pr-1' } },
   },
 });
 
@@ -208,6 +209,19 @@ function Console({
   const saveTargetRef = useRef<TargetListener | null>(null);
   const latest = shownOutcome(run);
   const shown = useDeferredValue(latest);
+  const runningStatement = run.request?.statement;
+  const loadingColumns = useMemo(() => {
+    const target = runningStatement
+      ? selectAllTable(runningStatement)
+      : undefined;
+    if (!target) return undefined;
+    const table = tables.find((candidate) =>
+      target.quoted
+        ? candidate.name === target.name
+        : candidate.name.toLowerCase() === target.name.toLowerCase(),
+    );
+    return table?.columns.map((column) => column.name);
+  }, [runningStatement, tables]);
   const shownRef = useRef(shown);
   const dockState = useRef({ view, isCollapsed });
   useLayoutEffect(() => {
@@ -217,7 +231,11 @@ function Console({
     shownRef.current = shown;
     dockState.current = { view, isCollapsed };
   });
-  const s = styles({ isCollapsed, isEditorHidden: view !== 'query' });
+  const s = styles({
+    isCollapsed,
+    isEditorHidden: view !== 'query',
+    isPage,
+  });
 
   const focusEditor = useCallback(() => {
     requestAnimationFrame(() => editorRef.current?.focus());
@@ -252,7 +270,7 @@ function Console({
         `[data-console-results] [data-console-row="${index}"]`,
       );
       if (row) {
-        row.focus();
+        row.focus({ preventScroll: true });
         return;
       }
       const { view, isCollapsed } = dockState.current;
@@ -369,6 +387,7 @@ function Console({
             showBar={false}
             density="console"
             onOpenRow={openRow}
+            loadingColumns={loadingColumns}
             empty={empty ?? <StartPage onLoad={onLoad} tables={tableNames} />}
           />
         </div>

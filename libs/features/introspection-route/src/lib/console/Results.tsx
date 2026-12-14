@@ -3,6 +3,7 @@ import {
   memo,
   use,
   useMemo,
+  useState,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -80,7 +81,7 @@ const styles = tv({
       page: {},
       cell: { bar: 'px-3' },
       toolbar: { bar: 'w-full px-4 pb-1' },
-      dock: { bar: 'min-h-0 min-w-0 flex-1 flex-nowrap px-1' },
+      dock: { bar: 'min-h-0 min-w-0 flex-1 flex-nowrap pr-0 pl-1' },
       console: {
         error:
           'relative z-10 mb-[calc(-1*var(--cp-toolbar-tuck,0px))] px-2 pt-[calc(var(--cp-section-pt,0px)+0.5rem)]',
@@ -118,14 +119,29 @@ function download(outcome: RunOutcome, format: 'json' | 'csv') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function DownloadMenu({ outcome }: { outcome: RunOutcome }) {
+function DownloadMenu({
+  outcome,
+  isCompact,
+}: {
+  outcome: RunOutcome;
+  isCompact: boolean;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
   return (
-    <Dropdown>
+    <Dropdown isOpen={isOpen} onOpenChange={setIsOpen}>
       <DropdownTrigger>
-        <Button variant="ghost" size="xs">
-          Download
-          <Icon name={IconName.ChevronsUpDown} size="xs" />
-        </Button>
+        {isCompact ? (
+          <HoverTooltip content="Download" disabled={isOpen}>
+            <Button variant="icon" size="sm" aria-label="Download">
+              <Icon name={IconName.Download} size="sm" />
+            </Button>
+          </HoverTooltip>
+        ) : (
+          <Button variant="ghost" size="xs">
+            Download
+            <Icon name={IconName.ChevronsUpDown} size="xs" />
+          </Button>
+        )}
       </DropdownTrigger>
       <DropdownPopover placement="bottom end">
         <DropdownMenu
@@ -269,7 +285,9 @@ export function ResultsBar({
       <div className={s.actions()}>
         {current &&
           current.request.mode === 'run' &&
-          current.rows.length > 0 && <DownloadMenu outcome={current} />}
+          current.rows.length > 0 && (
+            <DownloadMenu outcome={current} isCompact={density === 'dock'} />
+          )}
         {actions}
       </div>
     </div>
@@ -288,6 +306,7 @@ export interface ResultsProps {
   density?: 'page' | 'cell' | 'console';
   empty?: ReactNode;
   shown?: RunOutcome | null;
+  loadingColumns?: string[];
 }
 
 export function Results({
@@ -302,6 +321,7 @@ export function Results({
   onLoadMore,
   density = 'page',
   empty,
+  loadingColumns,
 }: ResultsProps) {
   const s = styles({ density });
   const shown =
@@ -352,6 +372,13 @@ export function Results({
           )}
         </div>
       )}
+      {!shown &&
+        run.request &&
+        run.request.mode !== 'explain' &&
+        !run.error &&
+        !run.isCancelled && (
+          <LoadingTable columns={loadingColumns} hasOpen={Boolean(onOpenRow)} />
+        )}
       {shown &&
         (shown.request.mode === 'explain' ? (
           <PlanView outcome={shown} density={density} />
@@ -362,6 +389,58 @@ export function Results({
           </>
         ))}
     </div>
+  );
+}
+
+const PLACEHOLDER_COLUMNS = ['1', '2', '3', '4'];
+
+function LoadingTable({
+  columns,
+  hasOpen,
+}: {
+  columns?: string[];
+  hasOpen: boolean;
+}) {
+  const tableColumns = useMemo<PanelTableColumn[]>(
+    () => [
+      ...(hasOpen
+        ? [
+            {
+              id: OPEN_COLUMN,
+              name: 'Open row',
+              hideLabel: true,
+              allowsSorting: false,
+              width: 36,
+            },
+          ]
+        : []),
+      ...(columns && columns.length > 0
+        ? columns.map((name, index) => ({
+            id: name,
+            name,
+            isRowHeader: index === 0,
+            allowsSorting: false,
+            minWidth: minColumnWidth(name, []),
+          }))
+        : PLACEHOLDER_COLUMNS.map((id, index) => ({
+            id: `placeholder-${id}`,
+            name: 'Loading',
+            hideLabel: true,
+            isRowHeader: index === 0,
+            allowsSorting: false,
+          }))),
+    ],
+    [columns, hasOpen],
+  );
+  return (
+    <PanelTable
+      aria-label="Query results"
+      columns={tableColumns}
+      items={[]}
+      isLoading
+      numOfRows={8}
+      renderCell={() => <Cell />}
+    />
   );
 }
 

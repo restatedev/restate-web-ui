@@ -18,7 +18,7 @@ import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Rail, RailLayout, RailMain, RailNav } from '@restate/ui-rail';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
+import { HoverTooltip } from '@restate/ui-tooltip';
 import { RestateError } from '@restate/util-errors';
 import { formatBytes, formatNumber } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
@@ -200,12 +200,9 @@ export function SessionObjectDatabaseCard({
 }
 
 const refreshStyles = tv({
-  slots: {
-    button: 'mt-0.75 shrink-0',
-    icon: 'h-3.5 w-3.5',
-  },
+  base: '',
   variants: {
-    isFetching: { true: { icon: 'animate-spin' } },
+    isFetching: { true: 'animate-spin', false: '' },
   },
 });
 
@@ -222,27 +219,26 @@ function RefreshDatabase({
     service,
     objectKey,
   );
-  const s = refreshStyles({ isFetching });
   return (
-    <Tooltip>
-      <TooltipTrigger>
-        <Button
-          type="button"
-          variant="icon"
+    <HoverTooltip content="Refresh">
+      <Button
+        type="button"
+        variant="icon"
+        size="sm"
+        aria-label={isFetching ? 'Refreshing database' : 'Refresh database'}
+        onClick={() => {
+          void refresh();
+          onRefresh?.();
+        }}
+        disabled={isFetching}
+      >
+        <Icon
+          name={IconName.Retry}
           size="sm"
-          className={s.button()}
-          aria-label={isFetching ? 'Refreshing database' : 'Refresh database'}
-          onClick={() => {
-            void refresh();
-            onRefresh?.();
-          }}
-          disabled={isFetching}
-        >
-          <Icon name={IconName.Retry} className={s.icon()} />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent size="sm">Refresh database</TooltipContent>
-    </Tooltip>
+          className={refreshStyles({ isFetching })}
+        />
+      </Button>
+    </HoverTooltip>
   );
 }
 
