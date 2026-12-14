@@ -13,7 +13,7 @@ const styles = tv({
     layout: 'flex min-h-0 flex-1',
     column: 'flex shrink-0 border-r border-default/80 max-md:hidden',
     frame:
-      'sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)-var(--cp-toolbar-tuck,0px)-var(--cp-toolbar-tuck,0px))] flex max-h-[calc(100dvh-var(--cp-toolbar-top,0px)-var(--cp-toolbar-height,0px)+var(--cp-toolbar-tuck,0px)+var(--cp-toolbar-tuck,0px))] w-[var(--rail-width,16rem)] shrink-0 flex-col self-start',
+      'sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)-var(--cp-toolbar-tuck,0px)-var(--cp-toolbar-tuck,0px))] z-20 flex max-h-[calc(100dvh-var(--cp-toolbar-top,0px)-var(--cp-toolbar-height,0px)+var(--cp-toolbar-tuck,0px)+var(--cp-toolbar-tuck,0px))] w-[var(--rail-width,16rem)] shrink-0 flex-col self-start',
     rail: 'relative flex min-h-0 [scrollbar-width:thin] flex-col gap-3 overflow-x-hidden overflow-y-auto px-2 pt-[calc(0.5rem+var(--cp-toolbar-tuck,0px))] pb-4',
     main: 'min-w-0 flex-1',
     separator:
