@@ -190,6 +190,24 @@ describe('buildTimelineWarp', () => {
     expect(warp).toBe(LINEAR_WARP);
   });
 
+  it.each([
+    [560, [147 * SECOND]],
+    [1300, [1_500, 2_000, 2_200, 147 * SECOND]],
+  ])(
+    'cuts short pauses next to a long one only when they free real width at %i px',
+    (widthPx, lengths) => {
+      const activity = [
+        ...busy(0, 11),
+        ...busy(12_400, 1),
+        ...busy(15_300, 1),
+        ...busy(18_400, 4),
+        ...busy(22_300 + 147 * SECOND, 3),
+      ];
+      const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx });
+      expect(warp.gaps.map((gap) => gap.end - gap.start)).toEqual(lengths);
+    },
+  );
+
   it('cuts a pause that frees a quarter of the width', () => {
     const warp = buildTimelineWarp({
       activity: [...busy(0, 30), ...busy(70 * SECOND, 30)],
@@ -275,6 +293,33 @@ describe('buildTimelineWarp', () => {
         widthPx: 1200,
       }),
     ).toBe(LINEAR_WARP);
+  });
+
+  it.each([350, 550, 800])(
+    'cuts a loop of polls with real work at %i px',
+    (widthPx) => {
+      const activity = Array.from({ length: 41 }, (_, index) =>
+        busy(index * 6 * SECOND, 1),
+      ).flat();
+      const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx });
+      expect(warp.gaps).toHaveLength(40);
+      expect(warp.gaps.every((gap) => gap.isThin)).toBe(true);
+    },
+  );
+
+  it('cuts a loop of polls after a pause that stays linear', () => {
+    const activity = [
+      ...busy(0, 2),
+      ...busy(152 * SECOND, 1),
+      ...Array.from({ length: 21 }, (_, index) =>
+        busy(158 * SECOND + index * 4 * SECOND, 1),
+      ).flat(),
+    ];
+    const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 550 });
+    expect(
+      warp.gaps.filter((gap) => !gap.isThin).map((gap) => gap.end - gap.start),
+    ).toEqual([150_100]);
+    expect(warp.gaps.filter((gap) => gap.isThin)).toHaveLength(20);
   });
 
   it('shows at most ten breaks', () => {

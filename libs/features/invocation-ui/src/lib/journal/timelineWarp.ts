@@ -205,47 +205,57 @@ function getUncappedWidthsPx(gaps: { length: number; isThin: boolean }[]) {
   );
 }
 
-function pickGaps(holes: Hole[], totalSpan: number, referencePx: number) {
-  const groups = groupSimilar(holes);
-  const chosen: { length: number; isThin: boolean }[] = [];
-  const prefix: {
-    breaksPx: number;
-    hiddenLength: number;
-    shortest: number;
-  }[] = [];
-  let hiddenLength = 0;
-  let shortest = Infinity;
+function pickGaps(
+  holes: Hole[],
+  totalSpan: number,
+  referencePx: number,
+  widthPx: number,
+) {
+  const isThinGroup = (group: Hole[]) => group.length >= THIN_FROM;
+  const sumBreaksPx = (groups: Hole[][]) =>
+    getUncappedWidthsPx(
+      groups.flatMap((group) =>
+        group.map((hole) => ({
+          length: lengthOf(hole),
+          isThin: isThinGroup(group),
+        })),
+      ),
+    ).reduce((sum, px) => sum + px, 0);
+  const picked: Hole[][] = [];
   let breaks = 0;
-  for (const group of groups) {
-    const isThin = group.length >= THIN_FROM;
-    breaks += isThin ? 1 : group.length;
-    const members = group.map((hole) => ({ length: lengthOf(hole), isThin }));
-    const breaksPx = getUncappedWidthsPx([...chosen, ...members]).reduce(
-      (sum, px) => sum + px,
-      0,
+  for (const group of groupSimilar(holes)) {
+    breaks += isThinGroup(group) ? 1 : group.length;
+    if (
+      breaks > MAX_BREAKS ||
+      sumBreaksPx([...picked, group]) > referencePx * MAX_BREAKS_SHARE
+    ) {
+      break;
+    }
+    picked.push(group);
+  }
+  while (picked.length > 0) {
+    const breaksPx = sumBreaksPx(picked);
+    const hiddenLength = picked
+      .flat()
+      .reduce((sum, hole) => sum + lengthOf(hole), 0);
+    const keptLength = Math.max(1, totalSpan - hiddenLength);
+    const shownBreaksPx = Math.min(breaksPx, widthPx * MAX_BREAKS_SHARE);
+    const shownPxPerMs = (widthPx - shownBreaksPx) / keptLength;
+    const referencePxPerMs = (referencePx - breaksPx) / keptLength;
+    const notWorth = picked.findLastIndex(
+      (group) =>
+        lengthOf(group.at(-1)!) *
+          (isThinGroup(group) ? referencePxPerMs : shownPxPerMs) <
+        MIN_WORTH_PX,
     );
-    if (breaks > MAX_BREAKS || breaksPx > referencePx * MAX_BREAKS_SHARE) {
+    if (notWorth < 0) {
       break;
     }
-    chosen.push(...members);
-    hiddenLength += members.reduce((sum, member) => sum + member.length, 0);
-    shortest = Math.min(shortest, lengthOf(group.at(-1)!));
-    prefix.push({ breaksPx, hiddenLength, shortest });
+    picked.splice(notWorth, 1);
   }
-  let count = prefix.length;
-  while (count > 0) {
-    const { breaksPx, hiddenLength, shortest } = prefix[count - 1]!;
-    const pxPerMs =
-      (referencePx - breaksPx) / Math.max(1, totalSpan - hiddenLength);
-    if (shortest * pxPerMs >= MIN_WORTH_PX) {
-      break;
-    }
-    count--;
-  }
-  return groups
-    .slice(0, count)
+  return picked
     .flatMap((group) => {
-      const isThin = group.length >= THIN_FROM;
+      const isThin = isThinGroup(group);
       return group.map((hole) => ({
         ...hole,
         isThin,
@@ -284,7 +294,12 @@ export function buildTimelineWarp({
   const totalSpan = Math.max(1, lastActivity - rangeStart);
   const width = widthPx > 0 ? widthPx : FALLBACK_WIDTH_PX;
   const referencePx = Math.max(width, REFERENCE_WIDTH_PX);
-  const picked = pickGaps(joinHoles(holes, activity), totalSpan, referencePx);
+  const picked = pickGaps(
+    joinHoles(holes, activity),
+    totalSpan,
+    referencePx,
+    width,
+  );
   const hiddenLength = picked.reduce((sum, gap) => sum + lengthOf(gap), 0);
   const referenceBreaksPx = getBreakWidthsPx(picked, referencePx).reduce(
     (sum, px) => sum + px,
