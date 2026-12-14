@@ -1551,9 +1551,9 @@ export function WindowedRows({
     staticRowsInUse ??= getStaticRowsInUse(container, rowsRef.current);
     return staticRowsInUse.has(key);
   };
-  const physical = pool?.slots.map((slot) => slot.item) ?? items;
+  const physical = pool?.map((slot) => slot.item) ?? items;
   const renderedRows = physical.map((item, position) => {
-    const slot = pool?.slots[position];
+    const slot = pool?.[position];
     const row = rows[item.index];
     if (!row) return null;
     const offset = item.start - scrollMargin;
@@ -1564,10 +1564,7 @@ export function WindowedRows({
     const nextKey = rows[item.index + 1]?.key;
     if (flat && flatLayout) {
       const manager = isLive ? liveState?.selectionManager : staticManager;
-      const touch =
-        pool && !isLive && slot?.reusable
-          ? () => pool.touch(row.key)
-          : undefined;
+      const touch = !isLive && slot?.reusable ? slot.handle.touch : undefined;
       return (
         <div
           key={slot ? `pool:${slot.id}` : `row:${row.key}`}
@@ -1581,7 +1578,7 @@ export function WindowedRows({
             (nextKey != null && manager?.isSelected(nextKey)) || undefined
           }
           style={rowWrapperStyle(offset)}
-          ref={slot?.measure ?? virtualizer.measureElement}
+          ref={slot?.handle.measure ?? virtualizer.measureElement}
         >
           <FlatRow
             body={flat}

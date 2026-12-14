@@ -9,7 +9,7 @@ interface Slot {
   item: VirtualItem;
   reusable: boolean;
   place: boolean;
-  measure: RefCallback<HTMLElement>;
+  handle: ReturnType<typeof trackRow>;
 }
 
 interface SlotWindow {
@@ -23,8 +23,9 @@ function trackRow(
   observer: ResizeObserver,
   nodes: Map<number, HTMLElement>,
   id: number,
-): RefCallback<HTMLElement> {
-  return (element) => {
+) {
+  let touched = false;
+  const measure: RefCallback<HTMLElement> = (element) => {
     if (!element) return;
     nodes.set(id, element);
     observer.observe(element, { box: 'border-box' });
@@ -33,6 +34,17 @@ function trackRow(
       observer.unobserve(element);
     };
   };
+  return {
+    measure,
+    touch() {
+      touched = true;
+    },
+    wasTouched: () => touched,
+  };
+}
+
+function canReuse(slot: Slot) {
+  return slot.reusable && !slot.handle.wasTouched();
 }
 
 function reconcile(
@@ -52,8 +64,11 @@ function reconcile(
   const free =
     scrolling && previous.body === body
       ? previous.slots.filter(
-          ({ key, reusable }) =>
-            reusable && !liveKeys.has(key) && focused !== key && !keys.has(key),
+          (slot) =>
+            canReuse(slot) &&
+            !liveKeys.has(slot.key) &&
+            focused !== slot.key &&
+            !keys.has(slot.key),
         )
       : [];
   let next = previous.next;
@@ -65,7 +80,7 @@ function reconcile(
     const key = row.key;
     const old = prior.get(key);
     const reusable =
-      (old?.reusable ?? true) &&
+      (!old || canReuse(old)) &&
       !liveKeys.has(key) &&
       focused !== key &&
       !!body.canRecycle?.(row);
@@ -77,9 +92,9 @@ function reconcile(
       key,
       reusable,
       place: !old || previous.body !== body,
-      measure:
+      handle:
         old && old.item.index === item.index
-          ? old.measure
+          ? old.handle
           : trackRow(observer, nodes, id),
     });
   }
@@ -165,17 +180,5 @@ export function useRowSlots(
     );
     setPrevious(current);
   }
-  function touch(key: Key) {
-    setPrevious((state) => {
-      if (!state.slots.some((slot) => slot.key === key && slot.reusable))
-        return state;
-      return {
-        ...state,
-        slots: state.slots.map((slot) =>
-          slot.key === key ? { ...slot, reusable: false } : slot,
-        ),
-      };
-    });
-  }
-  return { slots: [...current.slots].sort((a, b) => a.id - b.id), touch };
+  return [...current.slots].sort((a, b) => a.id - b.id);
 }
