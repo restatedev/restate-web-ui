@@ -205,7 +205,12 @@ function getUncappedWidthsPx(gaps: { length: number; isThin: boolean }[]) {
   );
 }
 
-function pickGaps(holes: Hole[], totalSpan: number, referencePx: number) {
+function pickGaps(
+  holes: Hole[],
+  totalSpan: number,
+  referencePx: number,
+  widthPx: number,
+) {
   const groups = groupSimilar(holes);
   const chosen: { length: number; isThin: boolean }[] = [];
   const prefix: {
@@ -235,8 +240,9 @@ function pickGaps(holes: Hole[], totalSpan: number, referencePx: number) {
   let count = prefix.length;
   while (count > 0) {
     const { breaksPx, hiddenLength, shortest } = prefix[count - 1]!;
+    const shownBreaksPx = Math.min(breaksPx, widthPx * MAX_BREAKS_SHARE);
     const pxPerMs =
-      (referencePx - breaksPx) / Math.max(1, totalSpan - hiddenLength);
+      (widthPx - shownBreaksPx) / Math.max(1, totalSpan - hiddenLength);
     if (shortest * pxPerMs >= MIN_WORTH_PX) {
       break;
     }
@@ -284,7 +290,12 @@ export function buildTimelineWarp({
   const totalSpan = Math.max(1, lastActivity - rangeStart);
   const width = widthPx > 0 ? widthPx : FALLBACK_WIDTH_PX;
   const referencePx = Math.max(width, REFERENCE_WIDTH_PX);
-  const picked = pickGaps(joinHoles(holes, activity), totalSpan, referencePx);
+  const picked = pickGaps(
+    joinHoles(holes, activity),
+    totalSpan,
+    referencePx,
+    width,
+  );
   const hiddenLength = picked.reduce((sum, gap) => sum + lengthOf(gap), 0);
   const referenceBreaksPx = getBreakWidthsPx(picked, referencePx).reduce(
     (sum, px) => sum + px,
