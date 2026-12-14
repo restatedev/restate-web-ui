@@ -1,4 +1,7 @@
-import type { BatchInvocationsRequestBody } from '@restate/data-access-admin-api-spec';
+import type {
+  BatchInvocationsRequestBody,
+  components,
+} from '@restate/data-access-admin-api-spec';
 import { type QueryContext } from './shared.js';
 import { batchProcessInvocations } from './batchProcessor.js';
 import { getInvocationIds } from './getInvocationIds.js';
@@ -7,36 +10,46 @@ export async function batchRestartAsNewInvocations(
   this: QueryContext,
   request: BatchInvocationsRequestBody,
 ) {
-  if ('invocationIds' in request) {
-    const result = await batchProcessInvocations(
-      request.invocationIds,
-      (invocationIds) =>
-        this.adminApi('/internal/invocations_batch_operations/restart-as-new', {
-          method: 'POST',
-          json: { invocation_ids: invocationIds },
-        }),
-    );
+  const { invocationIds, hasMore, next } =
+    'invocationIds' in request
+      ? {
+          invocationIds: request.invocationIds,
+          hasMore: false,
+          next: undefined,
+        }
+      : await getInvocationIds.call(this, { ...request, order: 'DESC' });
 
-    return Response.json({
-      ...result,
-      total: request.invocationIds.length,
-      isTotalLowerBound: false,
-      hasMore: false,
-    });
-  }
-
-  const { invocationIds, hasMore, next } = await getInvocationIds.call(this, {
-    filters: request.filters,
-    pageSize: request.pageSize,
-    after: request.after,
-  });
-
-  const result = await batchProcessInvocations(invocationIds, (invocationIds) =>
-    this.adminApi('/internal/invocations_batch_operations/restart-as-new', {
+  const result = await batchProcessInvocations(invocationIds, async (ids) => {
+    const { succeeded, failed } = await this.adminApi<
+      components['schemas']['BatchRestartAsNewResult']
+    >('/internal/invocations_batch_operations/restart-as-new', {
       method: 'POST',
-      json: { invocation_ids: invocationIds },
-    }),
-  );
+      json: { invocation_ids: ids },
+    });
+    const restarted = succeeded.map(
+      ({ old_invocation_id }) => old_invocation_id,
+    );
+    const reported = new Set([
+      ...restarted,
+      ...failed.map(({ invocation_id }) => invocation_id),
+    ]);
+    if (
+      succeeded.length + failed.length !== ids.length ||
+      ids.some((id) => !reported.has(id)) ||
+      succeeded.some(({ new_invocation_id }) => !new_invocation_id)
+    ) {
+      throw new Error('Could not confirm every restart.');
+    }
+    if (hasMore && next) {
+      next.ids.push(
+        ...succeeded.map(({ new_invocation_id }) => new_invocation_id),
+      );
+    }
+    return {
+      succeeded: restarted,
+      failed,
+    };
+  });
 
   return Response.json({
     ...result,

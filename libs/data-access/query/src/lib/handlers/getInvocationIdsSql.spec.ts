@@ -1,8 +1,301 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { batchKillInvocations } from './batchKillInvocations.js';
+import { batchResumeInvocations } from './batchResumeInvocations.js';
+import { summaryInvocationsV2 } from './invocationsV2/summaryInvocationsV2.js';
 import { getInvocationIds } from './getInvocationIds.js';
-import type { QueryContext } from './shared.js';
+import { rawInvocation } from './invocationsV2/tests/testUtils.js';
+import {
+  SYS_INVOCATION_LIST_SELECT_COLUMNS,
+  type QueryContext,
+} from './shared.js';
+
+function idQueries(invocations: object[], entries: object[] = []) {
+  const sql: string[] = [];
+  const context = {
+    features: new Set<string>(),
+    async query(statement: string, id: string) {
+      sql.push(statement.trim());
+      if (id === 'invocations-v2/rows-by-ids') return { rows: invocations };
+      if (id === 'invocations-v2/vqueue-status-by-ids')
+        return { rows: entries };
+      throw new Error(`Unexpected query: ${id}`);
+    },
+  } as unknown as QueryContext;
+  return { context, sql };
+}
 
 describe('getInvocationIds SQL', () => {
+  it('does not send a Kill request when the service key excludes the ID at execution', async () => {
+    const { context } = idQueries([]);
+    const adminApi = vi.fn();
+    const response = await batchKillInvocations.call(
+      { ...context, adminApi },
+      {
+        filters: [
+          { field: 'id', type: 'STRING', operation: 'EQUALS', value: 'inv_1' },
+          {
+            field: 'target_service_key',
+            type: 'STRING',
+            operation: 'EQUALS',
+            value: 'other',
+          },
+        ],
+      },
+    );
+    expect(await response.json()).toMatchObject({
+      successful: 0,
+      failed: 0,
+      hasMore: false,
+    });
+    expect(adminApi).not.toHaveBeenCalled();
+  });
+
+  it('counts selected IDs across list pages and rechecks Backing off at execution', async () => {
+    const ids = Array.from({ length: 251 }, (_, i) => 'inv_' + i);
+    const filters = [
+      {
+        field: 'id',
+        type: 'STRING_LIST',
+        operation: 'IN',
+        value: ids,
+        isActionImplicitFilter: true,
+      },
+      {
+        field: 'status',
+        type: 'STRING',
+        operation: 'EQUALS',
+        value: 'backing-off',
+      },
+    ] as const;
+    const { context, sql } = idQueries([
+      rawInvocation('inv_0', { status: 'backing-off' }),
+      rawInvocation('inv_1', { status: 'paused' }),
+      rawInvocation('inv_250', { status: 'backing-off' }),
+    ]);
+    const preview = await summaryInvocationsV2.call(context, {
+      filters: [...filters],
+      view: 'count',
+    });
+    expect(await preview.json()).toMatchObject({ total: 2, isPartial: false });
+    expect(sql).toHaveLength(4);
+    expect(sql[0]).not.toContain("'inv_250'");
+    expect(sql[2]).toContain("WHERE i.id IN ('inv_250')");
+
+    const refreshed = idQueries([
+      rawInvocation('inv_0', { status: 'paused' }),
+      rawInvocation('inv_1', { status: 'paused' }),
+      rawInvocation('inv_250', { status: 'backing-off' }),
+    ]);
+    const adminApi = vi
+      .fn()
+      .mockResolvedValue({ succeeded: ['inv_250'], failed: [] });
+    await batchResumeInvocations.call(
+      { ...refreshed.context, adminApi },
+      {
+        filters: [
+          { ...filters[0], value: ['inv_0', 'inv_1', 'inv_250'] },
+          filters[1],
+        ],
+      },
+    );
+    expect(adminApi).toHaveBeenCalledExactlyOnceWith(
+      '/internal/invocations_batch_operations/resume',
+      {
+        method: 'POST',
+        json: { invocation_ids: ['inv_250'], deployment: undefined },
+      },
+    );
+  });
+
+  it('returns no IDs when the service key excludes the explicit invocation', async () => {
+    const { context, sql } = idQueries(
+      [],
+      [{ entry_id: 'inv_1', stage: 'running', status: 'running' }],
+    );
+
+    const result = await getInvocationIds.call(context, {
+      filters: [
+        {
+          field: 'target_service_key',
+          type: 'STRING',
+          operation: 'EQUALS',
+          value: 'does-not-match',
+        },
+        { field: 'id', type: 'STRING', operation: 'EQUALS', value: 'inv_1' },
+        {
+          field: 'status',
+          type: 'STRING_LIST',
+          operation: 'NOT_IN',
+          value: ['completed'],
+        },
+      ],
+    });
+
+    expect(result).toEqual({
+      invocationIds: [],
+      hasMore: false,
+      next: undefined,
+    });
+    expect(sql).toEqual([
+      `SELECT
+        ${SYS_INVOCATION_LIST_SELECT_COLUMNS.join(',\n')}
+      FROM sys_invocation i
+      WHERE i.id IN ('inv_1')
+        AND i.target_service_key = 'does-not-match'
+      ORDER BY i.created_at ASC NULLS LAST`,
+      `SELECT
+        v.entry_id,
+        v.entry_kind,
+        v.vqueue_id,
+        v.stage,
+        v.status,
+        v.next_at,
+        v.created_at,
+        v.transitioned_at,
+        v.first_attempt_at,
+        v.latest_attempt_at,
+        v.first_runnable_at,
+        v.retry_attempts,
+        v.retry_count_since_last_stored_command,
+        v.num_attempts,
+        v.num_errors,
+        v.deployment
+      FROM sys_vqueue_entry_status v
+      WHERE v.entry_id IN ('inv_1')`,
+    ]);
+  });
+
+  it('retries only the selected IDs that are still backing off', async () => {
+    const { context } = idQueries(
+      [
+        rawInvocation('inv_retry', { status: 'pending' }),
+        rawInvocation('inv_running', { status: 'backing-off' }),
+      ],
+      [
+        { entry_id: 'inv_retry', stage: 'inbox', status: 'backing-off' },
+        { entry_id: 'inv_running', stage: 'running', status: 'running' },
+        { entry_id: 'inv_missing', stage: 'inbox', status: 'backing-off' },
+      ],
+    );
+
+    const result = await getInvocationIds.call(context, {
+      filters: [
+        {
+          field: 'id',
+          type: 'STRING_LIST',
+          operation: 'IN',
+          value: ['inv_running', 'inv_retry', 'inv_missing', 'inv_retry'],
+        },
+        {
+          field: 'status',
+          type: 'STRING',
+          operation: 'EQUALS',
+          value: 'backing-off',
+        },
+      ],
+      pageSize: 1,
+    });
+
+    expect(result.invocationIds).toEqual(['inv_retry']);
+    expect(result.hasMore).toBe(false);
+  });
+
+  it('intersects legacy status filters with action eligibility without a queue entry', async () => {
+    const { context } = idQueries([
+      rawInvocation('inv_new', { status: 'pending' }),
+      rawInvocation('inv_done', {
+        status: 'completed',
+        completion_result: 'success',
+      }),
+      rawInvocation('inv_paused', { status: 'paused' }),
+    ]);
+
+    const result = await getInvocationIds.call(context, {
+      filters: [
+        {
+          field: 'id',
+          type: 'STRING_LIST',
+          operation: 'IN',
+          value: ['inv_new', 'inv_done', 'inv_paused'],
+        },
+        {
+          field: 'status',
+          type: 'STRING_LIST',
+          operation: 'IN',
+          value: ['pending', 'completed'],
+        },
+        {
+          field: 'status',
+          type: 'STRING',
+          operation: 'NOT_EQUALS',
+          value: 'completed',
+        },
+      ],
+    });
+
+    expect(result.invocationIds).toEqual(['inv_new']);
+  });
+
+  it('requires a matching queue entry for a stage filter', async () => {
+    const { context, sql } = idQueries([rawInvocation('inv_1')]);
+
+    const result = await getInvocationIds.call(context, {
+      filters: [
+        { field: 'id', type: 'STRING', operation: 'EQUALS', value: 'inv_1' },
+        {
+          field: 'stage',
+          type: 'STRING',
+          operation: 'EQUALS',
+          value: 'paused',
+        },
+      ],
+    });
+
+    expect(result.invocationIds).toEqual([]);
+    expect(sql[1]).toContain("AND v.stage = 'paused'");
+  });
+
+  it('pages explicit IDs by creation time and skips previously seen ties', async () => {
+    const at = '2026-08-20T10:00:01.000Z';
+    const { context, sql } = idQueries([
+      rawInvocation('inv_later', { created_at: '2026-08-20T10:00:02Z' }),
+      rawInvocation('inv_first', { created_at: '2026-08-20T10:00:00Z' }),
+      rawInvocation('inv_tie1', { created_at: at }),
+      rawInvocation('inv_tie2', { created_at: '2026-08-20T10:00:01Z' }),
+    ]);
+    const options: Parameters<typeof getInvocationIds>[0] = {
+      filters: [
+        {
+          field: 'id',
+          type: 'STRING_LIST',
+          operation: 'IN',
+          value: ['inv_later', 'inv_first', 'inv_tie1', 'inv_tie2'],
+        },
+        {
+          field: 'created_at',
+          type: 'DATE',
+          operation: 'BEFORE',
+          value: '2026-08-20T10:00:03Z',
+        },
+      ],
+      pageSize: 2,
+    };
+
+    const first = await getInvocationIds.call(context, options);
+    expect(first).toEqual({
+      invocationIds: ['inv_first', 'inv_tie1'],
+      hasMore: true,
+      next: { value: at, ids: ['inv_tie1'] },
+    });
+    expect(sql[0]).toContain("AND i.created_at < '2026-08-20T10:00:03Z'");
+    const last = await getInvocationIds.call(context, {
+      ...options,
+      after: first.next,
+    });
+    expect(last.invocationIds).toEqual(['inv_tie2', 'inv_later']);
+    expect(last.hasMore).toBe(false);
+  });
+
   it('selects unfinished invocations without status refinement', async () => {
     const sql: string[] = [];
     const context = {

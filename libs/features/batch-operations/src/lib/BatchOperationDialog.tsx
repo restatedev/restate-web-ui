@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useSummaryInvocationsV2 } from '@restate/data-access-admin-api-hooks';
 import { resolveRelativeDateFilters } from '@restate/data-access-query';
 import type {
@@ -74,11 +74,30 @@ function BatchOperationContent({
   const duration = formatDurations(durationSinceLastSnapshot(now));
   const hasInvocationIds = state.params && 'invocationIds' in state.params;
 
-  if (count === 0 && hasInvocationIds) {
+  const selectedIds =
+    'filters' in state.params
+      ? state.params.filters.find(
+          (filter) => filter.field === 'id' && filter.isActionImplicitFilter,
+        )
+      : undefined;
+  if (selectedIds?.type === 'STRING_LIST' && count !== undefined) {
+    return (
+      <p>
+        {count} of {selectedIds.value.length} selected invocations{' '}
+        {count === 1 ? 'is' : 'are'} backing off.
+        {count > 0 &&
+          ' Retry only those still backing off when the request is sent?'}
+      </p>
+    );
+  }
+
+  if (count === 0 && !isLowerBound) {
     return (
       <div className="flex flex-col gap-2">
         <p>No invocations match your criteria.</p>
-        <Filters showScope={showScope} state={state} className="mt-0" />
+        {!hasInvocationIds && (
+          <Filters showScope={showScope} state={state} className="mt-0" />
+        )}
         <Callout intent="info" className="mt-2">
           {config.emptyMessage}
         </Callout>
@@ -94,7 +113,9 @@ function BatchOperationContent({
         `${duration} ago`,
         state.params,
       )}
-      {!hasInvocationIds && <Filters showScope={showScope} state={state} />}
+      {!hasInvocationIds && !selectedIds && (
+        <Filters showScope={showScope} state={state} />
+      )}
     </div>
   );
 }
@@ -229,6 +250,7 @@ export function BatchOperationDialog({
     () => state.progressStore.update({ isError: true }),
   );
   const progress = useProgress(state.progressStore);
+  const restartSubmitted = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -254,7 +276,9 @@ export function BatchOperationDialog({
     {
       filters:
         summaryFilters as components['schemas']['InvocationV2FilterItem'][],
-      mode: { type: 'sampled', sampleSize: 1_000_000 },
+      mode: summaryFilters.some(({ field }) => field === 'id')
+        ? { type: 'exact' }
+        : { type: 'sampled', sampleSize: 1_000_000 },
       view: 'count',
     },
     {
@@ -280,8 +304,16 @@ export function BatchOperationDialog({
           count: summaryData?.total,
           isLowerBound: summaryData?.isPartial,
         };
-  const showOperationDetails =
-    paramsWithFilters !== undefined || (count !== undefined && count > 0);
+  const showOperationDetails = count !== 0 || !!isLowerBound;
+  const restartInterrupted =
+    state.type === 'restart-as-new' && mutation.isError;
+  const submitDisabled =
+    count === undefined ||
+    (count === 0 && !isLowerBound) ||
+    (paramsWithFilters !== undefined && invocationSummary.isError) ||
+    mutation.isPending ||
+    restartInterrupted ||
+    progress?.isFinished;
 
   useEffect(() => {
     if (count) {
@@ -318,19 +350,32 @@ export function BatchOperationDialog({
             ? 'Continue in background'
             : 'Close'
         }
-        alertIntent={showOperationDetails ? config.alertIntent : undefined}
-        alertContent={showOperationDetails ? config.alertContent : undefined}
+        alertIntent={
+          restartInterrupted || mutation.isPaused(state.id)
+            ? 'warning'
+            : showOperationDetails
+              ? config.alertIntent
+              : undefined
+        }
+        alertContent={
+          restartInterrupted
+            ? 'Restart stopped. The last request’s outcome is unknown. Check the results before selecting only the remaining invocations.'
+            : mutation.isPaused(state.id)
+              ? 'Close to stop this operation. Requests already sent may still complete.'
+              : showOperationDetails
+                ? config.alertContent
+                : undefined
+        }
         submitText={config.submitText}
         submitVariant={config.submitVariant}
         formMethod={config.formMethod}
         formAction={config.formAction}
         error={invocationSummary.error ?? mutation.error}
-        isSubmitDisabled={
-          ('invocationIds' in state.params && count === 0) ||
-          progress?.isFinished
-        }
+        isSubmitDisabled={submitDisabled}
         onSubmit={(e) => {
           e.preventDefault();
+          if (submitDisabled || restartSubmitted.current) return;
+          if (state.type === 'restart-as-new') restartSubmitted.current = true;
           const formData = new FormData(e.currentTarget);
           const selectedDeployment = formData.get('deployment') as
             | 'Keep'

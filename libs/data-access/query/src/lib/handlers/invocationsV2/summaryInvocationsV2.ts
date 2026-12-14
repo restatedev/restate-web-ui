@@ -3,6 +3,7 @@ import type {
   components,
 } from '@restate/data-access-admin-api-spec';
 import type { QueryContext } from '../shared.js';
+import { getInvocationIds, selectedIdBatches } from '../getInvocationIds.js';
 import {
   badRequest,
   normalizeInvocationStatusFilters,
@@ -44,11 +45,14 @@ export async function summaryInvocationsV2(
 ): Promise<Response> {
   const queryStartedAt = performance.now();
   const filters = normalizeInvocationStatusFilters(requestedFilters);
-  const filterError = validateInvocationFiltersV2(filters);
-  if (filterError) return badRequest(filterError);
-
   const { mode, error: modeError } = resolveInvocationModeV2(requestedMode);
   if (modeError || !mode) return badRequest(modeError ?? 'Invalid query mode');
+
+  const groups = view === 'count' ? selectedIdBatches(filters) : undefined;
+  for (const group of groups ?? [filters]) {
+    const filterError = validateInvocationFiltersV2(group);
+    if (filterError) return badRequest(filterError);
+  }
 
   if (view === 'deployments') {
     const deploymentBuckets = await queryInvocationDeploymentBucketsFromStats(
@@ -71,19 +75,30 @@ export async function summaryInvocationsV2(
       deploymentBuckets,
     });
   }
-  const queryFilters = await withIdsMatchingEntryFilters(this, filters);
-  const indexedCount =
-    view !== 'count'
-      ? undefined
-      : ((await queryInvocationCountFromStats(this, queryFilters)) ??
-        (await countInvocationsFromIndexes(this, queryFilters)));
-  if (indexedCount !== undefined) {
+  const queryFilters = groups
+    ? filters
+    : await withIdsMatchingEntryFilters(this, filters);
+  let exactCount: number | undefined;
+  if (groups) {
+    exactCount = 0;
+    for (const group of groups) {
+      const { invocationIds } = await getInvocationIds.call(this, {
+        filters: group,
+      });
+      exactCount += invocationIds.length;
+    }
+  } else if (view === 'count') {
+    exactCount =
+      (await queryInvocationCountFromStats(this, queryFilters)) ??
+      (await countInvocationsFromIndexes(this, queryFilters));
+  }
+  if (exactCount !== undefined) {
     return Response.json({
       queryDurationMs: performance.now() - queryStartedAt,
       mode: 'exact',
       isPartial: false,
       stageCountsArePartial: false,
-      total: indexedCount,
+      total: exactCount,
       appliedFilters: filters,
       stageBuckets: [],
       statusBuckets: [],

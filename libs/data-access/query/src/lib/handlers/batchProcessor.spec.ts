@@ -7,7 +7,10 @@ describe('batchProcessInvocations', () => {
       Promise.resolve({ succeeded: invocationIds, failed: [] }),
     );
 
-    await batchProcessInvocations(['inv_1', 'mut_1', 'inv_2'], batchProcessor);
+    await batchProcessInvocations(
+      ['inv_1', 'mut_1', 'inv_2', 'inv_1'],
+      batchProcessor,
+    );
 
     expect(batchProcessor.mock.calls).toEqual([[['inv_1', 'inv_2']]]);
   });

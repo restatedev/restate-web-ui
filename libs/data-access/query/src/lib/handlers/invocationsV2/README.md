@@ -107,6 +107,17 @@ every partition. `transitioned_at` requires the complete selected population to
 come from VQueues, unless the server has the stage columns below; otherwise it
 is rejected for invocation-owned filters.
 
+### Bulk actions
+
+Batch actions with an ID filter hydrate the IDs and recheck all predicates.
+Retry now counts the selected IDs in groups of at most 250 and rechecks
+Backing off before sending each group. An empty group sends no admin request.
+
+Restart as new reads newest first. Each next page is bounded by the previous
+page’s oldest creation time. The cursor also excludes the new IDs returned by
+the restart, so even immediate completions in the same millisecond cannot
+re-enter the selection. Other bulk actions continue to read oldest first.
+
 ### Next pages
 
 With a sort in exact mode, a response that may continue carries `next`: the

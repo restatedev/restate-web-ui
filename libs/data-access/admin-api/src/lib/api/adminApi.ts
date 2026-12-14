@@ -90,6 +90,7 @@ export type MutationOptions<
       {
         parameters?: Parameters;
         body?: Body;
+        signal?: AbortSignal;
       }
     >
   : never;
@@ -228,6 +229,7 @@ export function adminApi<
       mutationFn: (async (variables: {
         parameters?: Parameters;
         body?: Body;
+        signal?: AbortSignal;
       }) => {
         const { data } = await (client as any)[String(method).toUpperCase()](
           path,
@@ -241,6 +243,7 @@ export function adminApi<
             ...(init.parseAs && { parseAs: init.parseAs }),
             body: variables.body,
             params: variables.parameters,
+            signal: variables.signal,
           },
         );
         return data;

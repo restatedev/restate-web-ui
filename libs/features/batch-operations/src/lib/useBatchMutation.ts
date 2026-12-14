@@ -7,7 +7,10 @@ import {
   useBatchRestateAsNewInvocations,
 } from '@restate/data-access-admin-api-hooks';
 import type { BatchInvocationsResponse } from '@restate/data-access-admin-api-spec';
-import { showSuccessNotification } from '@restate/ui-notification';
+import {
+  showInfoNotification,
+  showSuccessNotification,
+} from '@restate/ui-notification';
 import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { OperationType } from './types';
 
@@ -65,13 +68,38 @@ export function useBatchMutation(
 
   const retryNowMutation = useBatchResumeInvocations(batchSize, {
     onProgress,
-    onSuccess(data, variables, onMutateResult, context) {
-      if (data?.failed === 0) {
-        showSuccessNotification(
-          `Successfully retried ${formatNumber(data.successful)} ${formatPlurals(data.successful, { one: 'invocation', other: 'invocations' })}`,
+    onSuccess(data, { body }) {
+      if (!data) return;
+      const { successful, failed } = data;
+      const selection =
+        body && 'filters' in body
+          ? body.filters.find(
+              (filter) =>
+                filter.field === 'id' && filter.isActionImplicitFilter,
+            )
+          : undefined;
+      const skipped =
+        selection?.type === 'STRING_LIST'
+          ? new Set(selection.value).size - successful - failed
+          : 0;
+      const retried = `${formatNumber(successful)} ${formatPlurals(successful, { one: 'invocation', other: 'invocations' })}`;
+      if (skipped > 0) {
+        const reason = formatPlurals(skipped, {
+          one: 'invocation that was not backing off',
+          other: 'invocations that were not backing off',
+        });
+        const message = `Skipped ${formatNumber(skipped)} ${reason}.`;
+        showInfoNotification(
+          successful ? `Retried ${retried}. ${message}` : message,
         );
-        onOpenChange(false, true);
+      } else if (failed === 0) {
+        if (successful === 0) {
+          showInfoNotification('No matching invocations were backing off.');
+        } else {
+          showSuccessNotification(`Successfully retried ${retried}`);
+        }
       }
+      if (failed === 0) onOpenChange(false, true);
     },
     onError(error, variables, onMutateResult, context) {
       onError?.();

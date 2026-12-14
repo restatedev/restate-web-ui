@@ -1,6 +1,7 @@
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -22,6 +23,8 @@ import type { BatchState, ProgressState } from './types';
 const summary = vi.hoisted(() => ({
   total: 70_000,
   calls: 0,
+  mutate: vi.fn(),
+  isPartial: false,
   gate: undefined as Promise<void> | undefined,
 }));
 
@@ -33,7 +36,7 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
       queryFn: async () => {
         summary.calls += 1;
         await summary.gate;
-        return { total: summary.total, isPartial: false };
+        return { total: summary.total, isPartial: summary.isPartial };
       },
       ...options,
     }),
@@ -41,7 +44,7 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
 
 vi.mock('./useBatchMutation', () => ({
   useBatchMutation: () => ({
-    ...useMutation({ mutationFn: () => new Promise(() => undefined) }),
+    ...useMutation({ mutationFn: summary.mutate }),
     pause: vi.fn(),
     resume: vi.fn(),
     isPaused: () => false,
@@ -55,6 +58,10 @@ const originalScrollTo = Element.prototype.scrollTo;
 beforeEach(() => {
   summary.total = 70_000;
   summary.calls = 0;
+  summary.isPartial = false;
+  summary.mutate
+    .mockReset()
+    .mockImplementation(() => new Promise(() => undefined));
   summary.gate = undefined;
   Element.prototype.getAnimations = () => [];
   Element.prototype.scrollTo = vi.fn();
@@ -165,6 +172,97 @@ describe('BatchOperationDialog', () => {
     expect(service.getByText('is')).toBeTruthy();
     expect(service.getByText('not')).toBeTruthy();
     expect(service.getByText('acme.Cart')).toBeTruthy();
+  });
+
+  it('blocks submission while loading and when the exact filter intersection is empty', async () => {
+    const gate = Promise.withResolvers<void>();
+    summary.gate = gate.promise;
+    summary.total = 0;
+    const state = killState();
+    state.params = {
+      filters: [
+        { field: 'id', type: 'STRING', operation: 'EQUALS', value: 'inv_1' },
+        {
+          field: 'target_service_key',
+          type: 'STRING',
+          operation: 'EQUALS',
+          value: 'other',
+        },
+      ],
+    };
+    renderDialog(state, new QueryClient());
+    const submit = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'Kill',
+    });
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.form!);
+    gate.resolve();
+    expect(
+      await screen.findByText('No invocations match your criteria.'),
+    ).toBeTruthy();
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.form!);
+    expect(summary.mutate).not.toHaveBeenCalled();
+  });
+
+  it('prevents submission if the count request fails', async () => {
+    const gate = Promise.withResolvers<void>();
+    summary.gate = gate.promise;
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    renderDialog(killState(), client);
+    const submit = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'Kill',
+    });
+    gate.reject(new Error('Cannot count invocations'));
+    await waitFor(() =>
+      expect(client.getQueryCache().getAll()[0]?.state.status).toBe('error'),
+    );
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.form!);
+    expect(summary.mutate).not.toHaveBeenCalled();
+  });
+
+  it('keeps a zero lower bound distinct from a confirmed empty result', async () => {
+    summary.total = 0;
+    summary.isPartial = true;
+    renderDialog(killState(), new QueryClient());
+    const submit = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'Kill',
+    });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    expect(
+      screen.queryByText('No invocations match your criteria.'),
+    ).toBeNull();
+  });
+
+  it('does not resubmit a restart after a page fails with an uncertain outcome', async () => {
+    const user = userEvent.setup();
+    const state = killState();
+    state.type = 'restart-as-new';
+    summary.total = 2000;
+    const pageTwo = Promise.withResolvers<void>();
+    summary.mutate.mockReturnValue(pageTwo.promise);
+    renderDialog(state, new QueryClient());
+    const submit = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'Restart',
+    });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    act(() => {
+      fireEvent.submit(submit.form!);
+      fireEvent.submit(submit.form!);
+    });
+    await waitFor(() => expect(summary.mutate).toHaveBeenCalledTimes(1));
+    expect(submit.disabled).toBe(true);
+    act(() => state.progressStore.update({ successful: 1000 }));
+    pageTwo.reject(new Error('Lost response'));
+    expect(await screen.findByText(/outcome is unknown/)).toBeTruthy();
+    expect(submit.disabled).toBe(true);
+    await user.click(submit);
+    fireEvent.submit(submit.form!);
+    expect(summary.mutate).toHaveBeenCalledTimes(1);
+    expect(state.progressStore.getSnapshot()?.successful).toBe(1000);
   });
 
   it('keeps the confirmed count while the operation runs', async () => {

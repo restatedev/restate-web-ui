@@ -3,7 +3,9 @@ import type {
   BatchInvocationsResponse,
 } from '@restate/data-access-admin-api-spec';
 import {
-  MutationOptions,
+  CancelledError,
+  type MutationFunction,
+  onlineManager,
   useMutation,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -11,150 +13,149 @@ import { adminApi } from '@restate/data-access-admin-api';
 import { useAdminBaseUrl } from '@restate/data-access-admin-api';
 import type { HookMutationOptions } from '@restate/data-access-admin-api';
 import { useState, useEffect, useRef } from 'react';
+import { selectedIdBatches } from '@restate/data-access-query';
 import { refreshAfterInvocationAction } from './queryMatchers';
 
-function toBatchMutationFn<Body extends BatchInvocationsRequestBody>(
+const batchMutationOptions = { networkMode: 'always', retry: false } as const;
+
+type BatchRun = {
+  controller: AbortController;
+  pause?: PromiseWithResolvers<void>;
+};
+
+function requestGroups<Body extends BatchInvocationsRequestBody>(
+  body: Body,
+  size: number,
+) {
+  if ('filters' in body) {
+    return (selectedIdBatches(body.filters) ?? [body.filters]).map(
+      (filters) => ({ ...body, filters }),
+    );
+  }
+  const ids = [...new Set(body.invocationIds)];
+  const groups = [];
+  for (let i = 0; i < ids.length; i += size) {
+    groups.push({ ...body, invocationIds: ids.slice(i, i + size) });
+  }
+  return groups;
+}
+
+function useBatchMutationFn<Body extends BatchInvocationsRequestBody>(
   batchSize: number,
-  _mutationFn: NonNullable<
-    MutationOptions<
-      BatchInvocationsResponse | undefined,
-      Error,
-      { body?: Body }
-    >['mutationFn']
+  sendPage: MutationFunction<
+    BatchInvocationsResponse | undefined,
+    { body?: Body; signal?: AbortSignal }
   >,
   onProgress?: (response: BatchInvocationsResponse) => void,
 ) {
-  const mutationFn = async (
-    args: Parameters<typeof _mutationFn>[0] & { id: string },
-  ) => {
-    const baseMutationFn = _mutationFn as (args: {
-      body?: Body;
-    }) => ReturnType<typeof _mutationFn>;
-    const response = await baseMutationFn({
-      body: { ...args.body, pageSize: batchSize } as Body,
-    });
+  const runs = useRef<Map<string, BatchRun> | null>(null);
+  const [paused, setPaused] = useState<string[]>([]);
 
-    if (!response) {
-      throw new Error('No response from server');
-    }
-
-    onProgress?.(response);
-    const operationId = args.id;
-
-    if ('filters' in (args.body ?? {}) && response.hasMore && response.next) {
-      let currentHasMore: boolean | undefined = response.hasMore;
-      let currentNext: BatchInvocationsResponse['next'] = response.next;
-      let totalSuccessful = response.successful;
-      let totalFailed = response.failed;
-      const allFailedIds = [...(response.failedInvocationIds ?? [])];
-
-      while (currentHasMore && currentNext) {
-        // Wait for resume if paused (only if operationId provided)
-        if (operationId) {
-          await Promise.resolve(
-            globalThis.batchOperationPromises?.[operationId]?.promise,
-          );
-        }
-
-        const nextResponse = await baseMutationFn({
-          ...args,
-          body: {
-            ...(args.body as Body),
-            after: currentNext,
-            pageSize: batchSize,
-          },
-        });
-
-        if (!nextResponse) {
-          break;
-        }
-
-        totalSuccessful += nextResponse.successful;
-        totalFailed += nextResponse.failed;
-        allFailedIds.push(...(nextResponse.failedInvocationIds ?? []));
-        currentHasMore = nextResponse.hasMore;
-        currentNext = nextResponse.next;
-
-        onProgress?.(nextResponse);
+  useEffect(() => {
+    const active = new Map<string, BatchRun>();
+    runs.current = active;
+    return () => {
+      runs.current = null;
+      for (const run of active.values()) {
+        run.controller.abort();
+        run.pause?.resolve();
       }
+      active.clear();
+    };
+  }, []);
 
-      return {
-        ...response,
-        successful: totalSuccessful,
-        failed: totalFailed,
-        failedInvocationIds: allFailedIds,
+  function pause(id: string) {
+    const run = runs.current?.get(id);
+    if (!run || run.pause) return;
+    run.pause = Promise.withResolvers<void>();
+    setPaused((ids) => [...ids, id]);
+  }
+
+  function resume(id: string) {
+    const run = runs.current?.get(id);
+    if (!run?.pause) return;
+    run.pause.resolve();
+    delete run.pause;
+    setPaused((ids) => ids.filter((pausedId) => pausedId !== id));
+  }
+
+  function cancel(id: string) {
+    runs.current?.get(id)?.controller.abort();
+    resume(id);
+    runs.current?.delete(id);
+  }
+
+  const mutationFn: MutationFunction<
+    BatchInvocationsResponse,
+    { id: string; body?: Body }
+  > = async ({ id, body }, context) => {
+    if (!runs.current) throw new CancelledError();
+    cancel(id);
+    const run: BatchRun = { controller: new AbortController() };
+    runs.current.set(id, run);
+    const isActive = () => runs.current?.get(id) === run;
+
+    try {
+      if (!body) throw new Error('Missing batch request');
+      if (!Number.isInteger(batchSize) || batchSize < 1)
+        throw new Error('Invalid batch size');
+      const pageSize = Math.min(batchSize, 1000);
+      const groups = requestGroups(body, pageSize);
+
+      const result: BatchInvocationsResponse = {
+        successful: 0,
+        failed: 0,
+        failedInvocationIds: [],
         hasMore: false,
       };
+      for (const [index, group] of groups.entries()) {
+        let after = 'after' in group ? group.after : undefined;
+        do {
+          while (isActive() && run.pause) await run.pause.promise;
+          if (!isActive()) throw new CancelledError();
+          if (!onlineManager.isOnline()) {
+            throw new Error(
+              'You are offline. The batch operation has stopped.',
+            );
+          }
+          const page = await sendPage(
+            {
+              body: { ...group, pageSize, ...(after && { after }) } as Body,
+              signal: run.controller.signal,
+            },
+            context,
+          );
+          if (!isActive()) throw new CancelledError();
+          if (!page) throw new Error('No response from server');
+          if (page.hasMore && !page.next)
+            throw new Error('Missing batch cursor');
+          result.successful += page.successful;
+          result.failed += page.failed;
+          result.failedInvocationIds?.push(...(page.failedInvocationIds ?? []));
+          onProgress?.(
+            index < groups.length - 1 ? { ...page, hasMore: true } : page,
+          );
+          after = page.hasMore ? page.next : undefined;
+        } while (after);
+      }
+      return result;
+    } catch (error) {
+      if (!isActive()) throw new CancelledError();
+      throw error;
+    } finally {
+      if (isActive()) {
+        resume(id);
+        runs.current?.delete(id);
+      }
     }
-
-    return response;
   };
 
   return {
     mutationFn,
-  };
-}
-
-function useIsPaused() {
-  const [isPaused, setIsPaused] = useState<Record<string, boolean>>({});
-  const isPausedRef = useRef(isPaused);
-
-  useEffect(() => {
-    isPausedRef.current = isPaused;
-  });
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      Object.keys(isPausedRef.current).forEach((id) => {
-        if (globalThis.batchOperationPromises?.[id]) {
-          globalThis.batchOperationPromises[id]?.resolve?.(true);
-        }
-      });
-      globalThis.batchOperationPromises = {
-        ...globalThis.batchOperationPromises,
-        ...Object.keys(isPausedRef.current).reduce(
-          (p, c) => ({ ...p, [c]: null }),
-          {},
-        ),
-      };
-    };
-  }, []);
-
-  return {
-    cancel: (id: string) => {
-      globalThis.batchOperationPromises?.[id]?.reject?.(true);
-      globalThis.batchOperationPromises = {
-        ...globalThis.batchOperationPromises,
-        [id]: null,
-      };
-      setIsPaused((old) => {
-        delete old[id];
-        return old;
-      });
-    },
-    isPaused: (id: string) => isPaused[id] === true,
-    pause(id: string) {
-      globalThis.batchOperationPromises = {
-        ...globalThis.batchOperationPromises,
-        [id]: Promise.withResolvers(),
-      };
-      setIsPaused((old) => ({
-        ...old,
-        [id]: true,
-      }));
-    },
-    resume(id: string) {
-      globalThis.batchOperationPromises?.[id]?.resolve?.(true);
-      globalThis.batchOperationPromises = {
-        ...globalThis.batchOperationPromises,
-        [id]: null,
-      };
-      setIsPaused((old) => ({
-        ...old,
-        [id]: false,
-      }));
-    },
+    pause,
+    resume,
+    isPaused: (id: string) => paused.includes(id),
+    cancel,
   };
 }
 
@@ -187,8 +188,7 @@ export function useBatchCancelInvocations(
     },
   );
 
-  const { pause, resume, isPaused, cancel } = useIsPaused();
-  const { mutationFn } = toBatchMutationFn(
+  const { mutationFn, pause, resume, isPaused, cancel } = useBatchMutationFn(
     batchSize,
     mutationOptions.mutationFn,
     onProgress,
@@ -197,6 +197,7 @@ export function useBatchCancelInvocations(
   const result = useMutation({
     ...mutationOptions,
     ...restOptions,
+    ...batchMutationOptions,
     mutationFn,
     onSuccess(data, variables, context, meta) {
       void refreshAfterInvocationAction(queryClient, { isAccepted: true });
@@ -252,8 +253,7 @@ export function useBatchPurgeInvocations(
     },
   );
 
-  const { pause, resume, isPaused, cancel } = useIsPaused();
-  const { mutationFn } = toBatchMutationFn(
+  const { mutationFn, pause, resume, isPaused, cancel } = useBatchMutationFn(
     batchSize,
     mutationOptions.mutationFn,
     onProgress,
@@ -262,6 +262,7 @@ export function useBatchPurgeInvocations(
   const result = useMutation({
     ...mutationOptions,
     ...restOptions,
+    ...batchMutationOptions,
     mutationFn,
     onSuccess(data, variables, context, meta) {
       void refreshAfterInvocationAction(queryClient);
@@ -317,8 +318,7 @@ export function useBatchRestateAsNewInvocations(
     },
   );
 
-  const { pause, resume, isPaused, cancel } = useIsPaused();
-  const { mutationFn } = toBatchMutationFn(
+  const { mutationFn, pause, resume, isPaused, cancel } = useBatchMutationFn(
     batchSize,
     mutationOptions.mutationFn,
     onProgress,
@@ -327,6 +327,7 @@ export function useBatchRestateAsNewInvocations(
   const result = useMutation({
     ...mutationOptions,
     ...restOptions,
+    ...batchMutationOptions,
     mutationFn,
     onSuccess(data, variables, context, meta) {
       void refreshAfterInvocationAction(queryClient);
@@ -382,8 +383,7 @@ export function useBatchKillInvocations(
     },
   );
 
-  const { pause, resume, isPaused, cancel } = useIsPaused();
-  const { mutationFn } = toBatchMutationFn(
+  const { mutationFn, pause, resume, isPaused, cancel } = useBatchMutationFn(
     batchSize,
     mutationOptions.mutationFn,
     onProgress,
@@ -392,6 +392,7 @@ export function useBatchKillInvocations(
   const result = useMutation({
     ...mutationOptions,
     ...restOptions,
+    ...batchMutationOptions,
     mutationFn,
     onSuccess(data, variables, context, meta) {
       void refreshAfterInvocationAction(queryClient);
@@ -447,8 +448,7 @@ export function useBatchPauseInvocations(
     },
   );
 
-  const { pause, resume, isPaused, cancel } = useIsPaused();
-  const { mutationFn } = toBatchMutationFn(
+  const { mutationFn, pause, resume, isPaused, cancel } = useBatchMutationFn(
     batchSize,
     mutationOptions.mutationFn,
     onProgress,
@@ -457,6 +457,7 @@ export function useBatchPauseInvocations(
   const result = useMutation({
     ...mutationOptions,
     ...restOptions,
+    ...batchMutationOptions,
     mutationFn,
     onSuccess(data, variables, context, meta) {
       void refreshAfterInvocationAction(queryClient, { isAccepted: true });
@@ -513,8 +514,7 @@ export function useBatchResumeInvocations(
     },
   );
 
-  const { pause, resume, isPaused, cancel } = useIsPaused();
-  const { mutationFn } = toBatchMutationFn(
+  const { mutationFn, pause, resume, isPaused, cancel } = useBatchMutationFn(
     batchSize,
     mutationOptions.mutationFn,
     onProgress,
@@ -523,6 +523,7 @@ export function useBatchResumeInvocations(
   const result = useMutation({
     ...mutationOptions,
     ...restOptions,
+    ...batchMutationOptions,
     mutationFn,
     onSuccess(data, variables, context, meta) {
       void refreshAfterInvocationAction(queryClient);
