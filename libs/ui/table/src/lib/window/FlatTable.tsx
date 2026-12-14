@@ -34,6 +34,7 @@ interface FlatTableProps<
   | 'columns'
   | 'rowClassName'
   | 'rowDataAttributes'
+  | 'canRecycleRow'
   | 'renderCell'
   | 'selectionMode'
   | 'selectedKeys'
@@ -70,6 +71,7 @@ export function FlatTable<T extends { id: string }, C extends string>(
   const {
     className,
     headerClassName,
+    canRecycleRow,
     selectionMode,
     selectedKeys,
     disabledKeys,
@@ -112,6 +114,9 @@ export function FlatTable<T extends { id: string }, C extends string>(
       collection,
       hasSelection,
       selectionMode,
+      canRecycle: canRecycleRow
+        ? (row) => canRecycleRow(row.value as T)
+        : undefined,
       rowProps: (row) => {
         const item = row.value as T;
         return {
@@ -135,6 +140,7 @@ export function FlatTable<T extends { id: string }, C extends string>(
       hasSelection,
       selectionMode,
       rowDataAttributes,
+      canRecycleRow,
       rowClassName,
       columns,
       first,

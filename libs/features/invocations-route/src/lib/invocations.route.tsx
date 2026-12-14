@@ -307,6 +307,19 @@ function SlowQueryOverlay({
   );
 }
 
+function isInvocationRow(row: object) {
+  return !isBatchBannerRow(row) && !isVqueueEntry(row);
+}
+
+const reusableColumns = new Set([
+  'id',
+  'target',
+  'created_at',
+  'duration',
+  'status',
+  'actions',
+]);
+
 function Component() {
   const [searchParams, setSearchParams] = useInvocationSearchParams();
   const isRailVisible = useIsRailVisible();
@@ -978,10 +991,11 @@ function Component() {
               />
             )
           }
+          canRecycleRow={isInvocationRow}
           rowClassName={(row) =>
-            isBatchBannerRow(row) || isVqueueEntry(row)
-              ? 'cursor-default bg-transparent [content-visibility:auto]'
-              : 'bg-transparent [content-visibility:auto]'
+            isInvocationRow(row)
+              ? 'bg-transparent [content-visibility:auto]'
+              : 'cursor-default bg-transparent [content-visibility:auto]'
           }
           renderCell={(row, { id }) =>
             isBatchBannerRow(row) ? (
@@ -994,7 +1008,12 @@ function Component() {
             ) : isVqueueEntry(row) ? (
               <VqueueEntryCell key={id} entry={row} column={id} />
             ) : (
-              <InvocationCell key={id} column={id} invocation={row} isVisible />
+              <InvocationCell
+                key={reusableColumns.has(id) ? id : row.id}
+                column={id}
+                invocation={row}
+                isVisible
+              />
             )
           }
         />

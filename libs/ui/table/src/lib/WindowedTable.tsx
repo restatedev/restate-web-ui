@@ -1,3 +1,4 @@
+import { useRowSlots } from './window/useRowSlots';
 import {
   createContext,
   Fragment,
@@ -1134,6 +1135,15 @@ export function WindowedRows({
           Math.floor(
             FAST_SCROLL_NEW_CELLS_PER_FRAME / Math.max(1, cellsPerRow),
           ),
+          flat?.canRecycle
+            ? Math.min(
+                current.indexes.length,
+                range.endIndex -
+                  range.startIndex +
+                  1 +
+                  2 * FAST_SCROLL_LEAD_ROWS,
+              )
+            : undefined,
         );
       } else {
         indexes = windowRangeExtractor(range);
@@ -1172,6 +1182,7 @@ export function WindowedRows({
       persistedIndexes,
       catchUp,
       cellsPerRow,
+      flat?.canRecycle,
     ],
   );
   const getItemKey = useCallback(
@@ -1532,6 +1543,7 @@ export function WindowedRows({
   );
 
   const items = virtualizer.getVirtualItems();
+  const pool = useRowSlots(virtualizer, flat, liveKeys, focusedRowKey);
   let staticRowsInUse: ReadonlySet<Key> | null = null;
   const isStaticRowInUse = (key: Key) => {
     const container = sizerRef.current?.parentElement;
@@ -1539,7 +1551,9 @@ export function WindowedRows({
     staticRowsInUse ??= getStaticRowsInUse(container, rowsRef.current);
     return staticRowsInUse.has(key);
   };
-  const renderedRows = items.map((item) => {
+  const physical = pool?.slots.map((slot) => slot.item) ?? items;
+  const renderedRows = physical.map((item, position) => {
+    const slot = pool?.slots[position];
     const row = rows[item.index];
     if (!row) return null;
     const offset = item.start - scrollMargin;
@@ -1550,9 +1564,16 @@ export function WindowedRows({
     const nextKey = rows[item.index + 1]?.key;
     if (flat && flatLayout) {
       const manager = isLive ? liveState?.selectionManager : staticManager;
+      const touch =
+        pool && !isLive && slot?.reusable
+          ? () => pool.touch(row.key)
+          : undefined;
       return (
         <div
-          key={row.key}
+          key={slot ? `pool:${slot.id}` : `row:${row.key}`}
+          onPointerDownCapture={touch}
+          onFocusCapture={touch}
+          onMouseEnter={touch}
           role="presentation"
           data-index={item.index}
           data-static-row={isLive ? undefined : ''}
@@ -1560,7 +1581,7 @@ export function WindowedRows({
             (nextKey != null && manager?.isSelected(nextKey)) || undefined
           }
           style={rowWrapperStyle(offset)}
-          ref={virtualizer.measureElement}
+          ref={slot?.measure ?? virtualizer.measureElement}
         >
           <FlatRow
             body={flat}

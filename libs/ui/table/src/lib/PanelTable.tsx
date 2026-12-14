@@ -97,6 +97,7 @@ export interface PanelTableProps<
   renderChildRows?: (row: T, columns: PanelTableColumn[]) => ReactNode;
   rowClassName?: string | ((row: T) => string);
   rowDataAttributes?: (row: T) => RowDataAttributes;
+  canRecycleRow?: (row: T) => boolean;
   rowDependencies?: unknown[];
   toolbar?: ReactNode;
   toolbarWrapperClassName?: string;
@@ -180,6 +181,7 @@ export function PanelTable<
   renderChildRows,
   rowClassName,
   rowDataAttributes,
+  canRecycleRow,
   rowDependencies,
   selectionMode,
   selectedKeys,
@@ -621,6 +623,7 @@ export function PanelTable<
           onRowAction={onRowAction}
           rowClassName={rowClassName}
           rowDataAttributes={rowDataAttributes}
+          canRecycleRow={canRecycleRow}
           renderCell={renderCell}
           dependencies={[
             ...(bodyDependencies ?? []),

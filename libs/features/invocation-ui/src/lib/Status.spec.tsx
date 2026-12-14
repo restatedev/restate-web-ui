@@ -135,6 +135,36 @@ it('creates no paused or transient error observers before opening a popover', ()
   expect(apiHooks.useGetTransientError).not.toHaveBeenCalled();
 });
 
+it('resets the popover when a slot changes between lazy and inline failures', async () => {
+  setResult('transient', {
+    data: { message: 'Previous error' },
+    error: null,
+    isPending: false,
+  });
+  const { rerender } = renderStatus('transient');
+  const trigger = () =>
+    screen.getByRole('button', { name: triggerName('transient') });
+  fireEvent.click(trigger());
+  expect(await screen.findByText('Previous error')).toBeTruthy();
+  rerender(
+    <Status
+      invocation={{
+        ...invocation('transient'),
+        id: 'inv-inline',
+        last_failure: 'Inline error',
+      }}
+      timeline={false}
+    />,
+  );
+  expect(screen.queryByText('Previous error')).toBeNull();
+  expect(trigger().getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(trigger());
+  expect(await screen.findByText('Inline error')).toBeTruthy();
+  rerender(<Status invocation={invocation('transient')} timeline={false} />);
+  expect(screen.queryByText('Inline error')).toBeNull();
+  expect(trigger().getAttribute('aria-expanded')).toBe('false');
+});
+
 it('keeps succeeded badge spacing unchanged by retained awaiting metadata', () => {
   const completed = {
     id: 'inv-completed',

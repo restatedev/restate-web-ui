@@ -29,7 +29,12 @@ type ScrollDirection = 'forward' | 'backward' | null;
 export type RenderWindowHandle = {
   options: RenderWindowOptions;
   rangeExtractor: (range: Range) => number[];
-  follow: (range: Range, lead: number, maxNewRows?: number) => number[];
+  follow: (
+    range: Range,
+    lead: number,
+    maxNewRows?: number,
+    maxSize?: number,
+  ) => number[];
   scrollStateRef: { current: { scrollDirection: ScrollDirection } | null };
   visibleRef: { current: (Bounds & { count: number }) | null };
   windowRef: { current: RenderWindow | null };
@@ -132,7 +137,7 @@ export function useRenderWindow(
   );
 
   const follow = useCallback(
-    (range: Range, lead: number, maxNewRows = Infinity) => {
+    (range: Range, lead: number, maxNewRows = Infinity, maxSize = Infinity) => {
       const last = range.count - 1;
       visibleRef.current = {
         start: range.startIndex,
@@ -166,9 +171,16 @@ export function useRenderWindow(
         idleRowsAbove +
         idleRowsBelow +
         scrollAhead;
-      if (end - start + 1 > maxRows) {
-        if (direction === 'backward') end = start + maxRows - 1;
-        else start = end - maxRows + 1;
+      const limit = Math.max(
+        neededEnd - neededStart + 1,
+        Math.min(maxRows, maxSize),
+      );
+      if (end - start + 1 > limit) {
+        start =
+          direction === 'backward'
+            ? Math.max(start, neededEnd - limit + 1)
+            : Math.min(neededStart, end - limit + 1);
+        end = start + limit - 1;
       }
       if (current) {
         const kept = Math.max(

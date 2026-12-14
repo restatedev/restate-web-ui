@@ -87,6 +87,27 @@ describe('useRenderWindow', () => {
     expect(result.current.windowRef.current?.end).toBe(56);
   });
 
+  it('caps the recycled range without dropping visible rows or the lead', () => {
+    const { result } = renderHook(() => useRenderWindow(WIDE_ROWS));
+    result.current.rangeExtractor(range(0, 20));
+    result.current.scrollStateRef.current = { scrollDirection: 'forward' };
+    const forward = result.current.follow(range(20, 40), 6, Infinity, 33);
+    expect([forward[0], forward.at(-1), forward.length]).toEqual([14, 46, 33]);
+    result.current.scrollStateRef.current = { scrollDirection: 'backward' };
+    const back = result.current.follow(range(10, 30), 6, Infinity, 12);
+    expect([back[0], back.at(-1)]).toEqual([4, 31]);
+  });
+
+  it('keeps the viewport on a direction change after a frozen frame', () => {
+    const { result } = renderHook(() => useRenderWindow(WIDE_ROWS));
+    result.current.rangeExtractor(range(112, 148));
+    result.current.scrollStateRef.current = { scrollDirection: 'backward' };
+    expect(result.current.follow(range(0, 20), 6, 4, 39)[0]).toBe(100);
+    result.current.scrollStateRef.current = { scrollDirection: 'forward' };
+    const next = result.current.follow(range(99, 119), 6, 4, 39);
+    expect([next[0], next.at(-1)]).toEqual([98, 136]);
+  });
+
   it('drops rows behind a long fast scroll once the window is full', () => {
     const { result } = renderHook(() => useRenderWindow(WIDE_ROWS));
     result.current.rangeExtractor(range(0, 20));

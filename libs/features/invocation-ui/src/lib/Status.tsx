@@ -334,6 +334,7 @@ export function Status({
             {(status === 'failed' || isRetrying) &&
               (isRetrying && !invocation.last_failure ? (
                 <LastError
+                  key="transient"
                   invocationId={invocation.id}
                   isRetrying
                   isFailed={false}

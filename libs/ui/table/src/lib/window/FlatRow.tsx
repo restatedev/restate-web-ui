@@ -34,6 +34,7 @@ import {
 
 export interface FlatBody {
   collection: FlatCollection;
+  canRecycle?: (row: GridNode) => boolean;
   hasSelection: boolean;
   selectionMode?: 'none' | 'single' | 'multiple';
   rowProps: (row: GridNode) => RowDataAttributes & { className: string };
@@ -68,7 +69,15 @@ interface FlatRowProps {
   disabled: boolean;
 }
 
-function LiveCell({ node, children }: { node: GridNode; children: ReactNode }) {
+function LiveCell({
+  node,
+  width,
+  children,
+}: {
+  node: GridNode;
+  width: number;
+  children: ReactNode;
+}) {
   const state = useContext(TableStateContext)!;
   const ref = useRef<HTMLDivElement>(null);
   const { gridCellProps, isPressed } = useTableCell(
@@ -80,6 +89,8 @@ function LiveCell({ node, children }: { node: GridNode; children: ReactNode }) {
   const attrs = {
     ...mergeProps(gridCellProps, focusProps),
     ref,
+    'data-panel-table-cell': '',
+    style: { flex: 'none', width },
     'data-column-index': node.index,
     'data-focused': isFocused || undefined,
     'data-focus-visible': isFocusVisible || undefined,
@@ -153,6 +164,8 @@ const FlatCell = memo(function FlatCell({
     role: header ? 'rowheader' : 'gridcell',
     id: header ? id : undefined,
     'aria-colindex': index + 1,
+    'data-panel-table-cell': '',
+    style: { flex: 'none', width },
     'data-column-index': index,
     ...(cell
       ? {
@@ -167,18 +180,12 @@ const FlatCell = memo(function FlatCell({
         }
       : {}),
   };
-  return (
-    <div
-      role="presentation"
-      data-panel-table-cell=""
-      style={{ flex: 'none', width }}
-    >
-      {interactive && cell ? (
-        <LiveCell node={cell}>{content}</LiveCell>
-      ) : (
-        <FlatCellContext value={attrs}>{content}</FlatCellContext>
-      )}
-    </div>
+  return interactive && cell ? (
+    <LiveCell node={cell} width={width}>
+      {content}
+    </LiveCell>
+  ) : (
+    <FlatCellContext value={attrs}>{content}</FlatCellContext>
   );
 });
 

@@ -59,9 +59,9 @@ function stubResizeObservers() {
     if (!observer) throw new Error('Element was not observed');
     return {
       targets: observer.targets,
-      notify: () =>
+      notify: (entries: ResizeObserverEntry[] = []) =>
         matching.forEach(({ callback }) =>
-          callback([], new ResizeObserver(() => undefined)),
+          callback(entries, new ResizeObserver(() => undefined)),
         ),
     };
   };
@@ -822,7 +822,7 @@ describe('PanelTable', () => {
       return row;
     };
     const wrapperWidth = (name: string, colIndex: number) =>
-      rowOf(name).querySelector(`[aria-colindex="${colIndex}"]`)?.parentElement
+      rowOf(name).querySelector<HTMLElement>(`[aria-colindex="${colIndex}"]`)
         ?.style.width;
 
     expect(rowOf('Row 0').closest('[data-static-row]')).toBeNull();
@@ -1577,6 +1577,122 @@ describe('PanelTable windowed', () => {
       vi.spyOn(window, 'scrollY', 'get').mockReturnValue(scrollY);
       window.dispatchEvent(new Event('scroll'));
     });
+
+  it('reuses untouched static rows and cells and restores document order when idle', async () => {
+    render(renderWindowed({ items: manyItems, canRecycleRow: () => true }));
+    const first = rowOf('Item 0');
+    act(() => first.focus());
+    jumpTo(4400);
+    const header = rowOf('Item 103').querySelector('[role=rowheader]');
+    const row = rowOf('Item 103');
+    const before = row.getAttribute('aria-rowindex');
+    jumpTo(8800);
+    expect(document.activeElement).toBe(first);
+    const moving = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-index]'),
+      (el) => Number(el.dataset.index),
+    );
+    expect(moving).toEqual([...moving].sort((a, b) => a - b));
+    expect(row.isConnected).toBe(true);
+    expect(header?.isConnected).toBe(true);
+    expect(row.getAttribute('aria-rowindex')).not.toBe(before);
+    const index = Number(row.getAttribute('aria-rowindex')) - 2;
+    expect(header?.textContent).toBe('Item ' + index);
+    expect(row.closest('[data-index]')?.getAttribute('data-index')).toBe(
+      String(index),
+    );
+    jumpTo(4400);
+    await settle();
+    const indexes = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-index]'),
+      (el) => Number(el.dataset.index),
+    );
+    expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('applies size changes to the new record after reusing a row', () => {
+    const observerOf = stubResizeObservers();
+    render(renderWindowed({ items: manyItems, canRecycleRow: () => true }));
+    jumpTo(4400);
+    const wrapper = rowOf('Item 103').closest<HTMLElement>('[data-index]')!;
+    jumpTo(8800);
+    const index = Number(wrapper.dataset.index);
+    expect(index).not.toBe(103);
+    const next = rowOf('Item ' + (index + 1)).closest<HTMLElement>(
+      '[data-index]',
+    )!;
+    const offset = (node: HTMLElement) =>
+      Number(node.style.transform.match(/-?\d+/)?.[0]);
+    expect(offset(next) - offset(wrapper)).toBe(44);
+    act(() =>
+      observerOf(wrapper).notify([
+        {
+          target: wrapper,
+          borderBoxSize: [{ inlineSize: 240, blockSize: 96 }],
+          contentBoxSize: [],
+          devicePixelContentBoxSize: [],
+          contentRect: new DOMRect(0, 0, 240, 90),
+        },
+      ]),
+    );
+    expect(offset(next) - offset(wrapper)).toBe(96);
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps focus when inserting data without native moveBefore support', () => {
+    const canRecycleRow = () => true;
+    const { rerender } = render(renderWindowed({ canRecycleRow }));
+    const focused = rowOf('Item 5');
+    act(() => focused.focus());
+    rerender(
+      renderWindowed({
+        canRecycleRow,
+        items: [{ id: 'new', name: 'New' }, ...items],
+      }),
+    );
+    expect(document.activeElement).toBe(focused);
+    expect(focused.getAttribute('aria-rowindex')).toBe('8');
+    expect(rowOf('New').getAttribute('aria-rowindex')).toBe('2');
+  });
+
+  it('keeps DOM order across overlapping jumps in either direction', () => {
+    render(renderWindowed({ items: manyItems, canRecycleRow: () => true }));
+    for (const y of [4400, 4520, 4640, 4760, 4570, 4460, 4300]) {
+      jumpTo(y);
+      const indexes = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-index]'),
+        (el) => Number(el.dataset.index),
+      );
+      expect(indexes.length).toBeGreaterThan(10);
+      expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
+    }
+  });
+
+  it('does not reassign an interacted row or a row excluded from recycling', () => {
+    render(
+      renderWindowed({
+        items: manyItems,
+        canRecycleRow: (row) => row.id !== 'item-103',
+      }),
+    );
+    jumpTo(4400);
+    const excluded = rowOf('Item 103');
+    const touched = rowOf('Item 105');
+    fireEvent.mouseEnter(touched);
+    jumpTo(8800);
+    expect(excluded.isConnected).toBe(false);
+    expect(touched.isConnected).toBe(false);
+    expect(rowOf('Item 205').getAttribute('aria-rowindex')).toBe('207');
+  });
+
+  it('keeps stateful content tied to its own record by default', () => {
+    render(renderWindowed({ items: manyItems }));
+    jumpTo(4400);
+    const old = rowOf('Item 103');
+    jumpTo(8800);
+    expect(old.isConnected).toBe(false);
+  });
 
   it('renders the rows a fast scroll reaches on narrow tables', () => {
     render(renderWindowed({ items: manyItems }));
