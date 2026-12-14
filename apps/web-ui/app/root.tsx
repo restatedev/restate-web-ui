@@ -447,7 +447,7 @@ function TopbarPanels() {
               <span className="block min-w-0 flex-auto truncate">
                 Restate server
               </span>
-              <Version uiVersion={globalThis.env.VERSION} />
+              <Version />
             </div>
           </Button>
           <LayoutOutlet zone={LayoutZone.Nav}>
