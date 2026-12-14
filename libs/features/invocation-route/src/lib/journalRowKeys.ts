@@ -1,6 +1,6 @@
 import type { CombinedJournalEntry } from './useProcessedJournal';
 
-const ROWS_PER_CHUNK = 50;
+const ROWS_PER_CHUNK = 16;
 
 export function getRowKeys(rows: CombinedJournalEntry[]) {
   const seen = new Map<string, number>();

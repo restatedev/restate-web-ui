@@ -1,4 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Button } from '@restate/ui-button';
 import { DateTooltip } from './DateTooltip';
@@ -29,6 +35,76 @@ describe('Tooltip', () => {
 });
 
 describe('HoverTooltip', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('only measures the cursor anchor when showing the tooltip', () => {
+    vi.useFakeTimers();
+    render(
+      <HoverTooltip followCursor delay={200} content="Execution time">
+        Run
+      </HoverTooltip>,
+    );
+    const trigger = screen.getByText('Run');
+    const anchor = trigger.querySelector('span')!;
+    const measure = vi
+      .spyOn(trigger, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(10, 20, 100, 50));
+
+    fireEvent.mouseEnter(trigger, { clientX: 13, clientY: 28 });
+    fireEvent.mouseMove(trigger, { clientX: 50, clientY: 35 });
+    expect(measure).not.toHaveBeenCalled();
+
+    act(() => vi.advanceTimersByTime(200));
+    expect(screen.getByRole('tooltip').textContent).toContain('Execution time');
+    expect(anchor.style.left).toBe('40px');
+    expect(anchor.style.top).toBe('15px');
+
+    fireEvent.mouseMove(trigger, { clientX: 58, clientY: 41 });
+    expect(anchor.style.left).toBe('48px');
+    expect(anchor.style.top).toBe('21px');
+  });
+
+  it('skips tooltip handoff and layout reads while scrolling', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    const onOpenChange = vi.fn();
+    render(
+      <>
+        <HoverTooltip content="Previous" delay={0}>
+          Start
+        </HoverTooltip>
+        <HoverTooltip
+          followCursor
+          suppressOnScroll
+          content="Next"
+          onOpenChange={onOpenChange}
+        >
+          Finish
+        </HoverTooltip>
+      </>,
+    );
+    fireEvent.mouseEnter(screen.getByText('Start'));
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByRole('tooltip').textContent).toContain('Previous');
+
+    const trigger = screen.getByText('Finish');
+    const measure = vi.spyOn(trigger, 'getBoundingClientRect');
+    fireEvent.wheel(trigger, { deltaY: 70 });
+    fireEvent.mouseEnter(trigger);
+    fireEvent.mouseMove(trigger, { clientX: 31, clientY: 42 });
+    act(() => vi.advanceTimersByTime(300));
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(measure).not.toHaveBeenCalled();
+
+    fireEvent.mouseLeave(trigger);
+    act(() => vi.advanceTimersByTime(800));
+    fireEvent.mouseEnter(trigger);
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+  });
+
   it('does not open on keyboard focus', async () => {
     const user = userEvent.setup();
     render(

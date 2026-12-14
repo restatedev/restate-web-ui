@@ -34,6 +34,7 @@ export type RenderWindowHandle = {
     lead: number,
     maxNewRows?: number,
     maxSize?: number,
+    batch?: number,
   ) => number[];
   scrollStateRef: { current: { scrollDirection: ScrollDirection } | null };
   visibleRef: { current: (Bounds & { count: number }) | null };
@@ -137,14 +138,30 @@ export function useRenderWindow(
   );
 
   const follow = useCallback(
-    (range: Range, lead: number, maxNewRows = Infinity, maxSize = Infinity) => {
+    (
+      range: Range,
+      lead: number,
+      maxNewRows = Infinity,
+      maxSize = Infinity,
+      batch = 1,
+    ) => {
       const last = range.count - 1;
+      const previous = windowRef.current;
+      const current = previous && previous.end <= last ? previous : null;
+      const visible = visibleRef.current;
       visibleRef.current = {
         start: range.startIndex,
         end: range.endIndex,
         count: range.count,
       };
       const direction = scrollStateRef.current?.scrollDirection;
+      if (batch > 1 && current && visible) {
+        const ahead =
+          direction === 'backward'
+            ? visible.start - current.start
+            : current.end - visible.end;
+        lead = Math.min(lead, Math.max(overscan, ahead + maxGrowth));
+      }
       const neededStart = Math.max(
         0,
         range.startIndex - (direction === 'backward' ? lead : 1),
@@ -153,16 +170,20 @@ export function useRenderWindow(
         last,
         range.endIndex + (direction === 'forward' ? lead : 1),
       );
-      const previous = windowRef.current;
-      const current = previous && previous.end <= last ? previous : null;
       if (current && neededStart >= current.start && neededEnd <= current.end) {
         return current.indexes;
       }
       let start = neededStart;
       let end = neededEnd;
       if (current && neededEnd >= current.start && neededStart <= current.end) {
-        start = Math.min(start, current.start);
-        end = Math.max(end, current.end);
+        start =
+          start < current.start
+            ? Math.max(0, Math.min(start, current.start - batch))
+            : current.start;
+        end =
+          end > current.end
+            ? Math.min(last, Math.max(end, current.end + batch))
+            : current.end;
       }
       const maxRows =
         range.endIndex -
@@ -192,7 +213,7 @@ export function useRenderWindow(
       windowRef.current = toWindow(start, end, (previous?.version ?? 0) + 1);
       return windowRef.current.indexes;
     },
-    [idleRowsAbove, idleRowsBelow, scrollAhead],
+    [idleRowsAbove, idleRowsBelow, scrollAhead, overscan, maxGrowth],
   );
 
   return {
@@ -250,7 +271,7 @@ export function useGrowRenderWindowWhenIdle(
   isLive: boolean,
 ) {
   const [step, setStep] = useState(0);
-  const { idleRowsAbove, idleRowsBelow, idleStep } = options;
+  const { idleRowsAbove, idleRowsBelow, idleStep, overscan } = options;
 
   useEffect(() => {
     if (count === 0) {
@@ -272,8 +293,8 @@ export function useGrowRenderWindowWhenIdle(
       const next = getNextIdleBounds(
         visible,
         current,
-        isLive ? 0 : idleRowsAbove,
-        isLive ? 0 : idleRowsBelow,
+        isLive ? overscan : idleRowsAbove,
+        isLive ? overscan : idleRowsBelow,
         idleStep,
       );
       if (next) {
@@ -296,5 +317,6 @@ export function useGrowRenderWindowWhenIdle(
     idleRowsAbove,
     idleRowsBelow,
     idleStep,
+    overscan,
   ]);
 }

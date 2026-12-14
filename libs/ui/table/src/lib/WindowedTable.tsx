@@ -32,11 +32,8 @@ import {
   type Key,
 } from 'react-aria-components';
 import { flushSync } from 'react-dom';
-import type { Range } from '@tanstack/react-virtual';
 import {
-  useGrowRenderWindowWhenIdle,
-  useQuietWindowVirtualizer,
-  useRenderWindow,
+  useWindowedRows,
   useWindowScrollMargin,
   type RenderWindowOptions,
 } from '@restate/util-render-window';
@@ -50,7 +47,6 @@ import {
   type ColumnWindow,
 } from './window/cells';
 import { FlatRow, getFlatLayout, type FlatBody } from './window/FlatRow';
-import { afterFastScroll, isScrollingFast } from './scrollSpeed';
 import { DRAG_COLUMN_KEY, internalCellKey, SELECTION_COLUMN_KEY } from './keys';
 import { WindowedCellsContext } from './window/WindowedCellsContext';
 
@@ -1089,7 +1085,6 @@ export function WindowedRows({
     () => getRenderWindowOptions(columnCount),
     [columnCount],
   );
-  const renderWindow = useRenderWindow(renderWindowOptions);
   const persistedIndexes = useMemo(() => {
     if (!persistedKeys?.size) return [];
     const indexes = new Set<number>();
@@ -1100,91 +1095,6 @@ export function WindowedRows({
     }
     return Array.from(indexes).sort((a, b) => a - b);
   }, [persistedKeys, collection, indexByKey]);
-  const mergedRef = useRef<{
-    base: number[];
-    persisted: number[];
-    result: number[];
-  } | null>(null);
-  const {
-    rangeExtractor: windowRangeExtractor,
-    follow,
-    windowRef,
-  } = renderWindow;
-  const [catchUp, setCatchUp] = useState(0);
-  const isCatchUpScheduledRef = useRef(false);
-  const rangeExtractor = useCallback(
-    (range: Range) => {
-      let indexes: number[];
-      const current = windowRef.current;
-      if (
-        catchUp >= 0 &&
-        current &&
-        current.end < range.count &&
-        isScrollingFast()
-      ) {
-        if (!isCatchUpScheduledRef.current) {
-          isCatchUpScheduledRef.current = true;
-          afterFastScroll(() => {
-            isCatchUpScheduledRef.current = false;
-            setCatchUp((value) => value + 1);
-          });
-        }
-        indexes = follow(
-          range,
-          FAST_SCROLL_LEAD_ROWS,
-          Math.floor(
-            FAST_SCROLL_NEW_CELLS_PER_FRAME / Math.max(1, cellsPerRow),
-          ),
-          flat?.canRecycle
-            ? Math.min(
-                current.indexes.length,
-                range.endIndex -
-                  range.startIndex +
-                  1 +
-                  2 * FAST_SCROLL_LEAD_ROWS,
-              )
-            : undefined,
-        );
-      } else {
-        indexes = windowRangeExtractor(range);
-      }
-      let result = indexes;
-      if (persistedIndexes.length) {
-        const merged = mergedRef.current;
-        if (
-          merged &&
-          merged.base === indexes &&
-          merged.persisted === persistedIndexes
-        ) {
-          result = merged.result;
-        } else {
-          const first = indexes[0] ?? 0;
-          const last = indexes.at(-1) ?? -1;
-          const outside = persistedIndexes.filter(
-            (index) => index < first || index > last,
-          );
-          result = outside.length
-            ? [...indexes, ...outside].sort((a, b) => a - b)
-            : indexes;
-          mergedRef.current = {
-            base: indexes,
-            persisted: persistedIndexes,
-            result,
-          };
-        }
-      }
-      return result;
-    },
-    [
-      windowRangeExtractor,
-      follow,
-      windowRef,
-      persistedIndexes,
-      catchUp,
-      cellsPerRow,
-      flat?.canRecycle,
-    ],
-  );
   const getItemKey = useCallback(
     (index: number) => rows[index]?.key ?? index,
     [rows],
@@ -1193,20 +1103,19 @@ export function WindowedRows({
     () => estimatedRowHeight,
     [estimatedRowHeight],
   );
-  const virtualizer = useQuietWindowVirtualizer({
+  const virtualizer = useWindowedRows({
     count: rows.length,
     estimateSize,
     scrollMargin,
     getItemKey,
-    rangeExtractor,
+    options: renderWindowOptions,
+    lead: FAST_SCROLL_LEAD_ROWS,
+    maxNewRows: Math.floor(
+      FAST_SCROLL_NEW_CELLS_PER_FRAME / Math.max(1, cellsPerRow),
+    ),
+    recycle: Boolean(flat?.canRecycle),
+    persistedIndexes,
   });
-  renderWindow.scrollStateRef.current = virtualizer;
-  useGrowRenderWindowWhenIdle(
-    renderWindow,
-    virtualizer.isScrolling,
-    rows.length,
-    false,
-  );
   useLayoutEffect(() => {
     layoutStateRef.current = {
       virtualizer,

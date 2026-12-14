@@ -344,7 +344,7 @@ export function PopoverHoverTrigger({
   ]);
 
   const isPointInSafeArea = useCallback(
-    (x: number, y: number) => {
+    (x: number, y: number, target: EventTarget | null) => {
       const triggerEl = getTriggerEl();
       const popoverEl = getPopoverElement(triggerEl);
       if (
@@ -365,30 +365,13 @@ export function PopoverHoverTrigger({
         return false;
       }
 
-      // Additional check: ensure we're not hovering over another trigger element
-      // Find all elements with aria-haspopup (popover triggers)
-      const allTriggers = Array.from(
-        document.querySelectorAll('[aria-expanded]'),
+      const otherTrigger =
+        target instanceof Element ? target.closest('[aria-expanded]') : null;
+      return (
+        !otherTrigger ||
+        otherTrigger === triggerEl ||
+        popoverEl.contains(otherTrigger)
       );
-      for (const trigger of allTriggers) {
-        // Skip our own trigger and the triggers inside our own popover
-        if (trigger === triggerEl || popoverEl.contains(trigger)) continue;
-
-        // Check if mouse is within this trigger's bounding box
-        if (trigger instanceof HTMLElement) {
-          const rect = trigger.getBoundingClientRect();
-          if (
-            x >= rect.left &&
-            x <= rect.right &&
-            y >= rect.top &&
-            y <= rect.bottom
-          ) {
-            return false; // Mouse is over a different trigger, not safe
-          }
-        }
-      }
-
-      return true;
     },
     [getTriggerEl],
   );
@@ -399,7 +382,7 @@ export function PopoverHoverTrigger({
 
       const { clientX, clientY } = event;
 
-      if (isPointInSafeArea(clientX, clientY)) {
+      if (isPointInSafeArea(clientX, clientY, event.target)) {
         clearCloseTimeout();
       } else {
         scheduleClose();

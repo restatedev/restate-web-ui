@@ -1,3 +1,4 @@
+import { JournalPopoverContent } from '../JournalPopoverContent';
 import type {
   JournalEntryPayloads,
   JournalEntryV2,
@@ -9,7 +10,6 @@ import { Spinner } from '@restate/ui-loading';
 import { DropdownSection } from '@restate/ui-dropdown';
 import {
   Popover,
-  PopoverContent,
   PopoverHoverTrigger,
   PopoverTrigger,
 } from '@restate/ui-popover';
@@ -332,12 +332,12 @@ function PayloadPopover({
     <div className={base()}>
       <span
         className={value()}
-        onPointerEnter={preloadEditor}
+        onPointerDownCapture={(event) => {
+          if (isFit) hoverPin.onPressStart(event);
+          preloadEditor();
+        }}
         onFocus={preloadEditor}
-        {...(isFit && {
-          onPointerDownCapture: hoverPin.onPressStart,
-          onKeyDownCapture: hoverPin.onPressStart,
-        })}
+        onKeyDownCapture={isFit ? hoverPin.onPressStart : undefined}
       >
         <Popover
           {...(isFit
@@ -394,7 +394,7 @@ function PayloadPopover({
               </Button>
             </PopoverTrigger>
           )}
-          <PopoverContent
+          <JournalPopoverContent
             className="[&_header]:px-0 [&_header]:pt-1"
             isNonModal={isFit}
             {...(isFit && { autoFocus: hoverPin.isPinned })}
@@ -429,7 +429,7 @@ function PayloadPopover({
             >
               {children}
             </DropdownSection>
-          </PopoverContent>
+          </JournalPopoverContent>
         </Popover>
       </span>
     </div>

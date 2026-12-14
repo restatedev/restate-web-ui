@@ -36,6 +36,7 @@ import { ErrorBanner } from '@restate/ui-error';
 import { ServiceCatalogProvider } from '@restate/features-service-target';
 import {
   JournalContextProvider,
+  JournalInvocationProvider,
   type TimelineWarp,
   useJournalTimelineContext,
 } from '@restate/features-invocation-ui';
@@ -93,9 +94,7 @@ import {
   IdleGapActionsProvider,
 } from './IdleGapBreaks';
 import {
-  useGrowRenderWindowWhenIdle,
-  useQuietWindowVirtualizer,
-  useRenderWindow,
+  useWindowedRows,
   useWindowScrollMargin,
   type RenderWindowOptions,
 } from '@restate/util-render-window';
@@ -158,7 +157,7 @@ const virtualListStyles = tv({
 });
 
 const virtualRowStyles = tv({
-  base: 'isolate translate-0',
+  base: 'isolate translate-0 [contain:layout]',
   variants: {
     isFocused: {
       true: 'bg-accent-subtle/50',
@@ -247,16 +246,18 @@ const LIVE_REFETCH_MIN_MS = 1_000;
 const LIVE_REFETCH_MAX_MS = 10_000;
 const ENTRIES_PER_REFETCH_MS = 10;
 const MAX_ENTRIES_WITHOUT_TIMELINE = 50;
-const MOUNTS_ACROSS_FRAMES =
-  typeof CSS !== 'undefined' && CSS.supports('-moz-appearance', 'none');
+const JOURNAL_BATCH_SIZE =
+  typeof CSS !== 'undefined' && CSS.supports('-moz-appearance', 'none')
+    ? 7
+    : 18;
 const JOURNAL_RENDER_WINDOW: RenderWindowOptions = {
-  overscan: 24,
-  scrollAhead: 100,
-  idleRowsAbove: 100,
-  idleRowsBelow: 300,
-  step: MOUNTS_ACROSS_FRAMES ? 5 : 25,
-  maxGrowth: MOUNTS_ACROSS_FRAMES ? 20 : Infinity,
-  idleStep: 50,
+  overscan: 16,
+  scrollAhead: 44,
+  idleRowsAbove: 80,
+  idleRowsBelow: 80,
+  step: 10,
+  maxGrowth: 16,
+  idleStep: 12,
 };
 
 type JournalInvocation = ReturnType<
@@ -270,12 +271,24 @@ function getLiveRefetchInterval(entryCount = 0) {
   );
 }
 
+const commandCounts = new WeakMap<JournalEntryV2[], number>();
+function countCommands(entries?: JournalEntryV2[]) {
+  if (!entries) return undefined;
+  const cached = commandCounts.get(entries);
+  if (cached !== undefined) return cached;
+  const count = entries.reduce(
+    (total, entry) => (entry.category === 'command' ? total + 1 : total),
+    0,
+  );
+  commandCounts.set(entries, count);
+  return count;
+}
+
 function hasPendingJournalUpdates(invocation?: JournalInvocation) {
   return (
     !invocation?.completed_at ||
     invocation.journal_commands_size !==
-      invocation.journal?.entries?.filter((e) => e.category === 'command')
-        .length
+      countCommands(invocation.journal?.entries)
   );
 }
 
@@ -527,37 +540,25 @@ export function JournalV2({
     [entriesWithoutInput],
   );
   const rootEntries = journalAndInvocationData?.journal?.entries;
-  const rootCommandCount = useMemo(
-    () =>
-      rootEntries?.reduce(
-        (count, entry) => (entry.category === 'command' ? count + 1 : count),
-        0,
-      ) ?? 0,
-    [rootEntries],
-  );
+  const rootCommandCount = countCommands(rootEntries) ?? 0;
   const journalEndRef = useRef<HTMLDivElement>(null);
   const entriesListRef = useRef<HTMLDivElement>(null);
   const [entriesListCallbackRef, scrollMargin] =
     useWindowScrollMargin(entriesListRef);
-  const renderWindow = useRenderWindow(JOURNAL_RENDER_WINDOW);
-  const virtualizer = useQuietWindowVirtualizer({
+  const virtualizer = useWindowedRows({
     count: entriesWithoutInput.length,
     estimateSize: () => 36,
     scrollMargin,
     getItemKey,
-    rangeExtractor: renderWindow.rangeExtractor,
+    options: JOURNAL_RENDER_WINDOW,
+    lead: 64,
+    batch: JOURNAL_BATCH_SIZE,
+    isLive: isLive && !areAllInvocationsCompleted,
   });
-  renderWindow.scrollStateRef.current = virtualizer;
   const isUserScrolling = virtualizer.isScrolling && !isFollowing;
   useLayoutEffect(() => {
     isUserScrollingRef.current = isUserScrolling;
   });
-  useGrowRenderWindowWhenIdle(
-    renderWindow,
-    virtualizer.isScrolling,
-    entriesWithoutInput.length,
-    isLive && !areAllInvocationsCompleted,
-  );
   const totalSize = virtualizer.getTotalSize();
   const virtualItems = virtualizer.getVirtualItems();
 
@@ -700,11 +701,15 @@ export function JournalV2({
     journalAndInvocationData,
   ]);
 
-  const focusRowIndex = focusInvocationId
-    ? entriesWithoutInput.findIndex(
-        (entry) => entry.invocationId === focusInvocationId,
-      )
-    : -1;
+  const focusRowIndex = useMemo(
+    () =>
+      focusInvocationId
+        ? entriesWithoutInput.findIndex(
+            (entry) => entry.invocationId === focusInvocationId,
+          )
+        : -1,
+    [focusInvocationId, entriesWithoutInput],
+  );
   const focusedInvocation = focusInvocationId
     ? data[focusInvocationId]
     : undefined;
@@ -1132,28 +1137,33 @@ export function JournalV2({
                             className="z-[2] col-start-1 row-start-1 min-w-0 md:border-r"
                             style={{ minHeight: totalSize }}
                           >
-                            <VirtualizedEntries
-                              ref={entriesListCallbackRef}
-                              virtualItems={virtualItems}
-                              scrollMargin={scrollMargin}
-                              totalSize={totalSize}
-                              entriesWithoutInput={entriesWithoutInput}
-                              rowChunks={rowChunks}
-                              data={data}
-                              failureRow={failureRow}
-                              focusInvocationId={focusInvocationId}
-                              activeRowIndex={activeProblemIndex}
-                              selectedRowIndex={selectedRowIndex}
-                              lineHrefBase={lineHrefBase}
-                              onLineClick={onLineClick}
-                              problemTones={journalProblems.problemTones}
-                              pastRetries={journalProblems.pastRetries}
-                              onToggleRetries={journalProblems.toggleRetryRow}
-                              isRetryRowExpanded={
-                                journalProblems.isRetryRowExpanded
-                              }
-                              isFit={withTimeline}
-                            />
+                            <JournalInvocationProvider
+                              invocation={journalAndInvocationData}
+                              failureCommandIndex={failureCommandIndex}
+                            >
+                              <VirtualizedEntries
+                                ref={entriesListCallbackRef}
+                                virtualItems={virtualItems}
+                                scrollMargin={scrollMargin}
+                                totalSize={totalSize}
+                                entriesWithoutInput={entriesWithoutInput}
+                                rowChunks={rowChunks}
+                                data={data}
+                                failureRow={failureRow}
+                                focusInvocationId={focusInvocationId}
+                                activeRowIndex={activeProblemIndex}
+                                selectedRowIndex={selectedRowIndex}
+                                lineHrefBase={lineHrefBase}
+                                onLineClick={onLineClick}
+                                problemTones={journalProblems.problemTones}
+                                pastRetries={journalProblems.pastRetries}
+                                onToggleRetries={journalProblems.toggleRetryRow}
+                                isRetryRowExpanded={
+                                  journalProblems.isRetryRowExpanded
+                                }
+                                isFit={withTimeline}
+                              />
+                            </JournalInvocationProvider>
                             {journalAndInvocationData && (
                               <div className="flex items-center gap-1.5 px-6 py-2 font-sans text-xs text-muted">
                                 <Retention

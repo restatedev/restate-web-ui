@@ -46,6 +46,7 @@ import { useFailureRelatedCommandIndex } from './useFailureRelatedCommandIndex';
 import { tv } from '@restate/util-styles';
 import {
   EntryCodecProvider,
+  useJournalInvocation,
   isTargetInvocationEntry,
 } from './entries/EntryCodecProvider';
 import { RelativeTime } from './entries/RelativeTime';
@@ -229,19 +230,7 @@ function isEntriesEqual(a?: JournalEntryV2, b?: JournalEntryV2) {
   );
 }
 
-export const Entry = memo(function Entry({
-  invocation,
-  entry,
-  depth,
-  nextDepth,
-  parentCommand,
-  compact = false,
-  showEventTime = false,
-  trailing,
-  lineHref,
-  isLineSelected = false,
-  onLineClick,
-}: {
+interface JournalRowProps {
   invocation?: ReturnType<
     typeof useGetInvocationJournalWithInvocationV2
   >['data'];
@@ -255,14 +244,41 @@ export const Entry = memo(function Entry({
   lineHref?: string;
   isLineSelected?: boolean;
   onLineClick?: MouseEventHandler<HTMLAnchorElement>;
-}) {
+}
+
+export const Entry = memo(function Entry(props: JournalRowProps) {
+  const shared = useJournalInvocation(props.invocation);
+  return shared ? (
+    <EntryContent {...props} failureCommandIndex={shared.failureCommandIndex} />
+  ) : (
+    <StandaloneEntry {...props} />
+  );
+});
+
+function StandaloneEntry(props: JournalRowProps) {
+  const { commandIndex } = useFailureRelatedCommandIndex(props.invocation);
+  return <EntryContent {...props} failureCommandIndex={commandIndex} />;
+}
+
+function EntryContent({
+  failureCommandIndex,
+  invocation,
+  entry,
+  depth,
+  nextDepth,
+  parentCommand,
+  compact = false,
+  showEventTime = false,
+  trailing,
+  lineHref,
+  isLineSelected = false,
+  onLineClick,
+}: JournalRowProps & { failureCommandIndex?: number }) {
   const length =
     invocation?.journal_commands_size ?? invocation?.journal_size ?? 1;
   const numOfDigits = digitCount(length);
 
   const isPaused = invocation?.status === 'paused';
-  const { commandIndex: failureCommandIndex } =
-    useFailureRelatedCommandIndex(invocation);
   const { detail, disableAwaitingHighlight, disableExpand, isFit } =
     useJournalEntriesContext();
   const { base: tail, line: tailLine } = tailStyles({
@@ -403,4 +419,4 @@ export const Entry = memo(function Entry({
       </div>
     </EntryCodecProvider>
   );
-});
+}

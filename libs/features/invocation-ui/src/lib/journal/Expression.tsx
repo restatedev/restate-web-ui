@@ -1,7 +1,8 @@
+import { JournalPopoverContent } from './JournalPopoverContent';
 import { Button } from '@restate/ui-button';
 import { DropdownSection } from '@restate/ui-dropdown';
 import { tv } from '@restate/util-styles';
-import { Popover, PopoverContent, PopoverTrigger } from '@restate/ui-popover';
+import { Popover, PopoverTrigger } from '@restate/ui-popover';
 import { preloadEditor } from '@restate/ui-editor';
 import { ReactNode } from 'react';
 
@@ -193,7 +194,7 @@ export function InputOutput({
     <div className={base()}>
       <span
         className={value()}
-        onPointerEnter={preloadEditor}
+        onPointerDownCapture={preloadEditor}
         onFocus={preloadEditor}
       >
         <Popover>
@@ -220,7 +221,7 @@ export function InputOutput({
               </Button>
             </PopoverTrigger>
           )}
-          <PopoverContent>
+          <JournalPopoverContent>
             <DropdownSection
               className={content({ className })}
               title={
@@ -233,7 +234,7 @@ export function InputOutput({
             >
               {popoverContent}
             </DropdownSection>
-          </PopoverContent>
+          </JournalPopoverContent>
         </Popover>
       </span>
     </div>

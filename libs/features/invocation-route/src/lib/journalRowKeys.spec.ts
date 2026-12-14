@@ -64,7 +64,7 @@ describe('getRowChunks', () => {
       ...rows.slice(11),
     ]);
 
-    expect(new Set(chunks)).toEqual(new Set([0, 1, 2]));
+    expect(new Set(chunks).size).toBe(8);
     expect([...expanded.slice(0, 11), ...expanded.slice(81)]).toEqual(chunks);
     expect(new Set(expanded.slice(11, 81))).toEqual(new Set([0]));
 
@@ -72,7 +72,7 @@ describe('getRowChunks', () => {
       row('inv_parent', { category: 'event', type: 'Event: TransientError' }),
     );
     expect(new Set(getRowChunks([...rows.slice(0, 1), ...retries])).size).toBe(
-      9,
+      26,
     );
   });
 });
