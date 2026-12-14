@@ -307,6 +307,21 @@ describe('buildTimelineWarp', () => {
     },
   );
 
+  it('cuts a loop of polls after a pause that stays linear', () => {
+    const activity = [
+      ...busy(0, 2),
+      ...busy(152 * SECOND, 1),
+      ...Array.from({ length: 21 }, (_, index) =>
+        busy(158 * SECOND + index * 4 * SECOND, 1),
+      ).flat(),
+    ];
+    const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 550 });
+    expect(
+      warp.gaps.filter((gap) => !gap.isThin).map((gap) => gap.end - gap.start),
+    ).toEqual([150_100]);
+    expect(warp.gaps.filter((gap) => gap.isThin)).toHaveLength(20);
+  });
+
   it('shows at most ten breaks', () => {
     const { activity } = withPauses(
       ...[1, 1.6, 2.6, 4.2, 7, 11, 18, 29, 47, 75, 120, 190].map(

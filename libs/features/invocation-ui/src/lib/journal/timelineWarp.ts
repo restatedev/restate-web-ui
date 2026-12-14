@@ -211,59 +211,51 @@ function pickGaps(
   referencePx: number,
   widthPx: number,
 ) {
-  const groups = groupSimilar(holes);
-  const chosen: { length: number; isThin: boolean }[] = [];
-  const prefix: {
-    breaksPx: number;
-    hiddenLength: number;
-    shortestLabeled: number;
-    shortestThin: number;
-  }[] = [];
-  let hiddenLength = 0;
-  let shortestLabeled = Infinity;
-  let shortestThin = Infinity;
+  const isThinGroup = (group: Hole[]) => group.length >= THIN_FROM;
+  const sumBreaksPx = (groups: Hole[][]) =>
+    getUncappedWidthsPx(
+      groups.flatMap((group) =>
+        group.map((hole) => ({
+          length: lengthOf(hole),
+          isThin: isThinGroup(group),
+        })),
+      ),
+    ).reduce((sum, px) => sum + px, 0);
+  const picked: Hole[][] = [];
   let breaks = 0;
-  for (const group of groups) {
-    const isThin = group.length >= THIN_FROM;
-    breaks += isThin ? 1 : group.length;
-    const members = group.map((hole) => ({ length: lengthOf(hole), isThin }));
-    const breaksPx = getUncappedWidthsPx([...chosen, ...members]).reduce(
-      (sum, px) => sum + px,
-      0,
-    );
-    if (breaks > MAX_BREAKS || breaksPx > referencePx * MAX_BREAKS_SHARE) {
+  for (const group of groupSimilar(holes)) {
+    breaks += isThinGroup(group) ? 1 : group.length;
+    if (
+      breaks > MAX_BREAKS ||
+      sumBreaksPx([...picked, group]) > referencePx * MAX_BREAKS_SHARE
+    ) {
       break;
     }
-    chosen.push(...members);
-    hiddenLength += members.reduce((sum, member) => sum + member.length, 0);
-    const shortestMember = lengthOf(group.at(-1)!);
-    if (isThin) {
-      shortestThin = Math.min(shortestThin, shortestMember);
-    } else {
-      shortestLabeled = Math.min(shortestLabeled, shortestMember);
-    }
-    prefix.push({ breaksPx, hiddenLength, shortestLabeled, shortestThin });
+    picked.push(group);
   }
-  let count = prefix.length;
-  while (count > 0) {
-    const { breaksPx, hiddenLength, shortestLabeled, shortestThin } =
-      prefix[count - 1]!;
+  while (picked.length > 0) {
+    const breaksPx = sumBreaksPx(picked);
+    const hiddenLength = picked
+      .flat()
+      .reduce((sum, hole) => sum + lengthOf(hole), 0);
     const keptLength = Math.max(1, totalSpan - hiddenLength);
     const shownBreaksPx = Math.min(breaksPx, widthPx * MAX_BREAKS_SHARE);
     const shownPxPerMs = (widthPx - shownBreaksPx) / keptLength;
     const referencePxPerMs = (referencePx - breaksPx) / keptLength;
-    if (
-      shortestLabeled * shownPxPerMs >= MIN_WORTH_PX &&
-      shortestThin * referencePxPerMs >= MIN_WORTH_PX
-    ) {
+    const notWorth = picked.findLastIndex(
+      (group) =>
+        lengthOf(group.at(-1)!) *
+          (isThinGroup(group) ? referencePxPerMs : shownPxPerMs) <
+        MIN_WORTH_PX,
+    );
+    if (notWorth < 0) {
       break;
     }
-    count--;
+    picked.splice(notWorth, 1);
   }
-  return groups
-    .slice(0, count)
+  return picked
     .flatMap((group) => {
-      const isThin = group.length >= THIN_FROM;
+      const isThin = isThinGroup(group);
       return group.map((hole) => ({
         ...hole,
         isThin,
