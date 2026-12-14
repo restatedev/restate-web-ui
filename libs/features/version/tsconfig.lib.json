@@ -38,10 +38,13 @@
   "include": ["src/**/*.js", "src/**/*.jsx", "src/**/*.ts", "src/**/*.tsx"],
   "references": [
     {
-      "path": "../restate-context/tsconfig.lib.json"
+      "path": "../../util/styles/tsconfig.lib.json"
     },
     {
       "path": "../../ui/tooltip/tsconfig.lib.json"
+    },
+    {
+      "path": "../restate-context/tsconfig.lib.json"
     }
   ]
 }
