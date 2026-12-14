@@ -32,6 +32,7 @@ import {
   InvocationsSidebarItem,
   WorkflowsSidebarItem,
   VirtualObjectsSidebarItem,
+  SessionObjectsSidebarItem,
   StateSidebarItem,
   LimitsSidebarItem,
   IntrospectionSidebarItem,
@@ -404,6 +405,9 @@ function SidebarPanels() {
         <InvocationsSidebarItem preserveSearchParams={PRESERVED_QUERY_PARAMS} />
         <WorkflowsSidebarItem preserveSearchParams={PRESERVED_QUERY_PARAMS} />
         <VirtualObjectsSidebarItem
+          preserveSearchParams={PRESERVED_QUERY_PARAMS}
+        />
+        <SessionObjectsSidebarItem
           preserveSearchParams={PRESERVED_QUERY_PARAMS}
         />
         <StateSidebarItem preserveSearchParams={PRESERVED_QUERY_PARAMS} />

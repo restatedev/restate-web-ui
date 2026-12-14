@@ -123,6 +123,7 @@ const INBOX_COLUMNS = [
 function renderInboxCell(
   entry: InboxEntry,
   column: PanelTableColumn<InboxColumnId>,
+  readOnlyHandlers?: ReadonlySet<string>,
 ) {
   if (column.id === 'actions') {
     return (
@@ -156,6 +157,13 @@ function renderInboxCell(
               }
         }
         invocation={invocation}
+        trail={
+          column.id === 'target_handler_name' &&
+          invocation?.target_handler_name &&
+          readOnlyHandlers?.has(invocation.target_handler_name) ? (
+            <Badge size="xs">read-only</Badge>
+          ) : undefined
+        }
       />
     );
   }
@@ -235,6 +243,7 @@ function InboxEntriesTable({
   batchActions = false,
   inboxFilters = [],
   inboxCount,
+  readOnlyHandlers,
 }: {
   ariaLabel: string;
   rows: InboxEntry[];
@@ -248,6 +257,7 @@ function InboxEntriesTable({
   batchActions?: boolean;
   inboxFilters?: FilterItem[];
   inboxCount?: number;
+  readOnlyHandlers?: ReadonlySet<string>;
 }) {
   const { baseUrl } = useRestateContext();
   const location = useLocation();
@@ -269,7 +279,7 @@ function InboxEntriesTable({
         isLoading={isPending}
         error={error}
         numOfRows={6}
-        bodyDependencies={[rows, error]}
+        bodyDependencies={[rows, error, readOnlyHandlers]}
         onRowAction={(rowId) => {
           const row = rows.find(({ id }) => id === String(rowId));
           if (row?.kind === 'invocation') {
@@ -290,7 +300,9 @@ function InboxEntriesTable({
             description={emptyDescription}
           />
         }
-        renderCell={renderInboxCell}
+        renderCell={(entry, column) =>
+          renderInboxCell(entry, column, readOnlyHandlers)
+        }
       />
       {truncated && (
         <div className="px-4 pt-3 text-xs text-muted">
@@ -348,11 +360,13 @@ export function VirtualObjectInvocations({
   dataUpdatedAt,
   error,
   isPending,
+  readOnlyHandlers,
 }: {
   data?: InvocationsResponse;
   dataUpdatedAt?: number;
   error: Error | null;
   isPending: boolean;
+  readOnlyHandlers?: ReadonlySet<string>;
 }) {
   const rows = useMemo<InboxEntry[]>(
     () =>
@@ -376,6 +390,7 @@ export function VirtualObjectInvocations({
         emptyTitle="No recent invocations"
         emptyDescription="Invocations for this Virtual Object will appear here while they are retained."
         recent
+        readOnlyHandlers={readOnlyHandlers}
       />
     </SnapshotTimeProvider>
   );

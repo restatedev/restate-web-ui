@@ -150,11 +150,26 @@ export function Expression({
 }
 
 const inputOutputStyles = tv({
-  base: 'contents items-center gap-1 rounded-md py-0 pl-0.5 text-2xs text-secondary',
+  base: 'contents items-center gap-1 rounded-md py-0 pl-0.5',
   slots: {
-    value: 'mr-0.5 contents font-mono leading-5 font-semibold text-muted',
+    value: 'mr-0.5 contents font-mono leading-5',
     content:
       'mb-1 w-[90vw] max-w-[min(90vw,600px)] min-w-80 overflow-auto py-0 pr-0 pl-4',
+  },
+  variants: {
+    variant: {
+      value: {
+        base: 'text-2xs text-secondary',
+        value: 'font-semibold text-muted',
+      },
+      name: {
+        value: 'font-medium text-tertiary',
+        content: 'w-auto max-w-80 min-w-56',
+      },
+    },
+  },
+  defaultVariants: {
+    variant: 'value',
   },
 });
 
@@ -165,6 +180,7 @@ interface InputOutputProps {
   popoverTitle?: string;
   waterMark?: ReactNode;
   isValueHidden?: boolean;
+  variant?: 'value' | 'name';
 }
 
 const InputOutputContext = createContext<InputOutputProps | null>(null);
@@ -176,8 +192,8 @@ function InputOutputLabel() {
 function InputOutputContent() {
   const props = use(InputOutputContext);
   if (!props) return null;
-  const { className, popoverTitle, waterMark, popoverContent } = props;
-  const { content } = inputOutputStyles();
+  const { className, popoverTitle, waterMark, popoverContent, variant } = props;
+  const { content } = inputOutputStyles({ variant });
   return (
     <DropdownSection
       className={content({ className })}
@@ -195,8 +211,14 @@ function InputOutputContent() {
 }
 
 export function InputOutput(props: InputOutputProps) {
-  const { popoverContent, name, isValueHidden = false, popoverTitle } = props;
-  const { base, value } = inputOutputStyles();
+  const {
+    popoverContent,
+    name,
+    isValueHidden = false,
+    popoverTitle,
+    variant,
+  } = props;
+  const { base, value } = inputOutputStyles({ variant });
   if (!popoverContent) {
     return (
       <div className={base()}>
@@ -217,6 +239,7 @@ export function InputOutput(props: InputOutputProps) {
       <InputOutputPopover
         isValueHidden={isValueHidden}
         popoverTitle={popoverTitle}
+        variant={variant}
       />
     </InputOutputContext>
   );
@@ -225,8 +248,9 @@ export function InputOutput(props: InputOutputProps) {
 const InputOutputPopover = memo(function InputOutputPopover({
   isValueHidden,
   popoverTitle,
-}: Pick<InputOutputProps, 'isValueHidden' | 'popoverTitle'>) {
-  const { base, value } = inputOutputStyles();
+  variant,
+}: Pick<InputOutputProps, 'isValueHidden' | 'popoverTitle' | 'variant'>) {
+  const { base, value } = inputOutputStyles({ variant });
   return (
     <div className={base()}>
       <span

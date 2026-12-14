@@ -1,5 +1,18 @@
 export * from './lib/invocations.route';
 export {
+  BatchBannerCell,
+  type BatchBannerRow,
+  isBatchBannerRow,
+  LoadMoreButton,
+  type LoadMoreState,
+  withBatchBanners,
+} from './lib/BatchBanner';
+export {
+  SortMenu,
+  type SortMenuItem,
+  type SortMenuOrder,
+} from './lib/QueryButton';
+export {
   FilterChip as ClauseChip,
   FilterShortcutTrigger as FiltersTrigger,
 } from '@restate/ui-filter-builder';

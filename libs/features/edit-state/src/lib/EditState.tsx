@@ -30,8 +30,10 @@ import {
 } from 'react';
 import {
   convertStateToObject,
+  isSessionObjectService,
   useGetVirtualObjectInbox,
   useGetVirtualObjectLock,
+  useServiceDetails,
 } from '@restate/data-access-admin-api-hooks';
 import { showSuccessNotification } from '@restate/ui-notification';
 import { Icon, IconName } from '@restate/ui-icons';
@@ -201,6 +203,11 @@ function EditStateInner({
     scope,
     activityQueryOptions,
   );
+  const serviceDetails = useServiceDetails(String(service), {
+    enabled: Boolean(service && isOpen),
+  });
+  const isEditBlocked =
+    !isDeleting && isSessionObjectService(serviceDetails.data);
   const queryClient = useQueryClient();
   const hasActiveInvocations =
     Boolean(lock.data?.lockHolder) ||
@@ -276,6 +283,7 @@ function EditStateInner({
         stateKey={key}
         hasActiveInvocations={hasActiveInvocations}
         isDeleting={isDeleting}
+        isEditBlocked={isEditBlocked}
         isFetching={isFetching}
         error={error}
         onSubmit={submitHandler}
@@ -666,6 +674,7 @@ function StateDialogContent({
   stateKey: key,
   hasActiveInvocations,
   isDeleting,
+  isEditBlocked,
   isFetching,
   title,
   subtitle,
@@ -678,6 +687,7 @@ function StateDialogContent({
   stateKey?: string;
   hasActiveInvocations?: boolean;
   isDeleting?: boolean;
+  isEditBlocked?: boolean;
   isFetching?: boolean;
   isSubmitting?: boolean;
   isFetchingState?: boolean;
@@ -702,44 +712,52 @@ function StateDialogContent({
             </div>
           )}
         </div>
-        <Callout
-          intent={isWarning ? 'warning' : 'info'}
-          isPending={isFetching}
-          className="mt-2"
-        >
-          {hasActiveInvocations
-            ? 'Currently, there are active invocations associated with this key. This mutation will be queued for processing once those invocations are complete.'
-            : 'This mutation will be enqueued to be processed after any active invocations on this key.'}
-          {hasActiveInvocations && isPartial && (
-            <>
-              <br />
-              If the state of this key changes before this mutation is
-              processed, the mutation will be discarded.
-            </>
-          )}
-          {!isPartial && (
-            <>
-              <br />
-              {isDeleting ? (
-                <>
-                  All state for this key will be <strong>deleted</strong>.
-                </>
-              ) : (
-                <>
-                  The new state will <strong>replace</strong> the previous
-                  state.
-                </>
-              )}
-            </>
-          )}
-        </Callout>
+        {isEditBlocked ? (
+          <Callout intent="danger" className="mt-2">
+            This key belongs to a Session Object. Its state is the key’s SQLite
+            database, so editing it here would break the database. You can still
+            delete all of its state.
+          </Callout>
+        ) : (
+          <Callout
+            intent={isWarning ? 'warning' : 'info'}
+            isPending={isFetching}
+            className="mt-2"
+          >
+            {hasActiveInvocations
+              ? 'Currently, there are active invocations associated with this key. This mutation will be queued for processing once those invocations are complete.'
+              : 'This mutation will be enqueued to be processed after any active invocations on this key.'}
+            {hasActiveInvocations && isPartial && (
+              <>
+                <br />
+                If the state of this key changes before this mutation is
+                processed, the mutation will be discarded.
+              </>
+            )}
+            {!isPartial && (
+              <>
+                <br />
+                {isDeleting ? (
+                  <>
+                    All state for this key will be <strong>deleted</strong>.
+                  </>
+                ) : (
+                  <>
+                    The new state will <strong>replace</strong> the previous
+                    state.
+                  </>
+                )}
+              </>
+            )}
+          </Callout>
+        )}
         <Form
           id={formId}
           method="POST"
           action={`/services/${service}/state`}
           onSubmit={onSubmit}
         >
-          {children}
+          {!isEditBlocked && children}
 
           <DialogFooter>
             <div className="flex flex-col gap-2">
@@ -757,6 +775,7 @@ function StateDialogContent({
                 <SubmitButton
                   form={formId}
                   className="flex-auto"
+                  disabled={isEditBlocked}
                   {...(isFetchingState && { isPending: true })}
                   variant={isDeleting ? 'destructive' : 'primary'}
                 >

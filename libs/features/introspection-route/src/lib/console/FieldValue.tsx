@@ -6,9 +6,10 @@ import { tv } from '@restate/util-styles';
 const styles = tv({
   slots: {
     nullValue: 'font-mono text-2xs text-subtle',
-    idBox: 'inline-flex max-w-full align-top',
+    idBox: 'flex max-w-full min-w-0 align-top',
     relative: 'text-muted',
-    json: 'mt-0.5 overflow-x-auto rounded-lg bg-subtle p-2 font-mono text-xs leading-5 whitespace-pre-wrap text-secondary',
+    json: 'mt-0.5 max-h-96 overflow-auto rounded-lg bg-subtle p-2 font-mono text-xs leading-5 whitespace-pre-wrap text-secondary',
+    text: 'block max-h-96 overflow-y-auto whitespace-pre-wrap',
   },
 });
 
@@ -50,7 +51,7 @@ export function FieldValue({ value }: { value: unknown }) {
     if (/^inv_\w+$/.test(value)) {
       return (
         <span className={s.idBox()}>
-          <InvocationId id={value} />
+          <InvocationId id={value} density="fit" truncateInMiddle />
         </span>
       );
     }
@@ -61,7 +62,7 @@ export function FieldValue({ value }: { value: unknown }) {
     if (json) {
       return <pre className={s.json()}>{json}</pre>;
     }
-    return <span>{value}</span>;
+    return <span className={s.text()}>{value}</span>;
   }
   if (typeof value === 'object') {
     return <pre className={s.json()}>{JSON.stringify(value, null, 2)}</pre>;

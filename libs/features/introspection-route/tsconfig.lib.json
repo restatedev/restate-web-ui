@@ -57,6 +57,12 @@
       "path": "../../data-access/admin-api/tsconfig.lib.json"
     },
     {
+      "path": "../../util/panel/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/layout/tsconfig.lib.json"
+    },
+    {
       "path": "../../ui/disclosure/tsconfig.lib.json"
     },
     {

@@ -222,6 +222,7 @@ export function InvocationStatusBadge({
   mini = false,
   density,
   details,
+  size,
   children,
 }: PropsWithChildren<{
   status: InvocationComputedStatus2;
@@ -235,15 +236,16 @@ export function InvocationStatusBadge({
   density?: StatusDensity;
   /** Shows on hover over the status label. */
   details?: ReactNode;
+  size?: 'xs';
 }>) {
   const variant = getBadgeVariant(status, isRetrying);
   const isCompact = useInvocationTableLook() === 'compact';
   const isInFitStatus = useStatusFit();
-  const isFit = density ? density === 'fit' : isInFitStatus;
+  const isFit = !size && (density ? density === 'fit' : isInFitStatus);
   return (
     <Badge
       intent={variant}
-      size={isFit ? 'sm' : undefined}
+      size={size ?? (isFit ? 'sm' : undefined)}
       className={styles({
         className,
         status,
@@ -265,6 +267,24 @@ export function InvocationStatusBadge({
           {STATUS_LABEL[status]}
         </Ellipsis>
       )}
+      {children}
+    </Badge>
+  );
+}
+
+export function NeutralStatusBadge({
+  children,
+  density,
+  size,
+}: PropsWithChildren<{ density?: StatusDensity; size?: 'xs' }>) {
+  const isInFitStatus = useStatusFit();
+  const isFit = !size && (density ? density === 'fit' : isInFitStatus);
+  return (
+    <Badge
+      intent="neutral"
+      size={size ?? (isFit ? 'sm' : undefined)}
+      className={styles({ variant: 'neutral', isFit })}
+    >
       {children}
     </Badge>
   );

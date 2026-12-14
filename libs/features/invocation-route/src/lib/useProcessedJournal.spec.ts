@@ -10,6 +10,7 @@ const COMPACT: JournalDetail = {
   completions: false,
   lifecycle: false,
   hidden: false,
+  commits: false,
   size: false,
 };
 

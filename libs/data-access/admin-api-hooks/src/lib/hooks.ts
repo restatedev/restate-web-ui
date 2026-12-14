@@ -423,6 +423,48 @@ export function useSqlQuery(
   };
 }
 
+function keepSqlResults<T>(results: T) {
+  return results;
+}
+
+export function useSqlQueries(
+  queries: string[],
+  options?: {
+    refetchOnMount?: boolean;
+    refetchOnWindowFocus?: boolean;
+    refetchOnReconnect?: boolean;
+    staleTime?: number;
+  },
+) {
+  const enabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+  return useQueries({
+    queries: queries.map((query) => {
+      const queryOptions = adminApi('query', '/query', 'post', {
+        baseUrl,
+        body: { query },
+        parameters: { query: { name: 'sql-console' } },
+        headers: { [QUERY_ORIGIN_HEADER]: 'user' satisfies QueryOrigin },
+      });
+      return {
+        ...queryOptions,
+        ...options,
+        queryFn: async (...args: Parameters<typeof queryOptions.queryFn>) => {
+          const data = await queryOptions.queryFn(...args);
+          if (!data) {
+            throw new Error(
+              'The result is too large to display in the browser. Add a LIMIT or select fewer columns.',
+            );
+          }
+          return data as SqlQueryData;
+        },
+        enabled: Boolean(query) && enabled,
+      };
+    }),
+    combine: keepSqlResults,
+  });
+}
+
 export function useListDrainedDeployments(
   options?: HookQueryOptions<'/query/deployments/drained', 'get'>,
 ) {
@@ -1991,6 +2033,7 @@ export function useGetVirtualObjectInvocations(
     '/query/virtual-objects/{service}/instances/{key}/invocations',
     'get'
   >,
+  excludeHandlers: string[] = [],
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
@@ -2003,7 +2046,12 @@ export function useGetVirtualObjectInvocations(
       resolvedPath: `/query/virtual-objects/${encodeURIComponent(serviceName)}/instances/${encodeURIComponent(key)}/invocations`,
       parameters: {
         path: { service: serviceName, key },
-        query: { scope },
+        query: {
+          scope,
+          ...(excludeHandlers.length > 0
+            ? { excludeHandler: excludeHandlers }
+            : {}),
+        },
       },
     },
   );

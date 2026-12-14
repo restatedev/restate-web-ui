@@ -37,6 +37,7 @@ import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
 import type { Key } from 'react-aria-components';
 import {
+  type CellFormat,
   IntrospectionServicesContext,
   renderIntrospectionCell,
 } from '../IntrospectionCell';
@@ -448,18 +449,25 @@ function OpenRowCell({ index }: { index: number }) {
   );
 }
 
-function renderResultCell(item: ResultItem, { id }: { id: string }) {
-  if (id === OPEN_COLUMN) {
-    return <OpenRowCell key={id} index={Number(item.id)} />;
-  }
-  return item.row[id] === undefined || item.row[id] === null ? (
-    <Cell key={id} className={cellStyles.nullCell()}>
-      <span className={cellStyles.nullValue()}>NULL</span>
-    </Cell>
-  ) : (
-    renderIntrospectionCell(id, item.row)
-  );
+function resultCellRenderer(format: CellFormat) {
+  return function renderResultCell(item: ResultItem, { id }: { id: string }) {
+    if (id === OPEN_COLUMN) {
+      return <OpenRowCell key={id} index={Number(item.id)} />;
+    }
+    return item.row[id] === undefined || item.row[id] === null ? (
+      <Cell key={id} className={cellStyles.nullCell()}>
+        <span className={cellStyles.nullValue()}>NULL</span>
+      </Cell>
+    ) : (
+      renderIntrospectionCell(id, item.row, format)
+    );
+  };
 }
+
+const CELL_RENDERERS = {
+  auto: resultCellRenderer('auto'),
+  plain: resultCellRenderer('plain'),
+} satisfies Record<CellFormat, ReturnType<typeof resultCellRenderer>>;
 
 const ID_VALUE = /^(inv|vq|dp)_/;
 const DATE_VALUE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -477,12 +485,14 @@ function minColumnWidth(column: string, rows: RunOutcome['rows']) {
   return Math.min(200, Math.max(100, Math.round(24 + longest * 7.5)));
 }
 
-const ResultTable = memo(function ResultTable({
+export const ResultTable = memo(function ResultTable({
   outcome,
   onOpenRow,
+  cellFormat = 'auto',
 }: {
   outcome: RunOutcome;
   onOpenRow?: (index: number) => void;
+  cellFormat?: CellFormat;
 }) {
   const s = styles();
   const services = useIntrospectionServices();
@@ -569,7 +579,7 @@ const ResultTable = memo(function ResultTable({
               rowDataAttributes={rowAttributes}
               rowDependencies={[columns]}
               onRowAction={onRowAction}
-              renderCell={renderResultCell}
+              renderCell={CELL_RENDERERS[cellFormat]}
             />
           </div>
         </OpenRowContext>

@@ -541,7 +541,13 @@ function LazyValue({
       'value',
     );
 
-  if (!entry || !invocationId || hideOutput || isHiddenPendingEntry) {
+  if (
+    !entry ||
+    !invocationId ||
+    hideOutput ||
+    isHiddenPendingEntry ||
+    (entry.attemptKey && !data && !failure?.message)
+  ) {
     return null;
   }
 
@@ -622,7 +628,7 @@ function LazyInput({
   const parametersData = rawData?.parameters;
   const headersData = rawData?.headers;
 
-  if (!entry || !invocationId) {
+  if (!entry || !invocationId || (entry.attemptKey && !parametersData)) {
     return null;
   }
 

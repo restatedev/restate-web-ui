@@ -24,6 +24,7 @@ export {
   useInvocationsLastQuery,
 } from './lib/useInvocationsMemory';
 export { StateSidebarItem } from './lib/StateSidebarItem';
+export { SessionObjectsSidebarItem } from './lib/SessionObjectsSidebarItem';
 export {
   VirtualObjectsSidebarItem,
   useRecentVirtualObjectInstance,

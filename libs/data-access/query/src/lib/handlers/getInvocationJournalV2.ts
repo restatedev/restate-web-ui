@@ -37,6 +37,11 @@ import {
 } from './journalCache.js';
 import { toVqueueStatus } from './vqueue.js';
 import {
+  convertSessionEvents,
+  isSessionEvent,
+  isSessionJournal,
+} from '../sessionJournal.js';
+import {
   focusEntryQuery,
   getVqueueSnapshot,
   type FocusEntryRow,
@@ -145,9 +150,10 @@ function getLastPausedFailure(
 
 function convertJournalEntries(
   journalRows: JournalRawEntry[],
-  eventRows: JournalEventRow[],
+  allEventRows: JournalEventRow[],
   invocation: InvocationV2,
 ) {
+  let eventRows = allEventRows;
   const futureEntriesRegistry = createFutureEntriesRegistry(invocation);
   const conversionContext: JournalEntryConversionContext = {
     future: futureEntriesRegistry,
@@ -155,6 +161,14 @@ function convertJournalEntries(
     signalEntryByIndex: new Map<number, JournalEntryV2>(),
     signalEntriesByName: new Map<string, JournalEntryV2[]>(),
   };
+
+  const isSession = isSessionJournal(eventRows);
+  const sessionEventRows = isSession ? eventRows.filter(isSessionEvent) : [];
+  if (isSession) {
+    eventRows = eventRows.filter(
+      (row) => !isSessionEvent(row) && row.event_type !== 'TransientError',
+    );
+  }
 
   let commandCount = 0;
   const eventsEntries = eventRows.map(
@@ -217,11 +231,46 @@ function convertJournalEntries(
     conversionContext,
     allocateSyntheticIndex,
   );
-  return sortJournalEntries([
+  const sorted = sortJournalEntries([
     ...entries,
     ...futureEntries,
     ...lifeCycleEntries,
   ]);
+  if (!isSession) {
+    return sorted;
+  }
+  const sessionEntries = convertSessionEvents(
+    sessionEventRows,
+    allocateSyntheticIndex,
+  ) as JournalEntryV2[];
+  return mergeByStart(sorted, sessionEntries);
+}
+
+function mergeByStart(
+  entries: JournalEntryV2[],
+  sessionEntries: JournalEntryV2[],
+) {
+  const time = (entry?: JournalEntryV2) =>
+    entry?.start ? new Date(entry.start).getTime() : -Infinity;
+  const merged: JournalEntryV2[] = [];
+  let next = 0;
+  for (const entry of entries) {
+    const isLater =
+      entry.type !== 'Input' &&
+      entry.type !== 'Created' &&
+      entry.type !== 'Pending' &&
+      entry.type !== 'Scheduled' &&
+      entry.type !== 'Running';
+    while (
+      isLater &&
+      next < sessionEntries.length &&
+      time(sessionEntries[next]) <= time(entry)
+    ) {
+      merged.push(sessionEntries[next++]!);
+    }
+    merged.push(entry);
+  }
+  return [...merged, ...sessionEntries.slice(next)];
 }
 
 function journalEntriesSql(
@@ -275,6 +324,13 @@ export async function getInvocationJournalV2(
   const rawInvocation = invocationQuery.rows.at(0);
   let journalRows = journalQuery.rows as JournalRawEntry[];
   let eventRows = eventsQuery.rows as JournalEventRow[];
+  if (isSessionJournal(eventRows)) {
+    const orderedEventsQuery = await this.query(
+      `SELECT lsn, after_journal_entry_index, appended_at, event_type, event_json from sys_journal_events WHERE id = ${invocationIdSql} ORDER BY lsn`,
+      'invocations/journal-events',
+    );
+    eventRows = orderedEventsQuery.rows as JournalEventRow[];
+  }
   if (cached && rawInvocation) {
     if (isSameJournalEvents(cached.events, eventRows)) {
       eventRows = cached.events;

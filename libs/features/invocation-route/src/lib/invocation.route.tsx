@@ -21,7 +21,11 @@ import { JournalV2 } from './JournalV2';
 import { LAST_FAILURE_HASH } from './journalLineLinks';
 import { findOwnPauseOrRetry } from './problemRows';
 import { useRestateContext } from '@restate/features-restate-context';
-import { ServiceTarget } from '@restate/features-service-target';
+import {
+  ServiceTarget,
+  type ServiceTargetLinks,
+} from '@restate/features-service-target';
+import { serviceHref } from '@restate/util-panel';
 import { tv } from '@restate/util-styles';
 import { Copy } from '@restate/ui-copy';
 import { useEffect, useMemo, useRef } from 'react';
@@ -42,6 +46,7 @@ import { useInvocationsRecent } from '@restate/util-sidebar-nav';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { CardGrid } from '@restate/ui-card';
 import { Skeleton } from '@restate/ui-loading';
+import { sessionObjectKeyHref } from '@restate/features-virtual-object-instance';
 
 const lastFailureContainer = tv({
   base: 'z-20 min-w-0 origin-bottom-right rounded-2xl p-0',
@@ -156,6 +161,36 @@ function Component() {
   const isFailed = !!journalAndInvocationData?.completion_failure;
 
   const { OnboardingGuide } = useRestateContext();
+  const isSessionObject = Boolean(
+    journalAndInvocationData?.journal?.entries?.some(
+      (entry) => entry.type === 'Attempt',
+    ),
+  );
+  const sessionObjectLinks = useMemo<ServiceTargetLinks | undefined>(() => {
+    const service = journalAndInvocationData?.target_service_name;
+    const key = journalAndInvocationData?.target_service_key;
+    const handler = journalAndInvocationData?.target_handler_name;
+    if (!isSessionObject || !service || key === undefined) {
+      return undefined;
+    }
+    const object = {
+      href: sessionObjectKeyHref(baseUrl, service, key),
+      ariaLabel: `Open Session Object ${service}/${key}`,
+    };
+    return {
+      service: object,
+      serviceKey: object,
+      ...(handler
+        ? { handler: { href: serviceHref(baseUrl, { service, handler }) } }
+        : {}),
+    };
+  }, [
+    baseUrl,
+    isSessionObject,
+    journalAndInvocationData?.target_handler_name,
+    journalAndInvocationData?.target_service_key,
+    journalAndInvocationData?.target_service_name,
+  ]);
 
   if (error && !journalAndInvocationData) {
     return <InvocationUnavailable id={id} error={error} />;
@@ -185,6 +220,7 @@ function Component() {
               handler={journalAndInvocationData.target_handler_name}
               serviceType={journalAndInvocationData.target_service_ty}
               variant="header"
+              links={sessionObjectLinks}
               className="min-w-0 flex-[0_1_auto]"
             />
           )}
@@ -220,6 +256,7 @@ function Component() {
               <InvocationDetailsCard
                 invocation={journalAndInvocationData}
                 vqueueSnapshot={journalAndInvocationData?.vqueueSnapshot}
+                isSessionObject={isSessionObject}
               />
               <InvocationDeploymentCard invocation={journalAndInvocationData} />
             </>

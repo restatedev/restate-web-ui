@@ -31,4 +31,26 @@ describe('renderIntrospectionCell', () => {
     expect(screen.queryByRole('link')).toBeNull();
     expect(screen.getByText(canonicalId)).toBeTruthy();
   });
+
+  it('shows plain values exactly as stored', () => {
+    render(
+      <>
+        {renderIntrospectionCell('price', { price: '1.50' }, 'plain')}
+        {renderIntrospectionCell('big', { big: '9007199254740993' }, 'plain')}
+        {renderIntrospectionCell('name', { name: 'dp_123' }, 'plain')}
+      </>,
+    );
+
+    expect(screen.getByText('1.50')).toBeTruthy();
+    expect(screen.getByText('9007199254740993')).toBeTruthy();
+    expect(screen.getByText('dp_123')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('still links invocation ids in plain values', () => {
+    const id = 'inv_18cx8m8ncFOM6d69099obI7DZNDIG1ex2x';
+    render(renderIntrospectionCell('turn_id', { turn_id: id }, 'plain'));
+
+    expect(screen.getByRole('link', { name: id })).toBeTruthy();
+  });
 });

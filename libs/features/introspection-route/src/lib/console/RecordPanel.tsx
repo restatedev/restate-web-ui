@@ -1,4 +1,5 @@
 import {
+  type ReactNode,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -26,7 +27,7 @@ const RECORD_OPEN = 'data-record-open';
 
 const styles = tv({
   slots: {
-    root: 'absolute inset-x-0 bottom-0 z-20 flex h-[max(100%,min(28rem,52dvh))] flex-col overflow-hidden rounded-t-xl border-x border-t border-default bg-surface shadow-[0_-12px_32px_-20px_--theme(--box-shadow-color-default/30%)] outline-none',
+    root: 'z-20 flex flex-col overflow-hidden bg-surface outline-none',
     head: 'flex h-11 shrink-0 items-center gap-1 border-b border-default bg-subtle pr-2 pl-2',
     title: 'ml-1.5 text-sm font-medium text-primary tabular-nums',
     total: 'font-normal text-muted',
@@ -53,16 +54,41 @@ const styles = tv({
     none: 'col-span-3 px-2 py-3 text-xs text-muted',
   },
   variants: {
-    isClosing: {
-      true: {
+    placement: {
+      dock: {
+        root: 'absolute inset-x-0 bottom-0 h-[max(100%,min(28rem,52dvh))] rounded-t-xl border-x border-t border-default shadow-[0_-12px_32px_-20px_--theme(--box-shadow-color-default/30%)]',
+      },
+      panel: {
+        root: '-mx-3 -mt-7 -mb-3 min-h-0 flex-1 bg-transparent',
+        head: 'border-default bg-transparent pr-1.5 pl-1.5',
+        body: 'px-1',
+        fields:
+          'grid-cols-[minmax(4.5rem,max-content)_minmax(0,1fr)_auto] gap-x-4',
+        name: 'max-w-32',
+      },
+    },
+    isClosing: { true: {}, false: {} },
+  },
+  compoundVariants: [
+    {
+      placement: 'dock',
+      isClosing: true,
+      class: {
         root: 'duration-150 ease-in animate-out fade-out fill-mode-forwards slide-out-to-bottom-4',
       },
-      false: {
+    },
+    {
+      placement: 'dock',
+      isClosing: false,
+      class: {
         root: 'duration-200 ease-out animate-in fade-in slide-in-from-bottom-8',
       },
     },
-  },
+  ],
+  defaultVariants: { placement: 'dock' },
 });
+
+type RecordPlacement = 'dock' | 'panel';
 
 export interface OpenRecord {
   outcome: RunOutcome;
@@ -136,7 +162,12 @@ function releaseSpace() {
   if (below >= extra) area.style.paddingBottom = '';
 }
 
-function revealRow(index: number, panel: HTMLElement, smooth: boolean) {
+function revealRow(
+  index: number,
+  panel: HTMLElement,
+  smooth: boolean,
+  placement: RecordPlacement,
+) {
   const row = document.querySelector(`[data-console-row="${index}"]`);
   const dock = panel.offsetParent;
   if (!row || !dock) return;
@@ -144,7 +175,10 @@ function revealRow(index: number, panel: HTMLElement, smooth: boolean) {
   const header = document.querySelector(
     '[data-console-results] [role="columnheader"]',
   );
-  const bottom = dock.getBoundingClientRect().bottom - panel.offsetHeight - 8;
+  const bottom =
+    placement === 'panel'
+      ? window.innerHeight - 8
+      : dock.getBoundingClientRect().bottom - panel.offsetHeight - 8;
   const top = (header?.getBoundingClientRect().bottom ?? 0) + 8;
   const delta =
     rect.bottom > bottom
@@ -210,16 +244,20 @@ function RecordPanel({
   outcome,
   index,
   isClosing,
+  placement = 'dock',
   onIndex,
   onClose,
   onQuery,
+  renderValue,
 }: {
   outcome: RunOutcome;
   index: number;
   isClosing: boolean;
+  placement?: RecordPlacement;
   onIndex: (index: number, isKeyboard?: boolean) => void;
   onClose: () => void;
   onQuery?: (sql: string) => void;
+  renderValue?: RenderRecordValue;
 }) {
   const ref = useRef<HTMLElement>(null);
   const isFirst = useRef(true);
@@ -227,7 +265,7 @@ function RecordPanel({
   const row = outcome.rows[index];
   const count = outcome.rows.length;
   const hasFilters = outcome.columns.length >= FILTER_FROM;
-  const s = styles({ isClosing });
+  const s = styles({ isClosing, placement });
   const needle = hasFilters ? filter.trim().toLowerCase() : '';
   const fields = row
     ? outcome.columns.filter((column) => {
@@ -274,20 +312,21 @@ function RecordPanel({
 
   useLayoutEffect(() => {
     const dock = ref.current?.offsetParent;
+    if (placement === 'panel') return;
     if (isClosing || !(dock instanceof HTMLElement)) return;
     dock.setAttribute(RECORD_OPEN, '');
     return () => {
       dock.removeAttribute(RECORD_OPEN);
     };
-  }, [isClosing]);
+  }, [isClosing, placement]);
 
   useLayoutEffect(() => {
     const panel = ref.current;
     if (!panel) return;
-    if (isFirst.current) reserveSpace(panel);
-    revealRow(index, panel, isFirst.current);
+    if (isFirst.current && placement === 'dock') reserveSpace(panel);
+    revealRow(index, panel, isFirst.current, placement);
     isFirst.current = false;
-  }, [index]);
+  }, [index, placement]);
 
   useEffect(() => {
     if (!ref.current?.contains(document.activeElement)) {
@@ -363,11 +402,12 @@ function RecordPanel({
         <dl className={s.fields()}>
           {fields.map((column) => {
             const value = row[column];
+            const custom = renderValue?.(column, index);
             return (
               <div key={column} className={s.field()}>
                 <dt className={s.name()}>{column}</dt>
                 <dd className={s.value()}>
-                  <FieldValue value={value} />
+                  {custom ?? <FieldValue value={value} />}
                 </dd>
                 <dd className={s.actions()}>
                   {onQuery &&
@@ -383,7 +423,7 @@ function RecordPanel({
                         </Button>
                       </HoverTooltip>
                     )}
-                  {!isEmptyValue(value) && (
+                  {!custom && !isEmptyValue(value) && (
                     <HoverTooltip content={`Copy ${column}`}>
                       <Copy copyText={copyText(value)} size="xs" />
                     </HoverTooltip>
@@ -453,6 +493,50 @@ export function RecordLayer({
         }}
         onClose={store.close}
         onQuery={onQuery}
+      />
+    </>
+  );
+}
+
+export type RenderRecordValue = (
+  column: string,
+  index: number,
+) => ReactNode | undefined;
+
+export function RecordSidePanel({
+  outcome,
+  index,
+  onIndex,
+  onClose,
+  renderValue,
+}: {
+  outcome: RunOutcome;
+  index: number;
+  onIndex: (index: number) => void;
+  onClose: () => void;
+  renderValue?: RenderRecordValue;
+}) {
+  const [isKeyboard, setIsKeyboard] = useState(false);
+  useEffect(() => {
+    if (!isKeyboard) return;
+    const reset = () => setIsKeyboard(false);
+    document.addEventListener('pointermove', reset, { once: true });
+    return () => document.removeEventListener('pointermove', reset);
+  }, [isKeyboard]);
+  return (
+    <>
+      <RowHighlight index={index} isKeyboard={isKeyboard} />
+      <RecordPanel
+        outcome={outcome}
+        index={index}
+        isClosing={false}
+        placement="panel"
+        onIndex={(next, viaKeyboard = false) => {
+          setIsKeyboard(viaKeyboard);
+          onIndex(next);
+        }}
+        onClose={onClose}
+        renderValue={renderValue}
       />
     </>
   );

@@ -1,8 +1,13 @@
 import { JournalEntryV2 } from '@restate/data-access-admin-api-spec';
 import { useGetInvocationsJournalWithInvocationsV2 } from '@restate/data-access-admin-api-hooks';
 import { useMemo } from 'react';
-import type { JournalDetail } from '@restate/features-invocation-ui';
+import {
+  getAttemptOpenKey,
+  type JournalDetail,
+} from '@restate/features-invocation-ui';
 import { isHiddenEntryName, type HiddenEntryMatcher } from './hiddenEntries';
+
+const NO_OPEN_ATTEMPTS: ReadonlySet<string> = new Set();
 
 // Event types that the lifecycle viewer renders separately from the main
 // timeline.
@@ -27,6 +32,15 @@ export type CombinedJournalEntry = {
   parentInvocationId?: string;
   commandPath?: number[];
 };
+
+type CommitEntry = Extract<
+  JournalEntryV2,
+  { type?: 'Commit'; category?: 'event' }
+>;
+
+function isCommit(entry: JournalEntryV2): entry is CommitEntry {
+  return entry.type === 'Commit' && entry.category === 'event';
+}
 
 type LifecycleData = {
   createdEvent?: JournalEntryV2;
@@ -305,6 +319,13 @@ function shouldIncludeEntry(
   ) {
     return false;
   }
+  if (
+    !detail.commits &&
+    isCommit(entry) &&
+    Boolean(entry.inStep || entry.afterStep)
+  ) {
+    return false;
+  }
   // Transient retry errors.
   if (!detail.errors && entry.type === 'Event: TransientError') {
     return false;
@@ -339,6 +360,7 @@ export function useProcessedJournal(
   data: ReturnType<typeof useGetInvocationsJournalWithInvocationsV2>['data'],
   detail: JournalDetail,
   hiddenEntryMatchersByInvocation: Map<string, HiddenEntryMatcher>,
+  openAttemptKeys: ReadonlySet<string> = NO_OPEN_ATTEMPTS,
 ) {
   return useMemo(() => {
     const preprocessedData = new Map<string, PreprocessedInvocationData>();
@@ -376,8 +398,95 @@ export function useProcessedJournal(
     let hiddenEntriesCount = 0;
     const repeatedCreatedEntries = new Set<CombinedJournalEntry>();
     const shownRowCounts = new Map<string, number>();
+    const sessionInvocationIds = new Set(
+      Object.entries(data ?? {})
+        .filter(([, invocationData]) =>
+          invocationData?.journal?.entries?.some(
+            (entry) => entry.type === 'Attempt',
+          ),
+        )
+        .map(([id]) => id),
+    );
+    const singleAttemptInvocationIds = new Set(
+      Object.entries(data ?? {})
+        .filter(([, invocationData]) => {
+          const attempts =
+            invocationData?.journal?.entries?.filter(
+              (entry) => entry.type === 'Attempt' && entry.category === 'event',
+            ) ?? [];
+          const [attempt] = attempts;
+          return (
+            attempts.length === 1 &&
+            attempt?.resultType !== 'failure' &&
+            ((attempt as { count?: number } | undefined)?.count ?? 1) === 1
+          );
+        })
+        .map(([id]) => id),
+    );
+    const stepShifts: { depth: number; shift: number }[] = [];
+    let skipDeeperThan: number | undefined;
 
-    for (const combinedEntry of allCombinedEntries) {
+    for (const rawCombinedEntry of allCombinedEntries) {
+      if (skipDeeperThan !== undefined) {
+        if (rawCombinedEntry.depth > skipDeeperThan) {
+          continue;
+        }
+        skipDeeperThan = undefined;
+      }
+      while (
+        stepShifts.length > 0 &&
+        rawCombinedEntry.depth <= stepShifts.at(-1)!.depth
+      ) {
+        stepShifts.pop();
+      }
+      const outerShift = stepShifts.at(-1)?.shift ?? 0;
+      const attemptKey = rawCombinedEntry.entry?.attemptKey;
+      const isStep = Boolean(
+        attemptKey && rawCombinedEntry.entry?.type !== 'Attempt',
+      );
+      if (
+        rawCombinedEntry.entry?.type === 'Running' &&
+        rawCombinedEntry.entry.category === 'event' &&
+        sessionInvocationIds.has(rawCombinedEntry.invocationId)
+      ) {
+        continue;
+      }
+      const isSingleAttempt = singleAttemptInvocationIds.has(
+        rawCombinedEntry.invocationId,
+      );
+      if (
+        isSingleAttempt &&
+        rawCombinedEntry.entry?.type === 'Attempt' &&
+        rawCombinedEntry.entry.category === 'event'
+      ) {
+        continue;
+      }
+      if (
+        isStep &&
+        !isSingleAttempt &&
+        !openAttemptKeys.has(
+          getAttemptOpenKey(rawCombinedEntry.invocationId, attemptKey),
+        )
+      ) {
+        skipDeeperThan = rawCombinedEntry.depth;
+        continue;
+      }
+      const stepShift = isStep
+        ? (rawCombinedEntry.entry?.stepDepth ?? 1) - (isSingleAttempt ? 1 : 0)
+        : 0;
+      const combinedEntry =
+        outerShift + stepShift > 0
+          ? {
+              ...rawCombinedEntry,
+              depth: rawCombinedEntry.depth + outerShift + stepShift,
+            }
+          : rawCombinedEntry;
+      if (isStep) {
+        stepShifts.push({
+          depth: rawCombinedEntry.depth,
+          shift: outerShift + stepShift,
+        });
+      }
       if (
         !shouldIncludeEntry(
           combinedEntry.entry,
@@ -432,5 +541,11 @@ export function useProcessedJournal(
       relatedEntriesByInvocation,
       lifecycleDataByInvocation,
     };
-  }, [invocationId, data, detail, hiddenEntryMatchersByInvocation]);
+  }, [
+    invocationId,
+    data,
+    detail,
+    hiddenEntryMatchersByInvocation,
+    openAttemptKeys,
+  ]);
 }

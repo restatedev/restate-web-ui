@@ -30,6 +30,9 @@ import { OneWayCall } from './entries/OneWayCall';
 import { Output } from './entries/Output';
 import { PeekPromise } from './entries/PeekPromise';
 import { Run } from './entries/Run';
+import { Span } from './entries/Span';
+import { Attempt } from './entries/Attempt';
+import { Commit } from './entries/Commit';
 import { SetState } from './entries/SetState';
 import { Sleep } from './entries/Sleep';
 import {
@@ -80,6 +83,7 @@ export const ENTRY_COMMANDS_COMPONENTS: {
   CompletePromise,
   CompleteAwakeable,
   Run,
+  Span,
   AttachInvocation,
   Output,
   Cancel,
@@ -130,6 +134,8 @@ export const ENTRY_EVENTS_COMPONENTS: {
   'Event: Paused': undefined,
   'Event: Suspended': undefined,
   Killed: LifeCycle,
+  Attempt,
+  Commit,
 };
 
 function digitCount(n: number) {
@@ -167,6 +173,36 @@ const depthGuideStyles = tv({
     },
   },
 });
+
+const STEP_INDENT_PX = 16;
+const STEP_GUIDE_OFFSET_PX = 6;
+
+function StepIndent({
+  depth,
+  nextDepth = 0,
+}: {
+  depth: number;
+  nextDepth?: number;
+}) {
+  return (
+    <div
+      className="relative h-full shrink-0"
+      style={{ width: depth * STEP_INDENT_PX }}
+    >
+      {Array.from({ length: depth }, (_, index) => index + 1).map((level) => (
+        <div
+          key={level}
+          className={depthGuideStyles({
+            isLast: level === depth && nextDepth < depth,
+          })}
+          style={{
+            left: (level - 1) * STEP_INDENT_PX + STEP_GUIDE_OFFSET_PX,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
 
 function DepthGuides({
   depth,
@@ -310,9 +346,10 @@ function EntryContent({
   if (!invocation || !entry) {
     return null;
   }
+  const isStepRow = Boolean(entry.attemptKey);
 
   const lineNumber =
-    entry.category === 'command'
+    entry.category === 'command' && !isStepRow
       ? (entry.commandIndex ?? entry.index ?? 0)
       : undefined;
   const lineLabel = problemTone ? (
@@ -325,7 +362,7 @@ function EntryContent({
     <EntryCodecProvider entry={entry} invocation={invocation}>
       <div
         style={{
-          paddingLeft: `${depth * DEPTH_INDENT_CH}ch`,
+          paddingLeft: isStepRow ? 0 : `${depth * DEPTH_INDENT_CH}ch`,
         }}
         data-depth={Boolean(depth)}
         data-last-failure={
@@ -377,7 +414,7 @@ function EntryContent({
             ),
         })}
       >
-        <DepthGuides depth={depth} nextDepth={nextDepth} />
+        {!isStepRow && <DepthGuides depth={depth} nextDepth={nextDepth} />}
         <div
           style={{
             width: compact ? '2ch' : `${numOfDigits + 2}ch`,
@@ -400,6 +437,9 @@ function EntryContent({
             lineLabel
           )}
         </div>
+        {isStepRow && depth > 0 && (
+          <StepIndent depth={depth} nextDepth={nextDepth} />
+        )}
 
         <div className={entryContentStyles({ compact })} data-entry>
           {entry.category === 'notification' && parentCommand ? (

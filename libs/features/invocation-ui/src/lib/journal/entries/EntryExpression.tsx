@@ -27,6 +27,7 @@ const NAME_COMMANDS_COMPONENTS: {
   ClearAllState: 'clearAll',
   Call: 'call',
   Run: 'run',
+  Span: '',
   Output: '',
   OneWayCall: 'send',
   Sleep: 'sleep',
@@ -57,6 +58,7 @@ const CHAIN_COMMANDS_COMPONENTS: {
   ClearAllState: undefined,
   Call: undefined,
   Run: undefined,
+  Span: undefined,
   Output: undefined,
   OneWayCall: undefined,
   Sleep: undefined,
@@ -197,12 +199,17 @@ export function EntryExpression({
     );
   const shownTargetFailure =
     isPending && !entry.error ? targetFailure : undefined;
+  const isPlainName = entry.type === 'Span';
 
   return (
     <Expression
       namePrefix={''}
       name={
-        NAME_COMMANDS_COMPONENTS[entry.type as CommandEntryType] || name || ''
+        isPlainName
+          ? String(entry.name ?? '')
+          : NAME_COMMANDS_COMPONENTS[entry.type as CommandEntryType] ||
+            name ||
+            ''
       }
       operationSymbol={operationSymbol}
       prefix={
@@ -219,7 +226,7 @@ export function EntryExpression({
           ],
       })}
       className={styles({ className, isFit: isFit })}
-      isFunction={entry.type !== 'Output'}
+      isFunction={entry.type !== 'Output' && !isPlainName}
       isPending={Boolean(entry?.isPending)}
       input={input}
       output={

@@ -16,6 +16,7 @@ export const DETAIL_CATEGORIES = [
   'completions',
   'lifecycle',
   'hidden',
+  'commits',
   'size',
 ] as const;
 export type DetailCategory = (typeof DETAIL_CATEGORIES)[number];
@@ -25,6 +26,7 @@ export const DETAIL_CATEGORY_LABELS: Record<DetailCategory, string> = {
   completions: 'Completions',
   lifecycle: 'Lifecycle history',
   hidden: 'Hidden entries',
+  commits: 'Commits',
   size: 'Payload sizes',
 };
 
@@ -36,6 +38,8 @@ export const DETAIL_CATEGORY_DESCRIPTIONS: Record<DetailCategory, string> = {
   lifecycle: 'Past suspensions and pauses',
   hidden:
     'Entries the service/handler marked hidden by default in the metadata',
+  commits:
+    'Each write to a Session Object’s database, at the moment it was committed',
   size: 'Approximate byte size shown next to each payload',
 };
 
@@ -48,6 +52,7 @@ export const COMPACT_DETAIL: JournalDetail = Object.freeze({
   completions: false,
   lifecycle: false,
   hidden: false,
+  commits: false,
   size: false,
 });
 
@@ -60,7 +65,8 @@ export const COMPACT_DETAIL: JournalDetail = Object.freeze({
 // `?show=`) don't churn `useProcessedJournal`.
 export function useJournalDetail({
   hasHiddenEntries = false,
-}: { hasHiddenEntries?: boolean } = {}) {
+  hasCommits = false,
+}: { hasHiddenEntries?: boolean; hasCommits?: boolean } = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const detailKey = searchParams.getAll(DETAIL_QUERY_PARAM).join('&');
@@ -71,6 +77,7 @@ export function useJournalDetail({
       completions: selected.has('completions'),
       lifecycle: selected.has('lifecycle'),
       hidden: selected.has('hidden'),
+      commits: selected.has('commits'),
       size: selected.has('size'),
     };
   }, [detailKey]);
@@ -81,9 +88,11 @@ export function useJournalDetail({
   const availableCategories = useMemo(
     () =>
       DETAIL_CATEGORIES.filter(
-        (category) => category !== 'hidden' || hasHiddenEntries,
+        (category) =>
+          (category !== 'hidden' || hasHiddenEntries) &&
+          (category !== 'commits' || hasCommits),
       ),
-    [hasHiddenEntries],
+    [hasCommits, hasHiddenEntries],
   );
 
   const selectedCategories = useMemo(

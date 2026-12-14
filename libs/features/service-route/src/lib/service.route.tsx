@@ -1,4 +1,5 @@
 import {
+  isSessionObjectService,
   useListDeployments,
   useServiceCatalog,
   useServiceDetails,
@@ -140,6 +141,7 @@ function Component() {
               handlers={handlers}
               selectedHandler={handler?.name}
               isServicePublic={data?.public !== false}
+              isSessionObject={isSessionObjectService(data)}
               hasPlayground={hasPlayground}
               tab={tab}
               isPending={isPending}

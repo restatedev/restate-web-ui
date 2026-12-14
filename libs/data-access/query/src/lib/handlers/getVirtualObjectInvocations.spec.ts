@@ -108,6 +108,58 @@ describe('GET /query/virtual-objects/:service/instances/:key/invocations', () =>
     });
   });
 
+  it('leaves out the given handlers in the query', async () => {
+    const query = vi.fn(async (statement: string) =>
+      statement.includes('FROM sys_invocation_status')
+        ? { rows: [{ id: 'inv_1exclusive' }] }
+        : { rows: [] },
+    );
+    const context = contextWith(query);
+
+    await getVirtualObjectInvocations.call(
+      context,
+      'Counter',
+      'customer-1',
+      undefined,
+      ['read', 'sql'],
+    );
+
+    expect(queryStatements(query)[0]).toMatchInlineSnapshot(`
+      "SELECT si.id
+          FROM sys_invocation_status si
+          WHERE si.target_service_ty = 'virtual_object'
+            AND si.target_service_name = 'Counter'
+            AND si.target_service_key = 'customer-1'
+            AND si.scope IS NULL
+            AND si.target_handler_name NOT IN ('read', 'sql')
+          ORDER BY si.created_at DESC NULLS LAST
+          LIMIT 51"
+    `);
+  });
+
+  it('reads the invocation table instead of the index when it leaves out handlers', async () => {
+    const query = vi.fn(async () => ({ rows: [] }));
+    const context = {
+      ...contextWith(query),
+      features: new Set(['indexes_v1', 'ui:indexes_v1']),
+    };
+
+    await getVirtualObjectInvocations.call(
+      context,
+      'Counter',
+      'customer-1',
+      undefined,
+      ['read'],
+    );
+
+    const statements = queryStatements(query);
+    expect(statements[0]).toContain('FROM sys_invocation_status si');
+    expect(statements[0]).toContain(
+      "AND si.target_handler_name NOT IN ('read')",
+    );
+    expect(statements.join('\n')).not.toContain('_idx_entry_by_virtual_object');
+  });
+
   it('returns lock holders without loading lock or inbox data', async () => {
     const query = vi.fn(async (statement: string) => {
       if (statement.includes('FROM sys_invocation_status')) {

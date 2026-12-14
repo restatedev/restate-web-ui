@@ -29,6 +29,7 @@ import { ServiceTarget, Target } from '@restate/features-service-target';
 import { InvocationId } from './InvocationId';
 import { InvocationStatusBadge, Status } from './Status';
 import { useInvocationTableLook } from './InvocationTableLook';
+import type { ReactNode } from 'react';
 
 export const INVOCATION_TABLE_COLUMN_CONFIG = {
   id: { name: 'Id', defaultWidth: 170 },
@@ -279,12 +280,14 @@ export function InvocationTableCell({
   invocation,
   isVisible = true,
   className,
+  trail,
 }: {
   column: InvocationTableColumnKey;
   row: InvocationTableRow;
   invocation?: Invocation;
   isVisible?: boolean;
   className?: string;
+  trail?: ReactNode;
 }) {
   const value = row[column];
   return (
@@ -294,7 +297,12 @@ export function InvocationTableCell({
         className,
       })}
     >
-      {isVisible ? (
+      {isVisible && trail ? (
+        <span className="flex min-w-0 items-center gap-1.5">
+          {visibleCellContent(column, row, invocation)}
+          {trail}
+        </span>
+      ) : isVisible ? (
         visibleCellContent(column, row, invocation)
       ) : (
         <div className="min-h-6 w-fit max-w-full truncate rounded-md bg-emphasis/70 text-transparent">

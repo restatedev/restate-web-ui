@@ -83,7 +83,10 @@ export function getActivityIntervals(
         continue;
       }
       const end = toTime(entry.end);
-      if (entry.type === 'Run' && entry.category === 'command') {
+      if (
+        (entry.type === 'Run' || entry.type === 'Span') &&
+        entry.category === 'command'
+      ) {
         const pendingEnd = Math.min(now, runningEnd ?? now);
         intervals.push({
           start,
@@ -158,6 +161,13 @@ function classifyGap(
         return 'queued';
       }
       if (entry.type === 'Event: TransientError' && near(start)) {
+        isRetry = true;
+      }
+      if (
+        entry.type === 'Attempt' &&
+        entry.resultType === 'failure' &&
+        near(timed.end)
+      ) {
         isRetry = true;
       }
       continue;

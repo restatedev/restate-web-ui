@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { STATUS_LABELS } from '@restate/features-status-chart';
+import { STATUS_LABELS, StatusBullet } from '@restate/features-status-chart';
 import { tv } from '@restate/util-styles';
 import {
   formatCount,
@@ -11,7 +11,6 @@ import { RailCheckRow, RailCount, type RailCountTone } from '@restate/ui-rail';
 import {
   countTone,
   splitStatusGroups,
-  StatusBullet,
   statusesToReveal,
   withoutLoneHiddenStatuses,
 } from './statusGroups';
