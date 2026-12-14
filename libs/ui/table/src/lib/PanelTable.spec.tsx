@@ -131,6 +131,29 @@ describe('PanelTable', () => {
     expect(screen.getByRole('button', { name: 'Go to instance' })).toBeTruthy();
   });
 
+  it('searches row headers returned by a cell component', () => {
+    function NameCell({ label }: { label: string }) {
+      return <Cell>{label}</Cell>;
+    }
+    render(
+      <PanelTable
+        aria-label="Names"
+        items={[
+          { id: 'one', name: 'Alex' },
+          { id: 'two', name: 'Bob' },
+        ]}
+        columns={[{ id: 'name', name: 'Name', isRowHeader: true }]}
+        renderCell={(row) => <NameCell label={row.name} />}
+      />,
+    );
+    const first = screen.getByText('Alex').closest<HTMLElement>('[role=row]')!;
+    act(() => first.focus());
+    fireEvent.keyDown(first, { key: 'b' });
+    expect(document.activeElement).toBe(
+      screen.getByText('Bob').closest('[role=row]'),
+    );
+  });
+
   it('renders its virtualized body in the page flow by default', () => {
     const items = Array.from({ length: 20 }, (_, index) => ({
       id: `item-${index}`,
@@ -1996,6 +2019,36 @@ describe('PanelTable column windowing', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('searches offscreen headers without rendering every cell', () => {
+    const many = Array.from({ length: 2000 }, (_, i) => ({
+      id: 'key-' + i,
+      name: i === 1999 ? 'Bob' : 'Alex ' + i,
+    }));
+    const renderCell = vi.fn((row: (typeof items)[number]) => (
+      <Cell>
+        <span>{row.name}</span>
+      </Cell>
+    ));
+    renderTable({
+      columns: [{ id: 'name', name: 'Name', isRowHeader: true }],
+      items: many,
+      renderCell,
+      getRowHeaderText: (row) => row.name,
+    });
+    const first = screen
+      .getByText('Alex 0')
+      .closest<HTMLElement>('[role=row]')!;
+    expect(screen.queryByText('Bob')).toBeNull();
+    act(() => first.focus());
+    fireEvent.keyDown(first, { key: 'b' });
+    expect(document.activeElement).toBe(
+      screen.getByText('Bob').closest('[role=row]'),
+    );
+    expect(renderCell.mock.calls.some(([row]) => row === many[1000])).toBe(
+      false,
+    );
   });
 
   it('only calls the cell renderer for the mounted rows and columns', () => {

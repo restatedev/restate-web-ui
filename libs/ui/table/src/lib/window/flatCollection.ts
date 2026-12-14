@@ -16,6 +16,7 @@ export interface FlatCollection extends ITableCollection<object> {
   getCell(row: GridNode, index: number): GridNode;
   getChildren(key: Key): Iterable<GridNode>;
   getTextValue(key: Key): string;
+  setHeaderText(row: number, column: number, value: string): void;
 }
 
 interface FlatColumn {
@@ -234,6 +235,10 @@ export function createFlatCollection<T extends { id: string }>(
     getKeyBefore: (key) => getItem(key)?.prevKey ?? null,
     at: (index) => rows[index] ?? null,
     getChildren: (key) => getItem(key)?.childNodes ?? EMPTY_NODES,
+    setHeaderText(row, column, value) {
+      const cache = headerText[column];
+      if (cache) cache[row] = value;
+    },
     getTextValue(key) {
       const index = indexByKey.get(key);
       if (index === undefined) return getItem(key)?.textValue ?? '';

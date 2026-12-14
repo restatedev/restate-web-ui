@@ -153,8 +153,9 @@ export function Cell({
   const flat = useContext(FlatCellContext);
   const classes = cellStyles({ align, overflow, isWindowed, className });
   if (flat) {
+    const attrs = typeof flat === 'function' ? flat(props.children) : flat;
     return (
-      <div {...flat} className={classes} data-rac="" data-level={1}>
+      <div {...attrs} className={classes} data-rac="" data-level={1}>
         <FlatCellContext value={null}>{props.children}</FlatCellContext>
       </div>
     );

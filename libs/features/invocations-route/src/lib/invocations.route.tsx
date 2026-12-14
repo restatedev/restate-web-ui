@@ -311,6 +311,10 @@ function isInvocationRow(row: object) {
   return !isBatchBannerRow(row) && !isVqueueEntry(row);
 }
 
+function getInvocationHeaderText(row: { id: string }) {
+  return isInvocationRow(row) ? row.id : '';
+}
+
 const reusableColumns = new Set([
   'id',
   'target',
@@ -992,6 +996,9 @@ function Component() {
             )
           }
           canRecycleRow={isInvocationRow}
+          getRowHeaderText={
+            firstColumnId === 'id' ? getInvocationHeaderText : undefined
+          }
           rowClassName={(row) =>
             isInvocationRow(row)
               ? 'bg-transparent [content-visibility:auto]'

@@ -35,6 +35,7 @@ interface FlatTableProps<
   | 'rowClassName'
   | 'rowDataAttributes'
   | 'canRecycleRow'
+  | 'getRowHeaderText'
   | 'renderCell'
   | 'selectionMode'
   | 'selectedKeys'
@@ -72,6 +73,7 @@ export function FlatTable<T extends { id: string }, C extends string>(
     className,
     headerClassName,
     canRecycleRow,
+    getRowHeaderText,
     selectionMode,
     selectedKeys,
     disabledKeys,
@@ -101,19 +103,24 @@ export function FlatTable<T extends { id: string }, C extends string>(
         (item, index) => {
           const col = columns[index - first];
           if (!col) return '';
+          if (col.isRowHeader && getRowHeaderText)
+            return getRowHeaderText(item, col);
           const element = renderCell(item, col);
           return isValidElement<{ children?: ReactNode }>(element)
             ? textValue(element.props.children)
             : '';
         },
       ),
-    [items, columns, first, hasSelection, renderCell],
+    [items, columns, first, hasSelection, renderCell, getRowHeaderText],
   );
   const body = useMemo<FlatBody>(
     () => ({
       collection,
       hasSelection,
       selectionMode,
+      captureHeaderText: getRowHeaderText
+        ? undefined
+        : collection.setHeaderText,
       canRecycle: canRecycleRow
         ? (row) => canRecycleRow(row.value as T)
         : undefined,
@@ -141,6 +148,7 @@ export function FlatTable<T extends { id: string }, C extends string>(
       selectionMode,
       rowDataAttributes,
       canRecycleRow,
+      getRowHeaderText,
       rowClassName,
       columns,
       first,

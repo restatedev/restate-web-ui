@@ -22,7 +22,7 @@ import {
 } from '../Row';
 import { SELECTION_COLUMN_KEY } from '../keys';
 import type { FlatCollection, GridNode } from './flatCollection';
-import { FlatCellContext } from './WindowedCellsContext';
+import { FlatCellContext, withHeaderText } from './WindowedCellsContext';
 import {
   ColumnGap,
   StaticSelectionCheckbox,
@@ -34,6 +34,7 @@ import {
 
 export interface FlatBody {
   collection: FlatCollection;
+  captureHeaderText?: FlatCollection['setHeaderText'];
   canRecycle?: (row: GridNode) => boolean;
   hasSelection: boolean;
   selectionMode?: 'none' | 'single' | 'multiple';
@@ -72,10 +73,12 @@ interface FlatRowProps {
 function LiveCell({
   node,
   width,
+  captureHeaderText,
   children,
 }: {
   node: GridNode;
   width: number;
+  captureHeaderText?: (value: string) => void;
   children: ReactNode;
 }) {
   const state = useContext(TableStateContext)!;
@@ -96,7 +99,11 @@ function LiveCell({
     'data-focus-visible': isFocusVisible || undefined,
     'data-pressed': isPressed || undefined,
   };
-  return <FlatCellContext value={attrs}>{children}</FlatCellContext>;
+  return (
+    <FlatCellContext value={withHeaderText(attrs, captureHeaderText)}>
+      {children}
+    </FlatCellContext>
+  );
 }
 
 function LiveCheckbox({ rowKey }: { rowKey: Key }) {
@@ -160,6 +167,10 @@ const FlatCell = memo(function FlatCell({
     ) : (
       body.renderCell(row, index)
     );
+  const captureHeaderText =
+    header && body.captureHeaderText
+      ? (value: string) => body.captureHeaderText?.(row.index, index, value)
+      : undefined;
   const attrs = {
     role: header ? 'rowheader' : 'gridcell',
     id: header ? id : undefined,
@@ -181,11 +192,13 @@ const FlatCell = memo(function FlatCell({
       : {}),
   };
   return interactive && cell ? (
-    <LiveCell node={cell} width={width}>
+    <LiveCell node={cell} width={width} captureHeaderText={captureHeaderText}>
       {content}
     </LiveCell>
   ) : (
-    <FlatCellContext value={attrs}>{content}</FlatCellContext>
+    <FlatCellContext value={withHeaderText(attrs, captureHeaderText)}>
+      {content}
+    </FlatCellContext>
   );
 });
 

@@ -64,6 +64,27 @@ it('uses the journal failure index without subscribing each row or remounting it
   expect(pausedError).not.toHaveBeenCalled();
 });
 
+it('highlights the related command in a paused preview without a timeline provider', () => {
+  const last = { ...entry, index: 2, commandIndex: 1 } as Props['entry'];
+  const invocation = {
+    id: 'inv_preview',
+    status: 'paused',
+    journal: { entries: [entry, last] },
+  } as Props['invocation'];
+  const { getAllByRole } = render(
+    <>
+      <Entry entry={entry} invocation={invocation} depth={0} />
+      <Entry entry={last} invocation={invocation} depth={0} />
+    </>,
+  );
+  expect(pausedError).toHaveBeenCalledWith('inv_preview', { enabled: true });
+  expect(
+    getAllByRole('button').map((button) =>
+      button.closest('[data-last-failure]')?.getAttribute('data-last-failure'),
+    ),
+  ).toEqual(['true', 'false']);
+});
+
 it('reads the paused command of a child separately', () => {
   const root = { id: 'inv_test', status: 'running' } as Props['invocation'];
   const child = { id: 'inv_child', status: 'paused' } as Props['invocation'];
