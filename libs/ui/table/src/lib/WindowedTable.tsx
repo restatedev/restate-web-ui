@@ -32,6 +32,7 @@ import {
   type Key,
 } from 'react-aria-components';
 import { flushSync } from 'react-dom';
+import { tv } from '@restate/util-styles';
 import {
   useWindowedRows,
   useWindowScrollMargin,
@@ -473,6 +474,14 @@ function resolveClassName(
   }
   return typeof className === 'string' ? className : defaultClassName;
 }
+
+const recycledRowStyles = tv({
+  variants: {
+    scrolling: {
+      true: '[&_[slot=selection]_.checkbox]:transition-none [&>[role=row]]:transition-none',
+    },
+  },
+});
 
 function rowWrapperStyle(offset: number): CSSProperties {
   return {
@@ -1460,6 +1469,7 @@ export function WindowedRows({
     staticRowsInUse ??= getStaticRowsInUse(container, rowsRef.current);
     return staticRowsInUse.has(key);
   };
+  const recycledRowClassName = recycledRowStyles({ scrolling: isScrolling });
   const physical = pool?.map((slot) => slot.item) ?? items;
   const renderedRows = physical.map((item, position) => {
     const slot = pool?.[position];
@@ -1473,10 +1483,12 @@ export function WindowedRows({
     const nextKey = rows[item.index + 1]?.key;
     if (flat && flatLayout) {
       const manager = isLive ? liveState?.selectionManager : staticManager;
-      const touch = !isLive && slot?.group ? slot.handle.touch : undefined;
+      const recyclable = !isLive && slot?.group;
+      const touch = recyclable ? slot.handle.touch : undefined;
       return (
         <div
           key={slot ? `pool:${slot.id}` : `row:${row.key}`}
+          className={recyclable ? recycledRowClassName : undefined}
           onPointerDownCapture={touch}
           onFocusCapture={touch}
           onMouseEnter={touch}

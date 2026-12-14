@@ -158,6 +158,14 @@ const virtualListStyles = tv({
   },
 });
 
+const virtualTimelineStyles = tv({
+  variants: {
+    scrolling: {
+      true: '[&_.transition-all]:transition-none',
+    },
+  },
+});
+
 const virtualRowStyles = tv({
   base: 'isolate translate-0 [contain:layout]',
   variants: {
@@ -1848,7 +1856,7 @@ const VirtualizedTimeline = memo(function VirtualizedTimeline({
   );
   return (
     <div
-      className={scrolling ? '[&_.transition-all]:transition-none' : undefined}
+      className={virtualTimelineStyles({ scrolling })}
       style={{
         height: totalSize,
         position: 'relative',
