@@ -85,6 +85,20 @@ export function createConsoleHeight() {
     attachDock: (element: HTMLElement | null) => {
       dock = element;
       apply();
+      const parent = element?.parentElement;
+      if (!element || !parent) return;
+      const observer = new ResizeObserver(() => {
+        parent.style.setProperty(
+          '--console-dock-height',
+          `${element.offsetHeight}px`,
+        );
+      });
+      observer.observe(element, { box: 'border-box' });
+      return () => {
+        observer.disconnect();
+        parent.style.removeProperty('--console-dock-height');
+        dock = null;
+      };
     },
     attachSeparator: (element: HTMLElement | null) => {
       separator = element;
