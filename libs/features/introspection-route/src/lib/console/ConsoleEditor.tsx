@@ -34,6 +34,7 @@ export interface ConsoleEditorProps {
   onFocus?: () => void;
   handleRef?: RefObject<ConsoleEditorHandle | null>;
   schema: SchemaTable[];
+  functions?: boolean;
   mark?: EditorMark;
   placeholder?: string;
   ariaLabel?: string;

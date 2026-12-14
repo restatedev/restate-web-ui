@@ -124,3 +124,131 @@ export function useQuerySessionObject(
       enabled,
   });
 }
+
+const CELL_LIMIT = 2_000;
+const READS_ROWS = /^\(?\s*(select|with|values)\b/i;
+
+function quoteName(name: string) {
+  return `"${name.replaceAll('"', '""')}"`;
+}
+
+function trimmedRowsSql(statement: string, columns: string[]) {
+  const values = columns.flatMap((column, index) => {
+    const name = quoteName(column);
+    return [
+      `CASE WHEN typeof(${name}) = 'blob' THEN substr(${name}, 1, 0) WHEN typeof(${name}) = 'text' AND length(${name}) > ${CELL_LIMIT} THEN substr(${name}, 1, ${CELL_LIMIT}) ELSE ${name} END AS v${index}`,
+      `CASE WHEN typeof(${name}) IN ('text', 'blob') THEN length(${name}) END AS l${index}`,
+    ];
+  });
+  return `SELECT ${values.join(', ')} FROM (\n${statement}\n)`;
+}
+
+function cellOf(value: SessionObjectQueryValue | undefined, length: unknown) {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'object') {
+    if ('$bigint' in value) return value.$bigint;
+    return `blob, ${Number(length ?? 0).toLocaleString('en-US')} bytes`;
+  }
+  if (typeof value === 'string' && typeof length === 'number') {
+    return length > CELL_LIMIT ? `${value}…` : value;
+  }
+  return value;
+}
+
+function rowsOf(
+  response: SessionObjectQueryResponse,
+  columns: string[],
+  trimmed: boolean,
+) {
+  return response.rows.map((row) =>
+    Object.fromEntries(
+      columns.map((column, index) =>
+        trimmed
+          ? [column, cellOf(row[index * 2], row[index * 2 + 1])]
+          : [column, cellOf(row[index], undefined)],
+      ),
+    ),
+  );
+}
+
+export interface SessionObjectSqlData {
+  columns: string[];
+  rows: Record<string, unknown>[];
+  truncated: boolean;
+  queryDurationMs: number;
+}
+
+export function sessionObjectSqlHook(service: string, key: string) {
+  return function useSessionObjectSql(
+    sql: string,
+    options?: {
+      enabled?: boolean;
+      gcTime?: number;
+      refetchOnMount?: 'always';
+      refetchOnWindowFocus?: boolean;
+      refetchOnReconnect?: boolean;
+      retry?: boolean;
+    },
+  ) {
+    const apiEnabled = useAPIStatus();
+    const baseUrl = useAdminBaseUrl();
+    const queryKey = [sessionObjectQueryPath(service, key), 'sql', sql];
+    const result = useQuery<
+      SessionObjectSqlData,
+      Error & { queryDurationMs?: number }
+    >({
+      queryKey,
+      queryFn: async ({ signal }) => {
+        const startedAt = performance.now();
+        const read = async (statement: string) => {
+          const { queryFn } = sessionObjectQueryOptions(
+            baseUrl,
+            service,
+            key,
+            statement,
+          );
+          const data = await queryFn({ signal } as never);
+          if (!data) throw new Error('The query returned no result.');
+          return data;
+        };
+        try {
+          const statement = sql.trim().replace(/;+\s*$/, '');
+          if (!READS_ROWS.test(statement)) {
+            const direct = await read(statement);
+            return {
+              columns: direct.columns,
+              rows: rowsOf(direct, direct.columns, false),
+              truncated: direct.truncated,
+              queryDurationMs: performance.now() - startedAt,
+            };
+          }
+          const { columns } = await read(
+            `SELECT * FROM (\n${statement}\n) LIMIT 0`,
+          );
+          const trimmed = await read(trimmedRowsSql(statement, columns));
+          return {
+            columns,
+            rows: rowsOf(trimmed, columns, true),
+            truncated: trimmed.truncated,
+            queryDurationMs: performance.now() - startedAt,
+          };
+        } catch (error) {
+          if (error instanceof Error) {
+            Object.assign(error, {
+              queryDurationMs: performance.now() - startedAt,
+            });
+          }
+          throw error;
+        }
+      },
+      ...options,
+      enabled:
+        Boolean(service) &&
+        Boolean(key) &&
+        Boolean(sql) &&
+        options?.enabled !== false &&
+        apiEnabled,
+    });
+    return { ...result, queryKey };
+  };
+}

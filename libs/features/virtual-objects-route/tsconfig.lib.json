@@ -59,6 +59,9 @@
       "path": "../limits-route/tsconfig.lib.json"
     },
     {
+      "path": "../../ui/copy/tsconfig.lib.json"
+    },
+    {
       "path": "../vqueue-ui/tsconfig.lib.json"
     },
     {
@@ -77,7 +80,13 @@
       "path": "../../data-access/admin-api/tsconfig.lib.json"
     },
     {
+      "path": "../../util/panel/tsconfig.lib.json"
+    },
+    {
       "path": "../../util/snapshot-time/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/table/tsconfig.lib.json"
     },
     {
       "path": "../../ui/dropdown/tsconfig.lib.json"
@@ -98,6 +107,9 @@
       "path": "../batch-operations/tsconfig.lib.json"
     },
     {
+      "path": "../../ui/loading/tsconfig.lib.json"
+    },
+    {
       "path": "../virtual-object-instance/tsconfig.lib.json"
     },
     {
@@ -110,40 +122,16 @@
       "path": "../../util/styles/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/notification/tsconfig.lib.json"
-    },
-    {
       "path": "../../util/intl/tsconfig.lib.json"
     },
     {
       "path": "../../util/errors/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/table/tsconfig.lib.json"
-    },
-    {
-      "path": "../../util/panel/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/copy/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/button/tsconfig.lib.json"
-    },
-    {
-      "path": "../introspection-route/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/rail/tsconfig.lib.json"
-    },
-    {
       "path": "../../ui/tooltip/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/content-panel/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/loading/tsconfig.lib.json"
+      "path": "../../ui/rail/tsconfig.lib.json"
     },
     {
       "path": "../../ui/icons/tsconfig.lib.json"
@@ -155,7 +143,16 @@
       "path": "../../ui/empty-state/tsconfig.lib.json"
     },
     {
+      "path": "../../ui/content-panel/tsconfig.lib.json"
+    },
+    {
       "path": "../../ui/card/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/button/tsconfig.lib.json"
+    },
+    {
+      "path": "../introspection-route/tsconfig.lib.json"
     },
     {
       "path": "../../data-access/admin-api-hooks/tsconfig.lib.json"

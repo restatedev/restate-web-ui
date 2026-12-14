@@ -149,7 +149,7 @@ export function RunBlock({
   startedAt: number | null;
   isDisabled?: boolean;
   onRun: () => void;
-  onExplain: () => void;
+  onExplain?: () => void;
   onFormat: () => void;
   onCancel: () => void;
 }) {
@@ -194,14 +194,16 @@ export function RunBlock({
         <DropdownPopover placement="top start">
           <DropdownMenu
             aria-label="Explain or format"
-            onSelect={(key) => (key === 'format' ? onFormat() : onExplain())}
+            onSelect={(key) => (key === 'format' ? onFormat() : onExplain?.())}
           >
-            <DropdownItem value="explain">
-              <span className={m.text()}>
-                <span className={m.title()}>Explain</span>
-                <span className={m.description()}>Shows the plan only</span>
-              </span>
-            </DropdownItem>
+            {onExplain && (
+              <DropdownItem value="explain">
+                <span className={m.text()}>
+                  <span className={m.title()}>Explain</span>
+                  <span className={m.description()}>Shows the plan only</span>
+                </span>
+              </DropdownItem>
+            )}
             <DropdownItem value="format">
               <span className={m.text()}>
                 <span className={m.title()}>Format</span>

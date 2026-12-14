@@ -38,6 +38,7 @@ const MARKER_OWNER = 'introspection-console';
 type CompletionItem = Omit<monaco.languages.CompletionItem, 'range'>;
 
 let schemaTables: SchemaTable[] = [];
+let schemaFunctions = true;
 let provider: monaco.IDisposable | null = null;
 let providerUsers = 0;
 
@@ -166,7 +167,7 @@ function provideCompletionItems(
         ? columnItems(context.table ? [context.table.toLowerCase()] : [])
         : [
             ...columnItems(referencedTables(text.slice(start, end))),
-            ...FUNCTION_ITEMS,
+            ...(schemaFunctions ? FUNCTION_ITEMS : []),
             ...KEYWORD_ITEMS,
           ];
       break;
@@ -205,6 +206,7 @@ export interface ConsoleEditorProps {
   onFocus?: () => void;
   handleRef?: RefObject<ConsoleEditorHandle | null>;
   schema: SchemaTable[];
+  functions?: boolean;
   mark?: EditorMark;
   minHeight: number;
   maxHeight: number;
@@ -225,6 +227,7 @@ export function ConsoleEditor({
   onFocus,
   handleRef,
   schema,
+  functions = true,
   mark,
   minHeight,
   maxHeight,
@@ -249,7 +252,8 @@ export function ConsoleEditor({
 
   useEffect(() => {
     schemaTables = schema;
-  }, [schema]);
+    schemaFunctions = functions;
+  }, [schema, functions]);
 
   useEffect(() => {
     sizes.current = { minHeight, maxHeight, fixedHeight, fill };

@@ -41,7 +41,7 @@ const TAB_QUERY_PARAM = 'tab';
 
 function tabFromSearch(searchParams: URLSearchParams): Tab {
   const tab = searchParams.get(TAB_QUERY_PARAM);
-  return tab === 'database' || tab === 'inbox' ? tab : 'activity';
+  return tab === 'activity' || tab === 'inbox' ? tab : 'database';
 }
 
 function Component() {
@@ -88,11 +88,11 @@ function Component() {
   const tabs = useMemo<ContentPanelTabs>(
     () => ({
       items: [
-        { id: 'activity', label: 'Activity' },
         { id: 'database', label: 'Database' },
+        { id: 'activity', label: 'Activity' },
         { id: 'inbox', label: 'Inbox' },
       ],
-      defaultId: 'activity',
+      defaultId: 'database',
       queryParam: TAB_QUERY_PARAM,
     }),
     [],
@@ -160,7 +160,7 @@ function Component() {
             className="-mt-[calc(var(--cp-toolbar-tuck,0px)-1.5rem)]"
             tabs={tabs}
           >
-            <ContentPanelBody bottomSpace>
+            <ContentPanelBody bottomSpace={tab !== 'database'}>
               <ContentPanelSection flush>
                 {tab === 'database' ? (
                   <SessionObjectDatabase

@@ -8,7 +8,13 @@ import {
   parseLimit,
   type RowLimit,
 } from './RunControls';
-import { EXPLAIN_PREFIX, useRun, type RunMode, type RunRequest } from './run';
+import {
+  EXPLAIN_PREFIX,
+  useRun,
+  type RunMode,
+  type RunRequest,
+  type SqlQueryHook,
+} from './run';
 import type { SchemaTable } from './schema';
 import { splitStatements, trimStatement } from './sql';
 
@@ -63,20 +69,25 @@ export function useConsoleSession({
   syncUrl = true,
   fresh = false,
   onUrlQuery,
+  initialQuery,
+  useQuery,
 }: {
   tables: SchemaTable[];
   syncUrl?: boolean;
   fresh?: boolean;
   onUrlQuery?: (query: string) => void;
+  initialQuery?: string;
+  useQuery?: SqlQueryHook;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const keepsDraft = initialQuery === undefined;
   const [initial] = useState(() => {
-    const statement = searchParams.get(QUERY_PARAM) ?? '';
+    const statement = searchParams.get(QUERY_PARAM) ?? initialQuery ?? '';
     const limit = parseLimit(searchParams.get(LIMIT_PARAM));
     const first = splitStatements(statement)[0];
-    if (fresh) saveDraft('');
+    if (fresh && keepsDraft) saveDraft('');
     return {
-      value: statement || (fresh ? '' : readDraft()),
+      value: statement || (fresh || !keepsDraft ? '' : readDraft()),
       limit,
       request: first
         ? ({
@@ -93,7 +104,10 @@ export function useConsoleSession({
   const nextId = useRef(initial.request?.id ?? 0);
   const [limit, setLimit] = useState<RowLimit>(initial.limit);
   const [request, setRequest] = useState<RunRequest | null>(initial.request);
-  const run = useRun(request, tables);
+  const run = useRun(request, tables, {
+    useQuery,
+    recordHistory: keepsDraft,
+  });
   const { problem, mark } = useProblem(run.error, request, tables);
 
   const start = useCallback(
@@ -183,6 +197,7 @@ export function useConsoleSession({
 
   return {
     editorRef,
+    keepsDraft,
     initialValue: initial.value,
     limit,
     run,

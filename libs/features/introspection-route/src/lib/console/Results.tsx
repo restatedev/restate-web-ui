@@ -153,7 +153,9 @@ export interface ResultsBarProps {
   run: RunState;
   isEdited?: boolean;
   onLoadMore?: (limit: RowLimit) => void;
+  maxLimit?: number;
   idle?: ReactNode;
+  actions?: ReactNode;
   density?: 'page' | 'cell' | 'toolbar';
 }
 
@@ -161,20 +163,31 @@ export function ResultsBar({
   run,
   isEdited = false,
   onLoadMore,
+  maxLimit,
   idle,
+  actions,
   density = 'page',
 }: ResultsBarProps) {
   const s = styles({ density });
   const shown = shownOutcome(run);
   const isStale = Boolean(shown) && shown !== run.outcome;
   const current = run.outcome;
-  const nextLimit =
+  const next =
     current?.request.limit != null
       ? NEXT_LIMIT[String(current.request.limit)]
       : undefined;
+  const nextLimit =
+    next != null && (maxLimit === undefined || next <= maxLimit)
+      ? next
+      : undefined;
 
   if (!run.request && !shown) {
-    return idle ? <div className={s.bar()}>{idle}</div> : null;
+    return idle || actions ? (
+      <div className={s.bar()}>
+        {idle}
+        <div className={s.actions()}>{actions}</div>
+      </div>
+    ) : null;
   }
 
   return (
@@ -255,6 +268,7 @@ export function ResultsBar({
         {current &&
           current.request.mode === 'run' &&
           current.rows.length > 0 && <DownloadMenu outcome={current} />}
+        {actions}
       </div>
     </div>
   );
