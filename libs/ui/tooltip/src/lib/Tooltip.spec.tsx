@@ -21,7 +21,7 @@ describe('Tooltip', () => {
     // React Aria opens on hover only once the pointer has been used.
     await user.click(document.body);
     await user.hover(button);
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await new Promise((resolve) => setTimeout(resolve, 250));
     expect(screen.queryByRole('tooltip')).toBeNull();
     await waitFor(() => expect(screen.getByRole('tooltip')).toBeTruthy(), {
       timeout: 1000,

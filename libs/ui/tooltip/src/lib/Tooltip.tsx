@@ -6,7 +6,7 @@ import { TooltipTrigger } from 'react-aria-components';
 // Once a tooltip is open, neighbouring ones open at once (React Aria's warm-up),
 // and keyboard focus always opens without waiting. Pass `delay={0}` where a
 // tooltip should show right away.
-const TOOLTIP_OPEN_DELAY = 700;
+const TOOLTIP_OPEN_DELAY = 500;
 const TOOLTIP_CLOSE_DELAY = 100;
 
 interface TooltipProps {
