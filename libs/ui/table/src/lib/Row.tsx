@@ -16,6 +16,7 @@ import type { Key } from 'react-aria-components';
 import { internalCellKey } from './keys';
 import {
   FlatCellContext,
+  getFlatCellProps,
   WindowedCellsContext,
 } from './window/WindowedCellsContext';
 
@@ -153,7 +154,7 @@ export function Cell({
   const flat = useContext(FlatCellContext);
   const classes = cellStyles({ align, overflow, isWindowed, className });
   if (flat) {
-    const attrs = typeof flat === 'function' ? flat(props.children) : flat;
+    const attrs = getFlatCellProps(flat, props.children);
     return (
       <div {...attrs} className={classes} data-rac="" data-level={1}>
         <FlatCellContext value={null}>{props.children}</FlatCellContext>

@@ -2,6 +2,7 @@ import { memo, useContext, useId, useRef, type ReactNode } from 'react';
 import {
   mergeProps,
   useFocusRing,
+  useHover,
   useTableCell,
   useTableRow,
   useTableSelectionCheckbox,
@@ -22,7 +23,7 @@ import {
 } from '../Row';
 import { SELECTION_COLUMN_KEY } from '../keys';
 import type { FlatCollection, GridNode } from './flatCollection';
-import { FlatCellContext, withHeaderText } from './WindowedCellsContext';
+import { FlatCellContext } from './WindowedCellsContext';
 import {
   ColumnGap,
   StaticSelectionCheckbox,
@@ -100,7 +101,7 @@ function LiveCell({
     'data-pressed': isPressed || undefined,
   };
   return (
-    <FlatCellContext value={withHeaderText(attrs, captureHeaderText)}>
+    <FlatCellContext value={{ attrs, captureHeaderText }}>
       {children}
     </FlatCellContext>
   );
@@ -196,7 +197,7 @@ const FlatCell = memo(function FlatCell({
       {content}
     </LiveCell>
   ) : (
-    <FlatCellContext value={withHeaderText(attrs, captureHeaderText)}>
+    <FlatCellContext value={{ attrs, captureHeaderText }}>
       {content}
     </FlatCellContext>
   );
@@ -285,20 +286,24 @@ function LiveRow(props: FlatRowProps) {
   const { row, body } = props;
   const state = useContext(TableStateContext)!;
   const ref = useRef<HTMLDivElement>(null);
-  const { rowProps, isPressed, isFocused } = useTableRow(
-    { node: row, isVirtualized: true },
-    state,
-    ref,
-  );
+  const { rowProps, isPressed, isFocused, allowsSelection, hasAction } =
+    useTableRow({ node: row, isVirtualized: true }, state, ref);
   const { focusProps, isFocusVisible } = useFocusRing();
-  const { focusProps: withinProps, isFocusVisible: within } = useFocusRing({
+  const { hoverProps, isHovered } = useHover({
+    isDisabled: !allowsSelection && !hasAction,
+  });
+  const {
+    focusProps: withinProps,
+    isFocused: isFocusWithin,
+    isFocusVisible: within,
+  } = useFocusRing({
     within: true,
   });
   const { rendered } = cells(props, '', state.selectionManager.focusedKey);
   return (
     <div
       {...body.rowProps(row)}
-      {...mergeProps(rowProps, focusProps, withinProps)}
+      {...mergeProps(rowProps, focusProps, withinProps, hoverProps)}
       ref={ref}
       data-rac=""
       data-level={1}
@@ -310,6 +315,8 @@ function LiveRow(props: FlatRowProps) {
       data-pressed={isPressed || undefined}
       data-focused={isFocused || undefined}
       data-focus-visible={isFocusVisible || undefined}
+      data-hovered={isHovered || undefined}
+      data-focus-within={isFocusWithin || undefined}
       data-focus-visible-within={within || undefined}
     >
       {rendered}

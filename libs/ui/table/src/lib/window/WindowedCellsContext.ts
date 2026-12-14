@@ -3,25 +3,26 @@ import { mergeRefs } from 'react-aria';
 
 export const WindowedCellsContext = createContext(false);
 
-type FlatCellAttributes = ComponentProps<'div'>;
-export const FlatCellContext = createContext<
-  FlatCellAttributes | ((value: ReactNode) => FlatCellAttributes) | null
->(null);
+interface FlatCellOptions {
+  attrs: ComponentProps<'div'>;
+  captureHeaderText?: (value: string) => void;
+}
 
-export function withHeaderText(
-  attrs: FlatCellAttributes,
-  capture?: (value: string) => void,
+export const FlatCellContext = createContext<FlatCellOptions | null>(null);
+
+export function getFlatCellProps(
+  { attrs, captureHeaderText }: FlatCellOptions,
+  children: ReactNode,
 ) {
-  if (!capture) return attrs;
-  return (value: ReactNode) => ({
+  if (!captureHeaderText) return attrs;
+  const text =
+    typeof children === 'string' || typeof children === 'number'
+      ? String(children)
+      : '';
+  return {
     ...attrs,
     ref: mergeRefs(attrs.ref, (element: HTMLDivElement | null) => {
-      if (element)
-        capture(
-          typeof value === 'string' || typeof value === 'number'
-            ? String(value)
-            : '',
-        );
+      if (element) captureHeaderText(text);
     }),
-  });
+  };
 }

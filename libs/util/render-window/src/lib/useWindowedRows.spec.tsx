@@ -54,6 +54,41 @@ describe('useWindowedRows', () => {
       result.current.getVirtualItems().filter((item) => item.index === 2),
     ).toHaveLength(1);
   });
+  it.each([false, true])(
+    'applies a batch of size changes in one pass with isScrolling=%s',
+    (scrolling) => {
+      let calls = 0;
+      const getItemKey = (index: number) => {
+        calls++;
+        return index;
+      };
+      const { result } = renderHook(() =>
+        useWindowedRows({
+          count: 100000,
+          getItemKey,
+          estimateSize,
+          options,
+          lead: 8,
+          recycle: true,
+        }),
+      );
+      if (scrolling) jump(100);
+      const first = scrolling ? 102 : 2;
+      expect(result.current.isScrolling).toBe(scrolling);
+      calls = 0;
+      act(() => {
+        for (let i = first; i < first + 20; i++)
+          result.current.resizeItem(i, 39);
+      });
+      const items = result.current.getVirtualItems();
+      expect(items.find((item) => item.index === first + 1)?.start).toBe(
+        first * 36 + 39,
+      );
+      expect(result.current.getTotalSize()).toBe(100000 * 36 + 20 * 3);
+      expect(calls).toBeLessThan(110000);
+    },
+  );
+
   it('restores a full batch after a distant jump in a recycled journal', () => {
     const { result } = renderHook(() =>
       useWindowedRows({

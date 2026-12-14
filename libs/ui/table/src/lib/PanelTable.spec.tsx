@@ -962,6 +962,37 @@ describe('PanelTable windowed', () => {
     });
   });
 
+  it('shows row actions on hover and while a control inside the row has focus', () => {
+    render(
+      renderWindowed({
+        selectionMode: 'none',
+        onRowAction: vi.fn(),
+        renderCell: (row) => (
+          <Cell>
+            <button type="button">{row.name}</button>
+          </Cell>
+        ),
+      }),
+    );
+    const row = rowOf('Item 1');
+    fireEvent.pointerOver(row, { pointerType: 'mouse' });
+    expect(row.hasAttribute('data-hovered')).toBe(true);
+    fireEvent.pointerOut(row, { pointerType: 'mouse' });
+    expect(row.hasAttribute('data-hovered')).toBe(false);
+    act(() => screen.getByText('Item 1').focus());
+    expect(row.hasAttribute('data-focus-within')).toBe(true);
+    act(() => screen.getByText('Item 2').focus());
+    expect(row.hasAttribute('data-focus-within')).toBe(false);
+  });
+
+  it('only highlights selectable rows on hover', () => {
+    render(renderWindowed({ disabledKeys: ['item-1'] }));
+    fireEvent.pointerOver(rowOf('Item 1'), { pointerType: 'mouse' });
+    expect(rowOf('Item 1').hasAttribute('data-hovered')).toBe(false);
+    fireEvent.pointerOver(rowOf('Item 2'), { pointerType: 'mouse' });
+    expect(rowOf('Item 2').hasAttribute('data-hovered')).toBe(true);
+  });
+
   it('turns a static row into a live row when the mouse moves over it', () => {
     render(renderWindowed());
 
