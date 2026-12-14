@@ -246,15 +246,15 @@ const LIVE_REFETCH_MIN_MS = 1_000;
 const LIVE_REFETCH_MAX_MS = 10_000;
 const ENTRIES_PER_REFETCH_MS = 10;
 const MAX_ENTRIES_WITHOUT_TIMELINE = 50;
-const JOURNAL_BATCH_SIZE =
+const JOURNAL_BUFFER =
   typeof CSS !== 'undefined' && CSS.supports('-moz-appearance', 'none')
-    ? 7
-    : 18;
+    ? { batch: 4, lead: 44, idleRowsAbove: 100, idleRowsBelow: 180 }
+    : { batch: 18, lead: 64, idleRowsAbove: 80, idleRowsBelow: 80 };
 const JOURNAL_RENDER_WINDOW: RenderWindowOptions = {
   overscan: 16,
   scrollAhead: 44,
-  idleRowsAbove: 80,
-  idleRowsBelow: 80,
+  idleRowsAbove: JOURNAL_BUFFER.idleRowsAbove,
+  idleRowsBelow: JOURNAL_BUFFER.idleRowsBelow,
   step: 10,
   maxGrowth: 16,
   idleStep: 12,
@@ -551,8 +551,8 @@ export function JournalV2({
     scrollMargin,
     getItemKey,
     options: JOURNAL_RENDER_WINDOW,
-    lead: 64,
-    batch: JOURNAL_BATCH_SIZE,
+    lead: JOURNAL_BUFFER.lead,
+    batch: JOURNAL_BUFFER.batch,
     isLive: isLive && !areAllInvocationsCompleted,
   });
   const isUserScrolling = virtualizer.isScrolling && !isFollowing;
