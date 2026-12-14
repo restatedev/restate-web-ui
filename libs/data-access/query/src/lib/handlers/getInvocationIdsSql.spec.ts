@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { InvocationFilterV2 } from './invocationsV2/shared.js';
 import { batchKillInvocations } from './batchKillInvocations.js';
 import { batchResumeInvocations } from './batchResumeInvocations.js';
 import { summaryInvocationsV2 } from './invocationsV2/summaryInvocationsV2.js';
@@ -48,6 +49,36 @@ describe('getInvocationIds SQL', () => {
       hasMore: false,
     });
     expect(adminApi).not.toHaveBeenCalled();
+  });
+
+  it('counts an explicit ID using its live Yielded status on a legacy server', async () => {
+    const { context } = idQueries(
+      [rawInvocation('inv_1', { status: 'invoked' })],
+      [{ entry_id: 'inv_1', stage: 'inbox', status: 'yielded' }],
+    );
+    const filters = [
+      { field: 'id', type: 'STRING', operation: 'EQUALS', value: 'inv_1' },
+      {
+        field: 'status',
+        type: 'STRING',
+        operation: 'EQUALS',
+        value: 'yielded',
+      },
+      {
+        field: 'status',
+        type: 'STRING_LIST',
+        operation: 'NOT_IN',
+        value: ['succeeded', 'failed', 'cancelled', 'killed'],
+      },
+    ] satisfies InvocationFilterV2[];
+    const preview = await summaryInvocationsV2.call(context, {
+      filters,
+      mode: { type: 'exact' },
+      view: 'count',
+    });
+    expect(await preview.json()).toMatchObject({ total: 1, isPartial: false });
+    const result = await getInvocationIds.call(context, { filters });
+    expect(result.invocationIds).toEqual(['inv_1']);
   });
 
   it('counts selected IDs across list pages and rechecks Backing off at execution', async () => {

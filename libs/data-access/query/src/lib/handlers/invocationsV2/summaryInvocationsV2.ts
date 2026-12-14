@@ -2,6 +2,7 @@ import type {
   FilterItem,
   components,
 } from '@restate/data-access-admin-api-spec';
+import { usesInvocationStageColumns } from '../../uiFeatures.js';
 import type { QueryContext } from '../shared.js';
 import { getInvocationIds, selectedIdBatches } from '../getInvocationIds.js';
 import {
@@ -48,7 +49,15 @@ export async function summaryInvocationsV2(
   const { mode, error: modeError } = resolveInvocationModeV2(requestedMode);
   if (modeError || !mode) return badRequest(modeError ?? 'Invalid query mode');
 
-  const groups = view === 'count' ? selectedIdBatches(filters) : undefined;
+  const needsLiveStatus =
+    filters.some(({ field }) => field === 'id') &&
+    filters.some(({ field }) => field === 'status') &&
+    !usesInvocationStageColumns(this);
+  const groups =
+    view === 'count'
+      ? (selectedIdBatches(filters) ??
+        (needsLiveStatus ? [filters] : undefined))
+      : undefined;
   for (const group of groups ?? [filters]) {
     const filterError = validateInvocationFiltersV2(group);
     if (filterError) return badRequest(filterError);

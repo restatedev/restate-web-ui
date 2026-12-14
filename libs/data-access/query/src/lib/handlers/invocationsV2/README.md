@@ -110,6 +110,8 @@ is rejected for invocation-owned filters.
 ### Bulk actions
 
 Batch actions with an ID filter hydrate the IDs and recheck all predicates.
+On servers without stage columns, the count for an ID and status filter
+uses the same lookup so it can see live VQueue statuses such as Yielded.
 Retry now counts the selected IDs in groups of at most 250 and rechecks
 Backing off before sending each group. An empty group sends no admin request.
 

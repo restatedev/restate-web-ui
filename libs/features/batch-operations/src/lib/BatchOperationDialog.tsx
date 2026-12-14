@@ -296,7 +296,11 @@ export function BatchOperationDialog({
     data: NonNullable<typeof invocationSummary.data>;
     updatedAt: number;
   }>();
-  const summaryData = confirmedSummary?.data ?? invocationSummary.data;
+  const summaryData =
+    confirmedSummary?.data ??
+    (invocationSummary.isFetchedAfterMount
+      ? invocationSummary.data
+      : undefined);
   const summaryUpdatedAt =
     confirmedSummary?.updatedAt ?? invocationSummary.dataUpdatedAt;
 
@@ -310,7 +314,9 @@ export function BatchOperationDialog({
         };
   const isPaused = mutation.isPending && mutation.isPaused(state.id);
   const countFailed =
-    paramsWithFilters !== undefined && invocationSummary.isError;
+    paramsWithFilters !== undefined &&
+    !confirmedSummary &&
+    invocationSummary.isError;
   const showOperationDetails = !countFailed && (count !== 0 || !!isLowerBound);
   const restartInterrupted =
     state.type === 'restart-as-new' && mutation.isError;
