@@ -3679,20 +3679,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "excludeHandler",
-            "in": "query",
-            "description": "Handlers whose invocations are left out, such as a Session Object's read-only handlers. Leaving any out reads sys_invocation_status even when index tables exist, because the Virtual Object index has no handler column.",
-            "required": false,
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "style": "form",
-            "explode": true
           }
         ],
         "responses": {

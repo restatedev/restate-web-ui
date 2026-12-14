@@ -47,9 +47,6 @@
       "path": "../status-chart/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/tabs/tsconfig.lib.json"
-    },
-    {
       "path": "../../ui/header/tsconfig.lib.json"
     },
     {

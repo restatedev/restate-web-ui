@@ -15,18 +15,15 @@ import {
   ContentPanel,
   ContentPanelBody,
   ContentPanelSection,
-  ContentPanelToolbar,
   type ContentPanelTabs,
 } from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
 import { Header } from '@restate/ui-header';
 import { IconName } from '@restate/ui-icons';
-import { SegmentedControl } from '@restate/ui-tabs';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router';
-import { getViewNames } from './sessionObjects';
 import {
   SessionObjectDatabase,
   SessionObjectDatabaseCard,
@@ -41,14 +38,6 @@ import { VirtualObjectStatsCard } from './VirtualObjectStatsCard';
 
 type Tab = 'activity' | 'database' | 'inbox';
 const TAB_QUERY_PARAM = 'tab';
-const CALLS_QUERY_PARAM = 'calls';
-
-type Calls = 'without-read-only' | 'all';
-
-const CALLS_OPTIONS = [
-  { value: 'without-read-only', label: 'Without read-only' },
-  { value: 'all', label: 'All invocations' },
-] satisfies { value: Calls; label: string }[];
 
 function tabFromSearch(searchParams: URLSearchParams): Tab {
   const tab = searchParams.get(TAB_QUERY_PARAM);
@@ -60,7 +49,7 @@ function Component() {
     service: string;
     key: string;
   }>();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const { baseUrl } = useRestateContext();
   const tab = tabFromSearch(searchParams);
   const identity = useMemo(() => ({ service, key }), [key, service]);
@@ -71,29 +60,6 @@ function Component() {
   } = useServiceDetails(service, { enabled: Boolean(service) });
   const isUnavailable =
     !isPending && !isSessionObjectService(serviceMetadata ?? undefined);
-  const views = useMemo(
-    () => getViewNames(serviceMetadata ?? undefined),
-    [serviceMetadata],
-  );
-  const calls: Calls =
-    searchParams.get(CALLS_QUERY_PARAM) === 'all' ? 'all' : 'without-read-only';
-  const excludedHandlers = useMemo(
-    () => (calls === 'all' ? [] : Array.from(views).sort()),
-    [calls, views],
-  );
-  const setCalls = (value: Calls) =>
-    setSearchParams(
-      (params) => {
-        const next = new URLSearchParams(params);
-        if (value === 'all') {
-          next.set(CALLS_QUERY_PARAM, 'all');
-        } else {
-          next.delete(CALLS_QUERY_PARAM);
-        }
-        return next;
-      },
-      { replace: true },
-    );
   const live = {
     refetchOnMount: true,
     refetchOnWindowFocus: false,
@@ -107,19 +73,16 @@ function Component() {
     undefined,
     live,
   );
-  const invocations = useGetVirtualObjectInvocations(
-    service,
-    key,
-    undefined,
-    { ...live, enabled: tab === 'activity' && !isPending },
-    excludedHandlers,
-  );
+  const invocations = useGetVirtualObjectInvocations(service, key, undefined, {
+    ...live,
+    enabled: tab === 'activity',
+  });
   const inbox = useGetVirtualObjectInbox(service, key, undefined, {
     ...live,
     enabled: tab === 'inbox',
   });
   const database = useSessionObjectTables(service, key, {
-    enabled: tab === 'database',
+    enabled: isSessionObjectService(serviceMetadata ?? undefined),
   });
 
   const tabs = useMemo<ContentPanelTabs>(
@@ -218,25 +181,12 @@ function Component() {
                     isPending={inbox.isPending}
                   />
                 ) : (
-                  <>
-                    {views.size > 0 && (
-                      <ContentPanelToolbar>
-                        <SegmentedControl
-                          label="Invocations"
-                          options={CALLS_OPTIONS}
-                          value={calls}
-                          onChange={setCalls}
-                        />
-                      </ContentPanelToolbar>
-                    )}
-                    <VirtualObjectInvocations
-                      data={invocations.data}
-                      dataUpdatedAt={invocations.dataUpdatedAt}
-                      error={invocations.error}
-                      isPending={invocations.isPending}
-                      readOnlyHandlers={calls === 'all' ? views : undefined}
-                    />
-                  </>
+                  <VirtualObjectInvocations
+                    data={invocations.data}
+                    dataUpdatedAt={invocations.dataUpdatedAt}
+                    error={invocations.error}
+                    isPending={invocations.isPending}
+                  />
                 )}
               </ContentPanelSection>
             </ContentPanelBody>

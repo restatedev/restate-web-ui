@@ -2033,7 +2033,6 @@ export function useGetVirtualObjectInvocations(
     '/query/virtual-objects/{service}/instances/{key}/invocations',
     'get'
   >,
-  excludeHandlers: string[] = [],
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
@@ -2046,12 +2045,7 @@ export function useGetVirtualObjectInvocations(
       resolvedPath: `/query/virtual-objects/${encodeURIComponent(serviceName)}/instances/${encodeURIComponent(key)}/invocations`,
       parameters: {
         path: { service: serviceName, key },
-        query: {
-          scope,
-          ...(excludeHandlers.length > 0
-            ? { excludeHandler: excludeHandlers }
-            : {}),
-        },
+        query: { scope },
       },
     },
   );

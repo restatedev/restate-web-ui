@@ -8048,8 +8048,6 @@ export interface operations {
       query?: {
         /** @description Virtual Object scope. Omit for an unscoped object. */
         scope?: string;
-        /** @description Handlers whose invocations are left out, such as a Session Object's read-only handlers. Leaving any out reads sys_invocation_status even when index tables exist, because the Virtual Object index has no handler column. */
-        excludeHandler?: string[];
       };
       header?: never;
       path: {

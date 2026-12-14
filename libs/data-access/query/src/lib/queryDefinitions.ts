@@ -497,9 +497,9 @@ export const QUERY_DEFINITIONS = {
   },
   'virtual-objects/recent-invocation-ids': {
     description:
-      'Select the most recent invocation ids targeting a virtual object key for its Invocations panel, optionally without some handlers (a Session Object’s read-only calls).',
+      'Select the most recent invocation ids targeting a virtual object key for its Invocations panel.',
     shape:
-      "SELECT id FROM sys_invocation_status WHERE target_service_ty = 'virtual_object' AND target_service_name = ? AND target_service_key = ? AND scope … [AND target_handler_name NOT IN (…)] ORDER BY created_at DESC NULLS LAST LIMIT 51",
+      "SELECT id FROM sys_invocation_status WHERE target_service_ty = 'virtual_object' AND target_service_name = ? AND target_service_key = ? AND scope … ORDER BY created_at DESC NULLS LAST LIMIT 51",
     tables: ['sys_invocation_status'],
   },
   'virtual-objects/scoped-inbox-entries': {

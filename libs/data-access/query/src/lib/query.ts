@@ -163,7 +163,6 @@ type BoundHandlers = {
     service: string,
     key: string,
     scope?: string,
-    excludeHandlers?: string[],
   ) => Promise<Response>;
   getVirtualObjectStats: (
     service: string,
@@ -571,7 +570,6 @@ router.map(routes.virtualObjects, {
         ctx.url.searchParams.has('scope')
           ? String(ctx.url.searchParams.get('scope'))
           : undefined,
-        ctx.url.searchParams.getAll('excludeHandler'),
       );
     },
     async stats(ctx) {
