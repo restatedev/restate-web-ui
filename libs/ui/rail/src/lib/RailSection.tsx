@@ -47,9 +47,6 @@ export function RailCount({
   return <span className={countStyles({ tone })}>{value}</span>;
 }
 
-const INFO_OPEN_DELAY = 700;
-const INFO_CLOSE_DELAY = 100;
-
 export interface RailInfoButtonProps {
   info: string;
   label?: string;
@@ -60,7 +57,7 @@ export function RailInfoButton({
   label = 'About these counts',
 }: RailInfoButtonProps) {
   return (
-    <Tooltip delay={INFO_OPEN_DELAY} closeDelay={INFO_CLOSE_DELAY}>
+    <Tooltip>
       <TooltipTrigger>
         <Button variant="icon" size="2xs" aria-label={label}>
           <Icon name={IconName.Info} size="xs" tone="subtle" />
