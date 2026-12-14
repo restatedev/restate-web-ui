@@ -7,6 +7,30 @@ import { TooltipContent } from './TooltipContent';
 import { TooltipTrigger } from './TooltipTrigger';
 
 describe('Tooltip', () => {
+  it('waits before opening on hover and closes soon after the pointer leaves', async () => {
+    const user = userEvent.setup();
+    render(
+      <Tooltip>
+        <TooltipTrigger>
+          <Button variant="secondary">Refresh</Button>
+        </TooltipTrigger>
+        <TooltipContent>Reload the list</TooltipContent>
+      </Tooltip>,
+    );
+    const button = screen.getByRole('button', { name: 'Refresh' });
+    await user.click(document.body);
+    await user.hover(button);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('tooltip')).toBeTruthy(), {
+      timeout: 1000,
+    });
+    await user.unhover(button);
+    await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull(), {
+      timeout: 300,
+    });
+  });
+
   it('opens on keyboard focus and closes on Escape', async () => {
     const user = userEvent.setup();
     render(

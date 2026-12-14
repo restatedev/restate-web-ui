@@ -67,7 +67,7 @@ export function RailSearchButton({ search, label }: RailSearchButtonProps) {
   }, [focusRequest]);
   if (!search.isAvailable) return null;
   return (
-    <Tooltip delay={700} closeDelay={100}>
+    <Tooltip>
       <TooltipTrigger>
         <Button
           ref={ref}

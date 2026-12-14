@@ -1,6 +1,9 @@
 import { PropsWithChildren } from 'react';
 import { TooltipTrigger } from 'react-aria-components';
 
+const TOOLTIP_OPEN_DELAY = 500;
+const TOOLTIP_CLOSE_DELAY = 100;
+
 interface TooltipProps {
   disabled?: boolean;
   delay?: number;
@@ -12,8 +15,8 @@ interface TooltipProps {
 export function Tooltip({
   children,
   disabled,
-  delay = 0,
-  closeDelay,
+  delay = TOOLTIP_OPEN_DELAY,
+  closeDelay = TOOLTIP_CLOSE_DELAY,
   isOpen,
   onOpenChange,
 }: PropsWithChildren<TooltipProps>) {
