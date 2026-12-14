@@ -1,6 +1,6 @@
 const FAST_SCROLL_PX_PER_MS = 3;
 const FAST_SCROLL_JUMP_PX = 600;
-const SETTLE_MS = 150;
+const SETTLE_MS = 36;
 
 let lastScrollY = 0;
 let lastScrollTime = 0;
@@ -27,7 +27,7 @@ function listen() {
   isListening = true;
   lastScrollY = window.scrollY;
   lastScrollTime = performance.now();
-  window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+  window.addEventListener('scroll', onScroll, { passive: true });
 }
 
 export function isScrollingFast() {

@@ -7,9 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { TooltipTriggerStateContext } from 'react-aria-components';
-import { useTooltipTriggerState } from 'react-stately';
-import { TooltipContent } from './TooltipContent';
+import { HoverOverlay } from './TooltipContent';
 import { useTooltipWithHover } from './useTooltipWithHover';
 import { tv } from '@restate/util-styles';
 
@@ -70,7 +68,7 @@ export function HoverTooltip({
   const reopenTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressSuppressUntilRef = useRef(0);
 
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState<boolean>();
   const isOpenRef = useRef(false);
   const close = useCallback(() => {
     if (!isOpenRef.current) return;
@@ -238,14 +236,8 @@ export function HoverTooltip({
 
   const tooltipTriggerRef = followCursor ? cursorAnchorRef : triggerRef;
 
-  const tooltipState = useTooltipTriggerState({
-    isOpen,
-    onOpenChange: handleOpenChange,
-    closeDelay: 0,
-  });
-
   return (
-    <TooltipTriggerStateContext.Provider value={tooltipState}>
+    <>
       <span
         ref={triggerRef}
         className={styles({ className })}
@@ -265,20 +257,24 @@ export function HoverTooltip({
           />
         )}
       </span>
-      <TooltipContent
-        size={size}
-        offset={offset}
-        crossOffset={crossOffset}
-        placement={placement}
-        triggerRef={tooltipTriggerRef}
-      >
-        <div
-          ref={contentRef}
-          className={contentStyles({ className: contentClassName })}
+      {isOpen !== undefined && (
+        <HoverOverlay
+          isOpen={isOpen}
+          onOpenChange={handleOpenChange}
+          size={size}
+          offset={offset}
+          crossOffset={crossOffset}
+          placement={placement}
+          triggerRef={tooltipTriggerRef}
         >
-          <div className="flex flex-col items-start gap-1">{content}</div>
-        </div>
-      </TooltipContent>
-    </TooltipTriggerStateContext.Provider>
+          <div
+            ref={contentRef}
+            className={contentStyles({ className: contentClassName })}
+          >
+            <div className="flex flex-col items-start gap-1">{content}</div>
+          </div>
+        </HoverOverlay>
+      )}
+    </>
   );
 }

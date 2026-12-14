@@ -1761,12 +1761,14 @@ describe('PanelTable windowed', () => {
       );
 
     const narrow = renderTable(1);
-    expect(await settledMountedRows()).toBe(160);
+    const narrowCount = await settledMountedRows();
+    expect(narrowCount).toBeLessThan(75);
     narrow.unmount();
 
     renderTable(30);
     const wide = await settledMountedRows();
     expect(wide).toBeGreaterThan(30);
+    expect(wide).toBeLessThan(narrowCount);
     expect(wide).toBeLessThan(60);
   }, 20_000);
 
@@ -1878,6 +1880,38 @@ describe('PanelTable column windowing', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('only calls the cell renderer for the mounted rows and columns', () => {
+    const many = Array.from({ length: 2000 }, (_, index) => ({
+      id: 'item-' + index,
+      name: 'Item ' + index,
+    }));
+    const renderCell = vi.fn(
+      (row: (typeof items)[number], col: PanelTableColumn) => (
+        <Cell>{col.id === 'name' ? row.name : col.id}</Cell>
+      ),
+    );
+    renderTable({ items: many, renderCell });
+    expect(renderCell.mock.calls.length).toBeLessThan(1000);
+    expect(renderCell.mock.calls.some(([row]) => row === many.at(-1))).toBe(
+      false,
+    );
+    expect(renderCell.mock.calls.some(([, col]) => col.id === 'col-29')).toBe(
+      false,
+    );
+
+    renderCell.mockClear();
+    const query = vi.spyOn(bodyScroller(), 'querySelectorAll');
+    scrollBodyTo(2000);
+    expect(query).not.toHaveBeenCalledWith('[role=columnheader]');
+    expect(renderCell.mock.calls.some(([, col]) => col.id === 'name')).toBe(
+      false,
+    );
+    expect(renderCell.mock.calls.some(([, col]) => col.id === 'col-29')).toBe(
+      true,
+    );
+    expect(renderCell.mock.calls.length).toBeLessThan(1000);
   });
 
   it('renders the columns near the viewport and the row header of each row', () => {

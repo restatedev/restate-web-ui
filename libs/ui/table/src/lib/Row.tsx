@@ -14,11 +14,16 @@ import { Checkbox } from '@restate/ui-form-field';
 import { PropsWithChildren, ReactNode, Ref, useContext, useRef } from 'react';
 import type { Key } from 'react-aria-components';
 import { internalCellKey } from './keys';
-import { WindowedCellsContext } from './window/WindowedCellsContext';
+import {
+  FlatCellContext,
+  WindowedCellsContext,
+} from './window/WindowedCellsContext';
 
-const spacerCellStyles = tv({ base: 'p-0 last:pr-0' });
+export const selectionCellStyles = tv({ base: 'items-start pt-2.5' });
 
-const rowStyles = tv({
+export const spacerCellStyles = tv({ base: 'p-0 last:pr-0' });
+
+export const rowStyles = tv({
   extend: focusRing,
   base: 'group/row relative transform cursor-default text-sm text-primary -outline-offset-2 transition [content-visibility:auto] hover:bg-muted disabled:text-faint selected:bg-accent-subtle selected:hover:bg-accent-muted',
 });
@@ -36,7 +41,7 @@ interface RowProps<T extends object> extends Pick<
   childRows?: ReactNode;
 }
 
-function SelectionCheckbox({ rowKey }: { rowKey?: Key }) {
+export function SelectionCheckbox({ rowKey }: { rowKey?: Key }) {
   const state = useContext(TableStateContext);
   const shiftKeyRef = useRef(false);
 
@@ -93,7 +98,7 @@ export function Row<T extends { id?: string }>({
         <Cell
           id={internalCellKey(id, 'selection')}
           align="baseline"
-          className="items-start pt-2.5"
+          className={selectionCellStyles()}
         >
           <SelectionCheckbox rowKey={id} />
         </Cell>
@@ -145,10 +150,14 @@ export function Cell({
   ...props
 }: PropsWithChildren<CellProps>) {
   const isWindowed = useContext(WindowedCellsContext);
-  return (
-    <AriaCell
-      {...props}
-      className={cellStyles({ align, overflow, isWindowed, className })}
-    />
-  );
+  const flat = useContext(FlatCellContext);
+  const classes = cellStyles({ align, overflow, isWindowed, className });
+  if (flat) {
+    return (
+      <div {...flat} className={classes} data-rac="" data-level={1}>
+        <FlatCellContext value={null}>{props.children}</FlatCellContext>
+      </div>
+    );
+  }
+  return <AriaCell {...props} className={classes} />;
 }

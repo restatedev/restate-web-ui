@@ -26,9 +26,10 @@ import type {
   SortDescriptor,
 } from 'react-aria-components';
 import { tv } from '@restate/util-styles';
-import { Cell, Row, type RowDataAttributes } from './Row';
+import { Cell, Row, spacerCellStyles, type RowDataAttributes } from './Row';
 import { Column, TableHeader, TableBody } from './Table';
 import { getNextSortDescriptor } from './sort';
+import { FlatTable } from './window/FlatTable';
 import { WindowedTable } from './WindowedTable';
 import { ScrollEdgeButtons, ScrollEdgeFades } from './ScrollEdges';
 import {
@@ -124,8 +125,6 @@ function toNumericWidths(widths: Map<Key, number | string>) {
   });
   return numericWidths;
 }
-
-const spacerCellStyles = tv({ base: 'p-0 last:pr-0' });
 
 function StickyHeaderBranch(
   props: ComponentProps<CollectionRenderer['CollectionBranch']>,
@@ -381,12 +380,16 @@ export function PanelTable<
       selectedKeys instanceof Set
         ? (selectedKeys as Set<Key>)
         : new Set<Key>(selectedKeys as Iterable<Key>);
-    const selectedItemCount = selectableItems.reduce(
-      (count, item) => count + Number(set.has(item.id)),
-      0,
-    );
-    if (selectedItemCount === selectableItems.length) return 'all';
-    if (selectedItemCount === 0) return new Set<Key>();
+    if (!set.size) return new Set<Key>();
+    let selected = false;
+    let unselected = false;
+    for (const item of selectableItems) {
+      if (set.has(item.id)) selected = true;
+      else unselected = true;
+      if (selected && unselected) break;
+    }
+    if (!unselected) return 'all';
+    if (!selected) return new Set<Key>();
     const firstStickyItem = stickyHeaderItems[0];
     return firstStickyItem
       ? new Set<Key>([firstStickyItem.id])
@@ -603,7 +606,31 @@ export function PanelTable<
       headingHeight={bodyHeadingHeight}
       skeletonStyle={skeletonStyle}
     >
-      {dataTable}
+      {treeColumn != null || renderChildRows || isLoading ? (
+        dataTable
+      ) : (
+        <FlatTable
+          key={bodyKey}
+          aria-label={ariaLabel}
+          items={items}
+          columns={columns}
+          selectionMode={selectionMode}
+          selectedKeys={selectedKeys}
+          disabledKeys={disabledKeys}
+          onSelectionChange={handleSelectionChange}
+          onRowAction={onRowAction}
+          rowClassName={rowClassName}
+          rowDataAttributes={rowDataAttributes}
+          renderCell={renderCell}
+          dependencies={[
+            ...(bodyDependencies ?? []),
+            ...(rowDependencies ?? []),
+            error,
+          ]}
+          className={dataTableInner()}
+          headerClassName={dataTableSpacerHeader()}
+        />
+      )}
     </WindowedTable>
   ) : (
     dataTable

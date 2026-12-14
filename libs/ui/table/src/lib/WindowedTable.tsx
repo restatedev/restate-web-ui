@@ -15,8 +15,6 @@ import {
   type ComponentProps,
   type ContextType,
   type CSSProperties,
-  type FocusEvent as ReactFocusEvent,
-  type MouseEvent as ReactMouseEvent,
   type PropsWithChildren,
   type ReactNode,
 } from 'react';
@@ -34,7 +32,6 @@ import {
 } from 'react-aria-components';
 import { flushSync } from 'react-dom';
 import type { Range } from '@tanstack/react-virtual';
-import { Checkbox } from '@restate/ui-form-field';
 import {
   useGrowRenderWindowWhenIdle,
   useQuietWindowVirtualizer,
@@ -42,16 +39,25 @@ import {
   useWindowScrollMargin,
   type RenderWindowOptions,
 } from '@restate/util-render-window';
-import { tv } from '@restate/util-styles';
+import {
+  ColumnGap,
+  StaticSelectionCheckbox,
+  FOCUSABLE,
+  copyRowCollection,
+  stopChildInteraction,
+  type LightCells,
+  type ColumnWindow,
+} from './window/cells';
+import { FlatRow, getFlatLayout, type FlatBody } from './window/FlatRow';
 import { afterFastScroll, isScrollingFast } from './scrollSpeed';
 import { DRAG_COLUMN_KEY, internalCellKey, SELECTION_COLUMN_KEY } from './keys';
 import { WindowedCellsContext } from './window/WindowedCellsContext';
 
-const IDLE_CELLS_PER_SIDE = 800;
+const IDLE_CELLS_PER_SIDE = 216;
 const IDLE_CELLS_PER_STEP = 80;
 const FAST_SCROLL_LEAD_ROWS = 6;
 const FAST_SCROLL_NEW_CELLS_PER_FRAME = 240;
-const MAX_IDLE_ROWS = 1000;
+const MAX_IDLE_ROWS = 48;
 const MAX_IDLE_STEP = 20;
 const SKIP_FAR_ROW_PAINT =
   typeof CSS !== 'undefined' && !CSS.supports('-moz-appearance', 'none');
@@ -68,8 +74,6 @@ const COLUMN_STEPS_PER_VIEWPORT = 4;
 const MIN_COLUMN_STEP = 160;
 const LIGHT_CELL = '[data-light-cell]';
 const RESTORE_FOCUS_EVENT = 'react-aria-focus-scope-restore';
-const FOCUSABLE =
-  'a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex],[contenteditable]';
 const ARROW_STEPS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
 const NATIVE_CONTROLS =
   'a[href], button, input, select, textarea, label, summary, [tabindex]:not([tabindex="-1"]), [contenteditable]:not([contenteditable="false"]), [role=button], [role=link]';
@@ -97,7 +101,7 @@ interface WindowedTableOptions {
   skeletonStyle?: CSSProperties;
 }
 
-const WindowedTableContext = createContext<WindowedTableOptions>({
+export const WindowedTableContext = createContext<WindowedTableOptions>({
   columnWidths: new Map(),
   totalWidth: 0,
   estimatedRowHeight: 43,
@@ -106,46 +110,11 @@ const WindowedTableContext = createContext<WindowedTableOptions>({
 
 const PersistedKeysContext = createContext<RootProps['persistedKeys']>(null);
 
-interface LightCells {
-  focus: (key: Key, event: ReactFocusEvent<HTMLElement>) => void;
-  isHeld: (key: Key) => boolean;
-  getActiveCell: () => Element | null;
-}
-
 function getFocusables(cell: Element) {
   return Array.from(cell.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
     (element) =>
       element.checkVisibility?.({ visibilityProperty: true }) ?? true,
   );
-}
-
-function copyRowCollection(cell: HTMLElement | null) {
-  const collection =
-    cell?.closest<HTMLElement>('[role=row]')?.dataset.collection;
-  if (cell && collection) cell.dataset.collection = collection;
-}
-
-function isChildInteraction(cell: HTMLElement, target: Element) {
-  for (
-    let element: Element | null = target;
-    element && element !== cell;
-    element = element.parentElement
-  ) {
-    const collection = element.getAttribute('data-collection');
-    if (collection !== null) return collection !== cell.dataset.collection;
-  }
-  return target.matches(FOCUSABLE) && !target.matches('[tabindex="-1"]');
-}
-
-function stopChildInteraction(event: ReactMouseEvent<HTMLElement>) {
-  const { target, currentTarget } = event;
-  if (
-    target instanceof Element &&
-    target !== currentTarget &&
-    isChildInteraction(currentTarget, target)
-  ) {
-    event.stopPropagation();
-  }
 }
 
 function focusControl(element: HTMLElement) {
@@ -159,12 +128,6 @@ const LightCellsContext = createContext<LightCells>({
   getActiveCell: () => null,
 });
 
-interface ColumnWindow {
-  first: number;
-  last: number;
-  cellsInUse: ReadonlyMap<Key, ReadonlySet<number>>;
-}
-
 const ALL_COLUMNS: ColumnWindow = {
   first: 0,
   last: Infinity,
@@ -173,8 +136,31 @@ const ALL_COLUMNS: ColumnWindow = {
 
 const ColumnWindowContext = createContext<ColumnWindow>(ALL_COLUMNS);
 
+function columnOffsets(widths: readonly number[]) {
+  const offsets = [0];
+  let total = 0;
+  for (const width of widths) offsets.push((total += width));
+  return offsets;
+}
+
+function firstOffset(
+  offsets: readonly number[],
+  position: number,
+  inclusive: boolean,
+) {
+  let lo = 0;
+  let hi = offsets.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const value = offsets[mid]!;
+    if (value < position || (!inclusive && value === position)) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
 function getColumnRange(
-  widths: readonly number[],
+  offsets: readonly number[],
   scrollLeft: number,
   viewportWidth: number,
 ) {
@@ -185,17 +171,10 @@ function getColumnRange(
   const bucket = Math.floor(scrollLeft / step);
   const from = (bucket - 1) * step;
   const to = (bucket + 2) * step + viewportWidth;
-  let first = -1;
-  let last = -1;
-  let start = 0;
-  widths.forEach((width, index) => {
-    if (start + width > from && start < to) {
-      if (first < 0) first = index;
-      last = index;
-    }
-    start += width;
-  });
-  return { first: Math.max(0, first), last };
+  return {
+    first: Math.max(0, firstOffset(offsets, from, false) - 1),
+    last: Math.min(offsets.length - 2, firstOffset(offsets, to, true) - 1),
+  };
 }
 
 function isInColumnWindow(
@@ -208,29 +187,6 @@ function isInColumnWindow(
 
 function isInternalColumn(key: Key | undefined) {
   return key === SELECTION_COLUMN_KEY || key === DRAG_COLUMN_KEY;
-}
-
-const columnGapStyles = tv({ base: 'box-border border-b' });
-
-function ColumnGap({
-  first,
-  last,
-  width,
-}: {
-  first: number;
-  last: number;
-  width: number;
-}) {
-  return (
-    <div
-      role="presentation"
-      data-panel-table-gap=""
-      data-first-column={first + 1}
-      data-last-column={last + 1}
-      className={columnGapStyles()}
-      style={{ flex: 'none', width }}
-    />
-  );
 }
 
 function renderWindowedCells(
@@ -399,12 +355,12 @@ function getRenderWindowOptions(cellsPerRow: number): RenderWindowOptions {
     Math.floor(IDLE_CELLS_PER_SIDE / cells),
   );
   return {
-    overscan: 12,
-    scrollAhead: 40,
+    overscan: Math.min(12, Math.max(6, Math.floor(400 / cells))),
+    scrollAhead: 14,
     idleRowsAbove: idleRows,
     idleRowsBelow: idleRows,
-    step: 5,
-    maxGrowth: 10,
+    step: 2,
+    maxGrowth: 5,
     idleStep: Math.min(
       MAX_IDLE_STEP,
       Math.max(1, Math.floor(IDLE_CELLS_PER_STEP / cells)),
@@ -713,30 +669,6 @@ const WindowedRow = memo(function WindowedRow({
   );
 });
 
-const StaticSelectionCheckbox = memo(function StaticSelectionCheckbox({
-  id,
-  labelledBy,
-  isSelected,
-  isDisabled,
-}: {
-  id: string;
-  labelledBy: string | undefined;
-  isSelected: boolean;
-  isDisabled: boolean;
-}) {
-  return (
-    <Checkbox
-      slot="selection"
-      id={id}
-      aria-label="Select"
-      aria-labelledby={labelledBy}
-      isSelected={isSelected}
-      isDisabled={isDisabled}
-      excludeFromTabOrder
-    />
-  );
-});
-
 const StaticCell = memo(function StaticCell({
   cell,
   width,
@@ -997,22 +929,32 @@ const StaticRow = memo(function StaticRow({
   );
 });
 
-function WindowedRows({
+export function WindowedRows({
   collection,
   parent,
-}: Pick<BranchProps, 'collection' | 'parent'>) {
+  flat,
+  focusedKeys,
+}: Pick<BranchProps, 'collection' | 'parent'> & {
+  flat?: FlatBody;
+  focusedKeys?: Set<Key> | null;
+}) {
   const { columnWidths, estimatedRowHeight, totalWidth, skeletonStyle } =
     useContext(WindowedTableContext);
-  const persistedKeys = useContext(PersistedKeysContext);
+  const persisted = useContext(PersistedKeysContext);
+  const persistedKeys = flat ? focusedKeys : persisted;
   const layoutStateRef = useContext(LayoutStateContext);
   const [rowsSnapshot, setRowsSnapshot] = useState(() => ({
     collection,
     parent,
-    rows: Array.from(collection.getChildren?.(parent.key) ?? []),
+    rows:
+      flat?.collection.rows ??
+      Array.from(collection.getChildren?.(parent.key) ?? []),
   }));
   let snapshot = rowsSnapshot;
   if (snapshot.collection !== collection || snapshot.parent !== parent) {
-    const nextRows = Array.from(collection.getChildren?.(parent.key) ?? []);
+    const nextRows =
+      flat?.collection.rows ??
+      Array.from(collection.getChildren?.(parent.key) ?? []);
     const isSame =
       nextRows.length === snapshot.rows.length &&
       nextRows.every((row, index) => row === snapshot.rows[index]);
@@ -1025,7 +967,10 @@ function WindowedRows({
   const staticManager = staticState?.selectionManager;
   const focusedRowKey = getFocusedRowKey(liveState);
   const treeColumn = liveState?.treeColumn ?? null;
-  const columnsSignature = getColumnsSignature(collection as TableCollection);
+  const columnsSignature = useMemo(
+    () => getColumnsSignature(collection as TableCollection),
+    [collection],
+  );
   const staticColumns = useMemo<StaticColumns>(() => {
     const [headerRowCount, columns] = JSON.parse(columnsSignature) as [
       number,
@@ -1045,8 +990,10 @@ function WindowedRows({
     };
   }, [columnsSignature, treeColumn]);
   const indexByKey = useMemo(
-    () => new Map(rows.map((row, index) => [row.key, index])),
-    [rows],
+    () =>
+      flat?.collection.indexByKey ??
+      new Map(rows.map((row, index) => [row.key, index])),
+    [flat?.collection, rows],
   );
   const sizerRef = useRef<HTMLDivElement>(null);
   const rowsRef = useRef(rows);
@@ -1057,15 +1004,18 @@ function WindowedRows({
   const pointerInputRef = useRef(false);
   const pressedCellRef = useRef<Element | null>(null);
   const [sizerCallbackRef, scrollMargin] = useWindowScrollMargin(sizerRef);
-  const columnWidthList = useMemo(
-    () => staticColumns.keys.map((key) => columnWidths.get(key) ?? 0),
+  const offsets = useMemo(
+    () =>
+      columnOffsets(
+        staticColumns.keys.map((key) => columnWidths.get(key) ?? 0),
+      ),
     [staticColumns.keys, columnWidths],
   );
   const [columnWindow, setColumnWindow] = useState<ColumnWindow>(() =>
     typeof window === 'undefined'
       ? ALL_COLUMNS
       : {
-          ...getColumnRange(columnWidthList, 0, window.innerWidth),
+          ...getColumnRange(offsets, 0, window.innerWidth),
           cellsInUse: new Map(),
         },
   );
@@ -1074,14 +1024,13 @@ function WindowedRows({
     const container = sizerRef.current?.parentElement;
     const scroller = container?.closest<HTMLElement>(BODY_SCROLL);
     if (!container || !scroller) return;
+    let measuredOffsets: number[];
+    let viewportWidth: number;
     const update = () => {
       const range = getColumnRange(
-        Array.from(
-          scroller.querySelectorAll<HTMLElement>('[role=columnheader]'),
-          (header) => parseFloat(header.style.width) || 0,
-        ),
+        measuredOffsets,
         scroller.scrollLeft,
-        scroller.clientWidth || window.innerWidth,
+        viewportWidth,
       );
       const current = columnWindowRef.current;
       if (range.first === current.first && range.last === current.last) {
@@ -1093,20 +1042,51 @@ function WindowedRows({
       };
       setColumnWindow(columnWindowRef.current);
     };
-    const observer = new ResizeObserver(update);
+    const measure = () => {
+      measuredOffsets = columnOffsets(
+        Array.from(
+          scroller.querySelectorAll<HTMLElement>('[role=columnheader]'),
+          (header) => parseFloat(header.style.width) || 0,
+        ),
+      );
+      viewportWidth = scroller.clientWidth || window.innerWidth;
+      update();
+    };
+    const observer = new ResizeObserver(measure);
     observer.observe(scroller);
     observer.observe(container);
     scroller.addEventListener('scroll', update, { passive: true });
-    update();
+    measure();
     return () => {
       observer.disconnect();
       scroller.removeEventListener('scroll', update);
     };
-  }, [columnWidthList]);
-  const cellsPerRow = staticColumns.keys.length;
+  }, [offsets]);
+  const flatLayout = useMemo(
+    () =>
+      flat &&
+      getFlatLayout(
+        columnWindow,
+        offsets,
+        staticColumns.rowHeaders,
+        flat.hasSelection,
+      ),
+    [flat, columnWindow, offsets, staticColumns.rowHeaders],
+  );
+  const columnCount = staticColumns.keys.length;
+  const cellsPerRow =
+    flatLayout?.indexes.length ??
+    Math.min(
+      columnCount,
+      columnWindow.last -
+        columnWindow.first +
+        1 +
+        staticColumns.rowHeaders.size +
+        1,
+    );
   const renderWindowOptions = useMemo(
-    () => getRenderWindowOptions(cellsPerRow),
-    [cellsPerRow],
+    () => getRenderWindowOptions(columnCount),
+    [columnCount],
   );
   const renderWindow = useRenderWindow(renderWindowOptions);
   const persistedIndexes = useMemo(() => {
@@ -1568,6 +1548,32 @@ function WindowedRows({
       ((row.key === focusedRowKey || Boolean(persistedKeys?.has(row.key))) &&
         !isStaticRowInUse(row.key));
     const nextKey = rows[item.index + 1]?.key;
+    if (flat && flatLayout) {
+      const manager = isLive ? liveState?.selectionManager : staticManager;
+      return (
+        <div
+          key={row.key}
+          role="presentation"
+          data-index={item.index}
+          data-static-row={isLive ? undefined : ''}
+          data-before-selected={
+            (nextKey != null && manager?.isSelected(nextKey)) || undefined
+          }
+          style={rowWrapperStyle(offset)}
+          ref={virtualizer.measureElement}
+        >
+          <FlatRow
+            body={flat}
+            row={flat.collection.rows[item.index]!}
+            layout={flatLayout}
+            lightCells={lightCells}
+            live={isLive}
+            selected={manager?.isSelected(row.key) ?? false}
+            disabled={manager?.isDisabled(row.key) ?? false}
+          />
+        </div>
+      );
+    }
     if (isLive) {
       return (
         <WindowedRow
@@ -1628,7 +1634,7 @@ function WindowedRows({
   );
 }
 
-function HeaderCells({
+export function HeaderCells({
   collection,
   parent,
 }: Pick<BranchProps, 'collection' | 'parent'>) {

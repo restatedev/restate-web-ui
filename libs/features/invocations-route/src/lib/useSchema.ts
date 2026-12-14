@@ -248,6 +248,7 @@ export function useSchema() {
 
   return {
     schema,
+    subscriptions: listSubscriptions?.subscriptions,
     isLoading: deploymentsIsLoading || subscriptionsIsLoading,
   };
 }

@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { ServiceTarget } from './ServiceTarget';
 import { Target, parseTarget } from './Target';
@@ -365,6 +366,27 @@ describe('ServiceTarget', () => {
         .getAttribute('href'),
     ).toBe('/services/Counter?handler=add');
     expect(container.querySelector('[data-target-link-chevron]')).toBeNull();
+  });
+
+  it('shows the full scoped identity and handler in a fit target tooltip', async () => {
+    const user = userEvent.setup();
+    renderTarget(
+      <ServiceTarget
+        scope="tenant-a"
+        service="Counter"
+        serviceKey="key-1234567890"
+        handler="add"
+        serviceType="virtual_object"
+        density="fit"
+      />,
+    );
+
+    await user.hover(screen.getByText('Counter'));
+    const tooltip = within(await screen.findByRole('tooltip'));
+    expect(tooltip.getByText('tenant-a')).toBeTruthy();
+    expect(tooltip.getByText('Object key')).toBeTruthy();
+    expect(tooltip.getByText('key-1234567890')).toBeTruthy();
+    expect(tooltip.getByText('add()')).toBeTruthy();
   });
 
   it('keeps a short fit key at its own width instead of a minimum width', () => {

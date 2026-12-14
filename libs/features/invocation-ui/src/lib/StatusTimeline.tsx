@@ -66,11 +66,12 @@ export function Duration({
     isFit,
     hasSuffix: Boolean(suffix),
   });
+  const timestamp = new Date(date);
   const duration = isCompact
-    ? formatRoundedDuration(new Date(date).getTime() - lastSnapshot, {
+    ? formatRoundedDuration(timestamp.getTime() - lastSnapshot, {
         relative: true,
       })
-    : formatDurations(durationSinceLastSnapshot(date));
+    : formatDurations(durationSinceLastSnapshot(timestamp));
 
   return (
     <Badge size="sm" className={root({ className })}>
@@ -81,7 +82,7 @@ export function Duration({
           )}
           <span className={value()}>
             {keepPrefix && prefix && `${prefix} `}
-            <DateTooltip date={new Date(date)} title={tooltipTitle}>
+            <DateTooltip date={timestamp} title={tooltipTitle}>
               <span className="font-medium text-muted">{duration}</span>
             </DateTooltip>
             {suffix && ` ${suffix}`}
@@ -91,7 +92,7 @@ export function Duration({
       ) : (
         <span className={text()}>
           {prefix && `${prefix} `}
-          <DateTooltip date={new Date(date)} title={tooltipTitle}>
+          <DateTooltip date={timestamp} title={tooltipTitle}>
             <span className="font-medium text-muted">{duration}</span>
           </DateTooltip>
           {suffix && ` ${suffix}`}

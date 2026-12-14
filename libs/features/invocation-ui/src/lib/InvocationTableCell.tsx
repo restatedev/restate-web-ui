@@ -200,20 +200,20 @@ export function InvocationTableDate({
   if (!value) {
     return null;
   }
-  const { isPast, ...parts } = durationSinceLastSnapshot(value);
+  const date = new Date(value);
+  const elapsed = date.getTime() - lastSnapshot;
+  const isPast = elapsed < 0;
   const duration =
     look === 'compact'
-      ? formatRoundedDuration(new Date(value).getTime() - lastSnapshot, {
-          relative: true,
-        })
-      : formatDurations(parts);
+      ? formatRoundedDuration(elapsed, { relative: true })
+      : formatDurations(durationSinceLastSnapshot(date));
   const prefix = isPast ? pastPrefix : 'in ';
 
   return (
     <Badge borderless className="w-full bg-transparent pl-0">
       <span className="w-full truncate">
         {prefix && <span className="font-normal text-muted">{prefix}</span>}
-        <DateTooltip date={new Date(value)} title={tooltipTitle}>
+        <DateTooltip date={date} title={tooltipTitle}>
           {duration}
         </DateTooltip>
         {isPast && (

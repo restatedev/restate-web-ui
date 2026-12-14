@@ -6,6 +6,35 @@ function isBatchInvocationMutation(mutation: Mutation) {
   return typeof path === 'string' && path.startsWith('/query/invocations/');
 }
 
+function clearSelection(ids: Set<string>) {
+  return ids.size || 'anchorKey' in ids ? new Set<string>() : ids;
+}
+
+function selectExistingRows(
+  selectedIds: Set<string>,
+  rowIndex: ReadonlyMap<string, number>,
+) {
+  const isRangeSelection = 'anchorKey' in selectedIds;
+  const isMissing = (key: unknown) =>
+    typeof key === 'string' && !rowIndex.has(key);
+  let rebuild =
+    (isRangeSelection && isMissing(selectedIds.anchorKey)) ||
+    ('currentKey' in selectedIds && isMissing(selectedIds.currentKey));
+  let previous = -1;
+  for (const id of selectedIds) {
+    const index = rowIndex.get(id);
+    if (index === undefined || (!isRangeSelection && index < previous)) {
+      rebuild = true;
+      break;
+    }
+    previous = index;
+  }
+  if (!rebuild) return selectedIds;
+  const kept = [...selectedIds].filter((key) => rowIndex.has(key));
+  kept.sort((a, b) => rowIndex.get(a)! - rowIndex.get(b)!);
+  return new Set(kept);
+}
+
 export function useInvocationSelection(
   rows: readonly { id: string }[] | undefined,
   resetKey: string,
@@ -16,35 +45,29 @@ export function useInvocationSelection(
   });
 
   useEffect(() => {
-    setSelectedIds(new Set());
+    setSelectedIds(clearSelection);
   }, [resetKey]);
 
   useEffect(() => {
     if (runningBatches === 0) {
-      setSelectedIds(new Set());
+      setSelectedIds(clearSelection);
     }
   }, [runningBatches]);
 
-  useEffect(() => {
-    if (!rows) {
-      return;
-    }
-    const rowIds = new Set(rows.map(({ id }) => id));
-    setSelectedIds((selected) => {
-      const kept = new Set([...selected].filter((id) => rowIds.has(id)));
-      return kept.size === selected.size ? selected : kept;
-    });
+  const rowIndex = useMemo(() => {
+    const index = new Map<string, number>();
+    rows?.forEach(({ id }, position) => index.set(id, position));
+    return index;
   }, [rows]);
 
   const selectedRowIds = useMemo(
-    () =>
-      new Set(
-        (rows ?? [])
-          .filter(({ id }) => selectedIds.has(id))
-          .map(({ id }) => id),
-      ),
-    [rows, selectedIds],
+    () => selectExistingRows(selectedIds, rowIndex),
+    [selectedIds, rowIndex],
   );
+
+  if (rows && selectedRowIds !== selectedIds) {
+    setSelectedIds(selectedRowIds);
+  }
 
   return { selectedIds: selectedRowIds, setSelectedIds };
 }

@@ -130,7 +130,7 @@ export function deriveSortFromUrl(
  */
 export function useListInvocationsParameters() {
   const [searchParams] = useInvocationSearchParams();
-  const { schema, isLoading } = useSchema();
+  const { schema, subscriptions, isLoading } = useSchema();
   const transitionSort = useInvocationTransitionSort();
   const searchString = searchParams.toString();
 
@@ -162,7 +162,7 @@ export function useListInvocationsParameters() {
     return { filters, sort };
   }, [searchString, schema, isLoading, transitionSort]);
 
-  return { schema, isLoading, listInvocationsParameters };
+  return { schema, subscriptions, isLoading, listInvocationsParameters };
 }
 
 /**

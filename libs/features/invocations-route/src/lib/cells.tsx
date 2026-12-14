@@ -6,7 +6,7 @@ import {
 import { Cell } from '@restate/ui-table';
 import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import { ColumnKey } from './columns';
-import { ComponentType, useState } from 'react';
+import { ComponentType, createContext, useContext, useState } from 'react';
 import { Badge } from '@restate/ui-badge';
 import {
   SERVICE_TYPE_LABELS,
@@ -30,10 +30,7 @@ import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
 import { useRestateContext } from '@restate/features-restate-context';
 import { useLocation } from 'react-router';
-import {
-  useGetJournalEntryMetadata,
-  useListSubscriptions,
-} from '@restate/data-access-admin-api-hooks';
+import { useGetJournalEntryMetadata } from '@restate/data-access-admin-api-hooks';
 import { Ellipsis, Spinner } from '@restate/ui-loading';
 import { ErrorBanner } from '@restate/ui-error';
 import {
@@ -152,8 +149,12 @@ function Type({ invocation }: CellProps) {
   );
 }
 
+export const SubscriptionSourcesContext = createContext<
+  ReadonlyMap<string, string>
+>(new Map());
+
 function InvokedBy({ invocation }: CellProps) {
-  const { data } = useListSubscriptions();
+  const subscriptionSources = useContext(SubscriptionSourcesContext);
   if (invocation.invoked_by === 'ingress') {
     return <Badge borderless>Ingress</Badge>;
   } else if (invocation.invoked_by === 'restart_as_new') {
@@ -187,12 +188,8 @@ function InvokedBy({ invocation }: CellProps) {
           className="mr-1 ml-1 max-w-full truncate bg-surface"
         >
           <TruncateWithTooltip copyText={invocation.invoked_by_subscription_id}>
-            {
-              data?.subscriptions.find(
-                (subscription) =>
-                  subscription.id === invocation.invoked_by_subscription_id,
-              )?.source
-            }
+            {invocation.invoked_by_subscription_id &&
+              subscriptionSources.get(invocation.invoked_by_subscription_id)}
           </TruncateWithTooltip>
         </Badge>
       </div>

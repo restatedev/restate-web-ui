@@ -33,7 +33,7 @@ import {
   useInvocationsRecent,
   type InvocationPreset,
 } from '@restate/util-sidebar-nav';
-import { InvocationCell } from './cells';
+import { InvocationCell, SubscriptionSourcesContext } from './cells';
 import {
   SnapshotTimeProvider,
   useSnapshotTime,
@@ -334,8 +334,12 @@ function Component() {
   } = useColumns();
   const submitRef = useSubmitShortcut();
   const refocusFilterRef = useRef(false);
-  const { schema, isLoading, listInvocationsParameters } =
+  const { schema, subscriptions, isLoading, listInvocationsParameters } =
     useListInvocationsParameters();
+  const subscriptionSources = useMemo(
+    () => new Map(subscriptions?.map(({ id, source }) => [id, source])),
+    [subscriptions],
+  );
   const transitionSort = useInvocationTransitionSort();
 
   const breakdownSampleSize = HERO_BREAKDOWN_SAMPLE_SIZE;
@@ -692,7 +696,10 @@ function Component() {
   } = useInvocationSelection(data?.rows, JSON.stringify(queryKey));
 
   const listRows = data?.rows;
-  const hash = 'hash' + (firstPage?.rows ?? []).map(({ id }) => id).join('');
+  const hash = useMemo(
+    () => 'hash' + (firstPage?.rows ?? []).map(({ id }) => id).join(''),
+    [firstPage],
+  );
   const hasListSort = Boolean(listSort);
   const lastPage = pages?.at(-1);
   const isLastBatchShort =
@@ -732,9 +739,13 @@ function Component() {
   const tableItems = useMemo<
     (NonNullable<typeof listRows>[number] | BatchBannerRow)[]
   >(() => withBatchBanners(pages, loadMoreState), [pages, loadMoreState]);
-  const entryRowIds = tableItems
-    .filter((row) => isBatchBannerRow(row) || isVqueueEntry(row))
-    .map(({ id }) => id);
+  const entryRowIds = useMemo(
+    () =>
+      tableItems
+        .filter((row) => isBatchBannerRow(row) || isVqueueEntry(row))
+        .map(({ id }) => id),
+    [tableItems],
+  );
   const firstInvocation = listRows?.find((row) => !isVqueueEntry(row));
   const firstColumnId = sortedColumnsList[0]?.id;
   const loadNextPage = useCallback(() => {
@@ -1056,7 +1067,11 @@ function Component() {
             />
           }
           toolbarControls={toolbarControls}
-          table={tableElement}
+          table={
+            <SubscriptionSourcesContext.Provider value={subscriptionSources}>
+              {tableElement}
+            </SubscriptionSourcesContext.Provider>
+          }
           onboarding={onboardingElement}
           services={serviceTabs}
           byStage={byStage}
