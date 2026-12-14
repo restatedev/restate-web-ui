@@ -10,6 +10,7 @@ import {
 import userEvent from '@testing-library/user-event';
 import {
   focusManager,
+  onlineManager,
   QueryClient,
   QueryClientProvider,
   useMutation,
@@ -79,6 +80,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   focusManager.setFocused(undefined);
+  onlineManager.setOnline(true);
   Element.prototype.getAnimations = originalGetAnimations;
   Element.prototype.scrollTo = originalScrollTo;
   vi.unstubAllGlobals();
@@ -236,6 +238,26 @@ describe('BatchOperationDialog', () => {
     expect(
       screen.queryByText('No invocations match your criteria.'),
     ).toBeNull();
+  });
+
+  it('keeps an offline restart unsubmitted until the user confirms after reconnecting', async () => {
+    const state = killState();
+    state.type = 'restart-as-new';
+    renderDialog(state, new QueryClient());
+    const submit = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'Restart',
+    });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    act(() => onlineManager.setOnline(false));
+    expect(await screen.findByText(/Reconnect before starting/)).toBeTruthy();
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.form!);
+    expect(screen.queryByText(/outcome is unknown/)).toBeNull();
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    expect(summary.mutate).not.toHaveBeenCalled();
+    await userEvent.setup().click(submit);
+    await waitFor(() => expect(summary.mutate).toHaveBeenCalledOnce());
   });
 
   it('does not resubmit a restart after a page fails with an uncertain outcome', async () => {

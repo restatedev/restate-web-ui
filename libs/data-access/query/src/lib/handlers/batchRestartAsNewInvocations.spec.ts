@@ -63,6 +63,9 @@ describe('batchRestartAsNewInvocations', () => {
           after,
         });
         const result: BatchInvocationsResponse = await response.json();
+        if (i === 0 && when === 'later') {
+          expect(result.next?.ids).toEqual(['inv_b', 'inv_b_new']);
+        }
         if (!result.hasMore) break;
         after = result.next;
         expect(after).toBeDefined();

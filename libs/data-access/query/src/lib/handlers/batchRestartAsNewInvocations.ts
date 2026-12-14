@@ -41,9 +41,10 @@ export async function batchRestartAsNewInvocations(
       throw new Error('Could not confirm every restart.');
     }
     if (hasMore && next) {
-      next.ids.push(
-        ...succeeded.map(({ new_invocation_id }) => new_invocation_id),
-      );
+      const boundary = new Set(next.ids);
+      for (const { old_invocation_id, new_invocation_id } of succeeded) {
+        if (boundary.has(old_invocation_id)) next.ids.push(new_invocation_id);
+      }
     }
     return {
       succeeded: restarted,

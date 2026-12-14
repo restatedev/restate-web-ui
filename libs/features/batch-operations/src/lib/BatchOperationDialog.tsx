@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
+import { onlineManager } from '@tanstack/react-query';
 import { useSummaryInvocationsV2 } from '@restate/data-access-admin-api-hooks';
 import { resolveRelativeDateFilters } from '@restate/data-access-query';
 import type {
@@ -251,6 +252,9 @@ export function BatchOperationDialog({
   );
   const progress = useProgress(state.progressStore);
   const restartSubmitted = useRef(false);
+  const online = useSyncExternalStore(onlineManager.subscribe, () =>
+    onlineManager.isOnline(),
+  );
 
   useEffect(() => {
     return () => {
@@ -311,12 +315,21 @@ export function BatchOperationDialog({
   const restartInterrupted =
     state.type === 'restart-as-new' && mutation.isError;
   const submitDisabled =
+    !online ||
     count === undefined ||
     (count === 0 && !isLowerBound) ||
     countFailed ||
     mutation.isPending ||
     restartInterrupted ||
     progress?.isFinished;
+
+  const warning = restartInterrupted
+    ? 'Restart stopped. The last request’s outcome is unknown. Check the results before selecting only the remaining invocations.'
+    : isPaused
+      ? 'Close to stop this operation. Requests already sent may still complete.'
+      : !online && mutation.isIdle
+        ? 'You are offline. Reconnect before starting this operation.'
+        : undefined;
 
   useEffect(() => {
     if (count) {
@@ -359,20 +372,14 @@ export function BatchOperationDialog({
           mutation.isPending && !isPaused ? 'Continue in background' : 'Close'
         }
         alertIntent={
-          restartInterrupted || isPaused
+          warning
             ? 'warning'
             : showOperationDetails
               ? config.alertIntent
               : undefined
         }
         alertContent={
-          restartInterrupted
-            ? 'Restart stopped. The last request’s outcome is unknown. Check the results before selecting only the remaining invocations.'
-            : isPaused
-              ? 'Close to stop this operation. Requests already sent may still complete.'
-              : showOperationDetails
-                ? config.alertContent
-                : undefined
+          warning ?? (showOperationDetails ? config.alertContent : undefined)
         }
         submitText={config.submitText}
         submitVariant={config.submitVariant}
@@ -382,7 +389,12 @@ export function BatchOperationDialog({
         isSubmitDisabled={submitDisabled}
         onSubmit={(e) => {
           e.preventDefault();
-          if (submitDisabled || restartSubmitted.current) return;
+          if (
+            submitDisabled ||
+            restartSubmitted.current ||
+            !onlineManager.isOnline()
+          )
+            return;
           if (state.type === 'restart-as-new') restartSubmitted.current = true;
           const formData = new FormData(e.currentTarget);
           const selectedDeployment = formData.get('deployment') as
