@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   getInvocationStatusFromVqueue,
   getInvocationStatusLabel,
@@ -224,6 +225,8 @@ export function InvocationTableDate({
   );
 }
 
+const TableTarget = memo(ServiceTarget);
+
 function visibleCellContent(
   column: InvocationTableColumnKey,
   row: InvocationTableRow,
@@ -243,7 +246,7 @@ function visibleCellContent(
       ) : null;
     case 'target':
       return row.target_service_name && row.target_handler_name ? (
-        <ServiceTarget
+        <TableTarget
           scope={row.scope}
           service={row.target_service_name}
           serviceKey={row.target_service_key}

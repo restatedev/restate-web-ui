@@ -367,6 +367,7 @@ export function ServiceTargetContent({
     const fit = fitStyles({
       isShortKey: (serviceKey?.length ?? 0) <= FIT_SHORT_KEY_LENGTH,
     });
+    const chip = fit.chip({ className: chipClassName });
     const fitChips: {
       segment: ServiceTargetSegment;
       tone: ChipSegmentTone;
@@ -455,7 +456,7 @@ export function ServiceTargetContent({
                     ? 'straight'
                     : 'angled'
                 }
-                className={fit.chip({ className: chipClassName })}
+                className={chip}
                 containerClassName={item.containerClassName}
                 href={item.link?.href}
                 aria-label={item.link?.ariaLabel}
@@ -467,7 +468,7 @@ export function ServiceTargetContent({
               <Chip
                 left="angled"
                 right="straight"
-                className={fit.chip({ className: chipClassName })}
+                className={chip}
                 containerClassName={fit.trailingChip()}
               >
                 <ChipSegment tone="muted">

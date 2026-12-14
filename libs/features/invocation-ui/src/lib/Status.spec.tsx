@@ -96,6 +96,8 @@ let deploymentResult: {
 };
 
 beforeEach(() => {
+  apiHooks.useGetPausedError.mockClear();
+  apiHooks.useGetTransientError.mockClear();
   services = new Map();
   apiHooks.useListServices.mockImplementation(() => ({ data: services }));
   deploymentResult = { data: undefined, isPending: false, isError: true };
@@ -121,7 +123,7 @@ beforeEach(() => {
   );
 });
 
-it('keeps paused and transient error queries disabled until their popovers open', () => {
+it('creates no paused or transient error observers before opening a popover', () => {
   render(
     <>
       <Status invocation={invocation('paused')} timeline={false} />
@@ -129,14 +131,8 @@ it('keeps paused and transient error queries disabled until their popovers open'
     </>,
   );
 
-  expect(apiHooks.useGetPausedError).toHaveBeenLastCalledWith(
-    'inv-paused',
-    expect.objectContaining({ enabled: false }),
-  );
-  expect(apiHooks.useGetTransientError).toHaveBeenLastCalledWith(
-    'inv-transient',
-    expect.objectContaining({ enabled: false }),
-  );
+  expect(apiHooks.useGetPausedError).not.toHaveBeenCalled();
+  expect(apiHooks.useGetTransientError).not.toHaveBeenCalled();
 });
 
 it('keeps succeeded badge spacing unchanged by retained awaiting metadata', () => {
@@ -167,6 +163,81 @@ it('keeps succeeded badge spacing unchanged by retained awaiting metadata', () =
 describe.each<LazyErrorKind>(['paused', 'transient'])(
   '%s error popover',
   (kind) => {
+    const query =
+      kind === 'paused'
+        ? apiHooks.useGetPausedError
+        : apiHooks.useGetTransientError;
+
+    it('shows cached data while refreshing it and disables the query on close', async () => {
+      const user = userEvent.setup();
+      query.mockReturnValue({
+        data: { message: 'Cached failure' },
+        error: null,
+        isPending: false,
+        isFetching: true,
+      });
+      renderStatus(kind);
+      const trigger = screen.getByRole('button', { name: triggerName(kind) });
+      expect(query).not.toHaveBeenCalled();
+
+      await user.click(trigger);
+      expect(await screen.findByText('Cached failure')).toBeTruthy();
+      expect(query).toHaveBeenLastCalledWith(
+        `inv-${kind}`,
+        expect.objectContaining({
+          enabled: true,
+          staleTime: 0,
+          refetchOnMount: true,
+        }),
+      );
+
+      await user.keyboard('{Escape}');
+      expect(query).toHaveBeenLastCalledWith(
+        `inv-${kind}`,
+        expect.objectContaining({ enabled: false }),
+      );
+      await user.click(trigger);
+      expect(query).toHaveBeenLastCalledWith(
+        `inv-${kind}`,
+        expect.objectContaining({ enabled: true }),
+      );
+    });
+
+    it('discards the open popover and observer when the row changes identity', async () => {
+      setResult(kind, {
+        data: { message: 'First failure' },
+        error: null,
+        isPending: false,
+      });
+      const { rerender } = renderStatus(kind);
+      fireEvent.click(screen.getByRole('button', { name: triggerName(kind) }));
+      expect(await screen.findByText('First failure')).toBeTruthy();
+
+      query.mockClear();
+      rerender(
+        <Status
+          invocation={{ ...invocation(kind), id: 'inv-next' }}
+          timeline={false}
+        />,
+      );
+      expect(screen.queryByText('First failure')).toBeNull();
+      expect(query).not.toHaveBeenCalled();
+      const trigger = screen.getByRole('button', { name: triggerName(kind) });
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+
+      setResult(kind, {
+        data: { message: 'Second failure' },
+        error: null,
+        isPending: false,
+      });
+      fireEvent.click(trigger);
+      expect(await screen.findByText('Second failure')).toBeTruthy();
+      expect(query).toHaveBeenLastCalledWith(
+        'inv-next',
+        expect.objectContaining({ enabled: true }),
+      );
+    });
+
     it('shows a loading state while the request is pending', async () => {
       setResult(kind, { data: undefined, error: null, isPending: true });
       renderStatus(kind);
