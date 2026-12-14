@@ -12,9 +12,11 @@ import { CircularRefWarning } from './CircularRefWarning';
 export function ExpandInvocationButton({
   invocationId,
   parentInvocationId,
+  attemptKey,
 }: {
   invocationId?: string;
   parentInvocationId?: string;
+  attemptKey?: string;
 }) {
   const { addInvocationId, removeInvocationId, disableExpand } =
     useJournalEntriesContext();
@@ -45,7 +47,7 @@ export function ExpandInvocationButton({
             if (invocationIds.includes(invocationId)) {
               removeInvocationId?.(invocationId);
             } else {
-              addInvocationId?.(invocationId);
+              addInvocationId?.(invocationId, attemptKey);
             }
           }}
           variant="icon"

@@ -9,7 +9,7 @@ import { COMPACT_DETAIL, type JournalDetail } from './useJournalDetail';
 import { LINEAR_WARP, type TimelineWarp } from './timelineWarp';
 
 const JournalEntriesContext = createContext<{
-  addInvocationId?: (id: string) => void;
+  addInvocationId?: (id: string, attemptKey?: string) => void;
   removeInvocationId?: (id: string) => void;
   detail: JournalDetail;
   disableExpand?: boolean;
@@ -68,7 +68,7 @@ export function JournalContextProvider({
   warp = LINEAR_WARP,
 }: PropsWithChildren<{
   invocationIds: string[];
-  addInvocationId?: (id: string) => void;
+  addInvocationId?: (id: string, attemptKey?: string) => void;
   removeInvocationId?: (id: string) => void;
   start: number;
   end: number;

@@ -35,7 +35,7 @@ describe('ExpandInvocationButton', () => {
     const { rerender, container } = render(journal({}));
 
     fireEvent.click(screen.getByRole('button', { name: 'Expand invocation' }));
-    expect(addInvocationId).toHaveBeenCalledWith('inv_child');
+    expect(addInvocationId).toHaveBeenCalledWith('inv_child', undefined);
 
     rerender(
       journal({

@@ -426,8 +426,20 @@ export function JournalV2({
   });
   const detail = withTimeline ? journalDetail.detail : COMPACT_DETAIL;
 
-  const addInvocationId = useCallback((id: string) => {
+  const [nestingAttemptKeys, setNestingAttemptKeys] = useState<
+    ReadonlyMap<string, string>
+  >(() => new Map());
+  const addInvocationId = useCallback((id: string, attemptKey?: string) => {
     setInvocationIds((ids) => [...ids, id]);
+    setNestingAttemptKeys((keys) => {
+      const next = new Map(keys);
+      if (attemptKey) {
+        next.set(id, attemptKey);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
   }, []);
   const removeInvocationId = useCallback((idToBeRemoved: string) => {
     setInvocationIds((ids) => {
@@ -455,6 +467,7 @@ export function JournalV2({
     detail,
     hiddenEntryMatchersByInvocation,
     openAttemptKeys,
+    nestingAttemptKeys,
   );
   const hasMoreEntries =
     !withTimeline &&
@@ -1436,7 +1449,7 @@ function TimelineEngineJournalBridge({
   children,
 }: {
   invocationIds: string[];
-  addInvocationId: (id: string) => void;
+  addInvocationId: (id: string, attemptKey?: string) => void;
   removeInvocationId: (id: string) => void;
   start: number;
   end: number;

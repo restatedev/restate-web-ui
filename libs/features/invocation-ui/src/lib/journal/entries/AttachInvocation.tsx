@@ -50,6 +50,7 @@ export function AttachInvocation({
       <ExpandInvocationButton
         invocationId={entry.invocationId}
         parentInvocationId={invocation?.id}
+        attemptKey={entry.attemptKey}
       />
     </>
   );

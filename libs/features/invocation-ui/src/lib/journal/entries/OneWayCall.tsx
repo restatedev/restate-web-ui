@@ -163,6 +163,7 @@ export function OneWayCall({
       <ExpandInvocationButton
         invocationId={entry.invocationId}
         parentInvocationId={invocation?.id}
+        attemptKey={entry.attemptKey}
       />
     </>
   );

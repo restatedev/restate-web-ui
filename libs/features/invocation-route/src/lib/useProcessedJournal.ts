@@ -8,6 +8,7 @@ import {
 import { isHiddenEntryName, type HiddenEntryMatcher } from './hiddenEntries';
 
 const NO_OPEN_ATTEMPTS: ReadonlySet<string> = new Set();
+const NO_NESTING_ATTEMPTS: ReadonlyMap<string, string> = new Map();
 
 // Event types that the lifecycle viewer renders separately from the main
 // timeline.
@@ -190,10 +191,48 @@ function preprocessInvocationData(
 // back-edge exists (A → B → A) we'd loop forever, so revisiting bails out.
 // When entries haven't loaded yet, returns a single placeholder so the row
 // can still render a loading state.
+type NestingAttempts = {
+  openAttemptKeys: ReadonlySet<string>;
+  nestingAttemptKeys: ReadonlyMap<string, string>;
+};
+
+function getNestingReferences(
+  invocationId: string,
+  entries: JournalEntryV2[],
+  lastReferenceByInvocationId: Map<string, JournalEntryV2>,
+  { openAttemptKeys, nestingAttemptKeys }: NestingAttempts,
+) {
+  if (!entries.some((entry) => entry.attemptKey)) {
+    return lastReferenceByInvocationId;
+  }
+  const lastShown = new Map<string, JournalEntryV2>();
+  const clicked = new Map<string, JournalEntryV2>();
+  for (const entry of entries) {
+    if (!isExpandable(entry) || !entry.invocationId) {
+      continue;
+    }
+    if (
+      entry.attemptKey &&
+      !openAttemptKeys.has(getAttemptOpenKey(invocationId, entry.attemptKey))
+    ) {
+      continue;
+    }
+    lastShown.set(entry.invocationId, entry);
+    if (
+      entry.attemptKey &&
+      nestingAttemptKeys.get(entry.invocationId) === entry.attemptKey
+    ) {
+      clicked.set(entry.invocationId, entry);
+    }
+  }
+  return new Map([...lastReferenceByInvocationId, ...lastShown, ...clicked]);
+}
+
 function getCombinedJournal(
   invocationId: string,
   data: ReturnType<typeof useGetInvocationsJournalWithInvocationsV2>['data'],
   preprocessedData: Map<string, PreprocessedInvocationData>,
+  nestingAttempts: NestingAttempts,
   depth = 0,
   visited: Set<string> = new Set(),
   parentInvocationId?: string,
@@ -221,6 +260,12 @@ function getCombinedJournal(
     lastReferenceByInvocationId,
   } = processed;
 
+  const nestingReferences = getNestingReferences(
+    invocationId,
+    entries,
+    lastReferenceByInvocationId,
+    nestingAttempts,
+  );
   const combinedEntries: CombinedJournalEntry[] = [];
 
   for (const entry of entries) {
@@ -249,12 +294,13 @@ function getCombinedJournal(
     if (
       isExpandable(entry) &&
       entry.invocationId &&
-      lastReferenceByInvocationId.get(entry.invocationId) === entry
+      nestingReferences.get(entry.invocationId) === entry
     ) {
       const nestedEntries = getCombinedJournal(
         entry.invocationId,
         data,
         preprocessedData,
+        nestingAttempts,
         depth + 1,
         visited,
         invocationId,
@@ -361,6 +407,7 @@ export function useProcessedJournal(
   detail: JournalDetail,
   hiddenEntryMatchersByInvocation: Map<string, HiddenEntryMatcher>,
   openAttemptKeys: ReadonlySet<string> = NO_OPEN_ATTEMPTS,
+  nestingAttemptKeys: ReadonlyMap<string, string> = NO_NESTING_ATTEMPTS,
 ) {
   return useMemo(() => {
     const preprocessedData = new Map<string, PreprocessedInvocationData>();
@@ -385,7 +432,10 @@ export function useProcessedJournal(
     }
 
     const allCombinedEntries = data
-      ? getCombinedJournal(invocationId, data, preprocessedData)
+      ? getCombinedJournal(invocationId, data, preprocessedData, {
+          openAttemptKeys,
+          nestingAttemptKeys,
+        })
       : [];
 
     // Only the *root* invocation's Input is surfaced; nested invocations'
@@ -547,5 +597,6 @@ export function useProcessedJournal(
     detail,
     hiddenEntryMatchersByInvocation,
     openAttemptKeys,
+    nestingAttemptKeys,
   ]);
 }

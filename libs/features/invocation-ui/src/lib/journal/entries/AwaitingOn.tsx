@@ -362,6 +362,7 @@ export function AwaitingOn({
   if (!future) return null;
   const roots = unwrapCancelWrapper(future);
   const count = roots.reduce((acc, root) => acc + countFutureLeaves(root), 0);
+  if (count === 0) return null;
   const countWord = formatPlurals(count, { one: 'entry', other: 'entries' });
   const countLabel = `${count} ${countWord}`;
   const label = isPending ? `awaiting ${countLabel}` : `awaited ${countLabel}`;
