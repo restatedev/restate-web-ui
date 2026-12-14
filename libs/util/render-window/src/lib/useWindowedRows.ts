@@ -63,16 +63,16 @@ export function useWindowedRows({
             });
           });
         }
+        const capacity = range.endIndex - range.startIndex + 1 + 2 * lead;
+        const maxSize =
+          maxNewRows === undefined
+            ? capacity
+            : Math.min(capacity, current.indexes.length);
         indexes = follow(
           range,
           lead,
           maxNewRows,
-          recycle
-            ? Math.min(
-                current.indexes.length,
-                range.endIndex - range.startIndex + 1 + 2 * lead,
-              )
-            : undefined,
+          recycle ? maxSize : undefined,
           batch,
         );
       } else {

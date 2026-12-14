@@ -95,6 +95,8 @@ import {
 } from './IdleGapBreaks';
 import {
   useWindowedRows,
+  useRecycledRows,
+  type RowSlot,
   useWindowScrollMargin,
   type RenderWindowOptions,
 } from '@restate/util-render-window';
@@ -104,7 +106,7 @@ import {
   getFocusViewport,
   getInitialInvocationIds,
 } from './journalFocus';
-import { getRowChunks, getRowKeys } from './journalRowKeys';
+import { getRowKeys, getRowGroup } from './journalRowKeys';
 import {
   findLineRow,
   getLineHash,
@@ -535,10 +537,6 @@ export function JournalV2({
     (index: number) => rowKeys[index] ?? index,
     [rowKeys],
   );
-  const rowChunks = useMemo(
-    () => getRowChunks(entriesWithoutInput),
-    [entriesWithoutInput],
-  );
   const rootEntries = journalAndInvocationData?.journal?.entries;
   const rootCommandCount = countCommands(rootEntries) ?? 0;
   const journalEndRef = useRef<HTMLDivElement>(null);
@@ -553,6 +551,7 @@ export function JournalV2({
     options: JOURNAL_RENDER_WINDOW,
     lead: JOURNAL_BUFFER.lead,
     batch: JOURNAL_BUFFER.batch,
+    recycle: true,
     isLive: isLive && !areAllInvocationsCompleted,
   });
   const isUserScrolling = virtualizer.isScrolling && !isFollowing;
@@ -1147,7 +1146,7 @@ export function JournalV2({
                                 scrollMargin={scrollMargin}
                                 totalSize={totalSize}
                                 entriesWithoutInput={entriesWithoutInput}
-                                rowChunks={rowChunks}
+                                scrolling={virtualizer.isScrolling}
                                 data={data}
                                 failureRow={failureRow}
                                 focusInvocationId={focusInvocationId}
@@ -1212,7 +1211,7 @@ export function JournalV2({
                                   scrollMargin={scrollMargin}
                                   totalSize={totalSize}
                                   entriesWithoutInput={entriesWithoutInput}
-                                  rowChunks={rowChunks}
+                                  scrolling={virtualizer.isScrolling}
                                   data={data}
                                   relatedEntriesByInvocation={
                                     relatedEntriesByInvocation
@@ -1549,41 +1548,48 @@ function ReturnToLiveButton({
   );
 }
 
-type RenderRow = (virtualItem: VirtualItem) => ReactNode;
+type RenderRow = (slot: RowSlot) => ReactNode;
 
-const RowChunk = memo(
-  function RowChunk({
+function journalRowProps({ measure, touch }: RowSlot['handle']) {
+  return {
+    ref: measure,
+    onPointerDownCapture: touch,
+    onFocusCapture: touch,
+    onPointerOverCapture: touch,
+    onMouseOverCapture: touch,
+    onClickCapture: touch,
+  };
+}
+
+const JournalRow = memo(function JournalRow({
+  slot,
+  renderRow,
+}: {
+  slot: RowSlot;
+  renderRow: RenderRow;
+}) {
+  return renderRow(slot);
+});
+
+function JournalRows({
+  items,
+  renderRow,
+  entries,
+  scrolling,
+}: {
+  items: VirtualItem[];
+  renderRow: RenderRow;
+  entries: CombinedJournalEntry[];
+  scrolling: boolean;
+}) {
+  const slots = useRecycledRows({
     items,
-    renderRow,
-  }: {
-    items: VirtualItem[];
-    renderRow: RenderRow;
-  }) {
-    return <>{items.map(renderRow)}</>;
-  },
-  (previous, next) =>
-    previous.renderRow === next.renderRow &&
-    previous.items.length === next.items.length &&
-    previous.items.every((item, index) => item === next.items[index]),
-);
-
-function renderInChunks(
-  items: VirtualItem[],
-  renderRow: RenderRow,
-  rowChunks: number[],
-) {
-  const chunks: { key: number; items: VirtualItem[] }[] = [];
-  for (const item of items) {
-    const key = rowChunks[item.index] ?? 0;
-    const last = chunks.at(-1);
-    if (last?.key === key) {
-      last.items.push(item);
-    } else {
-      chunks.push({ key, items: [item] });
-    }
-  }
-  return chunks.map((chunk) => (
-    <RowChunk key={chunk.key} items={chunk.items} renderRow={renderRow} />
+    source: entries,
+    scrolling,
+    group: (item) => getRowGroup(entries[item.index]),
+  });
+  return slots?.map((slot) => (
+    <JournalRow key={slot.id} slot={slot} renderRow={renderRow} />
   ));
 }
 
@@ -1593,7 +1599,7 @@ const VirtualizedEntries = memo(function VirtualizedEntries({
   scrollMargin,
   totalSize,
   entriesWithoutInput,
-  rowChunks,
+  scrolling,
   data,
   failureRow,
   focusInvocationId,
@@ -1612,7 +1618,7 @@ const VirtualizedEntries = memo(function VirtualizedEntries({
   scrollMargin: number;
   totalSize: number;
   entriesWithoutInput: CombinedJournalEntry[];
-  rowChunks: number[];
+  scrolling: boolean;
   data?: ReturnType<typeof useGetInvocationsJournalWithInvocationsV2>['data'];
   failureRow?: VirtualItem;
   focusInvocationId?: string;
@@ -1627,7 +1633,7 @@ const VirtualizedEntries = memo(function VirtualizedEntries({
   isFit: boolean;
 }) {
   const renderRow = useCallback(
-    (virtualItem: VirtualItem) => {
+    ({ item: virtualItem, handle }: RowSlot) => {
       const combinedEntry = entriesWithoutInput[virtualItem.index];
       if (!combinedEntry) return null;
       const {
@@ -1644,7 +1650,7 @@ const VirtualizedEntries = memo(function VirtualizedEntries({
 
       return (
         <div
-          key={virtualItem.key}
+          {...journalRowProps(handle)}
           className={virtualRowStyles({
             isFocused:
               entryInvocationId === focusInvocationId ||
@@ -1668,6 +1674,7 @@ const VirtualizedEntries = memo(function VirtualizedEntries({
             />
           )}
           <ErrorBoundary
+            onError={handle.touch}
             entry={entry}
             className="sticky top-[var(--cp-content-top,0px)] h-9"
           >
@@ -1732,7 +1739,12 @@ const VirtualizedEntries = memo(function VirtualizedEntries({
           }}
         />
       )}
-      {renderInChunks(virtualItems, renderRow, rowChunks)}
+      <JournalRows
+        items={virtualItems}
+        renderRow={renderRow}
+        entries={entriesWithoutInput}
+        scrolling={scrolling}
+      />
     </div>
   );
 });
@@ -1742,7 +1754,7 @@ const VirtualizedTimeline = memo(function VirtualizedTimeline({
   scrollMargin,
   totalSize,
   entriesWithoutInput,
-  rowChunks,
+  scrolling,
   data,
   relatedEntriesByInvocation,
   referencedInvocations,
@@ -1757,7 +1769,7 @@ const VirtualizedTimeline = memo(function VirtualizedTimeline({
   scrollMargin: number;
   totalSize: number;
   entriesWithoutInput: CombinedJournalEntry[];
-  rowChunks: number[];
+  scrolling: boolean;
   data?: ReturnType<typeof useGetInvocationsJournalWithInvocationsV2>['data'];
   relatedEntriesByInvocation: Map<string, Map<number, JournalEntryV2[]>>;
   referencedInvocations?: Record<
@@ -1772,7 +1784,7 @@ const VirtualizedTimeline = memo(function VirtualizedTimeline({
   shownInvocationIds: Set<string>;
 }) {
   const renderRow = useCallback(
-    (virtualItem: VirtualItem) => {
+    ({ item: virtualItem, handle }: RowSlot) => {
       const combinedEntry = entriesWithoutInput[virtualItem.index];
       if (!combinedEntry) return null;
       const { invocationId: entryInvocationId, entry } = combinedEntry;
@@ -1799,7 +1811,7 @@ const VirtualizedTimeline = memo(function VirtualizedTimeline({
         : undefined;
       return (
         <TimelineRow
-          key={virtualItem.key}
+          handle={handle}
           entry={entry}
           invocation={data?.[entryInvocationId]}
           precomputedRelatedEntries={relatedEntries}
@@ -1836,17 +1848,24 @@ const VirtualizedTimeline = memo(function VirtualizedTimeline({
   );
   return (
     <div
+      className={scrolling ? '[&_.transition-all]:transition-none' : undefined}
       style={{
         height: totalSize,
         position: 'relative',
       }}
     >
-      {renderInChunks(virtualItems, renderRow, rowChunks)}
+      <JournalRows
+        items={virtualItems}
+        renderRow={renderRow}
+        entries={entriesWithoutInput}
+        scrolling={scrolling}
+      />
     </div>
   );
 });
 
 const TimelineRow = memo(function TimelineRow({
+  handle,
   entry,
   invocation,
   precomputedRelatedEntries,
@@ -1859,6 +1878,7 @@ const TimelineRow = memo(function TimelineRow({
   height,
   isFocused,
 }: {
+  handle: RowSlot['handle'];
   entry?: JournalEntryV2;
   invocation?: ReturnType<
     typeof useGetInvocationsJournalWithInvocationsV2
@@ -1882,6 +1902,7 @@ const TimelineRow = memo(function TimelineRow({
   const hasProgress = hasEntryProgress(entry, invocation, start, hasSendTrail);
   return (
     <div
+      {...journalRowProps(handle)}
       className={virtualRowStyles({ isFocused, hasTimeline: hasProgress })}
       style={{
         position: 'absolute',
@@ -1898,6 +1919,7 @@ const TimelineRow = memo(function TimelineRow({
             style={TIMELINE_DRAW_WINDOW_INSET}
           />
           <EntryProgress
+            onError={handle.touch}
             entry={entry}
             invocation={invocation}
             precomputedRelatedEntries={precomputedRelatedEntries}

@@ -17,7 +17,15 @@ import { preloadEditor } from '@restate/ui-editor';
 import { Portal } from '@restate/ui-portal';
 import { tv, cx } from '@restate/util-styles';
 import { formatBytes } from '@restate/util-intl';
-import { ReactNode, useId, useMemo, useState } from 'react';
+import {
+  createContext,
+  memo,
+  use,
+  type ReactNode,
+  useId,
+  useMemo,
+  useState,
+} from 'react';
 import { Value } from '../Value';
 import { Headers } from '../Headers';
 import { Failure } from '../Failure';
@@ -300,67 +308,143 @@ function PayloadSizeBadge({
   );
 }
 
-function PayloadPopover({
+const PayloadContext = createContext<PayloadPopoverProps | null>(null);
+
+function PayloadDetails() {
+  const props = use(PayloadContext);
+  if (!props) return null;
+  const {
+    title,
+    waterMark,
+    children,
+    isVoid = false,
+    size,
+    tabs,
+    contentClassName,
+    portalId,
+  } = props;
+  const { content } = styles({ isVoid });
+  return (
+    <DropdownSection
+      className={content({ className: contentClassName })}
+      title={
+        <div className="flex min-h-5.5 items-center text-0.5xs">
+          {tabs ? (
+            <SegmentedControl
+              label={title}
+              value={tabs.active}
+              options={tabs.items.map((tab) => ({
+                value: tab,
+                label: tab.charAt(0).toUpperCase() + tab.slice(1),
+              }))}
+              onChange={tabs.onChange}
+            />
+          ) : (
+            <span className="inline-block pl-2">{title}</span>
+          )}
+          {!isVoid && (
+            <PayloadSizeBadge
+              size={size}
+              className="text-2xs font-medium text-muted"
+            />
+          )}
+          <div className="ml-auto">{waterMark}</div>
+          <Portal className="ml-2" id={portalId} />
+        </div>
+      }
+    >
+      {children}
+    </DropdownSection>
+  );
+}
+
+function PayloadPopover(props: PayloadPopoverProps) {
+  const { detail, isFit = false } = useJournalEntriesContext();
+  const { title, triggerLabel, isVoid = false, size, onOpenChange } = props;
+  const hoverPin = useHoverPinPopover(onOpenChange);
+  return (
+    <PayloadContext value={props}>
+      <PayloadTrigger
+        {...hoverPin}
+        isFit={isFit}
+        title={title}
+        triggerLabel={triggerLabel}
+        isVoid={isVoid}
+        size={detail.size ? size : undefined}
+        isHoverDisabled={
+          isVoid || (typeof size === 'number' && size > HOVER_MAX_PAYLOAD_BYTES)
+        }
+        onOpenChange={isFit ? hoverPin.onOpenChange : onOpenChange}
+      />
+    </PayloadContext>
+  );
+}
+
+interface PayloadTriggerProps extends Omit<
+  ReturnType<typeof useHoverPinPopover>,
+  'onOpenChange'
+> {
+  onOpenChange?: (open: boolean) => void;
+  isFit: boolean;
+  title: string;
+  triggerLabel: ReactNode;
+  isVoid: boolean;
+  size?: number;
+  isHoverDisabled: boolean;
+}
+
+const PayloadTrigger = memo(function PayloadTrigger({
+  isFit,
   title,
   triggerLabel,
-  waterMark,
-  children,
-  onOpenChange,
-  isVoid = false,
+  isVoid,
   size,
-  tabs,
-  contentClassName,
-  portalId,
-}: PayloadPopoverProps) {
-  const { detail, isFit = false } = useJournalEntriesContext();
+  isHoverDisabled,
+  onOpenChange,
+  triggerRef,
+  onPress,
+  onPressStart,
+  isPinned,
+  isOpen,
+}: PayloadTriggerProps) {
   const {
     base,
     value,
-    content,
     trigger,
     triggerLabel: triggerLabelStyle,
   } = styles({ isVoid });
-  const sizeBadge = !isVoid && detail.size && (
+  const sizeBadge = !isVoid && size !== undefined && (
     <PayloadSizeBadge
       size={size}
       className="text-3xs font-normal text-subtle"
     />
   );
-  const hoverPin = useHoverPinPopover(onOpenChange);
-
   return (
     <div className={base()}>
       <span
         className={value()}
         onPointerDownCapture={(event) => {
-          if (isFit) hoverPin.onPressStart(event);
+          if (isFit) onPressStart(event);
           preloadEditor();
         }}
         onFocus={preloadEditor}
-        onKeyDownCapture={isFit ? hoverPin.onPressStart : undefined}
+        onKeyDownCapture={isFit ? onPressStart : undefined}
       >
-        <Popover
-          {...(isFit
-            ? { isOpen: hoverPin.isOpen, onOpenChange: hoverPin.onOpenChange }
-            : { onOpenChange })}
-        >
+        <Popover {...(isFit ? { isOpen, onOpenChange } : { onOpenChange })}>
           {isFit ? (
             <PopoverHoverTrigger
               openDelay={HOVER_OPEN_DELAY_MS}
               closeDelay={HOVER_CLOSE_DELAY_MS}
               handoffDelay={HOVER_HANDOFF_DELAY_MS}
-              isPinned={hoverPin.isPinned}
-              isHoverDisabled={
-                isVoid ||
-                (typeof size === 'number' && size > HOVER_MAX_PAYLOAD_BYTES)
-              }
+              isPinned={isPinned}
+              isHoverDisabled={isHoverDisabled}
             >
               {isVoid ? (
                 <Button
-                  ref={hoverPin.triggerRef}
+                  ref={triggerRef}
                   className={trigger({ className: 'shrink-0' })}
                   variant="secondary"
-                  onClick={hoverPin.onPress}
+                  onClick={onPress}
                 >
                   <span className={triggerLabelStyle()}>
                     {triggerLabel}
@@ -369,10 +453,10 @@ function PayloadPopover({
                 </Button>
               ) : (
                 <Button
-                  ref={hoverPin.triggerRef}
+                  ref={triggerRef}
                   className={fitTriggerStyles()}
                   variant="secondary"
-                  onClick={hoverPin.onPress}
+                  onClick={onPress}
                   aria-label={title}
                 >
                   <span className="font-mono leading-5">{'{…}'}</span>
@@ -397,44 +481,15 @@ function PayloadPopover({
           <JournalPopoverContent
             className="[&_header]:px-0 [&_header]:pt-1"
             isNonModal={isFit}
-            {...(isFit && { autoFocus: hoverPin.isPinned })}
+            {...(isFit && { autoFocus: isPinned })}
           >
-            <DropdownSection
-              className={content({ className: contentClassName })}
-              title={
-                <div className="flex min-h-5.5 items-center text-0.5xs">
-                  {tabs ? (
-                    <SegmentedControl
-                      label={title}
-                      value={tabs.active}
-                      options={tabs.items.map((tab) => ({
-                        value: tab,
-                        label: tab.charAt(0).toUpperCase() + tab.slice(1),
-                      }))}
-                      onChange={tabs.onChange}
-                    />
-                  ) : (
-                    <span className="inline-block pl-2">{title}</span>
-                  )}
-                  {!isVoid && (
-                    <PayloadSizeBadge
-                      size={size}
-                      className="text-2xs font-medium text-muted"
-                    />
-                  )}
-                  <div className="ml-auto">{waterMark}</div>
-                  <Portal className="ml-2" id={portalId} />
-                </div>
-              }
-            >
-              {children}
-            </DropdownSection>
+            <PayloadDetails />{' '}
           </JournalPopoverContent>
         </Popover>
       </span>
     </div>
   );
-}
+});
 
 function PayloadContent({
   isPending,

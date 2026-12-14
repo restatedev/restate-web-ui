@@ -54,6 +54,25 @@ describe('useWindowedRows', () => {
       result.current.getVirtualItems().filter((item) => item.index === 2),
     ).toHaveLength(1);
   });
+  it('restores a full batch after a distant jump in a recycled journal', () => {
+    const { result } = renderHook(() =>
+      useWindowedRows({
+        count: 100000,
+        estimateSize,
+        options,
+        lead: 8,
+        batch: 4,
+        recycle: true,
+      }),
+    );
+    jump(70000);
+    jump(70001);
+    const first = result.current.getVirtualItems();
+    expect(first.some((item) => item.index === 70000)).toBe(true);
+    jump(70002);
+    expect(result.current.getVirtualItems()).toBe(first);
+  });
+
   it('catches up to the latest jump after a budgeted fast scroll stops', () => {
     const { result } = setup(2);
     jump(50000);

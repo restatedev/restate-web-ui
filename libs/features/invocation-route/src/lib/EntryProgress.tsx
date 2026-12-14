@@ -365,6 +365,7 @@ export const EntryProgress = memo(function EntryProgress(
     className?: string;
     style?: CSSProperties;
     showDuration?: boolean;
+    onError?: () => void;
     invocation?: ReturnType<
       typeof useGetInvocationJournalWithInvocationV2
     >['data'];
@@ -378,7 +379,7 @@ export const EntryProgress = memo(function EntryProgress(
   }>,
 ) {
   return (
-    <ErrorBoundary entry={props.entry}>
+    <ErrorBoundary entry={props.entry} onError={props.onError}>
       <InnerEntryProgress
         {...props}
         className={entryProgressStyles({ className: props.className })}

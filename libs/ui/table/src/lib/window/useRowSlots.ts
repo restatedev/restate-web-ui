@@ -1,134 +1,8 @@
-import { useLayoutEffect, useMemo, useState, type RefCallback } from 'react';
-import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual';
+import { useMemo } from 'react';
+import { useRecycledRows } from '@restate/util-render-window';
+import type { Virtualizer } from '@tanstack/react-virtual';
 import type { Key } from 'react-aria-components';
 import type { FlatBody } from './FlatRow';
-
-interface Slot {
-  id: number;
-  key: Key;
-  item: VirtualItem;
-  reusable: boolean;
-  place: boolean;
-  handle: ReturnType<typeof trackRow>;
-}
-
-interface SlotWindow {
-  slots: Slot[];
-  items: VirtualItem[];
-  body?: FlatBody;
-  next: number;
-}
-
-function trackRow(
-  observer: ResizeObserver,
-  nodes: Map<number, HTMLElement>,
-  id: number,
-) {
-  let touched = false;
-  const measure: RefCallback<HTMLElement> = (element) => {
-    if (!element) return;
-    nodes.set(id, element);
-    observer.observe(element, { box: 'border-box' });
-    return () => {
-      nodes.delete(id);
-      observer.unobserve(element);
-    };
-  };
-  return {
-    measure,
-    touch() {
-      touched = true;
-    },
-    wasTouched: () => touched,
-  };
-}
-
-function canReuse(slot: Slot) {
-  return slot.reusable && !slot.handle.wasTouched();
-}
-
-function reconcile(
-  previous: SlotWindow,
-  items: VirtualItem[],
-  body: FlatBody,
-  liveKeys: ReadonlySet<Key>,
-  focused: Key | null | undefined,
-  scrolling: boolean,
-  observer: ResizeObserver,
-  nodes: Map<number, HTMLElement>,
-): SlotWindow {
-  const prior = new Map(previous.slots.map((slot) => [slot.key, slot]));
-  const keys = new Set(
-    items.map((item) => body.collection.rows[item.index]?.key),
-  );
-  const free =
-    scrolling && previous.body === body
-      ? previous.slots.filter(
-          (slot) =>
-            canReuse(slot) &&
-            !liveKeys.has(slot.key) &&
-            focused !== slot.key &&
-            !keys.has(slot.key),
-        )
-      : [];
-  let next = previous.next;
-  let recycled = 0;
-  const slots: Slot[] = [];
-  for (const item of items) {
-    const row = body.collection.rows[item.index];
-    if (!row) continue;
-    const key = row.key;
-    const old = prior.get(key);
-    const reusable =
-      (!old || canReuse(old)) &&
-      !liveKeys.has(key) &&
-      focused !== key &&
-      !!body.canRecycle?.(row);
-    const id =
-      old?.id ?? (reusable ? free[recycled++]?.id : undefined) ?? next++;
-    slots.push({
-      id,
-      item,
-      key,
-      reusable,
-      place: !old || previous.body !== body,
-      handle:
-        old && old.item.index === item.index
-          ? old.handle
-          : trackRow(observer, nodes, id),
-    });
-  }
-  return { items, slots, next, body };
-}
-
-function orderRows(slots: Slot[], nodes: Map<number, HTMLElement>) {
-  const active = document.activeElement;
-  const pinned =
-    active && active !== document.body
-      ? slots.findIndex(({ id }) => nodes.get(id)?.contains(active))
-      : -1;
-  let anchor: HTMLElement | null = null;
-  for (let i = slots.length - 1; i >= 0; i--) {
-    const slot = slots[i]!;
-    const node = nodes.get(slot.id);
-    if (!node?.parentElement) continue;
-    if (slot.place && node.nextElementSibling !== anchor) {
-      const parent = node.parentElement;
-      if (parent.moveBefore) parent.moveBefore(node, anchor);
-      else if (pinned === i) {
-        let start = node;
-        for (const later of slots.slice(i + 1)) {
-          const sibling = nodes.get(later.id);
-          if (!sibling) continue;
-          if (start.nextElementSibling !== sibling)
-            parent.insertBefore(sibling, start.nextElementSibling);
-          start = sibling;
-        }
-      } else parent.insertBefore(node, anchor);
-    }
-    anchor = node;
-  }
-}
 
 export function useRowSlots(
   virtualizer: Virtualizer<Window, Element>,
@@ -152,33 +26,17 @@ export function useRowSlots(
           }),
     [enabled, virtualizer],
   );
-  const [nodes] = useState(() => new Map<number, HTMLElement>());
-  const [previous, setPrevious] = useState<SlotWindow>({
-    slots: [],
-    items: [],
-    next: 0,
+  return useRecycledRows({
+    items: virtualizer.getVirtualItems(),
+    source: observer ? body : undefined,
+    observer: observer ?? undefined,
+    scrolling: virtualizer.isScrolling,
+    getKey: (item) => body?.collection.rows[item.index]?.key,
+    group: (item) => {
+      const row = body?.collection.rows[item.index];
+      return row && body?.canRecycle?.(row) ? 'static' : undefined;
+    },
+    protectedKey: (key) =>
+      key === focused || (typeof key !== 'bigint' && liveKeys.has(key)),
   });
-  useLayoutEffect(() => {
-    if (enabled) orderRows(previous.slots, nodes);
-  }, [previous, nodes, enabled]);
-  if (!enabled || !observer || !body) {
-    if (previous.body) setPrevious({ slots: [], items: [], next: 0 });
-    return undefined;
-  }
-  const items = virtualizer.getVirtualItems();
-  let current = previous;
-  if (items !== previous.items || body !== previous.body) {
-    current = reconcile(
-      previous,
-      items,
-      body,
-      liveKeys,
-      focused,
-      virtualizer.isScrolling,
-      observer,
-      nodes,
-    );
-    setPrevious(current);
-  }
-  return [...current.slots].sort((a, b) => a.id - b.id);
 }

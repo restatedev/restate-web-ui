@@ -1473,7 +1473,7 @@ export function WindowedRows({
     const nextKey = rows[item.index + 1]?.key;
     if (flat && flatLayout) {
       const manager = isLive ? liveState?.selectionManager : staticManager;
-      const touch = !isLive && slot?.reusable ? slot.handle.touch : undefined;
+      const touch = !isLive && slot?.group ? slot.handle.touch : undefined;
       return (
         <div
           key={slot ? `pool:${slot.id}` : `row:${row.key}`}
