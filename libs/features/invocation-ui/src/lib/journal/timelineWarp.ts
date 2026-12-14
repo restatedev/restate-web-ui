@@ -216,10 +216,12 @@ function pickGaps(
   const prefix: {
     breaksPx: number;
     hiddenLength: number;
-    shortest: number;
+    shortestLabeled: number;
+    shortestThin: number;
   }[] = [];
   let hiddenLength = 0;
-  let shortest = Infinity;
+  let shortestLabeled = Infinity;
+  let shortestThin = Infinity;
   let breaks = 0;
   for (const group of groups) {
     const isThin = group.length >= THIN_FROM;
@@ -234,16 +236,26 @@ function pickGaps(
     }
     chosen.push(...members);
     hiddenLength += members.reduce((sum, member) => sum + member.length, 0);
-    shortest = Math.min(shortest, lengthOf(group.at(-1)!));
-    prefix.push({ breaksPx, hiddenLength, shortest });
+    const shortestMember = lengthOf(group.at(-1)!);
+    if (isThin) {
+      shortestThin = Math.min(shortestThin, shortestMember);
+    } else {
+      shortestLabeled = Math.min(shortestLabeled, shortestMember);
+    }
+    prefix.push({ breaksPx, hiddenLength, shortestLabeled, shortestThin });
   }
   let count = prefix.length;
   while (count > 0) {
-    const { breaksPx, hiddenLength, shortest } = prefix[count - 1]!;
+    const { breaksPx, hiddenLength, shortestLabeled, shortestThin } =
+      prefix[count - 1]!;
+    const keptLength = Math.max(1, totalSpan - hiddenLength);
     const shownBreaksPx = Math.min(breaksPx, widthPx * MAX_BREAKS_SHARE);
-    const pxPerMs =
-      (widthPx - shownBreaksPx) / Math.max(1, totalSpan - hiddenLength);
-    if (shortest * pxPerMs >= MIN_WORTH_PX) {
+    const shownPxPerMs = (widthPx - shownBreaksPx) / keptLength;
+    const referencePxPerMs = (referencePx - breaksPx) / keptLength;
+    if (
+      shortestLabeled * shownPxPerMs >= MIN_WORTH_PX &&
+      shortestThin * referencePxPerMs >= MIN_WORTH_PX
+    ) {
       break;
     }
     count--;

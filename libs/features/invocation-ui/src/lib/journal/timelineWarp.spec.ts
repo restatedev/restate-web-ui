@@ -295,6 +295,18 @@ describe('buildTimelineWarp', () => {
     ).toBe(LINEAR_WARP);
   });
 
+  it.each([350, 550, 800])(
+    'cuts a loop of polls with real work at %i px',
+    (widthPx) => {
+      const activity = Array.from({ length: 41 }, (_, index) =>
+        busy(index * 6 * SECOND, 1),
+      ).flat();
+      const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx });
+      expect(warp.gaps).toHaveLength(40);
+      expect(warp.gaps.every((gap) => gap.isThin)).toBe(true);
+    },
+  );
+
   it('shows at most ten breaks', () => {
     const { activity } = withPauses(
       ...[1, 1.6, 2.6, 4.2, 7, 11, 18, 29, 47, 75, 120, 190].map(
