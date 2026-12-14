@@ -581,7 +581,7 @@ export const QUERY_DEFINITIONS = {
   },
   'vqueues/metadata-by-ids': {
     description:
-      'Hydrate VQueue metadata for the discovered busiest queue ids (VQueues landing view).',
+      'Read VQueue metadata for IDs from V1 workload discovery or the busy VQueue index.',
     shape:
       'SELECT <meta columns> FROM sys_vqueue_meta WHERE id IN (…) [ORDER BY <unfinished sum> DESC, …]',
     tables: ['sys_vqueue_meta'],
@@ -620,9 +620,9 @@ export const QUERY_DEFINITIONS = {
   },
   'vqueues/workload-discovery': {
     description:
-      'Discover the VQueues with the most unfinished entries for the default VQueues landing view.',
+      'Rank busy VQueues for the default landing view and return their metadata on V2.',
     shape:
-      "V2: SELECT id, <unfinished sum> AS workload FROM sys_vqueue_meta WHERE <unfinished sum> > 0 ORDER BY workload DESC LIMIT ≤251; V1: SELECT id, COUNT(*) AS workload FROM sys_vqueues WHERE stage IN ('inbox', 'running', 'suspended', 'paused') GROUP BY id ORDER BY workload DESC LIMIT ≤251",
+      "V2: WITH busy AS (SELECT id, <unfinished sum> AS workload FROM sys_vqueue_meta WHERE <unfinished sum> > 0 ORDER BY workload DESC LIMIT ≤251) SELECT <meta columns> FROM sys_vqueue_meta JOIN busy USING (id) ORDER BY busy.workload DESC, …; V1: SELECT id, COUNT(*) AS workload FROM sys_vqueues WHERE stage IN ('inbox', 'running', 'suspended', 'paused') GROUP BY id ORDER BY workload DESC LIMIT ≤251",
     tables: ['sys_vqueue_meta', 'sys_vqueues'],
   },
   'workflows/last-interaction': {

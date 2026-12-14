@@ -58,6 +58,7 @@ const SORT_FIELDS = new Set<VQueueSort['field']>([
   'lastActivity',
 ]);
 const SORT_ORDERS = new Set<VQueueSort['order']>(['ASC', 'DESC']);
+const BUSIEST_FIRST: VQueueSort = { field: 'unfinished', order: 'DESC' };
 
 const stringColumn = (column: string) => `COALESCE(${column}, '')`;
 const numberColumn = (column: string) => `COALESCE(${column}, 0)`;
@@ -118,11 +119,11 @@ function sortExpression(field: VQueueSort['field']) {
   }
 }
 
-function orderBy(sort: VQueueSort) {
+function orderBy(sort: VQueueSort, expression = sortExpression(sort.field)) {
   const field = sort.field;
   const direction = sort.order;
   const order = [
-    `${sortExpression(field)} ${direction}${
+    `${expression} ${direction}${
       field === 'lastActivity' ? ' NULLS LAST' : ''
     }`,
   ];
@@ -343,15 +344,22 @@ function whereClause(filters: unknown) {
   }
 }
 
-function workloadDiscoveryQuery(context: QueryContext, limit: number) {
-  if (usesQueryEngineV2(context)) {
-    const workload = unfinishedColumns.join(' + ');
-    return `SELECT id, ${workload} AS workload
+function busyVqueuesQuery(limit: number) {
+  const workload = unfinishedColumns.join(' + ');
+  return `WITH busy AS (
+    SELECT id, ${workload} AS workload
     FROM sys_vqueue_meta
     WHERE (${workload}) > 0
     ORDER BY workload DESC
-    LIMIT ${limit}`;
-  }
+    LIMIT ${limit}
+)
+SELECT ${VQUEUE_COLUMNS}
+FROM sys_vqueue_meta
+JOIN busy USING (id)
+ORDER BY ${orderBy(BUSIEST_FIRST, 'busy.workload')}`;
+}
+
+function workloadDiscoveryQuery(limit: number) {
   return `SELECT id, COUNT(*) AS workload
     FROM sys_vqueues
     WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
@@ -361,12 +369,33 @@ function workloadDiscoveryQuery(context: QueryContext, limit: number) {
 }
 
 function metadataByIdsQuery(ids: string[], ordered = true) {
-  const order = ordered
-    ? `\n    ORDER BY ${orderBy({ field: 'unfinished', order: 'DESC' })}`
-    : '';
+  const order = ordered ? `\n    ORDER BY ${orderBy(BUSIEST_FIRST)}` : '';
   return `SELECT ${VQUEUE_COLUMNS}
     FROM sys_vqueue_meta
     WHERE id IN (${ids.map(quoteSqlString).join(', ')})${order}`;
+}
+
+async function listBusyVqueues(context: QueryContext, limit: number) {
+  if (usesQueryEngineV2(context)) {
+    const rows = (
+      await context.query(busyVqueuesQuery(limit), 'vqueues/workload-discovery')
+    ).rows as VQueueMetaRow[];
+    return { rows, ids: rows.map((row) => row.id) };
+  }
+
+  const discovery = await context.query(
+    workloadDiscoveryQuery(limit),
+    'vqueues/workload-discovery',
+  );
+  const ids = (discovery.rows as VQueueWorkloadRow[]).flatMap((row) => {
+    const id = optionalString(row.id);
+    return id ? [id] : [];
+  });
+  const rows = ids.length
+    ? ((await context.query(metadataByIdsQuery(ids), 'vqueues/metadata-by-ids'))
+        .rows as VQueueMetaRow[])
+    : [];
+  return { rows, ids };
 }
 
 async function listVqueuesFromBusyIndex(context: QueryContext, limit: number) {
@@ -487,18 +516,7 @@ export async function listVqueues(
   if (!hasFilters && sortsByUnfinished && usesIndexesV1(this)) {
     rows = await listVqueuesFromBusyIndex(this, limit + 1);
   } else if (!args.sort && !hasFilters) {
-    const discovery = await this.query(
-      workloadDiscoveryQuery(this, limit + 1),
-      'vqueues/workload-discovery',
-    );
-    const ids = (discovery.rows as VQueueWorkloadRow[]).flatMap((row) => {
-      const id = optionalString(row.id);
-      return id ? [id] : [];
-    });
-    const hydrated = ids.length
-      ? ((await this.query(metadataByIdsQuery(ids), 'vqueues/metadata-by-ids'))
-          .rows as VQueueMetaRow[])
-      : [];
+    const { rows: hydrated, ids } = await listBusyVqueues(this, limit + 1);
     if (ids.length < limit + 1) {
       const topUp = (
         await this.query(

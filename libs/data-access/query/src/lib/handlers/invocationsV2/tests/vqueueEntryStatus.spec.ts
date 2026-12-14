@@ -227,18 +227,63 @@ describe('VQueue entries on query engine V2', () => {
     `);
   });
 
-  it('ranks nonempty VQueues by unfinished metadata counts on V2', async () => {
-    await post('/limits/vqueues', {}, headers(V2_WITHOUT_STATS));
+  it('reads ranked VQueue metadata in one query before topping up on V2', async () => {
+    const busy = { id: QUEUE, service_name: 'Account', num_inbox: 4 };
+    const recent = { id: 'vq_recent', service_name: 'Account', num_inbox: 0 };
+    setResponder((statement) => {
+      if (statement.startsWith('WITH busy')) return [busy];
+      if (statement.includes('FROM sys_vqueue_meta')) return [recent];
+      return [];
+    });
+
+    const response = await post(
+      '/limits/vqueues',
+      {},
+      headers(V2_WITHOUT_STATS),
+    );
 
     expect(vqueuesReads()).toEqual([]);
     expect(entryReads()).toEqual([]);
+    expect(sql).toHaveLength(3);
     expect(sql[0]).toMatchInlineSnapshot(`
-      "SELECT id, num_inbox + num_running + num_suspended + num_paused AS workload
+      "WITH busy AS (
+          SELECT id, num_inbox + num_running + num_suspended + num_paused AS workload
           FROM sys_vqueue_meta
           WHERE (num_inbox + num_running + num_suspended + num_paused) > 0
           ORDER BY workload DESC
-          LIMIT 251"
+          LIMIT 251
+      )
+      SELECT id, queue_is_paused, service_name, scope, limit_key, lock_name, last_enqueued_at, last_start_at, last_attempt_at, last_finish_at, avg_queue_duration, avg_inbox_duration, avg_run_duration, avg_suspension_duration, avg_end_to_end_duration, avg_blocked_on_concurrency_rules, avg_blocked_on_invoker_concurrency, avg_blocked_on_invoker_throttling, avg_blocked_on_lock, num_inbox, num_running, num_suspended, num_paused, num_finished
+      FROM sys_vqueue_meta
+      JOIN busy USING (id)
+      ORDER BY busy.workload DESC, GREATEST(last_enqueued_at, last_start_at, last_attempt_at, last_finish_at) DESC NULLS LAST, COALESCE(service_name, '') ASC, id ASC"
     `);
+    expect(sql[1]).toContain('LIMIT 250');
+    expect(sql[2]).toContain('FROM sys_scheduler');
+    expect(await response.json()).toEqual({
+      vqueues: [busy, recent],
+      hasMore: false,
+    });
+  });
+
+  it('uses the extra busy VQueue only for pagination on V2', async () => {
+    const first = { id: QUEUE, num_inbox: 4 };
+    setResponder((statement) =>
+      statement.startsWith('WITH busy')
+        ? [first, { id: 'vq_next', num_inbox: 2 }]
+        : [],
+    );
+
+    const response = await post(
+      '/limits/vqueues',
+      { limit: 1 },
+      headers(V2_FEATURES),
+    );
+
+    expect(sql).toHaveLength(2);
+    expect(sql[0]).toContain('LIMIT 2');
+    expect(sql[1]).toContain(`FROM sys_scheduler\nWHERE id IN ('${QUEUE}')`);
+    expect(await response.json()).toEqual({ vqueues: [first], hasMore: true });
   });
 
   it('breaks down inbox and finished entries on V2', async () => {
