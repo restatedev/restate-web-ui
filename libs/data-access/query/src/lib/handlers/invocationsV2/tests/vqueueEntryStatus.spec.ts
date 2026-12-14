@@ -227,19 +227,17 @@ describe('VQueue entries on query engine V2', () => {
     `);
   });
 
-  it('discovers the busiest VQueues by queue on V2', async () => {
-    await post('/limits/vqueues', {}, headers(V2_FEATURES));
+  it('ranks nonempty VQueues by unfinished metadata counts on V2', async () => {
+    await post('/limits/vqueues', {}, headers(V2_WITHOUT_STATS));
 
     expect(vqueuesReads()).toEqual([]);
-    expect(entryReads()).toMatchInlineSnapshot(`
-      [
-        "SELECT vqueue_id AS id, COUNT(*) AS workload
-          FROM sys_vqueue_entry_status
-          WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
-          GROUP BY vqueue_id
+    expect(entryReads()).toEqual([]);
+    expect(sql[0]).toMatchInlineSnapshot(`
+      "SELECT id, num_inbox + num_running + num_suspended + num_paused AS workload
+          FROM sys_vqueue_meta
+          WHERE (num_inbox + num_running + num_suspended + num_paused) > 0
           ORDER BY workload DESC
-          LIMIT 251",
-      ]
+          LIMIT 251"
     `);
   });
 

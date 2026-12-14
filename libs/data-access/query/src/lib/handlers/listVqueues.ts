@@ -6,12 +6,7 @@ import {
   parseVqueueBlockedResource,
   parseVqueueSchedulingStatus,
 } from './vqueueScheduler.js';
-import { usesIndexesV1 } from '../uiFeatures.js';
-import {
-  columnAs,
-  vqueueEntriesTable,
-  type VqueueEntriesTable,
-} from './vqueue.js';
+import { usesIndexesV1, usesQueryEngineV2 } from '../uiFeatures.js';
 import { BUSY_VQUEUE, selectFromIndex } from './indexes/index.js';
 
 const VQUEUE_COLUMNS =
@@ -66,14 +61,13 @@ const SORT_ORDERS = new Set<VQueueSort['order']>(['ASC', 'DESC']);
 
 const stringColumn = (column: string) => `COALESCE(${column}, '')`;
 const numberColumn = (column: string) => `COALESCE(${column}, 0)`;
-const unfinishedExpression = [
+const unfinishedColumns = [
   'num_inbox',
   'num_running',
   'num_suspended',
   'num_paused',
-]
-  .map(numberColumn)
-  .join(' + ');
+];
+const unfinishedExpression = unfinishedColumns.map(numberColumn).join(' + ');
 const lastActivityExpression =
   'GREATEST(last_enqueued_at, last_start_at, last_attempt_at, last_finish_at)';
 
@@ -349,11 +343,19 @@ function whereClause(filters: unknown) {
   }
 }
 
-function workloadDiscoveryQuery(limit: number, entries: VqueueEntriesTable) {
-  return `SELECT ${columnAs(entries.queueId, 'id')}, COUNT(*) AS workload
-    FROM ${entries.table}
+function workloadDiscoveryQuery(context: QueryContext, limit: number) {
+  if (usesQueryEngineV2(context)) {
+    const workload = unfinishedColumns.join(' + ');
+    return `SELECT id, ${workload} AS workload
+    FROM sys_vqueue_meta
+    WHERE (${workload}) > 0
+    ORDER BY workload DESC
+    LIMIT ${limit}`;
+  }
+  return `SELECT id, COUNT(*) AS workload
+    FROM sys_vqueues
     WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
-    GROUP BY ${entries.queueId}
+    GROUP BY id
     ORDER BY workload DESC
     LIMIT ${limit}`;
 }
@@ -486,7 +488,7 @@ export async function listVqueues(
     rows = await listVqueuesFromBusyIndex(this, limit + 1);
   } else if (!args.sort && !hasFilters) {
     const discovery = await this.query(
-      workloadDiscoveryQuery(limit + 1, vqueueEntriesTable(this.features)),
+      workloadDiscoveryQuery(this, limit + 1),
       'vqueues/workload-discovery',
     );
     const ids = (discovery.rows as VQueueWorkloadRow[]).flatMap((row) => {

@@ -622,8 +622,8 @@ export const QUERY_DEFINITIONS = {
     description:
       'Discover the VQueues with the most unfinished entries for the default VQueues landing view.',
     shape:
-      "SELECT id, COUNT(*) AS workload FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage IN ('inbox', 'running', 'suspended', 'paused') GROUP BY id ORDER BY workload DESC LIMIT ≤251",
-    tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
+      "V2: SELECT id, <unfinished sum> AS workload FROM sys_vqueue_meta WHERE <unfinished sum> > 0 ORDER BY workload DESC LIMIT ≤251; V1: SELECT id, COUNT(*) AS workload FROM sys_vqueues WHERE stage IN ('inbox', 'running', 'suspended', 'paused') GROUP BY id ORDER BY workload DESC LIMIT ≤251",
+    tables: ['sys_vqueue_meta', 'sys_vqueues'],
   },
   'workflows/last-interaction': {
     description:
