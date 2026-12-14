@@ -36,6 +36,9 @@ export const OnIconButton: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.hover(canvasElement);
     await userEvent.hover(within(canvasElement).getByRole('button'));
+    await within(document.body).findByRole('tooltip', undefined, {
+      timeout: 3000,
+    });
   },
 };
 

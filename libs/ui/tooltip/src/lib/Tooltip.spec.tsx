@@ -18,7 +18,6 @@ describe('Tooltip', () => {
       </Tooltip>,
     );
     const button = screen.getByRole('button', { name: 'Refresh' });
-    // React Aria opens on hover only once the pointer has been used.
     await user.click(document.body);
     await user.hover(button);
     await new Promise((resolve) => setTimeout(resolve, 250));
