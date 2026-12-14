@@ -1,6 +1,11 @@
 import type { VqueueStatus } from '../convertInvocation.js';
-import { usesQueryEngineV2 } from '../uiFeatures.js';
-import { chunkIds, type QueryContext, quoteSqlString } from './shared.js';
+import { usesQueryEngineV2, usesVqueueTargetColumns } from '../uiFeatures.js';
+import {
+  chunkIds,
+  type QueryContext,
+  quoteSqlString,
+  targetServiceKeyClause,
+} from './shared.js';
 
 const VQUEUES = {
   table: 'sys_vqueues',
@@ -20,6 +25,20 @@ export function vqueueEntriesTable(
   features: ReadonlySet<string> = new Set(),
 ): VqueueEntriesTable {
   return usesQueryEngineV2({ features }) ? VQUEUE_ENTRY_STATUS : VQUEUES;
+}
+
+export function vqueueEntryPartitionClause(
+  context: QueryContext,
+  key: string,
+  scope?: string,
+) {
+  if (!usesQueryEngineV2(context) || !usesVqueueTargetColumns(context)) {
+    return '';
+  }
+  return scope === undefined
+    ? `\n      AND v.scope IS NULL
+      AND ${targetServiceKeyClause(key, 'v.target_service_key')}`
+    : `\n      AND v.scope = ${quoteSqlString(scope)}`;
 }
 
 export function columnAs(column: string, name: string, alias?: string) {

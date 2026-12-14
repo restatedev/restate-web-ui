@@ -55,6 +55,7 @@ export const VQUEUE_TARGET_COLUMNS = [
   'target_service_name',
   'target_handler_name',
   'scope',
+  'target_service_key',
   'limit_key',
 ] as const;
 

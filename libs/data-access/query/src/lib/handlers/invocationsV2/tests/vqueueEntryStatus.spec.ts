@@ -84,7 +84,7 @@ describe('VQueue entries on query engine V2', () => {
     `);
   });
 
-  it('reads a scoped object’s inbox and oldest entry on V2', async () => {
+  it('narrows V2 inbox reads to the partition of the scope or unscoped object key', async () => {
     await get(
       '/virtual-objects/LabObject/instances/a-1/inbox?scope=acme',
       headers(V2_FEATURES),
@@ -92,6 +92,10 @@ describe('VQueue entries on query engine V2', () => {
     await get(
       '/virtual-objects/LabObject/instances/a-1/stats?scope=acme',
       headers(V2_FEATURES),
+    );
+    await get(
+      '/virtual-objects/LabObject/instances/a%271/stats',
+      headers(V2_WITHOUT_STATS),
     );
 
     expect(vqueuesReads()).toEqual([]);
@@ -119,6 +123,7 @@ describe('VQueue entries on query engine V2', () => {
             LIMIT 250
           )
             AND v.stage = 'inbox'
+            AND v.scope = 'acme'
           ORDER BY v.next_at ASC NULLS LAST
           LIMIT 26",
         "SELECT MIN(v.transitioned_at) AS oldest_inboxed_at
@@ -131,7 +136,21 @@ describe('VQueue entries on query engine V2', () => {
               AND vm.scope = 'acme'
               AND vm.num_inbox > 0
           )
-            AND v.stage = 'inbox'",
+            AND v.stage = 'inbox'
+            AND v.scope = 'acme'",
+        "SELECT MIN(v.transitioned_at) AS oldest_inboxed_at
+          FROM sys_vqueue_entry_status v
+          WHERE v.vqueue_id IN (
+            SELECT vm.id
+            FROM sys_vqueue_meta vm
+            WHERE vm.service_name = 'LabObject'
+              AND vm.lock_name = 'LabObject/a''1'
+              AND vm.scope IS NULL
+              AND vm.num_inbox > 0
+          )
+            AND v.stage = 'inbox'
+            AND v.scope IS NULL
+            AND v.target_service_key = 'a''1'",
       ]
     `);
   });

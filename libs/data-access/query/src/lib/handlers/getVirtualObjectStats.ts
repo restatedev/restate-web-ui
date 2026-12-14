@@ -1,6 +1,6 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import { quoteSqlString, scopeClause, type QueryContext } from './shared.js';
-import { vqueueEntriesTable } from './vqueue.js';
+import { vqueueEntriesTable, vqueueEntryPartitionClause } from './vqueue.js';
 
 type VirtualObjectStatsResponse =
   components['schemas']['VirtualObjectStatsResponse'];
@@ -73,7 +73,7 @@ export async function getVirtualObjectStats(
         AND ${vqueueScopePredicate('vm')}
         AND vm.num_inbox > 0
     )
-      AND v.stage = 'inbox'`,
+      AND v.stage = 'inbox'${vqueueEntryPartitionClause(this, key, scope)}`,
       'virtual-objects/stats-oldest-inboxed',
     ),
     this.query(

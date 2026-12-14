@@ -1,7 +1,11 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import { isInvocationId, quoteSqlString, type QueryContext } from './shared.js';
 import { queryVirtualObjectLock } from './getVirtualObjectLock.js';
-import { columnAs, vqueueEntriesTable } from './vqueue.js';
+import {
+  columnAs,
+  vqueueEntriesTable,
+  vqueueEntryPartitionClause,
+} from './vqueue.js';
 import {
   addEntryDetailsToLock,
   entryDetailsContainLock,
@@ -152,7 +156,7 @@ async function findScopedVirtualObjectInboxEntries(
         AND vm.num_inbox > 0
       LIMIT ${SCOPED_VQUEUE_QUERY_LIMIT}
     )
-      AND v.stage = 'inbox'
+      AND v.stage = 'inbox'${vqueueEntryPartitionClause(context, key, scope)}
     ORDER BY v.${entries.runAt} ASC NULLS LAST
     LIMIT ${INBOX_QUERY_LIMIT}`,
     'virtual-objects/scoped-inbox-entries',

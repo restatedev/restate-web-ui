@@ -458,6 +458,7 @@ describe('/query UI table flags', () => {
       'target_service_name',
       'target_handler_name',
       'scope',
+      'target_service_key',
       'limit_key',
     ];
 
