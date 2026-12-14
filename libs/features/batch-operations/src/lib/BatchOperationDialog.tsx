@@ -304,13 +304,16 @@ export function BatchOperationDialog({
           count: summaryData?.total,
           isLowerBound: summaryData?.isPartial,
         };
-  const showOperationDetails = count !== 0 || !!isLowerBound;
+  const isPaused = mutation.isPending && mutation.isPaused(state.id);
+  const countFailed =
+    paramsWithFilters !== undefined && invocationSummary.isError;
+  const showOperationDetails = !countFailed && (count !== 0 || !!isLowerBound);
   const restartInterrupted =
     state.type === 'restart-as-new' && mutation.isError;
   const submitDisabled =
     count === undefined ||
     (count === 0 && !isLowerBound) ||
-    (paramsWithFilters !== undefined && invocationSummary.isError) ||
+    countFailed ||
     mutation.isPending ||
     restartInterrupted ||
     progress?.isFinished;
@@ -327,8 +330,8 @@ export function BatchOperationDialog({
         open={state.isDialogOpen}
         surface={`batch-${state.type}`}
         onOpenChange={(isOpen) => {
-          const canClose = !mutation.isPending || mutation.isPaused(state.id);
-          if (canClose && !isOpen) {
+          const canClose = !mutation.isPending || isPaused;
+          if (isPaused && !isOpen) {
             mutation.cancel(state.id);
           }
           onOpenChange(isOpen, canClose);
@@ -337,21 +340,26 @@ export function BatchOperationDialog({
         icon={config.icon}
         iconClassName={config.iconClassName}
         description={
-          <BatchOperationContent
-            count={count}
-            isLowerBound={isLowerBound}
-            config={config}
-            state={state}
-            showScope={showScope}
-          />
+          countFailed ? (
+            <p>
+              Could not verify which invocations match. Close this dialog and
+              try again.
+            </p>
+          ) : (
+            <BatchOperationContent
+              count={count}
+              isLowerBound={isLowerBound}
+              config={config}
+              state={state}
+              showScope={showScope}
+            />
+          )
         }
         closeText={
-          mutation.isPending && !mutation.isPaused(state.id)
-            ? 'Continue in background'
-            : 'Close'
+          mutation.isPending && !isPaused ? 'Continue in background' : 'Close'
         }
         alertIntent={
-          restartInterrupted || mutation.isPaused(state.id)
+          restartInterrupted || isPaused
             ? 'warning'
             : showOperationDetails
               ? config.alertIntent
@@ -360,7 +368,7 @@ export function BatchOperationDialog({
         alertContent={
           restartInterrupted
             ? 'Restart stopped. The last request’s outcome is unknown. Check the results before selecting only the remaining invocations.'
-            : mutation.isPaused(state.id)
+            : isPaused
               ? 'Close to stop this operation. Requests already sent may still complete.'
               : showOperationDetails
                 ? config.alertContent
@@ -370,7 +378,7 @@ export function BatchOperationDialog({
         submitVariant={config.submitVariant}
         formMethod={config.formMethod}
         formAction={config.formAction}
-        error={invocationSummary.error ?? mutation.error}
+        error={countFailed ? invocationSummary.error : mutation.error}
         isSubmitDisabled={submitDisabled}
         onSubmit={(e) => {
           e.preventDefault();
@@ -412,7 +420,7 @@ export function BatchOperationDialog({
                             (mutation.isPending ? 1.01 : 1),
                         )
                   }
-                  isPending={mutation.isPending && !mutation.isPaused(state.id)}
+                  isPending={mutation.isPending && !isPaused}
                   failedInvocations={progress?.failedInvocationIds}
                   isCompleted={mutation.isSuccess}
                 >
@@ -421,21 +429,19 @@ export function BatchOperationDialog({
                       className="flex items-center gap-1 rounded-md p-1 py-0.5 text-xs"
                       variant="secondary"
                       onClick={() =>
-                        mutation.isPaused(state.id)
+                        isPaused
                           ? mutation.resume(state.id)
                           : mutation.pause(state.id)
                       }
                     >
                       <Icon
                         name={
-                          mutation.isPaused(state.id)
-                            ? IconName.CirclePlay
-                            : IconName.CircleStop
+                          isPaused ? IconName.CirclePlay : IconName.CircleStop
                         }
                         size="sm"
                         className="opacity-70"
                       />
-                      {mutation.isPaused(state.id) ? 'Continue' : 'Stop'}
+                      {isPaused ? 'Continue' : 'Stop'}
                     </Button>
                   )}
                 </BatchProgressBar>

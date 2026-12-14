@@ -12,7 +12,8 @@ import {
   showSuccessNotification,
 } from '@restate/ui-notification';
 import { formatNumber, formatPlurals } from '@restate/util-intl';
-import { OperationType } from './types';
+import { OPERATION_CONFIG } from './config';
+import type { OperationType } from './types';
 
 export function useBatchMutation(
   type: OperationType,
@@ -21,50 +22,31 @@ export function useBatchMutation(
   onOpenChange: (isOpen: boolean, canClose: boolean) => void,
   onError: VoidFunction,
 ) {
-  const cancelMutation = useBatchCancelInvocations(batchSize, {
+  const options = {
     onProgress,
-    onSuccess(data, variables, onMutateResult, context) {
-      if (data?.failed === 0) {
+    onError,
+    onSuccess(data: BatchInvocationsResponse | undefined) {
+      if (!data || data.failed > 0) return;
+      if (data.successful === 0) {
+        showInfoNotification('No invocations matched when the operation ran.');
+      } else {
+        const action = OPERATION_CONFIG[type].completedText.toLowerCase();
         showSuccessNotification(
-          `Successfully cancelled ${formatNumber(data.successful)} ${formatPlurals(data.successful, { one: 'invocation', other: 'invocations' })}`,
+          `Successfully ${action} ${formatNumber(data.successful)} ${formatPlurals(data.successful, { one: 'invocation', other: 'invocations' })}`,
         );
-        onOpenChange(false, true);
       }
+      onOpenChange(false, true);
     },
-    onError(error, variables, onMutateResult, context) {
-      onError?.();
-    },
-  });
-
-  const pauseMutation = useBatchPauseInvocations(batchSize, {
-    onProgress,
-    onSuccess(data, variables, onMutateResult, context) {
-      if (data?.failed === 0) {
-        showSuccessNotification(
-          `Successfully paused ${formatNumber(data.successful)} ${formatPlurals(data.successful, { one: 'invocation', other: 'invocations' })}`,
-        );
-        onOpenChange(false, true);
-      }
-    },
-    onError(error, variables, onMutateResult, context) {
-      onError?.();
-    },
-  });
-
-  const resumeMutation = useBatchResumeInvocations(batchSize, {
-    onProgress,
-    onSuccess(data, variables, onMutateResult, context) {
-      if (data?.failed === 0) {
-        showSuccessNotification(
-          `Successfully resumed ${formatNumber(data.successful)} ${formatPlurals(data.successful, { one: 'invocation', other: 'invocations' })}`,
-        );
-        onOpenChange(false, true);
-      }
-    },
-    onError(error, variables, onMutateResult, context) {
-      onError?.();
-    },
-  });
+  };
+  const cancelMutation = useBatchCancelInvocations(batchSize, options);
+  const pauseMutation = useBatchPauseInvocations(batchSize, options);
+  const resumeMutation = useBatchResumeInvocations(batchSize, options);
+  const killMutation = useBatchKillInvocations(batchSize, options);
+  const restartAsNewMutation = useBatchRestateAsNewInvocations(
+    batchSize,
+    options,
+  );
+  const purgeMutation = useBatchPurgeInvocations(batchSize, options);
 
   const retryNowMutation = useBatchResumeInvocations(batchSize, {
     onProgress,
@@ -101,53 +83,7 @@ export function useBatchMutation(
       }
       if (failed === 0) onOpenChange(false, true);
     },
-    onError(error, variables, onMutateResult, context) {
-      onError?.();
-    },
-  });
-
-  const killMutation = useBatchKillInvocations(batchSize, {
-    onProgress,
-    onSuccess(data, variables, onMutateResult, context) {
-      if (data?.failed === 0) {
-        showSuccessNotification(
-          `Successfully killed ${formatNumber(data.successful)} ${formatPlurals(data.successful, { one: 'invocation', other: 'invocations' })}`,
-        );
-        onOpenChange(false, true);
-      }
-    },
-    onError(error, variables, onMutateResult, context) {
-      onError?.();
-    },
-  });
-  const restartAsNewMutation = useBatchRestateAsNewInvocations(batchSize, {
-    onProgress,
-    onSuccess(data, variables, onMutateResult, context) {
-      if (data?.failed === 0) {
-        showSuccessNotification(
-          `Successfully restarted ${formatNumber(data.successful)} ${formatPlurals(data.successful, { one: 'invocation', other: 'invocations' })}`,
-        );
-        onOpenChange(false, true);
-      }
-    },
-    onError(error, variables, onMutateResult, context) {
-      onError?.();
-    },
-  });
-
-  const purgeMutation = useBatchPurgeInvocations(batchSize, {
-    onProgress,
-    onSuccess(data, variables, onMutateResult, context) {
-      if (data?.failed === 0) {
-        showSuccessNotification(
-          `Successfully purged ${formatNumber(data.successful)} ${formatPlurals(data.successful, { one: 'invocation', other: 'invocations' })}`,
-        );
-        onOpenChange(false, true);
-      }
-    },
-    onError(error, variables, onMutateResult, context) {
-      onError?.();
-    },
+    onError,
   });
 
   switch (type) {

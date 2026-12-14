@@ -216,9 +216,10 @@ describe('BatchOperationDialog', () => {
       name: 'Kill',
     });
     gate.reject(new Error('Cannot count invocations'));
-    await waitFor(() =>
-      expect(client.getQueryCache().getAll()[0]?.state.status).toBe('error'),
-    );
+    expect(
+      await screen.findByText(/Could not verify which invocations match/),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText('Loading invocation count')).toBeNull();
     expect(submit.disabled).toBe(true);
     fireEvent.submit(submit.form!);
     expect(summary.mutate).not.toHaveBeenCalled();
