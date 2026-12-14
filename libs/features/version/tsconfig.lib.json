@@ -39,6 +39,9 @@
   "references": [
     {
       "path": "../restate-context/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/tooltip/tsconfig.lib.json"
     }
   ]
 }

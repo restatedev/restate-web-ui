@@ -1,5 +1,6 @@
 import { Badge } from '@restate/ui-badge';
 import { Button } from '@restate/ui-button';
+import { Callout } from '@restate/ui-callout';
 import {
   ConfirmationDialogBody,
   Dialog,
@@ -21,6 +22,7 @@ import {
   type FormEvent,
   type PropsWithChildren,
   type ReactNode,
+  useCallback,
   useState,
 } from 'react';
 
@@ -85,7 +87,15 @@ export function CompleteForm({
   onComplete: (values: CompleteValues) => void;
 }) {
   const [action, setAction] = useState<CompleteActionType>('resolve');
+  const [value, setValue] = useState('');
   const isResolve = action === 'resolve';
+  const onValueInput = useCallback(
+    (input: string) => {
+      setValue(input);
+      onReset();
+    },
+    [onReset],
+  );
 
   const submitHandler = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -134,6 +144,7 @@ export function CompleteForm({
           value={action}
           onChange={(value) => {
             setAction(value as CompleteActionType);
+            setValue('');
             onReset();
           }}
         >
@@ -162,9 +173,10 @@ export function CompleteForm({
               name="value"
               value=""
               autoFocus
-              onInput={onReset}
+              onInput={onValueInput}
               className="font-mono"
             />
+            {!isJsonOrEmpty(value) && <NotJsonWarning value={value} />}
           </div>
         ) : withCode ? (
           <div className="flex flex-col">
@@ -199,6 +211,35 @@ export function CompleteForm({
         )}
       </div>
     </ConfirmationDialogBody>
+  );
+}
+
+function isJsonOrEmpty(value: string) {
+  if (!value.trim()) {
+    return true;
+  }
+  try {
+    JSON.parse(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const MAX_QUOTED_EXAMPLE_LENGTH = 40;
+
+function NotJsonWarning({ value }: { value: string }) {
+  const text = value.trim();
+  const example =
+    text.length <= MAX_QUOTED_EXAMPLE_LENGTH && !text.includes('\n')
+      ? JSON.stringify(text)
+      : '"hello"';
+
+  return (
+    <Callout intent="warning" title="Not valid JSON" className="mt-2">
+      Handlers that read JSON, the SDK default, can't parse it and keep
+      retrying. To send text, quote it: <code>{example}</code>
+    </Callout>
   );
 }
 

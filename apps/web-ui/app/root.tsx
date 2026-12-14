@@ -325,7 +325,7 @@ function SidebarHeaderContent() {
           </span>
         </div>
         <div className="-mt-1.5 pl-5">
-          <Version />
+          <Version uiVersion={globalThis.env.VERSION} />
         </div>
       </div>
       <HealthCheckNotification />
@@ -447,7 +447,7 @@ function TopbarPanels() {
               <span className="block min-w-0 flex-auto truncate">
                 Restate server
               </span>
-              <Version />
+              <Version uiVersion={globalThis.env.VERSION} />
             </div>
           </Button>
           <LayoutOutlet zone={LayoutZone.Nav}>

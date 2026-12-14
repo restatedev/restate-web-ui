@@ -6,6 +6,7 @@ import path from 'path';
 import { BASE_URL } from './constants.ts';
 import tailwindcss from '@tailwindcss/vite';
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 function worktreeBranch() {
   try {
@@ -25,6 +26,18 @@ function worktreeBranch() {
   } catch {
     return '';
   }
+}
+
+function uiVersion(command: string, envVersion?: string) {
+  if (envVersion) return envVersion;
+  if (command !== 'build') return 'dev';
+  const pkg = JSON.parse(
+    readFileSync(
+      path.resolve(import.meta.dirname, '../../package.json'),
+      'utf8',
+    ),
+  );
+  return String(pkg.version);
 }
 
 export default defineConfig(({ mode, command }) => {
@@ -85,7 +98,7 @@ export default defineConfig(({ mode, command }) => {
     },
     define: {
       'globalThis.env': {
-        VERSION: env.VERSION ?? 'dev',
+        VERSION: uiVersion(command, env.VERSION),
         WORKTREE_BRANCH: command === 'serve' ? worktreeBranch() : '',
       },
     },
