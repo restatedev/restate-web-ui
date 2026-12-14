@@ -48,7 +48,10 @@ export function withBatchBanners<T extends { id: string }>(
   const shownIds = new Set<string>();
   const loadedPages = (pages ?? []).filter((page) => page !== undefined);
   loadedPages.forEach((page, index) => {
-    const rows = page.rows.filter((row) => !shownIds.has(row.id));
+    const rows =
+      index === 0
+        ? page.rows
+        : page.rows.filter((row) => !shownIds.has(row.id));
     if (index > 0 && rows.length > 0) {
       items.push({
         id: `__batch_${index}__`,
@@ -60,8 +63,10 @@ export function withBatchBanners<T extends { id: string }>(
         },
       });
     }
-    rows.forEach((row) => shownIds.add(row.id));
-    items.push(...rows);
+    for (const row of rows) {
+      shownIds.add(row.id);
+      items.push(row);
+    }
   });
   const shown = shownIds.size;
   const pageSize = loadedPages[0]?.limit ?? 250;
