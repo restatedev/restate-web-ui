@@ -25,6 +25,7 @@ import {
 } from '@restate/ui-tabs';
 import { HoverTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
+import type { CellFormat } from '../IntrospectionCell';
 import { ConsoleEditor } from './ConsoleEditor';
 import { ConsoleResizer, createConsoleHeight } from './ConsoleHeight';
 import {
@@ -90,6 +91,7 @@ export interface SqlConsoleProps {
   placeholder?: string;
   variant?: 'page' | 'embedded';
   maxLimit?: number;
+  cellFormat?: CellFormat;
   actions?: ReactNode;
   syncUrl?: boolean;
   onRun?: (query: string) => void;
@@ -167,6 +169,7 @@ function Console({
   placeholder = 'Write a query, or start from Tables or Examples',
   variant = 'page',
   maxLimit,
+  cellFormat,
   actions,
   syncUrl,
   onRun,
@@ -393,6 +396,7 @@ function Console({
             showBar={false}
             density="console"
             onOpenRow={openRow}
+            cellFormat={cellFormat}
             loadingColumns={loadingColumns}
             empty={empty ?? <StartPage onLoad={onLoad} tables={tableNames} />}
           />

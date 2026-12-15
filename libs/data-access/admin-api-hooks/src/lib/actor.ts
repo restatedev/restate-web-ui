@@ -5,12 +5,7 @@ import {
   useAPIStatus,
   type HookQueryOptions,
 } from '@restate/data-access-admin-api';
-import {
-  useIsFetching,
-  useQueries,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
 import { useListServices, useServiceCatalog } from './hooks';
 
@@ -91,33 +86,12 @@ function actorQueryOptions(
   });
 }
 
-function keepPages<T>(results: T) {
-  return results;
-}
-
 const ON_REQUEST_ONLY = {
   retry: false,
   staleTime: Infinity,
   refetchOnWindowFocus: false,
   refetchOnReconnect: false,
 } as const;
-
-export function useQueryActorPages(
-  service: string,
-  key: string,
-  sqls: string[],
-) {
-  const enabled = useAPIStatus();
-  const baseUrl = useAdminBaseUrl();
-  return useQueries({
-    queries: sqls.map((sql) => ({
-      ...ON_REQUEST_ONLY,
-      ...actorQueryOptions(baseUrl, service, key, sql),
-      enabled: Boolean(service) && Boolean(key) && Boolean(sql) && enabled,
-    })),
-    combine: keepPages,
-  });
-}
 
 export function useQueryActor(
   service: string,

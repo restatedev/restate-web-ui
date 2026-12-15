@@ -319,6 +319,7 @@ export interface ResultsProps {
   empty?: ReactNode;
   shown?: RunOutcome | null;
   loadingColumns?: string[];
+  cellFormat?: CellFormat;
 }
 
 export function Results({
@@ -334,6 +335,7 @@ export function Results({
   density = 'page',
   empty,
   loadingColumns,
+  cellFormat,
 }: ResultsProps) {
   const s = styles({ density });
   const shown =
@@ -397,7 +399,11 @@ export function Results({
         ) : (
           <>
             {openRow !== null && <RowHighlight index={openRow} />}
-            <ResultTable outcome={shown} onOpenRow={onOpenRow} />
+            <ResultTable
+              outcome={shown}
+              onOpenRow={onOpenRow}
+              cellFormat={cellFormat}
+            />
           </>
         ))}
     </div>

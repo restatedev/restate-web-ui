@@ -17,7 +17,14 @@ import { ContentPanelToolbar } from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
 import { Icon, IconName } from '@restate/ui-icons';
-import { Rail, RailLayout, RailMain, RailNav } from '@restate/ui-rail';
+import {
+  Rail,
+  RailLayout,
+  RailMain,
+  RailNav,
+  RailNavPicker,
+  useIsRailVisible,
+} from '@restate/ui-rail';
 import { HoverTooltip } from '@restate/ui-tooltip';
 import { RestateError } from '@restate/util-errors';
 import { formatBytes, formatNumber } from '@restate/util-intl';
@@ -258,6 +265,17 @@ export function ActorDatabase({
   const startTable =
     tables.find((table) => table.name === linkedTable) ?? tables.at(0);
   const [ran, setRan] = useState<{ table?: string; query: string }>();
+  const [picks, setPicks] = useState(0);
+  const isRailVisible = useIsRailVisible();
+  const onSelectTable = useCallback(
+    (id: string) => {
+      if (id === startTable?.name) {
+        setRan(undefined);
+        setPicks((count) => count + 1);
+      }
+    },
+    [startTable?.name],
+  );
   const selected =
     ran && ran.table === startTable?.name
       ? tableOfStatement(tables, ran.query)?.name
@@ -331,6 +349,7 @@ export function ActorDatabase({
       <RailNav
         groups={groups}
         selectedId={selected ?? ''}
+        onSelect={onSelectTable}
         isLoading={isPending}
         searchLabel="Find a table"
         emptyLabel={(text) => <>No table matches “{text}”</>}
@@ -343,7 +362,7 @@ export function ActorDatabase({
       <RailMain>
         {!isPending && (
           <SqlConsole
-            key={startTable?.name}
+            key={`${startTable?.name}:${picks}`}
             syncUrl={false}
             onRun={onRun}
             tables={schema}
@@ -351,6 +370,7 @@ export function ActorDatabase({
             initialQuery={startTable ? tableSql(startTable.name) : ''}
             variant="embedded"
             maxLimit={MAX_ROWS}
+            cellFormat="plain"
             placeholder="SELECT * FROM …"
             idle={
               <span className="truncate">
@@ -374,7 +394,19 @@ export function ActorDatabase({
                 )}
               </div>
             }
-            actions={refreshButton}
+            actions={
+              <>
+                {!isRailVisible && tables.length > 0 && (
+                  <RailNavPicker
+                    groups={groups}
+                    selectedId={selected}
+                    aria-label="Table"
+                    onSelect={onSelectTable}
+                  />
+                )}
+                {refreshButton}
+              </>
+            }
           />
         )}
       </RailMain>
