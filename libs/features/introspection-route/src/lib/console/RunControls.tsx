@@ -118,11 +118,22 @@ const menuItemStyles = tv({
     text: 'flex min-w-0 flex-1 flex-col',
     title: 'font-medium',
     description: 'text-xs opacity-80',
-    keys: 'text-xs tracking-wider opacity-70',
+    keys: 'flex items-center gap-0.5 text-xs tracking-wider opacity-70',
   },
 });
 
-export const FORMAT_KEYS = isMac() ? '⇧⌥F' : 'Shift+Alt+F';
+function FormatKeys({ className }: { className?: string }) {
+  return isMac() ? (
+    <kbd className={className}>
+      <Icon name={IconName.Shift} size="xs" />
+      <span className="sr-only">Shift</span>
+      <Icon name={IconName.Option} size="xs" />
+      <span className="sr-only">Option</span>F
+    </kbd>
+  ) : (
+    <kbd className={className}>Shift+Alt+F</kbd>
+  );
+}
 
 const CANCEL_DELAY_MS = 500;
 
@@ -222,7 +233,7 @@ export function RunBlock({
                 <span className={m.title()}>Format</span>
                 <span className={m.description()}>Tidies the query</span>
               </span>
-              <kbd className={m.keys()}>{FORMAT_KEYS}</kbd>
+              <FormatKeys className={m.keys()} />
             </DropdownItem>
           </DropdownMenu>
         </DropdownPopover>
