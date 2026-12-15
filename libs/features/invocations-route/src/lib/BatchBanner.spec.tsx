@@ -104,6 +104,17 @@ function intersect(isIntersecting: boolean) {
 }
 
 describe('withBatchBanners', () => {
+  it('handles a batch larger than the engine argument limit', () => {
+    const rows = Array.from({ length: 200_000 }, (_, i) => ({ id: String(i) }));
+    const items = withBatchBanners([{ rows, limit: rows.length }], available);
+    expect(items).toHaveLength(rows.length + 1);
+    expect(items[0]).toBe(rows[0]);
+    expect(items.at(-2)).toBe(rows.at(-1));
+    expect(items.at(-1)).toMatchObject({
+      batchBanner: { kind: 'next', first: 200_001, last: 400_000 },
+    });
+  });
+
   it('starts each later batch with a banner and ends with the next one', () => {
     const items = withBatchBanners(
       [page(['a', 'b']), page(['b', 'c'], 1000), page(['d', 'e'], 2000)],

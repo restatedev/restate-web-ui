@@ -51,15 +51,16 @@ export function syncDataTableColumns(
     });
   dataTable
     .querySelectorAll<HTMLElement>(
-      ':not([data-static-row]) > [role=row] > [data-panel-table-cell] > [aria-colindex]',
+      ':not([data-static-row]) > [role=row] > [data-panel-table-cell]',
     )
     .forEach((element) => {
-      const width = widths.get(
-        keysByIndex.get(element.getAttribute('aria-colindex') ?? '') ?? '',
-      );
-      if (width !== undefined && element.parentElement) {
-        element.parentElement.style.width = `${width}px`;
-      }
+      const cell = element.hasAttribute('aria-colindex')
+        ? element
+        : element.firstElementChild;
+      const column = cell?.getAttribute('aria-colindex');
+      if (!column) return;
+      const width = widths.get(keysByIndex.get(column) ?? '');
+      if (width !== undefined) element.style.width = `${width}px`;
     });
   dataTable
     .querySelectorAll<HTMLElement>(

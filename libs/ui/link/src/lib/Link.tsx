@@ -166,29 +166,13 @@ export function useHrefWithQueryParams({
   return hrefWithQueryParams;
 }
 
-export const Link = forwardRef<HTMLAnchorElement, LinkProps>(
-  (
-    {
-      href,
-      preserveQueryParams = true,
-      onClick,
-      disabled,
-      size,
-      intent,
-      ...props
-    },
-    ref,
-  ) => {
-    const hrefWithQueryParams = useHrefWithQueryParams({
-      href,
-      preserveQueryParams,
-    });
-
+const BaseLink = forwardRef<HTMLAnchorElement, LinkProps>(
+  ({ href, onClick, disabled, size, intent, ...props }, ref) => {
     return (
       <AriaLink
         {...props}
         isDisabled={disabled}
-        href={hrefWithQueryParams}
+        href={href}
         ref={ref}
         className={composeRenderProps(
           props.className,
@@ -211,4 +195,28 @@ export const Link = forwardRef<HTMLAnchorElement, LinkProps>(
       />
     );
   },
+);
+
+const QueryLink = forwardRef<HTMLAnchorElement, LinkProps>(
+  ({ href, preserveQueryParams = true, ...props }, ref) => {
+    const url = useHrefWithQueryParams({ href, preserveQueryParams });
+    return <BaseLink {...props} href={url} ref={ref} />;
+  },
+);
+
+export const Link = forwardRef<HTMLAnchorElement, LinkProps>(
+  ({ href, preserveQueryParams = true, ...props }, ref) =>
+    href &&
+    (Array.isArray(preserveQueryParams)
+      ? preserveQueryParams.length > 0
+      : preserveQueryParams && href.startsWith('?')) ? (
+      <QueryLink
+        {...props}
+        href={href}
+        preserveQueryParams={preserveQueryParams}
+        ref={ref}
+      />
+    ) : (
+      <BaseLink {...props} href={href} ref={ref} />
+    ),
 );

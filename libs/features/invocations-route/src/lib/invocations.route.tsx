@@ -33,7 +33,7 @@ import {
   useInvocationsRecent,
   type InvocationPreset,
 } from '@restate/util-sidebar-nav';
-import { InvocationCell } from './cells';
+import { InvocationCell, SubscriptionSourcesContext } from './cells';
 import {
   SnapshotTimeProvider,
   useSnapshotTime,
@@ -307,6 +307,23 @@ function SlowQueryOverlay({
   );
 }
 
+function isInvocationRow(row: object) {
+  return !isBatchBannerRow(row) && !isVqueueEntry(row);
+}
+
+function getInvocationHeaderText(row: { id: string }) {
+  return isInvocationRow(row) ? row.id : '';
+}
+
+const reusableColumns = new Set([
+  'id',
+  'target',
+  'created_at',
+  'duration',
+  'status',
+  'actions',
+]);
+
 function Component() {
   const [searchParams, setSearchParams] = useInvocationSearchParams();
   const isRailVisible = useIsRailVisible();
@@ -334,8 +351,12 @@ function Component() {
   } = useColumns();
   const submitRef = useSubmitShortcut();
   const refocusFilterRef = useRef(false);
-  const { schema, isLoading, listInvocationsParameters } =
+  const { schema, subscriptions, isLoading, listInvocationsParameters } =
     useListInvocationsParameters();
+  const subscriptionSources = useMemo(
+    () => new Map(subscriptions?.map(({ id, source }) => [id, source])),
+    [subscriptions],
+  );
   const transitionSort = useInvocationTransitionSort();
 
   const breakdownSampleSize = HERO_BREAKDOWN_SAMPLE_SIZE;
@@ -692,7 +713,10 @@ function Component() {
   } = useInvocationSelection(data?.rows, JSON.stringify(queryKey));
 
   const listRows = data?.rows;
-  const hash = 'hash' + (firstPage?.rows ?? []).map(({ id }) => id).join('');
+  const hash = useMemo(
+    () => 'hash' + (firstPage?.rows ?? []).map(({ id }) => id).join(''),
+    [firstPage],
+  );
   const hasListSort = Boolean(listSort);
   const lastPage = pages?.at(-1);
   const isLastBatchShort =
@@ -732,9 +756,13 @@ function Component() {
   const tableItems = useMemo<
     (NonNullable<typeof listRows>[number] | BatchBannerRow)[]
   >(() => withBatchBanners(pages, loadMoreState), [pages, loadMoreState]);
-  const entryRowIds = tableItems
-    .filter((row) => isBatchBannerRow(row) || isVqueueEntry(row))
-    .map(({ id }) => id);
+  const entryRowIds = useMemo(
+    () =>
+      tableItems
+        .filter((row) => isBatchBannerRow(row) || isVqueueEntry(row))
+        .map(({ id }) => id),
+    [tableItems],
+  );
   const firstInvocation = listRows?.find((row) => !isVqueueEntry(row));
   const firstColumnId = sortedColumnsList[0]?.id;
   const loadNextPage = useCallback(() => {
@@ -967,10 +995,14 @@ function Component() {
               />
             )
           }
+          canRecycleRow={isInvocationRow}
+          getRowHeaderText={
+            firstColumnId === 'id' ? getInvocationHeaderText : undefined
+          }
           rowClassName={(row) =>
-            isBatchBannerRow(row) || isVqueueEntry(row)
-              ? 'cursor-default bg-transparent [content-visibility:auto]'
-              : 'bg-transparent [content-visibility:auto]'
+            isInvocationRow(row)
+              ? 'bg-transparent [content-visibility:auto]'
+              : 'cursor-default bg-transparent [content-visibility:auto]'
           }
           renderCell={(row, { id }) =>
             isBatchBannerRow(row) ? (
@@ -983,7 +1015,12 @@ function Component() {
             ) : isVqueueEntry(row) ? (
               <VqueueEntryCell key={id} entry={row} column={id} />
             ) : (
-              <InvocationCell key={id} column={id} invocation={row} isVisible />
+              <InvocationCell
+                key={reusableColumns.has(id) ? id : row.id}
+                column={id}
+                invocation={row}
+                isVisible
+              />
             )
           }
         />
@@ -1056,7 +1093,11 @@ function Component() {
             />
           }
           toolbarControls={toolbarControls}
-          table={tableElement}
+          table={
+            <SubscriptionSourcesContext.Provider value={subscriptionSources}>
+              {tableElement}
+            </SubscriptionSourcesContext.Provider>
+          }
           onboarding={onboardingElement}
           services={serviceTabs}
           byStage={byStage}

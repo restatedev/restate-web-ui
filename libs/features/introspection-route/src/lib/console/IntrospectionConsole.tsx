@@ -59,7 +59,8 @@ const styles = tv({
   slots: {
     page: 'flex min-h-0 flex-1 flex-col',
     main: 'flex min-h-[calc(100dvh-var(--cp-toolbar-height,0px)+var(--cp-toolbar-tuck,0px))] min-w-0 flex-col',
-    results: 'flex min-w-0 flex-1 flex-col',
+    results:
+      'flex min-w-0 flex-1 flex-col [&_[data-panel-table-body-scroll]_:focus]:scroll-mb-[calc(var(--console-dock-height,0px)+0.5rem)]',
     dock: 'group/dock sticky bottom-0 z-30 flex flex-col border-t border-default bg-surface shadow-[0_-12px_32px_-24px_--theme(--box-shadow-color-default/30%)] data-[record-open]:border-transparent data-[record-open]:shadow-none',
     header:
       'flex h-11 shrink-0 items-stretch bg-subtle transition-[opacity,visibility] duration-150 group-data-[record-open]/dock:invisible group-data-[record-open]/dock:opacity-0',

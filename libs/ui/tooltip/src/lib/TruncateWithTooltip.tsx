@@ -8,9 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { TooltipTriggerStateContext } from 'react-aria-components';
-import { useTooltipTriggerState } from 'react-stately';
-import { TooltipContent } from './TooltipContent';
+import { HoverOverlay, type TooltipContent } from './TooltipContent';
 import { Copy } from '@restate/ui-copy';
 import { useTooltipWithHover } from './useTooltipWithHover';
 import { tv } from '@restate/util-styles';
@@ -90,12 +88,12 @@ export function TruncateWithTooltip({
   const triggerRef = useRef<HTMLElement>(null);
   const containerRef = useRef<HTMLElement>(null);
   const tooltipHoverRef = useRef<HTMLDivElement>(null);
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState<boolean>();
   const open = useCallback(() => {
     setIsOpen(true);
   }, []);
   const close = useCallback(() => {
-    setIsOpen(false);
+    setIsOpen((current) => (current === undefined ? undefined : false));
   }, []);
 
   const shouldDisplayTooltip = useCallback(() => {
@@ -124,14 +122,8 @@ export function TruncateWithTooltip({
     closeDelay,
   });
 
-  const tooltipState = useTooltipTriggerState({
-    isOpen,
-    onOpenChange: setIsOpen,
-    closeDelay: 0,
-  });
-
   return (
-    <TooltipTriggerStateContext.Provider value={tooltipState}>
+    <>
       <span
         className={triggerStyles({
           overflowVisible,
@@ -143,20 +135,28 @@ export function TruncateWithTooltip({
           {children}
         </span>
       </span>
-      <TooltipContent size={size} offset={5} triggerRef={containerRef}>
-        <div
-          className={tooltipContentStyles({ className })}
-          ref={tooltipHoverRef}
+      {isOpen !== undefined && (
+        <HoverOverlay
+          isOpen={isOpen}
+          onOpenChange={setIsOpen}
+          size={size}
+          offset={5}
+          triggerRef={containerRef}
         >
-          <div className={contentStyles({ size })}>{tooltipContent}</div>
-          {!hideCopy && (
-            <Copy
-              copyText={copyTextProp ?? triggerRef.current?.textContent ?? ''}
-              className="sticky top-0 right-0 translate-x-1 rounded-xs bg-inverse/90 p-1 hover:bg-inverse-emphasis pressed:bg-inverse-strong [&_svg]:h-3 [&_svg]:w-3 [&_svg]:text-inverse-secondary"
-            />
-          )}
-        </div>
-      </TooltipContent>
-    </TooltipTriggerStateContext.Provider>
+          <div
+            className={tooltipContentStyles({ className })}
+            ref={tooltipHoverRef}
+          >
+            <div className={contentStyles({ size })}>{tooltipContent}</div>
+            {!hideCopy && (
+              <Copy
+                copyText={copyTextProp ?? triggerRef.current?.textContent ?? ''}
+                className="sticky top-0 right-0 translate-x-1 rounded-xs bg-inverse/90 p-1 hover:bg-inverse-emphasis pressed:bg-inverse-strong [&_svg]:h-3 [&_svg]:w-3 [&_svg]:text-inverse-secondary"
+              />
+            )}
+          </div>
+        </HoverOverlay>
+      )}
+    </>
   );
 }

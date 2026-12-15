@@ -8,7 +8,11 @@ import { tv } from '@restate/util-styles';
 
 const errorStyles = tv({ base: 'flex h-full items-center pl-2' });
 export class ErrorBoundary extends Component<
-  PropsWithChildren<{ entry?: JournalEntryV2; className?: string }>,
+  PropsWithChildren<{
+    entry?: JournalEntryV2;
+    className?: string;
+    onError?: () => void;
+  }>,
   {
     hasError: boolean;
   }
@@ -25,6 +29,7 @@ export class ErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    this.props.onError?.();
     console.error('Error caught by ErrorBoundary: ', error, errorInfo);
   }
 

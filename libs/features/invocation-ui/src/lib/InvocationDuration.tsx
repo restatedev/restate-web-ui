@@ -34,39 +34,17 @@ export function InvocationDuration({ invocation }: InvocationDurationProps) {
   const durationObject = normaliseDuration(
     parseISODuration(invocation.duration),
   );
-  const formatted = formatDurations(durationObject);
   const isCompact = look === 'compact';
   const shown = isCompact
     ? formatRoundedDuration(durationToMilliseconds(durationObject))
-    : formatted;
-  const createdAt = new Date(invocation.created_at);
-  const completedAt = invocation.completed_at
-    ? new Date(invocation.completed_at)
-    : undefined;
-  const isCompleted = !!completedAt;
+    : formatDurations(durationObject);
+  const isCompleted = Boolean(invocation.completed_at);
   return (
     <Badge borderless className="w-full bg-transparent pl-0">
       <HoverTooltip
         className="mx-[-0.1em] max-w-full truncate rounded-xs px-[0.1em] underline decoration-subtle decoration-dashed decoration-from-font underline-offset-[0.2em] hover:bg-tint"
         content={
-          <div className="flex flex-col gap-3">
-            <div className="text-base font-semibold capitalize">Duration</div>
-            <div className="inline font-medium">
-              <div className="inline font-normal opacity-80">
-                {isCompleted ? (
-                  formatRange(createdAt, completedAt)
-                ) : (
-                  <span>
-                    {formatDateTime(createdAt, 'system')} –{' '}
-                    <Ellipsis>now</Ellipsis>
-                  </span>
-                )}
-              </div>
-              <div className="inline font-semibold">
-                {'  '}({formatted})
-              </div>
-            </div>
-          </div>
+          <DurationDetails invocation={invocation} duration={durationObject} />
         }
       >
         <span
@@ -78,5 +56,35 @@ export function InvocationDuration({ invocation }: InvocationDurationProps) {
         </span>
       </HoverTooltip>
     </Badge>
+  );
+}
+
+interface DurationDetailsProps extends InvocationDurationProps {
+  duration: ReturnType<typeof normaliseDuration>;
+}
+
+function DurationDetails({ invocation, duration }: DurationDetailsProps) {
+  const createdAt = new Date(invocation.created_at);
+  const completedAt = invocation.completed_at
+    ? new Date(invocation.completed_at)
+    : undefined;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="text-base font-semibold capitalize">Duration</div>
+      <div className="inline font-medium">
+        <div className="inline font-normal opacity-80">
+          {completedAt ? (
+            formatRange(createdAt, completedAt)
+          ) : (
+            <span>
+              {formatDateTime(createdAt, 'system')} – <Ellipsis>now</Ellipsis>
+            </span>
+          )}
+        </div>
+        <div className="inline font-semibold">
+          {'  '}({formatDurations(duration)})
+        </div>
+      </div>
+    </div>
   );
 }

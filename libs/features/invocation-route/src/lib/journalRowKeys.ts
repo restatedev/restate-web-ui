@@ -1,7 +1,5 @@
 import type { CombinedJournalEntry } from './useProcessedJournal';
 
-const ROWS_PER_CHUNK = 50;
-
 export function getRowKeys(rows: CombinedJournalEntry[]) {
   const seen = new Map<string, number>();
   return rows.map(({ invocationId, entry }) => {
@@ -14,12 +12,28 @@ export function getRowKeys(rows: CombinedJournalEntry[]) {
   });
 }
 
-export function getRowChunks(rows: CombinedJournalEntry[]) {
-  let rootRows = 0;
-  return rows.map(({ depth }) => {
-    if (depth === 0) {
-      rootRows += 1;
-    }
-    return Math.floor(Math.max(rootRows - 1, 0) / ROWS_PER_CHUNK);
-  });
+export function getRowGroup(row?: CombinedJournalEntry) {
+  if (!row || row.depth !== 0) return;
+  const { entry } = row;
+  if (
+    !entry ||
+    entry.category !== 'command' ||
+    entry.isPending ||
+    entry.isRetrying ||
+    entry.error ||
+    entry.resultType === 'failure'
+  ) {
+    return;
+  }
+  switch (entry.type) {
+    case 'GetEagerState':
+    case 'GetState':
+    case 'SetState':
+    case 'ClearState':
+    case 'GetEagerStateKeys':
+    case 'GetStateKeys':
+    case 'ClearAllState':
+    case 'Run':
+      return entry.type;
+  }
 }

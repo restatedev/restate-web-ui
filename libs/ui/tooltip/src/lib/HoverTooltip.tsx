@@ -7,9 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { TooltipTriggerStateContext } from 'react-aria-components';
-import { useTooltipTriggerState } from 'react-stately';
-import { TooltipContent } from './TooltipContent';
+import { HoverOverlay } from './TooltipContent';
 import { useTooltipWithHover } from './useTooltipWithHover';
 import { tv } from '@restate/util-styles';
 
@@ -70,7 +68,7 @@ export function HoverTooltip({
   const reopenTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pressSuppressUntilRef = useRef(0);
 
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState<boolean>();
   const isOpenRef = useRef(false);
   const close = useCallback(() => {
     if (!isOpenRef.current) return;
@@ -78,15 +76,45 @@ export function HoverTooltip({
     setIsOpen(false);
     onOpenChange?.(false);
   }, [onOpenChange]);
+  const shouldDisplayTooltip = useCallback(() => {
+    if (disabled) {
+      return false;
+    }
+    if (Date.now() < pressSuppressUntilRef.current) {
+      return false;
+    }
+    if (!suppressOnScroll) {
+      return true;
+    }
+    return Date.now() >= scrollSuppressUntil;
+  }, [disabled, suppressOnScroll]);
+
+  const positionCursorAnchor = useCallback(() => {
+    const trigger = triggerRef.current;
+    const anchor = cursorAnchorRef.current;
+    const pointer = lastPointerPosRef.current;
+    if (!trigger || !anchor || !pointer) return;
+    const rect = trigger.getBoundingClientRect();
+    anchor.style.left = `${pointer.x - rect.left}px`;
+    anchor.style.top = `${pointer.y - rect.top}px`;
+  }, []);
+
   const open = useCallback(() => {
-    if (isOpenRef.current) return;
+    if (isOpenRef.current || !shouldDisplayTooltip()) return;
+    if (followCursor) positionCursorAnchor();
     if (closeActiveHoverTooltip && closeActiveHoverTooltip !== close) {
       closeActiveHoverTooltip();
     }
     isOpenRef.current = true;
     setIsOpen(true);
     onOpenChange?.(true);
-  }, [close, onOpenChange]);
+  }, [
+    close,
+    followCursor,
+    onOpenChange,
+    positionCursorAnchor,
+    shouldDisplayTooltip,
+  ]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -128,19 +156,9 @@ export function HoverTooltip({
         return;
       }
 
-      if (followCursor) {
-        const anchor = cursorAnchorRef.current;
-        if (!anchor) {
-          return;
-        }
-        const rect = trigger.getBoundingClientRect();
-        anchor.style.left = `${pointerPos.x - rect.left}px`;
-        anchor.style.top = `${pointerPos.y - rect.top}px`;
-      }
-
       open();
     }, SCROLL_SUPPRESS_MS + 20);
-  }, [clearReopenTimeout, followCursor, open]);
+  }, [clearReopenTimeout, open]);
 
   useEffect(() => {
     return () => {
@@ -148,30 +166,13 @@ export function HoverTooltip({
     };
   }, [clearReopenTimeout]);
 
-  const shouldDisplayTooltip = useCallback(() => {
-    if (disabled) {
-      return false;
-    }
-    if (Date.now() < pressSuppressUntilRef.current) {
-      return false;
-    }
-    if (!suppressOnScroll) {
-      return true;
-    }
-    return Date.now() >= scrollSuppressUntil;
-  }, [disabled, suppressOnScroll]);
-
   const handleWheelStart = useCallback(() => {
-    if (!suppressOnScroll) {
-      return;
-    }
     markScrollSuppressed();
     close();
     scheduleReopenIfHovered();
-  }, [close, scheduleReopenIfHovered, suppressOnScroll]);
+  }, [close, scheduleReopenIfHovered]);
 
   useTooltipWithHover({
-    shouldDisplayTooltip,
     open,
     close,
     triggerRef,
@@ -180,33 +181,31 @@ export function HoverTooltip({
     closeDelay,
   });
 
-  const updateCursorAnchor = useCallback(
+  const trackPointer = useCallback(
     (e: MouseEvent<HTMLElement>) => {
+      if (!followCursor && !suppressOnScroll) return;
       lastPointerPosRef.current = { x: e.clientX, y: e.clientY };
-      if (!followCursor) {
-        return;
+      if (followCursor && isOpenRef.current && shouldDisplayTooltip()) {
+        positionCursorAnchor();
       }
-      const trigger = triggerRef.current;
-      const anchor = cursorAnchorRef.current;
-      if (!trigger || !anchor) {
-        return;
-      }
-      const rect = trigger.getBoundingClientRect();
-      anchor.style.left = `${e.clientX - rect.left}px`;
-      anchor.style.top = `${e.clientY - rect.top}px`;
     },
-    [followCursor],
+    [
+      followCursor,
+      positionCursorAnchor,
+      shouldDisplayTooltip,
+      suppressOnScroll,
+    ],
   );
 
   const handleMouseEnter = useCallback(
     (e: MouseEvent<HTMLElement>) => {
       isPointerOverRef.current = true;
-      updateCursorAnchor(e);
+      trackPointer(e);
       if (closeActiveHoverTooltip && closeActiveHoverTooltip !== close) {
         open();
       }
     },
-    [close, open, updateCursorAnchor],
+    [close, open, trackPointer],
   );
 
   const handleMouseLeave = useCallback(() => {
@@ -238,21 +237,17 @@ export function HoverTooltip({
 
   const tooltipTriggerRef = followCursor ? cursorAnchorRef : triggerRef;
 
-  const tooltipState = useTooltipTriggerState({
-    isOpen,
-    onOpenChange: handleOpenChange,
-    closeDelay: 0,
-  });
-
   return (
-    <TooltipTriggerStateContext.Provider value={tooltipState}>
+    <>
       <span
         ref={triggerRef}
         className={styles({ className })}
-        onMouseMove={updateCursorAnchor}
+        onMouseMove={
+          followCursor || suppressOnScroll ? trackPointer : undefined
+        }
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        onWheelCapture={handleWheelStart}
+        onWheelCapture={suppressOnScroll ? handleWheelStart : undefined}
         onPointerDown={hideAfterPress ? undefined : handlePointerDown}
         onPointerDownCapture={hideAfterPress ? handlePointerDown : undefined}
       >
@@ -265,20 +260,24 @@ export function HoverTooltip({
           />
         )}
       </span>
-      <TooltipContent
-        size={size}
-        offset={offset}
-        crossOffset={crossOffset}
-        placement={placement}
-        triggerRef={tooltipTriggerRef}
-      >
-        <div
-          ref={contentRef}
-          className={contentStyles({ className: contentClassName })}
+      {isOpen !== undefined && (
+        <HoverOverlay
+          isOpen={isOpen}
+          onOpenChange={handleOpenChange}
+          size={size}
+          offset={offset}
+          crossOffset={crossOffset}
+          placement={placement}
+          triggerRef={tooltipTriggerRef}
         >
-          <div className="flex flex-col items-start gap-1">{content}</div>
-        </div>
-      </TooltipContent>
-    </TooltipTriggerStateContext.Provider>
+          <div
+            ref={contentRef}
+            className={contentStyles({ className: contentClassName })}
+          >
+            <div className="flex flex-col items-start gap-1">{content}</div>
+          </div>
+        </HoverOverlay>
+      )}
+    </>
   );
 }

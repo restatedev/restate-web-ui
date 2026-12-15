@@ -224,6 +224,55 @@ function resolveSegmentLink({
     : undefined;
 }
 
+function ServiceTargetDetails({
+  scope,
+  service,
+  serviceKey,
+  handler,
+  serviceType: resolvedServiceType,
+}: Pick<
+  ServiceTargetProps,
+  'scope' | 'service' | 'serviceKey' | 'handler' | 'serviceType'
+>) {
+  const { root: tooltip, term, description } = tooltipStyles();
+  const serviceLabel =
+    resolvedServiceType === 'Service' ||
+    resolvedServiceType === 'VirtualObject' ||
+    resolvedServiceType === 'Workflow'
+      ? SERVICE_TYPE_LABELS[resolvedServiceType]
+      : 'Service';
+  const keyLabel =
+    resolvedServiceType === 'Workflow'
+      ? 'Workflow ID'
+      : resolvedServiceType === 'VirtualObject'
+        ? 'Object key'
+        : 'Service key';
+  return (
+    <dl className={tooltip()} data-service-target-tooltip>
+      {Boolean(scope) && (
+        <>
+          <dt className={term()}>Scope</dt>
+          <dd className={description()}>{scope}</dd>
+        </>
+      )}
+      <dt className={term()}>{serviceLabel}</dt>
+      <dd className={description()}>{service}</dd>
+      {typeof serviceKey === 'string' && (
+        <>
+          <dt className={term()}>{keyLabel}</dt>
+          <dd className={description()}>{serviceKey}</dd>
+        </>
+      )}
+      {Boolean(handler) && (
+        <>
+          <dt className={term()}>Handler</dt>
+          <dd className={description()}>{handler}()</dd>
+        </>
+      )}
+    </dl>
+  );
+}
+
 // Tenant view reuses this markup with scope and service links omitted.
 export function ServiceTargetContent({
   scope,
@@ -305,6 +354,136 @@ export function ServiceTargetContent({
     automaticLink: automaticHandlerLink,
     fallbackAriaLabel: `Open ${service} / ${handler} handler`,
   });
+  const tooltipContent = (
+    <ServiceTargetDetails
+      scope={scope}
+      service={service}
+      serviceKey={serviceKey}
+      handler={hasVisibleHandler ? handler : undefined}
+      serviceType={resolvedServiceType}
+    />
+  );
+  if (density === 'fit') {
+    const fit = fitStyles({
+      isShortKey: (serviceKey?.length ?? 0) <= FIT_SHORT_KEY_LENGTH,
+    });
+    const chip = fit.chip({ className: chipClassName });
+    const fitChips: {
+      segment: ServiceTargetSegment;
+      tone: ChipSegmentTone;
+      containerClassName: string;
+      link?: ServiceTargetLink;
+      content: ReactNode;
+    }[] = [
+      ...(hasVisibleScope
+        ? [
+            {
+              segment: 'scope' as const,
+              tone: 'subtle' as const,
+              containerClassName: fit.scopeChip(),
+              link: scopeLink,
+              content: (
+                <>
+                  <Icon name={IconName.Scope} className={fit.scopeIcon()} />
+                  <ChipText className={fit.scopeValue()}>{scope}</ChipText>
+                </>
+              ),
+            },
+          ]
+        : []),
+      {
+        segment: 'service',
+        tone: 'raised',
+        containerClassName: fit.serviceChip(),
+        link: serviceLink,
+        content: service,
+      },
+      ...(hasServiceKey
+        ? [
+            {
+              segment: 'serviceKey' as const,
+              tone: 'subtle' as const,
+              containerClassName: fit.keyChip(),
+              link: serviceKeyLink,
+              content: (
+                <ChipText fade={false} className={fit.muted()}>
+                  {serviceKey ? (
+                    <TruncateMiddle text={serviceKey} start={3} end={3} />
+                  ) : (
+                    <>&nbsp;</>
+                  )}
+                </ChipText>
+              ),
+            },
+          ]
+        : []),
+      ...(hasVisibleHandler
+        ? [
+            {
+              segment: 'handler' as const,
+              tone: 'muted' as const,
+              containerClassName: fit.handlerChip(),
+              link: handlerLink,
+              content: <ChipText className={fit.muted()}>{handler}()</ChipText>,
+            },
+          ]
+        : []),
+    ];
+    const fitEndContent = endContent && (
+      <span
+        className={styles({ isHeader: variant === 'header' }).endContent()}
+        data-service-target-end-content
+      >
+        {endContent}
+      </span>
+    );
+    return (
+      <span className={fit.root({ className })} data-service-target>
+        <TruncateWithTooltip
+          tooltipContent={tooltipContent}
+          copyText={target}
+          containerClassName="min-w-0 flex-auto"
+          overflowVisible
+          alwaysShow
+        >
+          <ChipGroup variant={variant} density="fit">
+            {fitChips.map((item, index) => (
+              <Chip
+                key={item.segment}
+                left={index === 0 ? 'straight' : 'angled'}
+                right={
+                  index === fitChips.length - 1 && !hasTrailingContent
+                    ? 'straight'
+                    : 'angled'
+                }
+                className={chip}
+                containerClassName={item.containerClassName}
+                href={item.link?.href}
+                aria-label={item.link?.ariaLabel}
+              >
+                <ChipSegment tone={item.tone}>{item.content}</ChipSegment>
+              </Chip>
+            ))}
+            {hasTrailingContent && (
+              <Chip
+                left="angled"
+                right="straight"
+                className={chip}
+                containerClassName={fit.trailingChip()}
+              >
+                <ChipSegment tone="muted">
+                  {children}
+                  {fitEndContent}
+                </ChipSegment>
+              </Chip>
+            )}
+          </ChipGroup>
+        </TruncateWithTooltip>
+        {!hasTrailingContent && fitEndContent}
+      </span>
+    );
+  }
+
   const identityChevronSegment =
     hasServiceKey && serviceKeyLink
       ? 'serviceKey'
@@ -331,43 +510,6 @@ export function ServiceTargetContent({
   } = styles({
     isHeader: variant === 'header',
   });
-  const { root: tooltip, term, description } = tooltipStyles();
-  const serviceLabel =
-    resolvedServiceType === 'Service' ||
-    resolvedServiceType === 'VirtualObject' ||
-    resolvedServiceType === 'Workflow'
-      ? SERVICE_TYPE_LABELS[resolvedServiceType]
-      : 'Service';
-  const keyLabel =
-    resolvedServiceType === 'Workflow'
-      ? 'Workflow ID'
-      : resolvedServiceType === 'VirtualObject'
-        ? 'Object key'
-        : 'Service key';
-  const tooltipContent = (
-    <dl className={tooltip()} data-service-target-tooltip>
-      {hasVisibleScope && (
-        <>
-          <dt className={term()}>Scope</dt>
-          <dd className={description()}>{scope}</dd>
-        </>
-      )}
-      <dt className={term()}>{serviceLabel}</dt>
-      <dd className={description()}>{service}</dd>
-      {hasServiceKey && (
-        <>
-          <dt className={term()}>{keyLabel}</dt>
-          <dd className={description()}>{serviceKey}</dd>
-        </>
-      )}
-      {hasVisibleHandler && (
-        <>
-          <dt className={term()}>Handler</dt>
-          <dd className={description()}>{handler}()</dd>
-        </>
-      )}
-    </dl>
-  );
   const serviceChip = (
     <Chip
       left={hasVisibleScope ? 'angled' : 'straight'}
@@ -467,123 +609,6 @@ export function ServiceTargetContent({
       </ChipSegment>
     </Chip>
   ) : null;
-
-  if (density === 'fit') {
-    const fit = fitStyles({
-      isShortKey: (serviceKey?.length ?? 0) <= FIT_SHORT_KEY_LENGTH,
-    });
-    const fitChips: {
-      segment: ServiceTargetSegment;
-      tone: ChipSegmentTone;
-      containerClassName: string;
-      link?: ServiceTargetLink;
-      content: ReactNode;
-    }[] = [
-      ...(hasVisibleScope
-        ? [
-            {
-              segment: 'scope' as const,
-              tone: 'subtle' as const,
-              containerClassName: fit.scopeChip(),
-              link: scopeLink,
-              content: (
-                <>
-                  <Icon name={IconName.Scope} className={fit.scopeIcon()} />
-                  <ChipText className={fit.scopeValue()}>{scope}</ChipText>
-                </>
-              ),
-            },
-          ]
-        : []),
-      {
-        segment: 'service',
-        tone: 'raised',
-        containerClassName: fit.serviceChip(),
-        link: serviceLink,
-        content: service,
-      },
-      ...(hasServiceKey
-        ? [
-            {
-              segment: 'serviceKey' as const,
-              tone: 'subtle' as const,
-              containerClassName: fit.keyChip(),
-              link: serviceKeyLink,
-              content: (
-                <ChipText fade={false} className={fit.muted()}>
-                  {serviceKey ? (
-                    <TruncateMiddle text={serviceKey} start={3} end={3} />
-                  ) : (
-                    <>&nbsp;</>
-                  )}
-                </ChipText>
-              ),
-            },
-          ]
-        : []),
-      ...(hasVisibleHandler
-        ? [
-            {
-              segment: 'handler' as const,
-              tone: 'muted' as const,
-              containerClassName: fit.handlerChip(),
-              link: handlerLink,
-              content: <ChipText className={fit.muted()}>{handler}()</ChipText>,
-            },
-          ]
-        : []),
-    ];
-    const fitEndContent = endContent && (
-      <span className={endContentStyle()} data-service-target-end-content>
-        {endContent}
-      </span>
-    );
-    return (
-      <span className={fit.root({ className })} data-service-target>
-        <TruncateWithTooltip
-          tooltipContent={tooltipContent}
-          copyText={target}
-          containerClassName="min-w-0 flex-auto"
-          overflowVisible
-          alwaysShow
-        >
-          <ChipGroup variant={variant} density="fit">
-            {fitChips.map((item, index) => (
-              <Chip
-                key={item.segment}
-                left={index === 0 ? 'straight' : 'angled'}
-                right={
-                  index === fitChips.length - 1 && !hasTrailingContent
-                    ? 'straight'
-                    : 'angled'
-                }
-                className={fit.chip({ className: chipClassName })}
-                containerClassName={item.containerClassName}
-                href={item.link?.href}
-                aria-label={item.link?.ariaLabel}
-              >
-                <ChipSegment tone={item.tone}>{item.content}</ChipSegment>
-              </Chip>
-            ))}
-            {hasTrailingContent && (
-              <Chip
-                left="angled"
-                right="straight"
-                className={fit.chip({ className: chipClassName })}
-                containerClassName={fit.trailingChip()}
-              >
-                <ChipSegment tone="muted">
-                  {children}
-                  {fitEndContent}
-                </ChipSegment>
-              </Chip>
-            )}
-          </ChipGroup>
-        </TruncateWithTooltip>
-        {!hasTrailingContent && fitEndContent}
-      </span>
-    );
-  }
 
   if (flat) {
     const flatChips: [ServiceTargetSegment, ReactNode][] = [

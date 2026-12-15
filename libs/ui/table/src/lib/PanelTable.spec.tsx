@@ -59,9 +59,9 @@ function stubResizeObservers() {
     if (!observer) throw new Error('Element was not observed');
     return {
       targets: observer.targets,
-      notify: () =>
+      notify: (entries: ResizeObserverEntry[] = []) =>
         matching.forEach(({ callback }) =>
-          callback([], new ResizeObserver(() => undefined)),
+          callback(entries, new ResizeObserver(() => undefined)),
         ),
     };
   };
@@ -129,6 +129,29 @@ describe('PanelTable', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Go to instance' })).toBeTruthy();
+  });
+
+  it('searches row headers returned by a cell component', () => {
+    function NameCell({ label }: { label: string }) {
+      return <Cell>{label}</Cell>;
+    }
+    render(
+      <PanelTable
+        aria-label="Names"
+        items={[
+          { id: 'one', name: 'Alex' },
+          { id: 'two', name: 'Bob' },
+        ]}
+        columns={[{ id: 'name', name: 'Name', isRowHeader: true }]}
+        renderCell={(row) => <NameCell label={row.name} />}
+      />,
+    );
+    const first = screen.getByText('Alex').closest<HTMLElement>('[role=row]')!;
+    act(() => first.focus());
+    fireEvent.keyDown(first, { key: 'b' });
+    expect(document.activeElement).toBe(
+      screen.getByText('Bob').closest('[role=row]'),
+    );
   });
 
   it('renders its virtualized body in the page flow by default', () => {
@@ -822,7 +845,7 @@ describe('PanelTable', () => {
       return row;
     };
     const wrapperWidth = (name: string, colIndex: number) =>
-      rowOf(name).querySelector(`[aria-colindex="${colIndex}"]`)?.parentElement
+      rowOf(name).querySelector<HTMLElement>(`[aria-colindex="${colIndex}"]`)
         ?.style.width;
 
     expect(rowOf('Row 0').closest('[data-static-row]')).toBeNull();
@@ -937,6 +960,37 @@ describe('PanelTable windowed', () => {
     await waitFor(() => expect(isStatic('Item 29')).toBe(false), {
       timeout: 3000,
     });
+  });
+
+  it('shows row actions on hover and while a control inside the row has focus', () => {
+    render(
+      renderWindowed({
+        selectionMode: 'none',
+        onRowAction: vi.fn(),
+        renderCell: (row) => (
+          <Cell>
+            <button type="button">{row.name}</button>
+          </Cell>
+        ),
+      }),
+    );
+    const row = rowOf('Item 1');
+    fireEvent.pointerOver(row, { pointerType: 'mouse' });
+    expect(row.hasAttribute('data-hovered')).toBe(true);
+    fireEvent.pointerOut(row, { pointerType: 'mouse' });
+    expect(row.hasAttribute('data-hovered')).toBe(false);
+    act(() => screen.getByText('Item 1').focus());
+    expect(row.hasAttribute('data-focus-within')).toBe(true);
+    act(() => screen.getByText('Item 2').focus());
+    expect(row.hasAttribute('data-focus-within')).toBe(false);
+  });
+
+  it('only highlights selectable rows on hover', () => {
+    render(renderWindowed({ disabledKeys: ['item-1'] }));
+    fireEvent.pointerOver(rowOf('Item 1'), { pointerType: 'mouse' });
+    expect(rowOf('Item 1').hasAttribute('data-hovered')).toBe(false);
+    fireEvent.pointerOver(rowOf('Item 2'), { pointerType: 'mouse' });
+    expect(rowOf('Item 2').hasAttribute('data-hovered')).toBe(true);
   });
 
   it('turns a static row into a live row when the mouse moves over it', () => {
@@ -1578,6 +1632,122 @@ describe('PanelTable windowed', () => {
       window.dispatchEvent(new Event('scroll'));
     });
 
+  it('reuses untouched static rows and cells and restores document order when idle', async () => {
+    render(renderWindowed({ items: manyItems, canRecycleRow: () => true }));
+    const first = rowOf('Item 0');
+    act(() => first.focus());
+    jumpTo(4400);
+    const header = rowOf('Item 103').querySelector('[role=rowheader]');
+    const row = rowOf('Item 103');
+    const before = row.getAttribute('aria-rowindex');
+    jumpTo(8800);
+    expect(document.activeElement).toBe(first);
+    const moving = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-index]'),
+      (el) => Number(el.dataset.index),
+    );
+    expect(moving).toEqual([...moving].sort((a, b) => a - b));
+    expect(row.isConnected).toBe(true);
+    expect(header?.isConnected).toBe(true);
+    expect(row.getAttribute('aria-rowindex')).not.toBe(before);
+    const index = Number(row.getAttribute('aria-rowindex')) - 2;
+    expect(header?.textContent).toBe('Item ' + index);
+    expect(row.closest('[data-index]')?.getAttribute('data-index')).toBe(
+      String(index),
+    );
+    jumpTo(4400);
+    await settle();
+    const indexes = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-index]'),
+      (el) => Number(el.dataset.index),
+    );
+    expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
+    expect(document.activeElement).toBe(first);
+  });
+
+  it('applies size changes to the new record after reusing a row', () => {
+    const observerOf = stubResizeObservers();
+    render(renderWindowed({ items: manyItems, canRecycleRow: () => true }));
+    jumpTo(4400);
+    const wrapper = rowOf('Item 103').closest<HTMLElement>('[data-index]')!;
+    jumpTo(8800);
+    const index = Number(wrapper.dataset.index);
+    expect(index).not.toBe(103);
+    const next = rowOf('Item ' + (index + 1)).closest<HTMLElement>(
+      '[data-index]',
+    )!;
+    const offset = (node: HTMLElement) =>
+      Number(node.style.transform.match(/-?\d+/)?.[0]);
+    expect(offset(next) - offset(wrapper)).toBe(44);
+    act(() =>
+      observerOf(wrapper).notify([
+        {
+          target: wrapper,
+          borderBoxSize: [{ inlineSize: 240, blockSize: 96 }],
+          contentBoxSize: [],
+          devicePixelContentBoxSize: [],
+          contentRect: new DOMRect(0, 0, 240, 90),
+        },
+      ]),
+    );
+    expect(offset(next) - offset(wrapper)).toBe(96);
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps focus when inserting data without native moveBefore support', () => {
+    const canRecycleRow = () => true;
+    const { rerender } = render(renderWindowed({ canRecycleRow }));
+    const focused = rowOf('Item 5');
+    act(() => focused.focus());
+    rerender(
+      renderWindowed({
+        canRecycleRow,
+        items: [{ id: 'new', name: 'New' }, ...items],
+      }),
+    );
+    expect(document.activeElement).toBe(focused);
+    expect(focused.getAttribute('aria-rowindex')).toBe('8');
+    expect(rowOf('New').getAttribute('aria-rowindex')).toBe('2');
+  });
+
+  it('keeps DOM order across overlapping jumps in either direction', () => {
+    render(renderWindowed({ items: manyItems, canRecycleRow: () => true }));
+    for (const y of [4400, 4520, 4640, 4760, 4570, 4460, 4300]) {
+      jumpTo(y);
+      const indexes = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-index]'),
+        (el) => Number(el.dataset.index),
+      );
+      expect(indexes.length).toBeGreaterThan(10);
+      expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
+    }
+  });
+
+  it('does not reassign an interacted row or a row excluded from recycling', () => {
+    render(
+      renderWindowed({
+        items: manyItems,
+        canRecycleRow: (row) => row.id !== 'item-103',
+      }),
+    );
+    jumpTo(4400);
+    const excluded = rowOf('Item 103');
+    const touched = rowOf('Item 105');
+    fireEvent.mouseEnter(touched);
+    jumpTo(8800);
+    expect(excluded.isConnected).toBe(false);
+    expect(touched.isConnected).toBe(false);
+    expect(rowOf('Item 205').getAttribute('aria-rowindex')).toBe('207');
+  });
+
+  it('keeps stateful content tied to its own record by default', () => {
+    render(renderWindowed({ items: manyItems }));
+    jumpTo(4400);
+    const old = rowOf('Item 103');
+    jumpTo(8800);
+    expect(old.isConnected).toBe(false);
+  });
+
   it('renders the rows a fast scroll reaches on narrow tables', () => {
     render(renderWindowed({ items: manyItems }));
     expect(screen.queryByText('Item 185')).toBeNull();
@@ -1761,12 +1931,14 @@ describe('PanelTable windowed', () => {
       );
 
     const narrow = renderTable(1);
-    expect(await settledMountedRows()).toBe(160);
+    const narrowCount = await settledMountedRows();
+    expect(narrowCount).toBeLessThan(75);
     narrow.unmount();
 
     renderTable(30);
     const wide = await settledMountedRows();
     expect(wide).toBeGreaterThan(30);
+    expect(wide).toBeLessThan(narrowCount);
     expect(wide).toBeLessThan(60);
   }, 20_000);
 
@@ -1878,6 +2050,68 @@ describe('PanelTable column windowing', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('searches offscreen headers without rendering every cell', () => {
+    const many = Array.from({ length: 2000 }, (_, i) => ({
+      id: 'key-' + i,
+      name: i === 1999 ? 'Bob' : 'Alex ' + i,
+    }));
+    const renderCell = vi.fn((row: (typeof items)[number]) => (
+      <Cell>
+        <span>{row.name}</span>
+      </Cell>
+    ));
+    renderTable({
+      columns: [{ id: 'name', name: 'Name', isRowHeader: true }],
+      items: many,
+      renderCell,
+      getRowHeaderText: (row) => row.name,
+    });
+    const first = screen
+      .getByText('Alex 0')
+      .closest<HTMLElement>('[role=row]')!;
+    expect(screen.queryByText('Bob')).toBeNull();
+    act(() => first.focus());
+    fireEvent.keyDown(first, { key: 'b' });
+    expect(document.activeElement).toBe(
+      screen.getByText('Bob').closest('[role=row]'),
+    );
+    expect(renderCell.mock.calls.some(([row]) => row === many[1000])).toBe(
+      false,
+    );
+  });
+
+  it('only calls the cell renderer for the mounted rows and columns', () => {
+    const many = Array.from({ length: 2000 }, (_, index) => ({
+      id: 'item-' + index,
+      name: 'Item ' + index,
+    }));
+    const renderCell = vi.fn(
+      (row: (typeof items)[number], col: PanelTableColumn) => (
+        <Cell>{col.id === 'name' ? row.name : col.id}</Cell>
+      ),
+    );
+    renderTable({ items: many, renderCell });
+    expect(renderCell.mock.calls.length).toBeLessThan(1000);
+    expect(renderCell.mock.calls.some(([row]) => row === many.at(-1))).toBe(
+      false,
+    );
+    expect(renderCell.mock.calls.some(([, col]) => col.id === 'col-29')).toBe(
+      false,
+    );
+
+    renderCell.mockClear();
+    const query = vi.spyOn(bodyScroller(), 'querySelectorAll');
+    scrollBodyTo(2000);
+    expect(query).not.toHaveBeenCalledWith('[role=columnheader]');
+    expect(renderCell.mock.calls.some(([, col]) => col.id === 'name')).toBe(
+      false,
+    );
+    expect(renderCell.mock.calls.some(([, col]) => col.id === 'col-29')).toBe(
+      true,
+    );
+    expect(renderCell.mock.calls.length).toBeLessThan(1000);
   });
 
   it('renders the columns near the viewport and the row header of each row', () => {

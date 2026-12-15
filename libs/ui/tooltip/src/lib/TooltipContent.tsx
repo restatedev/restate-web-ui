@@ -3,8 +3,10 @@ import {
   Tooltip as AriaTooltip,
   composeRenderProps,
   OverlayArrow,
+  TooltipTriggerStateContext,
   Tooltip,
 } from 'react-aria-components';
+import { useTooltipTriggerState } from 'react-stately';
 import { tv } from '@restate/util-styles';
 
 interface TooltipContentProps {
@@ -84,4 +86,22 @@ export function InternalTooltipContent({
 
 export function TooltipContent(props: PropsWithChildren<TooltipContentProps>) {
   return <InternalTooltipContent {...props} />;
+}
+
+interface HoverOverlayProps extends TooltipContentProps {
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+}
+
+export function HoverOverlay({
+  isOpen,
+  onOpenChange,
+  ...props
+}: PropsWithChildren<HoverOverlayProps>) {
+  const state = useTooltipTriggerState({ isOpen, onOpenChange, closeDelay: 0 });
+  return (
+    <TooltipTriggerStateContext value={state}>
+      <TooltipContent {...props} />
+    </TooltipTriggerStateContext>
+  );
 }

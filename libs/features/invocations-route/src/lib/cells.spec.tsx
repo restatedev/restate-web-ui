@@ -1,5 +1,8 @@
 import { Invocation } from '@restate/data-access-admin-api-spec';
-import { useGetJournalEntryMetadata } from '@restate/data-access-admin-api-hooks';
+import {
+  useGetJournalEntryMetadata,
+  useListSubscriptions,
+} from '@restate/data-access-admin-api-hooks';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -11,12 +14,13 @@ import {
   TableHeader,
 } from 'react-aria-components';
 import { MemoryRouter } from 'react-router';
-import { InvocationCell } from './cells';
+import { InvocationCell, SubscriptionSourcesContext } from './cells';
 import { ColumnKey } from './columns';
 
 vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   ...(await importOriginal()),
   useGetJournalEntryMetadata: vi.fn(),
+  useListSubscriptions: vi.fn(),
 }));
 
 const getJournalEntryMetadata = vi.mocked(useGetJournalEntryMetadata);
@@ -30,21 +34,23 @@ const invocation = {
   journal_commands_size: 2,
 } as Invocation;
 
-function CellHarness({ column }: { column: ColumnKey }) {
+function CellHarness({
+  column,
+  row = invocation,
+}: {
+  column: ColumnKey;
+  row?: Invocation;
+}) {
   return (
     <MemoryRouter>
-      <SnapshotTimeProvider lastSnapshot={Date.parse(invocation.modified_at)}>
+      <SnapshotTimeProvider lastSnapshot={Date.parse(row.modified_at)}>
         <Table aria-label="Invocations">
           <TableHeader>
             <Column isRowHeader>{column}</Column>
           </TableHeader>
           <TableBody>
             <Row>
-              <InvocationCell
-                invocation={invocation}
-                column={column}
-                isVisible
-              />
+              <InvocationCell invocation={row} column={column} isVisible />
             </Row>
           </TableBody>
         </Table>
@@ -57,7 +63,7 @@ function renderCell(column: ColumnKey) {
   return render(<CellHarness column={column} />);
 }
 
-describe('invocation last journal entry', () => {
+describe('invocation cells', () => {
   beforeAll(() => {
     Object.defineProperty(globalThis, 'CSS', {
       configurable: true,
@@ -67,6 +73,27 @@ describe('invocation last journal entry', () => {
 
   beforeEach(() => {
     getJournalEntryMetadata.mockReset();
+  });
+
+  it('reads subscription sources from the page without fetching them per row', () => {
+    const row = {
+      ...invocation,
+      invoked_by: 'subscription' as const,
+      invoked_by_subscription_id: 'sub_1',
+    };
+    const cell = <CellHarness column="invoked_by" row={row} />;
+    const { rerender } = render(cell);
+    expect(screen.getByText('sub_1')).toBeTruthy();
+
+    rerender(
+      <SubscriptionSourcesContext.Provider
+        value={new Map([['sub_1', 'orders']])}
+      >
+        {cell}
+      </SubscriptionSourcesContext.Provider>,
+    );
+    expect(screen.getByText('orders')).toBeTruthy();
+    expect(useListSubscriptions).not.toHaveBeenCalled();
   });
 
   it('does not request entry metadata from the journal cell', () => {

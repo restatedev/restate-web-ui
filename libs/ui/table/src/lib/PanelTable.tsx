@@ -26,9 +26,10 @@ import type {
   SortDescriptor,
 } from 'react-aria-components';
 import { tv } from '@restate/util-styles';
-import { Cell, Row, type RowDataAttributes } from './Row';
+import { Cell, Row, spacerCellStyles, type RowDataAttributes } from './Row';
 import { Column, TableHeader, TableBody } from './Table';
 import { getNextSortDescriptor } from './sort';
+import { FlatTable } from './window/FlatTable';
 import { WindowedTable } from './WindowedTable';
 import { ScrollEdgeButtons, ScrollEdgeFades } from './ScrollEdges';
 import {
@@ -96,6 +97,8 @@ export interface PanelTableProps<
   renderChildRows?: (row: T, columns: PanelTableColumn[]) => ReactNode;
   rowClassName?: string | ((row: T) => string);
   rowDataAttributes?: (row: T) => RowDataAttributes;
+  canRecycleRow?: (row: T) => boolean;
+  getRowHeaderText?: (row: T, column: PanelTableColumn<TColId>) => string;
   rowDependencies?: unknown[];
   toolbar?: ReactNode;
   toolbarWrapperClassName?: string;
@@ -125,8 +128,6 @@ function toNumericWidths(widths: Map<Key, number | string>) {
   return numericWidths;
 }
 
-const spacerCellStyles = tv({ base: 'p-0 last:pr-0' });
-
 function StickyHeaderBranch(
   props: ComponentProps<CollectionRenderer['CollectionBranch']>,
 ) {
@@ -144,26 +145,28 @@ const styles = tv({
     stickyHeaderWrapper:
       'sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)+0.5rem-var(--cp-toolbar-tuck,0px))] z-40 mx-2 mt-[calc(0.5rem+var(--cp-toolbar-tuck,0px))] -mb-9 h-9',
     stickyHeaderBackdrop:
-      'pointer-events-none absolute inset-0 rounded-xl border border-default bg-linear-to-b from-(--sheen-emphasis)/70 to-muted/80 shadow-[inset_0_2px_0_0_--theme(--box-shadow-color-edge/95%),0_2px_5px_-1px_--theme(--box-shadow-color-default/8%),0_4px_10px_-3px_--theme(--box-shadow-color-default/6%)] backdrop-blur-3xl backdrop-saturate-200',
+      'pointer-events-none absolute inset-0 rounded-xl border border-default bg-linear-to-b from-(--sheen-emphasis)/70 to-muted/80 shadow-[inset_0_2px_0_0_--theme(--box-shadow-color-edge/95%),0_2px_5px_-1px_--theme(--box-shadow-color-default/8%),0_4px_10px_-3px_--theme(--box-shadow-color-default/6%)] backdrop-blur-3xl backdrop-saturate-200 supports-[-moz-appearance:none]:bg-muted supports-[-moz-appearance:none]:backdrop-filter-none',
     stickyHeaderContent: 'relative h-full w-full overflow-hidden',
     stickyHeaderScroll:
       'relative h-full [scrollbar-width:none] overflow-x-auto overflow-y-hidden in-data-scroll-end:mask-r-from-[calc(100%-3.5rem)] in-data-scroll-end:mask-r-to-[calc(100%-1.75rem)] in-data-scroll-start:mask-l-from-[calc(100%-3.5rem)] in-data-scroll-start:mask-l-to-[calc(100%-1.75rem)] [&::-webkit-scrollbar]:hidden',
     stickyHeaderTable: 'w-full border-separate border-spacing-0',
     stickyHeaderInner:
-      'static z-auto bg-transparent drop-shadow-none backdrop-blur-none backdrop-saturate-100 supports-[-moz-appearance:none]:bg-transparent [&_.checkbox]:border-default! [&_.checkbox]:shadow-[inset_0_0.5px_0.5px_0px_--theme(--box-shadow-color-default/8%)]!',
+      'static z-auto bg-transparent drop-shadow-none backdrop-blur-none backdrop-saturate-100 supports-[-moz-appearance:none]:bg-transparent supports-[-moz-appearance:none]:backdrop-filter-none [&_.checkbox]:border-default! [&_.checkbox]:shadow-[inset_0_0.5px_0.5px_0px_--theme(--box-shadow-color-default/8%)]!',
     stickyToolbarWrapper:
       'sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)+3.25rem-var(--cp-toolbar-tuck,0px))] z-30 mx-2 mt-11 -mb-8 h-8',
     stickyToolbar:
-      'relative flex h-full min-w-0 items-center gap-1.5 border-y border-accent bg-accent-subtle/90 px-2 text-xs backdrop-blur-3xl backdrop-saturate-200 supports-[-moz-appearance:none]:bg-accent-subtle',
+      'relative flex h-full min-w-0 items-center gap-1.5 border-y border-accent bg-accent-subtle/90 px-2 text-xs backdrop-blur-3xl backdrop-saturate-200 supports-[-moz-appearance:none]:bg-accent-subtle supports-[-moz-appearance:none]:backdrop-filter-none',
     dataTableScroll:
       '@container relative [scrollbar-width:thin] overflow-x-auto overflow-y-hidden [--panel-table-viewport-width:100cqw]',
     dataTableInner: 'w-full border-separate border-spacing-0',
     dataTableSpacerHeader:
-      'invisible static z-auto h-(--panel-table-body-heading-height) w-[inherit] overflow-hidden bg-transparent drop-shadow-none backdrop-blur-none backdrop-saturate-100 supports-[-moz-appearance:none]:bg-transparent [&_[role=columnheader]]:overflow-hidden [&_[role=columnheader]]:border-0 [&_[role=columnheader]]:p-0 [&_th]:h-(--panel-table-body-heading-height) [&_th]:overflow-hidden [&_th]:border-0 [&_th]:p-0',
+      'invisible static z-auto h-(--panel-table-body-heading-height) w-[inherit] overflow-hidden bg-transparent drop-shadow-none backdrop-blur-none backdrop-saturate-100 supports-[-moz-appearance:none]:bg-transparent supports-[-moz-appearance:none]:backdrop-filter-none [&_[role=columnheader]]:overflow-hidden [&_[role=columnheader]]:border-0 [&_[role=columnheader]]:p-0 [&_th]:h-(--panel-table-body-heading-height) [&_th]:overflow-hidden [&_th]:border-0 [&_th]:p-0',
   },
   variants: {
     virtualized: {
       true: {
+        dataTableScroll:
+          '[&_:focus]:scroll-mt-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)+var(--panel-table-focus-offset)-var(--cp-toolbar-tuck,0px))]',
         dataTableInner:
           'block [&_[data-panel-table-skeleton]]:relative [&_[data-panel-table-skeleton]]:[background-image:linear-gradient(to_top,var(--border-color-default)_1px,transparent_1px)] [&_[data-panel-table-skeleton]]:[background-size:var(--panel-table-skeleton-size)] [&_[data-panel-table-skeleton]]:[background-repeat:repeat-y] [&_[data-panel-table-skeleton]]:before:pointer-events-none [&_[data-panel-table-skeleton]]:before:absolute [&_[data-panel-table-skeleton]]:before:inset-0 [&_[data-panel-table-skeleton]]:before:bg-emphasis/70 [&_[data-panel-table-skeleton]]:before:[mask-image:var(--panel-table-skeleton)] [&_[data-panel-table-skeleton]]:before:[mask-size:var(--panel-table-skeleton-size)] [&_[data-panel-table-skeleton]]:before:[mask-repeat:repeat-y] [&_[data-panel-table-skeleton]]:before:content-[""] [&_[role=columnheader]]:box-border [&_[role=columnheader]]:h-full [&_[role=columnheader]]:w-full [&_[role=gridcell]]:box-border [&_[role=gridcell]]:h-full [&_[role=gridcell]]:min-h-[43px] [&_[role=gridcell]]:w-full [&_[role=gridcell]]:border-b! [&_[role=row]]:flex [&_[role=row]]:h-[inherit] [&_[role=row]]:w-[inherit] [&_[role=row]]:[content-visibility:visible] [&_[role=rowgroup]]:relative [&_[role=rowgroup]]:h-[inherit] [&_[role=rowgroup]]:w-[inherit] [&_[role=rowgroup]>[role=presentation]]:bg-subtle [&_[role=rowheader]]:box-border [&_[role=rowheader]]:h-full [&_[role=rowheader]]:min-h-[43px] [&_[role=rowheader]]:w-full [&_[role=rowheader]]:border-b!',
       },
@@ -181,6 +184,8 @@ export function PanelTable<
   renderChildRows,
   rowClassName,
   rowDataAttributes,
+  canRecycleRow,
+  getRowHeaderText,
   rowDependencies,
   selectionMode,
   selectedKeys,
@@ -381,12 +386,16 @@ export function PanelTable<
       selectedKeys instanceof Set
         ? (selectedKeys as Set<Key>)
         : new Set<Key>(selectedKeys as Iterable<Key>);
-    const selectedItemCount = selectableItems.reduce(
-      (count, item) => count + Number(set.has(item.id)),
-      0,
-    );
-    if (selectedItemCount === selectableItems.length) return 'all';
-    if (selectedItemCount === 0) return new Set<Key>();
+    if (!set.size) return new Set<Key>();
+    let selected = false;
+    let unselected = false;
+    for (const item of selectableItems) {
+      if (set.has(item.id)) selected = true;
+      else unselected = true;
+      if (selected && unselected) break;
+    }
+    if (!unselected) return 'all';
+    if (!selected) return new Set<Key>();
     const firstStickyItem = stickyHeaderItems[0];
     return firstStickyItem
       ? new Set<Key>([firstStickyItem.id])
@@ -556,6 +565,7 @@ export function PanelTable<
   ]);
   const bodyHeadingStyle = {
     '--panel-table-body-heading-height': `${bodyHeadingHeight}px`,
+    '--panel-table-focus-offset': toolbar ? '5.75rem' : '3.25rem',
   } as CSSProperties;
 
   const dataTable = (
@@ -603,7 +613,33 @@ export function PanelTable<
       headingHeight={bodyHeadingHeight}
       skeletonStyle={skeletonStyle}
     >
-      {dataTable}
+      {treeColumn != null || renderChildRows || isLoading ? (
+        dataTable
+      ) : (
+        <FlatTable
+          key={bodyKey}
+          aria-label={ariaLabel}
+          items={items}
+          columns={columns}
+          selectionMode={selectionMode}
+          selectedKeys={selectedKeys}
+          disabledKeys={disabledKeys}
+          onSelectionChange={handleSelectionChange}
+          onRowAction={onRowAction}
+          rowClassName={rowClassName}
+          rowDataAttributes={rowDataAttributes}
+          canRecycleRow={canRecycleRow}
+          getRowHeaderText={getRowHeaderText}
+          renderCell={renderCell}
+          dependencies={[
+            ...(bodyDependencies ?? []),
+            ...(rowDependencies ?? []),
+            error,
+          ]}
+          className={dataTableInner()}
+          headerClassName={dataTableSpacerHeader()}
+        />
+      )}
     </WindowedTable>
   ) : (
     dataTable

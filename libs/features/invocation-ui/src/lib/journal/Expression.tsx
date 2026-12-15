@@ -1,9 +1,10 @@
+import { JournalPopoverContent } from './JournalPopoverContent';
 import { Button } from '@restate/ui-button';
 import { DropdownSection } from '@restate/ui-dropdown';
 import { tv } from '@restate/util-styles';
-import { Popover, PopoverContent, PopoverTrigger } from '@restate/ui-popover';
+import { Popover, PopoverTrigger } from '@restate/ui-popover';
 import { preloadEditor } from '@restate/ui-editor';
-import { ReactNode } from 'react';
+import { createContext, memo, type ReactNode, use } from 'react';
 
 import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import { Icon, IconName } from '@restate/ui-icons';
@@ -157,23 +158,45 @@ const inputOutputStyles = tv({
   },
 });
 
-export function InputOutput({
-  className,
-  name,
-  popoverContent,
-  popoverTitle,
-  isValueHidden = false,
-  waterMark,
-}: {
+interface InputOutputProps {
   className?: string;
   name: ReactNode;
   popoverContent?: ReactNode;
   popoverTitle?: string;
   waterMark?: ReactNode;
   isValueHidden?: boolean;
-}) {
-  const { base, value, content } = inputOutputStyles();
+}
 
+const InputOutputContext = createContext<InputOutputProps | null>(null);
+
+function InputOutputLabel() {
+  return use(InputOutputContext)?.name;
+}
+
+function InputOutputContent() {
+  const props = use(InputOutputContext);
+  if (!props) return null;
+  const { className, popoverTitle, waterMark, popoverContent } = props;
+  const { content } = inputOutputStyles();
+  return (
+    <DropdownSection
+      className={content({ className })}
+      title={
+        <div className="flex items-center text-0.5xs">
+          <span>{popoverTitle}</span>
+          <div className="ml-auto">{waterMark}</div>
+          <Portal className="-mr-2 ml-2" id="expression-value" />
+        </div>
+      }
+    >
+      {popoverContent}
+    </DropdownSection>
+  );
+}
+
+export function InputOutput(props: InputOutputProps) {
+  const { popoverContent, name, isValueHidden = false, popoverTitle } = props;
+  const { base, value } = inputOutputStyles();
   if (!popoverContent) {
     return (
       <div className={base()}>
@@ -190,10 +213,25 @@ export function InputOutput({
   }
 
   return (
+    <InputOutputContext value={props}>
+      <InputOutputPopover
+        isValueHidden={isValueHidden}
+        popoverTitle={popoverTitle}
+      />
+    </InputOutputContext>
+  );
+}
+
+const InputOutputPopover = memo(function InputOutputPopover({
+  isValueHidden,
+  popoverTitle,
+}: Pick<InputOutputProps, 'isValueHidden' | 'popoverTitle'>) {
+  const { base, value } = inputOutputStyles();
+  return (
     <div className={base()}>
       <span
         className={value()}
-        onPointerEnter={preloadEditor}
+        onPointerDownCapture={preloadEditor}
         onFocus={preloadEditor}
       >
         <Popover>
@@ -216,26 +254,17 @@ export function InputOutput({
                 className="my-px max-w-fit truncate rounded-xl px-0.5 py-0 font-mono [font-size:inherit] leading-5 text-inherit underline decoration-dashed decoration-from-font underline-offset-4 outline-offset-0"
                 variant="icon"
               >
-                <span className="truncate pr-0.5">{name}</span>
+                <span className="truncate pr-0.5">
+                  <InputOutputLabel />
+                </span>
               </Button>
             </PopoverTrigger>
           )}
-          <PopoverContent>
-            <DropdownSection
-              className={content({ className })}
-              title={
-                <div className="flex items-center text-0.5xs">
-                  <span>{popoverTitle}</span>
-                  <div className="ml-auto">{waterMark}</div>
-                  <Portal className="-mr-2 ml-2" id="expression-value" />
-                </div>
-              }
-            >
-              {popoverContent}
-            </DropdownSection>
-          </PopoverContent>
+          <JournalPopoverContent>
+            <InputOutputContent />{' '}
+          </JournalPopoverContent>
         </Popover>
       </span>
     </div>
   );
-}
+});

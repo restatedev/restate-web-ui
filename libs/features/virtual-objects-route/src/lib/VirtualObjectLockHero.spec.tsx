@@ -78,10 +78,7 @@ describe('VirtualObjectLockHero', () => {
     expect(copy.closest('a')).toBeNull();
     await user.click(copy);
     expect(await navigator.clipboard.readText()).toBe(invocation.id);
-    expect(apiHooks.useGetPausedError).toHaveBeenLastCalledWith(
-      invocation.id,
-      expect.objectContaining({ enabled: false }),
-    );
+    expect(apiHooks.useGetPausedError).not.toHaveBeenCalled();
 
     await user.click(pausedError);
 

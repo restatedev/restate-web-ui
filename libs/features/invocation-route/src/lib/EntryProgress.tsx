@@ -365,6 +365,7 @@ export const EntryProgress = memo(function EntryProgress(
     className?: string;
     style?: CSSProperties;
     showDuration?: boolean;
+    onError?: () => void;
     invocation?: ReturnType<
       typeof useGetInvocationJournalWithInvocationV2
     >['data'];
@@ -378,7 +379,7 @@ export const EntryProgress = memo(function EntryProgress(
   }>,
 ) {
   return (
-    <ErrorBoundary entry={props.entry}>
+    <ErrorBoundary entry={props.entry} onError={props.onError}>
       <InnerEntryProgress
         {...props}
         className={entryProgressStyles({ className: props.className })}
@@ -503,21 +504,6 @@ function InnerEntryProgress({
     mode,
   } = isEntryCompletionAmbiguous(entry, invocation);
 
-  const executionTime = entry?.start
-    ? new Date(
-        entry.end ??
-          (isPoint ? entry.start : (unambiguousEnd ?? dataUpdatedAt)),
-      ).getTime() - new Date(entry.start).getTime()
-    : 0;
-  const pendingTime = entry?.start
-    ? dataUpdatedAt - new Date(entry.start).getTime()
-    : 0;
-  const { isPast, ...parts } = getDuration(executionTime);
-  const duration = formatDurations(parts);
-  const pendingDuration = entry.isPending
-    ? formatDurations(getDuration(pendingTime))
-    : undefined;
-
   if (isCopiedFromRestart) {
     return (
       <EntryProgressContainer
@@ -574,16 +560,19 @@ function InnerEntryProgress({
     return null;
   }
 
-  const relevantEntries = precomputedRelatedEntries ?? [];
-  const transientErrorTimes =
-    relevantEntries
-      ?.filter((entry) => entry.type === 'Event: TransientError')
-      .map((entry) => (entry.start ? new Date(entry.start).getTime() : 0))
-      .filter(Boolean) || [];
+  let startTransientError: number | undefined;
+  let endTransientError: number | undefined;
+  if (precomputedRelatedEntries) {
+    for (const related of precomputedRelatedEntries) {
+      if (related.type !== 'Event: TransientError' || !related.start) continue;
+      const time = new Date(related.start).getTime();
+      if (!time) continue;
+      startTransientError = Math.min(startTransientError ?? time, time);
+      endTransientError = Math.max(endTransientError ?? time, time);
+    }
+  }
   const hasPastRetries =
-    transientErrorTimes.length > 0 && !entry.isRetrying && !entry.isPending;
-  const startTransientError = Math.min(...transientErrorTimes);
-  const endTransientError = Math.max(...transientErrorTimes);
+    startTransientError !== undefined && !entry.isRetrying && !entry.isPending;
 
   // TODO: move to middleware
   const isPending =
@@ -602,14 +591,14 @@ function InnerEntryProgress({
   );
   const isLineDashed = !isPoint && DASHED_LINE_VARIANTS.has(lineVariant);
   const segmentWidthStore = use(SegmentWidthContext);
-  const markers = Number(relevantEntries?.length) > 0 && (
+  const markers = Boolean(precomputedRelatedEntries?.length) && (
     <div
       className={markerStyles({
         isPending: entry.isPending,
         hideWhenNarrow: !segmentWidthStore,
       })}
     >
-      {relevantEntries?.map((relevantEntry) => {
+      {precomputedRelatedEntries?.map((relevantEntry) => {
         return (
           <InnerEntryProgress
             key={relevantEntry.index}
@@ -621,17 +610,15 @@ function InnerEntryProgress({
           />
         );
       })}
-      {startTransientError &&
-        endTransientError &&
-        transientErrorTimes.length > 0 && (
-          <div
-            className="absolute top-px bottom-px max-w-full rounded-full bg-[linear-gradient(to_right,--theme(--background-color-warning-strong/0)_0px,--theme(--background-color-warning-strong/1)_20px,--theme(--background-color-warning-strong/1)_calc(100%-20px),--theme(--background-color-warning-strong/0)_100%)] transition-all duration-300"
-            style={{
-              left: `max(calc(${scaleTimelinePercent(toFraction(startTransientError))} - 20px), 0px)`,
-              right: `max(calc(${scaleTimelinePercentFromEnd(toFraction(endTransientError))} - 20px), ${entryEnd || unambiguousEnd ? scaleTimelinePercentFromEnd(toFraction(new Date((entryEnd || unambiguousEnd)!).getTime())) : '0%'}, 0px)`,
-            }}
-          />
-        )}
+      {startTransientError !== undefined && endTransientError !== undefined && (
+        <div
+          className="absolute top-px bottom-px max-w-full rounded-full bg-[linear-gradient(to_right,--theme(--background-color-warning-strong/0)_0px,--theme(--background-color-warning-strong/1)_20px,--theme(--background-color-warning-strong/1)_calc(100%-20px),--theme(--background-color-warning-strong/0)_100%)] transition-all duration-300"
+          style={{
+            left: `max(calc(${scaleTimelinePercent(toFraction(startTransientError))} - 20px), 0px)`,
+            right: `max(calc(${scaleTimelinePercentFromEnd(toFraction(endTransientError))} - 20px), ${entryEnd || unambiguousEnd ? scaleTimelinePercentFromEnd(toFraction(new Date((entryEnd || unambiguousEnd)!).getTime())) : '0%'}, 0px)`,
+          }}
+        />
+      )}
     </div>
   );
   return (
@@ -647,11 +634,15 @@ function InnerEntryProgress({
             <Point variant={getPointVariant(entry)} />
           ) : (
             <BreakCut
-              style={getBreakCutStyle(
-                getEntrySpan(entry, invocation, timeline),
-                timeline.warp,
-                toFraction,
-              )}
+              style={
+                timeline.warp.gaps.length
+                  ? getBreakCutStyle(
+                      getEntrySpan(entry, invocation, timeline),
+                      timeline.warp,
+                      toFraction,
+                    )
+                  : undefined
+              }
             >
               <Line
                 variant={lineVariant}
@@ -675,14 +666,24 @@ function InnerEntryProgress({
         {showDuration && !isPoint && (
           <div className="ml-auto translate-y-1 font-sans text-xs leading-3 whitespace-nowrap text-muted">
             {isPending ? (
-              <Ellipsis>{pendingDuration}</Ellipsis>
+              <Ellipsis>
+                {formatDurations(
+                  getDuration(dataUpdatedAt - new Date(entry.start).getTime()),
+                )}
+              </Ellipsis>
             ) : entryCompletionIsAmbiguous ? (
               <Icon
                 name={mode === 'paused' ? IconName.Pause : IconName.ClockAlert}
                 size="xs"
               />
             ) : (
-              duration
+              formatDurations(
+                getDuration(
+                  (entryEnd ??
+                    new Date(unambiguousEnd ?? dataUpdatedAt).getTime()) -
+                    new Date(entry.start).getTime(),
+                ),
+              )
             )}
           </div>
         )}

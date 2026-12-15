@@ -38,6 +38,46 @@ describe('PopoverHoverTrigger', () => {
     expect(screen.getByText('payload')).toBeTruthy();
   });
 
+  it('uses the element under the pointer to hand off without measuring unrelated triggers', () => {
+    render(
+      <>
+        <HoverPopover />
+        <button aria-expanded="false">Other</button>
+        <button aria-expanded="false">
+          <span>Next</span>
+        </button>
+      </>,
+    );
+    const trigger = screen.getByRole('button', { name: 'chip' });
+    fireEvent.mouseEnter(trigger);
+    fireEvent.mouseMove(trigger);
+    act(() => {
+      vi.advanceTimersByTime(350);
+    });
+    const overlay = screen
+      .getByText('payload')
+      .closest<HTMLElement>('[data-trigger]')!;
+    overlay.dataset.placement = 'bottom';
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 100, 20),
+    );
+    vi.spyOn(overlay, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 80, 100, 100),
+    );
+    const other = vi.spyOn(screen.getByText('Other'), 'getBoundingClientRect');
+    fireEvent.mouseMove(document.body, { clientX: 40, clientY: 50 });
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(screen.getByText('payload')).toBeTruthy();
+    fireEvent.mouseMove(screen.getByText('Next'), { clientX: 40, clientY: 50 });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(screen.queryByText('payload')).toBeNull();
+    expect(other).not.toHaveBeenCalled();
+  });
+
   it('stays closed after it is dismissed until the pointer comes back', () => {
     render(<HoverPopover />);
     const trigger = screen.getByRole('button', { name: 'chip' });

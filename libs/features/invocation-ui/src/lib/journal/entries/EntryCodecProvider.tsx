@@ -8,9 +8,11 @@ import {
 } from '@restate/data-access-admin-api-hooks';
 import {
   CodecOptionsProvider,
+  useResolvedCodecOptions,
+  StaticCodecOptionsProvider,
   type RestateCodecOptions,
 } from '@restate/features-codec';
-import type { PropsWithChildren } from 'react';
+import { createContext, use, useMemo, type PropsWithChildren } from 'react';
 import { useJournalEntriesContext } from '../JournalContext';
 
 type Invocation = ReturnType<
@@ -107,25 +109,17 @@ function getEntryCodecCommand(
   }
 }
 
-export function EntryCodecProvider({
-  entry,
-  invocation,
-  children,
-}: PropsWithChildren<{
-  entry?: JournalEntryV2;
-  invocation?: Invocation;
-}>) {
-  const { referenceInvocationId } = useJournalEntriesContext();
-  const targetInvocation = useGetInvocationStatusDetails(
-    isTargetInvocationEntry(entry) ? entry.invocationId : undefined,
-    referenceInvocationId ?? invocation?.id,
-  );
+function getCodecOptions(
+  entry?: JournalEntryV2,
+  invocation?: Invocation,
+  targetInvocation?: ReturnType<typeof useGetInvocationStatusDetails>,
+) {
   const { service, key, handlerName, deploymentId } = getEntryCodecTarget(
     entry,
     invocation,
-    targetInvocation.data,
+    targetInvocation?.data,
   );
-  const options = entry
+  return entry || invocation
     ? ({
         service: {
           value: {
@@ -134,8 +128,8 @@ export function EntryCodecProvider({
         },
         deploymentId: {
           value: deploymentId,
-          isPending: targetInvocation.isPending,
-          error: targetInvocation.error,
+          isPending: targetInvocation?.isPending ?? false,
+          error: targetInvocation?.error ?? null,
         },
         key,
         handler: {
@@ -146,8 +140,92 @@ export function EntryCodecProvider({
         command: getEntryCodecCommand(entry),
       } satisfies RestateCodecOptions)
     : undefined;
+}
 
+const JournalInvocationContext = createContext<{
+  invocation: Invocation;
+  options: RestateCodecOptions | undefined;
+  failureCommandIndex?: number;
+} | null>(null);
+
+export function JournalInvocationProvider({
+  invocation,
+  failureCommandIndex = invocation?.last_failure_related_command_index,
+  children,
+}: PropsWithChildren<{
+  invocation: Invocation;
+  failureCommandIndex?: number;
+}>) {
+  const options = useMemo(
+    () => getCodecOptions(undefined, invocation),
+    [invocation],
+  );
+  const resolved = useResolvedCodecOptions(options);
+  const value = useMemo(
+    () => ({ invocation, options: resolved, failureCommandIndex }),
+    [invocation, resolved, failureCommandIndex],
+  );
   return (
-    <CodecOptionsProvider options={options}>{children}</CodecOptionsProvider>
+    <JournalInvocationContext value={value}>
+      {children}
+    </JournalInvocationContext>
+  );
+}
+
+export function useJournalInvocation(invocation: Invocation) {
+  const shared = use(JournalInvocationContext);
+  return invocation && invocation === shared?.invocation ? shared : undefined;
+}
+
+function TargetEntryCodecProvider({
+  entry,
+  invocation,
+  children,
+}: PropsWithChildren<{
+  entry: TargetInvocationEntry;
+  invocation?: Invocation;
+}>) {
+  const { referenceInvocationId } = useJournalEntriesContext();
+  const target = useGetInvocationStatusDetails(
+    entry.invocationId,
+    referenceInvocationId ?? invocation?.id,
+  );
+  return (
+    <CodecOptionsProvider options={getCodecOptions(entry, invocation, target)}>
+      {children}
+    </CodecOptionsProvider>
+  );
+}
+
+export function EntryCodecProvider({
+  entry,
+  invocation,
+  children,
+}: PropsWithChildren<{
+  entry?: JournalEntryV2;
+  invocation?: Invocation;
+}>) {
+  const shared = useJournalInvocation(invocation);
+  if (isTargetInvocationEntry(entry)) {
+    return (
+      <TargetEntryCodecProvider entry={entry} invocation={invocation}>
+        {children}
+      </TargetEntryCodecProvider>
+    );
+  }
+
+  if (entry && shared?.options) {
+    return (
+      <StaticCodecOptionsProvider
+        options={{ ...shared.options, command: getEntryCodecCommand(entry) }}
+      >
+        {children}
+      </StaticCodecOptionsProvider>
+    );
+  }
+  return (
+    <CodecOptionsProvider options={getCodecOptions(entry, invocation)}>
+      {children}
+    </CodecOptionsProvider>
   );
 }

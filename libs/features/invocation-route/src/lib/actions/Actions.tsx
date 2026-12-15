@@ -144,8 +144,22 @@ const mainButtonStyles = tv({
   },
 });
 
-function getAvailableActions(invocation: Invocation): ActionConfig[] {
-  return ACTION_CONFIGS.filter((config) => config.condition(invocation));
+function ActionItems({ invocation }: { invocation: Invocation }) {
+  return ACTION_CONFIGS.filter((config) => config.condition(invocation)).map(
+    (config) => (
+      <config.component.Trigger
+        formData={config.component.getFormData(invocation.id)}
+        key={config.key}
+      >
+        <DropdownItem key={config.key} destructive={config.destructive}>
+          <Icon name={config.icon} size="sm" tone="dimmed" />
+          <ActionText hasFollowup={config.component.hasFollowup()}>
+            {config.label}
+          </ActionText>
+        </DropdownItem>
+      </config.component.Trigger>
+    ),
+  );
 }
 
 function getPrimaryAction(invocation: Invocation): ActionConfig | undefined {
@@ -167,30 +181,13 @@ export function Actions({
     return null;
   }
 
-  const availableActions = getAvailableActions(invocation);
   const primaryAction = getPrimaryAction(invocation);
-
-  const renderDropdownItem = (config: ActionConfig) => {
-    return (
-      <config.component.Trigger
-        formData={config.component.getFormData(invocation.id)}
-        key={config.key}
-      >
-        <DropdownItem key={config.key} destructive={config.destructive}>
-          <Icon name={config.icon} size="sm" tone="dimmed" />
-          <ActionText hasFollowup={config.component.hasFollowup()}>
-            {config.label}
-          </ActionText>
-        </DropdownItem>
-      </config.component.Trigger>
-    );
-  };
 
   return (
     <SplitButton
       mini={mini}
       className={className}
-      menus={availableActions.map(renderDropdownItem)}
+      menus={<ActionItems invocation={invocation} />}
       splitClassName={splitClassName}
     >
       {primaryAction && (

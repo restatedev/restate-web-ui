@@ -413,6 +413,12 @@ const cellStyles = styles();
 
 type ResultItem = { id: string; row: CellRow };
 
+const canRecycleResult = () => true;
+
+function getResultHeaderText(item: ResultItem, { id }: { id: string }) {
+  return String(item.row[id] ?? 'NULL');
+}
+
 const OPEN_COLUMN = '__open_row__';
 
 const OpenRowContext = createContext<((index: number) => void) | undefined>(
@@ -558,6 +564,8 @@ const ResultTable = memo(function ResultTable({
                 />
               }
               rowClassName="bg-transparent [content-visibility:auto]"
+              canRecycleRow={canRecycleResult}
+              getRowHeaderText={getResultHeaderText}
               rowDataAttributes={rowAttributes}
               rowDependencies={[columns]}
               onRowAction={onRowAction}

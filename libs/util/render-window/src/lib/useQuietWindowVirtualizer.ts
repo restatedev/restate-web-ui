@@ -32,6 +32,10 @@ export function useQuietWindowVirtualizer(options: WindowVirtualizerOptions) {
     initialOffset: () => (typeof document !== 'undefined' ? window.scrollY : 0),
     ...options,
     onChange: (instance, sync) => {
+      if (!sync) {
+        rerender();
+        return;
+      }
       const rendered = renderedRef.current;
       if (
         rendered &&
@@ -43,11 +47,7 @@ export function useQuietWindowVirtualizer(options: WindowVirtualizerOptions) {
       ) {
         return;
       }
-      if (sync) {
-        flushSync(rerender);
-      } else {
-        rerender();
-      }
+      flushSync(rerender);
     },
   };
   const [instance] = useState(
