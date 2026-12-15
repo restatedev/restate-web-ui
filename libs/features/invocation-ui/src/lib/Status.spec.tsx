@@ -977,3 +977,32 @@ describe('kind of the last error', () => {
     expect(screen.queryByText(/Journal mismatch/)).toBeNull();
   });
 });
+
+describe('awaiting chip', () => {
+  function suspended(future: Invocation['suspended_waiting_future_json']) {
+    return {
+      id: 'inv-suspended',
+      status: 'suspended',
+      suspended_waiting_future_json: future,
+    } as Invocation;
+  }
+
+  it('tightens the right padding only when the chip shows', () => {
+    const { unmount } = render(
+      <Status
+        invocation={suspended({ Single: { CompletionId: 1 } })}
+        timeline={false}
+      />,
+    );
+    expect(classes(screen.getByText('Suspended').closest('.badge'))).toContain(
+      'pr-0.5',
+    );
+    unmount();
+
+    render(<Status invocation={suspended({ Unknown: [] })} timeline={false} />);
+    expect(screen.queryByRole('button', { name: /awaiting/ })).toBeNull();
+    expect(
+      classes(screen.getByText('Suspended').closest('.badge')),
+    ).not.toContain('pr-0.5');
+  });
+});

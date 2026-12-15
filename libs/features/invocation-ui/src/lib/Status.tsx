@@ -20,7 +20,7 @@ import { useSnapshotTime } from '@restate/util-snapshot-time';
 import { Ellipsis, Spinner } from '@restate/ui-loading';
 import { getLastStatusChange, StatusTimeline } from './StatusTimeline';
 import { useInvocationTableLook } from './InvocationTableLook';
-import { AwaitingOn } from './journal/entries/AwaitingOn';
+import { AwaitingOn, countAwaitedEntries } from './journal/entries/AwaitingOn';
 import { StatusFitContext, statusFitStyles, useStatusFit } from './StatusFit';
 import { type PropsWithChildren, type ReactNode, useState } from 'react';
 import { StatusDetails } from './StatusDetails';
@@ -340,11 +340,15 @@ export function Status({
           details={
             isFit ? <StatusDetails invocation={invocation} /> : undefined
           }
-          hasAwaitingOn={Boolean(
-            (status === 'running' && invocation.last_awaiting_on_future_json) ||
-            (status === 'suspended' &&
-              invocation.suspended_waiting_future_json),
-          )}
+          hasAwaitingOn={
+            countAwaitedEntries(
+              status === 'running'
+                ? invocation.last_awaiting_on_future_json
+                : status === 'suspended'
+                  ? invocation.suspended_waiting_future_json
+                  : undefined,
+            ) > 0
+          }
         >
           {/* Secondary detail (error chip, awaiting-on, duration) — hidden
             below `md` so the status stays a single compact pill where space
