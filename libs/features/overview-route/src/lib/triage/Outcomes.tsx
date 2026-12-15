@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { useFocusable } from 'react-aria';
+import { useState } from 'react';
+import { Focusable } from 'react-aria-components';
 import { INVOCATION_STATUSES } from '@restate/data-access-admin-api-spec';
 import { InvocationStatusBadge } from '@restate/features-invocation-ui';
 import { ServiceTargetContent } from '@restate/features-service-target';
@@ -287,33 +287,31 @@ function Bucket({
 }) {
   const statuses = summary(rows);
   const title = shortTime(start) + ' – ' + shortTime(start + fiveMinutes);
-  const ref = useRef<HTMLSpanElement>(null);
-  const { focusableProps } = useFocusable({}, ref);
   return (
     <Tooltip delay={100}>
       <TooltipTrigger>
-        <span
-          ref={ref}
-          {...focusableProps}
-          tabIndex={0}
-          role="img"
-          aria-label={
-            title + ', ' + (resultCounts(rows) || 'No retained completions')
-          }
-          className="flex h-16 min-w-0 flex-col justify-end rounded-md bg-tint-subtle px-0.5 pb-0.5 outline-offset-2 outline-focus hover:bg-tint focus-visible:outline-2"
-        >
-          {statuses.map((status) => (
-            <span
-              key={status.name}
-              className="min-h-0.5 rounded-xs border first:rounded-t-md last:rounded-b-md"
-              style={{
-                ...getStatusFillStyle(status),
-                borderColor: status.stroke,
-                height: (status.count / max) * 100 + '%',
-              }}
-            />
-          ))}
-        </span>
+        <Focusable>
+          <span
+            tabIndex={0}
+            role="img"
+            aria-label={
+              title + ', ' + (resultCounts(rows) || 'No retained completions')
+            }
+            className="flex h-16 min-w-0 flex-col justify-end rounded-md bg-tint-subtle px-0.5 pb-0.5 outline-offset-2 outline-focus hover:bg-tint focus-visible:outline-2"
+          >
+            {statuses.map((status) => (
+              <span
+                key={status.name}
+                className="min-h-0.5 rounded-xs border first:rounded-t-md last:rounded-b-md"
+                style={{
+                  ...getStatusFillStyle(status),
+                  borderColor: status.stroke,
+                  height: (status.count / max) * 100 + '%',
+                }}
+              />
+            ))}
+          </span>
+        </Focusable>
       </TooltipTrigger>
       <TooltipContent size="lg">
         {rows.length ? (
