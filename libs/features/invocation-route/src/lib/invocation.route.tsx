@@ -1,5 +1,5 @@
 import {
-  isSessionObjectService,
+  isActorService,
   useGetInvocationJournalWithInvocationV2,
   useListServices,
 } from '@restate/data-access-admin-api-hooks';
@@ -50,7 +50,7 @@ import { useInvocationsRecent } from '@restate/util-sidebar-nav';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { CardGrid } from '@restate/ui-card';
 import { Skeleton } from '@restate/ui-loading';
-import { sessionObjectKeyHref } from '@restate/features-virtual-object-instance';
+import { actorKeyHref } from '@restate/features-virtual-object-instance';
 
 const lastFailureContainer = tv({
   base: 'z-20 min-w-0 origin-bottom-right rounded-2xl p-0',
@@ -166,8 +166,8 @@ function Component() {
 
   const { OnboardingGuide } = useRestateContext();
   const { data: services } = useListServices();
-  const isSessionObject =
-    isSessionObjectService(
+  const isActor =
+    isActorService(
       services.get(String(journalAndInvocationData?.target_service_name)),
     ) ||
     Boolean(
@@ -175,16 +175,16 @@ function Component() {
         (entry) => entry.type === 'Attempt',
       ),
     );
-  const sessionObjectLinks = useMemo<ServiceTargetLinks | undefined>(() => {
+  const actorLinks = useMemo<ServiceTargetLinks | undefined>(() => {
     const service = journalAndInvocationData?.target_service_name;
     const key = journalAndInvocationData?.target_service_key;
     const handler = journalAndInvocationData?.target_handler_name;
-    if (!isSessionObject || !service || key === undefined) {
+    if (!isActor || !service || key === undefined) {
       return undefined;
     }
     const object = {
-      href: sessionObjectKeyHref(baseUrl, service, key),
-      ariaLabel: `Open Session Object ${service}/${key}`,
+      href: actorKeyHref(baseUrl, service, key),
+      ariaLabel: `Open Actor ${service}/${key}`,
     };
     return {
       service: object,
@@ -195,7 +195,7 @@ function Component() {
     };
   }, [
     baseUrl,
-    isSessionObject,
+    isActor,
     journalAndInvocationData?.target_handler_name,
     journalAndInvocationData?.target_service_key,
     journalAndInvocationData?.target_service_name,
@@ -228,9 +228,9 @@ function Component() {
               serviceKey={journalAndInvocationData.target_service_key}
               handler={journalAndInvocationData.target_handler_name}
               serviceType={journalAndInvocationData.target_service_ty}
-              isSessionObject={isSessionObject}
+              isActor={isActor}
               variant="header"
-              links={sessionObjectLinks}
+              links={actorLinks}
               className="min-w-0 flex-[0_1_auto]"
             />
           )}
@@ -266,7 +266,7 @@ function Component() {
               <InvocationDetailsCard
                 invocation={journalAndInvocationData}
                 vqueueSnapshot={journalAndInvocationData?.vqueueSnapshot}
-                isSessionObject={isSessionObject}
+                isActor={isActor}
               />
               <InvocationDeploymentCard invocation={journalAndInvocationData} />
             </>
@@ -363,7 +363,7 @@ function Component() {
                 id: 'journal',
                 label: (
                   <span className="inline-flex items-center">
-                    {isSessionObject ? 'Timeline' : 'Journal'}
+                    {isActor ? 'Timeline' : 'Journal'}
                     {OnboardingGuide && (
                       <OnboardingGuide stage="view-invocation" />
                     )}

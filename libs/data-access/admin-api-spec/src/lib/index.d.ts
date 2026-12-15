@@ -1531,10 +1531,10 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Query the database of a Session Object key
-     * @description Runs one read-only SQL statement on the committed state of a Session Object key. The leader of the key's partition runs it on the service's deployment.
+     * Query the database of an Actor key
+     * @description Runs one read-only SQL statement on the committed state of an Actor key. The leader of the key's partition runs it on the service's deployment.
      */
-    post: operations['query_session_object'];
+    post: operations['query_actor'];
     delete?: never;
     options?: never;
     head?: never;
@@ -4136,9 +4136,9 @@ export interface components {
       name?: string;
       attemptKey?: string;
       stepDepth?: number;
-      /** @description Database commits made inside this step (session objects). */
+      /** @description Database commits made inside this step (actors). */
       commits?: number;
-      /** @description Database commits made after this step ended, before the next step started (session objects). */
+      /** @description Database commits made after this step ended, before the next step started (actors). */
       commitsAfter?: number;
       isPending?: boolean;
       /** @enum {string} */
@@ -5000,7 +5000,7 @@ export interface components {
       /** @enum {string} */
       category?: 'command';
     };
-    /** @description A database commit of a session object, at the moment it was committed. */
+    /** @description A database commit of an actor, at the moment it was committed. */
     CommitJournalEntryV2: {
       /** @enum {string} */
       type?: 'Commit';
@@ -5282,7 +5282,7 @@ export interface components {
       range?: string;
       appliedFilters?: components['schemas']['FilterItem'][];
     };
-    SessionObjectQueryRequest: {
+    ActorQueryRequest: {
       /** @description One SQL statement. Writes are refused. */
       sql: string;
       params?: unknown[];
@@ -5292,7 +5292,7 @@ export interface components {
       maxRows?: number;
     };
     /** @description A SQL value: an integer past 2^53 is { $bigint }, a blob is { $blob } in base64. */
-    SessionObjectQueryValue:
+    ActorQueryValue:
       | (
           | number
           | string
@@ -5304,9 +5304,9 @@ export interface components {
             }
         )
       | null;
-    SessionObjectQueryResponse: {
+    ActorQueryResponse: {
       columns: string[];
-      rows: components['schemas']['SessionObjectQueryValue'][][];
+      rows: components['schemas']['ActorQueryValue'][][];
       truncated: boolean;
     };
   };
@@ -9424,21 +9424,21 @@ export interface operations {
       };
     };
   };
-  query_session_object: {
+  query_actor: {
     parameters: {
       query?: never;
       header?: never;
       path: {
-        /** @description Session Object name. */
+        /** @description Actor name. */
         service: string;
-        /** @description Session Object key. */
+        /** @description Actor key. */
         key: string;
       };
       cookie?: never;
     };
     requestBody: {
       content: {
-        'application/json': components['schemas']['SessionObjectQueryRequest'];
+        'application/json': components['schemas']['ActorQueryRequest'];
       };
     };
     responses: {
@@ -9448,7 +9448,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['SessionObjectQueryResponse'];
+          'application/json': components['schemas']['ActorQueryResponse'];
         };
       };
       400: {

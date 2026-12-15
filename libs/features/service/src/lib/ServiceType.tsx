@@ -1,4 +1,4 @@
-import { useSessionObjectNames } from '@restate/data-access-admin-api-hooks';
+import { useActorNames } from '@restate/data-access-admin-api-hooks';
 import type { ServiceType } from '@restate/data-access-admin-api-spec';
 import {
   SERVICE_TYPE_LABELS,
@@ -29,20 +29,20 @@ export function ServiceType({
   variant?: 'default' | 'subtle';
   className?: string;
 }) {
-  const sessionObjectNames = useSessionObjectNames();
-  const isSessionObject =
+  const actorNames = useActorNames();
+  const isActor =
     type === 'VirtualObject' &&
     service !== undefined &&
-    sessionObjectNames.has(service);
+    actorNames.has(service);
   return (
     <Badge intent="info" size="sm" className={styles({ variant, className })}>
       <ServiceTypeExplainer
         type={type}
-        isSessionObject={isSessionObject}
+        isActor={isActor}
         variant="indicator-button"
         className="z-10"
       >
-        {isSessionObject ? 'Session Object' : type && SERVICE_TYPE_LABELS[type]}
+        {isActor ? 'Actor' : type && SERVICE_TYPE_LABELS[type]}
       </ServiceTypeExplainer>
     </Badge>
   );

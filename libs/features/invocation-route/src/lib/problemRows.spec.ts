@@ -169,7 +169,7 @@ describe('getRowProblem', () => {
     ).toBeUndefined();
   });
 
-  it('counts failed session attempts', () => {
+  it('counts failed actor attempts', () => {
     const attempt = (fields: Record<string, unknown>) =>
       row({
         index: 1,
@@ -793,7 +793,7 @@ describe('filterJournalRows', () => {
     expect(matches).toBe(1);
   });
 
-  it('keeps only failed attempts of a session journal', () => {
+  it('keeps only failed attempts of an actor journal', () => {
     const attempt = (index: number, fields: Record<string, unknown> = {}) =>
       ({
         index,
@@ -802,7 +802,7 @@ describe('filterJournalRows', () => {
         attemptKey: `attempt-${index}`,
         ...fields,
       }) as JournalEntryV2;
-    const sessionRows = [
+    const actorRows = [
       row({ index: 0, category: 'event', type: 'Event: Created' } as never),
       row(attempt(1, { outcome: 'suspended' })),
       row(
@@ -818,13 +818,13 @@ describe('filterJournalRows', () => {
       row(attempt(4, { outcome: 'suspended' })),
     ];
     const problems = findProblems(
-      sessionRows,
+      actorRows,
       new Map(),
       noChildren,
       nothingCompleted,
     );
     const { rows: shown } = filterJournalRows(
-      sessionRows,
+      actorRows,
       { problemsOnly: true, query: '' },
       problems.kindByRow,
     );

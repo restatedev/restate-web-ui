@@ -13,9 +13,9 @@ export default [
     index('routes/virtual-objects.tsx'),
     route(':service/:key', 'routes/virtual-object-instance.tsx'),
   ]),
-  ...prefix('session-objects', [
-    index('routes/session-objects.tsx'),
-    route(':service/:key', 'routes/session-object-key.tsx'),
+  ...prefix('actors', [
+    index('routes/actors.tsx'),
+    route(':service/:key', 'routes/actor-key.tsx'),
   ]),
   ...prefix('workflows', [
     index('routes/workflows.tsx'),

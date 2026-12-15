@@ -429,7 +429,7 @@ export function JournalV2({
       ),
     [data],
   );
-  const isSessionJournal = useMemo(() => {
+  const isActorJournal = useMemo(() => {
     const invocations = Object.values(data ?? {});
     return (
       invocations.length > 0 &&
@@ -441,7 +441,7 @@ export function JournalV2({
   const journalDetail = useJournalDetail({
     hasHiddenEntries: hiddenEntryMatchersByInvocation.size > 0,
     hasCommits,
-    isSessionJournal,
+    isActorJournal,
   });
   const detail = withTimeline ? journalDetail.detail : COMPACT_DETAIL;
 

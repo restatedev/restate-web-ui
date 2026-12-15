@@ -37,10 +37,10 @@ import {
 } from './journalCache.js';
 import { toVqueueStatus } from './vqueue.js';
 import {
-  convertSessionEvents,
-  isSessionEvent,
-  isSessionJournal,
-} from '../sessionJournal.js';
+  convertActorEvents,
+  isActorEvent,
+  isActorJournal,
+} from '../actorJournal.js';
 import {
   focusEntryQuery,
   getVqueueSnapshot,
@@ -162,11 +162,11 @@ function convertJournalEntries(
     signalEntriesByName: new Map<string, JournalEntryV2[]>(),
   };
 
-  const isSession = isSessionJournal(eventRows);
-  const sessionEventRows = isSession ? eventRows.filter(isSessionEvent) : [];
-  if (isSession) {
+  const isActor = isActorJournal(eventRows);
+  const actorEventRows = isActor ? eventRows.filter(isActorEvent) : [];
+  if (isActor) {
     eventRows = eventRows.filter(
-      (row) => !isSessionEvent(row) && row.event_type !== 'TransientError',
+      (row) => !isActorEvent(row) && row.event_type !== 'TransientError',
     );
   }
 
@@ -236,19 +236,19 @@ function convertJournalEntries(
     ...futureEntries,
     ...lifeCycleEntries,
   ]);
-  if (!isSession) {
+  if (!isActor) {
     return sorted;
   }
-  const sessionEntries = convertSessionEvents(
-    sessionEventRows,
+  const actorEntries = convertActorEvents(
+    actorEventRows,
     allocateSyntheticIndex,
   ) as JournalEntryV2[];
-  return mergeByStart(sorted, sessionEntries);
+  return mergeByStart(sorted, actorEntries);
 }
 
 function mergeByStart(
   entries: JournalEntryV2[],
-  sessionEntries: JournalEntryV2[],
+  actorEntries: JournalEntryV2[],
 ) {
   const time = (entry?: JournalEntryV2) =>
     entry?.start ? new Date(entry.start).getTime() : -Infinity;
@@ -263,14 +263,14 @@ function mergeByStart(
       entry.type !== 'Running';
     while (
       isLater &&
-      next < sessionEntries.length &&
-      time(sessionEntries[next]) <= time(entry)
+      next < actorEntries.length &&
+      time(actorEntries[next]) <= time(entry)
     ) {
-      merged.push(sessionEntries[next++]!);
+      merged.push(actorEntries[next++]!);
     }
     merged.push(entry);
   }
-  return [...merged, ...sessionEntries.slice(next)];
+  return [...merged, ...actorEntries.slice(next)];
 }
 
 function journalEntriesSql(
@@ -324,7 +324,7 @@ export async function getInvocationJournalV2(
   const rawInvocation = invocationQuery.rows.at(0);
   let journalRows = journalQuery.rows as JournalRawEntry[];
   let eventRows = eventsQuery.rows as JournalEventRow[];
-  if (isSessionJournal(eventRows)) {
+  if (isActorJournal(eventRows)) {
     const orderedEventsQuery = await this.query(
       `SELECT lsn, after_journal_entry_index, appended_at, event_type, event_json from sys_journal_events WHERE id = ${invocationIdSql} ORDER BY lsn`,
       'invocations/journal-events',

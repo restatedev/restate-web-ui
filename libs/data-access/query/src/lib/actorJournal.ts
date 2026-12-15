@@ -1,6 +1,6 @@
 import type { JournalEntryV2 } from '@restate/data-access-admin-api-spec';
 
-export type SessionEventRow = {
+export type ActorEventRow = {
   lsn?: number;
   appended_at?: string;
   event_type?: string;
@@ -35,7 +35,7 @@ type Action = {
   parent_span_id?: number;
   members?: Action[];
 };
-type SessionEvent = Action & {
+type ActorEvent = Action & {
   ty?: string;
   attempt?: number;
   span_id?: number;
@@ -81,7 +81,7 @@ export type AttemptEntry = {
   stepCount: number;
 };
 
-const SESSION_EVENT_TYPES = new Set([
+const ACTOR_EVENT_TYPES = new Set([
   'AttemptStarted',
   'AttemptEnded',
   'SpanStarted',
@@ -90,17 +90,17 @@ const SESSION_EVENT_TYPES = new Set([
   'ResultReceived',
 ]);
 
-export function isSessionJournal(rows: SessionEventRow[]) {
+export function isActorJournal(rows: ActorEventRow[]) {
   return rows.some((row) => row.event_type === 'AttemptStarted');
 }
 
-export function isSessionEvent(row: SessionEventRow) {
-  return SESSION_EVENT_TYPES.has(String(row.event_type));
+export function isActorEvent(row: ActorEventRow) {
+  return ACTOR_EVENT_TYPES.has(String(row.event_type));
 }
 
-function parse(row: SessionEventRow): SessionEvent | undefined {
+function parse(row: ActorEventRow): ActorEvent | undefined {
   try {
-    return JSON.parse(row.event_json ?? '') as SessionEvent;
+    return JSON.parse(row.event_json ?? '') as ActorEvent;
   } catch {
     return undefined;
   }
@@ -185,7 +185,7 @@ function stepSignature(entry: StepEntry, depth: number) {
   ].join('|');
 }
 
-function parseAttempts(rows: SessionEventRow[]) {
+function parseAttempts(rows: ActorEventRow[]) {
   const attempts = new Map<number, ParsedAttempt>();
   const callByResultId = new Map<number, StepEntry>();
 
@@ -408,8 +408,8 @@ function attemptSignature(attempt: ParsedAttempt) {
   ]);
 }
 
-export function convertSessionEvents(
-  rows: SessionEventRow[],
+export function convertActorEvents(
+  rows: ActorEventRow[],
   allocateIndex: () => number,
 ): (AttemptEntry | StepEntry)[] {
   const { attempts } = parseAttempts(rows);

@@ -38,8 +38,7 @@ export const DETAIL_CATEGORY_DESCRIPTIONS: Record<DetailCategory, string> = {
   lifecycle: 'Past suspensions and pauses',
   hidden:
     'Entries the service/handler marked hidden by default in the metadata',
-  commits:
-    'Each write to a Session Object’s database, at the moment it was committed',
+  commits: 'Each write to an Actor’s database, at the moment it was committed',
   size: 'Approximate byte size shown next to each payload',
 };
 
@@ -63,7 +62,7 @@ export const COMPACT_DETAIL: JournalDetail = Object.freeze({
 // links are stable regardless of click order. Memoized on the `?detail=`
 // values only, so live-poll re-renders and other query params (such as
 // `?show=`) don't churn `useProcessedJournal`.
-const SESSION_CATEGORIES: ReadonlySet<DetailCategory> = new Set([
+const ACTOR_CATEGORIES: ReadonlySet<DetailCategory> = new Set([
   'hidden',
   'commits',
   'size',
@@ -72,11 +71,11 @@ const SESSION_CATEGORIES: ReadonlySet<DetailCategory> = new Set([
 export function useJournalDetail({
   hasHiddenEntries = false,
   hasCommits = false,
-  isSessionJournal = false,
+  isActorJournal = false,
 }: {
   hasHiddenEntries?: boolean;
   hasCommits?: boolean;
-  isSessionJournal?: boolean;
+  isActorJournal?: boolean;
 } = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -102,9 +101,9 @@ export function useJournalDetail({
         (category) =>
           (category !== 'hidden' || hasHiddenEntries) &&
           (category !== 'commits' || hasCommits) &&
-          (!isSessionJournal || SESSION_CATEGORIES.has(category)),
+          (!isActorJournal || ACTOR_CATEGORIES.has(category)),
       ),
-    [hasCommits, hasHiddenEntries, isSessionJournal],
+    [hasCommits, hasHiddenEntries, isActorJournal],
   );
 
   const selectedCategories = useMemo(

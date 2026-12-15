@@ -4,7 +4,7 @@ import {
   useGetVirtualObjectLock,
   useGetVirtualObjectStats,
   useServiceDetails,
-  isSessionObjectService,
+  isActorService,
 } from '@restate/data-access-admin-api-hooks';
 import {
   formatVirtualObjectInstanceIdentity,
@@ -24,7 +24,7 @@ import { RestateError } from '@restate/util-errors';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useMemo } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router';
-import { sessionObjectKeyHref } from './sessionObjects';
+import { actorKeyHref } from './actors';
 import { CardGrid } from '@restate/ui-card';
 import {
   virtualObjectInstanceTabFromSearch,
@@ -108,13 +108,8 @@ function Component() {
     refetchOnWindowFocus: false,
     staleTime: 0,
   });
-  if (
-    scope === undefined &&
-    isSessionObjectService(serviceMetadata ?? undefined)
-  ) {
-    return (
-      <Navigate to={sessionObjectKeyHref(baseUrl, service, key)} replace />
-    );
+  if (scope === undefined && isActorService(serviceMetadata ?? undefined)) {
+    return <Navigate to={actorKeyHref(baseUrl, service, key)} replace />;
   }
   return (
     <SnapshotTimeProvider lastSnapshot={lockDataUpdatedAt}>

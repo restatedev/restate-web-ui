@@ -1,7 +1,7 @@
 import { IconName } from '@restate/ui-icons';
 import {
   useServiceCatalog,
-  useSessionObjectServices,
+  useActorServices,
 } from '@restate/data-access-admin-api-hooks';
 import { ContentPanel, isTabStateParam } from '@restate/ui-content-panel';
 import { ListPageHeader } from '@restate/ui-layout';
@@ -55,20 +55,17 @@ function Component() {
     isPending: isServicesPending,
     error: servicesError,
   } = useServiceCatalog();
-  const { services: sessionObjects } = useSessionObjectServices();
+  const { services: actors } = useActorServices();
   const services = useMemo(() => {
-    const sessionObjectNames = new Set(
-      sessionObjects.map((service) => service.name),
-    );
+    const actorNames = new Set(actors.map((service) => service.name));
     return Array.from(serviceData.values())
       .filter(
         (service) =>
-          service.ty === 'VirtualObject' &&
-          !sessionObjectNames.has(service.name),
+          service.ty === 'VirtualObject' && !actorNames.has(service.name),
       )
       .map((service) => service.name)
       .sort((a, b) => a.localeCompare(b));
-  }, [serviceData, sessionObjects]);
+  }, [serviceData, actors]);
   const requestedService = searchParams.get(SERVICE_QUERY_PARAM);
   const selectedService =
     services.find((service) => service === requestedService) ??

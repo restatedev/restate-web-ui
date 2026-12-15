@@ -4,7 +4,7 @@ import {
   useInvocationTransitionSort,
   useListDeployments,
   useListServices,
-  useSessionObjectNames,
+  useActorNames,
 } from '@restate/data-access-admin-api-hooks';
 import {
   type Deployment,
@@ -29,8 +29,8 @@ import {
 } from '@restate/features-register-deployment';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
-  sessionObjectKeyHref,
-  sessionObjectsHref,
+  actorKeyHref,
+  actorsHref,
   virtualObjectInstanceHref,
 } from '@restate/features-virtual-object-instance';
 import {
@@ -234,7 +234,7 @@ export function useCommandSections(
   const { baseUrl, tunnel } = useRestateContext();
   const [searchParams] = useSearchParams();
   const { data: services } = useListServices();
-  const sessionObjectNames = useSessionObjectNames();
+  const actorNames = useActorNames();
   const { data: deploymentsData } = useListDeployments();
   const { getLastQuery } = useInvocationsLastQuery();
   const queryHistory = useQueryHistory();
@@ -310,14 +310,20 @@ export function useCommandSections(
         href: toPage(`${baseUrl}/virtual-objects`),
         keywords: ['objects', 'keys', 'instances'],
       },
-      ...(sessionObjectNames.size > 0
+      ...(actorNames.size > 0
         ? [
             {
-              id: 'page:session-objects',
-              label: 'Session Objects',
+              id: 'page:actors',
+              label: 'Actors',
               icon: IconName.TableProperties,
-              href: toPage(sessionObjectsHref(baseUrl)),
-              keywords: ['sessions', 'agents', 'keys', 'database', 'sqlite'],
+              href: toPage(actorsHref(baseUrl)),
+              keywords: [
+                'session objects',
+                'agents',
+                'keys',
+                'database',
+                'sqlite',
+              ],
             },
           ]
         : []),
@@ -498,7 +504,7 @@ export function useCommandSections(
     };
   }, [
     services,
-    sessionObjectNames,
+    actorNames,
     baseUrl,
     transitionSort,
     hasLastQuery,
@@ -741,20 +747,16 @@ export function useCommandSections(
         }
       }
       if (service?.ty === 'VirtualObject') {
-        const isSessionObject = sessionObjectNames.has(service.name);
+        const isActor = actorNames.has(service.name);
         matches.push({
           id: `match:object:${service.name}/${rest}`,
           label: `${service.name}/${rest}`,
-          description: isSessionObject
-            ? 'Session Object'
-            : 'Virtual Object instance',
+          description: isActor ? 'Actor' : 'Virtual Object instance',
           hint: 'Go to',
-          icon: isSessionObject
-            ? IconName.TableProperties
-            : IconName.VirtualObject,
+          icon: isActor ? IconName.TableProperties : IconName.VirtualObject,
           href: toPage(
-            isSessionObject
-              ? sessionObjectKeyHref(baseUrl, service.name, rest)
+            isActor
+              ? actorKeyHref(baseUrl, service.name, rest)
               : virtualObjectInstanceHref(baseUrl, {
                   service: service.name,
                   key: rest,
@@ -946,7 +948,7 @@ export function useCommandSections(
     extensionActions,
     extensionSections,
     services,
-    sessionObjectNames,
+    actorNames,
     deployments,
     baseUrl,
     toPage,

@@ -1,6 +1,6 @@
 export * from './lib/virtual-object-instance.route';
 export * from './lib/virtual-objects.route';
-export * from './lib/session-objects.route';
-export * from './lib/session-object-key.route';
-export { sessionObjectKeyHref, sessionObjectsHref } from './lib/sessionObjects';
+export * from './lib/actors.route';
+export * from './lib/actor-key.route';
+export { actorKeyHref, actorsHref } from './lib/actors';
 export { VirtualObjectInstances } from './lib/VirtualObjectInstances';

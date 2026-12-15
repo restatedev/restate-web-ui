@@ -1,5 +1,5 @@
 export * from './lib/hooks';
-export * from './lib/sessionObject';
+export * from './lib/actor';
 export {
   useInvocationStatusCheck,
   type InvocationStatusCheckData,

@@ -13,7 +13,7 @@ import {
   virtualObjectScopeFromSearch,
   type VirtualObjectInstanceIdentity,
 } from '@restate/features-virtual-object-instance';
-import { useSessionObjectNames } from '@restate/data-access-admin-api-hooks';
+import { useActorNames } from '@restate/data-access-admin-api-hooks';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router';
 
@@ -168,11 +168,11 @@ export function VirtualObjectsSidebarItem({
   preserveSearchParams = true,
 }: VirtualObjectsSidebarItemProps) {
   const path = `${baseUrl}${VIRTUAL_OBJECTS_PATH}`;
-  const sessionObjectNames = useSessionObjectNames();
+  const actorNames = useActorNames();
   const isShown = useCallback(
     (identity: VirtualObjectInstanceIdentity) =>
-      !sessionObjectNames.has(identity.service),
-    [sessionObjectNames],
+      !actorNames.has(identity.service),
+    [actorNames],
   );
   const hrefOf = useCallback(
     (identity: VirtualObjectInstanceIdentity) =>

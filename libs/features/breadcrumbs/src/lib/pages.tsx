@@ -88,16 +88,16 @@ export const virtualObjectsCrumb: CrumbFragment = {
   icon: IconName.VirtualObject,
 };
 
-export const sessionObjectsCrumb: CrumbFragment = {
+export const actorsCrumb: CrumbFragment = {
   kind: 'list',
-  resource: 'session-objects',
-  label: 'Session Objects',
+  resource: 'actors',
+  label: 'Actors',
   icon: IconName.TableProperties,
 };
 
-export const sessionObjectKeyCrumb: CrumbFragment = {
+export const actorKeyCrumb: CrumbFragment = {
   kind: 'detail',
-  resource: 'session-objects',
+  resource: 'actors',
   label: (params) => `${params['service'] ?? ''} / ${params['key'] ?? ''}`,
   icon: IconName.TableProperties,
 };
@@ -231,10 +231,10 @@ export function createBreadcrumbPages(options?: {
       pattern: `${prefix}/virtual-objects/:service/:key`,
       ...virtualObjectInstanceCrumb,
     },
-    { pattern: `${prefix}/session-objects`, ...sessionObjectsCrumb },
+    { pattern: `${prefix}/actors`, ...actorsCrumb },
     {
-      pattern: `${prefix}/session-objects/:service/:key`,
-      ...sessionObjectKeyCrumb,
+      pattern: `${prefix}/actors/:service/:key`,
+      ...actorKeyCrumb,
     },
     { pattern: `${prefix}/workflows`, ...workflowsCrumb },
     {

@@ -19,7 +19,7 @@ import {
 import { ServicePlaygroundEmbed } from '@restate/features-service';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
-  sessionObjectsHref,
+  actorsHref,
   VirtualObjectInstances,
 } from '@restate/features-virtual-objects-route';
 import { WorkflowRuns } from '@restate/features-workflows-route';
@@ -80,7 +80,7 @@ export function ServiceDetails({
   handlers,
   selectedHandler,
   isServicePublic,
-  isSessionObject,
+  isActor,
   hasPlayground,
   tab,
   isPending,
@@ -91,7 +91,7 @@ export function ServiceDetails({
   handlers: Handler[];
   selectedHandler?: string;
   isServicePublic: boolean;
-  isSessionObject: boolean;
+  isActor: boolean;
   hasPlayground: boolean;
   tab: ServiceTab;
   isPending: boolean;
@@ -116,10 +116,10 @@ export function ServiceDetails({
   const keyedTab =
     keyedServiceTab(serviceType) ??
     (!serviceType && (tab === 'runs' || tab === 'instances') ? tab : undefined);
-  const sessionObjectsTabHref = isSessionObject
-    ? `${sessionObjectsHref(baseUrl)}?${new URLSearchParams({ service })}`
+  const actorsTabHref = isActor
+    ? `${actorsHref(baseUrl)}?${new URLSearchParams({ service })}`
     : undefined;
-  const keyedBodyTab = sessionObjectsTabHref ? undefined : keyedTab;
+  const keyedBodyTab = actorsTabHref ? undefined : keyedTab;
   const activeTab =
     ((tab === 'runs' || tab === 'instances') && tab !== keyedBodyTab) ||
     (tab === 'playground' && !hasPlayground)
@@ -143,12 +143,12 @@ export function ServiceDetails({
             />
           ),
         },
-        ...(sessionObjectsTabHref
+        ...(actorsTabHref
           ? [
               {
                 id: 'instances',
-                label: 'Session Objects',
-                href: sessionObjectsTabHref,
+                label: 'Actors',
+                href: actorsTabHref,
               },
             ]
           : keyedTab
@@ -188,7 +188,7 @@ export function ServiceDetails({
       hasPlayground,
       isPending,
       keyedTab,
-      sessionObjectsTabHref,
+      actorsTabHref,
       tabBadge,
       isTabBadgeLoading,
     ],

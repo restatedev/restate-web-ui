@@ -1,4 +1,4 @@
-import { useSessionObjectServices } from '@restate/data-access-admin-api-hooks';
+import { useActorServices } from '@restate/data-access-admin-api-hooks';
 import {
   InvocationStatusBadge,
   InvocationTableDate,
@@ -66,17 +66,17 @@ import { type SortDescriptor } from 'react-aria-components';
 import { Form, useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
   ACTIVITY_ORDER,
-  sessionObjectKeyHref,
-  type SessionObjectActivity,
-  type SessionObjectKeyRow,
-  type SessionObjectSort,
-  type SessionObjectSortColumn,
-  useSessionObjectKeys,
-} from './sessionObjects';
+  actorKeyHref,
+  type ActorActivity,
+  type ActorKeyRow,
+  type ActorSort,
+  type ActorSortColumn,
+  useActorKeys,
+} from './actors';
 import {
   createVirtualObjectKeyFilter,
   readVirtualObjectFilters,
-  SESSION_OBJECT_FILTER_SCHEMA,
+  ACTOR_FILTER_SCHEMA,
   toVirtualObjectFilters,
   writeVirtualObjectFilters,
 } from './virtual-objects.filters';
@@ -88,9 +88,9 @@ const SORT_ORDER_QUERY_PARAM = 'sort_order';
 const ALL = '';
 const ANY_ACTIVITY = 'all';
 
-type StatusFilter = SessionObjectActivity | typeof ANY_ACTIVITY;
+type StatusFilter = ActorActivity | typeof ANY_ACTIVITY;
 
-function isActivity(value: string | null): value is SessionObjectActivity {
+function isActivity(value: string | null): value is ActorActivity {
   return ACTIVITY_ORDER.some((activity) => activity === value);
 }
 
@@ -133,12 +133,12 @@ const columns: PanelTableColumn<ColumnId>[] = [
   },
 ];
 
-const SORT_ITEMS: SortMenuItem<SessionObjectSortColumn>[] = [
+const SORT_ITEMS: SortMenuItem<ActorSortColumn>[] = [
   { id: 'lastCall', label: 'Last invoked' },
   { id: 'created', label: 'Created' },
 ];
 
-function sortFromParams(searchParams: URLSearchParams): SessionObjectSort {
+function sortFromParams(searchParams: URLSearchParams): ActorSort {
   const field = searchParams.get(SORT_FIELD_QUERY_PARAM);
   return {
     column: SORT_ITEMS.find((item) => item.id === field)?.id ?? 'lastCall',
@@ -149,7 +149,7 @@ function sortFromParams(searchParams: URLSearchParams): SessionObjectSort {
   };
 }
 
-function withSort(searchParams: URLSearchParams, sort: SessionObjectSort) {
+function withSort(searchParams: URLSearchParams, sort: ActorSort) {
   const next = new URLSearchParams(searchParams);
   next.set(SORT_FIELD_QUERY_PARAM, sort.column);
   next.set(
@@ -159,7 +159,7 @@ function withSort(searchParams: URLSearchParams, sort: SessionObjectSort) {
   return next;
 }
 
-const ACTIVITY_LABELS: Record<SessionObjectActivity, string> = {
+const ACTIVITY_LABELS: Record<ActorActivity, string> = {
   running: 'Running',
   'backing-off': 'Backing off',
   paused: 'Paused',
@@ -180,14 +180,12 @@ const toolbarStyles = tv({
   },
 });
 
-const ACTIVITY_COUNT_TONES: Partial<
-  Record<SessionObjectActivity, RailCountTone>
-> = {
+const ACTIVITY_COUNT_TONES: Partial<Record<ActorActivity, RailCountTone>> = {
   'backing-off': 'warning',
   paused: 'warning',
 };
 
-const ACTIVITY_STYLES: Record<SessionObjectActivity, string> = {
+const ACTIVITY_STYLES: Record<ActorActivity, string> = {
   running: 'running',
   'backing-off': 'backing-off',
   paused: 'paused',
@@ -196,17 +194,14 @@ const ACTIVITY_STYLES: Record<SessionObjectActivity, string> = {
   idle: 'idle',
 };
 
-function countTone(
-  activity: SessionObjectActivity,
-  value: number,
-): RailCountTone {
+function countTone(activity: ActorActivity, value: number): RailCountTone {
   if (!value) {
     return 'empty';
   }
   return ACTIVITY_COUNT_TONES[activity] ?? 'neutral';
 }
 
-export function SessionObjectStatus({
+export function ActorStatus({
   status,
   handler,
 }: {
@@ -229,12 +224,12 @@ export function SessionObjectStatus({
   );
 }
 
-function SessionObjectsHeader() {
+function ActorsHeader() {
   return (
-    <ListPageHeader icon={IconName.TableProperties} title="Session Objects">
-      Each key of a Session Object keeps its own SQLite database. An invocation
-      runs in attempts: every attempt starts the handler from its first line and
-      picks up from what the database already holds.
+    <ListPageHeader icon={IconName.TableProperties} title="Actors">
+      Each key of an Actor keeps its own SQLite database. An invocation runs in
+      attempts: every attempt starts the handler from its first line and picks
+      up from what the database already holds.
     </ListPageHeader>
   );
 }
@@ -268,7 +263,7 @@ function Component() {
     services,
     isPending: isServicesPending,
     error: servicesError,
-  } = useSessionObjectServices();
+  } = useActorServices();
   const requested = searchParams.get(SERVICE_QUERY_PARAM) ?? ALL;
   const selected = services.some((service) => service.name === requested)
     ? requested
@@ -285,7 +280,7 @@ function Component() {
     () =>
       readVirtualObjectFilters(
         new URLSearchParams(searchString),
-        SESSION_OBJECT_FILTER_SCHEMA,
+        ACTOR_FILTER_SCHEMA,
       ),
     [searchString],
   );
@@ -344,11 +339,11 @@ function Component() {
     () => ({ column: sort.column, direction: sort.direction }),
     [sort],
   );
-  const changeSort = (next: SessionObjectSort) =>
+  const changeSort = (next: ActorSort) =>
     setSearchParams((previous) => withSort(previous, next), {
       preventScrollReset: true,
     });
-  const keys = useSessionObjectKeys({
+  const keys = useActorKeys({
     services: shownServices,
     keyFilters,
     now: now === ANY_ACTIVITY ? undefined : now,
@@ -369,7 +364,7 @@ function Component() {
         : undefined,
     [keys.hasMore, keys.isFetchingPage, keys.isLoadingMore, keys.loadMoreError],
   );
-  const tableItems = useMemo<(SessionObjectKeyRow | BatchBannerRow)[]>(
+  const tableItems = useMemo<(ActorKeyRow | BatchBannerRow)[]>(
     () => withBatchBanners(keys.pages, loadMoreState),
     [keys.pages, loadMoreState],
   );
@@ -475,7 +470,7 @@ function Component() {
     () => [
       {
         id: 'services',
-        title: 'Session Objects',
+        title: 'Actors',
         items: [
           {
             id: ALL,
@@ -497,7 +492,7 @@ function Component() {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <SessionObjectsHeader />
+      <ActorsHeader />
       <ContentPanel>
         <ContentPanelToolbar variant="search">
           <div className={toolbar.root()}>
@@ -511,7 +506,7 @@ function Component() {
                 <RailNavPicker
                   groups={groups}
                   selectedId={selected}
-                  aria-label="Session Object"
+                  aria-label="Actor"
                 />
               </>
             )}
@@ -528,7 +523,7 @@ function Component() {
             >
               <FilterBuilder
                 query={filterQuery}
-                schema={SESSION_OBJECT_FILTER_SCHEMA}
+                schema={ACTOR_FILTER_SCHEMA}
                 multiple
               >
                 <AddFilterTrigger
@@ -582,7 +577,7 @@ function Component() {
                     type="button"
                     variant="icon"
                     size="sm"
-                    aria-label="Refresh Session Objects"
+                    aria-label="Refresh Actors"
                     onClick={() => void keys.refetch()}
                     disabled={keys.isFetching}
                   >
@@ -592,35 +587,30 @@ function Component() {
                     />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent size="sm">
-                  Refresh Session Objects
-                </TooltipContent>
+                <TooltipContent size="sm">Refresh Actors</TooltipContent>
               </Tooltip>
             </div>
           </div>
         </ContentPanelToolbar>
         <ContentPanelBody>
           <RailLayout>
-            <Rail
-              aria-label="Session Objects"
-              resizeLabel="Resize Session Objects"
-            >
+            <Rail aria-label="Actors" resizeLabel="Resize Actors">
               <RailNav groups={nowGroups} selectedId={now} />
               <RailNav
                 groups={groups}
                 selectedId={selected}
                 isLoading={isServicesPending}
-                searchLabel="Find a Session Object"
-                emptyLabel={(query) => <>No Session Object matches “{query}”</>}
+                searchLabel="Find an Actor"
+                emptyLabel={(query) => <>No Actor matches “{query}”</>}
               />
             </Rail>
             <RailMain bottomSpace>
               <ContentPanelSection flush>
                 <SnapshotTimeProvider lastSnapshot={keys.dataUpdatedAt}>
                   <PanelTable
-                    aria-label="Session Object keys"
+                    aria-label="Actor keys"
                     columns={columns}
-                    columnWidthsStorageKey="session-object-keys-col-widths-v4"
+                    columnWidthsStorageKey="actor-keys-col-widths-v4"
                     sortDescriptor={sortDescriptor}
                     onSortChange={(descriptor) => {
                       const column = SORT_ITEMS.find(
@@ -650,9 +640,7 @@ function Component() {
                     onRowAction={(rowId) => {
                       const row = rows.find(({ id }) => id === rowId);
                       if (row) {
-                        navigate(
-                          sessionObjectKeyHref(baseUrl, row.service, row.key),
-                        );
+                        navigate(actorKeyHref(baseUrl, row.service, row.key));
                       }
                     }}
                     emptyPlaceholder={
@@ -660,7 +648,7 @@ function Component() {
                         <EmptyState
                           icon={IconName.TriangleAlert}
                           intent="danger"
-                          title="Couldn’t load Session Objects"
+                          title="Couldn’t load Actors"
                         >
                           <ErrorBanner error={error} className="w-full" />
                         </EmptyState>
@@ -670,12 +658,12 @@ function Component() {
                           title={
                             services.length
                               ? 'No keys yet'
-                              : 'No Session Objects registered'
+                              : 'No Actors registered'
                           }
                           description={
                             services.length
                               ? 'A key appears here after its first invocation.'
-                              : 'Register a deployment whose objects use @restatedev/sessions.'
+                              : 'Register a deployment built with @restatedev/actors.'
                           }
                         />
                       )
@@ -694,7 +682,7 @@ function Component() {
                       if (column.id === 'status') {
                         return (
                           <Cell>
-                            <SessionObjectStatus
+                            <ActorStatus
                               status={row.callStatus}
                               handler={row.activeHandler}
                             />
@@ -753,13 +741,9 @@ function Component() {
                         <Cell overflow="visible">
                           <VirtualObjectInstanceTarget
                             identity={{ service: row.service, key: row.key }}
-                            href={sessionObjectKeyHref(
-                              baseUrl,
-                              row.service,
-                              row.key,
-                            )}
+                            href={actorKeyHref(baseUrl, row.service, row.key)}
                             showService={!selected}
-                            entityLabel="Session Object"
+                            entityLabel="Actor"
                           />
                         </Cell>
                       );
@@ -799,4 +783,4 @@ function Component() {
   );
 }
 
-export const sessionObjects = { Component };
+export const actors = { Component };

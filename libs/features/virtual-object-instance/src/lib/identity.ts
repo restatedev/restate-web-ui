@@ -1,5 +1,5 @@
 export const VIRTUAL_OBJECTS_PATH = '/virtual-objects';
-export const SESSION_OBJECTS_PATH = '/session-objects';
+export const ACTORS_PATH = '/actors';
 export const VIRTUAL_OBJECT_SCOPE_QUERY_PARAM = 'scope';
 
 export interface VirtualObjectInstanceIdentity {
@@ -36,16 +36,12 @@ export function virtualObjectInstanceHref(
   return `${pathname}?${searchParams}`;
 }
 
-export function sessionObjectsHref(baseUrl: string) {
-  return `${baseUrl}${SESSION_OBJECTS_PATH}`;
+export function actorsHref(baseUrl: string) {
+  return `${baseUrl}${ACTORS_PATH}`;
 }
 
-export function sessionObjectKeyHref(
-  baseUrl: string,
-  service: string,
-  key: string,
-) {
-  return `${sessionObjectsHref(baseUrl)}/${encodeURIComponent(service)}/${encodeURIComponent(key)}`;
+export function actorKeyHref(baseUrl: string, service: string, key: string) {
+  return `${actorsHref(baseUrl)}/${encodeURIComponent(service)}/${encodeURIComponent(key)}`;
 }
 
 export function virtualObjectScopeFromSearch(

@@ -309,14 +309,14 @@ export function VirtualObjectInbox({
   dataUpdatedAt,
   error,
   isPending,
-  isSessionObject = false,
+  isActor = false,
 }: {
   identity: VirtualObjectInstanceIdentity;
   data?: InboxResponse;
   dataUpdatedAt?: number;
   error: Error | null;
   isPending: boolean;
-  isSessionObject?: boolean;
+  isActor?: boolean;
 }) {
   const rows = useMemo(() => data?.rows ?? [], [data?.rows]);
   const inboxFilters = useMemo(
@@ -330,9 +330,7 @@ export function VirtualObjectInbox({
     <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
       <InboxEntriesTable
         ariaLabel={
-          isSessionObject
-            ? 'Session Object inbox entries'
-            : 'Virtual Object inbox entries'
+          isActor ? 'Actor inbox entries' : 'Virtual Object inbox entries'
         }
         rows={rows}
         isPending={isPending}
@@ -341,7 +339,7 @@ export function VirtualObjectInbox({
         limit={data?.limit}
         emptyTitle="No inbox entries"
         emptyDescription={
-          isSessionObject
+          isActor
             ? 'Queued invocations will appear here.'
             : 'Queued invocations and state mutations will appear here.'
         }
@@ -358,13 +356,13 @@ export function VirtualObjectInvocations({
   dataUpdatedAt,
   error,
   isPending,
-  isSessionObject = false,
+  isActor = false,
 }: {
   data?: InvocationsResponse;
   dataUpdatedAt?: number;
   error: Error | null;
   isPending: boolean;
-  isSessionObject?: boolean;
+  isActor?: boolean;
 }) {
   const rows = useMemo<InboxEntry[]>(
     () =>
@@ -380,8 +378,8 @@ export function VirtualObjectInvocations({
     <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
       <InboxEntriesTable
         ariaLabel={
-          isSessionObject
-            ? 'Recent Session Object invocations'
+          isActor
+            ? 'Recent Actor invocations'
             : 'Recent Virtual Object invocations'
         }
         rows={rows}
@@ -391,7 +389,7 @@ export function VirtualObjectInvocations({
         limit={data?.limit}
         emptyTitle="No recent invocations"
         emptyDescription={
-          isSessionObject
+          isActor
             ? 'Invocations of this key will appear here while they are retained.'
             : 'Invocations for this Virtual Object will appear here while they are retained.'
         }

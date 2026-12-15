@@ -3765,15 +3765,15 @@
     "/internal/services/{service}/query/{key}": {
       "post": {
         "tags": ["service"],
-        "summary": "Query the database of a Session Object key",
-        "description": "Runs one read-only SQL statement on the committed state of a Session Object key. The leader of the key's partition runs it on the service's deployment.",
-        "operationId": "query_session_object",
+        "summary": "Query the database of an Actor key",
+        "description": "Runs one read-only SQL statement on the committed state of an Actor key. The leader of the key's partition runs it on the service's deployment.",
+        "operationId": "query_actor",
         "parameters": [
           {
             "name": "service",
             "in": "path",
             "required": true,
-            "description": "Session Object name.",
+            "description": "Actor name.",
             "schema": {
               "type": "string"
             }
@@ -3782,7 +3782,7 @@
             "name": "key",
             "in": "path",
             "required": true,
-            "description": "Session Object key.",
+            "description": "Actor key.",
             "schema": {
               "type": "string"
             }
@@ -3792,7 +3792,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SessionObjectQueryRequest"
+                "$ref": "#/components/schemas/ActorQueryRequest"
               }
             }
           },
@@ -3804,7 +3804,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SessionObjectQueryResponse"
+                  "$ref": "#/components/schemas/ActorQueryResponse"
                 }
               }
             }
@@ -6582,11 +6582,11 @@
           },
           "commits": {
             "type": "number",
-            "description": "Database commits made inside this step (session objects)."
+            "description": "Database commits made inside this step (actors)."
           },
           "commitsAfter": {
             "type": "number",
-            "description": "Database commits made after this step ended, before the next step started (session objects)."
+            "description": "Database commits made after this step ended, before the next step started (actors)."
           },
           "isPending": {
             "type": "boolean"
@@ -8272,7 +8272,7 @@
       },
       "CommitJournalEntryV2": {
         "type": "object",
-        "description": "A database commit of a session object, at the moment it was committed.",
+        "description": "A database commit of an actor, at the moment it was committed.",
         "properties": {
           "type": {
             "type": "string",
@@ -9067,7 +9067,7 @@
           }
         }
       },
-      "SessionObjectQueryRequest": {
+      "ActorQueryRequest": {
         "type": "object",
         "required": ["sql"],
         "properties": {
@@ -9090,7 +9090,7 @@
           }
         }
       },
-      "SessionObjectQueryValue": {
+      "ActorQueryValue": {
         "description": "A SQL value: an integer past 2^53 is { $bigint }, a blob is { $blob } in base64.",
         "oneOf": [
           {
@@ -9120,7 +9120,7 @@
         ],
         "nullable": true
       },
-      "SessionObjectQueryResponse": {
+      "ActorQueryResponse": {
         "type": "object",
         "required": ["columns", "rows", "truncated"],
         "properties": {
@@ -9135,7 +9135,7 @@
             "items": {
               "type": "array",
               "items": {
-                "$ref": "#/components/schemas/SessionObjectQueryValue"
+                "$ref": "#/components/schemas/ActorQueryValue"
               }
             }
           },

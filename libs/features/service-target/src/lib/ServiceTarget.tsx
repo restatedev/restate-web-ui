@@ -128,7 +128,7 @@ export interface ServiceTargetProps {
   serviceKey?: string;
   handler?: string;
   serviceType?: ServiceType | 'service' | 'virtual_object' | 'workflow';
-  isSessionObject?: boolean;
+  isActor?: boolean;
   showHandler?: boolean;
   links?: ServiceTargetLinks;
   className?: string;
@@ -247,19 +247,14 @@ function ServiceTargetDetails({
   serviceKey,
   handler,
   serviceType: resolvedServiceType,
-  isSessionObject,
+  isActor,
 }: Pick<
   ServiceTargetProps,
-  | 'scope'
-  | 'service'
-  | 'serviceKey'
-  | 'handler'
-  | 'serviceType'
-  | 'isSessionObject'
+  'scope' | 'service' | 'serviceKey' | 'handler' | 'serviceType' | 'isActor'
 >) {
   const { root: tooltip, term, description } = tooltipStyles();
-  const serviceLabel = isSessionObject
-    ? 'Session Object'
+  const serviceLabel = isActor
+    ? 'Actor'
     : resolvedServiceType === 'Service' ||
         resolvedServiceType === 'VirtualObject' ||
         resolvedServiceType === 'Workflow'
@@ -304,7 +299,7 @@ export function ServiceTargetContent({
   serviceKey,
   handler,
   serviceType,
-  isSessionObject = false,
+  isActor = false,
   showHandler = true,
   links,
   className,
@@ -386,7 +381,7 @@ export function ServiceTargetContent({
       serviceKey={serviceKey}
       handler={hasVisibleHandler ? handler : undefined}
       serviceType={resolvedServiceType}
-      isSessionObject={isSessionObject}
+      isActor={isActor}
     />
   );
   if (density === 'fit') {

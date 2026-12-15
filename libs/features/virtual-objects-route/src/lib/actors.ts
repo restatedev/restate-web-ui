@@ -1,6 +1,6 @@
 import {
   useSqlQueries,
-  type SessionObjectQueryValue,
+  type ActorQueryValue,
 } from '@restate/data-access-admin-api-hooks';
 import {
   type components,
@@ -11,7 +11,7 @@ import { useMemo, useState } from 'react';
 
 type ServiceMetadata = components['schemas']['ServiceMetadata'];
 
-export type SessionObjectActivity =
+export type ActorActivity =
   | 'running'
   | 'backing-off'
   | 'paused'
@@ -19,7 +19,7 @@ export type SessionObjectActivity =
   | 'queued'
   | 'idle';
 
-export interface SessionObjectKeyRow {
+export interface ActorKeyRow {
   id: string;
   service: string;
   key: string;
@@ -27,13 +27,13 @@ export interface SessionObjectKeyRow {
   calls: number;
   lastAt?: string;
   createdAt?: string;
-  activity: SessionObjectActivity;
+  activity: ActorActivity;
   activeHandler?: string;
   callStatus?: InvocationStatus;
   lastCallFailed?: boolean;
 }
 
-export const ACTIVITY_ORDER: SessionObjectActivity[] = [
+export const ACTIVITY_ORDER: ActorActivity[] = [
   'running',
   'backing-off',
   'paused',
@@ -42,23 +42,23 @@ export const ACTIVITY_ORDER: SessionObjectActivity[] = [
   'idle',
 ];
 
-export type SessionObjectSortColumn = 'lastCall' | 'created';
+export type ActorSortColumn = 'lastCall' | 'created';
 
-export interface SessionObjectSort {
-  column: SessionObjectSortColumn;
+export interface ActorSort {
+  column: ActorSortColumn;
   direction: 'ascending' | 'descending';
 }
 
-export interface SessionObjectKeyFilter {
+export interface ActorKeyFilter {
   operation: 'EQUALS' | 'CONTAINS';
   value: string;
 }
 
-export const SESSION_OBJECT_PAGE_SIZE = 250;
+export const ACTOR_PAGE_SIZE = 250;
 
 export {
-  sessionObjectKeyHref,
-  sessionObjectsHref,
+  actorKeyHref,
+  actorsHref,
 } from '@restate/features-virtual-object-instance';
 
 export function getViewNames(service?: ServiceMetadata) {
@@ -75,6 +75,22 @@ export function quoteSqlIdentifier(name: string) {
 
 function quoteSqlString(value: string) {
   return `'${value.replaceAll("'", "''")}'`;
+}
+
+export function useActorDatabaseSize(service: string, key: string) {
+  const [result] = useSqlQueries(
+    [
+      service && key
+        ? `SELECT sum(value_length) AS size FROM sys_object_state WHERE service_name = ${quoteSqlString(service)} AND service_key = ${quoteSqlString(key)}`
+        : '',
+    ],
+    { refetchOnMount: true, refetchOnWindowFocus: false, staleTime: 0 },
+  );
+  const row = rowsOf<{ size: number | null }>(result)[0];
+  return {
+    size: result?.isSuccess ? Number(row?.size ?? 0) : undefined,
+    refetch: () => result?.refetch(),
+  };
 }
 
 type QueueRow = {
@@ -115,7 +131,7 @@ type Cursor = { at?: string; lockName: string };
 
 const LIVE_STAGES = `stage IN ('inbox', 'running', 'suspended', 'paused')`;
 const SORT_SQL_COLUMNS: Record<
-  SessionObjectSortColumn,
+  ActorSortColumn,
   'last_enqueued_at' | 'created_at'
 > = {
   lastCall: 'last_enqueued_at',
@@ -123,7 +139,7 @@ const SORT_SQL_COLUMNS: Record<
 };
 const IS_IDLE_OF_LOCKS =
   'num_running = 0 AND num_paused = 0 AND num_suspended = 0';
-const ACTIVITY_PREDICATES: Record<SessionObjectActivity, string> = {
+const ACTIVITY_PREDICATES: Record<ActorActivity, string> = {
   running: 'num_running > 0',
   'backing-off': 'num_running = 0',
   paused: 'num_running = 0 AND num_paused > 0',
@@ -149,17 +165,14 @@ function likePattern(search: string) {
   return quoteSqlString(`%${escaped}%`);
 }
 
-function keyCondition(
-  services: ServiceMetadata[],
-  filter: SessionObjectKeyFilter,
-) {
+function keyCondition(services: ServiceMetadata[], filter: ActorKeyFilter) {
   if (filter.operation === 'EQUALS') {
     return `lock_name IN (${lockNameList(services.map((service) => `${service.name}/${filter.value}`))})`;
   }
   return `SUBSTR(lock_name, STRPOS(lock_name, '/') + 1) ILIKE ${likePattern(filter.value)}`;
 }
 
-function matchesKeyFilters(key: string, filters: SessionObjectKeyFilter[]) {
+function matchesKeyFilters(key: string, filters: ActorKeyFilter[]) {
   return filters.every((filter) =>
     filter.operation === 'EQUALS'
       ? key === filter.value
@@ -167,10 +180,7 @@ function matchesKeyFilters(key: string, filters: SessionObjectKeyFilter[]) {
   );
 }
 
-function baseWhere(
-  services: ServiceMetadata[],
-  keyFilters: SessionObjectKeyFilter[],
-) {
+function baseWhere(services: ServiceMetadata[], keyFilters: ActorKeyFilter[]) {
   const names = services.map((service) => quoteSqlString(service.name));
   return [
     `service_name IN (${names.join(', ')})`,
@@ -179,12 +189,12 @@ function baseWhere(
   ];
 }
 
-function orderBy(sort: SessionObjectSort) {
+function orderBy(sort: ActorSort) {
   const direction = sort.direction === 'ascending' ? 'ASC' : 'DESC';
   return `${SORT_SQL_COLUMNS[sort.column]} ${direction} NULLS LAST, lock_name ASC`;
 }
 
-function afterCursor(sort: SessionObjectSort, cursor: Cursor) {
+function afterCursor(sort: ActorSort, cursor: Cursor) {
   const column = SORT_SQL_COLUMNS[sort.column];
   const lockName = quoteSqlString(cursor.lockName);
   if (cursor.at === undefined) {
@@ -208,9 +218,9 @@ function pageQuery({
   cursor,
 }: {
   services: ServiceMetadata[];
-  keyFilters: SessionObjectKeyFilter[];
-  now?: SessionObjectActivity;
-  sort: SessionObjectSort;
+  keyFilters: ActorKeyFilter[];
+  now?: ActorActivity;
+  sort: ActorSort;
   retrying: string[];
   cursor?: Cursor;
 }) {
@@ -230,7 +240,7 @@ function pageQuery({
   if (cursor) {
     where.push(afterCursor(sort, cursor));
   }
-  return `SELECT id, service_name, lock_name, num_inbox, num_running, num_suspended, num_paused, num_finished, last_enqueued_at, created_at FROM sys_vqueue_meta WHERE ${where.join(' AND ')} ORDER BY ${orderBy(sort)} LIMIT ${SESSION_OBJECT_PAGE_SIZE + 1}`;
+  return `SELECT id, service_name, lock_name, num_inbox, num_running, num_suspended, num_paused, num_finished, last_enqueued_at, created_at FROM sys_vqueue_meta WHERE ${where.join(' AND ')} ORDER BY ${orderBy(sort)} LIMIT ${ACTOR_PAGE_SIZE + 1}`;
 }
 
 function byService(rows: QueueRow[]) {
@@ -263,7 +273,7 @@ function pageDetailQueries(rows: QueueRow[]) {
       .join(' OR ');
   return [
     `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, stage, status FROM sys_vqueues WHERE ${LIVE_STAGES} AND id IN (${rows.map((row) => quoteSqlString(row.id)).join(', ')})`,
-    `SELECT service_name, service_key, sum(value_length) AS size FROM state WHERE ${keysClause('service_name', 'service_key')} GROUP BY service_name, service_key`,
+    `SELECT service_name, service_key, sum(value_length) AS size FROM sys_object_state WHERE ${keysClause('service_name', 'service_key')} GROUP BY service_name, service_key`,
     `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, completion_result AS result, max(created_at) AS at FROM sys_invocation_status WHERE (${keysClause('target_service_name', 'target_service_key')}) AND completion_result IS NOT NULL GROUP BY target_service_name, target_service_key, target_handler_name, completion_result`,
   ];
 }
@@ -282,7 +292,7 @@ function activityOf(queue: QueueRow, retrying: Set<string>) {
 }
 
 const CALL_STATUS_OF_ACTIVITY: Record<
-  Exclude<SessionObjectActivity, 'idle'>,
+  Exclude<ActorActivity, 'idle'>,
   InvocationStatus
 > = {
   running: 'running',
@@ -292,23 +302,23 @@ const CALL_STATUS_OF_ACTIVITY: Record<
   queued: 'new',
 };
 
-const STAGE_OF_ACTIVITY: Partial<Record<SessionObjectActivity, string>> = {
+const STAGE_OF_ACTIVITY: Partial<Record<ActorActivity, string>> = {
   running: 'running',
   paused: 'paused',
   suspended: 'suspended',
   queued: 'inbox',
 };
 
-export function useSessionObjectKeys({
+export function useActorKeys({
   services,
   keyFilters,
   now,
   sort,
 }: {
   services: ServiceMetadata[];
-  keyFilters: SessionObjectKeyFilter[];
-  now?: SessionObjectActivity;
-  sort: SessionObjectSort;
+  keyFilters: ActorKeyFilter[];
+  now?: ActorActivity;
+  sort: ActorSort;
 }) {
   const options = {
     refetchOnMount: true,
@@ -367,7 +377,7 @@ export function useSessionObjectKeys({
   const pages = useMemo(
     () =>
       pageResults.map((result) =>
-        rowsOf<QueueRow>(result).slice(0, SESSION_OBJECT_PAGE_SIZE),
+        rowsOf<QueueRow>(result).slice(0, ACTOR_PAGE_SIZE),
       ),
     [pageResults],
   );
@@ -379,16 +389,16 @@ export function useSessionObjectKeys({
   const lastPage = pageResults.at(-1);
   const hasMore =
     (pageResults.length > 1 && Boolean(lastPage?.isPending)) ||
-    rowsOf<QueueRow>(lastPage).length > SESSION_OBJECT_PAGE_SIZE;
+    rowsOf<QueueRow>(lastPage).length > ACTOR_PAGE_SIZE;
 
   const keyPages = useMemo(() => {
     const viewsByService = new Map(
       services.map((service) => [service.name, getViewNames(service)]),
     );
     const retryingSet = new Set(retrying);
-    const byId = new Map<string, SessionObjectKeyRow>();
+    const byId = new Map<string, ActorKeyRow>();
     return pages.map((queues, index) => {
-      const pageRows: SessionObjectKeyRow[] = [];
+      const pageRows: ActorKeyRow[] = [];
       const [live, size, outcomes] = detailResults.slice(
         index * DETAILS_PER_PAGE,
         (index + 1) * DETAILS_PER_PAGE,
@@ -427,7 +437,7 @@ export function useSessionObjectKeys({
               ? entry.status === 'backing-off'
               : entry.stage === stage),
         );
-        const row: SessionObjectKeyRow = {
+        const row: ActorKeyRow = {
           id,
           service: queue.service_name,
           key,
@@ -455,7 +465,7 @@ export function useSessionObjectKeys({
       }
       return {
         rows: pageRows,
-        limit: SESSION_OBJECT_PAGE_SIZE,
+        limit: ACTOR_PAGE_SIZE,
         fetchedAt: pageResults[index]?.dataUpdatedAt,
       };
     });
@@ -473,7 +483,7 @@ export function useSessionObjectKeys({
     const waiting = Number(row.waiting ?? 0);
     const inbox = Number(row.inbox ?? 0);
     const retryingCount = Math.min(retrying.length, inbox);
-    const value: Record<SessionObjectActivity, number> = {
+    const value: Record<ActorActivity, number> = {
       running,
       'backing-off': retryingCount,
       paused,
@@ -489,7 +499,7 @@ export function useSessionObjectKeys({
     if (
       !last ||
       lastPage?.isFetching ||
-      rowsOf<QueueRow>(lastPage).length <= SESSION_OBJECT_PAGE_SIZE
+      rowsOf<QueueRow>(lastPage).length <= ACTOR_PAGE_SIZE
     ) {
       return;
     }
@@ -544,7 +554,7 @@ export function useSessionObjectKeys({
   };
 }
 
-export function formatSqlValue(value: SessionObjectQueryValue | undefined) {
+export function formatSqlValue(value: ActorQueryValue | undefined) {
   if (value === null || value === undefined) {
     return undefined;
   }

@@ -35,7 +35,7 @@ export const VIRTUAL_OBJECT_FILTER_SCHEMA = [
   scopeFilterSchema,
 ] satisfies QueryClauseSchema<QueryClauseType>[];
 
-export const SESSION_OBJECT_FILTER_SCHEMA = [
+export const ACTOR_FILTER_SCHEMA = [
   keyFilterSchema,
 ] satisfies QueryClauseSchema<QueryClauseType>[];
 

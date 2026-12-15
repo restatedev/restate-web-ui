@@ -13,7 +13,7 @@ import { Card, CardHeader, CardLinkRow, CardRow } from '@restate/ui-card';
 import { Copy } from '@restate/ui-copy';
 import { Icon, IconName } from '@restate/ui-icons';
 import type { ReactNode } from 'react';
-import { sessionObjectKeyHref } from '@restate/features-virtual-object-instance';
+import { actorKeyHref } from '@restate/features-virtual-object-instance';
 
 function CopyValue({ value }: { value: string }) {
   return (
@@ -86,11 +86,11 @@ function RelatedEntityRow({
 export function InvocationDetailsCard({
   invocation,
   vqueueSnapshot,
-  isSessionObject,
+  isActor,
 }: {
   invocation?: Invocation;
   vqueueSnapshot?: VqueueSnapshot;
-  isSessionObject?: boolean;
+  isActor?: boolean;
 }) {
   const { baseUrl } = useRestateContext();
   if (!invocation) return null;
@@ -144,18 +144,16 @@ export function InvocationDetailsCard({
       <CardHeader title="Details" icon={IconName.Info} />
       {isVirtualObject && entityLink && (
         <RelatedEntityRow
-          label={isSessionObject ? 'Session Object' : 'Virtual Object'}
-          icon={
-            isSessionObject ? IconName.TableProperties : IconName.VirtualObject
-          }
+          label={isActor ? 'Actor' : 'Virtual Object'}
+          icon={isActor ? IconName.TableProperties : IconName.VirtualObject}
           href={
-            isSessionObject
-              ? sessionObjectKeyHref(baseUrl, service, serviceKey)
+            isActor
+              ? actorKeyHref(baseUrl, service, serviceKey)
               : entityLink.href
           }
           ariaLabel={
-            isSessionObject
-              ? `Open Session Object ${service}/${serviceKey}`
+            isActor
+              ? `Open Actor ${service}/${serviceKey}`
               : entityLink.ariaLabel
           }
         >

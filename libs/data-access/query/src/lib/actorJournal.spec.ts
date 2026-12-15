@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   type AttemptEntry,
-  convertSessionEvents,
-  isSessionJournal,
-  type SessionEventRow,
-} from './sessionJournal.js';
+  convertActorEvents,
+  isActorJournal,
+  type ActorEventRow,
+} from './actorJournal.js';
 
-function row(ms: number, event: Record<string, unknown>): SessionEventRow {
+function row(ms: number, event: Record<string, unknown>): ActorEventRow {
   return {
     appended_at: new Date(ms).toISOString(),
     event_type: String(event['ty']),
@@ -37,15 +37,15 @@ function allocator() {
   return () => index++;
 }
 
-describe('convertSessionEvents', () => {
+describe('convertActorEvents', () => {
   it('folds consecutive attempts that did the same thing into one row', () => {
     const rows = [1, 2, 3].flatMap((attempt) =>
       failingAttempt(attempt, attempt * 1000),
     );
 
-    const entries = convertSessionEvents(rows, allocator());
+    const entries = convertActorEvents(rows, allocator());
 
-    expect(isSessionJournal(rows)).toBe(true);
+    expect(isActorJournal(rows)).toBe(true);
     expect(entries.filter((entry) => entry.type === 'Attempt')).toEqual([
       expect.objectContaining({
         attempt: 1,
@@ -89,7 +89,7 @@ describe('convertSessionEvents', () => {
       }),
     ];
 
-    const entries = convertSessionEvents(rows, allocator());
+    const entries = convertActorEvents(rows, allocator());
     const attempts = entries.filter(
       (entry): entry is AttemptEntry => entry.type === 'Attempt',
     );
@@ -150,7 +150,7 @@ describe('convertSessionEvents', () => {
       }),
     ];
 
-    const entries = convertSessionEvents(rows, allocator());
+    const entries = convertActorEvents(rows, allocator());
     const spans = entries.filter((entry) => entry.type === 'Span');
 
     expect(entries.filter((entry) => entry.type === 'Commit')).toEqual(
@@ -217,7 +217,7 @@ describe('convertSessionEvents', () => {
       }),
     ];
 
-    const spans = convertSessionEvents(rows, allocator()).filter(
+    const spans = convertActorEvents(rows, allocator()).filter(
       (entry) => entry.type === 'Span',
     );
 
@@ -259,7 +259,7 @@ describe('convertSessionEvents', () => {
       }),
     ];
 
-    const steps = convertSessionEvents(rows, allocator())
+    const steps = convertActorEvents(rows, allocator())
       .filter((entry) => entry.type !== 'Attempt')
       .map((entry) => [
         entry.type,

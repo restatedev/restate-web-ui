@@ -1,5 +1,5 @@
 import {
-  isSessionObjectService,
+  isActorService,
   useGetVirtualObjectInbox,
   useGetVirtualObjectInvocations,
   useGetVirtualObjectLock,
@@ -7,7 +7,7 @@ import {
   useServiceDetails,
 } from '@restate/data-access-admin-api-hooks';
 import { vqueuesForVirtualObjectInstanceHref } from '@restate/features-limits-route';
-import { sessionObjectsHref } from '@restate/features-virtual-object-instance';
+import { actorsHref } from '@restate/features-virtual-object-instance';
 import { useRestateContext } from '@restate/features-restate-context';
 import { ServiceTarget } from '@restate/features-service-target';
 import { Breadcrumbs } from '@restate/ui-breadcrumbs';
@@ -26,10 +26,11 @@ import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import {
-  SessionObjectDatabase,
-  SessionObjectDatabaseCard,
-  useSessionObjectTables,
-} from './SessionObjectDatabase';
+  ActorDatabase,
+  ActorDatabaseCard,
+  useActorTables,
+} from './ActorDatabase';
+import { useActorDatabaseSize } from './actors';
 import {
   VirtualObjectInbox,
   VirtualObjectInvocations,
@@ -60,7 +61,7 @@ function Component() {
     isPending,
   } = useServiceDetails(service, { enabled: Boolean(service) });
   const isUnavailable =
-    !isPending && !isSessionObjectService(serviceMetadata ?? undefined);
+    !isPending && !isActorService(serviceMetadata ?? undefined);
   const live = {
     refetchOnMount: true,
     refetchOnWindowFocus: false,
@@ -68,6 +69,7 @@ function Component() {
   } as const;
   const { data: lockData, dataUpdatedAt: lockDataUpdatedAt } =
     useGetVirtualObjectLock(service, key, undefined, live);
+  const databaseSize = useActorDatabaseSize(service, key);
   const { data: statsData, refetch: refetchStats } = useGetVirtualObjectStats(
     service,
     key,
@@ -82,8 +84,8 @@ function Component() {
     ...live,
     enabled: tab === 'inbox',
   });
-  const database = useSessionObjectTables(service, key, {
-    enabled: isSessionObjectService(serviceMetadata ?? undefined),
+  const database = useActorTables(service, key, {
+    enabled: isActorService(serviceMetadata ?? undefined),
   });
 
   const tabs = useMemo<ContentPanelTabs>(
@@ -104,7 +106,7 @@ function Component() {
       <div className="flex min-h-0 flex-1 flex-col pt-4 [--cp-toolbar-top:5rem] [--cp-toolbar-tuck:5rem] max-md:[--cp-toolbar-top:calc(0.75rem+var(--header-height,3.5rem)+0.5rem)] max-md:[--cp-toolbar-tuck:var(--cp-toolbar-top)]">
         <Header
           icon={IconName.TableProperties}
-          iconLabel="Session Object"
+          iconLabel="Actor"
           className="min-w-0"
           trail={<Breadcrumbs variant="flat" />}
         >
@@ -112,12 +114,12 @@ function Component() {
             service={service}
             serviceKey={key}
             serviceType="VirtualObject"
-            isSessionObject
+            isActor
             showHandler={false}
             links={{
               service: {
-                href: `${sessionObjectsHref(baseUrl)}?service=${encodeURIComponent(service)}`,
-                ariaLabel: `Open ${service} in Session Objects`,
+                href: `${actorsHref(baseUrl)}?service=${encodeURIComponent(service)}`,
+                ariaLabel: `Open ${service} in Actors`,
               },
               serviceKey: false,
             }}
@@ -130,8 +132,8 @@ function Component() {
           className="relative z-40 mx-5 mt-3"
         >
           <VirtualObjectLockHero lockHolder={lockData?.lockHolder} />
-          <SessionObjectDatabaseCard
-            size={statsData?.state?.totalSize}
+          <ActorDatabaseCard
+            size={databaseSize.size}
             tables={database.tables}
             isLoaded={database.isLoaded}
             error={database.error}
@@ -151,7 +153,7 @@ function Component() {
             <EmptyState
               icon={IconName.TriangleAlert}
               intent="danger"
-              title="Couldn’t load this Session Object"
+              title="Couldn’t load this Actor"
             >
               <ErrorBanner error={error} className="w-full" />
             </EmptyState>
@@ -160,7 +162,7 @@ function Component() {
           <div className="px-5 py-20">
             <EmptyState
               icon={IconName.Database}
-              title="Session Object not found"
+              title="Actor not found"
               description="The service may have been removed, or its handlers no longer keep a database."
             />
           </div>
@@ -172,14 +174,17 @@ function Component() {
             <ContentPanelBody bottomSpace={tab !== 'database'}>
               <ContentPanelSection flush>
                 {tab === 'database' ? (
-                  <SessionObjectDatabase
+                  <ActorDatabase
                     service={service}
                     objectKey={key}
                     tables={database.tables}
                     isPending={database.isPending}
                     isTruncated={database.isTruncated}
                     error={database.error}
-                    onRefresh={() => void refetchStats()}
+                    onRefresh={() => {
+                      void refetchStats();
+                      void databaseSize.refetch();
+                    }}
                   />
                 ) : tab === 'inbox' ? (
                   <VirtualObjectInbox
@@ -188,7 +193,7 @@ function Component() {
                     dataUpdatedAt={inbox.dataUpdatedAt}
                     error={inbox.error}
                     isPending={inbox.isPending}
-                    isSessionObject
+                    isActor
                   />
                 ) : (
                   <VirtualObjectInvocations
@@ -196,7 +201,7 @@ function Component() {
                     dataUpdatedAt={invocations.dataUpdatedAt}
                     error={invocations.error}
                     isPending={invocations.isPending}
-                    isSessionObject
+                    isActor
                   />
                 )}
               </ContentPanelSection>
@@ -208,4 +213,4 @@ function Component() {
   );
 }
 
-export const sessionObjectKey = { Component };
+export const actorKey = { Component };

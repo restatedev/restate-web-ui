@@ -1,7 +1,7 @@
 import { withConfirmation } from '@restate/ui-dialog';
 import { FormEvent } from 'react';
 import {
-  isSessionObjectService,
+  isActorService,
   useGetInvocation,
   useGetCachedInvocationJournalWithInvocationV2,
   useListDeployments,
@@ -80,18 +80,17 @@ function useRestartedInvocation() {
     enabled: Boolean(invocationId),
   });
   const { data: services } = useListServices();
-  const isSessionObject = isSessionObjectService(
+  const isActor = isActorService(
     services.get(String(invocation?.target_service_name)),
   );
-  return { invocationId, invocation, isSessionObject };
+  return { invocationId, invocation, isActor };
 }
 
 function RestartInvocationContent() {
   const [searchParams] = useSearchParams();
   const startFrom =
     searchParams.get(RESTART_AS_NEW_INVOCATION_FROM_QUERY_PARAM) || '0';
-  const { invocationId, invocation, isSessionObject } =
-    useRestartedInvocation();
+  const { invocationId, invocation, isActor } = useRestartedInvocation();
 
   const { data: listDeployments } = useListDeployments();
   const service = listDeployments?.services.get(
@@ -131,7 +130,7 @@ function RestartInvocationContent() {
     {
       refetchOnMount: false,
       staleTime: 0,
-      enabled: !!invocationId && !isSessionObject,
+      enabled: !!invocationId && !isActor,
     },
   );
 
@@ -142,7 +141,7 @@ function RestartInvocationContent() {
 
   return (
     <>
-      {!isSessionObject && (
+      {!isActor && (
         <FormFieldSelect
           className="mt-4 min-w-xs flex-auto basis-[calc(50%-var(--spacing)*2)] [&_button>*]:max-w-full"
           label={
@@ -320,10 +319,10 @@ function RestartInvocationContent() {
 }
 
 function RestartAlert() {
-  const { isSessionObject } = useRestartedInvocation();
+  const { isActor } = useRestartedInvocation();
   return (
     <>
-      {isSessionObject
+      {isActor
         ? 'This creates a new invocation that runs from the beginning with the original input, leaving the original unchanged.'
         : 'This creates a new invocation with the journal retained up to the selected action, leaving the original unchanged.'}{' '}
       The new invocation will have a{' '}

@@ -1,8 +1,8 @@
 import {
-  sessionObjectSqlHook,
-  useQuerySessionObject,
-  useRefreshSessionObjectDatabase,
-  type SessionObjectQueryValue,
+  actorSqlHook,
+  useQueryActor,
+  useRefreshActorDatabase,
+  type ActorQueryValue,
 } from '@restate/data-access-admin-api-hooks';
 import {
   QUERY_PARAM,
@@ -24,7 +24,7 @@ import { formatBytes, formatNumber } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import { useCallback, useMemo, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
-import { quoteSqlIdentifier } from './sessionObjects';
+import { quoteSqlIdentifier } from './actors';
 
 const TABLE_PARAM = 'table';
 const MAX_ROWS = 1_000;
@@ -32,7 +32,7 @@ const MAX_ROWS = 1_000;
 const TABLES_SQL =
   "SELECT m.name AS table_name, (SELECT json_group_array(p.name) FROM pragma_table_info(m.name) AS p) AS columns, instr(upper(m.sql), 'WITHOUT ROWID') = 0 AS has_rowid FROM sqlite_schema AS m WHERE m.type = 'table' AND substr(m.name, 1, 7) <> 'sqlite_' ORDER BY m.name";
 
-export interface SessionObjectTable {
+export interface ActorTable {
   name: string;
   rows?: number;
   columns: string[];
@@ -62,7 +62,7 @@ function sameStatement(a: string, b: string) {
   return normalize(a) === normalize(b);
 }
 
-function tableOfStatement(tables: SessionObjectTable[], statement: string) {
+function tableOfStatement(tables: ActorTable[], statement: string) {
   return tables.find(
     (table) =>
       sameStatement(statement, tableSql(table.name)) ||
@@ -73,12 +73,12 @@ function tableOfStatement(tables: SessionObjectTable[], statement: string) {
   );
 }
 
-export function useSessionObjectTables(
+export function useActorTables(
   service: string,
   key: string,
   { enabled }: { enabled: boolean },
 ) {
-  const tables = useQuerySessionObject(service, key, TABLES_SQL, { enabled });
+  const tables = useQueryActor(service, key, TABLES_SQL, { enabled });
   const schema = useMemo(
     () =>
       new Map(
@@ -96,8 +96,8 @@ export function useSessionObjectTables(
         `SELECT '${name.replaceAll("'", "''")}' AS name, count(*) AS n FROM ${quoteSqlIdentifier(name)}`,
     )
     .join(' UNION ALL ');
-  const counts = useQuerySessionObject(service, key, countsSql);
-  const result = useMemo<SessionObjectTable[]>(() => {
+  const counts = useQueryActor(service, key, countsSql);
+  const result = useMemo<ActorTable[]>(() => {
     const byName = new Map(
       counts.data?.rows.map((row) => [String(row[0]), Number(row[1])]) ?? [],
     );
@@ -119,7 +119,7 @@ export function useSessionObjectTables(
   };
 }
 
-function columnsOf(value: SessionObjectQueryValue | undefined) {
+function columnsOf(value: ActorQueryValue | undefined) {
   if (typeof value !== 'string') {
     return [];
   }
@@ -156,14 +156,14 @@ function DatabaseUnavailable({ error }: { error: Error }) {
   );
 }
 
-export function SessionObjectDatabaseCard({
+export function ActorDatabaseCard({
   size,
   tables,
   isLoaded,
   error,
 }: {
   size?: number;
-  tables: SessionObjectTable[];
+  tables: ActorTable[];
   isLoaded: boolean;
   error: Error | null;
 }) {
@@ -175,7 +175,7 @@ export function SessionObjectDatabaseCard({
         <div className="min-w-0 flex-auto">
           <div className="text-0.5xs font-medium text-muted">Size</div>
           <div className="mt-0.5 text-2xs text-subtle">
-            SQLite pages kept in this key’s state
+            SQLite pages kept for this key
           </div>
         </div>
         <CardHeroValue>
@@ -209,7 +209,7 @@ function RefreshDatabase({
   objectKey: string;
   onRefresh?: VoidFunction;
 }) {
-  const { refresh } = useRefreshSessionObjectDatabase(service, objectKey);
+  const { refresh } = useRefreshActorDatabase(service, objectKey);
   const [isRefreshing, setIsRefreshing] = useState(false);
   return (
     <HoverTooltip content="Refresh">
@@ -231,7 +231,7 @@ function RefreshDatabase({
   );
 }
 
-export function SessionObjectDatabase({
+export function ActorDatabase({
   service,
   objectKey,
   tables,
@@ -242,7 +242,7 @@ export function SessionObjectDatabase({
 }: {
   service: string;
   objectKey: string;
-  tables: SessionObjectTable[];
+  tables: ActorTable[];
   isPending: boolean;
   isTruncated?: boolean;
   error: Error | null;
@@ -263,7 +263,7 @@ export function SessionObjectDatabase({
     [startTable?.name],
   );
   const useKeyQuery = useMemo(
-    () => sessionObjectSqlHook(service, objectKey),
+    () => actorSqlHook(service, objectKey),
     [objectKey, service],
   );
   const schema = useMemo<SchemaTable[]>(

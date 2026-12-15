@@ -449,7 +449,7 @@ export function useProcessedJournal(
     let hiddenEntriesCount = 0;
     const repeatedCreatedEntries = new Set<CombinedJournalEntry>();
     const shownRowCounts = new Map<string, number>();
-    const sessionInvocationIds = new Set(
+    const actorInvocationIds = new Set(
       Object.entries(data ?? {})
         .filter(([, invocationData]) =>
           invocationData?.journal?.entries?.some(
@@ -483,7 +483,7 @@ export function useProcessedJournal(
       if (
         rawCombinedEntry.entry?.type === 'Running' &&
         rawCombinedEntry.entry.category === 'event' &&
-        sessionInvocationIds.has(rawCombinedEntry.invocationId)
+        actorInvocationIds.has(rawCombinedEntry.invocationId)
       ) {
         continue;
       }

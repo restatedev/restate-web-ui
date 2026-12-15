@@ -1,7 +1,7 @@
-import { useSessionObjectNames } from '@restate/data-access-admin-api-hooks';
+import { useActorNames } from '@restate/data-access-admin-api-hooks';
 import {
-  sessionObjectKeyHref,
-  sessionObjectsHref,
+  actorKeyHref,
+  actorsHref,
   type VirtualObjectInstanceIdentity,
 } from '@restate/features-virtual-object-instance';
 import { IconName } from '@restate/ui-icons';
@@ -9,42 +9,42 @@ import { SidebarNavItem } from '@restate/ui-layout';
 import { useCallback } from 'react';
 import { useKeyPageSubItems } from './VirtualObjectsSidebarItem';
 
-interface SessionObjectsSidebarItemProps {
+interface ActorsSidebarItemProps {
   baseUrl?: string;
   disabled?: boolean;
   preserveSearchParams?: boolean | string[];
 }
 
-export function SessionObjectsSidebarItem({
+export function ActorsSidebarItem({
   baseUrl = '',
   disabled,
   preserveSearchParams = true,
-}: SessionObjectsSidebarItemProps) {
-  const sessionObjectNames = useSessionObjectNames();
+}: ActorsSidebarItemProps) {
+  const actorNames = useActorNames();
   const isShown = useCallback(
     (identity: VirtualObjectInstanceIdentity) =>
-      sessionObjectNames.has(identity.service),
-    [sessionObjectNames],
+      actorNames.has(identity.service),
+    [actorNames],
   );
   const hrefOf = useCallback(
     (identity: VirtualObjectInstanceIdentity) =>
-      sessionObjectKeyHref(baseUrl, identity.service, identity.key),
+      actorKeyHref(baseUrl, identity.service, identity.key),
     [baseUrl],
   );
   const extraSubItems = useKeyPageSubItems({
-    path: sessionObjectsHref(baseUrl),
+    path: actorsHref(baseUrl),
     hrefOf,
     isShown,
     preserveSearchParams,
   });
-  if (sessionObjectNames.size === 0) {
+  if (actorNames.size === 0) {
     return null;
   }
   return (
     <SidebarNavItem
-      href={sessionObjectsHref(baseUrl)}
+      href={actorsHref(baseUrl)}
       icon={IconName.TableProperties}
-      label="Session Objects"
+      label="Actors"
       preserveSearchParams={preserveSearchParams}
       disabled={disabled}
       extraSubItems={extraSubItems}
