@@ -2,7 +2,10 @@ import type {
   components,
   JournalEntryV2,
 } from '@restate/data-access-admin-api-spec';
-import { isTargetInvocationEntry } from '@restate/features-invocation-ui';
+import {
+  isTargetInvocationEntry,
+  type JournalProblemTone,
+} from '@restate/features-invocation-ui';
 import type { CombinedJournalEntry } from './useProcessedJournal';
 
 export const SHOW_PARAM = 'show';
@@ -470,7 +473,7 @@ export function getChildIdsToCheck(
   return [...ids];
 }
 
-export type ProblemTone = 'danger' | 'warning' | 'info' | 'neutral';
+export type ProblemTone = JournalProblemTone;
 
 export interface ProblemStats {
   failed: number;

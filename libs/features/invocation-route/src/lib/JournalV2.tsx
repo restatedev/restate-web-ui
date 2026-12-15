@@ -190,18 +190,6 @@ const inputHeaderStyles = tv({
   },
 });
 
-const problemMarkStyles = tv({
-  base: 'pointer-events-none absolute top-2 bottom-2 left-0 z-[1] w-0.5 rounded-r-full',
-  variants: {
-    tone: {
-      danger: 'bg-danger-strong',
-      warning: 'bg-warning-strong',
-      info: 'bg-info-strong',
-      neutral: 'bg-neutral',
-    },
-  },
-});
-
 const liveStyles = tv({
   base: 'flex items-center gap-1 rounded-sm px-2 text-xs font-semibold text-muted uppercase',
   variants: {
@@ -1068,15 +1056,8 @@ export function JournalV2({
                           isActive: journalProblems.isInputActive,
                         })}
                       >
-                        {journalProblems.inputTone && (
-                          <span
-                            aria-hidden
-                            className={problemMarkStyles({
-                              tone: journalProblems.inputTone,
-                            })}
-                          />
-                        )}
                         <Input
+                          problemTone={journalProblems.inputTone}
                           entry={typedInputEntry}
                           invocation={data?.[invocationId]}
                         />
@@ -1673,14 +1654,6 @@ const VirtualizedEntries = memo(function VirtualizedEntries({
             height: virtualItem.size,
           }}
         >
-          {problemTones?.has(getProblemRowKey(combinedEntry) ?? '') && (
-            <span
-              aria-hidden
-              className={problemMarkStyles({
-                tone: problemTones.get(getProblemRowKey(combinedEntry) ?? ''),
-              })}
-            />
-          )}
           <ErrorBoundary
             onError={handle.touch}
             entry={entry}
@@ -1692,6 +1665,9 @@ const VirtualizedEntries = memo(function VirtualizedEntries({
               depth={depth}
               nextDepth={entriesWithoutInput[virtualItem.index + 1]?.depth}
               parentCommand={parentCommand}
+              problemTone={problemTones?.get(
+                getProblemRowKey(combinedEntry) ?? '',
+              )}
               lineHref={linePath && `${lineHrefBase}${getLineHash(linePath)}`}
               isLineSelected={virtualItem.index === selectedRowIndex}
               onLineClick={onLineClick}

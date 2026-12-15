@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { Entry } from './Entry';
+import { Input } from './entries/Input';
 import { JournalInvocationProvider } from './entries/EntryCodecProvider';
 
 const pausedError = vi.hoisted(() =>
@@ -97,4 +98,50 @@ it('reads the paused command of a child separately', () => {
   expect(row?.getAttribute('data-last-failure')).toBe('false');
   expect(row?.classList.contains('bg-warning-subtle')).toBe(true);
   expect(pausedError).toHaveBeenCalledWith('inv_child', { enabled: true });
+});
+
+it('keeps command links and updates their status as a retry recovers', () => {
+  const invocation = {
+    id: 'inv_test',
+    status: 'running',
+  } as Props['invocation'];
+  const row = (problemTone?: Props['problemTone']) => (
+    <Entry
+      entry={entry}
+      invocation={invocation}
+      depth={0}
+      lineHref="#command-0"
+      isLineSelected
+      problemTone={problemTone}
+    />
+  );
+  const { getByRole, rerender } = render(row('warning'));
+  const line = getByRole('link', {
+    name: '0',
+    description: 'Paused or retrying',
+  });
+  expect(line.getAttribute('href')).toBe('#command-0');
+  expect(line.getAttribute('aria-current')).toBe('location');
+  rerender(row('neutral'));
+  expect(
+    getByRole('link', { name: '0', description: 'Recovered after an error' }),
+  ).toBe(line);
+  rerender(row());
+  expect(getByRole('link', { name: '0', description: '' })).toBe(line);
+});
+
+it('labels a problem on an unnumbered input without hiding the handler', () => {
+  const { getByRole, getByText } = render(
+    <Input
+      invocation={
+        {
+          id: 'inv_test',
+          target_handler_name: 'capture',
+        } as Props['invocation']
+      }
+      problemTone="warning"
+    />,
+  );
+  expect(getByRole('img', { name: 'Paused or retrying' })).toBeTruthy();
+  expect(getByText('capture')).toBeTruthy();
 });
