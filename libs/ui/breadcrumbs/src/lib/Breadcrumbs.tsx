@@ -1,9 +1,18 @@
+import { Fragment } from 'react';
+import { Button } from '@restate/ui-button';
 import { Chip, ChipSegment } from '@restate/ui-chip';
+import {
+  Dropdown,
+  DropdownItem,
+  DropdownMenu,
+  DropdownPopover,
+  DropdownTrigger,
+} from '@restate/ui-dropdown';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
 import { tv } from '@restate/util-styles';
 import { useBreadcrumbPages, useBreadcrumbs } from './BreadcrumbsProvider';
-import type { BreadcrumbComponentProps } from './types';
+import type { BreadcrumbComponentProps, TrailCrumb } from './types';
 
 export type BreadcrumbsVariant = 'flat' | 'back';
 
@@ -18,8 +27,19 @@ const styles = tv({
     backSegment: 'px-2.5 pb-0.5 max-md:px-2 max-md:pb-0',
     arrow: 'size-3.5 shrink-0 text-accent',
     section: 'whitespace-nowrap',
+    path: 'hidden min-w-0 items-center gap-2 pb-0.5 sm:flex',
+    compact: 'shrink-0 sm:hidden',
+    ancestor:
+      'flex h-6 max-w-xs min-w-0 items-center gap-1.5 text-2xs font-normal text-tertiary no-underline underline-offset-2 hover:text-accent hover:underline [&_[data-crumb-label]]:font-mono',
     identity:
       'flex min-w-0 items-center gap-1.5 pb-0.5 text-2xs font-normal text-muted max-md:gap-1 max-md:pb-0 [&_[data-crumb-label]]:font-mono [&>button]:size-5 max-md:[&>button]:size-6.5',
+  },
+  variants: {
+    hasAncestors: {
+      true: {
+        section: 'max-[360px]:hidden',
+      },
+    },
   },
 });
 
@@ -35,6 +55,40 @@ export function CrumbContent({ crumb }: BreadcrumbComponentProps) {
   );
 }
 
+function PageCrumb({ crumb }: BreadcrumbComponentProps) {
+  const pages = useBreadcrumbPages();
+  const Content =
+    pages.find((page) => page.pattern === crumb.pattern)?.Content ??
+    CrumbContent;
+  return <Content crumb={crumb} />;
+}
+
+function BreadcrumbMenu({ crumbs }: { crumbs: TrailCrumb[] }) {
+  return (
+    <Dropdown>
+      <DropdownTrigger>
+        <Button variant="icon" size="sm" aria-label="Show intermediate pages">
+          <Icon name={IconName.Ellipsis} size="sm" />
+        </Button>
+      </DropdownTrigger>
+      <DropdownPopover>
+        <DropdownMenu aria-label="Intermediate pages">
+          {crumbs.map((crumb) => (
+            <DropdownItem
+              key={crumb.pathname}
+              href={crumb.href}
+              value={crumb.pathname}
+            >
+              <Icon name={crumb.icon} size="sm" className="shrink-0" />
+              <span className="min-w-0 wrap-anywhere">{crumb.label}</span>
+            </DropdownItem>
+          ))}
+        </DropdownMenu>
+      </DropdownPopover>
+    </Dropdown>
+  );
+}
+
 export function Breadcrumbs({
   variant = 'flat',
   className,
@@ -45,14 +99,11 @@ export function Breadcrumbs({
   preserveQueryParams?: string[];
 }) {
   const crumbs = useBreadcrumbs();
-  const pages = useBreadcrumbPages();
-  const [list, detail] = crumbs;
-  if (!list || !detail) return null;
-  const s = styles();
-  const Content =
-    pages.find((page) => page.pattern === detail.pattern)?.Content ??
-    CrumbContent;
-
+  const list = crumbs[0];
+  const detail = crumbs.at(-1);
+  if (!list || !detail || crumbs.length < 2) return null;
+  const ancestors = crumbs.slice(1, -1);
+  const s = styles({ hasAncestors: ancestors.length > 0 });
   return (
     <nav aria-label="Breadcrumb" className={s.nav({ className })}>
       <Link
@@ -77,13 +128,45 @@ export function Breadcrumbs({
         </Chip>
       </Link>
 
+      {ancestors.length > 0 && (
+        <>
+          <div className={s.compact()}>
+            <BreadcrumbMenu crumbs={ancestors} />
+          </div>
+          <div className={s.path()}>
+            {ancestors.length > 2 && (
+              <BreadcrumbMenu crumbs={ancestors.slice(0, -2)} />
+            )}
+            {ancestors.slice(-2).map((crumb) => (
+              <Fragment key={crumb.pathname}>
+                <Link
+                  href={crumb.href}
+                  aria-label={crumb.label}
+                  variant="secondary"
+                  className={s.ancestor()}
+                >
+                  <PageCrumb crumb={crumb} />
+                </Link>
+                {(variant !== 'back' || crumb !== ancestors.at(-1)) && (
+                  <Icon
+                    name={IconName.ChevronRight}
+                    className={s.icon()}
+                    aria-hidden
+                  />
+                )}
+              </Fragment>
+            ))}
+          </div>
+        </>
+      )}
+
       {variant === 'back' ? (
         <span aria-current="page" className="sr-only">
           {detail.label}
         </span>
       ) : (
         <div aria-current="page" title={detail.label} className={s.identity()}>
-          <Content crumb={detail} />
+          <PageCrumb crumb={detail} />
         </div>
       )}
     </nav>

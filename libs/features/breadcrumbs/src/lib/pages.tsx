@@ -73,6 +73,7 @@ export const invocationsCrumb: CrumbFragment = {
 };
 
 export const invocationCrumb: CrumbFragment = {
+  currentOnly: true,
   kind: 'detail',
   resource: 'invocations',
   label: (params) => params['id'] ?? '',

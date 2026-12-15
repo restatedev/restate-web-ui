@@ -17,6 +17,33 @@ describe('breadcrumb pages', () => {
     ]);
   });
 
+  it('keeps the scoped object link when following a call to another invocation', () => {
+    const pages = createBreadcrumbPages();
+    const object = computeTrail({
+      pages,
+      pathname: '/virtual-objects/Cart/customer%2F3',
+      search: '?scope=shop',
+    });
+    const first = computeTrail({
+      pages,
+      pathname: '/invocations/inv_1',
+      prevTrail: object,
+    });
+    const second = computeTrail({
+      pages,
+      pathname: '/invocations/inv_2',
+      prevTrail: first,
+    });
+    expect(second.map(({ label, href }) => ({ label, href }))).toEqual([
+      { label: 'Virtual Objects', href: '/virtual-objects' },
+      {
+        label: 'Scope shop · Cart / customer/3',
+        href: '/virtual-objects/Cart/customer%2F3?scope=shop',
+      },
+      { label: 'inv_2', href: '/invocations/inv_2' },
+    ]);
+  });
+
   it('puts Virtual Objects above a virtual object instance', () => {
     expect(
       labels('/virtual-objects/Counter/user-1', undefined, '?scope=tenant-a'),

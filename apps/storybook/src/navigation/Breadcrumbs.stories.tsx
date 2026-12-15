@@ -44,6 +44,7 @@ const pages: PageDefinition[] = [
   },
   {
     pattern: '/invocations/:id',
+    currentOnly: true,
     kind: 'detail',
     resource: 'invocations',
     label: (params) => params['id'] ?? '',
@@ -105,6 +106,21 @@ function Target() {
 }
 
 const serviceTrail = ['/services', '/services/Checkout'];
+const fromService = [
+  ...serviceTrail,
+  '/invocations/inv_first',
+  `/invocations/${invocationId}`,
+];
+
+export const FromService: Story = {
+  render: () => (
+    <Trail steps={fromService}>
+      <Header trail={<Breadcrumbs />}>
+        <Target />
+      </Header>
+    </Trail>
+  ),
+};
 
 export const Back: Story = {
   render: () => (

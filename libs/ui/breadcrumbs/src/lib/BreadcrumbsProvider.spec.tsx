@@ -1,9 +1,18 @@
 import { act, render, screen } from '@testing-library/react';
 import { IconName } from '@restate/ui-icons';
 import { registerTransientQueryParams } from '@restate/util-panel';
-import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
+import {
+  createMemoryRouter,
+  type InitialEntry,
+  Outlet,
+  RouterProvider,
+} from 'react-router';
 import { Breadcrumbs, type BreadcrumbsVariant } from './Breadcrumbs';
-import { BreadcrumbsProvider, useBreadcrumbs } from './BreadcrumbsProvider';
+import {
+  BreadcrumbsProvider,
+  useBreadcrumbs,
+  useResourceListCrumb,
+} from './BreadcrumbsProvider';
 import { getListSearch } from './store';
 import type { PageDefinition } from './types';
 
@@ -18,6 +27,7 @@ const pages: PageDefinition[] = [
   {
     pattern: '/invocations/:id',
     kind: 'detail',
+    currentOnly: true,
     resource: 'invocations',
     label: (params) => params['id'] ?? '',
     icon: IconName.Invocation,
@@ -40,8 +50,9 @@ const pages: PageDefinition[] = [
 
 function TrailProbe() {
   const crumbs = useBreadcrumbs();
+  const list = useResourceListCrumb();
   return (
-    <div data-testid="trail">
+    <div data-testid="trail" data-resource-list={list?.href}>
       {crumbs
         .map((crumb) => `${crumb.label}${crumb.isCurrent ? '*' : ''}`)
         .join(' / ')}
@@ -50,7 +61,7 @@ function TrailProbe() {
 }
 
 function createTestRouter(
-  initialPath = '/invocations',
+  initialPath: InitialEntry = '/invocations',
   testPages = pages,
   variant?: BreadcrumbsVariant,
 ) {
@@ -107,11 +118,39 @@ describe('BreadcrumbsProvider', () => {
     expect(trail()).toBe('Invocations / inv-2*');
   });
 
-  it('should show the own list of a page, not the page it was opened from', async () => {
-    const router = createTestRouter('/services');
-    render(<RouterProvider router={router} />);
+  it('keeps the filtered service path while following calls and going back', async () => {
+    const list = '/services?filter_type=workflow';
+    const service = '/services/Checkout?tab=handlers';
+    const router = createTestRouter(list);
+    const { unmount } = render(<RouterProvider router={router} />);
+    await navigate(router, service);
     await navigate(router, '/invocations/inv-1');
-    expect(trail()).toBe('Invocations / inv-1*');
+    await navigate(router, '/invocations/inv-2');
+
+    expect(trail()).toBe('Services / Checkout / inv-2*');
+    expect(
+      screen.getByRole('link', { name: 'Services' }).getAttribute('href'),
+    ).toBe(list);
+    expect(
+      screen.getByRole('link', { name: 'Checkout' }).getAttribute('href'),
+    ).toBe(service);
+    expect(screen.queryByText('inv-1')).toBeNull();
+    expect(screen.getByTitle('inv-2').getAttribute('aria-current')).toBe(
+      'page',
+    );
+
+    await navigate(router, '/invocations');
+    await navigate(router, -1);
+    expect(trail()).toBe('Services / Checkout / inv-2*');
+    await navigate(router, -1);
+    expect(trail()).toBe('Services / Checkout / inv-1*');
+    await navigate(router, 1);
+    expect(trail()).toBe('Services / Checkout / inv-2*');
+
+    unmount();
+    const reloaded = createTestRouter(router.state.location);
+    render(<RouterProvider router={reloaded} />);
+    expect(trail()).toBe('Services / Checkout / inv-2*');
   });
 
   it('should reset on list pages', async () => {
@@ -165,15 +204,16 @@ describe('BreadcrumbsProvider', () => {
     ).toBe('/invocations?filter_status=paused');
   });
 
-  it('should keep the list query on other detail pages and after a reload', async () => {
+  it('recovers the saved list query on direct entry after visiting another list', async () => {
     const router = createTestRouter('/invocations?filter_status=running');
     const { unmount } = render(<RouterProvider router={router} />);
     await navigate(router, '/invocations/inv-1');
     await navigate(router, '/services');
     await navigate(router, '/invocations/inv-2');
-    expect(
-      screen.getByRole('link', { name: /Invocations/ }).getAttribute('href'),
-    ).toBe('/invocations?filter_status=running');
+    expect(trail()).toBe('Services / inv-2*');
+    expect(screen.getByTestId('trail').getAttribute('data-resource-list')).toBe(
+      '/invocations?filter_status=running',
+    );
     unmount();
 
     render(<RouterProvider router={createTestRouter('/invocations/inv-3')} />);
@@ -236,18 +276,16 @@ describe.each(['flat', 'back'] as const)(
       render(<RouterProvider router={router} />);
       await navigate(router, '/invocations/inv-2');
       await navigate(router, '/services/Checkout');
-      expect(
-        screen.getByRole('link', { name: 'Services' }).getAttribute('href'),
-      ).toBe('/services');
-      expect(trail()).toBe('Services / Checkout*');
+      expect(trail()).toBe('Invocations / Checkout*');
       await navigate(router, '/invocations/inv-1');
+      expect(trail()).toBe('Invocations / Checkout / inv-1*');
 
       const listLink = screen.getByRole('link', { name: 'Invocations' });
       expect(listLink.querySelector('svg')).toBeTruthy();
       expect(listLink.getAttribute('href')).toBe(
         '/invocations?filter_status=paused',
       );
-      expect(screen.getAllByRole('link')).toHaveLength(1);
+      expect(screen.getAllByRole('link')).toHaveLength(2);
       expect(screen.queryByRole('link', { name: 'inv-1' })).toBeNull();
       const currentLabel = screen.getByText('inv-1');
       const currentCrumb = currentLabel.closest('[aria-current="page"]');

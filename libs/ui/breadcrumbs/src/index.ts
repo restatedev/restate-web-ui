@@ -4,6 +4,7 @@ export {
   BreadcrumbsProvider,
   useBreadcrumbs,
   useBreadcrumbPages,
+  useResourceListCrumb,
 } from './lib/BreadcrumbsProvider';
 export {
   Breadcrumbs,
