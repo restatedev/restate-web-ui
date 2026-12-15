@@ -1,13 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '@restate/data-access-admin-api-spec';
 import { Triage } from './Triage';
 import type { Snapshot } from './triageModel';
 
 const { read } = vi.hoisted(() => ({ read: vi.fn() }));
 
+vi.mock('../EngineCluster', () => ({ EngineCore: () => null }));
+vi.mock('@restate/features-status-chart', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@restate/features-status-chart')>()),
+  StatusArcEcharts: () => null,
+}));
 vi.mock('@restate/features-restate-context', () => ({
   useRestateContext: () => ({ baseUrl: '/ui' }),
 }));
@@ -43,7 +48,7 @@ function renderPage() {
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/overview?view=triage']}>
         <Triage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -81,7 +86,18 @@ function stats(n: number, partial = false): Snapshot {
 
 describe('Overview query budget', () => {
   let response: Snapshot;
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
   beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
     read.mockReset().mockImplementation(async (check: string) => {
       if (check === 'services') return response;
       if (check === 'inbox')
@@ -124,6 +140,30 @@ describe('Overview query budget', () => {
       expect(read).not.toHaveBeenCalledWith('examples');
     },
   );
+  it('shows the share of the status across handlers only with complete counts', async () => {
+    response = stats(3000000);
+    response.stats?.push({
+      service_name: 'Other',
+      handler: 'send',
+      stage: 'paused',
+      status: 'paused',
+      num_entries: 3,
+    });
+    renderPage();
+    await screen.findByText('75% of all paused calls');
+    expect(screen.getByText('25% of all paused calls')).toBeTruthy();
+    response = { ...response, partial: true };
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText(/Stats truncated/);
+    expect(screen.queryByText(/of all paused calls/)).toBeNull();
+    expect(screen.queryByText(/%$/)).toBeNull();
+    expect(read.mock.calls.map(([id]) => id).sort()).toEqual([
+      'deployments',
+      'deployments',
+      'services',
+      'services',
+    ]);
+  });
   it('avoids automatic detail queries when even a small stats read is slow', async () => {
     const now = vi.spyOn(performance, 'now');
     response = stats(20);
@@ -145,7 +185,7 @@ describe('Overview query budget', () => {
   it('checks size again before refreshing details and removes obsolete queue snapshots', async () => {
     response = stats(20);
     renderPage();
-    await screen.findByText('1 due');
+    await screen.findByRole('button', { name: 'Ledger / A · 1 due' });
     expect(read).toHaveBeenCalledWith('recent');
     read.mockClear();
     response = stats(3000000);
@@ -158,6 +198,8 @@ describe('Overview query budget', () => {
     response = { stats: [], partial: false };
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await screen.findByText('Inbox empty');
-    expect(screen.queryByText('1 due')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Ledger / A · 1 due' }),
+    ).toBeNull();
   });
 });

@@ -1,9 +1,19 @@
 import { useRef, useState } from 'react';
+import { Button as AriaButton } from 'react-aria-components';
+import type { ServiceType } from '@restate/data-access-admin-api-spec';
+import { ServiceTargetContent } from '@restate/features-service-target';
 import {
-  Button as AriaButton,
-  Input,
-  SearchField,
-} from 'react-aria-components';
+  STATUS_STYLE,
+  getStatusFillStyle,
+} from '@restate/features-status-chart';
+import { formatPercentageWithoutFraction } from '@restate/util-intl';
+import { InvocationStatusBadge } from '@restate/features-invocation-ui';
+import { Card, CardHeader } from '@restate/ui-card';
+import {
+  ContentPanelHeader,
+  ContentPanelBody,
+  ContentPanelSection,
+} from '@restate/ui-content-panel';
 import {
   useListDeployments,
   useServiceCatalog,
@@ -18,8 +28,10 @@ import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
 import { SegmentedControl } from '@restate/ui-tabs';
-import { RelativeDate } from '@restate/ui-tooltip';
+import { HoverTooltip, RelativeDate } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
+import { OverviewPanel } from '../OverviewPanel';
+import { TriageHero } from './TriageHero';
 import { IssueDetails } from './IssueDetails';
 import { RecentResults, WatchResults } from './Outcomes';
 import {
@@ -36,7 +48,7 @@ import {
 import { useTriageQuery } from './useTriageQuery';
 
 const issueRow = tv({
-  base: 'group flex w-full min-w-0 items-center gap-3 border-l-2 px-4 py-3.5 text-left outline-offset-[-3px] outline-focus focus-visible:outline-2',
+  base: 'group flex w-full min-w-0 items-center gap-2 border-l-2 px-3 py-2.5 text-left outline-offset-[-3px] outline-focus focus-visible:outline-2',
   variants: {
     active: {
       true: 'border-l-accent bg-accent-subtle',
@@ -44,20 +56,6 @@ const issueRow = tv({
     },
   },
 });
-const issueIcon = tv({
-  base: 'flex size-8 shrink-0 items-center justify-center rounded-lg',
-  variants: {
-    strong: {
-      true: 'bg-danger-subtle text-danger-strong',
-      false: 'bg-warning-subtle text-warning-strong',
-    },
-  },
-});
-const metric = tv({
-  base: 'text-xl font-semibold tracking-tight tabular-nums sm:text-2xl',
-  variants: { alert: { true: 'text-warning-strong', false: 'text-primary' } },
-});
-
 export function InvestigateLink() {
   const features = useQueryHandlerFeatures();
   return readsInvocationEntryIndexes({ features }) ? (
@@ -82,13 +80,61 @@ export function Triage() {
   return <Investigation key={base} />;
 }
 
+function StatusShare({
+  status,
+  count,
+  total,
+}: {
+  status: 'paused' | 'backing-off';
+  count: number;
+  total: number;
+}) {
+  const ratio = count / total;
+  const label =
+    status === 'paused' ? 'of all paused calls' : 'of calls backing off';
+  const style = STATUS_STYLE[status];
+  return (
+    <HoverTooltip
+      content={
+        number(count) +
+        ' of ' +
+        number(total) +
+        (status === 'paused' ? ' paused calls' : ' calls backing off')
+      }
+    >
+      <span className="flex items-center gap-2 text-2xs tabular-nums">
+        {style && (
+          <span
+            aria-hidden
+            className="hidden h-1.5 w-16 shrink-0 rounded-full bg-tint @min-[25rem]/groups:inline-flex"
+          >
+            <span
+              className="min-w-px rounded-full border motion-safe:transition-[width]"
+              style={{
+                ...getStatusFillStyle(style),
+                borderColor: style.stroke,
+                width: ratio * 100 + '%',
+              }}
+            />
+          </span>
+        )}
+        {formatPercentageWithoutFraction(ratio) + ' ' + label}
+      </span>
+    </HoverTooltip>
+  );
+}
+
 function Signal({
   issue,
+  totals,
+  serviceType,
   active,
   onSelect,
   partial,
 }: {
   issue: Issue;
+  totals: ReturnType<typeof summarize>;
+  serviceType?: ServiceType;
   active: boolean;
   onSelect: () => void;
   partial: boolean;
@@ -96,14 +142,6 @@ function Signal({
   const strong =
     issue.kind === 'missing' ||
     (issue.kind === 'queue' && Boolean(issue.queue.blockedOn));
-  const icon =
-    issue.kind === 'queue'
-      ? IconName.ClockAlert
-      : issue.kind === 'missing'
-        ? IconName.Http
-        : issue.kind === 'paused'
-          ? IconName.CirclePause
-          : IconName.Retry;
   const label =
     issue.kind === 'queue'
       ? 'due'
@@ -112,21 +150,26 @@ function Signal({
         : issue.kind === 'paused'
           ? 'paused'
           : 'backing off';
+  const count = number(issue.count) + (partial ? '+' : '');
   const oldest = issue.kind === 'queue' ? issue.queue.due[0]?.dueAt : undefined;
   return (
     <AriaButton
       className={issueRow({ active })}
+      aria-label={titleFor(issue) + ' · ' + count + ' ' + label}
       aria-pressed={active}
       onPress={onSelect}
     >
-      <span className={issueIcon({ strong })}>
-        <Icon name={icon} size="md" />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="truncate text-sm font-semibold text-primary">
-          {titleFor(issue)}
-        </span>
-        <span className="text-xs leading-4 text-tertiary">
+      <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
+        <ServiceTargetContent
+          service={issue.service}
+          serviceType={serviceType}
+          handler={'handler' in issue ? issue.handler : undefined}
+          serviceKey={issue.kind === 'queue' ? issue.queue.key : undefined}
+          scope={issue.kind === 'queue' ? issue.queue.scope : undefined}
+          links={false}
+          density="compact"
+        />
+        <span className="ml-0.5 text-xs leading-4 text-muted">
           {issue.kind === 'queue' ? (
             <>
               {issue.queue.blockedOn === 'lock'
@@ -145,6 +188,12 @@ function Signal({
             </>
           ) : issue.kind === 'missing' ? (
             'Deployment not registered'
+          ) : !partial ? (
+            <StatusShare
+              status={issue.kind}
+              count={issue.count}
+              total={issue.kind === 'paused' ? totals.paused : totals.retrying}
+            />
           ) : issue.kind === 'paused' ? (
             'Waiting for intervention'
           ) : (
@@ -152,10 +201,18 @@ function Signal({
           )}
         </span>
       </span>
-      <Badge size="sm" intent={strong ? 'danger' : 'warning'}>
-        {number(issue.count)}
-        {partial ? '+' : ''} {label}
-      </Badge>
+      {'handler' in issue ? (
+        <span className="flex shrink-0 items-center gap-2">
+          <span className="text-sm font-medium text-secondary tabular-nums">
+            {count}
+          </span>
+          <InvocationStatusBadge status={issue.kind} density="fit" />
+        </span>
+      ) : (
+        <Badge size="sm" intent={strong ? 'danger' : 'warning'}>
+          {count} {label}
+        </Badge>
+      )}
       <Icon name={IconName.ChevronRight} size="sm" tone="muted" />
     </AriaButton>
   );
@@ -251,358 +308,350 @@ function Investigation() {
       : issue.kind === 'missing'
         ? !!deployments.data?.partial
         : partial;
-  const retainedFailures = stats.reduce(
-    (n, row) => (row.status === 'failed' ? n + Number(row.num_entries) : n),
-    0,
-  );
-  const metrics = [
-    { label: 'Unfinished', value: totals.open },
-    { label: 'Paused', value: totals.paused, alert: true },
-    { label: 'Backing off', value: totals.retrying, alert: true },
-    {
-      label: 'Due in inbox',
-      value: due ?? (ready && !totals.inbox && !partial ? 0 : undefined),
-      extra: snapshot?.partial,
-    },
-    { label: 'Scheduled', value: totals.scheduled },
-    { label: 'Failed · retained', value: retainedFailures },
-  ];
+  const refreshing =
+    pending || (small && (recent.isFetching || inbox.isFetching));
   const failures = recent.data?.results?.filter(
     (r) => r.status === 'failed',
   ).length;
   const check = tab === 'recent' ? recent : inbox;
   return (
-    <main className="@container mx-auto w-full max-w-[86rem] px-4 pt-5 pb-24 text-primary md:px-8 lg:pt-6">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
-          <div className="flex items-center gap-1.5 text-xs text-muted">
-            {ready && (
-              <>
-                {number(totals.retained)}
-                {partial ? '+' : ''} retained ·{' '}
-                {services.isError ? 'Last read' : 'Stats at'}{' '}
-                {clock(services.dataUpdatedAt)}
-              </>
-            )}
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link variant="secondary-button" size="sm" href="?view=services">
-            Services
-          </Link>
-          <Link variant="secondary-button" size="sm" href="?view=deployments">
-            Deployments
-          </Link>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={
-              pending || (small && (recent.isFetching || inbox.isFetching))
-            }
-            onClick={refresh}
-          >
-            <span className="flex items-center gap-1.5">
-              <Icon name={IconName.Retry} size="sm" />
-              Refresh
-            </span>
-          </Button>
-        </div>
-      </div>
-      <div className="grid grid-cols-2 divide-x divide-default overflow-hidden rounded-xl border border-default bg-surface shadow-xs @min-[30rem]:grid-cols-3 @min-[46rem]:grid-cols-6">
-        {metrics.map((m) => (
-          <div key={m.label} className="space-y-1 px-4 py-4 @min-[58rem]:px-6">
-            <div className="text-xs font-medium text-tertiary">{m.label}</div>
-            <div className={metric({ alert: !!m.alert && !!m.value })}>
-              {ready && m.value !== undefined
-                ? number(m.value) + (m.extra || partial ? '+' : '')
-                : '—'}
-            </div>
-          </div>
-        ))}
-      </div>
-      <div
-        ref={tabsRef}
-        className="my-5 flex scroll-mt-12 flex-wrap items-center justify-between gap-2"
+    <main className="@container/hero relative mx-auto flex min-h-0 w-full flex-1 flex-col items-center text-primary">
+      <h1 className="sr-only">Overview</h1>
+      <TriageHero
+        stats={stats}
+        open={totals.open}
+        partial={partial}
+        isError={!ready && services.isError}
+        isLoading={services.isPending}
+        onRefresh={() => {
+          if (!refreshing) void refresh();
+        }}
+      />
+      <OverviewPanel
+        mode="triage"
+        servicesCount={catalog.data.size}
+        deploymentsCount={registered?.size ?? 0}
+        isServicesPending={catalog.isPending}
+        isDeploymentsFetching={registry.isPending}
+        isOverviewRefreshing={refreshing}
+        triggerManualRefresh={refresh}
+        filter={filter}
+        setFilter={(value) => {
+          setFilter(value);
+          setSelection(undefined);
+          setLimit(12);
+        }}
+        hideSearch={tab === 'watch'}
       >
-        <SegmentedControl
-          size="md"
-          label="Investigation"
-          value={tab}
-          onChange={setTab}
-          options={[
-            {
-              value: 'now',
-              label: 'Needs attention',
-              count: issues.length || undefined,
-            },
-            {
-              value: 'recent',
-              label: 'Recent results',
-              count: failures ? (
-                <span className="hidden @min-[26rem]:inline-flex">
-                  <Badge intent="danger" size="xs">
-                    {failures}
-                    {recent.data?.partial ? '+' : ''} failed
-                  </Badge>
-                </span>
-              ) : undefined,
-            },
-            { value: 'watch', label: 'Watch', count: watch?.entries.length },
-          ]}
-        />
-        {tab !== 'watch' && (
-          <SearchField
-            aria-label="Filter groups"
-            value={filter}
-            onChange={(value) => {
-              setFilter(value);
-              setSelection(undefined);
-              setLimit(12);
-            }}
-            className="flex h-8 items-center gap-2 rounded-lg border border-inset bg-inset px-2 text-sm has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus"
-          >
-            <Icon name={IconName.Search} size="sm" tone="muted" />
-            <Input
-              placeholder="Service or handler…"
-              className="w-44 border-0 bg-transparent p-0 text-sm outline-none placeholder:text-muted focus:ring-0"
-            />
-          </SearchField>
-        )}
-      </div>
-      <div className="space-y-3">
-        {(services.data?.slow || deployments.data?.slow) && (
-          <p role="status" className="text-sm text-warning-strong">
-            Slow stats read. Automatic refresh paused for{' '}
-            {services.data?.slow && deployments.data?.slow
-              ? 'service and deployment'
-              : services.data?.slow
-                ? 'service'
-                : 'deployment'}{' '}
-            counts. Use Refresh to try again.
-          </p>
-        )}
-        {(services.isError ||
-          deployments.isError ||
-          registry.isError ||
-          partial ||
-          deployments.data?.partial) && (
+        <ContentPanelHeader>
           <div
-            role="alert"
-            className="space-y-1 rounded-xl border border-warning bg-warning-subtle px-4 py-3 text-sm text-warning-strong"
+            ref={tabsRef}
+            className="flex w-full flex-wrap items-center justify-between gap-1 p-1.5"
           >
-            {services.isError && (
-              <p>
-                Service counts unavailable.{' '}
-                {ready && 'Showing the previous snapshot.'}
-              </p>
-            )}
-            {deployments.isError && (
-              <p>
-                Could not refresh pinned counts. Deployment coverage is
-                incomplete.
-              </p>
-            )}
-            {registry.isError && (
-              <p>
-                Registry unavailable. Missing deployments have not been checked.
-              </p>
-            )}
-            {(partial || deployments.data?.partial) && (
-              <p>Stats truncated at 20,000 rows. Totals may be incomplete.</p>
-            )}
-          </div>
-        )}
-        {tab !== 'watch' && ready && !small && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-default bg-surface px-4 py-3">
-            <div className="flex-1 space-y-0.5">
-              <p className="text-sm font-medium">
-                Detailed checks are on demand
-              </p>
-              <p className="text-xs leading-5 text-tertiary">
-                Detailed checks may be slow.{' '}
-                {tab === 'recent'
-                  ? 'Read up to 2,000 recent completions once.'
-                  : 'Inspect up to 500 inbox entries once. Lock checks are skipped.'}
-              </p>
-            </div>
-            <Button
-              variant="secondary"
+            <SegmentedControl
               size="sm"
-              disabled={check.isFetching}
-              onClick={() => check.refetch()}
-            >
-              {check.isFetching
-                ? 'Checking…'
-                : tab === 'recent'
-                  ? 'Check recent results'
-                  : 'Check inbox'}
-            </Button>
-          </div>
-        )}
-        {tab !== 'watch' && check.isError && (
-          <p role="alert" className="text-sm text-danger-strong">
-            {tab === 'recent' ? 'Recent results' : 'Inbox check'} unavailable.{' '}
-            {check.data && 'Showing the previous snapshot.'}
-          </p>
-        )}
-        {tab === 'now' && (
-          <>
-            <div className="grid items-start gap-4 @min-[54rem]:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]">
-              <section className="min-w-0 overflow-hidden rounded-xl border border-default bg-surface shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-default bg-subtle px-4 py-3">
-                  <h2 className="text-sm font-semibold">
-                    Investigate{' '}
-                    <span className="text-muted">
-                      · {filtered.length} groups
+              label="Investigation"
+              value={tab}
+              onChange={setTab}
+              options={[
+                {
+                  value: 'now',
+                  label: 'Needs attention',
+                  count: issues.length ? (
+                    <span className="ml-1.5 hidden align-middle @min-[25rem]/hero:inline-flex">
+                      <Badge size="xs">{issues.length}</Badge>
                     </span>
-                  </h2>
-                  <span className="text-xs text-muted">
-                    {inbox.isFetching
-                      ? 'Checking inbox…'
-                      : snapshot?.end
-                        ? 'Inbox at ' + clock(snapshot.end)
-                        : inboxEmpty
-                          ? 'Inbox empty'
-                          : 'Inbox not checked'}
-                  </span>
+                  ) : undefined,
+                },
+                {
+                  value: 'recent',
+                  label: 'Recent results',
+                  count: failures ? (
+                    <span className="ml-1.5 hidden align-middle @min-[30rem]/hero:inline-flex">
+                      <Badge intent="danger" size="xs">
+                        {failures}
+                        {recent.data?.partial ? '+' : ''} failed
+                      </Badge>
+                    </span>
+                  ) : undefined,
+                },
+                {
+                  value: 'watch',
+                  label: 'Watch',
+                  count: watch && (
+                    <span className="ml-1.5 hidden align-middle @min-[25rem]/hero:inline-flex">
+                      <Badge size="xs">{watch.entries.length}</Badge>
+                    </span>
+                  ),
+                },
+              ]}
+            />
+            <div className="hidden items-center gap-1.5 px-2 text-xs text-muted tabular-nums @min-[42rem]/hero:flex">
+              <Icon name={IconName.Timer} size="sm" tone="subtle" />
+              {ready && (
+                <>
+                  {number(totals.retained)}
+                  {partial ? '+' : ''} retained ·{' '}
+                  {services.isError ? 'Last read' : 'Stats at'}{' '}
+                  {clock(services.dataUpdatedAt)}
+                </>
+              )}
+            </div>
+          </div>
+        </ContentPanelHeader>
+        <ContentPanelBody bottomSpace>
+          <ContentPanelSection>
+            <div className="@container space-y-3 px-2 pt-2.5 @min-[40rem]/hero:px-3">
+              {(services.data?.slow || deployments.data?.slow) && (
+                <p role="status" className="text-sm text-warning-strong">
+                  Slow stats read. Automatic refresh paused for{' '}
+                  {services.data?.slow && deployments.data?.slow
+                    ? 'service and deployment'
+                    : services.data?.slow
+                      ? 'service'
+                      : 'deployment'}{' '}
+                  counts. Use Refresh to try again.
+                </p>
+              )}
+              {(services.isError ||
+                deployments.isError ||
+                registry.isError ||
+                partial ||
+                deployments.data?.partial) && (
+                <div
+                  role="alert"
+                  className="space-y-1 rounded-xl border border-warning bg-warning-subtle px-4 py-3 text-sm text-warning-strong"
+                >
+                  {services.isError && (
+                    <p>
+                      Service counts unavailable.{' '}
+                      {ready && 'Showing the previous snapshot.'}
+                    </p>
+                  )}
+                  {deployments.isError && (
+                    <p>
+                      Could not refresh pinned counts. Deployment coverage is
+                      incomplete.
+                    </p>
+                  )}
+                  {registry.isError && (
+                    <p>
+                      Registry unavailable. Missing deployments have not been
+                      checked.
+                    </p>
+                  )}
+                  {(partial || deployments.data?.partial) && (
+                    <p>
+                      Stats truncated at 20,000 rows. Totals may be incomplete.
+                    </p>
+                  )}
                 </div>
-                {(snapshot?.partial || snapshot?.blockersUnavailable) && (
-                  <p className="border-b border-default bg-warning-subtle px-4 py-2 text-xs text-warning-strong">
-                    {snapshot.partial ? 'Partial inbox sample. ' : ''}Queue
-                    blockers not fully checked.
+              )}
+              {tab !== 'watch' && ready && !small && (
+                <div className="flex flex-wrap items-center gap-2 px-1 pt-0.5">
+                  <Icon name={IconName.Timer} size="sm" tone="muted" />
+                  <p className="flex-1 text-xs leading-5 text-tertiary">
+                    <span className="font-medium">
+                      Detailed checks are on demand
+                    </span>
+                    <span className="mx-1.5 text-subtle">·</span>
+                    {tab === 'recent'
+                      ? 'Reading up to 2,000 recent completions may be slow.'
+                      : 'Reading up to 500 inbox entries may be slow. Lock checks are skipped.'}
                   </p>
-                )}
-                <div className="divide-y divide-default">
-                  {filtered.slice(0, limit).map((issue) => (
-                    <Signal
-                      key={issue.id}
-                      issue={issue}
-                      active={issue.id === selected?.id}
-                      partial={isPartial(issue)}
-                      onSelect={() => {
-                        setSelection(issue.id);
-                        const panel = detailsRef.current;
-                        if (
-                          panel &&
-                          (panel.getBoundingClientRect().top >
-                            window.innerHeight / 2 ||
-                            panel.getBoundingClientRect().top < 0)
-                        )
-                          panel.scrollIntoView({ block: 'start' });
-                      }}
-                    />
-                  ))}
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    disabled={check.isFetching}
+                    onClick={() => check.refetch()}
+                  >
+                    {check.isFetching
+                      ? 'Checking…'
+                      : tab === 'recent'
+                        ? 'Check recent results'
+                        : 'Check inbox'}
+                  </Button>
                 </div>
-                {!filtered.length && (
-                  <p className="p-5 text-sm text-secondary">
-                    {!ready
-                      ? services.isError
-                        ? 'No service data.'
-                        : 'Loading service counts…'
-                      : search
-                        ? 'No matching groups.'
-                        : 'No groups found in the available checks.'}
-                  </p>
-                )}
-                {filtered.length > limit && (
-                  <div className="p-3">
-                    <Button
-                      size="xs"
-                      variant="secondary"
-                      onClick={() => setLimit(limit + 12)}
+              )}
+              {tab !== 'watch' && check.isError && (
+                <p role="alert" className="text-sm text-danger-strong">
+                  {tab === 'recent' ? 'Recent results' : 'Inbox check'}{' '}
+                  unavailable. {check.data && 'Showing the previous snapshot.'}
+                </p>
+              )}
+              {tab === 'now' && (
+                <>
+                  <div className="grid items-start gap-3 @min-[49rem]:grid-cols-[minmax(0,0.84fr)_minmax(0,1.16fr)]">
+                    <Card>
+                      <CardHeader
+                        icon={IconName.ListFilter}
+                        title="Issue groups"
+                        titleAddon={<Badge size="xs">{filtered.length}</Badge>}
+                        action={
+                          <span className="text-xs text-muted tabular-nums">
+                            {inbox.isFetching
+                              ? 'Checking inbox…'
+                              : snapshot?.end
+                                ? (due
+                                    ? number(due) +
+                                      (snapshot.partial ? '+' : '') +
+                                      ' due · '
+                                    : '') +
+                                  'Inbox at ' +
+                                  clock(snapshot.end)
+                                : inboxEmpty
+                                  ? 'Inbox empty'
+                                  : 'Inbox not checked'}
+                          </span>
+                        }
+                      />
+                      {(snapshot?.partial || snapshot?.blockersUnavailable) && (
+                        <p className="border-b border-default bg-warning-subtle px-4 py-2 text-xs text-warning-strong">
+                          {snapshot.partial ? 'Partial inbox sample. ' : ''}
+                          Queue blockers not fully checked.
+                        </p>
+                      )}
+                      <div className="@container/groups divide-y divide-default">
+                        {filtered.slice(0, limit).map((issue) => (
+                          <Signal
+                            key={issue.id}
+                            issue={issue}
+                            totals={totals}
+                            serviceType={catalog.data.get(issue.service)?.ty}
+                            active={issue.id === selected?.id}
+                            partial={isPartial(issue)}
+                            onSelect={() => {
+                              setSelection(issue.id);
+                              const panel = detailsRef.current;
+                              if (
+                                panel &&
+                                (panel.getBoundingClientRect().top >
+                                  window.innerHeight / 2 ||
+                                  panel.getBoundingClientRect().top < 0)
+                              )
+                                panel.scrollIntoView({ block: 'start' });
+                            }}
+                          />
+                        ))}
+                      </div>
+                      {!filtered.length && (
+                        <p className="p-5 text-sm text-secondary">
+                          {!ready
+                            ? services.isError
+                              ? 'No service data.'
+                              : 'Loading service counts…'
+                            : search
+                              ? 'No matching groups.'
+                              : 'No groups found in the available checks.'}
+                        </p>
+                      )}
+                      {filtered.length > limit && (
+                        <div className="p-3">
+                          <Button
+                            size="xs"
+                            variant="secondary"
+                            onClick={() => setLimit(limit + 12)}
+                          >
+                            Show more groups ({filtered.length - limit})
+                          </Button>
+                        </div>
+                      )}
+                    </Card>
+                    <div
+                      ref={detailsRef}
+                      className="min-w-0 scroll-mt-[calc(var(--cp-content-top)+1rem)] wrap-anywhere @min-[49rem]:sticky @min-[49rem]:top-[calc(var(--cp-content-top)+0.75rem)]"
                     >
-                      Show more groups ({filtered.length - limit})
-                    </Button>
+                      {selected ? (
+                        <IssueDetails
+                          key={selected.id}
+                          issue={selected}
+                          partial={isPartial(selected)}
+                          automatic={small && selection === selected.id}
+                          selectedAt={inbox.dataUpdatedAt}
+                          watch={(value) => {
+                            setWatch(value);
+                            setTab('watch');
+                            tabsRef.current?.scrollIntoView?.({
+                              block: 'nearest',
+                            });
+                          }}
+                          deployments={{
+                            stats,
+                            pins,
+                            registered,
+                            revisions: details?.deployments,
+                            latest: catalog.isCatalogError
+                              ? undefined
+                              : catalog.data.get(selected.service)
+                                  ?.deployment_id,
+                            partial:
+                              partial ||
+                              !services.isSuccess ||
+                              !deployments.isSuccess ||
+                              !!deployments.data?.partial,
+                          }}
+                        />
+                      ) : (
+                        <div className="rounded-xl border border-default bg-surface p-6 text-sm text-secondary">
+                          {selection
+                            ? 'This group is no longer listed. Check watched invocations to confirm their outcomes.'
+                            : 'Select a group to review evidence and follow individual invocations.'}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                )}
-              </section>
-              <div
-                ref={detailsRef}
-                className="min-w-0 scroll-mt-12 wrap-anywhere"
-              >
-                {selected ? (
-                  <IssueDetails
-                    key={selected.id}
-                    issue={selected}
-                    partial={isPartial(selected)}
-                    automatic={small && selection === selected.id}
-                    selectedAt={inbox.dataUpdatedAt}
-                    watch={(value) => {
-                      setWatch(value);
-                      setTab('watch');
-                      tabsRef.current?.scrollIntoView?.({ block: 'nearest' });
-                    }}
-                    deployments={{
-                      stats,
-                      pins,
-                      registered,
-                      revisions: details?.deployments,
-                      latest: catalog.isCatalogError
-                        ? undefined
-                        : catalog.data.get(selected.service)?.deployment_id,
-                      partial:
-                        partial ||
-                        !services.isSuccess ||
-                        !deployments.isSuccess ||
-                        !!deployments.data?.partial,
+                  <p className="px-1 text-xs leading-5 text-muted">
+                    Groups can overlap. Stats normally refresh every 30 seconds.
+                    Inbox and recent results are snapshots.
+                  </p>
+                </>
+              )}
+              {tab === 'recent' &&
+                (recent.data ? (
+                  <RecentResults data={recent.data} search={search} />
+                ) : (
+                  <p className="p-4 text-sm text-tertiary">
+                    {recent.isFetching
+                      ? 'Checking retained completions…'
+                      : small && !recent.isError
+                        ? 'No retained completions.'
+                        : 'Recent results have not been checked.'}
+                  </p>
+                ))}
+              {tab === 'watch' &&
+                (watch ? (
+                  <WatchResults
+                    watch={watch}
+                    stop={() => {
+                      setWatch(undefined);
+                      setTab('now');
                     }}
                   />
                 ) : (
-                  <div className="rounded-xl border border-default bg-surface p-6 text-sm text-secondary">
-                    {selection
-                      ? 'This group is no longer listed. Check watched invocations to confirm their outcomes.'
-                      : 'Select a group to review evidence and follow individual invocations.'}
-                  </div>
-                )}
-              </div>
+                  <Card>
+                    <CardHeader
+                      icon={IconName.Eye}
+                      title="Did those invocations recover?"
+                    />
+                    <div className="space-y-3 p-3">
+                      <p className="text-sm text-secondary">
+                        Choose a group and watch up to 50 invocations. New calls
+                        stay out of the selection.
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setTab('now')}
+                      >
+                        Choose a group
+                      </Button>
+                    </div>
+                  </Card>
+                ))}
             </div>
-            <p className="text-xs leading-5 text-muted">
-              Groups can overlap. Stats normally refresh every 30 seconds. Inbox
-              and recent results are snapshots.
-            </p>
-          </>
-        )}
-        {tab === 'recent' &&
-          (recent.data ? (
-            <RecentResults data={recent.data} search={search} />
-          ) : (
-            <p className="p-4 text-sm text-tertiary">
-              {recent.isFetching
-                ? 'Checking retained completions…'
-                : small && !recent.isError
-                  ? 'No retained completions.'
-                  : 'Recent results have not been checked.'}
-            </p>
-          ))}
-        {tab === 'watch' &&
-          (watch ? (
-            <WatchResults
-              watch={watch}
-              stop={() => {
-                setWatch(undefined);
-                setTab('now');
-              }}
-            />
-          ) : (
-            <div className="space-y-3 rounded-xl border border-default bg-surface p-6">
-              <h2 className="text-lg font-semibold">
-                Did those invocations recover?
-              </h2>
-              <p className="text-sm text-secondary">
-                Choose a group and watch up to 50 invocations. New calls stay
-                out of the selection.
-              </p>
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setTab('now')}
-              >
-                Choose a group
-              </Button>
-            </div>
-          ))}
-      </div>
+          </ContentPanelSection>
+        </ContentPanelBody>
+      </OverviewPanel>
     </main>
   );
 }

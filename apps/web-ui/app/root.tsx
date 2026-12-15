@@ -67,8 +67,10 @@ import {
   RegisterDeploymentDialog,
   UpdateDeploymentDialog,
 } from '@restate/features-register-deployment';
+import { readsInvocationEntryIndexes } from '@restate/data-access-query';
 import { queryCacheOnSuccess } from '@restate/data-access-admin-api-hooks';
 import {
+  useQueryHandlerFeatures,
   setMetaFallback,
   setMetaPersister,
 } from '@restate/data-access-admin-api';
@@ -393,6 +395,7 @@ function SidebarFooterContent() {
 }
 
 function SidebarPanels() {
+  const features = useQueryHandlerFeatures();
   return (
     <>
       <SidebarHeader>
@@ -400,7 +403,23 @@ function SidebarPanels() {
       </SidebarHeader>
       <SidebarNav>
         <CommandPaletteTrigger />
-        <OverviewSidebarItem preserveSearchParams={PRESERVED_QUERY_PARAMS} />
+        <OverviewSidebarItem
+          preserveSearchParams={PRESERVED_QUERY_PARAMS}
+          subItems={
+            readsInvocationEntryIndexes({ features })
+              ? [
+                  {
+                    label: 'Investigate',
+                    href: '/overview?view=triage',
+                    preserveSearchParams: PRESERVED_QUERY_PARAMS,
+                    match: ({ pathname, searchParams }) =>
+                      (pathname === '/overview' || pathname === '/overview/') &&
+                      searchParams.get('view') === 'triage',
+                  },
+                ]
+              : undefined
+          }
+        />
         <InvocationsSidebarItem preserveSearchParams={PRESERVED_QUERY_PARAMS} />
         <WorkflowsSidebarItem preserveSearchParams={PRESERVED_QUERY_PARAMS} />
         <VirtualObjectsSidebarItem

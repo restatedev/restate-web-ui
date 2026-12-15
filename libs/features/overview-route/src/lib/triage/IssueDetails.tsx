@@ -1,6 +1,14 @@
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useRestateContext } from '@restate/features-restate-context';
+import { ServiceTargetContent } from '@restate/features-service-target';
+import {
+  DEFAULT_STYLE,
+  STATUS_STYLE,
+  StackedStatusBar,
+  InvocationsBreakdownTooltipContent,
+} from '@restate/features-status-chart';
+import { Card, CardHeader } from '@restate/ui-card';
 import { Badge } from '@restate/ui-badge';
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
@@ -34,15 +42,29 @@ export function InvocationLink({
   const { baseUrl } = useRestateContext();
   return (
     <Link
+      variant="icon"
+      className="inline-flex"
       href={`${baseUrl}/invocations/${encodeURIComponent(id)}`}
       target="_blank"
       aria-label={'Open invocation ' + id}
     >
+      <Icon
+        name={IconName.Invocation}
+        size="sm"
+        tone="subtle"
+        className="mr-1"
+      />
       {children ?? (
-        <span className="font-mono text-xs">
+        <span title={id} className="font-mono text-xs">
           {id.slice(0, 9)}…{id.slice(-6)}
         </span>
       )}
+      <Icon
+        name={IconName.ArrowUpRight}
+        size="xs"
+        tone="subtle"
+        className="ml-1"
+      />
     </Link>
   );
 }
@@ -69,6 +91,47 @@ export interface DeploymentContext {
   revisions?: Record<number, string[]>;
   latest?: string;
   partial: boolean;
+}
+
+function PinBar({
+  counts,
+  title,
+}: {
+  counts: Pick<Pin, 'total' | 'paused' | 'retrying'>;
+  title: string;
+}) {
+  const { total, paused, retrying } = counts;
+  const statuses = [
+    {
+      name: 'paused',
+      count: paused,
+      ...(STATUS_STYLE.paused ?? DEFAULT_STYLE),
+    },
+    {
+      name: 'backing-off',
+      count: retrying,
+      ...(STATUS_STYLE['backing-off'] ?? DEFAULT_STYLE),
+    },
+    {
+      name: 'other',
+      label: 'Other unfinished',
+      count: total - paused - retrying,
+      ...DEFAULT_STYLE,
+    },
+  ].filter((status) => status.count > 0);
+  return (
+    <StackedStatusBar
+      total={total}
+      statuses={statuses}
+      tooltipContent={
+        <InvocationsBreakdownTooltipContent
+          title={title}
+          total={total}
+          statuses={statuses}
+        />
+      }
+    />
+  );
 }
 
 function DeploymentComparison({
@@ -111,24 +174,32 @@ function DeploymentComparison({
         : id === data.latest
           ? 'Latest'
           : 'Registered';
+    const label = (
+      <span title={id} className="font-mono text-2xs whitespace-nowrap">
+        {id.slice(0, 6)}…{id.slice(-5)}
+      </span>
+    );
     return (
       <tr key={id} className="border-t border-default">
-        <td className="py-2 text-left">
-          <div className="flex flex-wrap items-center gap-x-1.5">
+        <td className="py-1 text-left">
+          <div className="flex flex-wrap items-center gap-1">
             {pin ? (
               <Link
                 target="_blank"
+                variant="icon"
                 aria-label={'Inspect ' + id}
                 href={pinHref(baseUrl, service, id)}
               >
-                <span title={id} className="font-mono">
-                  {id.slice(0, 6)}…{id.slice(-5)}
-                </span>
+                {label}
+                <Icon
+                  name={IconName.ArrowUpRight}
+                  size="xs"
+                  tone="subtle"
+                  className="ml-0.5"
+                />
               </Link>
             ) : (
-              <span title={id} className="font-mono">
-                {id.slice(0, 6)}…{id.slice(-5)}
-              </span>
+              label
             )}
             <Badge
               size="xs"
@@ -138,8 +209,11 @@ function DeploymentComparison({
             </Badge>
           </div>
         </td>
+        <td className="w-1/5 px-2">
+          {pin && !data.partial && <PinBar counts={pin} title={id} />}
+        </td>
         {[pin?.total, pin?.paused, pin?.retrying].map((n, i) => (
-          <td key={i}>
+          <td key={i} className="pl-2">
             {data.partial ? (n ? number(n) + '+' : '—') : number(n ?? 0)}
           </td>
         ))}
@@ -147,28 +221,37 @@ function DeploymentComparison({
     );
   });
   return (
-    <section className="space-y-2 border-t border-default bg-subtle px-5 py-4">
-      <h3 className="text-sm font-semibold">
-        Deployment pins{' '}
-        <span className="font-normal text-muted">
-          · {service} · all handlers
+    <section className="space-y-1.5 px-3 py-2.5">
+      <div className="flex items-center gap-1.5 text-xs">
+        <Icon name={IconName.Http} size="sm" tone="muted" />
+        <span className="shrink-0 font-semibold text-secondary">
+          Deployment pins
         </span>
-      </h3>
+        <span className="truncate text-2xs text-muted">
+          {service} · all handlers
+        </span>
+      </div>
       <div className="overflow-auto">
-        <table className="w-full text-right text-xs text-secondary tabular-nums">
+        <table className="w-full text-right text-2xs whitespace-nowrap text-secondary tabular-nums">
           <thead className="text-muted">
             <tr>
-              <th className="pb-2 text-left font-medium">Deployment</th>
-              <th className="px-1 pb-2 font-medium">Open</th>
-              <th className="pb-2 font-medium">Paused</th>
-              <th className="pb-2 pl-1 font-medium">Backing off</th>
+              <th className="pb-1 text-left font-medium">Deployment</th>
+              <th>
+                <span className="sr-only">Status breakdown</span>
+              </th>
+              <th className="pb-1 pl-2 font-medium">Open</th>
+              <th className="pb-1 pl-2 font-medium">Paused</th>
+              <th className="pb-1 pl-2 font-medium">Backing off</th>
             </tr>
           </thead>
           <tbody>
             {rows}
             {showUnpinned && unattributed.total > 0 && (
               <tr className="border-t border-default">
-                <td className="py-2 text-left">Unpinned ≈</td>
+                <td className="py-1.5 pl-1 text-left">Unpinned ≈</td>
+                <td className="px-2">
+                  <PinBar counts={unattributed} title="Unpinned (estimate)" />
+                </td>
                 <td>{number(unattributed.total)}</td>
                 <td>{number(unattributed.paused)}</td>
                 <td>{number(unattributed.retrying)}</td>
@@ -186,11 +269,11 @@ function DeploymentComparison({
           Show more deployments
         </Button>
       )}
-      <p className="text-xs leading-5 text-muted">
+      <p className="text-2xs leading-4 text-muted">
         {!showUnpinned
           ? 'Unpinned count unavailable. The two snapshots may differ.'
           : unattributed.total > 0
-            ? 'Unpinned is the difference between two snapshots. It does not identify which deployment ran a call.'
+            ? 'Unpinned is estimated from two snapshots. It cannot identify which deployment ran a call.'
             : 'Counts include all unfinished invocations for this service.'}
       </p>
     </section>
@@ -213,14 +296,18 @@ function EntryList({
   children?: ReactNode;
 }) {
   const [limit, setLimit] = useState(5);
-  if (!entries.length) return <p>No matching calls at this check.</p>;
+  if (!entries.length)
+    return (
+      <p className="text-xs text-muted">No matching calls at this check.</p>
+    );
   const cohort = entries.slice(0, 50);
   return (
-    <div className="space-y-3">
+    <div className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-xs font-medium text-tertiary">
+        <span className="flex items-center gap-1 text-2xs text-muted tabular-nums">
+          <Icon name={IconName.Timer} size="xs" />
           Snapshot at {clock(selectedAt)}
-        </h4>
+        </span>
         <Button
           size="xs"
           onClick={() => watch({ title, entries: cohort, selectedAt })}
@@ -233,12 +320,12 @@ function EntryList({
         </Button>
       </div>
       {children}
-      <div className="divide-y divide-default rounded-lg border border-default bg-subtle px-3">
+      <div className="divide-y divide-default">
         {entries.slice(0, limit).map((e) => (
-          <div key={e.entry_id} className="space-y-1 py-2">
+          <div key={e.entry_id} className="py-0.5">
             <div className="flex flex-wrap items-center justify-between gap-1">
               <InvocationLink id={e.entry_id} />
-              <span className="text-xs text-muted">
+              <span className="text-2xs text-muted">
                 {e.dueAt ? 'Due' : 'Changed'}{' '}
                 <RelativeDate
                   live
@@ -248,7 +335,7 @@ function EntryList({
               </span>
             </div>
             {!e.dueAt && (
-              <div className="text-xs text-tertiary">
+              <div className="pl-1 text-2xs leading-4 text-muted">
                 {[
                   e.scope ?? 'Unscoped',
                   e.target_service_key,
@@ -259,7 +346,7 @@ function EntryList({
               </div>
             )}
             {e.reason && (
-              <p className="text-xs leading-5 text-secondary">
+              <p className="mt-1 mb-1.5 rounded-md bg-muted px-2 py-1 text-xs leading-4 text-secondary">
                 <span className="text-muted">Recorded pause · </span>
                 {e.reason}
               </p>
@@ -290,40 +377,59 @@ function QueueDetails({
   selectedAt: number;
 }) {
   return (
-    <div className="space-y-4">
-      <div className="space-y-1 text-sm leading-5 text-secondary">
-        {queue.head && queue.blockedOn && (
-          <p>
-            The <InvocationLink id={queue.head}>head invocation</InvocationLink>{' '}
-            was waiting for{' '}
-            {queue.blockedOn === 'lock'
-              ? 'a lock'
-              : queue.blockedOn.replaceAll('_', ' ')}
-            .
-          </p>
-        )}
-        {queue.holder && (
-          <p>
-            Held at check by <InvocationLink id={queue.holder.entry_id} /> ·{' '}
-            {queue.holder.status}
-            {queue.acquiredAt && (
-              <>
-                {' '}
-                · acquired{' '}
-                <RelativeDate
-                  date={queue.acquiredAt}
-                  title="Lock acquired"
-                  live
-                />
-              </>
-            )}
-          </p>
-        )}
-        <p className="text-xs text-muted">
-          {queue.scope ?? 'Unscoped'} · {queue.future} with a future start or
-          retry excluded
-        </p>
-      </div>
+    <div className="@container space-y-2 px-3 py-2.5">
+      {queue.head && queue.blockedOn && (
+        <div className="flex flex-col items-center gap-1 rounded-lg border border-default bg-surface px-2 py-2 shadow-xs @sm:flex-row @sm:gap-2">
+          {queue.holder && (
+            <>
+              <div className="flex min-w-0 flex-1 flex-col items-start">
+                <div className="flex flex-wrap items-center gap-1 pl-1 text-xs font-medium text-secondary">
+                  <Icon name={IconName.Security} size="xs" tone="muted" />
+                  Lock holder
+                  <Badge
+                    size="xs"
+                    intent={
+                      queue.holder.status === 'paused' ||
+                      queue.holder.status === 'backing-off'
+                        ? 'warning'
+                        : 'neutral'
+                    }
+                  >
+                    {queue.holder.status}
+                  </Badge>
+                </div>
+                <InvocationLink id={queue.holder.entry_id} />
+                {queue.acquiredAt && (
+                  <span className="pl-1 text-2xs text-muted">
+                    Acquired{' '}
+                    <RelativeDate
+                      date={queue.acquiredAt}
+                      title="Lock acquired"
+                      live
+                    />
+                  </span>
+                )}
+              </div>
+              <span className="rotate-90 @sm:rotate-0">
+                <Icon name={IconName.ArrowRight} size="md" tone="subtle" />
+              </span>
+            </>
+          )}
+          <div className="flex min-w-0 flex-1 flex-col items-start">
+            <div className="flex items-center gap-1 pl-1 text-xs font-medium text-secondary">
+              <Icon name={IconName.ClockAlert} size="xs" tone="muted" />
+              Queue head
+            </div>
+            <InvocationLink id={queue.head} />
+            <span className="pl-1 text-2xs leading-4 text-muted">
+              Waiting for{' '}
+              {queue.blockedOn === 'lock'
+                ? 'a lock'
+                : queue.blockedOn.replaceAll('_', ' ')}
+            </span>
+          </div>
+        </div>
+      )}
       <EntryList
         title={[queue.service, queue.key].filter(Boolean).join(' / ')}
         entries={queue.due}
@@ -336,6 +442,9 @@ function QueueDetails({
           </p>
         )}
       </EntryList>
+      <p className="text-2xs text-muted">
+        Excludes {number(queue.future)} with a future start or retry.
+      </p>
     </div>
   );
 }
@@ -360,7 +469,7 @@ function Examples({
   );
   const { baseUrl } = useRestateContext();
   return (
-    <div className="space-y-3">
+    <div className="space-y-2 px-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           variant="secondary-button"
@@ -373,7 +482,9 @@ function Examples({
             issue.kind,
           )}
         >
-          Open in Invocations ↗
+          <span className="flex items-center gap-1">
+            Open in Invocations <Icon name={IconName.ArrowUpRight} size="xs" />
+          </span>
         </Link>
         <Button
           variant="secondary"
@@ -420,6 +531,21 @@ function Examples({
   );
 }
 
+const issueDetails = {
+  queue: { icon: IconName.ClockAlert, title: 'Inbox queue', countLabel: 'due' },
+  missing: {
+    icon: IconName.Http,
+    title: 'Missing deployment',
+    countLabel: 'pinned',
+  },
+  paused: { icon: IconName.Pause, title: 'Paused', countLabel: 'paused' },
+  'backing-off': {
+    icon: IconName.Retry,
+    title: 'Backing off',
+    countLabel: 'backing off',
+  },
+};
+
 export function IssueDetails({
   issue,
   automatic,
@@ -436,65 +562,79 @@ export function IssueDetails({
   partial: boolean;
 }) {
   const { baseUrl } = useRestateContext();
+  const { icon, title, countLabel } = issueDetails[issue.kind];
   return (
-    <div className="overflow-hidden rounded-xl border border-default bg-surface shadow-xs">
-      <div className="space-y-4 p-5">
-        <div className="space-y-1">
-          <div className="text-xs font-medium text-muted">
-            {issue.kind === 'queue'
-              ? 'Queue'
-              : issue.kind === 'missing'
-                ? 'Deployment'
-                : 'Handler'}
-          </div>
-          <h2 className="text-lg font-semibold tracking-tight text-primary">
-            {titleFor(issue)}
-          </h2>
-          <p className="text-sm text-secondary">
+    <Card>
+      <CardHeader icon={icon} title={title} />
+      <div className="flex min-w-0 items-center justify-between gap-2 px-3 py-2.5">
+        <ServiceTargetContent
+          service={issue.service}
+          handler={'handler' in issue ? issue.handler : undefined}
+          serviceKey={issue.kind === 'queue' ? issue.queue.key : undefined}
+          scope={issue.kind === 'queue' ? issue.queue.scope : undefined}
+          links={false}
+          density="compact"
+        />
+        <div className="flex shrink-0 items-center gap-2">
+          {issue.kind !== 'missing' && (
+            <span className="text-2xs text-muted">
+              {issue.kind === 'queue'
+                ? issue.queue.scope
+                  ? 'At last check'
+                  : 'Unscoped'
+                : 'All scopes'}
+            </span>
+          )}
+          <Badge
+            size="xs"
+            intent={issue.kind === 'missing' ? 'danger' : 'warning'}
+          >
             {partial ? 'At least ' : ''}
-            {number(issue.count)}{' '}
-            {issue.kind === 'queue'
-              ? 'due at the last check'
-              : issue.kind === 'missing'
-                ? 'pinned to a deployment missing from the registry'
-                : issue.kind === 'paused'
-                  ? 'paused across all scopes'
-                  : 'backing off across all scopes'}
-          </p>
+            {number(issue.count)} {countLabel}
+          </Badge>
         </div>
-        {issue.kind === 'queue' ? (
-          <QueueDetails
-            queue={issue.queue}
-            watch={watch}
-            selectedAt={selectedAt}
-          />
-        ) : issue.kind === 'missing' ? (
-          <div className="space-y-3">
-            <p className="font-mono text-xs">{issue.pin.id}</p>
-            <p className="text-sm leading-5 text-secondary">
-              {partial
-                ? 'Paused count incomplete.'
-                : number(issue.pin.paused) + ' paused.'}{' '}
-              Verify the registration and code compatibility before resuming any
-              calls.
-            </p>
-            <Link
-              variant="secondary-button"
-              target="_blank"
-              size="xs"
-              href={pinHref(baseUrl, issue.service, issue.pin.id)}
-            >
-              Inspect unfinished invocations ↗
-            </Link>
-          </div>
-        ) : null}
       </div>
+      {issue.kind === 'queue' ? (
+        <QueueDetails
+          queue={issue.queue}
+          watch={watch}
+          selectedAt={selectedAt}
+        />
+      ) : issue.kind === 'missing' ? (
+        <div className="space-y-2 px-3 py-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Icon name={IconName.Http} size="sm" tone="muted" />
+            <span className="font-mono text-xs text-secondary">
+              {issue.pin.id}
+            </span>
+            <Badge intent="danger" size="xs">
+              Not registered
+            </Badge>
+          </div>
+          <p className="text-xs leading-5 text-secondary">
+            {partial
+              ? 'Paused count incomplete.'
+              : number(issue.pin.paused) + ' paused.'}{' '}
+            Verify the registration and code compatibility before resuming any
+            calls.
+          </p>
+          <Link
+            variant="secondary-button"
+            target="_blank"
+            size="xs"
+            href={pinHref(baseUrl, issue.service, issue.pin.id)}
+          >
+            <span className="flex items-center gap-1">
+              Inspect unfinished invocations{' '}
+              <Icon name={IconName.ArrowUpRight} size="xs" />
+            </span>
+          </Link>
+        </div>
+      ) : null}
       <DeploymentComparison service={issue.service} data={deployments} />
       {'handler' in issue && (
-        <div className="border-t border-default p-5">
-          <Examples issue={issue} automatic={automatic} watch={watch} />
-        </div>
+        <Examples issue={issue} automatic={automatic} watch={watch} />
       )}
-    </div>
+    </Card>
   );
 }
