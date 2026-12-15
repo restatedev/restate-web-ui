@@ -8,6 +8,9 @@ vi.mock('./handlers/index.js', async (importOriginal) => {
     vi.fn((...args: unknown[]) => Response.json({ handler, args }));
   return {
     ...(await importOriginal<typeof import('./handlers/index.js')>()),
+    listVirtualObjectInstances: echo('listVirtualObjectInstances'),
+    listWorkflowRuns: echo('listWorkflowRuns'),
+    listState: echo('listState'),
     getVirtualObjectLock: echo('getVirtualObjectLock'),
     getVirtualObjectStats: echo('getVirtualObjectStats'),
     getWorkflowRun: echo('getWorkflowRun'),
@@ -92,6 +95,63 @@ describe('query routes with keys', () => {
       args: ['Cart', 'x/lock', null],
     });
   });
+});
+
+describe('query routes with service names', () => {
+  it.each([
+    [
+      'Virtual Object instances',
+      '/virtual-objects/harness.Session/instances',
+      'POST',
+      'listVirtualObjectInstances',
+      ['harness.Session', {}],
+    ],
+    [
+      'a Virtual Object lock',
+      `/virtual-objects/harness.Session/instances/${e('v1.2.3')}/lock`,
+      'GET',
+      'getVirtualObjectLock',
+      ['harness.Session', 'v1.2.3', null],
+    ],
+    [
+      'workflow runs',
+      '/workflows/harness.SessionResume/runs',
+      'POST',
+      'listWorkflowRuns',
+      ['harness.SessionResume', {}],
+    ],
+    [
+      'a workflow run',
+      `/workflows/harness.SessionResume/runs/${e('grace@example.com')}`,
+      'GET',
+      'getWorkflowRun',
+      ['harness.SessionResume', 'grace@example.com', null],
+    ],
+    [
+      'state',
+      '/services/harness.Session/state',
+      'POST',
+      'listState',
+      ['harness.Session', { keys: [] }],
+    ],
+    [
+      'scoped state',
+      `/services/harness.Session/scopes/${e('tenant.eu')}/keys/${e('a.b')}/state`,
+      'GET',
+      'getState',
+      ['harness.Session', 'a.b', 'tenant.eu', []],
+    ],
+  ])(
+    'matches %s whose service name contains dots',
+    async (_, path, method, handler, args) => {
+      expect(
+        await send(path, {
+          method,
+          ...(method === 'POST' && { body: JSON.stringify({}) }),
+        }),
+      ).toEqual({ status: 200, handler, args });
+    },
+  );
 });
 
 describe('query errors', () => {
