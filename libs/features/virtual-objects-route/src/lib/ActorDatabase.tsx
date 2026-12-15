@@ -359,6 +359,16 @@ export function ActorDatabase({
 
   return (
     <RailLayout>
+      {!isRailVisible && tables.length > 0 && (
+        <ContentPanelToolbar>
+          <RailNavPicker
+            groups={groups}
+            selectedId={selected}
+            aria-label="Table"
+            onSelect={onSelectTable}
+          />
+        </ContentPanelToolbar>
+      )}
       <RailMain>
         {!isPending && (
           <SqlConsole
@@ -394,19 +404,7 @@ export function ActorDatabase({
                 )}
               </div>
             }
-            actions={
-              <>
-                {!isRailVisible && tables.length > 0 && (
-                  <RailNavPicker
-                    groups={groups}
-                    selectedId={selected}
-                    aria-label="Table"
-                    onSelect={onSelectTable}
-                  />
-                )}
-                {refreshButton}
-              </>
-            }
+            actions={refreshButton}
           />
         )}
       </RailMain>

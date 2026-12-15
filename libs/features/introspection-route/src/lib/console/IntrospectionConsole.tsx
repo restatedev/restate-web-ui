@@ -517,7 +517,7 @@ function Console({
             store={records}
             shown={shown}
             onClosed={onRecordClosed}
-            onQuery={onQuery}
+            onQuery={isPage ? onQuery : undefined}
           />
         </section>
       </div>

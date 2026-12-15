@@ -263,7 +263,12 @@ export function RailNavPicker({
               onSelect={onSelect}
             >
               {group.items.map((item) => (
-                <DropdownItem key={item.id} value={item.id} href={item.href}>
+                <DropdownItem
+                  key={item.id}
+                  value={item.id}
+                  href={item.href}
+                  routerOptions={item.replace ? { replace: true } : undefined}
+                >
                   <span className={s.pickerLabel()}>{item.label}</span>
                 </DropdownItem>
               ))}
