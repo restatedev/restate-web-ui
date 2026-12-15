@@ -412,8 +412,10 @@ export function useActorKeys({
   );
   const detailResults = useSqlQueries(detailQueries, options);
   const lastPage = pageResults.at(-1);
+  const isLastPageFailed = pageResults.length > 1 && Boolean(lastPage?.isError);
   const hasMore =
     (pageResults.length > 1 && Boolean(lastPage?.isPending)) ||
+    isLastPageFailed ||
     rowsOf<QueueRow>(lastPage).length > ACTOR_PAGE_SIZE;
 
   const keyPages = useMemo(() => {
@@ -520,6 +522,12 @@ export function useActorKeys({
   }, [countsResult, retrying.length]);
 
   const loadMore = () => {
+    if (isLastPageFailed) {
+      if (!lastPage?.isFetching) {
+        lastPage?.refetch();
+      }
+      return;
+    }
     const last = pages.at(-1)?.at(-1);
     if (
       !last ||
@@ -550,7 +558,7 @@ export function useActorKeys({
     loadMore,
     isLoadingMore: pageResults.length > 1 && Boolean(lastPage?.isPending),
     isFetchingPage: pageResults.some((result) => result.isFetching),
-    loadMoreError: lastPage?.error ?? null,
+    loadMoreError: isLastPageFailed ? (lastPage?.error ?? null) : null,
     isPending:
       Boolean(names.length) &&
       (!isRetryingReady || Boolean(firstPage?.isPending && pageQueries[0])),
