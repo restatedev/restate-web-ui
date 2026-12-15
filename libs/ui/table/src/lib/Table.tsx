@@ -19,7 +19,7 @@ import {
 import { Icon, IconName } from '@restate/ui-icons';
 import { Checkbox } from '@restate/ui-form-field';
 import { memo, PropsWithChildren, ReactNode } from 'react';
-import { TableError, LoadingRows } from './Placeholder';
+import { TableError, LoadingRows, type LoadingRowsProps } from './Placeholder';
 import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import {
   DRAG_COLUMN_KEY,
@@ -76,7 +76,12 @@ const sortArrowStyles = tv({
 
 const resizerStyles = tv({
   extend: focusRing,
-  base: 'resizer absolute right-0 box-content h-5 w-px cursor-col-resize rounded-sm bg-neutral bg-clip-content px-[8px] py-1 -outline-offset-2 resizing:w-[2px] resizing:bg-accent resizing:pl-[7px]',
+  base: [
+    'resizer absolute right-0 flex h-7 w-4.25 cursor-col-resize items-center justify-center rounded-sm -outline-offset-2',
+    'after:pointer-events-none after:h-3 after:w-px after:rounded-full after:bg-neutral/45',
+    'hover:after:h-4 hover:after:bg-neutral focus-visible:after:h-4 focus-visible:after:bg-neutral',
+    'resizing:after:h-5 resizing:after:w-0.5 resizing:after:bg-accent',
+  ],
 });
 
 const columnStyles = tv({
@@ -216,17 +221,14 @@ export function TableHeader<T extends object>({
   );
 }
 
-interface TableBodyProps<T extends object> extends Pick<
-  AriaTableBodyProps<T>,
-  'items' | 'children' | 'dependencies'
-> {
+interface TableBodyProps<T extends object>
+  extends
+    Pick<AriaTableBodyProps<T>, 'items' | 'children' | 'dependencies'>,
+    LoadingRowsProps {
   className?: string;
   isLoading?: boolean;
   error?: Error | null;
-  numOfColumns: number;
-  numOfRows?: number;
   emptyPlaceholder?: ReactNode;
-  hasLoadingLeadingCell?: boolean;
 }
 
 export function TableBody<T extends object>({
@@ -235,6 +237,7 @@ export function TableBody<T extends object>({
   children,
   dependencies = [],
   numOfColumns,
+  loadingColumns,
   emptyPlaceholder,
   numOfRows,
   hasLoadingLeadingCell,
@@ -259,8 +262,9 @@ export function TableBody<T extends object>({
       {isLoading ? (
         <LoadingRows
           numOfColumns={numOfColumns}
+          loadingColumns={loadingColumns}
           numOfRows={numOfRows}
-          hasLeadingCell={hasLoadingLeadingCell}
+          hasLoadingLeadingCell={hasLoadingLeadingCell}
         />
       ) : (
         children

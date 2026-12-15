@@ -817,7 +817,7 @@ const stateColumns: PanelTableColumn<StateColumn>[] = [
   },
   { id: 'state_key', name: 'State key', defaultWidth: 140, minWidth: 120 },
   { id: 'value', name: 'Value', minWidth: 240 },
-  { id: 'size', name: 'Size', width: 96 },
+  { id: 'size', name: 'Size', numeric: true, width: 96 },
   { id: 'actions', name: 'Actions', hideLabel: true, width: 72 },
 ];
 
@@ -971,7 +971,7 @@ function StateEntryCell({
   }
   if (column.id === 'size') {
     return (
-      <Cell>
+      <Cell numeric>
         <span className={sizeText()}>{formatBytes(entry.size)}</span>
       </Cell>
     );

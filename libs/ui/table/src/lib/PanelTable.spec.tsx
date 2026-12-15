@@ -131,6 +131,58 @@ describe('PanelTable', () => {
     expect(screen.getByRole('button', { name: 'Go to instance' })).toBeTruthy();
   });
 
+  it('only aligns values in cells marked numeric', () => {
+    render(
+      <PanelTable
+        aria-label="Orders"
+        columns={[
+          { id: 'id', name: 'ID', isRowHeader: true },
+          { id: 'count', name: 'Count' },
+        ]}
+        items={[{ id: '123', count: 42 }]}
+        renderCell={(row, column) =>
+          column.id === 'count' ? (
+            <Cell numeric>{row.count}</Cell>
+          ) : (
+            <Cell>{row.id}</Cell>
+          )
+        }
+      />,
+    );
+
+    const count = screen.getByText('42');
+    expect(count.classList.contains('text-right')).toBe(true);
+    expect(count.classList.contains('tabular-nums')).toBe(true);
+    expect(screen.getByText('123').classList.contains('text-right')).toBe(
+      false,
+    );
+  });
+
+  it('right-aligns numeric loading bars even after the selection column', () => {
+    render(
+      <PanelTable
+        aria-label="Orders"
+        columns={[
+          { id: 'id', name: 'ID', isRowHeader: true },
+          { id: 'amount', name: 'Amount', numeric: true },
+        ]}
+        items={[]}
+        isLoading
+        numOfRows={1}
+        selectionMode="multiple"
+        renderCell={() => <Cell />}
+      />,
+    );
+
+    const table = screen.getByRole('grid', { name: 'Orders' });
+    const [id, amount] = Array.from(
+      table.querySelectorAll<HTMLElement>('tbody [style*="padding-"]'),
+    );
+    expect(id?.style.paddingRight).toMatch(/%$/);
+    expect(amount?.style.paddingLeft).toMatch(/%$/);
+    expect(amount?.style.paddingRight).toBe('');
+  });
+
   it('searches row headers returned by a cell component', () => {
     function NameCell({ label }: { label: string }) {
       return <Cell>{label}</Cell>;
@@ -2050,6 +2102,28 @@ describe('PanelTable column windowing', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('anchors numeric scroll placeholders to the measured right edge', () => {
+    headerWidths.set(columnKey('amount'), 150);
+    renderTable({
+      columns: [
+        { id: 'name', name: 'Name', isRowHeader: true },
+        { id: 'amount', name: 'Amount', numeric: true },
+      ],
+      selectionMode: 'multiple',
+    });
+
+    const skeleton = bodyScroller().querySelector<HTMLElement>(
+      '[data-panel-table-skeleton]',
+    );
+    const svg = decodeURIComponent(
+      skeleton?.style.getPropertyValue('--panel-table-skeleton') ?? '',
+    );
+    const firstColumn = 8 + 36;
+    const rightEdge = firstColumn + 100 + 150;
+    expect(svg).toContain(`<rect x='${firstColumn + 8}'`);
+    expect(svg).toContain(`<rect x='${rightEdge - 8 - 90}'`);
   });
 
   it('searches offscreen headers without rendering every cell', () => {

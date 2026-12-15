@@ -82,6 +82,7 @@ const STATS_COLUMNS: PanelTableColumn<StatsColumn>[] = [
   {
     id: 'count',
     name: 'Count',
+    numeric: true,
     allowsSorting: true,
     preferredSortDirection: 'descending',
     width: 80,
@@ -89,6 +90,7 @@ const STATS_COLUMNS: PanelTableColumn<StatsColumn>[] = [
   {
     id: 'p50',
     name: 'p50',
+    numeric: true,
     allowsSorting: true,
     preferredSortDirection: 'descending',
     width: 80,
@@ -96,6 +98,7 @@ const STATS_COLUMNS: PanelTableColumn<StatsColumn>[] = [
   {
     id: 'p90',
     name: 'p90',
+    numeric: true,
     allowsSorting: true,
     preferredSortDirection: 'descending',
     width: 80,
@@ -103,6 +106,7 @@ const STATS_COLUMNS: PanelTableColumn<StatsColumn>[] = [
   {
     id: 'max',
     name: 'Max',
+    numeric: true,
     allowsSorting: true,
     preferredSortDirection: 'descending',
     width: 100,
@@ -110,6 +114,7 @@ const STATS_COLUMNS: PanelTableColumn<StatsColumn>[] = [
   {
     id: 'timeouts',
     name: 'Timeouts',
+    numeric: true,
     allowsSorting: true,
     preferredSortDirection: 'descending',
     width: 90,
@@ -590,28 +595,14 @@ function renderStatsCell(
       );
     }
     case 'count':
-      return (
-        <Cell>
-          <span className="tabular-nums">{formatNumber(stat.count)}</span>
-        </Cell>
-      );
+      return <Cell numeric>{formatNumber(stat.count)}</Cell>;
     case 'p50':
-      return (
-        <Cell>
-          <span className="tabular-nums">{formatMs(stat.p50)}</span>
-        </Cell>
-      );
     case 'p90':
-      return (
-        <Cell>
-          <span className="tabular-nums">{formatMs(stat.p90)}</span>
-        </Cell>
-      );
+      return <Cell numeric>{formatMs(stat[column.id])}</Cell>;
     case 'max':
       return (
-        <Cell>
-          <span className="flex min-w-0 items-center gap-1 tabular-nums">
-            {formatMs(stat.max?.durationMs)}
+        <Cell numeric>
+          <span className="flex min-w-0 items-center justify-end gap-1">
             {stat.max?.timedOut && (
               <Icon
                 name={IconName.TriangleAlert}
@@ -619,17 +610,18 @@ function renderStatsCell(
                 className="text-pending-subtle"
               />
             )}
+            {formatMs(stat.max?.durationMs)}
           </span>
         </Cell>
       );
     case 'timeouts':
       return (
-        <Cell>
+        <Cell numeric>
           <span
             className={
               stat.timeouts > 0
-                ? 'font-medium text-pending-strong tabular-nums'
-                : 'text-faint tabular-nums'
+                ? 'font-medium text-pending-strong'
+                : 'text-faint'
             }
           >
             {formatNumber(stat.timeouts)}
@@ -740,13 +732,19 @@ function Component() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <ContentPanel>
-        <ContentPanelToolbar>
-          <div className="hidden min-w-0 flex-auto sm:block">
+        <ContentPanelToolbar variant="search">
+          <div className="min-w-0 flex-auto">
             <FilterBuilder query={filters} schema={filterSchema} multiple>
               <AddFilterTrigger
                 variant="toolbar"
                 placeholder="Filter queries…"
                 title="Query filters"
+                onClear={
+                  filters.items.length
+                    ? () =>
+                        filters.remove(...filters.items.map((item) => item.id))
+                    : undefined
+                }
                 renderOption={(item) => (
                   <div className="flex items-baseline gap-2">
                     <span>{item.label}</span>
@@ -776,7 +774,7 @@ function Component() {
                 type="button"
                 variant="icon"
                 aria-label="Download all query stats as JSON"
-                size="sm"
+                size="lg"
                 onClick={exportStats}
                 disabled={stats.length === 0}
               >
@@ -791,7 +789,7 @@ function Component() {
                 type="button"
                 variant="icon"
                 aria-label="Clear recorded query stats"
-                size="sm"
+                size="lg"
                 onClick={() => clearQueryStats(baseUrl)}
                 disabled={stats.length === 0}
               >

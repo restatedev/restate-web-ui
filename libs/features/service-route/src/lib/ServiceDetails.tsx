@@ -29,10 +29,9 @@ import {
 import { Skeleton } from '@restate/ui-loading';
 
 const panelStyles = tv({
-  base: '-mt-[calc(var(--cp-toolbar-tuck,0px)-1.5rem)]',
   variants: {
     hasFilterToolbar: {
-      true: 'sm:[&_[data-cp-slot=toolbar]]:min-w-[min(28rem,40vw)]',
+      true: 'max-md:[&_[data-cp-slot=toolbar]]:basis-full md:[&_[data-cp-slot=toolbar]]:min-w-[min(28rem,40vw)]',
     },
   },
 });
@@ -177,6 +176,7 @@ export function ServiceDetails({
 
   return (
     <ContentPanel
+      variant="details"
       className={panelStyles({
         hasFilterToolbar: Boolean(keyedTab) && activeTab === keyedTab,
       })}

@@ -1,20 +1,24 @@
 import { ErrorBanner } from '@restate/ui-error';
 import { Skeleton } from '@restate/ui-loading';
-import { Cell, Row } from './Row';
+import { Cell, Row, type CellProps } from './Row';
+
+export interface LoadingRowsProps {
+  numOfColumns: number;
+  loadingColumns?: readonly Pick<CellProps, 'numeric'>[];
+  numOfRows?: number;
+  hasLoadingLeadingCell?: boolean;
+}
 
 export function LoadingRows({
   numOfColumns,
+  loadingColumns,
   numOfRows = 5,
-  hasLeadingCell,
-}: {
-  numOfColumns: number;
-  numOfRows?: number;
-  hasLeadingCell?: boolean;
-}) {
+  hasLoadingLeadingCell,
+}: LoadingRowsProps) {
   return Array(numOfRows)
     .fill(null)
     .map((_, index) => (
-      <Row key={index} hasLeadingCell={hasLeadingCell}>
+      <Row key={index} hasLeadingCell={hasLoadingLeadingCell}>
         {Array(numOfColumns)
           .fill(null)
           .map((_, i) => (
@@ -22,7 +26,10 @@ export function LoadingRows({
               <div
                 className="flex min-h-[42px] p-2"
                 style={{
-                  paddingRight: `${hashCode((index + 1) * 11, (i + 1) * 13)}%`,
+                  [loadingColumns?.[i]?.numeric
+                    ? 'paddingLeft'
+                    : 'paddingRight']:
+                    `${hashCode((index + 1) * 11, (i + 1) * 13)}%`,
                 }}
               >
                 <Skeleton

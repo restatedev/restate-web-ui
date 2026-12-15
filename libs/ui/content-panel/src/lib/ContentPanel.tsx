@@ -111,7 +111,7 @@ const styles = tv({
     stickyArea:
       'sticky top-[calc(var(--cp-toolbar-top,0px)-var(--cp-toolbar-tuck,0px))] z-30 col-start-1 row-start-1 flex flex-col self-start',
     toolbarSlot:
-      'flex min-h-16 w-full items-end bg-canvas [padding-top:var(--cp-toolbar-tuck,0px)]',
+      'flex min-h-16 w-full items-end bg-canvas [padding-top:var(--cp-toolbar-tuck,0px)] has-[[data-cp-toolbar=search]]:min-h-0 has-[[data-cp-toolbar=search]]:px-3',
 
     cardFrame:
       'relative min-h-4 rounded-t-2xl border-x border-t border-default',
@@ -129,6 +129,17 @@ const styles = tv({
       'flex flex-1 items-end justify-end self-stretch pb-0 has-[form]:min-w-0',
   },
   variants: {
+    variant: {
+      default: {
+        stickyArea: 'has-[[data-cp-toolbar=search]]:@container/search-toolbar',
+        tabsWrapper:
+          '@max-[52rem]/search-toolbar:flex-wrap-reverse @max-[52rem]/search-toolbar:gap-y-0',
+        tabsToolbarSlot: '@max-[52rem]/search-toolbar:basis-full',
+      },
+      details: {
+        root: '-mt-[calc(var(--cp-toolbar-tuck,0px)-1rem)] [--sidebar-toggle-gap:0px]',
+      },
+    },
     flush: {
       true: { sectionContent: 'pt-0' },
     },
@@ -136,6 +147,7 @@ const styles = tv({
       true: { body: 'pb-32' },
     },
   },
+  defaultVariants: { variant: 'default' },
 });
 
 const tabStyles = tv({
@@ -153,7 +165,8 @@ const toolbarContentStyles = tv({
   variants: {
     variant: {
       default: '',
-      search: 'gap-2 px-1',
+      search:
+        'min-w-0 items-start gap-2 pb-3 pl-[calc(0.25rem+var(--sidebar-toggle-gap,0px))]',
     },
   },
 });
@@ -172,13 +185,15 @@ const mobileTabStyles = tv({
   },
 });
 
-interface ContentPanelProps extends ComponentPropsWithoutRef<'div'> {
+export interface ContentPanelProps extends ComponentPropsWithoutRef<'div'> {
+  variant?: 'default' | 'details';
   tabs?: ContentPanelTabs;
 }
 
 export function ContentPanel({
   children,
   className,
+  variant,
   tabs,
   ...props
 }: PropsWithChildren<ContentPanelProps>) {
@@ -192,7 +207,7 @@ export function ContentPanel({
     tabsWrapper,
     tabList,
     tabsToolbarSlot,
-  } = styles();
+  } = styles({ variant });
   const rootRef = useRef<HTMLDivElement>(null);
   const stickyAreaRef = useRef<HTMLDivElement>(null);
   const tabsWrapperRef = useRef<HTMLDivElement>(null);
@@ -803,7 +818,11 @@ export function ContentPanelToolbar({
   const element = ctx?.getSlot('toolbar');
 
   const content = (
-    <div {...props} className={toolbarContentStyles({ variant, className })}>
+    <div
+      {...props}
+      data-cp-toolbar={variant}
+      className={toolbarContentStyles({ variant, className })}
+    >
       {children}
     </div>
   );

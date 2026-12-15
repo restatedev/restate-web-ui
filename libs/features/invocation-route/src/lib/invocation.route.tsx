@@ -353,7 +353,7 @@ function Component() {
         </div>
 
         <ContentPanel
-          className="-mt-[calc(var(--cp-toolbar-tuck,0px)-1.5rem)]"
+          variant="details"
           tabs={{
             items: [
               {

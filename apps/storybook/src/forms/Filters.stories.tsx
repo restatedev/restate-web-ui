@@ -345,6 +345,11 @@ const onList: Story['decorators'] = [listPage];
 
 export const Default: Story = { decorators: onList };
 
+export const LeadingSearch: Story = {
+  decorators: onList,
+  args: { align: 'start' },
+};
+
 export const NoFilters: Story = {
   decorators: onList,
   parameters: { filterClauses: noClauses },
@@ -358,7 +363,7 @@ export const ValueTypes: Story = {
     await userEvent.click(
       await within(canvasElement).findByRole(
         'button',
-        { name: '5 active filters' },
+        { name: /[0-9]+ (active|more) filters?/ },
         { timeout: 5000 },
       ),
     );

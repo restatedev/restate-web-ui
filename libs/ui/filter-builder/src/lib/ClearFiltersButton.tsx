@@ -1,25 +1,30 @@
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
-import { tv } from '@restate/util-styles';
-
-const styles = tv({
-  slots: {
-    button:
-      'flex shrink-0 items-center gap-1.5 self-end rounded-lg p-0.5 px-2 text-0.5xs',
-    icon: 'aspect-square opacity-70',
-  },
-});
+import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
 
 export interface ClearFiltersButtonProps {
   onClear: () => void;
+  label?: string;
 }
 
-export function ClearFiltersButton({ onClear }: ClearFiltersButtonProps) {
-  const s = styles();
+export function ClearFiltersButton({
+  onClear,
+  label = 'Clear all filters',
+}: ClearFiltersButtonProps) {
   return (
-    <Button variant="secondary" className={s.button()} onClick={onClear}>
-      <Icon name={IconName.X} size="sm" className={s.icon()} />
-      Clear filters
-    </Button>
+    <Tooltip>
+      <TooltipTrigger>
+        <Button
+          type="button"
+          variant="icon"
+          size="sm"
+          aria-label={label}
+          onClick={onClear}
+        >
+          <Icon name={IconName.X} size="sm" tone="muted" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent size="sm">{label}</TooltipContent>
+    </Tooltip>
   );
 }

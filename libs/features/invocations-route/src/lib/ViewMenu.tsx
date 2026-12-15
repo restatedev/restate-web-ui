@@ -29,16 +29,17 @@ export function ViewMenu({
     <Dropdown>
       <DropdownTrigger>
         <Button
-          variant="secondary"
+          variant="ghost"
+          size="lg"
           aria-label={isPartial ? 'View, partial scan' : undefined}
-          className="relative flex items-center gap-1.5 self-end rounded-lg p-0.5 px-2 text-0.5xs max-sm:py-1.25"
+          className="relative max-md:mr-auto"
         >
           <Icon
             name={IconName.TableProperties}
             size="sm"
             className="aspect-square opacity-70"
           />
-          <span className="max-sm:sr-only">View</span>
+          <span className="max-[26rem]:sr-only">View</span>
           {isPartial && (
             <StatusDot
               intent="warning"

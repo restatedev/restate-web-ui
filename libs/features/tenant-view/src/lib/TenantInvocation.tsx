@@ -126,7 +126,7 @@ function TenantInvocationContent({ invocationId }: { invocationId: string }) {
               />
             </CardGrid>
             <ContentPanel
-              className="-mt-[calc(var(--cp-toolbar-tuck,0px)-1.5rem)]"
+              variant="details"
               tabs={{
                 items: [{ id: 'journal', label: 'Journal' }],
                 defaultId: 'journal',

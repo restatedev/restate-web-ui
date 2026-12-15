@@ -1,6 +1,6 @@
+import { IconName } from '@restate/ui-icons';
 import { useServiceCatalog } from '@restate/data-access-admin-api-hooks';
 import { ContentPanel, isTabStateParam } from '@restate/ui-content-panel';
-import { IconName } from '@restate/ui-icons';
 import { ListPageHeader } from '@restate/ui-layout';
 import { Link } from '@restate/ui-link';
 import type { RailNavGroup } from '@restate/ui-rail';
@@ -31,10 +31,7 @@ function serviceHref(
 function WorkflowsHeader() {
   return (
     <ListPageHeader icon={IconName.Workflow} title="Workflows">
-      Workflows are durable, multi-step processes identified by a service and
-      workflow ID. Each workflow retains isolated state, its run handler
-      executes exactly once for that identity, and other handlers can interact
-      with it concurrently.{' '}
+      Find a workflow by ID to inspect its progress, interactions, and state.{' '}
       <Link
         href="https://docs.restate.dev/foundations/services#workflow"
         variant="secondary"

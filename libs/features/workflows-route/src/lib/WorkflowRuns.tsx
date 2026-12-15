@@ -25,7 +25,6 @@ import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
 import {
   AddFilterTrigger,
-  ClearFiltersButton,
   FilterBuilder,
   FilterChip,
   QueryClause,
@@ -60,9 +59,8 @@ import { workflowIdentityFromOpenDraft } from './workflows.open';
 
 const toolbarStyles = tv({
   slots: {
-    root: 'flex w-full min-w-0 flex-wrap items-end justify-end gap-2',
-    form: 'min-w-0 flex-[1_1_16rem]',
-    actions: 'flex shrink-0 items-end gap-2',
+    root: 'flex w-full min-w-0 flex-wrap items-start justify-end gap-2',
+    form: 'min-w-0 flex-[1_1_10rem] max-sm:basis-32',
     refreshIcon: 'h-3.5 w-3.5',
   },
   variants: {
@@ -156,6 +154,8 @@ export function WorkflowRuns({
   servicesError?: Error | null;
 }) {
   const isRailVisible = useIsRailVisible();
+  const hasServiceNav =
+    serviceGroups.length > 0 && (isServicesPending || hasServices);
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { baseUrl } = useRestateContext();
@@ -243,7 +243,7 @@ export function WorkflowRuns({
     <>
       <ContentPanelToolbar variant="search">
         <div className={toolbar.root()}>
-          {!isRailVisible && (
+          {hasServiceNav && !isRailVisible && (
             <RailNavPicker
               groups={serviceGroups}
               selectedId={service}
@@ -269,11 +269,23 @@ export function WorkflowRuns({
             >
               <AddFilterTrigger
                 variant="toolbar"
+                align="start"
                 placeholder="Filter, or open by workflow ID…"
                 title="Workflow filters"
                 disabled={!service}
                 onInputSubmit={openRun}
                 onItemRemove={scheduleSubmit}
+                onClear={
+                  hasFilters
+                    ? () =>
+                        setSearchParams(
+                          writeWorkflowFilters(searchParams, []),
+                          {
+                            preventScrollReset: true,
+                          },
+                        )
+                    : undefined
+                }
                 renderOption={renderFilterOption}
               >
                 {(props) => (
@@ -287,44 +299,28 @@ export function WorkflowRuns({
               </AddFilterTrigger>
             </FilterBuilder>
           </Form>
-          <div className={toolbar.actions()}>
-            {hasFilters && (
-              <ClearFiltersButton
-                onClear={() =>
-                  setSearchParams(writeWorkflowFilters(searchParams, []), {
-                    preventScrollReset: true,
-                  })
+          <Tooltip>
+            <TooltipTrigger>
+              <Button
+                type="button"
+                variant="icon"
+                aria-label={
+                  isRunsFetching ? 'Refreshing Workflows' : 'Refresh Workflows'
                 }
-              />
-            )}
-            <Tooltip>
-              <TooltipTrigger>
-                <Button
-                  type="button"
-                  variant="icon"
-                  aria-label={
-                    isRunsFetching
-                      ? 'Refreshing Workflows'
-                      : 'Refresh Workflows'
-                  }
-                  size="sm"
-                  onClick={() => void refetchRuns()}
-                  disabled={!service || isRunsFetching}
-                >
-                  <Icon
-                    name={IconName.Retry}
-                    className={toolbar.refreshIcon()}
-                  />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent size="sm">Refresh Workflows</TooltipContent>
-            </Tooltip>
-          </div>
+                size="lg"
+                onClick={() => void refetchRuns()}
+                disabled={!service || isRunsFetching}
+              >
+                <Icon name={IconName.Retry} className={toolbar.refreshIcon()} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent size="sm">Refresh Workflows</TooltipContent>
+          </Tooltip>
         </div>
       </ContentPanelToolbar>
       <ContentPanelBody>
         <RailLayout>
-          {(isServicesPending || hasServices) && (
+          {hasServiceNav && (
             <Rail aria-label="Workflows" resizeLabel="Resize Workflows">
               <RailNav
                 groups={serviceGroups}

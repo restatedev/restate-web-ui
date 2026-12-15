@@ -31,7 +31,7 @@ export interface ButtonProps {
   slot?: string;
 }
 
-export type ButtonSize = '2xs' | 'xs' | 'sm' | 'md';
+export type ButtonSize = '2xs' | 'xs' | 'sm' | 'md' | 'lg';
 
 export const buttonStyles = tv({
   extend: focusRing,
@@ -55,6 +55,7 @@ export const buttonStyles = tv({
       xs: '',
       sm: '',
       md: '',
+      lg: '',
     },
     isDisabled: {
       true: 'border-tint-subtle bg-muted bg-none text-subtle',
@@ -82,6 +83,12 @@ export const buttonStyles = tv({
       className: 'rounded-lg px-3 py-1.5 text-sm',
     },
     {
+      variant: ['primary', 'secondary', 'destructive'],
+      size: 'lg',
+      className:
+        'inline-flex min-h-8.5 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-0.5xs enabled:cursor-pointer pointer-coarse:min-h-11',
+    },
+    {
       variant: 'floating',
       size: 'xs',
       className: 'py-1 pr-3 pl-2.5 text-0.5xs',
@@ -105,6 +112,23 @@ export const buttonStyles = tv({
       variant: 'icon',
       size: 'md',
       className: 'h-7 w-7 shrink-0 rounded-lg p-0',
+    },
+    {
+      variant: ['icon', 'ghost'],
+      size: 'lg',
+      className:
+        'h-8.5 shrink-0 rounded-lg enabled:cursor-pointer enabled:hover:text-primary aria-expanded:bg-tint aria-expanded:text-primary pointer-coarse:h-11',
+    },
+    {
+      variant: 'icon',
+      size: 'lg',
+      className: 'w-8.5 p-0 pointer-coarse:w-11',
+    },
+    {
+      variant: 'ghost',
+      size: 'lg',
+      className:
+        'min-w-8.5 justify-center gap-1.5 px-2 text-0.5xs text-secondary disabled:text-subtle pointer-coarse:min-w-11',
     },
   ],
   defaultVariants: {

@@ -810,7 +810,10 @@ function OverviewContent() {
           ],
         }}
       >
-        <ContentPanelToolbar variant="search" className="min-w-0">
+        <ContentPanelToolbar
+          variant="search"
+          className="min-w-0 max-sm:flex-wrap"
+        >
           <SearchField
             aria-label={
               mode === 'services'
@@ -820,19 +823,19 @@ function OverviewContent() {
             value={filter}
             onChange={setFilter}
             enterKeyHint="search"
-            className="group flex min-h-6.5 max-w-[38ch] min-w-0 flex-[1_1_38ch] items-center rounded-lg border border-default bg-surface/70 text-primary shadow-xs hover:bg-surface has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus"
+            className="group flex min-h-8.5 max-w-[48ch] min-w-0 flex-[1_1_48ch] items-center rounded-lg border border-default bg-surface text-primary shadow-xs hover:border-strong has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus pointer-coarse:min-h-11"
           >
             <Label className="sr-only">{searchPlaceholder}</Label>
             <Icon
               name={IconName.Search}
               size="md"
-              tone="subtle"
-              className="ml-1.5"
+              tone="muted"
+              className="ml-2"
             />
             <AriaInput
               ref={filterRef}
               placeholder={searchPlaceholder}
-              className="h-6 min-h-6 w-full min-w-0 border-0 bg-transparent py-0.5 pr-1 pl-1 text-sm text-current shadow-none outline-none placeholder:text-subtle focus:border-0 focus:ring-0 focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+              className="min-h-8 w-full min-w-0 border-0 bg-transparent py-1 pr-1 pl-1.5 text-sm text-current shadow-none outline-none placeholder:text-muted focus:border-0 focus:ring-0 focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
             />
             {filter ? (
               <Button
@@ -861,7 +864,7 @@ function OverviewContent() {
                     ? 'Refreshing overview'
                     : 'Refresh overview'
                 }
-                size="sm"
+                size="lg"
                 onClick={triggerManualRefresh}
                 disabled={isOverviewRefreshing}
               >

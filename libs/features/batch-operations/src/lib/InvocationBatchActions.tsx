@@ -88,8 +88,8 @@ export function InvocationBatchActions({
     <Dropdown>
       <DropdownTrigger>
         <Button
-          variant={invocationIds.length > 0 ? 'primary' : 'secondary'}
-          className="flex items-center gap-1.5 rounded-lg p-0.5 px-2 text-0.5xs"
+          variant={invocationIds.length > 0 ? 'primary' : 'ghost'}
+          size="lg"
         >
           Actions
           {Boolean(invocationIds.length || totalCount) && (

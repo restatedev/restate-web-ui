@@ -8,6 +8,7 @@ import {
   useQuerySchema,
 } from '@restate/ui-query-builder';
 import { tv } from '@restate/util-styles';
+import { ClearFiltersButton } from './ClearFiltersButton';
 
 export {
   QueryClause,
@@ -26,20 +27,26 @@ export const useFilterBuilder = useQueryBuilder;
 
 export type AddFilterTriggerVariant = 'default' | 'toolbar';
 
-export type AddFilterTriggerProps = ComponentProps<typeof AddQueryTrigger> & {
+export type AddFilterTriggerProps = Omit<
+  ComponentProps<typeof AddQueryTrigger>,
+  'clearAction'
+> & {
   variant?: AddFilterTriggerVariant;
+  onClear?: () => void;
+  align?: 'start' | 'end';
 };
 
 const toolbarStyles = tv({
   slots: {
-    root: 'min-h-6.5 w-full justify-end text-primary',
+    root: '@container/filters h-8.5 w-full max-w-[52ch] min-w-0 rounded-lg border border-default bg-surface pr-1 pl-1.5 text-primary shadow-xs hover:border-strong has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus pointer-coarse:h-11',
     input:
-      'min-h-6.5 max-w-[38ch] flex-[0_1_38ch] bg-surface/70 shadow-xs hover:bg-surface [&_input]:h-6 [&_input]:min-h-6 [&_input]:py-0.5 [&_input]:placeholder:text-subtle',
-    tagGroup: 'min-w-0 flex-nowrap',
-    popover: 'w-80 max-w-[calc(100vw-2rem)] min-w-80',
+      '@container/search min-w-28 @max-[20rem]/filters:min-w-20 @max-[14rem]/filters:min-w-12 [&_input]:min-h-8 [&_input]:py-1 [&_input]:text-ellipsis [&_input]:placeholder:text-muted [&_input]:@max-[5.5rem]/search:placeholder:text-transparent',
+    tagGroup: 'w-fit max-w-none shrink-0 gap-1.5',
+    popover: 'w-80 max-w-[calc(100vw-2rem)] min-w-0',
     option: '',
   },
   variants: {
+    align: { start: {}, end: { root: 'ml-auto' } },
     isGrouped: {
       true: {},
       false: {
@@ -53,6 +60,8 @@ const toolbarStyles = tv({
 
 export function AddFilterTrigger({
   variant = 'default',
+  onClear,
+  align = 'end',
   ...props
 }: AddFilterTriggerProps) {
   const isGrouped = useQuerySchema().some((field) => field.group);
@@ -61,13 +70,24 @@ export function AddFilterTrigger({
   }
   const { root, input, tagGroup, popover, option } = toolbarStyles({
     isGrouped,
+    align,
   });
   return (
     <AddQueryTrigger
-      inputPrefix={<Icon name={IconName.Search} size="md" tone="subtle" />}
-      tagsPlacement="outside"
+      inputPrefix={<Icon name={IconName.Search} size="md" tone="muted" />}
+      tagsPlacement="after"
+      clearAction={
+        onClear ? (
+          <ClearFiltersButton
+            onClear={onClear}
+            label={
+              props.isItemHidden ? 'Clear filters in this field' : undefined
+            }
+          />
+        ) : undefined
+      }
       maxVisibleChips="auto"
-      chipOverflowStrategy="all"
+      chipOverflowStrategy="fit"
       showSectionTitle={false}
       popoverPlacement="bottom start"
       {...props}

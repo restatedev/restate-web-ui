@@ -29,7 +29,7 @@ export function RefreshButton({
           type="button"
           variant="icon"
           aria-label={label}
-          size="sm"
+          size="lg"
           onClick={onClick}
           disabled={isFetching}
         >

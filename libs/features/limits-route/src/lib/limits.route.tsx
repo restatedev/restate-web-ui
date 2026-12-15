@@ -32,7 +32,6 @@ import {
   AddFilterTrigger,
   FilterBuilder,
   FilterChip,
-  FilteredResultsCaption,
   QueryClause,
   QueryClauseOption,
   QueryClauseType,
@@ -618,7 +617,7 @@ function Component() {
     <>
       <Form
         ref={formRef}
-        className="hidden min-w-0 flex-auto sm:block"
+        className="min-w-0 flex-auto max-sm:basis-full"
         onSubmit={(event) => {
           event.preventDefault();
           setSearchParams(writeFilterClauses(searchParams, filterQuery.items), {
@@ -632,6 +631,14 @@ function Component() {
             placeholder="Filter rules…"
             title="Rule filters"
             onItemRemove={scheduleSubmit}
+            onClear={
+              selectedPattern
+                ? () =>
+                    setSearchParams(writeFilterClauses(searchParams, []), {
+                      preventScrollReset: true,
+                    })
+                : undefined
+            }
           >
             {(props) => (
               <FilterChip
@@ -651,7 +658,8 @@ function Component() {
       <Button
         type="button"
         variant="primary"
-        className="flex h-6.5 shrink-0 items-center justify-center gap-2 rounded-lg py-0 pr-2 pl-1.5 text-0.5xs [&_svg]:h-3.5 [&_svg]:w-3.5"
+        size="lg"
+        className="shrink-0"
         onClick={() =>
           setSearchParams(
             (prev) => {
@@ -663,7 +671,7 @@ function Component() {
           )
         }
       >
-        <Icon name={IconName.Plus} />
+        <Icon name={IconName.Plus} size="sm" />
         New rule
       </Button>
       <Tooltip>
@@ -672,7 +680,7 @@ function Component() {
             type="button"
             variant="icon"
             aria-label={isFetching ? 'Refreshing rules' : 'Refresh rules'}
-            size="sm"
+            size="lg"
             onClick={() => {
               void rules.refetch();
               void ruleOptionsQuery.refetch();
@@ -691,22 +699,14 @@ function Component() {
       </Tooltip>
     </>
   );
-  const filteredResultsCaption = selectedPattern ? (
-    <FilteredResultsCaption
-      noun="rules"
-      onClear={() =>
-        setSearchParams(writeFilterClauses(searchParams, []), {
-          preventScrollReset: true,
-        })
-      }
-    />
-  ) : undefined;
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <FlowControlHeader />
       <ContentPanel tabs={flowControlTabs(baseUrl, 'rules')}>
-        <ContentPanelToolbar>{pageToolbar}</ContentPanelToolbar>
+        <ContentPanelToolbar variant="search" className="max-sm:flex-wrap">
+          {pageToolbar}
+        </ContentPanelToolbar>
         <ContentPanelBody bottomSpace>
           <ContentPanelSection flush>
             <PanelTable
@@ -719,7 +719,6 @@ function Component() {
               error={error as Error | null}
               numOfRows={Math.max(rows.length, 6)}
               bodyDependencies={[error, rules.isFetching]}
-              caption={filteredResultsCaption}
               sortDescriptor={sortDescriptor}
               onSortChange={setSortDescriptor}
               emptyPlaceholder={

@@ -76,10 +76,17 @@ const sectionStyles = tv({
     title: 'min-w-0 truncate text-xs font-semibold text-secondary',
     body: 'flex min-w-0 flex-col p-1',
   },
+  variants: {
+    variant: {
+      default: {},
+      filter: { title: 'text-0.5xs leading-4' },
+    },
+  },
 });
 
 export interface RailSectionProps {
   title: string;
+  variant?: 'default' | 'filter';
   info?: string;
   action?: ReactNode;
   summary?: ReactNode;
@@ -88,12 +95,13 @@ export interface RailSectionProps {
 
 export function RailSection({
   title,
+  variant = 'default',
   info,
   action,
   summary,
   children,
 }: RailSectionProps) {
-  const s = sectionStyles();
+  const s = sectionStyles({ variant });
   return (
     <section className={s.root()}>
       <div className={s.head()}>
@@ -116,12 +124,14 @@ const checkStyles = tv({
     label: 'min-w-0 flex-1 truncate leading-4',
   },
   variants: {
+    size: { sm: { row: 'h-7' }, md: {} },
     isStrong: { true: { row: 'font-medium' } },
     isEmpty: { true: { row: 'text-muted' } },
   },
 });
 
 export interface RailCheckRowProps {
+  size?: 'sm' | 'md';
   label: ReactNode;
   title?: string;
   count?: ReactNode;
@@ -134,6 +144,7 @@ export interface RailCheckRowProps {
 }
 
 export function RailCheckRow({
+  size = 'md',
   label,
   title,
   count,
@@ -144,7 +155,7 @@ export function RailCheckRow({
   isEmpty,
   onChange,
 }: RailCheckRowProps) {
-  const s = checkStyles({ isStrong, isEmpty: isEmpty && !isSelected });
+  const s = checkStyles({ size, isStrong, isEmpty: isEmpty && !isSelected });
   return (
     <Checkbox
       size="sm"

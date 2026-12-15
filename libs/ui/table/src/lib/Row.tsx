@@ -124,6 +124,9 @@ const cellStyles = tv({
       hidden: '',
       visible: 'overflow-visible',
     },
+    numeric: {
+      true: 'pr-2 text-right tabular-nums',
+    },
     isWindowed: {
       true: 'in-[[data-before-selected]]:border-(--selected-border)',
       false:
@@ -141,18 +144,26 @@ export type CellOverflow = 'hidden' | 'visible';
 export interface CellProps extends Pick<AriaCellProps, 'id'> {
   align?: CellAlign;
   overflow?: CellOverflow;
+  numeric?: boolean;
   className?: string;
 }
 
 export function Cell({
   align,
   overflow,
+  numeric,
   className,
   ...props
 }: PropsWithChildren<CellProps>) {
   const isWindowed = useContext(WindowedCellsContext);
   const flat = useContext(FlatCellContext);
-  const classes = cellStyles({ align, overflow, isWindowed, className });
+  const classes = cellStyles({
+    align,
+    overflow,
+    numeric,
+    isWindowed,
+    className,
+  });
   if (flat) {
     const attrs = getFlatCellProps(flat, props.children);
     return (

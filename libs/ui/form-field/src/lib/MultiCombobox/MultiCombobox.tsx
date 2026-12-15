@@ -123,9 +123,10 @@ export interface MultiSelectProps<T extends object> extends Omit<
   multiple?: boolean;
   canRemoveItem?: (key: Key) => boolean;
   isItemHidden?: (key: Key) => boolean;
-  tagsPlacement?: 'inside' | 'outside';
+  tagsPlacement?: 'inside' | 'outside' | 'after';
+  tagAction?: ReactNode;
   maxVisibleTags?: number | 'auto';
-  tagOverflowStrategy?: 'partial' | 'all';
+  tagOverflowStrategy?: 'partial' | 'all' | 'fit';
   overflowItemLabel?: string;
   overflowPrefix?: ReactNode;
   overflowClassName?: string;
@@ -140,6 +141,7 @@ const multiSelectStyles = tv({
       inside:
         'has-[input[data-invalid=true]]:border-destructive rounded-lg border has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus has-[input[data-invalid=true][data-focused=true]]:border-accent-strong',
       outside: 'flex-nowrap gap-1.5',
+      after: 'flex-nowrap gap-1.5',
     },
   },
 });
@@ -149,6 +151,7 @@ const comboBoxStyles = tv({
   variants: {
     tagsPlacement: {
       inside: '',
+      after: 'min-w-0',
       outside:
         'has-[input[data-invalid=true]]:border-destructive min-w-48 rounded-lg border has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus has-[input[data-invalid=true][data-focused=true]]:border-accent-strong',
     },
@@ -161,6 +164,7 @@ const tagGroupStyles = tv({
     tagsPlacement: {
       inside: 'px-1 py-1',
       outside: 'flex-nowrap',
+      after: 'min-w-0 flex-nowrap items-center',
     },
     adaptive: {
       true: 'shrink-0',
@@ -170,7 +174,7 @@ const tagGroupStyles = tv({
 });
 
 const popoverStyles = tv({
-  base: 'w-(--trigger-width) min-w-fit bg-overlay/90 p-0',
+  base: 'flex w-(--trigger-width) min-w-fit flex-col bg-overlay/90 p-0',
 });
 
 function getEditedTag(tagGroup: HTMLElement) {
@@ -183,6 +187,10 @@ function getEditedTag(tagGroup: HTMLElement) {
 
 const inputStyles = tv({
   base: 'min-h-8.5 w-full min-w-0 border-0! bg-transparent py-1.5 pr-2 pl-0 text-sm text-current shadow-none! ring-0! outline-none!',
+});
+
+const tagActionStyles = tv({
+  base: 'flex shrink-0 items-center',
 });
 
 const overflowStyles = tv({
@@ -228,6 +236,7 @@ export function FormFieldMultiCombobox<
   canRemoveItem,
   isItemHidden,
   tagsPlacement = 'inside',
+  tagAction,
   maxVisibleTags,
   tagOverflowStrategy = 'partial',
   overflowItemLabel = 'item',
@@ -259,6 +268,7 @@ export function FormFieldMultiCombobox<
   const listBoxRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const tagGroupRef = useRef<HTMLDivElement | null>(null);
+  const tagActionRef = useRef<HTMLDivElement | null>(null);
   const comboBoxRef = useRef<HTMLDivElement | null>(null);
   const overflowMeasureRef = useRef<HTMLSpanElement | null>(null);
   const tagWidthCacheRef = useRef(new Map<string, number>());
@@ -428,6 +438,7 @@ export function FormFieldMultiCombobox<
     ],
   );
 
+  const hasTagAction = Boolean(tagAction);
   const tagGroupId = useId();
   const labelId = useId();
   const updateAutomaticMaxVisibleTags = useCallback(() => {
@@ -470,8 +481,15 @@ export function FormFieldMultiCombobox<
     const outerGap = parseCssPixels(rootStyle.columnGap);
     const tagGap = parseCssPixels(tagGroupStyle.columnGap);
     const inputMinimumWidth = parseCssPixels(comboBoxStyle.minWidth);
+    const action = hasTagAction ? tagActionRef.current : null;
+    const padding =
+      parseCssPixels(rootStyle.paddingLeft) +
+      parseCssPixels(rootStyle.paddingRight);
+    const actionWidth = action
+      ? action.getBoundingClientRect().width + outerGap
+      : 0;
     const availableWidth = Math.max(
-      root.clientWidth - inputMinimumWidth - outerGap,
+      root.clientWidth - padding - inputMinimumWidth - outerGap - actionWidth,
       0,
     );
     const nextMaxVisibleTags = getAdaptiveVisibleTagCount(
@@ -508,7 +526,7 @@ export function FormFieldMultiCombobox<
         ? current
         : nextMaxVisibleTags,
     );
-  }, [maxVisibleTags, tagItems, tagOverflowStrategy]);
+  }, [maxVisibleTags, tagItems, tagOverflowStrategy, hasTagAction]);
 
   useLayoutEffect(() => {
     updateAutomaticMaxVisibleTags();
@@ -529,6 +547,8 @@ export function FormFieldMultiCombobox<
     const observer = new view.ResizeObserver(updateAutomaticMaxVisibleTags);
     observer.observe(root);
     observer.observe(tagGroup);
+    if (comboBoxRef.current) observer.observe(comboBoxRef.current);
+    if (tagActionRef.current) observer.observe(tagActionRef.current);
     tagGroup
       .querySelectorAll<HTMLElement>('[data-multi-combobox-tag]')
       .forEach((element) => observer.observe(element));
@@ -582,6 +602,87 @@ export function FormFieldMultiCombobox<
       }, [])
     : undefined;
 
+  const comboBox = (
+    <ComboBox
+      ref={comboBoxRef}
+      {...props}
+      allowsEmptyCollection
+      menuTrigger="focus"
+      className={comboBoxStyles({
+        tagsPlacement,
+        className: inputClassName,
+      })}
+      items={availableItems}
+      selectedKey={fieldState.selectedKey}
+      inputValue={fieldState.inputValue}
+      onSelectionChange={onSelectionChange}
+      onInputChange={onInputChange}
+      aria-labelledby={labelId}
+      isDisabled={disabled}
+    >
+      <div className={'inline-flex flex-1 items-center gap-1 px-0 pl-1'}>
+        {inputPrefix}
+        <MenuTrigger />
+        <InputWithFocusManager
+          ref={inputRefObject}
+          className={inputStyles()}
+          onBlur={() => {
+            setFieldState({
+              inputValue: '',
+              selectedKey: null,
+            });
+          }}
+          aria-describedby={tagGroupId}
+          onKeyDownCapture={onKeyDownCapture}
+          placeholder={placeholder}
+          type="search"
+        />
+      </div>
+
+      {availableItems.length > 0 && (
+        <PopoverOverlay
+          placement={popoverPlacement}
+          className={popoverStyles({ className: popoverClassName })}
+        >
+          {multiple || selectedKeys.length === 0 ? (
+            <ListBox
+              multiple
+              selectable
+              className="max-h-[inherit] overflow-auto overscroll-contain border-none p-1 outline-0"
+              ref={listBoxRef}
+            >
+              {optionGroups ? (
+                optionGroups.map((group, index) => (
+                  <ListBoxSection
+                    key={group.title ?? index}
+                    title={group.title}
+                  >
+                    {group.items.map(renderOptionItem)}
+                  </ListBoxSection>
+                ))
+              ) : showSectionTitle ? (
+                <ListBoxSection title={label}>{optionItems}</ListBoxSection>
+              ) : (
+                optionItems
+              )}
+            </ListBox>
+          ) : (
+            <div className="flex items-center gap-1.5 px-4 py-2 text-sm text-muted">
+              You can apply only one filter at a time.
+            </div>
+          )}
+          {items.some((item) => item.allowCustomValue) && (
+            <div className="mb-2 -translate-y-1 px-5 text-xs text-subtle">
+              Select an option or enter a custom value.
+            </div>
+          )}
+        </PopoverOverlay>
+      )}
+    </ComboBox>
+  );
+  const inputFirst = tagsPlacement === 'after';
+  const hideDuringEdit =
+    inputFirst && editedTag ? '@max-[20rem]/filters:hidden' : '';
   return (
     <FocusScope>
       <LabeledGroup
@@ -591,6 +692,7 @@ export function FormFieldMultiCombobox<
       >
         <Label className="sr-only">{label}</Label>
 
+        {inputFirst && comboBox}
         <TagFocusManager
           ref={tagGroupRef}
           className={tagGroupStyles({
@@ -630,9 +732,16 @@ export function FormFieldMultiCombobox<
               })}
             >
               {overflowPrefix}
-              {tagOverflowStrategy === 'partial' ? '+' : ''}
-              {tagItems.length} {overflowItemLabel}
-              {tagItems.length === 1 ? '' : 's'}
+              {tagOverflowStrategy !== 'all' ? '+' : ''}
+              {tagItems.length}
+              <span
+                className={
+                  inputFirst ? '@max-[16rem]/filters:sr-only' : undefined
+                }
+              >
+                {overflowItemLabel}
+                {tagItems.length === 1 ? '' : 's'}
+              </span>
               <Icon name={IconName.ChevronsUpDown} size="sm" />
             </span>
           )}
@@ -648,13 +757,20 @@ export function FormFieldMultiCombobox<
                       : `${hiddenItems.length} more ${overflowItemLabel}${hiddenItems.length === 1 ? '' : 's'}`
                   }
                   className={overflowStyles({
-                    className: overflowClassName,
+                    className: [overflowClassName, hideDuringEdit],
                   })}
                 >
                   {overflowPrefix}
                   {areAllTagsCollapsed ? '' : '+'}
-                  {hiddenItems.length} {overflowItemLabel}
-                  {hiddenItems.length === 1 ? '' : 's'}
+                  {hiddenItems.length}
+                  <span
+                    className={
+                      inputFirst ? '@max-[16rem]/filters:sr-only' : undefined
+                    }
+                  >
+                    {overflowItemLabel}
+                    {hiddenItems.length === 1 ? '' : 's'}
+                  </span>
                   <Icon name={IconName.ChevronsUpDown} size="sm" />
                 </Button>
               </PopoverTrigger>
@@ -683,83 +799,15 @@ export function FormFieldMultiCombobox<
             </Popover>
           )}
         </TagFocusManager>
-
-        <ComboBox
-          ref={comboBoxRef}
-          {...props}
-          allowsEmptyCollection
-          menuTrigger="focus"
-          className={comboBoxStyles({
-            tagsPlacement,
-            className: inputClassName,
-          })}
-          items={availableItems}
-          selectedKey={fieldState.selectedKey}
-          inputValue={fieldState.inputValue}
-          onSelectionChange={onSelectionChange}
-          onInputChange={onInputChange}
-          aria-labelledby={labelId}
-          isDisabled={disabled}
-        >
-          <div className={'inline-flex flex-1 items-center gap-1 px-0 pl-1'}>
-            {inputPrefix}
-            <MenuTrigger />
-            <InputWithFocusManager
-              ref={inputRefObject}
-              className={inputStyles()}
-              onBlur={() => {
-                setFieldState({
-                  inputValue: '',
-                  selectedKey: null,
-                });
-              }}
-              aria-describedby={tagGroupId}
-              onKeyDownCapture={onKeyDownCapture}
-              placeholder={placeholder}
-              type="search"
-            />
+        {!inputFirst && comboBox}
+        {tagAction && (
+          <div
+            className={tagActionStyles({ className: hideDuringEdit })}
+            ref={tagActionRef}
+          >
+            {tagAction}
           </div>
-
-          {availableItems.length > 0 && (
-            <PopoverOverlay
-              placement={popoverPlacement}
-              className={popoverStyles({ className: popoverClassName })}
-            >
-              {multiple || selectedKeys.length === 0 ? (
-                <ListBox
-                  multiple
-                  selectable
-                  className="max-h-[inherit] overflow-auto overscroll-contain border-none p-1 outline-0"
-                  ref={listBoxRef}
-                >
-                  {optionGroups ? (
-                    optionGroups.map((group, index) => (
-                      <ListBoxSection
-                        key={group.title ?? index}
-                        title={group.title}
-                      >
-                        {group.items.map(renderOptionItem)}
-                      </ListBoxSection>
-                    ))
-                  ) : showSectionTitle ? (
-                    <ListBoxSection title={label}>{optionItems}</ListBoxSection>
-                  ) : (
-                    optionItems
-                  )}
-                </ListBox>
-              ) : (
-                <div className="flex items-center gap-1.5 px-4 py-2 text-sm text-muted">
-                  You can apply only one filter at a time.
-                </div>
-              )}
-              {items.some((item) => item.allowCustomValue) && (
-                <div className="mb-2 -translate-y-1 px-5 text-xs text-subtle">
-                  Select an option or enter a custom value.
-                </div>
-              )}
-            </PopoverOverlay>
-          )}
-        </ComboBox>
+        )}
       </LabeledGroup>
 
       {name && (
@@ -789,7 +837,7 @@ export function getAdaptiveVisibleTagCount(
   availableWidth: number,
   overflowWidth: number,
   gap: number,
-  overflowStrategy: 'partial' | 'all' = 'partial',
+  overflowStrategy: 'partial' | 'all' | 'fit' = 'partial',
 ) {
   if (tagWidths.length === 0) {
     return 0;
@@ -815,7 +863,7 @@ export function getAdaptiveVisibleTagCount(
     usedWidth += gap + width;
     visibleCount += 1;
   }
-  return Math.max(visibleCount, 1);
+  return overflowStrategy === 'fit' ? visibleCount : Math.max(visibleCount, 1);
 }
 
 function parseCssPixels(value: string) {

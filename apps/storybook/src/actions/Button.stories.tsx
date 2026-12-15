@@ -19,7 +19,7 @@ const meta = {
         'floating',
       ],
     },
-    size: { control: 'inline-radio', options: ['2xs', 'xs', 'sm', 'md'] },
+    size: { control: 'inline-radio', options: ['2xs', 'xs', 'sm', 'md', 'lg'] },
     disabled: { control: 'boolean' },
   },
 } satisfies Meta<typeof Button>;
@@ -116,7 +116,7 @@ export const Sizes: Story = {
         ))}
       </div>
       <div className="flex items-end gap-4">
-        {(['2xs', 'xs', 'sm', 'md'] as const).map((size) => (
+        {(['2xs', 'xs', 'sm', 'md', 'lg'] as const).map((size) => (
           <span key={size} className="flex flex-col items-center gap-2">
             <Button {...args} variant="icon" size={size} aria-label="Refresh">
               <Icon
@@ -128,6 +128,28 @@ export const Sizes: Story = {
           </span>
         ))}
       </div>
+    </div>
+  ),
+};
+
+export const ListToolbar: Story = {
+  render: (args) => (
+    <div className="flex flex-wrap items-center gap-1">
+      <Button {...args} variant="secondary" size="lg">
+        <Icon name={IconName.ListFilter} size="sm" />
+        All
+        <Icon name={IconName.ChevronsUpDown} size="xs" />
+      </Button>
+      <Button {...args} variant="ghost" size="lg">
+        <Icon name={IconName.TableProperties} size="sm" />
+        View
+      </Button>
+      <Button {...args} variant="icon" size="lg" aria-label="Refresh">
+        <Icon name={IconName.Retry} size="sm" />
+      </Button>
+      <Button {...args} variant="ghost" size="lg" disabled>
+        Clear filters
+      </Button>
     </div>
   ),
 };

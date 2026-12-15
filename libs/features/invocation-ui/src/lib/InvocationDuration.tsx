@@ -40,7 +40,10 @@ export function InvocationDuration({ invocation }: InvocationDurationProps) {
     : formatDurations(durationObject);
   const isCompleted = Boolean(invocation.completed_at);
   return (
-    <Badge borderless className="w-full bg-transparent pl-0">
+    <Badge
+      borderless
+      className="w-full justify-end bg-transparent pl-0 text-end tabular-nums"
+    >
       <HoverTooltip
         className="mx-[-0.1em] max-w-full truncate rounded-xs px-[0.1em] underline decoration-subtle decoration-dashed decoration-from-font underline-offset-[0.2em] hover:bg-tint"
         content={

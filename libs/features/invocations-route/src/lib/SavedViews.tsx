@@ -80,7 +80,8 @@ export function InvocationsSavedViews({
       presets,
       isEdited: state.isEdited,
       detail: describeStatusView(state.narrowStatus),
-      label: view?.name ?? sharedName ?? builtIn?.label ?? 'Views',
+      label: view?.name ?? builtIn?.label ?? 'Views',
+      sharedName,
       activeId:
         view?.id ?? (builtIn ? `${PRESET_PREFIX}${builtIn.id}` : undefined),
       canSaveNew:
@@ -97,6 +98,7 @@ export function InvocationsSavedViews({
   return (
     <SavedViewsPicker
       label={model.label}
+      sharedName={model.sharedName}
       detail={model.detail}
       isEdited={model.isEdited}
       canSaveNew={model.canSaveNew}

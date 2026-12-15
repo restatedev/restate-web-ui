@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { StatusDot } from '@restate/ui-loading';
@@ -21,6 +21,7 @@ export interface SavedViewsPickerItem {
 
 export interface SavedViewsPickerProps {
   label: string;
+  sharedName?: string;
   detail?: string;
   isEdited?: boolean;
   canSaveNew?: boolean;
@@ -46,12 +47,14 @@ export interface SavedViewsPickerProps {
 
 const styles = tv({
   slots: {
-    group: 'flex shrink-0 items-center gap-1 self-end',
-    trigger:
-      'relative flex max-w-64 shrink-0 items-center gap-1.5 rounded-lg p-0.5 px-2 text-0.5xs',
+    group:
+      'inline-flex min-w-33.5 shrink-0 rounded-lg shadow-xs pointer-coarse:min-w-31.5',
+    trigger: 'relative min-w-0 gap-2 shadow-none',
+    save: 'relative min-w-0 flex-1 gap-1 rounded-r-none px-2.5 whitespace-nowrap shadow-none focus-visible:z-10 pointer-coarse:px-1',
+    saveIcon: 'shrink-0 text-muted pointer-coarse:hidden',
     icon: 'aspect-square shrink-0 opacity-70',
-    label: 'min-w-0 truncate font-medium',
-    detail: 'shrink-0 text-muted',
+    label: 'min-w-0 flex-1 truncate text-left font-medium',
+    detail: 'shrink-0 text-muted max-sm:sr-only',
     chevron: 'shrink-0 opacity-80',
     dot: 'absolute -top-0.75 -right-0.75',
     panel:
@@ -61,7 +64,23 @@ const styles = tv({
       'flex items-baseline justify-between px-2 pt-1 pb-1 text-xs font-semibold text-muted',
     meta: 'font-normal',
     empty: 'px-2 pb-1 text-xs text-muted',
-    footer: 'flex items-center gap-1 border-t border-default pt-1.5',
+    sharedName: 'px-2 pb-1 text-0.5xs wrap-anywhere text-primary',
+    saveActions: 'flex flex-col border-b border-default pb-1.5',
+    action: 'w-full justify-start',
+    footer: 'border-t border-default pt-1.5',
+  },
+  variants: {
+    split: {
+      true: {
+        group: 'w-33.5 pointer-coarse:w-31.5',
+        trigger:
+          'w-7.5 shrink-0 rounded-l-none border-l-0 px-0 pointer-coarse:w-11',
+      },
+      false: {
+        group: 'max-w-64 max-sm:max-w-[40vw] xl:max-w-80',
+        trigger: 'flex-auto',
+      },
+    },
   },
 });
 
@@ -109,6 +128,7 @@ function ViewRow({
 
 export function SavedViewsPicker({
   label,
+  sharedName,
   detail,
   isEdited = false,
   canSaveNew = false,
@@ -129,9 +149,19 @@ export function SavedViewsPicker({
 }: SavedViewsPickerProps) {
   const [isOpen, setOpen] = useState(false);
   const [dialog, setDialog] = useState<'save' | 'edit' | null>(null);
-  const s = styles();
   const isSaved = views.some(({ id }) => id === activeId);
   const isFull = views.length >= MAX_SAVED_VIEWS;
+  const split = canSaveNew && !isSaved;
+  const s = styles({ split });
+  const groupRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const returnToPicker = useRef(false);
+  useEffect(() => {
+    if (returnToPicker.current && !split) {
+      triggerRef.current?.focus({ preventScroll: true });
+    }
+    returnToPicker.current = false;
+  }, [split]);
   const openDialog = (next: 'save' | 'edit') => {
     setOpen(false);
     setDialog(next);
@@ -142,118 +172,173 @@ export function SavedViewsPicker({
   };
 
   return (
-    <div className={s.group()}>
-      <Popover isOpen={isOpen} onOpenChange={setOpen}>
-        <PopoverTrigger>
+    <>
+      <div className={s.group()} ref={groupRef}>
+        {split && (
           <Button
             variant="secondary"
-            className={s.trigger()}
-            data-saved-views-trigger
-            aria-label={isEdited ? `${label}, unsaved changes` : undefined}
+            size="lg"
+            className={s.save()}
+            aria-description={sharedName}
+            onClick={() => openDialog('save')}
+            disabled={isFull}
           >
-            <Icon
-              name={isSaved ? IconName.Bookmark : IconName.ListFilter}
-              size="sm"
-              className={s.icon()}
-            />
-            <span className={s.label()}>{label}</span>
-            {detail && <span className={s.detail()}>› {detail}</span>}
-            <Icon
-              name={IconName.ChevronsUpDown}
-              size="xs"
-              className={s.chevron()}
-            />
-            {isEdited && (
-              <StatusDot intent="warning" size="xs" className={s.dot()} />
-            )}
+            <Icon name={IconName.Bookmark} size="sm" className={s.saveIcon()} />
+            Save view
           </Button>
-        </PopoverTrigger>
-        <PopoverContent placement="bottom start">
-          <div className={s.panel()}>
-            <div className={s.section()}>
-              <div className={s.heading()}>
-                <span>My views</span>
-                {isFull && (
-                  <span className={s.meta()}>
-                    {views.length} of {MAX_SAVED_VIEWS}
+        )}
+        <Popover isOpen={isOpen} onOpenChange={setOpen}>
+          <PopoverTrigger>
+            <Button
+              variant="secondary"
+              size="lg"
+              className={s.trigger()}
+              ref={triggerRef}
+              data-saved-views-trigger
+              aria-label={
+                split
+                  ? 'Views'
+                  : isEdited
+                    ? [label, detail, 'unsaved changes']
+                        .filter(Boolean)
+                        .join(', ')
+                    : undefined
+              }
+            >
+              {!split && (
+                <>
+                  <Icon
+                    name={isSaved ? IconName.Bookmark : IconName.ListFilter}
+                    size="sm"
+                    className={s.icon()}
+                  />
+                  <span className={s.label()} title={label}>
+                    {label}
                   </span>
-                )}
-              </div>
-              {views.length === 0 && (
-                <p className={s.empty()}>
-                  Save filters to reopen them in one click
-                </p>
+                  {detail && <span className={s.detail()}>› {detail}</span>}
+                </>
               )}
-              {views.map((item) => (
-                <ViewRow
-                  key={item.id}
-                  item={item}
-                  isSaved
-                  isActive={item.id === activeId}
-                  isEdited={item.id === activeId && isEdited}
-                  onOpen={() => open(item.id)}
-                />
-              ))}
-            </div>
-            {builtIn.length > 0 && (
+              <Icon
+                name={IconName.ChevronsUpDown}
+                size="xs"
+                className={s.chevron()}
+              />
+              {isEdited && (
+                <StatusDot intent="warning" size="xs" className={s.dot()} />
+              )}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent placement="bottom start" triggerRef={groupRef}>
+            <div className={s.panel()}>
+              {split && sharedName && (
+                <div className={s.section()}>
+                  <div className={s.heading()}>Shared view</div>
+                  <p className={s.sharedName()}>{sharedName}</p>
+                </div>
+              )}
+              {(isEdited || detail) && (
+                <div className={s.saveActions()}>
+                  {isEdited && onSaveChanges && (
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      className={s.action()}
+                      onClick={() => {
+                        setOpen(false);
+                        onSaveChanges();
+                      }}
+                    >
+                      <Icon name={IconName.Bookmark} size="sm" />
+                      Save changes
+                    </Button>
+                  )}
+                  <Button
+                    variant="ghost"
+                    size="lg"
+                    className={s.action()}
+                    onClick={() => openDialog('save')}
+                    disabled={isFull}
+                  >
+                    <Icon name={IconName.Plus} size="sm" />
+                    Save as new view…
+                  </Button>
+                </div>
+              )}
               <div className={s.section()}>
-                <div className={s.heading()}>{builtInTitle}</div>
-                {builtIn.map((item) => (
+                <div className={s.heading()}>
+                  <span>My views</span>
+                  {isFull && (
+                    <span className={s.meta()}>
+                      {views.length} of {MAX_SAVED_VIEWS}
+                    </span>
+                  )}
+                </div>
+                {isFull && (
+                  <p className={s.empty()}>
+                    Remove a view in Edit views to save another.
+                  </p>
+                )}
+                {views.length === 0 && (
+                  <p className={s.empty()}>
+                    Save filters to reopen them in one click
+                  </p>
+                )}
+                {views.map((item) => (
                   <ViewRow
                     key={item.id}
                     item={item}
-                    isSaved={false}
+                    isSaved
                     isActive={item.id === activeId}
-                    isEdited={false}
+                    isEdited={item.id === activeId && isEdited}
                     onOpen={() => open(item.id)}
                   />
                 ))}
               </div>
-            )}
-            <div className={s.footer()}>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => openDialog('save')}
-                disabled={isFull || !(canSaveNew || isEdited || detail)}
-              >
-                Save as new view…
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => openDialog('edit')}
-                disabled={views.length === 0}
-              >
-                Edit views…
-              </Button>
+              {builtIn.length > 0 && (
+                <div className={s.section()}>
+                  <div className={s.heading()}>{builtInTitle}</div>
+                  {builtIn.map((item) => (
+                    <ViewRow
+                      key={item.id}
+                      item={item}
+                      isSaved={false}
+                      isActive={item.id === activeId}
+                      isEdited={false}
+                      onOpen={() => open(item.id)}
+                    />
+                  ))}
+                </div>
+              )}
+              {views.length > 0 && (
+                <div className={s.footer()}>
+                  <Button
+                    variant="ghost"
+                    size="lg"
+                    className={s.action()}
+                    onClick={() => openDialog('edit')}
+                  >
+                    <Icon name={IconName.Pencil} size="sm" />
+                    Edit views…
+                  </Button>
+                </div>
+              )}
             </div>
-          </div>
-        </PopoverContent>
-      </Popover>
-      {isEdited && onSaveChanges ? (
-        <Button
-          variant="primary"
-          className={s.trigger()}
-          onClick={onSaveChanges}
-        >
-          Save
-        </Button>
-      ) : canSaveNew ? (
-        <Button
-          variant="secondary"
-          className={s.trigger()}
-          onClick={() => setDialog('save')}
-          disabled={isFull}
-        >
-          Save view
-        </Button>
-      ) : null}
+          </PopoverContent>
+        </Popover>
+      </div>
       <SaveViewDialog
         isOpen={dialog === 'save'}
         onOpenChange={(next) => setDialog(next ? 'save' : null)}
         suggestedName={suggestedName}
-        onSave={onSaveNew}
+        description={
+          isSaved
+            ? 'Saves these filters, sort and columns in a separate view in this browser. The original view stays unchanged.'
+            : undefined
+        }
+        onSave={(name) => {
+          returnToPicker.current = split;
+          onSaveNew(name);
+        }}
       />
       <EditViewsDialog
         isOpen={dialog === 'edit'}
@@ -268,6 +353,6 @@ export function SavedViewsPicker({
         onSetDefault={onSetDefault}
         defaultLabel={defaultLabel}
       />
-    </div>
+    </>
   );
 }

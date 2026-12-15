@@ -219,6 +219,7 @@ export function StateObjectTable({
       {
         id: 'size',
         name: 'Size',
+        numeric: true,
         width: 72,
       },
       {
@@ -346,6 +347,7 @@ export function StateEntriesTable({
       {
         id: 'size',
         name: 'Size',
+        numeric: true,
         width: 96,
       },
       {
@@ -952,7 +954,7 @@ function StateEntryCell({
 
   if (col.id === 'size') {
     return (
-      <Cell>
+      <Cell numeric>
         <span className={sizeText()}>{formatBytes(entry.size)}</span>
       </Cell>
     );

@@ -82,10 +82,7 @@ export function DeploymentDetails({
   );
 
   return (
-    <ContentPanel
-      className="-mt-[calc(var(--cp-toolbar-tuck,0px)-1.5rem)]"
-      tabs={tabs}
-    >
+    <ContentPanel variant="details" tabs={tabs}>
       {tab === 'services' ? (
         <ContentPanelBody bottomSpace>
           <ContentPanelSection flush>

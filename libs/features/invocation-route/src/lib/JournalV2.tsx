@@ -976,7 +976,7 @@ export function JournalV2({
               }
             >
               {withTimeline && (
-                <ContentPanelToolbar className="relative">
+                <ContentPanelToolbar className="relative max-md:flex-wrap">
                   <JournalProblemsBar
                     isProblemsOnly={journalProblems.isProblemsOnly}
                     onModeChange={journalProblems.setProblemsOnly}
@@ -992,7 +992,7 @@ export function JournalV2({
                     onPrevious={goToPreviousProblem}
                     onNext={goToNextProblem}
                   />
-                  <div className="z-10 ml-auto flex flex-row items-center justify-end gap-1 self-end rounded-lg bg-linear-to-l from-canvas via-canvas to-canvas/5 pl-10">
+                  <div className="z-10 ml-auto flex flex-row items-center justify-end gap-1 self-end rounded-lg bg-linear-to-l from-canvas via-canvas to-canvas/5 md:pl-10">
                     <JournalDetailToggle
                       availableCategories={journalDetail.availableCategories}
                       selectedCategories={journalDetail.selectedCategories}

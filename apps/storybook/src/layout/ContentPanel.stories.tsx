@@ -103,13 +103,13 @@ function FilterField() {
       value={filter}
       onChange={setFilter}
       enterKeyHint="search"
-      className="group flex min-h-6.5 max-w-[38ch] min-w-0 flex-[1_1_38ch] items-center rounded-lg border border-default bg-surface/70 text-primary shadow-xs hover:bg-surface has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus"
+      className="group flex min-h-8.5 max-w-[48ch] min-w-0 flex-[1_1_48ch] items-center rounded-lg border border-default bg-surface text-primary shadow-xs hover:border-strong has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus pointer-coarse:min-h-11"
     >
       <Label className="sr-only">Search Virtual Objects</Label>
-      <Icon name={IconName.Search} size="md" className="ml-1.5 text-subtle" />
+      <Icon name={IconName.Search} size="md" tone="muted" className="ml-2" />
       <AriaInput
         placeholder="Search Virtual Objects"
-        className="h-6 min-h-6 w-full min-w-0 border-0 bg-transparent py-0.5 pr-1 pl-1 text-sm text-current shadow-none outline-none placeholder:text-subtle focus:border-0 focus:ring-0 focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+        className="min-h-8 w-full min-w-0 border-0 bg-transparent py-1 pr-1 pl-1.5 text-sm text-current shadow-none outline-none placeholder:text-muted focus:border-0 focus:ring-0 focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
       />
       <FocusShortcutKey variant="light" className="mr-1 shrink-0" />
     </SearchField>
@@ -124,9 +124,9 @@ function RefreshButton() {
           type="button"
           variant="icon"
           aria-label="Refresh Virtual Objects"
-          size="sm"
+          size="lg"
         >
-          <Icon name={IconName.Retry} className="h-3.5 w-3.5" />
+          <Icon name={IconName.Retry} size="sm" />
         </Button>
       </TooltipTrigger>
       <TooltipContent size="sm">Refresh Virtual Objects</TooltipContent>
@@ -168,7 +168,7 @@ export const Default: Story = {
   render: () => (
     <ListPage>
       <ContentPanel tabs={serviceTabs(['Cart', 'Checkout', 'Inventory'])}>
-        <ContentPanelToolbar className="justify-end gap-2 px-1 pb-1">
+        <ContentPanelToolbar variant="search">
           <FilterField />
           <RefreshButton />
         </ContentPanelToolbar>
@@ -196,7 +196,7 @@ export const MoreTabs: Story = {
           'Shipping',
         ])}
       >
-        <ContentPanelToolbar className="justify-end gap-2 px-1 pb-1">
+        <ContentPanelToolbar variant="search">
           <FilterField />
           <RefreshButton />
         </ContentPanelToolbar>
@@ -214,7 +214,7 @@ export const WithoutTabs: Story = {
   render: () => (
     <ListPage>
       <ContentPanel>
-        <ContentPanelToolbar className="items-center gap-2 px-3 pb-1">
+        <ContentPanelToolbar variant="search">
           <FilterField />
           <RefreshButton />
         </ContentPanelToolbar>
@@ -246,7 +246,7 @@ export const DetailsPage: Story = {
         <Target />
       </Header>
       <ContentPanel
-        className="-mt-[calc(var(--cp-toolbar-tuck,0px)-1.5rem)]"
+        variant="details"
         tabs={{
           items: [
             { id: 'recent', label: 'Recent invocations' },

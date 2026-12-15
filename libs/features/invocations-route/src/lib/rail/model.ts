@@ -71,10 +71,6 @@ export function withStatuses(
   return withList(current, 'filter_status', statuses);
 }
 
-export function hasAnyFilter(current: URLSearchParams) {
-  return Array.from(current.keys()).some((key) => key.startsWith('filter_'));
-}
-
 export function withoutFiltersHref(baseUrl: string, current: URLSearchParams) {
   const params = new URLSearchParams(current);
   for (const key of Array.from(params.keys())) {
