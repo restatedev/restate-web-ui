@@ -91,6 +91,8 @@ export interface SqlConsoleProps {
   variant?: 'page' | 'embedded';
   maxLimit?: number;
   actions?: ReactNode;
+  syncUrl?: boolean;
+  onRun?: (query: string) => void;
 }
 
 export function IntrospectionConsole() {
@@ -166,14 +168,18 @@ function Console({
   variant = 'page',
   maxLimit,
   actions,
+  syncUrl,
+  onRun,
 }: SqlConsoleProps & {
   fresh: boolean;
   onUrlQuery: (query: string) => void;
 }) {
   const session = useConsoleSession({
     tables,
+    syncUrl,
     fresh,
     onUrlQuery,
+    onRun,
     initialQuery,
     useQuery,
   });

@@ -69,6 +69,7 @@ export function useConsoleSession({
   syncUrl = true,
   fresh = false,
   onUrlQuery,
+  onRun,
   initialQuery,
   useQuery,
 }: {
@@ -76,14 +77,16 @@ export function useConsoleSession({
   syncUrl?: boolean;
   fresh?: boolean;
   onUrlQuery?: (query: string) => void;
+  onRun?: (query: string) => void;
   initialQuery?: string;
   useQuery?: SqlQueryHook;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const keepsDraft = initialQuery === undefined;
   const [initial] = useState(() => {
-    const statement = searchParams.get(QUERY_PARAM) ?? initialQuery ?? '';
-    const limit = parseLimit(searchParams.get(LIMIT_PARAM));
+    const statement =
+      (syncUrl ? searchParams.get(QUERY_PARAM) : null) ?? initialQuery ?? '';
+    const limit = parseLimit(syncUrl ? searchParams.get(LIMIT_PARAM) : null);
     const first = splitStatements(statement)[0];
     if (fresh && keepsDraft) saveDraft('');
     return {
@@ -126,6 +129,7 @@ export function useConsoleSession({
         offset: current.start,
       });
       editorRef.current?.focus();
+      if (mode === 'run') onRun?.(trimStatement(current.text));
       if (syncUrl && mode === 'run') {
         onUrlQuery?.(trimStatement(current.text));
         setSearchParams(
@@ -141,7 +145,7 @@ export function useConsoleSession({
       }
       return true;
     },
-    [limit, setSearchParams, syncUrl, onUrlQuery],
+    [limit, setSearchParams, syncUrl, onUrlQuery, onRun],
   );
 
   const load = useCallback((sql: string) => {

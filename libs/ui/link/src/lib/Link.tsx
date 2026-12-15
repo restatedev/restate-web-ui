@@ -33,6 +33,7 @@ interface LinkProps
       | 'href'
       | 'aria-label'
       | 'download'
+      | 'routerOptions'
     >,
     Pick<AriaAttributes, 'aria-current'> {
   className?: string;

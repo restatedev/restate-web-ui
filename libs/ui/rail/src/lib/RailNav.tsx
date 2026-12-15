@@ -33,6 +33,7 @@ export interface RailNavItem {
   href: string;
   leading?: ReactNode;
   count?: ReactNode;
+  replace?: boolean;
 }
 
 export interface RailNavGroup {
@@ -103,6 +104,7 @@ function RailNavLink({
   return (
     <Link
       href={item.href}
+      routerOptions={item.replace ? { replace: true } : undefined}
       preserveQueryParams={false}
       aria-current={isSelected ? 'page' : undefined}
       className={linkStyles({ isActive: isSelected })}

@@ -22,10 +22,11 @@ import { HoverTooltip } from '@restate/ui-tooltip';
 import { RestateError } from '@restate/util-errors';
 import { formatBytes, formatNumber } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 import { quoteSqlIdentifier } from './sessionObjects';
 
+const TABLE_PARAM = 'table';
 const MAX_ROWS = 1_000;
 
 const TABLES_SQL =
@@ -249,13 +250,18 @@ export function SessionObjectDatabase({
 }) {
   const [searchParams] = useSearchParams();
   const { pathname } = useLocation();
-  const query = searchParams.get(QUERY_PARAM);
-  const linkedTable = searchParams.get('table');
-  const first = tables.at(0);
+  const linkedTable = searchParams.get(TABLE_PARAM);
   const startTable =
-    tables.find((table) => table.name === linkedTable) ?? first;
+    tables.find((table) => table.name === linkedTable) ?? tables.at(0);
+  const [ran, setRan] = useState<{ table?: string; query: string }>();
   const selected =
-    query !== null ? tableOfStatement(tables, query)?.name : startTable?.name;
+    ran && ran.table === startTable?.name
+      ? tableOfStatement(tables, ran.query)?.name
+      : startTable?.name;
+  const onRun = useCallback(
+    (query: string) => setRan({ table: startTable?.name, query }),
+    [startTable?.name],
+  );
   const useKeyQuery = useMemo(
     () => sessionObjectSqlHook(service, objectKey),
     [objectKey, service],
@@ -280,10 +286,11 @@ export function SessionObjectDatabase({
         ) : undefined,
         items: tables.map((table) => {
           const next = new URLSearchParams(searchParams);
-          next.delete('table');
-          next.set(QUERY_PARAM, tableSql(table.name));
+          next.delete(QUERY_PARAM);
+          next.set(TABLE_PARAM, table.name);
           return {
             id: table.name,
+            replace: true,
             label:
               table.rows !== undefined
                 ? `${table.name} · ${formatNumber(table.rows)}`
@@ -332,6 +339,9 @@ export function SessionObjectDatabase({
       <RailMain>
         {!isPending && (
           <SqlConsole
+            key={startTable?.name}
+            syncUrl={false}
+            onRun={onRun}
             tables={schema}
             useQuery={useKeyQuery}
             initialQuery={startTable ? tableSql(startTable.name) : ''}
