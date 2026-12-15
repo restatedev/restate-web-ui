@@ -317,7 +317,7 @@ function SidebarHeaderContent() {
   return (
     <>
       <Restate className="shrink-0 transition-[width,height,transform] duration-300 group-data-[collapsed=false]/sidebar:h-[1.5em] group-data-[collapsed=false]/sidebar:w-[1.5em] group-data-[collapsed=false]/sidebar:translate-x-0 group-data-[collapsed=true]/sidebar:h-[1.75em] group-data-[collapsed=true]/sidebar:w-[1.75em] group-data-[collapsed=true]/sidebar:translate-x-[2px] max-xl:h-[1.75em] max-xl:w-[1.75em] max-xl:translate-x-[2px]" />
-      <div className="flex max-h-20 max-w-full min-w-0 flex-1 flex-col items-start gap-0 overflow-hidden opacity-100 transition-[max-width,max-height,opacity] duration-300 group-data-[collapsed=false]/sidebar:max-h-20 group-data-[collapsed=false]/sidebar:max-w-full group-data-[collapsed=false]/sidebar:opacity-100 group-data-[collapsed=true]/sidebar:max-h-0 group-data-[collapsed=true]/sidebar:max-w-0 group-data-[collapsed=true]/sidebar:opacity-0 max-xl:max-h-0 max-xl:max-w-0 max-xl:opacity-0">
+      <div className="visible flex max-h-20 max-w-full min-w-0 flex-1 flex-col items-start gap-0 overflow-hidden opacity-100 transition-[max-width,max-height,opacity,visibility] duration-300 group-data-[collapsed=false]/sidebar:visible group-data-[collapsed=false]/sidebar:max-h-20 group-data-[collapsed=false]/sidebar:max-w-full group-data-[collapsed=false]/sidebar:opacity-100 group-data-[collapsed=true]/sidebar:invisible group-data-[collapsed=true]/sidebar:max-h-0 group-data-[collapsed=true]/sidebar:max-w-0 group-data-[collapsed=true]/sidebar:opacity-0 max-xl:invisible max-xl:max-h-0 max-xl:max-w-0 max-xl:opacity-0">
         <div className="flex h-[1.5em] min-w-0 items-center gap-1.5 self-stretch pl-1">
           <HealthIndicator mini />
           <span className="block min-w-0 flex-auto truncate text-sm font-medium text-secondary">
@@ -325,7 +325,7 @@ function SidebarHeaderContent() {
           </span>
         </div>
         <div className="-mt-1.5 pl-5">
-          <Version />
+          <Version uiVersion={globalThis.env.VERSION} />
         </div>
       </div>
       <HealthCheckNotification />
