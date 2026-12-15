@@ -391,7 +391,8 @@ export function useActorKeys({
   }>({ signature: filterSignature, cursors: [undefined] });
   const cursors =
     paging.signature === filterSignature ? paging.cursors : [undefined];
-  const isRetryingReady = !retryingQuery || retryingResult?.isSuccess;
+  const isRetryingReady =
+    !retryingQuery || retryingResult?.isSuccess || retryingResult?.isError;
   const pageQueries = isRetryingReady
     ? cursors.map((cursor) =>
         pageQuery({ services, keyFilters, now, sort, retrying, cursor }),
@@ -568,13 +569,15 @@ export function useActorKeys({
       setPaging({ signature: filterSignature, cursors: [undefined] });
       return Promise.all(
         [
-          retryingResult,
-          countsResult,
-          firstPage,
+          { result: retryingResult, query: retryingQuery },
+          { result: countsResult, query: countsQuery },
+          { result: firstPage, query: pageQueries[0] },
           ...detailResults
             .slice(0, DETAILS_PER_PAGE)
-            .filter((_, index) => detailQueries[index]),
-        ].map((result) => result?.refetch()),
+            .map((result, index) => ({ result, query: detailQueries[index] })),
+        ]
+          .filter(({ query }) => query)
+          .map(({ result }) => result?.refetch()),
       );
     },
   };

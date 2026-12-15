@@ -273,16 +273,20 @@ function getLiveRefetchInterval(entryCount = 0) {
   );
 }
 
-const commandCounts = new WeakMap<JournalEntryV2[], number>();
+const commandCounts = new WeakMap<
+  JournalEntryV2[],
+  { rows: number; journal: number }
+>();
 function countCommands(entries?: JournalEntryV2[]) {
   if (!entries) return undefined;
   const cached = commandCounts.get(entries);
-  if (cached !== undefined) return cached;
-  const count = entries.reduce(
-    (total, entry) =>
-      entry.category === 'command' && !entry.attemptKey ? total + 1 : total,
-    0,
-  );
+  if (cached) return cached;
+  const count = { rows: 0, journal: 0 };
+  for (const entry of entries) {
+    if (entry.category !== 'command') continue;
+    count.rows += 1;
+    if (!entry.attemptKey) count.journal += 1;
+  }
   commandCounts.set(entries, count);
   return count;
 }
@@ -291,7 +295,7 @@ function hasPendingJournalUpdates(invocation?: JournalInvocation) {
   return (
     !invocation?.completed_at ||
     invocation.journal_commands_size !==
-      countCommands(invocation.journal?.entries)
+      countCommands(invocation.journal?.entries)?.journal
   );
 }
 
@@ -636,7 +640,7 @@ export function JournalV2({
     [rowKeys],
   );
   const rootEntries = journalAndInvocationData?.journal?.entries;
-  const rootCommandCount = countCommands(rootEntries) ?? 0;
+  const rootCommandCount = countCommands(rootEntries)?.rows ?? 0;
   const journalEndRef = useRef<HTMLDivElement>(null);
   const entriesListRef = useRef<HTMLDivElement>(null);
   const [entriesListCallbackRef, scrollMargin] =
