@@ -8,11 +8,7 @@ import {
   RouterProvider,
 } from 'react-router';
 import { Breadcrumbs, type BreadcrumbsVariant } from './Breadcrumbs';
-import {
-  BreadcrumbsProvider,
-  useBreadcrumbs,
-  useResourceListCrumb,
-} from './BreadcrumbsProvider';
+import { BreadcrumbsProvider, useBreadcrumbs } from './BreadcrumbsProvider';
 import { getListSearch } from './store';
 import type { PageDefinition } from './types';
 
@@ -50,9 +46,8 @@ const pages: PageDefinition[] = [
 
 function TrailProbe() {
   const crumbs = useBreadcrumbs();
-  const list = useResourceListCrumb();
   return (
-    <div data-testid="trail" data-resource-list={list?.href}>
+    <div data-testid="trail">
       {crumbs
         .map((crumb) => `${crumb.label}${crumb.isCurrent ? '*' : ''}`)
         .join(' / ')}
@@ -211,9 +206,9 @@ describe('BreadcrumbsProvider', () => {
     await navigate(router, '/services');
     await navigate(router, '/invocations/inv-2');
     expect(trail()).toBe('Services / inv-2*');
-    expect(screen.getByTestId('trail').getAttribute('data-resource-list')).toBe(
-      '/invocations?filter_status=running',
-    );
+    expect(
+      screen.getByRole('link', { name: 'Services' }).getAttribute('href'),
+    ).toBe('/services');
     unmount();
 
     render(<RouterProvider router={createTestRouter('/invocations/inv-3')} />);

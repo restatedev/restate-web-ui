@@ -13,7 +13,7 @@ import {
   storeListSearch,
   storeParents,
 } from './store';
-import { computeTrail, resourceListCrumb, restoreParents } from './trail';
+import { computeTrail, restoreParents } from './trail';
 import type { Crumb, PageDefinition, TrailCrumb } from './types';
 
 const BreadcrumbsContext = createContext<{
@@ -76,15 +76,4 @@ export function useBreadcrumbs(): TrailCrumb[] {
 
 export function useBreadcrumbPages(): PageDefinition[] {
   return useContext(BreadcrumbsContext).pages;
-}
-
-export function useResourceListCrumb(): Crumb | undefined {
-  const { pages, trail } = useContext(BreadcrumbsContext);
-  return useMemo(() => {
-    const current = trail.at(-1);
-    if (!current) return;
-    if (trail[0]?.kind === 'list' && trail[0].resource === current.resource)
-      return trail[0];
-    return resourceListCrumb(pages, current, getListSearch);
-  }, [pages, trail]);
 }

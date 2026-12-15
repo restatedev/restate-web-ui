@@ -25,7 +25,7 @@ import { ServiceTarget } from '@restate/features-service-target';
 import { tv } from '@restate/util-styles';
 import { Copy } from '@restate/ui-copy';
 import { useEffect, useMemo, useRef } from 'react';
-import { Breadcrumbs, useResourceListCrumb } from '@restate/ui-breadcrumbs';
+import { Breadcrumbs, useBreadcrumbs } from '@restate/ui-breadcrumbs';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { ContentPanel, ContentPanelBody } from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
@@ -339,9 +339,11 @@ export const invocation = { Component };
 
 function InvocationUnavailable({ id, error }: { id?: string; error: Error }) {
   const { baseUrl } = useRestateContext();
-  const list = useResourceListCrumb();
+  const [origin] = useBreadcrumbs();
+  const list = origin?.kind === 'list' ? origin : undefined;
+  const fromAnotherList = list && list.resource !== 'invocations';
   const backHref =
-    list && list.href !== list.pathname
+    list && (fromAnotherList || list.href !== list.pathname)
       ? list.href
       : `${baseUrl}/invocations?restore=1`;
   const code = error instanceof RestateError ? error.restate_code : undefined;
@@ -379,7 +381,7 @@ function InvocationUnavailable({ id, error }: { id?: string; error: Error }) {
         className="inline-flex items-center gap-1.5"
       >
         <Icon name={IconName.ArrowLeft} size="md" />
-        Back to invocations
+        Back to {fromAnotherList ? list.label : 'invocations'}
       </Link>
     </EmptyState>
   );

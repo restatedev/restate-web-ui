@@ -47,7 +47,7 @@ function createCrumb(
   };
 }
 
-export function resourceListCrumb(
+function resourceListCrumb(
   pages: PageDefinition[],
   current: Crumb,
   getListSearch?: (pathname: string) => string | undefined,

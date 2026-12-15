@@ -75,6 +75,7 @@ async function mockAdminApi(page: Page) {
     }
     await route.fulfill({ json: { rows } });
   });
+  return invocation;
 }
 
 test('numbers the attempt in progress after scheduler retries', async ({
@@ -125,4 +126,51 @@ test('shows a single ID and return link when the invocation is missing', async (
   ).toBeVisible();
   await content.getByRole('link', { name: 'Back to invocations' }).click();
   await expect(page).toHaveURL(listUrl);
+});
+
+test('returns to Workflows when a run invocation is no longer available', async ({
+  page,
+}) => {
+  const invocation = await mockAdminApi(page);
+  await page.route('**/services/Checkout', (route) =>
+    route.fulfill({
+      json: {
+        name: 'Checkout',
+        ty: 'Workflow',
+        handlers: [{ name: 'run', ty: 'Workflow' }],
+      },
+    }),
+  );
+  await page.route(/\/query(\?|$)/, async (route) => {
+    const { query } = route.request().postDataJSON() as { query: string };
+    let rows: Record<string, unknown>[] = [];
+    if (
+      /from sys_invocation_status/i.test(query) &&
+      query.includes("target_handler_name = 'run'")
+    ) {
+      rows = [{ id: INVOCATION_ID }];
+    } else if (/from sys_invocation\b/i.test(query)) {
+      rows = [
+        {
+          ...invocation,
+          target: 'Checkout/order-1/run',
+          target_service_ty: 'workflow',
+          target_service_key: 'order-1',
+        },
+      ];
+    }
+    await route.fulfill({ json: { rows } });
+  });
+  await page.goto('/ui/workflows/Checkout/order-1');
+  const run = page.getByRole('link', {
+    name: 'Open invocation ' + INVOCATION_ID,
+  });
+  await expect(run).toBeVisible({ timeout: 30000 });
+  await page.route(/\/query(\?|$)/, (route) =>
+    route.fulfill({ json: { rows: [] } }),
+  );
+  await run.click();
+  await expect(
+    page.getByRole('link', { name: 'Back to Workflows' }),
+  ).toHaveAttribute('href', '/ui/workflows', { timeout: 30000 });
 });
