@@ -256,24 +256,49 @@ function byService(rows: QueueRow[]) {
 }
 
 const DETAILS_PER_PAGE = 3;
+const OUTCOME_ROW_BUDGET = 20_000;
+
+function outcomeRows(rows: QueueRow[]) {
+  let budget = OUTCOME_ROW_BUDGET;
+  return rows.filter((row) => {
+    const finished = Number(row.num_finished);
+    const isIdle =
+      Number(row.num_inbox) +
+        Number(row.num_running) +
+        Number(row.num_suspended) +
+        Number(row.num_paused) ===
+      0;
+    if (!isIdle || finished > budget) return false;
+    budget -= finished;
+    return true;
+  });
+}
+
+function keysClause(
+  rows: QueueRow[],
+  serviceColumn: string,
+  keyColumn: string,
+) {
+  const allKeys = [...new Set(rows.map(keyOf))].map(quoteSqlString).join(', ');
+  return `scope IS NULL AND ${keyColumn} IN (${allKeys}) AND (${byService(rows)
+    .map(
+      ({ service, keys }) =>
+        `(${serviceColumn} = ${service} AND ${keyColumn} IN (${keys}))`,
+    )
+    .join(' OR ')})`;
+}
 
 function pageDetailQueries(rows: QueueRow[]) {
   if (!rows.length) {
     return ['', '', ''];
   }
-  const groups = byService(rows);
-  const allKeys = [...new Set(rows.map(keyOf))].map(quoteSqlString).join(', ');
-  const keysClause = (serviceColumn: string, keyColumn: string) =>
-    `scope IS NULL AND ${keyColumn} IN (${allKeys}) AND (${groups
-      .map(
-        ({ service, keys }) =>
-          `(${serviceColumn} = ${service} AND ${keyColumn} IN (${keys}))`,
-      )
-      .join(' OR ')})`;
+  const idleRows = outcomeRows(rows);
   return [
     `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, stage, status FROM sys_vqueues WHERE ${LIVE_STAGES} AND id IN (${rows.map((row) => quoteSqlString(row.id)).join(', ')})`,
-    `SELECT service_name, service_key, sum(value_length) AS size FROM sys_object_state WHERE ${keysClause('service_name', 'service_key')} GROUP BY service_name, service_key`,
-    `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, completion_result AS result, max(created_at) AS at FROM sys_invocation_status WHERE ${keysClause('target_service_name', 'target_service_key')} AND completion_result IS NOT NULL GROUP BY target_service_name, target_service_key, target_handler_name, completion_result`,
+    `SELECT service_name, service_key, sum(value_length) AS size FROM sys_object_state WHERE ${keysClause(rows, 'service_name', 'service_key')} GROUP BY service_name, service_key`,
+    idleRows.length
+      ? `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, completion_result AS result, max(created_at) AS at FROM sys_invocation_status WHERE ${keysClause(idleRows, 'target_service_name', 'target_service_key')} AND completion_result IS NOT NULL GROUP BY target_service_name, target_service_key, target_handler_name, completion_result`
+      : '',
   ];
 }
 
@@ -327,7 +352,7 @@ export function useActorKeys({
   };
   const names = services.map((service) => quoteSqlString(service.name));
   const retryingQuery = names.length
-    ? `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler FROM sys_vqueues WHERE stage = 'inbox' AND status = 'backing-off' AND target_service_name IN (${names.join(', ')}) LIMIT ${MAX_RETRYING}`
+    ? `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler FROM sys_vqueues WHERE stage = 'inbox' AND status = 'backing-off' AND scope IS NULL AND target_service_name IN (${names.join(', ')}) LIMIT ${MAX_RETRYING}`
     : '';
   const countsQuery = names.length
     ? `SELECT count(*) AS total, sum(CASE WHEN ${ACTIVITY_PREDICATES.running} THEN 1 ELSE 0 END) AS running, sum(CASE WHEN ${ACTIVITY_PREDICATES.paused} THEN 1 ELSE 0 END) AS paused, sum(CASE WHEN ${ACTIVITY_PREDICATES.suspended} THEN 1 ELSE 0 END) AS waiting, sum(CASE WHEN ${ACTIVITY_PREDICATES.queued} THEN 1 ELSE 0 END) AS inbox FROM sys_vqueue_meta WHERE ${baseWhere(services, keyFilters).join(' AND ')}`
@@ -546,7 +571,9 @@ export function useActorKeys({
           retryingResult,
           countsResult,
           firstPage,
-          ...detailResults.slice(0, DETAILS_PER_PAGE),
+          ...detailResults
+            .slice(0, DETAILS_PER_PAGE)
+            .filter((_, index) => detailQueries[index]),
         ].map((result) => result?.refetch()),
       );
     },
