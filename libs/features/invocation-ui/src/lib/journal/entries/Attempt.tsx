@@ -31,6 +31,7 @@ const styles = tv({
     heading: 'flex h-6 shrink-0 items-center gap-1 pr-1.5 text-xs',
     spacer: 'size-3 shrink-0',
     label: 'min-w-[12ch] shrink-0 text-left',
+    note: 'min-w-0 truncate text-xs',
   },
 });
 
@@ -87,10 +88,16 @@ export function Attempt({ entry, invocation }: EntryProps<AttemptEntry>) {
   const { openKeys, toggle, soleInvocationIds } = useJournalAttempts();
   const key = getAttemptOpenKey(invocation?.id, entry.attemptKey);
   const s = styles();
+  const failedBeforeSteps =
+    entry.resultType === 'failure' && (entry.stepCount ?? 0) === 0;
+  const note = failedBeforeSteps && (
+    <span className={s.note()}>before any step</span>
+  );
   if (invocation?.id && soleInvocationIds?.has(invocation.id)) {
     return (
       <div className={s.base()}>
         <AttemptOutcome entry={entry} invocation={invocation} />
+        {note}
       </div>
     );
   }
@@ -124,6 +131,7 @@ export function Attempt({ entry, invocation }: EntryProps<AttemptEntry>) {
         </div>
       )}
       <AttemptOutcome entry={entry} invocation={invocation} />
+      {note}
     </div>
   );
 }

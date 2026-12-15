@@ -224,4 +224,54 @@ describe('convertSessionEvents', () => {
     expect(spans[0]).toEqual(expect.objectContaining({ commitsAfter: 1 }));
     expect(spans[1]).not.toHaveProperty('commitsAfter');
   });
+
+  it('lists what a parallel step did right under that step', () => {
+    const rows = [
+      row(0, { ty: 'AttemptStarted', attempt: 1, cause: { kind: 'first' } }),
+      row(1, { ty: 'SpanStarted', attempt: 1, span_id: 1, name: 'outer' }),
+      row(1, { ty: 'SpanStarted', attempt: 1, span_id: 2, name: 'other' }),
+      row(2, {
+        ty: 'ActionRecorded',
+        attempt: 1,
+        kind: 'AtomicGroup',
+        members: [],
+        name: 'commit',
+        parent_span_id: 2,
+      }),
+      row(3, {
+        ty: 'ActionRecorded',
+        attempt: 1,
+        kind: 'Call',
+        target: { service: 'utils', handler: 'wait' },
+        result_id: 6,
+        parent_span_id: 1,
+      }),
+      row(4, {
+        ty: 'SpanEnded',
+        attempt: 1,
+        span_id: 2,
+        result: { variant: 'void' },
+      }),
+      row(5, {
+        ty: 'AttemptEnded',
+        attempt: 1,
+        outcome: { kind: 'suspended' },
+      }),
+    ];
+
+    const steps = convertSessionEvents(rows, allocator())
+      .filter((entry) => entry.type !== 'Attempt')
+      .map((entry) => [
+        entry.type,
+        (entry as { name?: string }).name ?? '',
+        (entry as { stepDepth?: number }).stepDepth,
+      ]);
+
+    expect(steps).toEqual([
+      ['Span', 'outer', 1],
+      ['Call', '', 2],
+      ['Span', 'other', 1],
+      ['Commit', '', 2],
+    ]);
+  });
 });

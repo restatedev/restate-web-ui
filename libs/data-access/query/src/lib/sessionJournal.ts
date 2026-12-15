@@ -50,7 +50,7 @@ type StepEntry = JournalEntryV2 & {
   stepDepth?: number;
 };
 
-type Step = { entry: StepEntry; signature: string };
+type Step = { entry: StepEntry; signature: string; parentSpanId?: number };
 
 type ParsedAttempt = {
   attempt: number;
@@ -209,10 +209,14 @@ function parseAttempts(rows: SessionEventRow[]) {
       }
       return (spanOf(spanId)?.entry.stepDepth ?? 0) + 1;
     };
-    const addStep = (entry: StepEntry, depth: number) => {
+    const addStep = (
+      entry: StepEntry,
+      depth: number,
+      parentSpanId?: number,
+    ) => {
       entry.stepDepth = depth;
       entry.isLoaded = true;
-      const step = { entry, signature: '' };
+      const step = { entry, signature: '', parentSpanId };
       current.steps.push(step);
       return step;
     };
@@ -243,6 +247,7 @@ function parseAttempts(rows: SessionEventRow[]) {
             attempt: current.attempt,
           } as StepEntry,
           spanDepth(event.parent_span_id),
+          event.parent_span_id,
         );
         if (
           typeof event.span_id === 'number' &&
@@ -288,6 +293,7 @@ function parseAttempts(rows: SessionEventRow[]) {
               afterStep: before?.entry.name,
             } as StepEntry,
             spanDepth(event.parent_span_id),
+            event.parent_span_id,
           );
         }
         const depth = spanDepth(event.parent_span_id);
@@ -298,7 +304,7 @@ function parseAttempts(rows: SessionEventRow[]) {
           if (!entry) {
             continue;
           }
-          addStep(entry, depth);
+          addStep(entry, depth, event.parent_span_id);
           if (typeof action.result_id === 'number') {
             entry.isPending = true;
             callByResultId.set(action.result_id, entry);
@@ -332,6 +338,7 @@ function parseAttempts(rows: SessionEventRow[]) {
   }
 
   for (const attempt of attempts.values()) {
+    attempt.steps = inTreeOrder(attempt.steps);
     for (const step of attempt.steps) {
       if (step.entry.type === 'Span' && !step.entry.end && attempt.end) {
         step.entry.end = attempt.end;
@@ -352,6 +359,45 @@ function parseAttempts(rows: SessionEventRow[]) {
   return {
     attempts: [...attempts.values()].sort((a, b) => a.attempt - b.attempt),
   };
+}
+
+function spanIdOf(step: Step) {
+  const { spanId } = step.entry as { spanId?: number };
+  return typeof spanId === 'number' ? spanId : undefined;
+}
+
+function inTreeOrder(steps: Step[]) {
+  const spanIds = new Set(steps.map(spanIdOf));
+  const children = new Map<number, Step[]>();
+  const roots: Step[] = [];
+  for (const step of steps) {
+    const parent = step.parentSpanId;
+    if (
+      parent !== undefined &&
+      spanIds.has(parent) &&
+      parent !== spanIdOf(step)
+    ) {
+      children.set(parent, [...(children.get(parent) ?? []), step]);
+    } else {
+      roots.push(step);
+    }
+  }
+  const ordered: Step[] = [];
+  const visit = (step: Step) => {
+    ordered.push(step);
+    const spanId = spanIdOf(step);
+    const nested = spanId === undefined ? undefined : children.get(spanId);
+    if (spanId === undefined || !nested) {
+      return;
+    }
+    children.delete(spanId);
+    nested.forEach(visit);
+  };
+  roots.forEach(visit);
+  for (const rest of [...children.values()]) {
+    rest.forEach(visit);
+  }
+  return ordered;
 }
 
 function attemptSignature(attempt: ParsedAttempt) {
