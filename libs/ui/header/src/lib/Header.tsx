@@ -18,21 +18,31 @@ export type HeaderProps = PropsWithChildren<
     className?: string;
     iconClassName?: string;
     trail?: ReactNode;
+    actions?: ReactNode;
   } & HeaderIconProps
 >;
 
 const headerStyles = tv({
   slots: {
-    base: 'sticky top-3 z-50 mx-5 mt-2 flex min-h-12 items-center gap-3.5 rounded-2xl border bg-overlay/80 bg-linear-to-r px-3 py-2.5 shadow-[0_1px_2px_-0.5px_--theme(--box-shadow-color-default/3%),0_12px_28px_-10px_--theme(--box-shadow-color-default/6%),inset_0_2px_0_0_--theme(--box-shadow-color-edge/47.5%)] backdrop-blur-xl backdrop-saturate-150 transition-colors [--background-color-raised:var(--raised-on-tint)] [--raised-muted:var(--raised-on-tint-muted)] [--raised-subtle:var(--raised-on-tint-subtle)] supports-[-moz-appearance:none]:bg-overlay supports-[-moz-appearance:none]:backdrop-filter-none max-md:flex-wrap max-md:gap-x-2.5 max-md:gap-y-1 max-md:after:order-1 max-md:after:h-0 max-md:after:basis-full sm:top-6',
-    icon: '-my-1 -ml-5 flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-[0.6875rem] bg-accent-subtle text-accent shadow-xs ring-1 ring-accent-muted max-md:-ml-[2.875rem] lg:w-auto lg:px-2.5',
-    iconGlyph: 'h-4.5 w-4.5',
-    iconLabelText:
-      'hidden text-[0.8125rem] leading-none font-semibold tracking-[-0.01em] whitespace-nowrap text-accent-strong/80 lg:block',
+    root: 'pointer-events-none sticky top-0 z-[45] min-w-0 pt-4 pb-2',
+    surfaceRow:
+      'relative px-5 before:pointer-events-auto before:absolute before:inset-x-0 before:top-0 before:h-1/2 before:bg-canvas max-md:px-4',
+    base: 'pointer-events-auto relative flex min-h-12 min-w-0 items-center gap-3.5 rounded-2xl border bg-surface bg-linear-to-r px-3 py-2 transition-colors [--background-color-raised:var(--raised-on-tint)] [--raised-muted:var(--raised-on-tint-muted)] [--raised-subtle:var(--raised-on-tint-subtle)] max-md:flex-wrap max-md:gap-x-2.5 max-md:gap-y-1 max-md:after:order-1 max-md:after:h-0 max-md:after:basis-full',
+    icon: '-my-1 -ml-5 inline-flex min-h-9 max-w-full shrink-0 items-center gap-1.5 rounded-[0.6875rem] bg-accent-subtle px-2.5 text-0.5xs leading-5 font-semibold tracking-[-0.01em] text-accent-strong/80 shadow-xs ring-1 ring-accent-muted max-lg:size-9 max-lg:justify-center max-lg:px-0',
+    glyph: 'size-4.5 shrink-0 text-accent',
+    label: 'hidden min-w-0 wrap-anywhere lg:block',
     trailRow:
-      'relative z-40 mx-5 mt-8 hidden min-w-0 px-4 has-[nav]:flex md:mt-0',
-    trailShelf: '-mb-1 flex min-w-0 items-center',
+      'pointer-events-auto -mt-4 hidden min-w-0 bg-canvas px-9 pt-4 has-[nav]:flex max-md:pr-4 max-md:pb-2 max-md:pl-[calc(1rem+var(--sidebar-toggle-gap,0px))] md:-mb-0.5',
+    content:
+      'flex min-w-0 items-center gap-3.5 max-md:contents max-md:[&>:first-child]:max-w-full max-md:[&>:nth-child(n+2)]:order-2',
+    actions: 'ml-auto flex shrink-0 items-center max-md:order-2',
   },
   variants: {
+    hasLabel: {
+      true: {
+        content: 'max-md:[&>:first-child]:max-w-[calc(100%-1.625rem)]',
+      },
+    },
     intent: {
       success: {
         base: 'border-success from-success-muted/90 from-0% via-surface/70 via-50% to-success-subtle/60',
@@ -53,20 +63,7 @@ const headerStyles = tv({
         base: 'border-default from-muted/90 from-0% via-surface/70 via-50% to-subtle/60',
       },
     } satisfies Record<Intent, { base: string }>,
-    hasIcon: {
-      true: {
-        base: 'max-md:pl-[2.375rem] max-md:[&>:nth-child(2)]:max-w-full max-md:[&>:nth-child(n+3)]:order-2',
-      },
-      false: {
-        base: 'max-md:[&>:first-child]:max-w-full max-md:[&>:nth-child(n+2)]:order-2',
-      },
-    },
-    hasTrail: {
-      true: { base: 'mt-0' },
-      false: {},
-    },
   },
-  defaultVariants: { intent: 'neutral', hasIcon: false, hasTrail: false },
 });
 
 function publishHeaderHeight(header: HTMLElement | null) {
@@ -91,31 +88,42 @@ export function Header({
   iconClassName,
   className,
   trail,
+  actions,
   children,
 }: HeaderProps) {
-  const hasTrail = trail !== undefined && trail !== null;
-  const styles = headerStyles({ intent, hasIcon: Boolean(icon), hasTrail });
+  const styles = headerStyles({ intent, hasLabel: Boolean(icon) });
   return (
-    <>
-      {hasTrail && (
+    <header
+      data-detail-header
+      ref={publishHeaderHeight}
+      className={styles.root()}
+    >
+      {trail && (
         <div data-header-trail className={styles.trailRow()}>
-          <div className={styles.trailShelf()}>{trail}</div>
+          {trail}
         </div>
       )}
-      <header ref={publishHeaderHeight} className={styles.base({ className })}>
-        {icon && (
-          <span role="img" aria-label={iconLabel} className={styles.icon()}>
-            <Icon
-              name={icon}
-              className={styles.iconGlyph({ className: iconClassName })}
-            />
-            <span aria-hidden="true" className={styles.iconLabelText()}>
-              {iconLabel}
+      <div className={styles.surfaceRow()}>
+        <div data-header-surface className={styles.base({ className })}>
+          {icon && (
+            <span role="img" aria-label={iconLabel} className={styles.icon()}>
+              <Icon
+                name={icon}
+                className={styles.glyph({ className: iconClassName })}
+              />
+              <span className={styles.label()}>{iconLabel}</span>
             </span>
-          </span>
-        )}
-        {children}
-      </header>
-    </>
+          )}
+          <div data-header-content className={styles.content()}>
+            {children}
+          </div>
+          {actions && (
+            <div data-header-actions className={styles.actions()}>
+              {actions}
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
   );
 }

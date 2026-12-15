@@ -6,6 +6,7 @@ import {
   useServiceDetails,
 } from '@restate/data-access-admin-api-hooks';
 import {
+  formatVirtualObjectInstanceIdentity,
   virtualObjectScopeFromSearch,
   type VirtualObjectInstanceIdentity,
 } from '@restate/features-virtual-object-instance';
@@ -107,13 +108,11 @@ function Component() {
   });
   return (
     <SnapshotTimeProvider lastSnapshot={lockDataUpdatedAt}>
-      <div className="flex min-h-0 flex-1 flex-col pt-4 [--cp-toolbar-top:5rem] [--cp-toolbar-tuck:5rem] max-md:[--cp-toolbar-top:calc(0.75rem+var(--header-height,3.5rem)+0.5rem)] max-md:[--cp-toolbar-tuck:var(--cp-toolbar-top)]">
-        <Header
-          icon={IconName.VirtualObject}
-          iconLabel="Virtual Object"
-          className="min-w-0"
-          trail={<Breadcrumbs variant="flat" />}
-        >
+      <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        <h1 className="sr-only">
+          Virtual Object {formatVirtualObjectInstanceIdentity(identity)}
+        </h1>
+        <Header className="min-w-0" trail={<Breadcrumbs />}>
           <ServiceTarget
             scope={scope}
             service={service}
@@ -129,7 +128,7 @@ function Component() {
             distribution={
               lockData?.lockHolder && statsData?.state ? '5-4-2' : 'equal'
             }
-            className="relative z-40 mx-5 mt-3"
+            className="relative z-40 mx-5 mt-2 max-md:mx-4"
           >
             <VirtualObjectLockHero lockHolder={lockData?.lockHolder} />
             {statsData && (

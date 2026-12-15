@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState, type PropsWithChildren } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { userEvent, within } from 'storybook/test';
 import {
   Breadcrumbs,
   BreadcrumbsProvider,
@@ -26,60 +25,16 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-function CurrentCopy({ crumb }: BreadcrumbComponentProps) {
-  return (
-    crumb.isCurrent && <Copy copyText={crumb.label} size="2xs" tone="muted" />
-  );
-}
-
 function InvocationCrumbContent({ crumb }: BreadcrumbComponentProps) {
   return (
     <>
       <CrumbContent crumb={crumb} />
-      <CurrentCopy crumb={crumb} />
-    </>
-  );
-}
-
-function DeploymentCrumbContent({ crumb }: BreadcrumbComponentProps) {
-  return (
-    <>
-      <CrumbContent crumb={{ ...crumb, label: 'localhost:9080' }} />
-      <CurrentCopy crumb={crumb} />
-    </>
-  );
-}
-
-function VirtualObjectInstanceCrumbContent({
-  crumb,
-}: BreadcrumbComponentProps) {
-  return (
-    <>
-      <span
-        data-crumb-label
-        className="flex min-w-0 items-center gap-1 truncate"
-      >
-        <span className="min-w-0 truncate">
-          {crumb.params['service'] ?? ''}
-        </span>
-        <span className="shrink-0 text-subtle">/</span>
-        <span className="min-w-0 truncate font-mono text-[90%]">
-          {crumb.params['key'] ?? ''}
-        </span>
-      </span>
-      <CurrentCopy crumb={crumb} />
+      <Copy copyText={crumb.label} size="2xs" tone="muted" />
     </>
   );
 }
 
 const pages: PageDefinition[] = [
-  {
-    pattern: '/overview',
-    kind: 'list',
-    resource: 'overview',
-    label: 'Overview',
-    icon: IconName.House,
-  },
   {
     pattern: '/invocations',
     kind: 'list',
@@ -96,21 +51,6 @@ const pages: PageDefinition[] = [
     Content: InvocationCrumbContent,
   },
   {
-    pattern: '/virtual-objects',
-    kind: 'list',
-    resource: 'virtual-objects',
-    label: 'Virtual Objects',
-    icon: IconName.VirtualObject,
-  },
-  {
-    pattern: '/virtual-objects/:service/:key',
-    kind: 'detail',
-    resource: 'virtual-objects',
-    label: (params) => `${params['service'] ?? ''} / ${params['key'] ?? ''}`,
-    icon: IconName.VirtualObject,
-    Content: VirtualObjectInstanceCrumbContent,
-  },
-  {
     pattern: '/services',
     kind: 'list',
     resource: 'services',
@@ -124,35 +64,11 @@ const pages: PageDefinition[] = [
     label: (params) => params['service'] ?? '',
     icon: IconName.Box,
   },
-  {
-    pattern: '/deployments',
-    kind: 'list',
-    resource: 'deployments',
-    label: 'Deployments',
-    icon: IconName.Http,
-  },
-  {
-    pattern: '/deployments/:deployment',
-    kind: 'detail',
-    resource: 'deployments',
-    label: (params) => params['deployment'] ?? '',
-    icon: IconName.Http,
-    Content: DeploymentCrumbContent,
-  },
 ];
 
 const invocationId = 'inv_1gQNFQQ1HLWM7jo57gxCUiOlQ5nBYztfXV';
-const deploymentId = 'dp_16SYzZL6LG4bkox94Wgq425';
 
 const invocationTrail = ['/invocations', `/invocations/${invocationId}`];
-
-const longTrail = [
-  '/virtual-objects',
-  '/virtual-objects/Cart/cart-1042',
-  `/invocations/${invocationId}`,
-  '/services/Checkout',
-  `/deployments/${deploymentId}`,
-];
 
 function Trail({ steps, children }: PropsWithChildren<{ steps: string[] }>) {
   const navigate = useNavigate();
@@ -188,60 +104,31 @@ function Target() {
   );
 }
 
-function InvocationHeader() {
-  return (
-    <div className="pt-4">
-      <Header
-        icon={IconName.Invocation}
-        iconLabel="Invocation"
-        trail={<Breadcrumbs variant="flat" />}
-      >
-        <Target />
+const serviceTrail = ['/services', '/services/Checkout'];
+
+export const Back: Story = {
+  render: () => (
+    <Trail steps={serviceTrail}>
+      <Header trail={<Breadcrumbs variant="back" />}>
+        <ChipGroup variant="header">
+          <Chip left="straight" right="straight" size="lg">
+            <ChipSegment>
+              <Icon name={IconName.Box} size="xs" />
+              Checkout
+            </ChipSegment>
+          </Chip>
+        </ChipGroup>
       </Header>
-    </div>
-  );
-}
+    </Trail>
+  ),
+};
 
 export const Flat: Story = {
   render: () => (
     <Trail steps={invocationTrail}>
-      <InvocationHeader />
-    </Trail>
-  ),
-};
-
-export const FlatCollapsed: Story = {
-  tags: ['!test'],
-  parameters: { docs: { story: { inline: false, height: '360px' } } },
-  render: () => (
-    <Trail steps={longTrail}>
-      <InvocationHeader />
-    </Trail>
-  ),
-  play: async ({ canvasElement }) => {
-    await new Promise((resolve) => setTimeout(resolve, 600));
-    await userEvent.click(
-      within(canvasElement).getByRole('button', { name: /more pages/ }),
-    );
-  },
-};
-
-export const Chips: Story = {
-  render: () => (
-    <Trail steps={invocationTrail}>
-      <div className="flex flex-col pt-4">
-        <Breadcrumbs className="mt-8 px-5 md:mt-0" />
-      </div>
-    </Trail>
-  ),
-};
-
-export const ChipsCollapsed: Story = {
-  render: () => (
-    <Trail steps={longTrail}>
-      <div className="flex flex-col pt-4">
-        <Breadcrumbs className="mt-8 px-5 md:mt-0" />
-      </div>
+      <Header trail={<Breadcrumbs />}>
+        <Target />
+      </Header>
     </Trail>
   ),
 };

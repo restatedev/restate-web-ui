@@ -126,23 +126,26 @@ function Component() {
   const isDeprecated = Boolean(
     data && data.max_protocol_version < MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION,
   );
-  const {
-    endpoint: displayedEndpoint,
-    tunnelName,
-    icon,
-  } = resolveDeploymentEndpoint(data, tunnel);
+  const { endpoint: displayedEndpoint, tunnelName } = resolveDeploymentEndpoint(
+    data,
+    tunnel,
+  );
 
   return (
     <SnapshotTimeProvider
       lastSnapshot={Math.max(dataUpdatedAt, deploymentsUpdatedAt)}
     >
-      <div className="flex min-h-0 flex-1 flex-col pt-4 [--cp-toolbar-top:5rem] [--cp-toolbar-tuck:5rem] max-md:[--cp-toolbar-top:calc(0.75rem+var(--header-height,3.5rem)+0.5rem)] max-md:[--cp-toolbar-tuck:var(--cp-toolbar-top)]">
+      <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        <h1 className="sr-only">Deployment {deploymentId}</h1>
         <Header
-          icon={icon}
-          iconLabel="Deployment"
+          actions={
+            data && (
+              <DeploymentActions deploymentId={deploymentId} variant="header" />
+            )
+          }
           intent={isDeprecated ? 'warning' : 'neutral'}
           className="min-w-0"
-          trail={<Breadcrumbs variant="flat" />}
+          trail={<Breadcrumbs />}
         >
           <EndpointChip
             endpoint={displayedEndpoint}
@@ -154,11 +157,6 @@ function Component() {
               status={isDrained ? 'drained' : 'active'}
               className="shrink-0"
             />
-          )}
-          {data && (
-            <div className="ml-auto flex shrink-0 items-center">
-              <DeploymentActions deploymentId={deploymentId} variant="header" />
-            </div>
           )}
         </Header>
         {error && !data ? (
@@ -173,7 +171,10 @@ function Component() {
           </div>
         ) : (
           <>
-            <CardGrid columns={3} className="relative z-40 mx-5 mt-3">
+            <CardGrid
+              columns={3}
+              className="relative z-40 mx-5 mt-2 max-md:mx-4"
+            >
               <DetailsCard
                 deployment={data}
                 registeredAt={listedDeployment?.created_at}

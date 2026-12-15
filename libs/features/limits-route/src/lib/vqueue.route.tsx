@@ -314,9 +314,6 @@ function VQueueHeader({
 
   return (
     <Header
-      icon={IconName.Layers}
-      iconLabel="VQueue"
-      iconClassName="rotate-[87deg]"
       intent={identity?.isPaused ? 'warning' : 'neutral'}
       className="min-w-0"
       trail={trail}
@@ -351,7 +348,7 @@ function VQueueHeader({
         </ChipGroup>
       )}
       {identity?.isPaused && (
-        <div className="shrink-0 pr-2 *:origin-[center_left] *:scale-[1.15]">
+        <div className="shrink-0">
           <InvocationStatusBadge status="paused" mini="md" />
         </div>
       )}
@@ -426,12 +423,13 @@ function Component() {
 
   return (
     <SnapshotTimeProvider lastSnapshot={lastSnapshot}>
-      <div className="flex min-h-0 flex-1 flex-col pt-4 [--cp-toolbar-top:5rem] [--cp-toolbar-tuck:5rem] max-md:[--cp-toolbar-top:calc(0.75rem+var(--header-height,3.5rem)+0.5rem)] max-md:[--cp-toolbar-tuck:var(--cp-toolbar-top)]">
-        <VQueueHeader data={data} trail={<Breadcrumbs variant="flat" />} />
+      <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        <h1 className="sr-only">VQueue {vqueueId}</h1>
+        <VQueueHeader data={data} trail={<Breadcrumbs />} />
         {data && (
           <CardGrid
             columns={2}
-            className="relative z-40 mx-5 mt-3 xl:max-w-[68rem] xl:grid-cols-[minmax(0,9fr)_minmax(0,8fr)]"
+            className="relative z-40 mx-5 mt-2 max-md:mx-4 xl:max-w-[68rem] xl:grid-cols-[minmax(0,9fr)_minmax(0,8fr)]"
           >
             <VQueueDurationsCard data={data} />
             <VQueueActivityCard data={data} />

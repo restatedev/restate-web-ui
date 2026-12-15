@@ -10,9 +10,11 @@ describe('ListPageHeader', () => {
       </ListPageHeader>,
     );
 
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Workflows' }),
-    ).toBeTruthy();
+    const heading = screen.getByRole('heading', {
+      level: 1,
+      name: 'Workflows',
+    });
+    expect(heading.querySelector('svg')).toBeTruthy();
     expect(screen.getByRole('paragraph').textContent).toContain(
       'Browse workflow runs.',
     );

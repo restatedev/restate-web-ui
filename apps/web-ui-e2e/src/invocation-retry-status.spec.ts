@@ -91,3 +91,38 @@ test('numbers the attempt in progress after scheduler retries', async ({
     0,
   );
 });
+
+test('shows a single ID and return link when the invocation is missing', async ({
+  page,
+}) => {
+  await mockAdminApi(page);
+  await page.route(/\/query(\?|$)/, (route) =>
+    route.fulfill({ json: { rows: [] } }),
+  );
+  const search = new URLSearchParams({
+    filter_status: JSON.stringify({ operation: 'IN', value: ['paused'] }),
+    sort_field: 'created_at',
+    sort_order: 'DESC',
+  });
+  await page.goto(`/ui/invocations?${search}`);
+  await expect(
+    page.getByRole('heading', { name: 'No invocations found' }),
+  ).toBeVisible({ timeout: 30_000 });
+  const listUrl = page.url();
+
+  await page.goto(`/ui/invocations/${INVOCATION_ID}?expand=inv_child`);
+  const content = page.getByRole('main');
+
+  await expect(
+    content.getByRole('heading', { name: /invocation not found/i }),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(
+    content.getByRole('navigation', { name: 'Breadcrumb' }),
+  ).toHaveCount(0);
+  await expect(content.getByText(INVOCATION_ID, { exact: true })).toBeVisible();
+  await expect(
+    content.getByRole('button', { name: 'Copy', exact: true }),
+  ).toBeVisible();
+  await content.getByRole('link', { name: 'Back to invocations' }).click();
+  await expect(page).toHaveURL(listUrl);
+});

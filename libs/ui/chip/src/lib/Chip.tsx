@@ -79,6 +79,10 @@ const styles = tv({
     link: 'absolute inset-0 z-2 no-underline outline-offset-0 before:pointer-events-none before:absolute before:inset-0 before:content-[""] hover:before:bg-tint-subtle pressed:before:bg-tint',
   },
   variants: {
+    variant: {
+      default: {},
+      tab: {},
+    },
     left: {
       straight: {
         root: 'rounded-l-[var(--chip-inner-radius)] [&>[data-chip-segment]:first-child]:ml-(--chip-inset) [&>[data-chip-segment]:first-child>[data-chip-segment-inner]]:rounded-l-[calc(var(--chip-inner-radius)-var(--chip-inset))]',
@@ -160,8 +164,17 @@ const styles = tv({
         link: CLIP_LINK,
       },
     },
+    {
+      variant: 'tab',
+      class: {
+        outer:
+          '[--chip-height:1.6875rem] [--chip-radius:0.625rem] max-md:[--chip-height:2.25rem]',
+        root: 'shadow-none md:rounded-b-none',
+      },
+    },
   ],
   defaultVariants: {
+    variant: 'default',
     left: 'straight',
     right: 'straight',
     size: 'md',
@@ -338,6 +351,7 @@ export function Chip({
   children,
   className,
   containerClassName,
+  variant,
   left,
   right,
   size,
@@ -347,6 +361,7 @@ export function Chip({
 }: PropsWithChildren<{
   className?: string;
   containerClassName?: string;
+  variant?: 'default' | 'tab';
   left?: ChipEdge;
   right?: ChipEdge;
   size?: ChipSize;
@@ -356,6 +371,7 @@ export function Chip({
 }>) {
   const isFit = useContext(ChipFitContext);
   const { outer, root, link } = styles({
+    variant,
     left,
     right,
     size,

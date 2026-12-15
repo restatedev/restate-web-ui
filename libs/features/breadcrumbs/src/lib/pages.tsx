@@ -1,11 +1,9 @@
 import { useDeploymentLabel } from '@restate/features-deployment';
-import { InvocationPopoverContent } from '@restate/features-invocation-ui';
-import { Scope } from '@restate/features-vqueue-ui';
-import {
-  CrumbContent,
-  type BreadcrumbComponentProps,
-  type PageDefinition,
+import type {
+  BreadcrumbComponentProps,
+  PageDefinition,
 } from '@restate/ui-breadcrumbs';
+import { TruncateMiddle } from '@restate/ui-tooltip';
 import { Copy } from '@restate/ui-copy';
 import { Icon, IconName } from '@restate/ui-icons';
 import {
@@ -25,27 +23,27 @@ function CurrentCopy({ crumb }: BreadcrumbComponentProps) {
   );
 }
 
-function InvocationCrumbContent({ crumb }: BreadcrumbComponentProps) {
+function IdentifierCrumbContent({ crumb }: BreadcrumbComponentProps) {
   return (
     <>
-      <CrumbContent crumb={crumb} />
+      <Icon name={crumb.icon} size="xs" tone="subtle" className="shrink-0" />
+      <span
+        data-crumb-label
+        className="flex min-w-0 items-center font-mono [word-spacing:-0.5ch]"
+      >
+        <TruncateMiddle
+          text={crumb.label}
+          className="max-w-full min-w-0 truncate"
+        />
+      </span>
       <CurrentCopy crumb={crumb} />
     </>
   );
 }
 
 function DeploymentCrumbContent({ crumb }: BreadcrumbComponentProps) {
-  const { label, icon } = useDeploymentLabel(crumb.label);
-  return (
-    <>
-      <CrumbContent crumb={{ ...crumb, label: label ?? crumb.label, icon }} />
-      <CurrentCopy crumb={crumb} />
-    </>
-  );
-}
-
-function InvocationCrumbPopover({ crumb }: BreadcrumbComponentProps) {
-  return <InvocationPopoverContent id={String(crumb.params['id'] ?? '')} />;
+  const { icon } = useDeploymentLabel(crumb.label);
+  return <IdentifierCrumbContent crumb={{ ...crumb, icon }} />;
 }
 
 function VQueueCrumbContent({ crumb }: BreadcrumbComponentProps) {
@@ -54,75 +52,6 @@ function VQueueCrumbContent({ crumb }: BreadcrumbComponentProps) {
       <Icon name={crumb.icon} size="xs" tone="subtle" className="rotate-90" />
       <span data-crumb-label className="min-w-0 truncate">
         {crumb.label}
-      </span>
-      <CurrentCopy crumb={crumb} />
-    </>
-  );
-}
-
-function VirtualObjectInstanceCrumbContent({
-  crumb,
-}: BreadcrumbComponentProps) {
-  const queryIndex = crumb.href.indexOf('?');
-  const scope = virtualObjectScopeFromSearch(
-    queryIndex === -1 ? '' : crumb.href.slice(queryIndex),
-  );
-  return (
-    <>
-      <span
-        data-crumb-label
-        className="flex min-w-0 items-center gap-1 truncate"
-      >
-        {scope && (
-          <Scope
-            value={scope}
-            className="max-w-24"
-            presentation="inline"
-            relationship="target"
-            showLabel={false}
-          />
-        )}
-        <span className="min-w-0 truncate">
-          {crumb.params['service'] ?? ''}
-        </span>
-        <span className="shrink-0 text-subtle">/</span>
-        <span className="min-w-0 truncate font-mono text-[90%]">
-          {crumb.params['key'] ?? ''}
-        </span>
-      </span>
-      <CurrentCopy crumb={crumb} />
-    </>
-  );
-}
-
-function WorkflowRunCrumbContent({ crumb }: BreadcrumbComponentProps) {
-  const queryIndex = crumb.href.indexOf('?');
-  const scope = workflowScopeFromSearch(
-    queryIndex === -1 ? '' : crumb.href.slice(queryIndex),
-  );
-  return (
-    <>
-      <span
-        data-crumb-label
-        className="flex min-w-0 items-center gap-1 truncate"
-      >
-        {scope && (
-          <Scope
-            value={scope}
-            className="max-w-24"
-            presentation="inline"
-            relationship="target"
-            showLabel={false}
-          />
-        )}
-        <Icon name={IconName.Workflow} size="xs" tone="subtle" />
-        <span className="min-w-0 truncate">
-          {crumb.params['service'] ?? ''}
-        </span>
-        <span className="shrink-0 text-subtle">/</span>
-        <span className="min-w-0 truncate font-mono text-[90%]">
-          {crumb.params['workflowId'] ?? ''}
-        </span>
       </span>
       <CurrentCopy crumb={crumb} />
     </>
@@ -148,8 +77,7 @@ export const invocationCrumb: CrumbFragment = {
   resource: 'invocations',
   label: (params) => params['id'] ?? '',
   icon: IconName.Invocation,
-  Content: InvocationCrumbContent,
-  Popover: InvocationCrumbPopover,
+  Content: IdentifierCrumbContent,
 };
 
 export const virtualObjectsCrumb: CrumbFragment = {
@@ -171,7 +99,7 @@ export const virtualObjectInstanceCrumb: CrumbFragment = {
     });
   },
   icon: IconName.VirtualObject,
-  Content: VirtualObjectInstanceCrumbContent,
+  Content: IdentifierCrumbContent,
 };
 
 export const workflowsCrumb: CrumbFragment = {
@@ -193,7 +121,7 @@ export const workflowRunCrumb: CrumbFragment = {
     });
   },
   icon: IconName.Workflow,
-  Content: WorkflowRunCrumbContent,
+  Content: IdentifierCrumbContent,
 };
 
 export const stateCrumb: CrumbFragment = {

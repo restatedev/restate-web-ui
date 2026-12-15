@@ -2,8 +2,6 @@ import { useGetInvocationJournalWithInvocationV2 } from '@restate/data-access-ad
 import { ErrorBanner } from '@restate/ui-error';
 import { useParams, useSearchParams } from 'react-router';
 import {
-  EXPAND_INVOCATIONS_PARAM,
-  FOCUS_INVOCATION_PARAM,
   getRestateError,
   InvocationStatusHeader,
   Status,
@@ -27,7 +25,8 @@ import { ServiceTarget } from '@restate/features-service-target';
 import { tv } from '@restate/util-styles';
 import { Copy } from '@restate/ui-copy';
 import { useEffect, useMemo, useRef } from 'react';
-import { Breadcrumbs } from '@restate/ui-breadcrumbs';
+import { Breadcrumbs, useBreadcrumbs } from '@restate/ui-breadcrumbs';
+import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { ContentPanel, ContentPanelBody } from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
 import {
@@ -48,9 +47,6 @@ const lastFailureContainer = tv({
   base: 'z-20 min-w-0 origin-bottom-right rounded-2xl p-0',
 });
 const lastFailureContent = tv({
-  // Minimal: a light flat tint with a soft hairline border and just a whisper
-  // of shadow — deliberately quieter and flatter than the glossy header so it
-  // reads as a calm callout rather than a second hero card.
   base: 'flex-auto rounded-2xl border shadow-xs',
   variants: {
     isFailed: {
@@ -94,7 +90,6 @@ function Component() {
     enabled: Boolean(id),
   });
 
-  const { baseUrl } = useRestateContext();
   const showFlowControl = Boolean(journalAndInvocationData?.vqueue);
 
   const isPaused = journalAndInvocationData?.status === 'paused';
@@ -161,56 +156,26 @@ function Component() {
   const isFailed = !!journalAndInvocationData?.completion_failure;
 
   const { OnboardingGuide } = useRestateContext();
-  // `?restore=1` is the invocations route's opt-in marker for restoring the
-  // last filter/sort/column state from lastQuery — done via URL flag rather
-  // than reading lastQuery here so navigation always uses the freshest
-  // saved state. We keep any non-persistent detail-page params (panel,
-  // etc.) so the back-nav preserves them; filter_*/sort_*/column come
-  // from lastQuery and would conflict if forwarded.
-  const invocationsBackHref = useMemo(() => {
-    const out = new URLSearchParams();
-    searchParams.forEach((value, key) => {
-      if (
-        key.startsWith('filter_') ||
-        key.startsWith('sort_') ||
-        key === 'column' ||
-        key === EXPAND_INVOCATIONS_PARAM ||
-        key === FOCUS_INVOCATION_PARAM
-      ) {
-        return;
-      }
-      out.append(key, value);
-    });
-    out.set('restore', '1');
-    return `${baseUrl}/invocations?${out.toString()}`;
-  }, [baseUrl, searchParams]);
 
-  const hasUnavailableError = Boolean(error) && !journalAndInvocationData;
-  if (hasUnavailableError) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col pt-4">
-        <Breadcrumbs className="mt-8 px-5 md:mt-0" />
-        <InvocationUnavailable
-          id={id}
-          error={error as Error}
-          backHref={invocationsBackHref}
-        />
-      </div>
-    );
+  if (error && !journalAndInvocationData) {
+    return <InvocationUnavailable id={id} error={error} />;
   }
 
   return (
     <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
-      <div className="flex min-h-0 flex-1 flex-col pt-4 [--cp-toolbar-top:5rem] [--cp-toolbar-tuck:5rem] max-md:[--cp-toolbar-top:calc(0.75rem+var(--header-height,3.5rem)+0.5rem)] max-md:[--cp-toolbar-tuck:var(--cp-toolbar-top)]">
-        {/* Sticky floating header: target + status stay visible while the
-            page scrolls. Status-tinted gradient telegraphs invocation state
-            without coloring the whole card. The breadcrumb trail docks onto
-            it as a flat ledge tucked under the bar's top edge. */}
+      <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        <h1 className="sr-only">Invocation {id}</h1>
         <InvocationStatusHeader
+          actions={
+            <Actions
+              invocation={journalAndInvocationData}
+              mini={false}
+              className="rounded-l-lg text-sm"
+              splitClassName="rounded-r-lg"
+            />
+          }
           invocation={journalAndInvocationData}
-          icon={IconName.Invocation}
-          iconLabel="Invocation"
-          trail={<Breadcrumbs variant="flat" />}
+          trail={<Breadcrumbs />}
         >
           {journalAndInvocationData?.target && (
             <ServiceTarget
@@ -224,28 +189,19 @@ function Component() {
             />
           )}
           {journalAndInvocationData && (
-            <div className="shrink-0 pr-2 *:origin-[center_left] *:scale-[1.15]">
+            <div className="shrink-0">
               <Status
                 invocation={journalAndInvocationData}
-                className=""
                 mini="md"
                 timeline={false}
               />
             </div>
           )}
-          <div className="ml-auto shrink-0">
-            <Actions
-              invocation={journalAndInvocationData}
-              mini={false}
-              className="rounded-l-lg text-[0.9375rem]"
-              splitClassName="rounded-r-lg"
-            />
-          </div>
         </InvocationStatusHeader>
         <CardGrid
           columns={showFlowControl ? 3 : 2}
           distribution={showFlowControl ? '5-4-2' : 'equal'}
-          className="relative z-40 mx-5 mt-3 empty:hidden"
+          className="relative z-40 mx-5 mt-2 empty:hidden max-md:mx-4"
         >
           {isPending ? (
             <>
@@ -381,15 +337,13 @@ function Component() {
 }
 export const invocation = { Component };
 
-function InvocationUnavailable({
-  id,
-  error,
-  backHref,
-}: {
-  id?: string;
-  error: Error;
-  backHref: string;
-}) {
+function InvocationUnavailable({ id, error }: { id?: string; error: Error }) {
+  const { baseUrl } = useRestateContext();
+  const [list] = useBreadcrumbs();
+  const backHref =
+    list?.kind === 'list' && list.href !== list.pathname
+      ? list.href
+      : `${baseUrl}/invocations?restore=1`;
   const code = error instanceof RestateError ? error.restate_code : undefined;
   const isNotFound = code === UI_ERROR_CODES.invocationNotFound;
   const entry = code ? ERROR_CODES[code] : undefined;
@@ -420,6 +374,7 @@ function InvocationUnavailable({
       {!isNotFound && <ErrorBanner error={error} className="w-full" />}
       <Link
         href={backHref}
+        preserveQueryParams={PRESERVED_QUERY_PARAMS}
         variant="button"
         className="inline-flex items-center gap-1.5"
       >
