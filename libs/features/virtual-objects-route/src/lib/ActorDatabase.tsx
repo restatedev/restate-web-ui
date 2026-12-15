@@ -132,7 +132,11 @@ function columnsOf(value: ActorQueryValue | undefined) {
 }
 
 function isMissingRoute(error: unknown) {
-  return error instanceof RestateError && error.status === 404;
+  return (
+    error instanceof RestateError &&
+    error.status === 404 &&
+    error.restateCode === undefined
+  );
 }
 
 function DatabaseUnavailable({ error }: { error: Error }) {

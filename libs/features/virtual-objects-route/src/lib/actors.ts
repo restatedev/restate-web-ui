@@ -1,7 +1,4 @@
-import {
-  useSqlQueries,
-  type ActorQueryValue,
-} from '@restate/data-access-admin-api-hooks';
+import { useSqlQueries } from '@restate/data-access-admin-api-hooks';
 import {
   type components,
   getInvocationStatusFromVqueue,
@@ -81,7 +78,7 @@ export function useActorDatabaseSize(service: string, key: string) {
   const [result] = useSqlQueries(
     [
       service && key
-        ? `SELECT sum(value_length) AS size FROM sys_object_state WHERE service_name = ${quoteSqlString(service)} AND service_key = ${quoteSqlString(key)}`
+        ? `SELECT sum(value_length) AS size FROM sys_object_state WHERE scope IS NULL AND service_name = ${quoteSqlString(service)} AND service_key = ${quoteSqlString(key)}`
         : '',
     ],
     { refetchOnMount: true, refetchOnWindowFocus: false, staleTime: 0 },
@@ -184,6 +181,7 @@ function baseWhere(services: ServiceMetadata[], keyFilters: ActorKeyFilter[]) {
   const names = services.map((service) => quoteSqlString(service.name));
   return [
     `service_name IN (${names.join(', ')})`,
+    'scope IS NULL',
     'lock_name IS NOT NULL',
     ...keyFilters.map((filter) => keyCondition(services, filter)),
   ];
@@ -264,17 +262,18 @@ function pageDetailQueries(rows: QueueRow[]) {
     return ['', '', ''];
   }
   const groups = byService(rows);
+  const allKeys = [...new Set(rows.map(keyOf))].map(quoteSqlString).join(', ');
   const keysClause = (serviceColumn: string, keyColumn: string) =>
-    groups
+    `scope IS NULL AND ${keyColumn} IN (${allKeys}) AND (${groups
       .map(
         ({ service, keys }) =>
           `(${serviceColumn} = ${service} AND ${keyColumn} IN (${keys}))`,
       )
-      .join(' OR ');
+      .join(' OR ')})`;
   return [
     `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, stage, status FROM sys_vqueues WHERE ${LIVE_STAGES} AND id IN (${rows.map((row) => quoteSqlString(row.id)).join(', ')})`,
     `SELECT service_name, service_key, sum(value_length) AS size FROM sys_object_state WHERE ${keysClause('service_name', 'service_key')} GROUP BY service_name, service_key`,
-    `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, completion_result AS result, max(created_at) AS at FROM sys_invocation_status WHERE (${keysClause('target_service_name', 'target_service_key')}) AND completion_result IS NOT NULL GROUP BY target_service_name, target_service_key, target_handler_name, completion_result`,
+    `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, completion_result AS result, max(created_at) AS at FROM sys_invocation_status WHERE ${keysClause('target_service_name', 'target_service_key')} AND completion_result IS NOT NULL GROUP BY target_service_name, target_service_key, target_handler_name, completion_result`,
   ];
 }
 
@@ -552,16 +551,4 @@ export function useActorKeys({
       );
     },
   };
-}
-
-export function formatSqlValue(value: ActorQueryValue | undefined) {
-  if (value === null || value === undefined) {
-    return undefined;
-  }
-  if (typeof value === 'object') {
-    return '$bigint' in value
-      ? value.$bigint
-      : `blob, ${Math.floor((value.$blob.length * 3) / 4)} bytes`;
-  }
-  return String(value);
 }

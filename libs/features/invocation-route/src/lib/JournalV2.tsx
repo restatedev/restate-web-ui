@@ -279,7 +279,8 @@ function countCommands(entries?: JournalEntryV2[]) {
   const cached = commandCounts.get(entries);
   if (cached !== undefined) return cached;
   const count = entries.reduce(
-    (total, entry) => (entry.category === 'command' ? total + 1 : total),
+    (total, entry) =>
+      entry.category === 'command' && !entry.attemptKey ? total + 1 : total,
     0,
   );
   commandCounts.set(entries, count);

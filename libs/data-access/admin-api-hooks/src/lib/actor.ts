@@ -12,7 +12,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
-import { useListServices } from './hooks';
+import { useListServices, useServiceCatalog } from './hooks';
 
 type ServiceMetadata = components['schemas']['ServiceMetadata'];
 
@@ -29,7 +29,17 @@ export function isActorService(service?: ServiceMetadata) {
 }
 
 export function useActorServices() {
-  const { data, isPending, error } = useListServices();
+  const catalog = useServiceCatalog();
+  const hasVirtualObjects = useMemo(
+    () =>
+      Array.from(catalog.data.values()).some(
+        (service) => service.ty === 'VirtualObject',
+      ),
+    [catalog.data],
+  );
+  const { data, isPending, error } = useListServices({
+    enabled: hasVirtualObjects,
+  });
   const services = useMemo(
     () =>
       Array.from(data.values())
@@ -37,7 +47,11 @@ export function useActorServices() {
         .sort((a, b) => a.name.localeCompare(b.name)),
     [data],
   );
-  return { services, isPending, error };
+  return {
+    services,
+    isPending: catalog.isPending || (hasVirtualObjects && isPending),
+    error: hasVirtualObjects ? error : catalog.error,
+  };
 }
 
 export function useActorNames() {
@@ -149,11 +163,17 @@ function trimmedRowsSql(statement: string, columns: string[]) {
   return `SELECT ${values.join(', ')} FROM (\n${statement}\n)`;
 }
 
+function blobBytes(base64: string) {
+  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+  return Math.floor((base64.length * 3) / 4) - padding;
+}
+
 function cellOf(value: ActorQueryValue | undefined, length: unknown) {
   if (value === null || value === undefined) return null;
   if (typeof value === 'object') {
     if ('$bigint' in value) return value.$bigint;
-    return `blob, ${Number(length ?? 0).toLocaleString('en-US')} bytes`;
+    const bytes = typeof length === 'number' ? length : blobBytes(value.$blob);
+    return `blob, ${bytes.toLocaleString('en-US')} bytes`;
   }
   if (typeof value === 'string' && typeof length === 'number') {
     return length > CELL_LIMIT ? `${value}…` : value;

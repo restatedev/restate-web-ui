@@ -702,7 +702,7 @@ function Component() {
                                 <span className="text-subtle">—</span>
                               )}
                               {row.lastCallFailed && (
-                                <Badge size="xs" variant="danger">
+                                <Badge size="xs" intent="danger">
                                   Failed
                                 </Badge>
                               )}

@@ -254,7 +254,6 @@ type CardLinkRowProps = PropsWithChildren<
     label?: ReactNode;
     variant?: 'hero' | 'default';
     showChevron?: boolean;
-    /** Lets a long label, such as an ID, shrink and cut so the value and chevron stay on its line. */
     truncateLabel?: boolean;
     className?: string;
   } & (

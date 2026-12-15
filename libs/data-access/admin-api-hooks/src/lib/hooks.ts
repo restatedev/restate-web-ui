@@ -443,8 +443,7 @@ export function useSqlQueries(
       const queryOptions = adminApi('query', '/query', 'post', {
         baseUrl,
         body: { query },
-        parameters: { query: { name: 'sql-console' } },
-        headers: { [QUERY_ORIGIN_HEADER]: 'user' satisfies QueryOrigin },
+        parameters: { query: { name: 'actors' } },
       });
       return {
         ...queryOptions,
