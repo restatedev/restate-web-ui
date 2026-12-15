@@ -1,9 +1,4 @@
-import {
-  generatePath,
-  matchRoutes,
-  parsePath,
-  type Params,
-} from 'react-router';
+import { generatePath, matchPath, parsePath, type Params } from 'react-router';
 import { stripTransientSearch } from '@restate/util-panel';
 import type { Crumb, PageDefinition } from './types';
 
@@ -18,11 +13,20 @@ export function classify(
   pages: PageDefinition[],
   pathname: string,
 ): ClassifiedPage | undefined {
-  const match = matchRoutes(
-    pages.map((page) => ({ path: page.pattern, page })),
-    { pathname },
-  )?.[0];
-  return match && { page: match.route.page, params: match.params };
+  for (const page of pages) {
+    const match = matchPath(page.pattern, pathname);
+    if (!match) continue;
+    const params: Record<string, string | undefined> = {};
+    for (const [key, value] of Object.entries(match.params)) {
+      try {
+        params[key] = value === undefined ? value : decodeURIComponent(value);
+      } catch {
+        params[key] = value;
+      }
+    }
+    return { page, params };
+  }
+  return undefined;
 }
 
 function createCrumb(

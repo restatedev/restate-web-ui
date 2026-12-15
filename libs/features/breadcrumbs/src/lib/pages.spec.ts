@@ -92,10 +92,15 @@ describe('breadcrumb pages', () => {
     ]);
   });
 
-  it('resolves the tenant invocation list', () => {
-    expect(labels('/tenants/acme/invocations/inv_1', '/tenants/acme')).toEqual([
-      { label: 'Invocations', href: '/tenants/acme/invocations' },
-      { label: 'inv_1', href: '/tenants/acme/invocations/inv_1' },
-    ]);
-  });
+  it.each(['acme', 'acme team', '東京', 'dev+test@example.com'])(
+    'resolves invocation breadcrumbs for tenant %s',
+    (scope) => {
+      const prefix = '/tenants/' + encodeURIComponent(scope);
+      const list = prefix + '/invocations';
+      expect(labels(list + '/inv_1', prefix)).toEqual([
+        { label: 'Invocations', href: list },
+        { label: 'inv_1', href: list + '/inv_1' },
+      ]);
+    },
+  );
 });

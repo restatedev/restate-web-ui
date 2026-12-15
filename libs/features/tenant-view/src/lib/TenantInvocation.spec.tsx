@@ -18,7 +18,7 @@ vi.mock('@restate/features-restate-context', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('@restate/features-restate-context')
   >()),
-  useRestateContext: () => ({ baseUrl: '/tenants/acme' }),
+  useRestateContext: () => ({ baseUrl: '/tenants/acme%20team' }),
 }));
 
 const hooks = vi.hoisted(() => ({ journal: vi.fn(), purge: vi.fn() }));
@@ -73,7 +73,7 @@ describe('TenantInvocation', () => {
     hooks.journal.mockReturnValue({
       data: {
         id: 'inv-acme',
-        scope: 'acme',
+        scope: 'acme team',
         target: 'Greeter/run',
         target_service_name: 'Greeter',
         target_handler_name: 'run',
@@ -104,14 +104,17 @@ describe('TenantInvocation', () => {
                 path: '*',
                 element: (
                   <AriaRouter>
-                    <TenantInvocation scope="acme" invocationId="inv-acme" />
+                    <TenantInvocation
+                      scope="acme team"
+                      invocationId="inv-acme"
+                    />
                   </AriaRouter>
                 ),
               },
             ],
             {
               initialEntries: [
-                '/tenants/acme/invocations/inv-acme?service=Greeter&status=running&detail=all&q=ignored',
+                '/tenants/acme%20team/invocations/inv-acme?service=Greeter&status=running&detail=all&q=ignored',
               ],
             },
           )}
@@ -123,7 +126,7 @@ describe('TenantInvocation', () => {
     expect(screen.getByTestId('journal').textContent).toBe('inv-acme');
     expect(
       screen.getByRole('link', { name: 'Invocations' }).getAttribute('href'),
-    ).toBe('/tenants/acme/invocations?service=Greeter&status=running');
+    ).toBe('/tenants/acme%20team/invocations?service=Greeter&status=running');
     await user.click(screen.getByRole('link', { name: /Purge/ }));
     expect(
       await screen.findByRole('heading', { name: 'Purge Invocation' }),
@@ -149,7 +152,10 @@ describe('TenantInvocation', () => {
               path: '*',
               element: (
                 <AriaRouter>
-                  <TenantInvocation scope="acme" invocationId="inv-other" />
+                  <TenantInvocation
+                    scope="acme team"
+                    invocationId="inv-other"
+                  />
                 </AriaRouter>
               ),
             },
