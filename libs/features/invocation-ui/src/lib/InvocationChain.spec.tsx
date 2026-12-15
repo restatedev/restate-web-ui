@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import type { Invocation } from '@restate/data-access-admin-api-spec';
 import { InvocationChain } from './InvocationChain';
@@ -87,7 +88,7 @@ describe('InvocationChain', () => {
 
   it('links each ancestor to its journal with this invocation expanded', () => {
     useGetInvocationAncestorsMock.mockReturnValue({
-      data: [packing, warehouse, shipping, root],
+      data: { ancestors: [packing, warehouse, shipping, root] },
     });
     renderChain(push);
 
@@ -104,7 +105,8 @@ describe('InvocationChain', () => {
     expect(url.searchParams.get('focus')).toBe('inv_push');
   });
 
-  it('links the parent when the chain fails to load', () => {
+  it('links the parent without claiming a purge when the chain fails to load', async () => {
+    const user = userEvent.setup();
     useGetInvocationAncestorsMock.mockReturnValue({
       data: undefined,
       isError: true,
@@ -115,11 +117,15 @@ describe('InvocationChain', () => {
       ['Packing.pack()'],
     );
     expect(container.querySelector('span[aria-hidden="true"]')).toBeNull();
+    await user.tab();
+    expect((await screen.findByRole('tooltip')).textContent).toBe(
+      'Show this invocation in the caller’s journal',
+    );
   });
 
   it('links the next ancestor up when the walk stops before the root', () => {
     useGetInvocationAncestorsMock.mockReturnValue({
-      data: [packing, warehouse],
+      data: { ancestors: [packing, warehouse] },
     });
     renderChain(push);
 
@@ -131,9 +137,44 @@ describe('InvocationChain', () => {
     expect(url.searchParams.get('expand')).toBe('inv_pick,inv_pack,inv_push');
   });
 
+  it('describes the journal link without an ID on keyboard focus', async () => {
+    const user = userEvent.setup();
+    useGetInvocationAncestorsMock.mockReturnValue({
+      data: { ancestors: [packing, warehouse] },
+    });
+    renderChain(push);
+
+    await user.tab();
+    expect(document.activeElement?.textContent).toBe('Shipping.ship()');
+    expect((await screen.findByRole('tooltip')).textContent).toBe(
+      'Show this invocation in the caller’s journal',
+    );
+  });
+
+  it('warns only about a missing caller and keeps its destination', async () => {
+    const user = userEvent.setup();
+    useGetInvocationAncestorsMock.mockReturnValue({
+      data: { ancestors: [packing], missingId: warehouse.id },
+    });
+    renderChain(push);
+
+    const missing = screen.getByRole('link', {
+      name: 'Warehouse/berlin.pick()',
+    });
+    expect(missing.getAttribute('href')).toContain('/invocations/inv_pick?');
+    await user.click(document.body);
+    await user.hover(missing);
+    expect((await screen.findByRole('tooltip')).textContent).toBe(
+      'This invocation was likely purged after completion',
+    );
+    await user.unhover(missing);
+    await user.hover(screen.getByRole('link', { name: 'Packing.pack()' }));
+    await screen.findByText('Show this invocation in the caller’s journal');
+  });
+
   it('expands the hidden middle of a long chain in place', () => {
     useGetInvocationAncestorsMock.mockReturnValue({
-      data: [packing, warehouse, shipping, root],
+      data: { ancestors: [packing, warehouse, shipping, root] },
     });
     renderChain(push);
 

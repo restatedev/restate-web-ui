@@ -22,8 +22,12 @@ const getInvocation = async (id: string) => invocations.get(id);
 
 describe('walkInvocationAncestors', () => {
   it('walks from the parent up to the root', async () => {
-    const ancestors = await walkInvocationAncestors('inv_c', getInvocation);
+    const { ancestors, missingId } = await walkInvocationAncestors(
+      'inv_c',
+      getInvocation,
+    );
 
+    expect(missingId).toBeUndefined();
     expect(ancestors.map(({ id }) => id)).toEqual([
       'inv_c',
       'inv_b',
@@ -33,16 +37,23 @@ describe('walkInvocationAncestors', () => {
   });
 
   it('stops where an ancestor can no longer be found', async () => {
-    const ancestors = await walkInvocationAncestors('inv_c', async (id) =>
-      id === 'inv_a' ? undefined : invocations.get(id),
+    const { ancestors, missingId } = await walkInvocationAncestors(
+      'inv_c',
+      async (id) => (id === 'inv_a' ? undefined : invocations.get(id)),
     );
 
+    expect(missingId).toBe('inv_a');
     expect(ancestors.map(({ id }) => id)).toEqual(['inv_c', 'inv_b']);
   });
 
   it('stops after the maximum number of ancestors', async () => {
-    const ancestors = await walkInvocationAncestors('inv_c', getInvocation, 2);
+    const { ancestors, missingId } = await walkInvocationAncestors(
+      'inv_c',
+      getInvocation,
+      2,
+    );
 
+    expect(missingId).toBeUndefined();
     expect(ancestors.map(({ id }) => id)).toEqual(['inv_c', 'inv_b']);
   });
 
@@ -51,10 +62,12 @@ describe('walkInvocationAncestors', () => {
       ['inv_x', invocation('inv_x', 'inv_y')],
       ['inv_y', invocation('inv_y', 'inv_x')],
     ]);
-    const ancestors = await walkInvocationAncestors('inv_x', async (id) =>
-      cycle.get(id),
+    const { ancestors, missingId } = await walkInvocationAncestors(
+      'inv_x',
+      async (id) => cycle.get(id),
     );
 
+    expect(missingId).toBeUndefined();
     expect(ancestors.map(({ id }) => id)).toEqual(['inv_x', 'inv_y']);
   });
 
