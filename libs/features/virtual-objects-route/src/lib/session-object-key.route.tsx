@@ -7,6 +7,7 @@ import {
   useServiceDetails,
 } from '@restate/data-access-admin-api-hooks';
 import { vqueuesForVirtualObjectInstanceHref } from '@restate/features-limits-route';
+import { sessionObjectsHref } from '@restate/features-virtual-object-instance';
 import { useRestateContext } from '@restate/features-restate-context';
 import { ServiceTarget } from '@restate/features-service-target';
 import { Breadcrumbs } from '@restate/ui-breadcrumbs';
@@ -111,7 +112,15 @@ function Component() {
             service={service}
             serviceKey={key}
             serviceType="VirtualObject"
+            isSessionObject
             showHandler={false}
+            links={{
+              service: {
+                href: `${sessionObjectsHref(baseUrl)}?service=${encodeURIComponent(service)}`,
+                ariaLabel: `Open ${service} in Session Objects`,
+              },
+              serviceKey: false,
+            }}
             variant="header"
             className="min-w-0"
           />
@@ -179,6 +188,7 @@ function Component() {
                     dataUpdatedAt={inbox.dataUpdatedAt}
                     error={inbox.error}
                     isPending={inbox.isPending}
+                    isSessionObject
                   />
                 ) : (
                   <VirtualObjectInvocations
@@ -186,6 +196,7 @@ function Component() {
                     dataUpdatedAt={invocations.dataUpdatedAt}
                     error={invocations.error}
                     isPending={invocations.isPending}
+                    isSessionObject
                   />
                 )}
               </ContentPanelSection>

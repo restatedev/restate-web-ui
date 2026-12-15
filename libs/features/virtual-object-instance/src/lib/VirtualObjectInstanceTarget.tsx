@@ -64,6 +64,7 @@ export interface VirtualObjectInstanceTargetProps {
   serviceHref?: string;
   showService?: boolean;
   showKeyIcon?: boolean;
+  entityLabel?: string;
 }
 
 export function VirtualObjectInstanceTarget({
@@ -76,6 +77,7 @@ export function VirtualObjectInstanceTarget({
   serviceHref,
   showService = true,
   showKeyIcon = true,
+  entityLabel = 'Virtual Object instance',
 }: VirtualObjectInstanceTargetProps) {
   const { service, key, scope } = identity;
   const hasVisibleScope = Boolean(scope);
@@ -138,7 +140,7 @@ export function VirtualObjectInstanceTarget({
         href={showService && serviceHref ? href : undefined}
         aria-label={
           showService && serviceHref && href
-            ? `Virtual Object instance ${copyText}`
+            ? `${entityLabel} ${copyText}`
             : undefined
         }
       >
@@ -166,7 +168,7 @@ export function VirtualObjectInstanceTarget({
         variant={variant}
         density={resolvedDensity}
         href={!showService || !serviceHref ? href : undefined}
-        aria-label={href ? `Virtual Object instance ${copyText}` : undefined}
+        aria-label={href ? `${entityLabel} ${copyText}` : undefined}
         className={containerClassName}
       >
         {chips}

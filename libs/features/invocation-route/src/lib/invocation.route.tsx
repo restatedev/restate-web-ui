@@ -1,4 +1,8 @@
-import { useGetInvocationJournalWithInvocationV2 } from '@restate/data-access-admin-api-hooks';
+import {
+  isSessionObjectService,
+  useGetInvocationJournalWithInvocationV2,
+  useListServices,
+} from '@restate/data-access-admin-api-hooks';
 import { ErrorBanner } from '@restate/ui-error';
 import { useParams, useSearchParams } from 'react-router';
 import {
@@ -161,11 +165,16 @@ function Component() {
   const isFailed = !!journalAndInvocationData?.completion_failure;
 
   const { OnboardingGuide } = useRestateContext();
-  const isSessionObject = Boolean(
-    journalAndInvocationData?.journal?.entries?.some(
-      (entry) => entry.type === 'Attempt',
-    ),
-  );
+  const { data: services } = useListServices();
+  const isSessionObject =
+    isSessionObjectService(
+      services.get(String(journalAndInvocationData?.target_service_name)),
+    ) ||
+    Boolean(
+      journalAndInvocationData?.journal?.entries?.some(
+        (entry) => entry.type === 'Attempt',
+      ),
+    );
   const sessionObjectLinks = useMemo<ServiceTargetLinks | undefined>(() => {
     const service = journalAndInvocationData?.target_service_name;
     const key = journalAndInvocationData?.target_service_key;
@@ -219,6 +228,7 @@ function Component() {
               serviceKey={journalAndInvocationData.target_service_key}
               handler={journalAndInvocationData.target_handler_name}
               serviceType={journalAndInvocationData.target_service_ty}
+              isSessionObject={isSessionObject}
               variant="header"
               links={sessionObjectLinks}
               className="min-w-0 flex-[0_1_auto]"
@@ -353,7 +363,7 @@ function Component() {
                 id: 'journal',
                 label: (
                   <span className="inline-flex items-center">
-                    Journal
+                    {isSessionObject ? 'Timeline' : 'Journal'}
                     {OnboardingGuide && (
                       <OnboardingGuide stage="view-invocation" />
                     )}

@@ -309,12 +309,14 @@ export function VirtualObjectInbox({
   dataUpdatedAt,
   error,
   isPending,
+  isSessionObject = false,
 }: {
   identity: VirtualObjectInstanceIdentity;
   data?: InboxResponse;
   dataUpdatedAt?: number;
   error: Error | null;
   isPending: boolean;
+  isSessionObject?: boolean;
 }) {
   const rows = useMemo(() => data?.rows ?? [], [data?.rows]);
   const inboxFilters = useMemo(
@@ -327,14 +329,22 @@ export function VirtualObjectInbox({
   return (
     <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
       <InboxEntriesTable
-        ariaLabel="Virtual Object inbox entries"
+        ariaLabel={
+          isSessionObject
+            ? 'Session Object inbox entries'
+            : 'Virtual Object inbox entries'
+        }
         rows={rows}
         isPending={isPending}
         error={error}
         truncated={data?.truncated}
         limit={data?.limit}
         emptyTitle="No inbox entries"
-        emptyDescription="Queued invocations and state mutations will appear here."
+        emptyDescription={
+          isSessionObject
+            ? 'Queued invocations will appear here.'
+            : 'Queued invocations and state mutations will appear here.'
+        }
         batchActions
         inboxFilters={inboxFilters}
         inboxCount={inboxCount}
@@ -348,11 +358,13 @@ export function VirtualObjectInvocations({
   dataUpdatedAt,
   error,
   isPending,
+  isSessionObject = false,
 }: {
   data?: InvocationsResponse;
   dataUpdatedAt?: number;
   error: Error | null;
   isPending: boolean;
+  isSessionObject?: boolean;
 }) {
   const rows = useMemo<InboxEntry[]>(
     () =>
@@ -367,14 +379,22 @@ export function VirtualObjectInvocations({
   return (
     <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
       <InboxEntriesTable
-        ariaLabel="Recent Virtual Object invocations"
+        ariaLabel={
+          isSessionObject
+            ? 'Recent Session Object invocations'
+            : 'Recent Virtual Object invocations'
+        }
         rows={rows}
         isPending={isPending}
         error={error}
         truncated={data?.truncated}
         limit={data?.limit}
         emptyTitle="No recent invocations"
-        emptyDescription="Invocations for this Virtual Object will appear here while they are retained."
+        emptyDescription={
+          isSessionObject
+            ? 'Invocations of this key will appear here while they are retained.'
+            : 'Invocations for this Virtual Object will appear here while they are retained.'
+        }
         recent
       />
     </SnapshotTimeProvider>

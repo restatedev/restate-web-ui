@@ -232,9 +232,9 @@ export function SessionObjectStatus({
 function SessionObjectsHeader() {
   return (
     <ListPageHeader icon={IconName.TableProperties} title="Session Objects">
-      Each key of a Session Object keeps its own SQL database. A call runs in
-      attempts: every attempt starts the handler from its first line and picks
-      up from what the database already holds.
+      Each key of a Session Object keeps its own SQLite database. An invocation
+      runs in attempts: every attempt starts the handler from its first line and
+      picks up from what the database already holds.
     </ListPageHeader>
   );
 }
@@ -759,6 +759,7 @@ function Component() {
                               row.key,
                             )}
                             showService={!selected}
+                            entityLabel="Session Object"
                           />
                         </Cell>
                       );

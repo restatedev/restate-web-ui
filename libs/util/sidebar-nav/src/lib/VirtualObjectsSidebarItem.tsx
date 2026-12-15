@@ -13,7 +13,7 @@ import {
   virtualObjectScopeFromSearch,
   type VirtualObjectInstanceIdentity,
 } from '@restate/features-virtual-object-instance';
-import { useSessionObjectServices } from '@restate/data-access-admin-api-hooks';
+import { useSessionObjectNames } from '@restate/data-access-admin-api-hooks';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router';
 
@@ -105,14 +105,6 @@ function VirtualObjectInstanceSidebarLabel({
         </span>
       </span>
     </HoverTooltip>
-  );
-}
-
-export function useSessionObjectNames() {
-  const { services } = useSessionObjectServices();
-  return useMemo(
-    () => new Set(services.map((service) => service.name)),
-    [services],
   );
 }
 

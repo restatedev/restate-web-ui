@@ -25,7 +25,7 @@ import {
   DisclosureTrigger,
 } from '@restate/ui-disclosure';
 import { Icon, IconName } from '@restate/ui-icons';
-import { Spinner } from '@restate/ui-loading';
+import { Skeleton } from '@restate/ui-loading';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
 import { DateTooltip, HoverTooltip } from '@restate/ui-tooltip';
 import {
@@ -55,6 +55,7 @@ const styles = tv({
     meta: 'flex items-center gap-x-1.5 tabular-nums',
     dot: 'text-subtle',
     actions: 'ml-auto flex items-center gap-1',
+    pending: 'h-3 w-28',
     error: 'flex flex-col gap-2 px-3 pb-3',
     problem: 'font-medium',
     fix: 'mt-2 flex',
@@ -211,10 +212,10 @@ export function ResultsBar({
   return (
     <div className={s.bar()}>
       {run.isRunning ? (
-        <span className="flex items-center gap-1.5">
-          <Spinner size="xs" />
-          Running…
-        </span>
+        <>
+          <Skeleton className={s.pending()} />
+          <span className="sr-only">Running…</span>
+        </>
       ) : run.error ? (
         <span className="font-medium text-danger">
           Query failed

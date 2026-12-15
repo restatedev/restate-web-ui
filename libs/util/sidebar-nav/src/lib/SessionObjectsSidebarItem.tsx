@@ -1,3 +1,4 @@
+import { useSessionObjectNames } from '@restate/data-access-admin-api-hooks';
 import {
   sessionObjectKeyHref,
   sessionObjectsHref,
@@ -6,10 +7,7 @@ import {
 import { IconName } from '@restate/ui-icons';
 import { SidebarNavItem } from '@restate/ui-layout';
 import { useCallback } from 'react';
-import {
-  useKeyPageSubItems,
-  useSessionObjectNames,
-} from './VirtualObjectsSidebarItem';
+import { useKeyPageSubItems } from './VirtualObjectsSidebarItem';
 
 interface SessionObjectsSidebarItemProps {
   baseUrl?: string;

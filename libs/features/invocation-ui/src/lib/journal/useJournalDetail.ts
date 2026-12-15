@@ -63,10 +63,21 @@ export const COMPACT_DETAIL: JournalDetail = Object.freeze({
 // links are stable regardless of click order. Memoized on the `?detail=`
 // values only, so live-poll re-renders and other query params (such as
 // `?show=`) don't churn `useProcessedJournal`.
+const SESSION_CATEGORIES: ReadonlySet<DetailCategory> = new Set([
+  'hidden',
+  'commits',
+  'size',
+]);
+
 export function useJournalDetail({
   hasHiddenEntries = false,
   hasCommits = false,
-}: { hasHiddenEntries?: boolean; hasCommits?: boolean } = {}) {
+  isSessionJournal = false,
+}: {
+  hasHiddenEntries?: boolean;
+  hasCommits?: boolean;
+  isSessionJournal?: boolean;
+} = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const detailKey = searchParams.getAll(DETAIL_QUERY_PARAM).join('&');
@@ -90,9 +101,10 @@ export function useJournalDetail({
       DETAIL_CATEGORIES.filter(
         (category) =>
           (category !== 'hidden' || hasHiddenEntries) &&
-          (category !== 'commits' || hasCommits),
+          (category !== 'commits' || hasCommits) &&
+          (!isSessionJournal || SESSION_CATEGORIES.has(category)),
       ),
-    [hasCommits, hasHiddenEntries],
+    [hasCommits, hasHiddenEntries, isSessionJournal],
   );
 
   const selectedCategories = useMemo(

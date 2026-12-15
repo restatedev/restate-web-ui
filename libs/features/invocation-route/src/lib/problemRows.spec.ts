@@ -169,6 +169,44 @@ describe('getRowProblem', () => {
     ).toBeUndefined();
   });
 
+  it('counts failed session attempts', () => {
+    const attempt = (fields: Record<string, unknown>) =>
+      row({
+        index: 1,
+        category: 'event',
+        type: 'Attempt',
+        attemptKey: 'attempt-1',
+        ...fields,
+      } as JournalEntryV2);
+    expect(
+      getRowProblem(
+        attempt({
+          resultType: 'failure',
+          error: { message: 'Too Many Requests', isTransient: true },
+        }),
+        retried,
+        noChildren,
+        nothingCompleted,
+      ),
+    ).toBe('retried');
+    expect(
+      getRowProblem(
+        attempt({ resultType: 'failure', error: { message: 'no such table' } }),
+        retried,
+        noChildren,
+        nothingCompleted,
+      ),
+    ).toBe('failed');
+    expect(
+      getRowProblem(
+        attempt({ outcome: 'suspended' }),
+        retried,
+        noChildren,
+        nothingCompleted,
+      ),
+    ).toBeUndefined();
+  });
+
   it('flags calls whose child is in trouble', () => {
     expect(
       getRowProblem(
@@ -753,6 +791,45 @@ describe('filterJournalRows', () => {
 
     expect(shown.map(({ entry }) => entry?.index)).toEqual([0, 2, 3]);
     expect(matches).toBe(1);
+  });
+
+  it('keeps only failed attempts of a session journal', () => {
+    const attempt = (index: number, fields: Record<string, unknown> = {}) =>
+      ({
+        index,
+        category: 'event',
+        type: 'Attempt',
+        attemptKey: `attempt-${index}`,
+        ...fields,
+      }) as JournalEntryV2;
+    const sessionRows = [
+      row({ index: 0, category: 'event', type: 'Event: Created' } as never),
+      row(attempt(1, { outcome: 'suspended' })),
+      row(
+        attempt(2, {
+          resultType: 'failure',
+          error: { message: 'Too Many Requests', isTransient: true },
+        }),
+      ),
+      row(
+        { index: 3, category: 'command', type: 'Run', name: 'model' } as never,
+        { depth: 1 },
+      ),
+      row(attempt(4, { outcome: 'suspended' })),
+    ];
+    const problems = findProblems(
+      sessionRows,
+      new Map(),
+      noChildren,
+      nothingCompleted,
+    );
+    const { rows: shown } = filterJournalRows(
+      sessionRows,
+      { problemsOnly: true, query: '' },
+      problems.kindByRow,
+    );
+
+    expect(shown.map(({ entry }) => entry?.index)).toEqual([0, 2, 3]);
   });
 
   it('keeps the row that shows the problem of the invocation itself', () => {

@@ -170,6 +170,14 @@ function classifyGap(
       ) {
         isRetry = true;
       }
+      if (
+        entry.type === 'Attempt' &&
+        'outcome' in entry &&
+        entry.outcome === 'suspended' &&
+        near(timed.end)
+      ) {
+        return 'suspended';
+      }
       continue;
     }
     const kind = entry.category === 'command' && commandKind(entry);

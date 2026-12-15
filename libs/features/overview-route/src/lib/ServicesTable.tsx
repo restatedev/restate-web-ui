@@ -348,6 +348,7 @@ function ServiceIdentity({
       {row.ty && (
         <ServiceType
           type={row.ty}
+          service={row.name}
           variant="subtle"
           className={styles.serviceType()}
         />

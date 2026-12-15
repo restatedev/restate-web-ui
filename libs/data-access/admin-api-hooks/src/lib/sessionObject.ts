@@ -42,6 +42,14 @@ export function useSessionObjectServices() {
   return { services, isPending, error };
 }
 
+export function useSessionObjectNames() {
+  const { services } = useSessionObjectServices();
+  return useMemo(
+    () => new Set(services.map((service) => service.name)),
+    [services],
+  );
+}
+
 function sessionObjectQueryPath(service: string, key: string) {
   return `/internal/services/${encodeURIComponent(service)}/query/${encodeURIComponent(key)}`;
 }

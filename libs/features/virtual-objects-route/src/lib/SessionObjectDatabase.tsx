@@ -22,7 +22,7 @@ import { HoverTooltip } from '@restate/ui-tooltip';
 import { RestateError } from '@restate/util-errors';
 import { formatBytes, formatNumber } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 import { quoteSqlIdentifier } from './sessionObjects';
 
@@ -199,13 +199,6 @@ export function SessionObjectDatabaseCard({
   );
 }
 
-const refreshStyles = tv({
-  base: '',
-  variants: {
-    isFetching: { true: 'animate-spin', false: '' },
-  },
-});
-
 function RefreshDatabase({
   service,
   objectKey,
@@ -215,28 +208,23 @@ function RefreshDatabase({
   objectKey: string;
   onRefresh?: VoidFunction;
 }) {
-  const { refresh, isFetching } = useRefreshSessionObjectDatabase(
-    service,
-    objectKey,
-  );
+  const { refresh } = useRefreshSessionObjectDatabase(service, objectKey);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   return (
     <HoverTooltip content="Refresh">
       <Button
         type="button"
         variant="icon"
         size="sm"
-        aria-label={isFetching ? 'Refreshing database' : 'Refresh database'}
+        aria-label={isRefreshing ? 'Refreshing database' : 'Refresh database'}
         onClick={() => {
-          void refresh();
+          setIsRefreshing(true);
+          void refresh().finally(() => setIsRefreshing(false));
           onRefresh?.();
         }}
-        disabled={isFetching}
+        disabled={isRefreshing}
       >
-        <Icon
-          name={IconName.Retry}
-          size="sm"
-          className={refreshStyles({ isFetching })}
-        />
+        <Icon name={IconName.Retry} size="sm" />
       </Button>
     </HoverTooltip>
   );

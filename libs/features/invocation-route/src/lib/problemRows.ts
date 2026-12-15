@@ -200,6 +200,9 @@ export function getRowProblem(
   }
   const canWait = !completedInvocationIds.has(row.invocationId);
   if (entry.category !== 'command') {
+    if (entry.type === 'Attempt' && entry.resultType === 'failure') {
+      return entry.error?.isTransient ? 'retried' : 'failed';
+    }
     return canWait && entry.isAwaitingOn && entry.isPending
       ? 'waiting'
       : undefined;
@@ -749,7 +752,9 @@ export function filterJournalRows(
     }
   });
   const firstCommandIndex = rows.findIndex(
-    (row) => row.depth === 0 && row.entry?.category === 'command',
+    (row) =>
+      row.depth === 0 &&
+      (row.entry?.category === 'command' || row.entry?.type === 'Attempt'),
   );
   const leadingRows =
     firstCommandIndex !== -1 ? firstCommandIndex : query ? 0 : rows.length;

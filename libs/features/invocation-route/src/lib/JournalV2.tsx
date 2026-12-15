@@ -429,9 +429,19 @@ export function JournalV2({
       ),
     [data],
   );
+  const isSessionJournal = useMemo(() => {
+    const invocations = Object.values(data ?? {});
+    return (
+      invocations.length > 0 &&
+      invocations.every((invocation) =>
+        invocation?.journal?.entries?.some((entry) => entry.type === 'Attempt'),
+      )
+    );
+  }, [data]);
   const journalDetail = useJournalDetail({
     hasHiddenEntries: hiddenEntryMatchersByInvocation.size > 0,
     hasCommits,
+    isSessionJournal,
   });
   const detail = withTimeline ? journalDetail.detail : COMPACT_DETAIL;
 
@@ -457,6 +467,11 @@ export function JournalV2({
   }, []);
 
   const journalAndInvocationData = data?.[invocationId];
+  const introspectionQuery = journalAndInvocationData?.journal?.entries?.some(
+    (entry) => entry.type === 'Attempt',
+  )
+    ? `SELECT id, appended_at, event_type, event_json FROM sys_journal_events WHERE id = '${journalAndInvocationData.id}' ORDER BY appended_at`
+    : `SELECT id, index, appended_at, entry_type, name, entry_lite_json AS metadata FROM sys_journal WHERE id = '${journalAndInvocationData?.id}'`;
 
   const { baseUrl, onAnalyticsEvent } = useRestateContext();
   const split = useJournalSplit(1 - timelineWidth);
@@ -1096,7 +1111,7 @@ export function JournalV2({
                           <Link
                             variant="icon"
                             aria-label="Introspect"
-                            href={`${baseUrl}/introspection?query=SELECT id, index, appended_at, entry_type, name, entry_lite_json AS metadata FROM sys_journal WHERE id = '${journalAndInvocationData?.id}'`}
+                            href={`${baseUrl}/introspection?query=${encodeURIComponent(introspectionQuery)}`}
                             target="_blank"
                           >
                             <Icon name={IconName.ScanSearch} size="md" />

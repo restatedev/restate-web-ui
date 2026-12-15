@@ -87,8 +87,12 @@ const runBlockStyles = tv({
     root: 'flex h-full w-40 shrink-0 border-r',
     run: 'flex h-full min-w-0 flex-1 cursor-default items-center justify-center gap-2 px-3.5 text-sm font-semibold -outline-offset-2 outline-focus transition-[background-color,color] duration-150 focus-visible:outline-2',
     more: 'flex w-6 shrink-0 cursor-default items-center justify-center -outline-offset-2 outline-focus transition-[background-color,color] duration-150 focus-visible:outline-2',
+    stack: 'grid items-center justify-items-center',
+    label: 'col-start-1 row-start-1 flex items-center gap-2',
+    spinner: 'col-start-1 row-start-1',
   },
   variants: {
+    isBusy: { true: { label: 'invisible' }, false: {} },
     state: {
       ready: {
         root: 'border-accent',
@@ -157,6 +161,7 @@ export function RunBlock({
   const isBusy = !canCancel && (isRunning || isRendering);
   const s = runBlockStyles({
     state: canCancel ? 'running' : isDisabled ? 'disabled' : 'ready',
+    isBusy,
   });
   const m = menuItemStyles();
   if (canCancel && startedAt !== null) {
@@ -178,22 +183,27 @@ export function RunBlock({
         isDisabled={isDisabled || isBusy}
         aria-keyshortcuts="Meta+Enter Control+Enter"
       >
-        Run
-        {isBusy ? <Spinner size="xs" /> : !isDisabled && <SubmitShortcutKey />}
+        <span className={s.stack()}>
+          <span className={s.label()}>
+            Run
+            {(isBusy || !isDisabled) && <SubmitShortcutKey />}
+          </span>
+          {isBusy && <Spinner size="sm" className={s.spinner()} />}
+        </span>
       </AriaButton>
       <Dropdown>
         <DropdownTrigger>
           <AriaButton
             className={s.more()}
             isDisabled={isDisabled || isBusy}
-            aria-label="Explain or format"
+            aria-label={onExplain ? 'Explain or format' : 'Format'}
           >
             <Icon name={IconName.ChevronsUpDown} size="xs" />
           </AriaButton>
         </DropdownTrigger>
         <DropdownPopover placement="top start">
           <DropdownMenu
-            aria-label="Explain or format"
+            aria-label={onExplain ? 'Explain or format' : 'Format'}
             onSelect={(key) => (key === 'format' ? onFormat() : onExplain?.())}
           >
             {onExplain && (

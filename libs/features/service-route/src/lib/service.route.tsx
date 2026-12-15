@@ -79,7 +79,13 @@ function Component() {
           >
             <HandlerSelector handlers={handlers} selected={handler?.name} />
           </ServiceTarget>
-          {data?.ty && <ServiceType type={data.ty} className="shrink-0" />}
+          {data?.ty && (
+            <ServiceType
+              type={data.ty}
+              service={data.name}
+              className="shrink-0"
+            />
+          )}
           {isPrivate && (
             <HoverTooltip
               content={privateTargetNote(isHandlerMode ? 'handler' : 'service')}
