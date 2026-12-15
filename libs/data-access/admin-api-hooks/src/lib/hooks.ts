@@ -298,11 +298,12 @@ function invalidateServiceCatalog(queryClient: QueryClient, baseUrl: string) {
 }
 
 function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
+  refetchInterval,
   select,
   notifyOnChangeProps,
 }: Pick<
   UseQueryOptions<ServiceCatalogRow[], Error, TData>,
-  'select' | 'notifyOnChangeProps'
+  'select' | 'notifyOnChangeProps' | 'refetchInterval'
 > = {}) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
@@ -312,6 +313,7 @@ function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
   return useQuery<ServiceCatalogRow[], Error, TData>({
     ...queryOptions,
     staleTime: 10_000,
+    refetchInterval,
     meta: { ...queryOptions.meta, ...getOverviewRefreshMeta() },
     queryFn: async (...args: Parameters<typeof queryFn>) => {
       const previous = queryClient.getQueryData<ServiceCatalogRow[]>(
@@ -344,14 +346,21 @@ function useServiceCatalogRefresh() {
   useServiceCatalogQuery({ notifyOnChangeProps: [] });
 }
 
-export function useServiceCatalog() {
-  const catalog = useServiceCatalogQuery({ select: serviceCatalogSelector });
+export function useServiceCatalog(interval?: number) {
+  const catalog = useServiceCatalogQuery({
+    select: serviceCatalogSelector,
+    refetchInterval: interval
+      ? (query) => (query.state.status === 'error' ? false : interval)
+      : undefined,
+  });
   const fullServices = useListServices({ enabled: catalog.isError });
   const data =
     catalog.data ?? (fullServices.isSuccess ? fullServices.data : undefined);
 
   return {
     data: data ?? EMPTY_SERVICE_SUMMARIES,
+    refetch: catalog.refetch,
+    isCatalogError: catalog.isError,
     isPending: !data && !(catalog.isError && fullServices.isError),
     error: catalog.isError ? fullServices.error : null,
   };

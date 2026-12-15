@@ -296,3 +296,36 @@ All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists ar
   filtering, sorting, and joins.
 - Never feed a `LIMIT` sample of `sys_vqueues` into an `IN` semi-join when
   entries have no target columns (1.8.1 stalls); read exactly there.
+
+## Overview diagnostics
+
+`POST /query/v2/invocations/triage` serves the opt-in Overview at
+`?view=triage`. It requires entry indexes, default engine V2 and stats tables.
+
+- The landing page reads `sys_service_stats` for invocations and unfinished
+  `sys_deployment_stats` independently every 30 seconds. Each reads at most
+  20,001 rows. The last row flags truncation. Grouping happens in the browser.
+  Deployment stats omit unpinned work. The difference is approximate because
+  the two reads can race.
+- Fresh, complete service counts of at most 10,000 retained invocations
+  enable one inbox and one recent result check. Larger environments require
+  an explicit request per check. Detailed checks do not poll. A stats or watch read that fails or takes
+  three seconds pauses that poll until a manual refresh.
+- The inbox read takes up to 500 invocations and a truncation sentinel. Due
+  time is the later of next_at and transitioned_at. Only small environments
+  with a complete sample and up to 50 due queues attempt scheduler lookups by
+  queue ID, followed by locks by name and holders by entry ID. Match scope
+  as well as name. Only a sampled queue head has evidence of a blocker.
+- The last two complete 30-minute windows use the finished stage and
+  transitioned_at in a half-open range, ordered by transitioned_at DESC
+  to select the transition index. Read 2,001 rows and suppress comparisons
+  if the sample was truncated. Retention limits what can be observed.
+- Handler examples select 50 matching entries in engine order and a sentinel.
+  For up to five paused IDs the journal read returns at most 51 pause events
+  and caps each message at 300 characters. Discard messages on truncation.
+- Watch checks up to 50 selected entry IDs every ten seconds in the visible
+  Watch view. Missing rows or changed canonical IDs are unknown. A watch
+  lives only while the Overview diagnostics component stays mounted.
+
+The `triage/*` catalog entries describe the SQL. A result limit bounds the
+response. Inspect physical plans and storage reads when the engine changes.

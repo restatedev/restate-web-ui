@@ -1,3 +1,5 @@
+import { useSearchParams } from 'react-router';
+import { Triage, InvestigateLink } from './triage/Triage';
 import { useRef, useCallback, useState, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { SearchField, Input as AriaInput, Label } from 'react-aria-components';
@@ -628,6 +630,7 @@ function OverviewContent() {
             error={isError ? error : null}
             isRefreshing={isDeploymentsFetching}
           />
+          <InvestigateLink />
           {GettingStarted && <GettingStarted className="hidden @tall:block" />}
         </RestateServer>
       </div>
@@ -850,6 +853,7 @@ function OverviewContent() {
             )}
           </SearchField>
           {mode === 'services' && <ServicesGroupBy />}
+          <InvestigateLink />
           <DeploymentActions />
           <Tooltip>
             <TooltipTrigger>
@@ -890,6 +894,8 @@ function OverviewContent() {
 }
 
 function Component() {
+  const [params] = useSearchParams();
+  if (params.get(OVERVIEW_MODE_PARAM) === 'triage') return <Triage />;
   return (
     <OverviewProvider>
       <OverviewContent />

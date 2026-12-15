@@ -633,6 +633,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/query/v2/invocations/triage': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Inspect current invocation signals and bounded samples */
+    post: operations['triage_invocations_v2'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/query/v2/invocations/summary': {
     parameters: {
       query?: never;
@@ -3424,6 +3441,78 @@ export interface components {
           };
       /** @description Present when more rows may follow in the requested sort; send it as `after` to load them. */
       next?: components['schemas']['InvocationListCursorV2'];
+    };
+    TriageRequest:
+      | {
+          /** @enum {string} */
+          check: 'services' | 'deployments' | 'recent';
+        }
+      | {
+          /** @enum {string} */
+          check: 'inbox';
+          blockers: boolean;
+        }
+      | {
+          /** @enum {string} */
+          check: 'examples';
+          service: string;
+          handler: string;
+          /** @enum {string} */
+          status: 'paused' | 'backing-off';
+        }
+      | {
+          /** @enum {string} */
+          check: 'watch';
+          ids: string[];
+        };
+    TriageStat: {
+      service_name: string;
+      handler?: string;
+      deployment_id?: string;
+      stage: string;
+      status: string;
+      num_entries: number;
+    };
+    TriageEntry: {
+      dueAt?: string;
+      entry_id: string;
+      canonical_id: string;
+      status: string;
+      transitioned_at: string;
+      deployment?: string;
+      scope?: string;
+      target_service_key?: string;
+      reason?: string;
+    };
+    TriageQueue: {
+      id: string;
+      service: string;
+      key?: string;
+      scope?: string;
+      due: components['schemas']['TriageEntry'][];
+      future: number;
+      head?: string;
+      blockedOn?: string;
+      holder?: components['schemas']['TriageEntry'];
+      acquiredAt?: string;
+    };
+    TriageResult: {
+      deployment?: string;
+      entry_id: string;
+      target_service_name: string;
+      target_handler_name: string;
+      status: string;
+      transitioned_at: string;
+    };
+    TriageResponse: {
+      partial: boolean;
+      stats?: components['schemas']['TriageStat'][];
+      entries?: components['schemas']['TriageEntry'][];
+      queues?: components['schemas']['TriageQueue'][];
+      results?: components['schemas']['TriageResult'][];
+      end?: string;
+      blockersUnavailable?: boolean;
+      reasonsUnavailable?: boolean;
     };
     SummaryInvocationsV2RequestBody: {
       filters?: components['schemas']['InvocationV2FilterItem'][];
@@ -6709,6 +6798,39 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ListInvocationsV2Response'];
+        };
+      };
+      /** @description Invalid query */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  triage_invocations_v2: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TriageRequest'];
+      };
+    };
+    responses: {
+      /** @description One independent Overview check */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TriageResponse'];
         };
       };
       /** @description Invalid query */

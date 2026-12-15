@@ -19,6 +19,61 @@ export interface QueryDefinition {
 // stable identifiers used by the query-stats page to aggregate executions;
 // call sites with the same intent and shape share one id.
 export const QUERY_DEFINITIONS = {
+  'triage/services': {
+    description: 'Read invocation counts by service, handler and status.',
+    shape:
+      "SELECT service_name, handler, stage, status, num_entries FROM sys_service_stats WHERE kind = 'invocation' LIMIT ?",
+    tables: ['sys_service_stats'],
+  },
+  'triage/deployments': {
+    description: 'Read unfinished deployment pins by service and status.',
+    shape:
+      'SELECT deployment_id, service_name, stage, status, num_entries FROM sys_deployment_stats WHERE stage IN (…) LIMIT ?',
+    tables: ['sys_deployment_stats'],
+  },
+  'triage/entries': {
+    description: 'Recheck a selection or identify a lock holder.',
+    shape:
+      'SELECT <entry columns> FROM sys_vqueue_entry_status WHERE entry_id IN (…)',
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'triage/blocked': {
+    description: 'Check the head of selected queues.',
+    shape:
+      "SELECT id, head_entry_id, blocked_on, blocked_on_json FROM sys_scheduler WHERE id IN (…) AND status = 'blocked' LIMIT ?",
+    tables: ['sys_scheduler'],
+  },
+  'triage/locks': {
+    description: 'Look up the holder of a lock reported by the scheduler.',
+    shape:
+      'SELECT scope, lock_name, acquired_at, acquired_by FROM sys_locks WHERE lock_name IN (…) LIMIT ?',
+    tables: ['sys_locks'],
+  },
+  'triage/inbox': {
+    description:
+      'Inspect a bounded set of inbox entries, including future work.',
+    shape:
+      "SELECT <entry columns>, vqueue_id, target_service_name, next_at FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND entry_kind = 'invocation' LIMIT ?",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'triage/examples': {
+    description: 'Select a bounded set of calls for one affected handler.',
+    shape:
+      "SELECT <entry columns> FROM sys_vqueue_entry_status WHERE status = ? AND target_service_name = ? AND target_handler_name = ? AND entry_kind = 'invocation' LIMIT ?",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'triage/reasons': {
+    description: 'Read example pause messages for selected invocations.',
+    shape:
+      "SELECT id, appended_at, after_journal_entry_index, LEFT(json_get_str(event_json, 'last_failure', 'error_message'), 300) AS reason FROM sys_journal_events WHERE id IN (…) AND event_type = 'Paused' LIMIT ?",
+    tables: ['sys_journal_events'],
+  },
+  'triage/recent': {
+    description: 'Compare retained completions across two adjacent windows.',
+    shape:
+      "SELECT entry_id, target_service_name, target_handler_name, status, transitioned_at, deployment FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= TIMESTAMP ? AND transitioned_at < TIMESTAMP ? AND entry_kind = 'invocation' ORDER BY transitioned_at DESC LIMIT ?",
+    tables: ['sys_vqueue_entry_status'],
+  },
   'deployments/drained': {
     description:
       'Identify deployments no longer referenced by any service or unfinished invocation, so the UI can mark them as drained.',

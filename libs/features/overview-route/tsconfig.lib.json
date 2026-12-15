@@ -41,6 +41,9 @@
       "path": "../user-preference/tsconfig.lib.json"
     },
     {
+      "path": "../../ui/tabs/tsconfig.lib.json"
+    },
+    {
       "path": "../../ui/content-panel/tsconfig.lib.json"
     },
     {
