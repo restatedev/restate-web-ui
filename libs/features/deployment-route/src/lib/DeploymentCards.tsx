@@ -140,7 +140,7 @@ export function HeadersCard({
 
   return (
     <Card intent="none">
-      <CardHeader title="Headers" icon={IconName.TableProperties}>
+      <CardHeader title="Headers" icon={IconName.List}>
         {headers.length > 0 && (
           <span className={captionStyles()}>
             {formatNumber(headers.length)}{' '}
