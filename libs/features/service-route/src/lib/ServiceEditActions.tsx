@@ -16,6 +16,7 @@ import { Icon, IconName } from '@restate/ui-icons';
 import { HoverTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 import { useSearchParams } from 'react-router';
+import { SERVICE_TAG_QUERY_PARAM } from '@restate/util-panel';
 
 const EDIT_ACTIONS = [
   { key: SERVICE_ACCESS_EDIT, label: 'Access…', icon: IconName.ShieldCheck },
@@ -37,9 +38,11 @@ const DISABLED_REASON =
 
 export function ServiceEditActions({
   service,
+  tag,
   isReadonly,
 }: {
   service: string;
+  tag?: string;
   isReadonly: boolean;
 }) {
   const [, setSearchParams] = useSearchParams();
@@ -78,6 +81,9 @@ export function ServiceEditActions({
               setSearchParams(
                 (old) => {
                   old.set(key, service);
+                  if (tag) {
+                    old.set(SERVICE_TAG_QUERY_PARAM, tag);
+                  }
                   return old;
                 },
                 { preventScrollReset: true },

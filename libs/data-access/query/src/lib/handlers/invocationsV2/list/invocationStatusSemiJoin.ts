@@ -43,8 +43,9 @@ export function selectsOnlyLiveStatuses(
 function invocationStatusSemiJoinClauses(
   filters: InvocationFilterV2[] | undefined,
   onlyLive: boolean,
+  features: ReadonlySet<string>,
 ) {
-  const clauses = invocationStatusFilterClauses(filters ?? [], 'ss');
+  const clauses = invocationStatusFilterClauses(filters ?? [], 'ss', features);
   return clauses.length > 0 && onlyLive
     ? [...clauses, "ss.status <> 'completed'"]
     : clauses;
@@ -55,8 +56,9 @@ export function invocationStatusSemiJoin(
   onlyLive: boolean,
   alias: string,
   indent: string,
+  features: ReadonlySet<string> = new Set(),
 ) {
-  const clauses = invocationStatusSemiJoinClauses(filters, onlyLive);
+  const clauses = invocationStatusSemiJoinClauses(filters, onlyLive, features);
   if (clauses.length === 0) return undefined;
   return [
     `${alias}.entry_id IN (`,
@@ -73,7 +75,11 @@ export async function invocationStatusSemiJoinPartial(
   filters: InvocationFilterV2[] | undefined,
   onlyLive: boolean,
 ): Promise<VqueueListPartialResult | undefined> {
-  const clauses = invocationStatusSemiJoinClauses(filters, onlyLive);
+  const clauses = invocationStatusSemiJoinClauses(
+    filters,
+    onlyLive,
+    context.features,
+  );
   if (clauses.length === 0) return undefined;
   const { rows } = (await context.query(
     `

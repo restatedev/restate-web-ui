@@ -189,6 +189,12 @@ function handlerMatchesFilter(handler: Handler, filter: string) {
   );
 }
 
+export function getServiceRouteTag(
+  service: Pick<OverviewService, 'hasDefaultRoute' | 'tags'>,
+) {
+  return service.hasDefaultRoute === false ? service.tags?.[0] : undefined;
+}
+
 export function getServiceTableRows({
   servicesMap,
   deploymentsMap,
@@ -226,6 +232,9 @@ export function getServiceTableRows({
       includesFilter(service.ty, normalizedFilter) ||
       includesFilter(service.deployment_id, normalizedFilter) ||
       includesFilter(getEndpoint(deployment), normalizedFilter) ||
+      (service.tags ?? []).some((tag) =>
+        includesFilter(tag, normalizedFilter),
+      ) ||
       getVisibleMetadataEntries(service.metadata).some(([key, value]) =>
         includesFilter(`${key}:${value}`, normalizedFilter),
       );
@@ -326,7 +335,10 @@ function ServiceIdentity({
         serviceType={row.ty}
         links={{
           service: {
-            href: serviceHref(baseUrl, { service: row.name }),
+            href: serviceHref(baseUrl, {
+              service: row.name,
+              tag: getServiceRouteTag(row),
+            }),
             ariaLabel: `Open service ${row.name}`,
           },
         }}
@@ -457,6 +469,7 @@ function renderHandlerCell({
             totalLink={serviceHref(baseUrl, {
               service: service.name,
               handler: row.handler.name,
+              tag: getServiceRouteTag(service),
             })}
           />
         </div>
@@ -746,6 +759,7 @@ export function ServicesTable() {
       );
       const serviceInvocationsHref = serviceHref(baseUrl, {
         service: row.name,
+        tag: getServiceRouteTag(row),
       });
       const issues = serviceIssuesMap.get(row.name) ?? [];
       return (
@@ -865,7 +879,12 @@ export function ServicesTable() {
         }
         const service = serviceRows.get(key);
         if (service) {
-          navigate(serviceHref(baseUrl, { service: service.name }));
+          navigate(
+            serviceHref(baseUrl, {
+              service: service.name,
+              tag: getServiceRouteTag(service),
+            }),
+          );
           return;
         }
         const handler = handlerRows.get(key);
@@ -874,6 +893,7 @@ export function ServicesTable() {
             serviceHref(baseUrl, {
               service: handler.service.name,
               handler: handler.handler.name,
+              tag: getServiceRouteTag(handler.service),
             }),
           );
         }

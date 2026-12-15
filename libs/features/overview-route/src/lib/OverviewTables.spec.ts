@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { getDeploymentTableRows } from './DeploymentsTable';
 import {
   getNotCompletedInvocationCount,
+  getServiceRouteTag,
   getServiceTableRows,
 } from './ServicesTable';
 
@@ -206,5 +207,99 @@ describe('overview tables', () => {
 
     expect(getDeploymentTableRows({ ...input, filter: 'drained' })).toEqual([]);
     expect(getDeploymentTableRows({ ...input, filter: '3' })).toEqual([]);
+  });
+
+  it('sorts deployments active, draining, drained and searches their tags', () => {
+    const make = (id: string, createdAt: string) =>
+      deployment({
+        id,
+        uri: `http://${id}:9080`,
+        services: [{ name: 'Checkout', revision: 1 }],
+        createdAt,
+      });
+    const routed = make('dp_routed', '2026-08-23T10:00:00.000Z');
+    const canary = make('dp_canary', '2026-08-24T10:00:00.000Z');
+    const draining = make('dp_draining', '2026-08-25T10:00:00.000Z');
+    const drained = make('dp_drained', '2026-08-26T10:00:00.000Z');
+    const input = {
+      deploymentsMap: new Map(
+        [drained, draining, canary, routed].map((d) => [d.id, d] as const),
+      ),
+      drainedDeploymentIds: new Set([drained.id]),
+      deploymentRoutes: new Map([
+        [routed.id, new Map([['Checkout', { servesDefault: true, tags: [] }]])],
+        [
+          canary.id,
+          new Map([['Checkout', { servesDefault: false, tags: ['canary'] }]]),
+        ],
+      ]),
+      sortDescriptor: { column: 'status', direction: 'ascending' } as const,
+    };
+
+    expect(
+      getDeploymentTableRows({ ...input, filter: '' }).map(
+        ({ id, status, routes }) => ({ id, status, routes }),
+      ),
+    ).toEqual([
+      {
+        id: 'dp_canary',
+        status: 'active',
+        routes: { servesDefault: false, tags: ['canary'] },
+      },
+      {
+        id: 'dp_routed',
+        status: 'active',
+        routes: { servesDefault: true, tags: [] },
+      },
+      {
+        id: 'dp_draining',
+        status: 'draining',
+        routes: { servesDefault: false, tags: [] },
+      },
+      {
+        id: 'dp_drained',
+        status: 'drained',
+        routes: { servesDefault: false, tags: [] },
+      },
+    ]);
+    expect(
+      getDeploymentTableRows({ ...input, filter: 'canar' }).map(({ id }) => id),
+    ).toEqual(['dp_canary']);
+  });
+
+  it('lists tagged-only services, finds them by tag and links to their tag', () => {
+    const cart = {
+      ...service({
+        name: 'Cart',
+        deploymentId: 'dp_canary',
+        handlers: [handler('add')],
+      }),
+      hasDefaultRoute: false,
+      tags: ['canary'],
+    };
+    const checkout = {
+      ...service({
+        name: 'Checkout',
+        deploymentId: 'dp_checkout',
+        handlers: [handler('charge')],
+      }),
+      hasDefaultRoute: true,
+      tags: ['canary'],
+    };
+    const rows = getServiceTableRows({
+      servicesMap: new Map([
+        [cart.name, cart],
+        [checkout.name, checkout],
+      ]),
+      deploymentsMap: new Map(),
+      filter: 'canary',
+      sortDescriptor: { column: 'name', direction: 'ascending' },
+      invocationCounts: new Map(),
+      serviceIssuesMap: new Map(),
+    });
+
+    expect(rows.map(({ name }) => name)).toEqual(['Cart', 'Checkout']);
+    expect(getServiceRouteTag(cart)).toBe('canary');
+    expect(getServiceRouteTag(checkout)).toBeUndefined();
   });
 });

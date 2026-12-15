@@ -29,6 +29,7 @@ const fromHttp = (url?: string) =>
 const host: {
   OnboardingGuide?: (props: { stage: string; endpoint?: string }) => ReactNode;
   isTunnelEnabled: boolean;
+  supportsDeploymentTags?: boolean;
 } = { isTunnelEnabled: true };
 
 vi.mock('@restate/features-restate-context', async (importOriginal) => ({
@@ -40,6 +41,7 @@ vi.mock('@restate/features-restate-context', async (importOriginal) => ({
       ? { isEnabled: true, toHttp, fromHttp }
       : undefined,
     OnboardingGuide: host.OnboardingGuide,
+    supportsDeploymentTags: host.supportsDeploymentTags,
   }),
 }));
 
@@ -86,6 +88,7 @@ afterEach(() => {
   toHttp.mockClear();
   host.OnboardingGuide = undefined;
   host.isTunnelEnabled = true;
+  host.supportsDeploymentTags = undefined;
 });
 
 function open(
@@ -225,6 +228,52 @@ describe('RegisterDeploymentDialog', () => {
     expect(screen.getByTestId('view-template-connect')).toHaveTextContent(
       'greeter-v1-eu',
     );
+  });
+
+  it('registers with a valid deployment tag only on servers that support tags', async () => {
+    host.supportsDeploymentTags = true;
+    deployments.set('dp_1', { id: 'dp_1', uri: 'http://localhost:9080/' });
+    const user = open('?register-deployment=http://localhost:9080');
+
+    const tag = await screen.findByRole('textbox', { name: 'Deployment tag' });
+    expect(
+      screen.getByText('Override existing deployment'),
+    ).toBeInTheDocument();
+    await user.type(tag, 'bad/tag');
+    await user.click(screen.getByRole('button', { name: /Next/ }));
+    expect(register).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/Use 1 to 63 letters, digits, dots/),
+    ).toBeInTheDocument();
+
+    await user.clear(tag);
+    await user.type(tag, 'canary');
+    expect(screen.queryByText('Override existing deployment')).toBeNull();
+    expect(screen.getByText(/routes the tag to that deployment/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: /Next/ }));
+
+    expect(register).toHaveBeenCalledWith({
+      body: expect.objectContaining({
+        uri: 'http://localhost:9080',
+        tag: 'canary',
+        force: false,
+        dry_run: true,
+      }),
+    });
+  });
+
+  it('hides the deployment tag on servers without tags', async () => {
+    const user = open('?register-deployment=http://localhost:9080');
+
+    await screen.findByPlaceholderText('http://localhost:9080');
+    expect(
+      screen.queryByRole('textbox', { name: 'Deployment tag' }),
+    ).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Next/ }));
+
+    expect(register).toHaveBeenCalledWith({
+      body: expect.not.objectContaining({ tag: expect.anything() }),
+    });
   });
 
   it('ignores a connect:// prefill when the host has no tunnels', async () => {

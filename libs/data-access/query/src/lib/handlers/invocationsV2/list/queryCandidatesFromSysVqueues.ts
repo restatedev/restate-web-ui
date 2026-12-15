@@ -50,6 +50,7 @@ export async function queryCandidatesFromSysVqueues(
     onlyLive,
     'v',
     '        ',
+    context.features,
   );
   const readMode = semiJoinReadMode(context, mode, semiJoin);
   const clauses = [

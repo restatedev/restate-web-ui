@@ -25,6 +25,7 @@ export function createBestEffortQueryPlanFromSysInvocationStatus(
         !isInvocationListFieldAvailableOnTable(
           filter.field,
           'sys_invocation_status',
+          features,
         ),
     ) ||
     (sort &&

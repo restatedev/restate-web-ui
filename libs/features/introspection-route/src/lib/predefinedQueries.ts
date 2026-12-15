@@ -39,6 +39,16 @@ ORDER BY created_at ASC
 LIMIT 20;`,
   },
   {
+    id: 'service-routes',
+    title: 'Service routes',
+    description:
+      'Which deployment and revision new invocations of each service go to: the default route first, then one row per deployment tag. Needs Restate 1.8.2 or newer.',
+    performance: 'safe',
+    query: `SELECT name, tag, revision, deployment_id
+FROM sys_service_deployment
+ORDER BY name, tag NULLS FIRST;`,
+  },
+  {
     id: 'deployment-hotspots',
     title: 'Deployment hotspots',
     description:

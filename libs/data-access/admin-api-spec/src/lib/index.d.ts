@@ -47,7 +47,8 @@ export interface paths {
      *     Deployments that can't be deleted, e.g. because they don't exist, are reported in `failed`, with a
      *     machine-readable `reason`, without failing the others.
      *
-     *     Currently, only forced deletions are supported.
+     *     Without `force`, only the deployments that no route leads new invocations to, and that have no
+     *     invocations in flight, are deleted. Deleting without `force` requires Admin API v6.
      *     **Use with caution**: forcing a deployment deletion can break in-flight invocations.
      */
     post: operations['bulk_delete_deployments'];
@@ -73,7 +74,9 @@ export interface paths {
     post?: never;
     /**
      * Delete deployment
-     * @description Delete a deployment. Currently, only forced deletions are supported.
+     * @description Delete a deployment. Without `force`, the deployment is deleted only if no route leads new
+     *     invocations to it, with or without a deployment tag, and it has no invocations in flight: see
+     *     `POST /deployments/{deployment}/drain`. Deleting without `force` requires Admin API v6.
      *     **Use with caution**: forcing a deployment deletion can break in-flight invocations.
      */
     delete: operations['delete_deployment'];
@@ -85,6 +88,79 @@ export interface paths {
      *     By default, service schemas are not re-discovered. Set `overwrite: true` to trigger re-discovery.
      */
     patch: operations['update_deployment'];
+    trace?: never;
+  };
+  '/deployments/{deployment}/drain': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Drain deployment
+     * @description Stops routing new invocations to this deployment, with or without a deployment tag. Its
+     *     invocations in flight keep running on it: once they complete, `DELETE
+     *     /deployments/{deployment}` removes it. The services whose new invocations without a tag went to
+     *     this deployment have no deployment for them anymore, until another one is promoted or
+     *     registered. Requires the server option `experimental-enable-deployment-tags`.
+     */
+    post: operations['drain_deployment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/deployments/{deployment}/promote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Promote deployment
+     * @description Routes the new invocations without a deployment tag to this deployment, for all its services.
+     *     The deployment tags that route to it keep doing so, so a deployment tested with a tag can take
+     *     over without a gap. Requires the server option `experimental-enable-deployment-tags`.
+     */
+    post: operations['promote_deployment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/deployments/{deployment}/tags/{tag}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Tag deployment
+     * @description Routes the new invocations with the deployment tag to this deployment, for all its services: the
+     *     requests to the ingress with the header `x-restate-deployment-tag: <tag>`, and the calls and
+     *     sends they make. Requires the server option `experimental-enable-deployment-tags`.
+     */
+    put: operations['tag_deployment'];
+    post?: never;
+    /**
+     * Untag deployment
+     * @description Stops routing the new invocations with the deployment tag to this deployment. A deployment that
+     *     no route leads to afterwards is drained. Its invocations in flight keep running on it.
+     */
+    delete: operations['untag_deployment'];
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   '/health': {
@@ -458,6 +534,7 @@ export interface paths {
     /**
      * Modify service configuration
      * @description Updates the configuration of a registered service, such as public visibility, retention policies, and timeout settings.
+     *     With `tag`, it updates the revision of the service that the deployment tag routes new invocations to.
      *     Note: Service re-discovery will update these settings based on the service endpoint configuration.
      */
     patch: operations['modify_service'];
@@ -1545,7 +1622,9 @@ export interface components {
        * @description # Force
        *
        *     If true, the deployments will be forcefully deleted. This might break in-flight
-       *     invocations, use with caution. Currently, only forced deletions are supported.
+       *     invocations, use with caution. Otherwise, only the deployments that no route leads new
+       *     invocations to, and that have no invocations in flight, are deleted. Deleting without
+       *     force requires Admin API v6.
        */
       force?: boolean;
     };
@@ -1622,7 +1701,7 @@ export interface components {
      *     future: clients should handle values they don't know.
      * @enum {string}
      */
-    DeploymentDeletionFailureReason: 'not_found';
+    DeploymentDeletionFailureReason: 'not_found' | 'active' | 'draining';
     DeploymentId: string;
     /** @description Registered deployment. The `type` field tells HTTP and Lambda deployments apart. */
     DeploymentResponse:
@@ -1864,6 +1943,13 @@ export interface components {
       auth?: components['schemas']['HttpAuth'] | null;
       created_at: string;
       /**
+       * @description # Draining
+       *
+       *     If `true`, the deployment was drained: no route leads new invocations to it anymore,
+       *     while its invocations in flight keep running on it. Since v1.8.2.
+       */
+      draining?: boolean;
+      /**
        * @description # HTTP Version
        *
        *     HTTP Version used to invoke this service deployment.
@@ -1918,6 +2004,13 @@ export interface components {
        */
       services: components['schemas']['ServiceNameRevPair'][];
       /**
+       * @description # Tags
+       *
+       *     The deployment tags that route new invocations of at least one of the deployment's
+       *     services to it. Since v1.8.2.
+       */
+      tags?: string[];
+      /**
        * @description # Type
        *
        *     Deployment type discriminator, always `http`. (enum property replaced by openapi-typescript)
@@ -1947,6 +2040,13 @@ export interface components {
       additional_headers?: components['schemas']['SerdeableHeaderHashMap'];
       auth?: components['schemas']['HttpAuth'] | null;
       created_at: string;
+      /**
+       * @description # Draining
+       *
+       *     If `true`, the deployment was drained: no route leads new invocations to it anymore,
+       *     while its invocations in flight keep running on it. Since v1.8.2.
+       */
+      draining?: boolean;
       /**
        * @description # HTTP Version
        *
@@ -2001,6 +2101,13 @@ export interface components {
        *     List of services exposed by this deployment.
        */
       services: components['schemas']['ServiceMetadata'][];
+      /**
+       * @description # Tags
+       *
+       *     The deployment tags that route new invocations of at least one of the deployment's
+       *     services to it. Since v1.8.2.
+       */
+      tags?: string[];
       /**
        * @description # Type
        *
@@ -2084,6 +2191,13 @@ export interface components {
       assume_role_arn?: string | null;
       compression?: components['schemas']['EndpointLambdaCompression'] | null;
       created_at: string;
+      /**
+       * @description # Draining
+       *
+       *     If `true`, the deployment was drained: no route leads new invocations to it anymore,
+       *     while its invocations in flight keep running on it. Since v1.8.2.
+       */
+      draining?: boolean;
       /** @description # Deployment ID */
       id: components['schemas']['DeploymentId'];
       /**
@@ -2127,6 +2241,13 @@ export interface components {
        */
       services: components['schemas']['ServiceNameRevPair'][];
       /**
+       * @description # Tags
+       *
+       *     The deployment tags that route new invocations of at least one of the deployment's
+       *     services to it. Since v1.8.2.
+       */
+      tags?: string[];
+      /**
        * @description # Type
        *
        *     Deployment type discriminator, always `lambda`. (enum property replaced by openapi-typescript)
@@ -2161,6 +2282,13 @@ export interface components {
       assume_role_arn?: string | null;
       compression?: components['schemas']['EndpointLambdaCompression'] | null;
       created_at: string;
+      /**
+       * @description # Draining
+       *
+       *     If `true`, the deployment was drained: no route leads new invocations to it anymore,
+       *     while its invocations in flight keep running on it. Since v1.8.2.
+       */
+      draining?: boolean;
       /** @description # Deployment ID */
       id: components['schemas']['DeploymentId'];
       /**
@@ -2203,6 +2331,13 @@ export interface components {
        *     List of services exposed by this deployment.
        */
       services: components['schemas']['ServiceMetadata'][];
+      /**
+       * @description # Tags
+       *
+       *     The deployment tags that route new invocations of at least one of the deployment's
+       *     services to it. Since v1.8.2.
+       */
+      tags?: string[];
       /**
        * @description # Type
        *
@@ -2432,6 +2567,16 @@ export interface components {
             [key: string]: string;
           };
           /**
+           * @description # Tag
+           *
+           *     Deployment tag. If set, the requests to the ingress with the header
+           *     `x-restate-deployment-tag: <tag>` start their invocations on this deployment, and the
+           *     requests without the header keep going where they went. Registering an existing
+           *     deployment again with a tag binds the tag to it. Requires the server option
+           *     `experimental-enable-deployment-tags`. Since v1.8.2.
+           */
+          tag?: string | null;
+          /**
            * Format: uri
            * @description # Uri
            *
@@ -2501,6 +2646,16 @@ export interface components {
           metadata?: {
             [key: string]: string;
           };
+          /**
+           * @description # Tag
+           *
+           *     Deployment tag. If set, the requests to the ingress with the header
+           *     `x-restate-deployment-tag: <tag>` start their invocations on this deployment, and the
+           *     requests without the header keep going where they went. Registering an existing
+           *     deployment again with a tag binds the tag to it. Requires the server option
+           *     `experimental-enable-deployment-tags`. Since v1.8.2.
+           */
+          tag?: string | null;
         };
     RegisterDeploymentResponse: {
       id: components['schemas']['DeploymentId'];
@@ -3137,6 +3292,7 @@ export interface components {
         | 'stage'
         | 'scope'
         | 'limit_key'
+        | 'deployment_tag'
         | 'num_errors';
     };
     InvocationV2Sort: {
@@ -5028,6 +5184,7 @@ export interface components {
       scope?: string;
       vqueue_id?: string;
       limit_key?: string;
+      deployment_tag?: string;
       /** @enum {string} */
       completion_result?: 'success' | 'failure';
       completion_failure?: string;
@@ -5120,6 +5277,7 @@ export interface components {
       scope?: string;
       vqueue_id?: string;
       limit_key?: string;
+      deployment_tag?: string;
       /** @enum {string} */
       completion_result?: 'success' | 'failure';
       completion_failure?: string;
@@ -5253,6 +5411,15 @@ export interface components {
         'application/json': components['schemas']['ErrorDescriptionResponse'];
       };
     };
+    /** @description Service unavailable */
+    ServiceUnavailable: {
+      headers: {
+        [name: string]: unknown;
+      };
+      content: {
+        'application/json': components['schemas']['ErrorDescriptionResponse'];
+      };
+    };
     /** @description Unprocessable entity */
     UnprocessableEntity: {
       headers: {
@@ -5330,6 +5497,7 @@ export interface operations {
       405: components['responses']['MethodNotAllowed'];
       409: components['responses']['Conflict'];
       500: components['responses']['InternalServerError'];
+      503: components['responses']['ServiceUnavailable'];
     };
   };
   bulk_delete_deployments: {
@@ -5356,7 +5524,7 @@ export interface operations {
       };
       400: components['responses']['BadRequest'];
       500: components['responses']['InternalServerError'];
-      /** @description Not implemented. Graceful deployment deletion (force=false) is not yet supported. */
+      /** @description Not implemented. Graceful deployment deletion (force=false) requires Admin API v6. */
       501: {
         headers: {
           [name: string]: unknown;
@@ -5365,6 +5533,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorDescriptionResponse'];
         };
       };
+      503: components['responses']['ServiceUnavailable'];
     };
   };
   get_deployment: {
@@ -5393,6 +5562,7 @@ export interface operations {
       405: components['responses']['MethodNotAllowed'];
       409: components['responses']['Conflict'];
       500: components['responses']['InternalServerError'];
+      503: components['responses']['ServiceUnavailable'];
     };
   };
   delete_deployment: {
@@ -5422,7 +5592,7 @@ export interface operations {
       405: components['responses']['MethodNotAllowed'];
       409: components['responses']['Conflict'];
       500: components['responses']['InternalServerError'];
-      /** @description Not implemented. Graceful deployment deletion (force=false) is not yet supported. */
+      /** @description Not implemented. Graceful deployment deletion (force=false) requires Admin API v6. */
       501: {
         headers: {
           [name: string]: unknown;
@@ -5431,6 +5601,7 @@ export interface operations {
           'application/json': components['schemas']['ErrorDescriptionResponse'];
         };
       };
+      503: components['responses']['ServiceUnavailable'];
     };
   };
   update_deployment: {
@@ -5463,6 +5634,127 @@ export interface operations {
       405: components['responses']['MethodNotAllowed'];
       409: components['responses']['Conflict'];
       500: components['responses']['InternalServerError'];
+      503: components['responses']['ServiceUnavailable'];
+    };
+  };
+  drain_deployment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Deployment identifier */
+        deployment: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The drained deployment. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetailedDeploymentResponse'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      404: components['responses']['NotFound'];
+      405: components['responses']['MethodNotAllowed'];
+      409: components['responses']['Conflict'];
+      500: components['responses']['InternalServerError'];
+      503: components['responses']['ServiceUnavailable'];
+    };
+  };
+  promote_deployment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Deployment identifier */
+        deployment: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The promoted deployment. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetailedDeploymentResponse'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      404: components['responses']['NotFound'];
+      405: components['responses']['MethodNotAllowed'];
+      409: components['responses']['Conflict'];
+      500: components['responses']['InternalServerError'];
+      503: components['responses']['ServiceUnavailable'];
+    };
+  };
+  tag_deployment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Deployment identifier */
+        deployment: string;
+        /** @description Deployment tag */
+        tag: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The deployment, with the deployment tags that route to it. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetailedDeploymentResponse'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      404: components['responses']['NotFound'];
+      405: components['responses']['MethodNotAllowed'];
+      409: components['responses']['Conflict'];
+      500: components['responses']['InternalServerError'];
+      503: components['responses']['ServiceUnavailable'];
+    };
+  };
+  untag_deployment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Deployment identifier */
+        deployment: string;
+        /** @description Deployment tag */
+        tag: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The deployment, with the deployment tags that route to it. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetailedDeploymentResponse'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      404: components['responses']['NotFound'];
+      405: components['responses']['MethodNotAllowed'];
+      409: components['responses']['Conflict'];
+      500: components['responses']['InternalServerError'];
+      503: components['responses']['ServiceUnavailable'];
     };
   };
   health: {
@@ -6342,7 +6634,13 @@ export interface operations {
   };
   get_service: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description Deployment tag. If set, the revision of the service that the tag routes new invocations
+         *     to, instead of the one that the invocations without a tag go to. Since v1.8.2.
+         */
+        tag?: string | null;
+      };
       header?: never;
       path: {
         /** @description Fully qualified service name. */
@@ -6366,11 +6664,18 @@ export interface operations {
       405: components['responses']['MethodNotAllowed'];
       409: components['responses']['Conflict'];
       500: components['responses']['InternalServerError'];
+      503: components['responses']['ServiceUnavailable'];
     };
   };
   modify_service: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description Deployment tag. If set, the revision of the service that the tag routes new invocations
+         *     to, instead of the one that the invocations without a tag go to. Since v1.8.2.
+         */
+        tag?: string | null;
+      };
       header?: never;
       path: {
         /** @description Fully qualified service name. */
@@ -6398,11 +6703,18 @@ export interface operations {
       405: components['responses']['MethodNotAllowed'];
       409: components['responses']['Conflict'];
       500: components['responses']['InternalServerError'];
+      503: components['responses']['ServiceUnavailable'];
     };
   };
   list_service_handlers: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description Deployment tag. If set, the revision of the service that the tag routes new invocations
+         *     to, instead of the one that the invocations without a tag go to. Since v1.8.2.
+         */
+        tag?: string | null;
+      };
       header?: never;
       path: {
         /** @description Fully qualified service name. */
@@ -6426,11 +6738,18 @@ export interface operations {
       405: components['responses']['MethodNotAllowed'];
       409: components['responses']['Conflict'];
       500: components['responses']['InternalServerError'];
+      503: components['responses']['ServiceUnavailable'];
     };
   };
   get_service_handler: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description Deployment tag. If set, the revision of the service that the tag routes new invocations
+         *     to, instead of the one that the invocations without a tag go to. Since v1.8.2.
+         */
+        tag?: string | null;
+      };
       header?: never;
       path: {
         /** @description Fully qualified service name. */
@@ -6456,11 +6775,18 @@ export interface operations {
       405: components['responses']['MethodNotAllowed'];
       409: components['responses']['Conflict'];
       500: components['responses']['InternalServerError'];
+      503: components['responses']['ServiceUnavailable'];
     };
   };
   get_service_openapi: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description Deployment tag. If set, the revision of the service that the tag routes new invocations
+         *     to, instead of the one that the invocations without a tag go to. Since v1.8.2.
+         */
+        tag?: string | null;
+      };
       header?: never;
       path: {
         /** @description Fully qualified service name. */

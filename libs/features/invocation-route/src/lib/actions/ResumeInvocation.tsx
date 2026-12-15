@@ -7,18 +7,16 @@ import {
 } from '@restate/data-access-admin-api-hooks';
 import { showSuccessNotification } from '@restate/ui-notification';
 import { FormFieldSelect } from '@restate/ui-form-field';
-import { Deployment } from '@restate/data-access-admin-api-spec';
-import { ListBoxItem } from '@restate/ui-listbox';
-import { Icon, IconName } from '@restate/ui-icons';
-import {
-  resolveDeploymentEndpoint,
-  Revision,
-} from '@restate/features-deployment';
-import { Badge } from '@restate/ui-badge';
-import { useRestateContext } from '@restate/features-restate-context';
+import { IconName } from '@restate/ui-icons';
 import { useSearchParams } from 'react-router';
+import {
+  DeploymentOptionItem,
+  useDeploymentOptions,
+} from './DeploymentOptions';
 
 const RESUME_INVOCATION_QUERY_PARAM = 'resume-invocation';
+const KEEP_DEPLOYMENT = 'Keep';
+const LATEST_DEPLOYMENT = 'Latest';
 
 function ResumeInvocationContent() {
   const [searchParams] = useSearchParams();
@@ -32,38 +30,13 @@ function ResumeInvocationContent() {
     refetchOnMount: true,
     staleTime: 0,
   });
-  const service = listDeployments?.services.get(
-    String(invocation?.target_service_name),
-  );
-
-  const deployments = Object.entries(service?.deployments ?? {})
-    .reduce(
-      (results, [revision, deployments]) => {
-        return [
-          ...results,
-          ...deployments.map((deploymentId) => ({
-            revision: Number(revision),
-            deployment: listDeployments?.deployments?.get(deploymentId),
-          })),
-        ];
-      },
-      [] as { revision: number; deployment?: Deployment }[],
-    )
-    .filter(({ deployment }) => {
-      if (!deployment) {
-        return false;
-      }
-      const isProtocolMatch = invocation?.pinned_service_protocol_version
-        ? deployment.min_protocol_version <=
-            invocation?.pinned_service_protocol_version &&
-          deployment.max_protocol_version >=
-            invocation?.pinned_service_protocol_version
-        : true;
-
-      return isProtocolMatch;
-    });
-
-  const { tunnel } = useRestateContext();
+  const {
+    options: deployments,
+    primary,
+    showsRoutes,
+  } = useDeploymentOptions(invocation, listDeployments);
+  const isPinned = Boolean(invocation?.pinned_deployment_id);
+  const defaultValue = isPinned ? KEEP_DEPLOYMENT : LATEST_DEPLOYMENT;
 
   return (
     <>
@@ -75,80 +48,28 @@ function ResumeInvocationContent() {
             ? 'Select a deployment'
             : 'No deployments available'
         }
-        defaultValue={invocation?.pinned_deployment_id ? 'Keep' : 'Latest'}
-        key={invocation?.pinned_deployment_id ? 'Keep' : 'Latest'}
+        defaultValue={defaultValue}
+        key={`${defaultValue}-${primary?.deployment.id}`}
         name="deployment"
         required
       >
         {invocation &&
-          deployments.map(({ revision, deployment }) => {
-            const isCurrent =
-              deployment?.id === invocation?.pinned_deployment_id;
-            const isLatest = service?.sortedRevisions.at(0) === revision;
-
-            if (!invocation.pinned_deployment_id && !isLatest) {
-              return null;
-            }
-
-            const {
-              endpoint: deploymentEndpoint,
-              isTunnel,
-              tunnelName,
-              icon,
-            } = resolveDeploymentEndpoint(deployment, tunnel);
-
-            return (
-              <ListBoxItem
-                className="w-full max-w-xl"
+          deployments
+            .filter((option) => isPinned || option.isPrimary)
+            .map((option) => (
+              <DeploymentOptionItem
+                key={option.deployment.id}
+                option={option}
+                showsRoutes={showsRoutes}
                 value={
-                  isCurrent ? 'Keep' : isLatest ? 'Latest' : deployment!.id
+                  !isPinned
+                    ? LATEST_DEPLOYMENT
+                    : option.isCurrent
+                      ? KEEP_DEPLOYMENT
+                      : option.deployment.id
                 }
-                key={deployment?.id}
-              >
-                <div className="flex w-full min-w-0 flex-auto items-center gap-2 truncate">
-                  <div className="h-6 w-6 shrink-0 rounded-md border bg-surface shadow-xs">
-                    <Icon
-                      name={icon}
-                      tone="subtle"
-                      className="h-full w-full p-1"
-                    />
-                  </div>
-                  {isTunnel && (
-                    <Badge
-                      size="xs"
-                      mono
-                      className="max-w-fit min-w-0 grow basis-[12ch] rounded-sm py-0.5 text-2xs leading-3 font-medium"
-                    >
-                      <Icon
-                        name={IconName.AtSign}
-                        size="xs"
-                        className="mr-0.5"
-                      />
-
-                      <div className="w-full truncate">{tunnelName}</div>
-                    </Badge>
-                  )}
-                  <div className="max-w-fit min-w-0 grow basis-full truncate">
-                    {deploymentEndpoint}
-                  </div>
-                  {isCurrent && (
-                    <Badge size="xs" intent="info">
-                      CURRENT
-                    </Badge>
-                  )}
-                  {isLatest && !isCurrent && (
-                    <Badge size="xs" intent="info">
-                      LATEST
-                    </Badge>
-                  )}
-                  <Revision
-                    revision={revision}
-                    className="z-2 ml-auto bg-surface"
-                  />
-                </div>
-              </ListBoxItem>
-            );
-          })}
+              />
+            ))}
       </FormFieldSelect>
       <input type="hidden" name="invocation-id" value={invocationId || ''} />
     </>
@@ -212,8 +133,8 @@ export const ResumeInvocation = withConfirmation({
     const formData = new FormData(event.currentTarget);
     const invocationId = formData.get('invocation-id');
     const deployment = formData.get('deployment');
-    const isKeep = deployment === 'Keep';
-    const isLatest = deployment === 'Latest' || !deployment;
+    const isKeep = deployment === KEEP_DEPLOYMENT;
+    const isLatest = deployment === LATEST_DEPLOYMENT || !deployment;
 
     mutate({
       parameters: {

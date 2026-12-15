@@ -121,7 +121,7 @@ export function queryBestEffortCandidatesFromSysInvocationStatus(
     : undefined;
   const clauses = [
     storedStatusPredicate(query, context.features),
-    ...invocationStatusFilterClauses(query.filters, 'ss'),
+    ...invocationStatusFilterClauses(query.filters, 'ss', context.features),
     ...sortBoundClauses(query, sortColumn),
   ].filter((clause): clause is string => Boolean(clause));
   const where = clauses.length

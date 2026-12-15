@@ -1,7 +1,9 @@
 import {
+  getPrimaryServiceRoute,
   useListDeployments,
   useServiceCatalog,
   useServiceDetails,
+  useServiceRoutes,
 } from '@restate/data-access-admin-api-hooks';
 import {
   isPublicHandler,
@@ -17,7 +19,10 @@ import { ErrorBanner } from '@restate/ui-error';
 import { Header } from '@restate/ui-header';
 import { Icon, IconName } from '@restate/ui-icons';
 import { HoverTooltip } from '@restate/ui-tooltip';
-import { HANDLER_QUERY_PARAM } from '@restate/util-panel';
+import {
+  HANDLER_QUERY_PARAM,
+  SERVICE_TAG_QUERY_PARAM,
+} from '@restate/util-panel';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router';
@@ -28,16 +33,26 @@ import { formatPlurals } from '@restate/util-intl';
 import { ServiceDetails, serviceTabFromSearch } from './ServiceDetails';
 import { resolveServiceConfig } from './serviceConfig';
 import { ServiceEditActions } from './ServiceEditActions';
+import { ServiceRouteSelector } from './ServiceRouteSelector';
 
 function Component() {
   const { service = '' } = useParams<{ service: string }>();
   const [searchParams] = useSearchParams();
   const tab = serviceTabFromSearch(searchParams);
   const requestedHandler = searchParams.get(HANDLER_QUERY_PARAM);
+  const requestedTag = searchParams.get(SERVICE_TAG_QUERY_PARAM) || undefined;
+  const { byService, isLoaded: areRoutesLoaded } = useServiceRoutes();
+  const routes = byService.get(service);
+  const tag =
+    requestedTag ??
+    (routes && !routes.defaultRoute
+      ? getPrimaryServiceRoute(routes)?.tag
+      : undefined);
   const { data, error, isPending, dataUpdatedAt } = useServiceDetails(service, {
-    enabled: Boolean(service),
+    enabled: Boolean(service) && (Boolean(requestedTag) || areRoutesLoaded),
     refetchOnMount: true,
     staleTime: 0,
+    tag,
   });
   const { dataUpdatedAt: deploymentsUpdatedAt } = useListDeployments();
   const { data: catalog } = useServiceCatalog();
@@ -77,6 +92,9 @@ function Component() {
             <HandlerSelector handlers={handlers} selected={handler?.name} />
           </ServiceTarget>
           {data?.ty && <ServiceType type={data.ty} className="shrink-0" />}
+          {routes && (routes.taggedRoutes.size > 0 || tag) && (
+            <ServiceRouteSelector routes={routes} selectedTag={tag} />
+          )}
           {isPrivate && (
             <HoverTooltip
               content={privateTargetNote(isHandlerMode ? 'handler' : 'service')}
@@ -101,7 +119,11 @@ function Component() {
             />
           )}
           <div className="ml-auto flex shrink-0 items-center">
-            <ServiceEditActions service={service} isReadonly={isHandlerMode} />
+            <ServiceEditActions
+              service={service}
+              tag={tag}
+              isReadonly={isHandlerMode}
+            />
           </div>
         </Header>
         {error && !data ? (
@@ -118,8 +140,10 @@ function Component() {
           <>
             <CardGrid columns={2} className="relative z-40 mx-5 mt-3">
               <DeploymentCard
+                service={service}
                 deploymentId={data?.deployment_id}
                 revision={data?.revision}
+                tag={tag}
               />
               <ConfigurationCard
                 service={service}
@@ -142,6 +166,7 @@ function Component() {
               tab={tab}
               isPending={isPending}
               error={error}
+              tag={tag}
             />
           </>
         )}

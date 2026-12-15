@@ -57,6 +57,7 @@ export function QuickRun({ service, handler, onOpenFull }: QuickRunProps) {
       handlerKinds={loaded.handlerKinds}
       ingressUrl={loaded.ingressUrl}
       serviceType={loaded.serviceType}
+      deploymentTag={loaded.deploymentTag}
       onSelect={loaded.select}
       onOpenFull={() => onOpenFull(current.name)}
     />
@@ -69,6 +70,7 @@ function QuickRunBody({
   handlerKinds,
   ingressUrl,
   serviceType,
+  deploymentTag,
   onSelect,
   onOpenFull,
 }: {
@@ -77,6 +79,7 @@ function QuickRunBody({
   handlerKinds: ReturnType<typeof useServiceHandler>['handlerKinds'];
   ingressUrl: string;
   serviceType?: RestateServiceType;
+  deploymentTag?: string;
   onSelect: (name: string) => void;
   onOpenFull: () => void;
 }) {
@@ -86,6 +89,9 @@ function QuickRunBody({
     handler,
     ingressUrl,
     serviceType,
+    deploymentTag: deploymentTag
+      ? { value: deploymentTag, options: [] }
+      : undefined,
   });
   const [dismissedRun, setDismissedRun] = useState<number>();
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);

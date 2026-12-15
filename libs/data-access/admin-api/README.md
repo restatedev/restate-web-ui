@@ -23,7 +23,21 @@ The query engine picked in Restate UI Labs (`setQueryEngine` in
 (1.8.2 and newer), `getEnabledFeatures` also folds it into the names: V2 adds
 `query_engine_v2_default`, V1 removes it, so features that depend on the
 default engine follow the pick. Older servers ignore the header, and their
-names stay as they are. Two consumers read the names, at different times:
+names stay as they are.
+
+Deployment tags (1.8.2 and newer) are split into separate capabilities, so older
+servers and servers without `experimental-enable-deployment-tags` keep their
+behavior. `getDeploymentCapabilities` reads `/version`: Admin API v6
+(`max_admin_api_version >= 6`) supports deleting a drained deployment without
+`force`, and the `deployment_tags` feature on v6 supports tagging, promoting and
+draining. The same `information_schema.columns` probe that finds the stage
+columns adds `sys_service_deployment.table` when `sys_service_deployment` has
+`tag` (the service catalog then reads every route, not only the default one,
+and drained deployments count a deployment as routed when any tag leads to it)
+and `sys_invocation_status.deployment_tag` when invocations record their tag
+(the invocation list then reads and filters `deployment_tag`).
+
+Two consumers read the names, at different times:
 
 | Consumer                                                                                     | When it reads meta                                                                                          | What it does with it                                                                                                                                                                                                                   |
 | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

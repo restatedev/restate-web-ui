@@ -172,7 +172,7 @@ function summaryFilterClauses(
       ...(statuses
         ? [invocationStatusPredicate(statuses, statusAlias, context.features)]
         : []),
-      ...invocationStatusFilterClauses(filters, statusAlias),
+      ...invocationStatusFilterClauses(filters, statusAlias, context.features),
       ...stageFilters(filters).map((filter) =>
         stageColumnFilterClause(filter, statusAlias),
       ),
@@ -183,6 +183,7 @@ function summaryFilterClauses(
       filters.filter(({ field }) => field !== 'stage'),
       statusAlias,
       stateAlias,
+      context.features,
     ),
     ...stageFilters(filters).map((filter) =>
       stageFilterClause(filter, statusAlias, stateAlias),
@@ -196,7 +197,12 @@ function sampleColumns(
   columns: string[],
 ) {
   if (!usesInvocationStageColumns(context)) {
-    return invocationStatusSampleColumns(filters, undefined, columns);
+    return invocationStatusSampleColumns(
+      filters,
+      undefined,
+      columns,
+      context.features,
+    );
   }
   return invocationStatusSampleColumns(
     filters.filter(({ field }) => field !== 'status'),
@@ -209,6 +215,7 @@ function sampleColumns(
       ),
       ...(stageFilters(filters).length ? ['stage'] : []),
     ],
+    context.features,
   );
 }
 

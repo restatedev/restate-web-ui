@@ -2,7 +2,7 @@ import { ERROR_CODES, UI_ERROR_CODES } from '@restate/util-errors';
 import { convertInvocation } from '../convertInvocation.js';
 import {
   type QueryContext,
-  SYS_INVOCATION_SELECT_COLUMNS,
+  getSysInvocationSelectColumns,
   quoteSqlString,
 } from './shared.js';
 import { fetchVqueueStatuses } from './vqueue.js';
@@ -10,7 +10,7 @@ import { fetchVqueueStatuses } from './vqueue.js';
 export async function getInvocation(this: QueryContext, invocationId: string) {
   const [invocationRows, vqueueStatuses] = await Promise.all([
     this.query(
-      `SELECT ${SYS_INVOCATION_SELECT_COLUMNS.join(', ')} FROM sys_invocation WHERE id = ${quoteSqlString(invocationId)}`,
+      `SELECT ${getSysInvocationSelectColumns(this.features).join(', ')} FROM sys_invocation WHERE id = ${quoteSqlString(invocationId)}`,
       'invocations/get',
     ),
     fetchVqueueStatuses(this, [invocationId]),

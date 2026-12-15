@@ -1,13 +1,14 @@
 import type { QueryContext } from './shared.js';
-import { usesStatsTables } from '../uiFeatures.js';
+import { usesServiceDeploymentTable, usesStatsTables } from '../uiFeatures.js';
 import { DEPLOYMENT_STATS } from './indexes/index.js';
 import { vqueueEntriesTable } from './vqueue.js';
 
 const vqueueDrainedDeploymentsQuery = (
   table: string,
+  routesTable: string,
 ) => `WITH active_deployments AS (
     SELECT deployment_id AS id
-    FROM sys_service
+    FROM ${routesTable}
     WHERE deployment_id IS NOT NULL
 
     UNION
@@ -25,9 +26,11 @@ EXCEPT
 SELECT id
 FROM active_deployments`;
 
-const STATS_DRAINED_DEPLOYMENTS_QUERY = `WITH active_deployments AS (
+const statsDrainedDeploymentsQuery = (
+  routesTable: string,
+) => `WITH active_deployments AS (
     SELECT deployment_id AS id
-    FROM sys_service
+    FROM ${routesTable}
     WHERE deployment_id IS NOT NULL
 
     UNION
@@ -45,14 +48,20 @@ SELECT id
 FROM active_deployments`;
 
 function drainedDeploymentsQuery(context: QueryContext) {
+  const routesTable = usesServiceDeploymentTable(context)
+    ? 'sys_service_deployment'
+    : 'sys_service';
   if (usesStatsTables(context)) {
     return [
-      STATS_DRAINED_DEPLOYMENTS_QUERY,
+      statsDrainedDeploymentsQuery(routesTable),
       'deployments/drained-from-stats',
     ] as const;
   }
   return [
-    vqueueDrainedDeploymentsQuery(vqueueEntriesTable(context.features).table),
+    vqueueDrainedDeploymentsQuery(
+      vqueueEntriesTable(context.features).table,
+      routesTable,
+    ),
     'deployments/drained',
   ] as const;
 }

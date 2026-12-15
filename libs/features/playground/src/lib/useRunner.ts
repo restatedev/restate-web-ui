@@ -19,6 +19,8 @@ import {
 import type { InvocationTool } from './invocationTracking';
 import type { PlaygroundResult } from './result';
 import { rememberRoleValue } from './sessionState';
+import { DEPLOYMENT_TAG_HEADER } from '@restate/features-deployment';
+import type { PlaygroundRequest } from '@restate/util-openapi';
 
 export interface RunRecord {
   id: number;
@@ -35,6 +37,22 @@ type Draft = {
 
 export const API_KEY_PLACEHOLDER = '<API_KEY>';
 
+export function withDeploymentTag<T extends Pick<PlaygroundRequest, 'headers'>>(
+  request: T,
+  deploymentTag?: string,
+): T {
+  if (!deploymentTag) return request;
+  return {
+    ...request,
+    headers: [
+      ...request.headers.filter(
+        ([name]) => name.toLowerCase() !== DEPLOYMENT_TAG_HEADER,
+      ),
+      [DEPLOYMENT_TAG_HEADER, deploymentTag],
+    ],
+  };
+}
+
 const drafts = new Map<string, Draft>();
 
 function draftKey(ingressUrl: string, service: string, draftName: string) {
@@ -49,6 +67,7 @@ export function useRunner({
   fetcher,
   draftName,
   apiKey,
+  deploymentTag,
 }: {
   service: string;
   contract: ServiceContract;
@@ -57,6 +76,7 @@ export function useRunner({
   fetcher: typeof fetch;
   draftName: string;
   apiKey?: string;
+  deploymentTag?: string;
 }) {
   const document = contract.document;
   const body = operation.body;
@@ -157,15 +177,21 @@ export function useRunner({
     body: body ? bodyValue : undefined,
   };
 
-  const request = buildRequest(operation, values, {
-    baseUrl: ingressUrl,
-    apiKey: apiKey || undefined,
-  });
-  const sampleRequest = buildRequest(operation, values, {
-    baseUrl: ingressUrl,
-    apiKey:
-      contract.security.bearer || apiKey ? API_KEY_PLACEHOLDER : undefined,
-  });
+  const request = withDeploymentTag(
+    buildRequest(operation, values, {
+      baseUrl: ingressUrl,
+      apiKey: apiKey || undefined,
+    }),
+    deploymentTag,
+  );
+  const sampleRequest = withDeploymentTag(
+    buildRequest(operation, values, {
+      baseUrl: ingressUrl,
+      apiKey:
+        contract.security.bearer || apiKey ? API_KEY_PLACEHOLDER : undefined,
+    }),
+    deploymentTag,
+  );
 
   const run = async (id: number) => {
     abortRef.current?.abort();

@@ -1,6 +1,10 @@
 import type { Invocation } from '@restate/data-access-admin-api-spec';
 import { useListDeployments } from '@restate/data-access-admin-api-hooks';
-import { Deployment, SDK } from '@restate/features-deployment';
+import {
+  Deployment,
+  DeploymentTagBadge,
+  SDK,
+} from '@restate/features-deployment';
 import { GithubMetadata, hasGithubMetadata } from '@restate/features-options';
 import { Badge } from '@restate/ui-badge';
 import { CardRow } from '@restate/ui-card';
@@ -173,6 +177,9 @@ export function InvocationDeployment({
             className="m-0 w-full max-w-full p-0 pr-0.5 font-normal text-inherit [&_a:before]:rounded-md"
           />
         </div>
+        {invocation.deployment_tag && (
+          <InvocationDeploymentTagRow tag={invocation.deployment_tag} />
+        )}
         {showSdk &&
           (invocation.last_attempt_server || deployment.sdk_version) && (
             <div className="flex h-9 w-full items-center px-1.5 py-1 not-last:border-b">
@@ -199,5 +206,23 @@ export function InvocationDeployment({
       <MissingDeployment deploymentId={deploymentId} variant="section" />
     );
   }
+  if (invocation.deployment_tag && variant === 'section') {
+    return (
+      <div className={styles({ className })}>
+        <InvocationDeploymentTagRow tag={invocation.deployment_tag} />
+      </div>
+    );
+  }
   return null;
+}
+
+function InvocationDeploymentTagRow({ tag }: { tag: string }) {
+  return (
+    <div className="flex h-9 w-full items-center gap-2 px-1.5 py-1 not-last:border-b">
+      <span className="pl-1 text-0.5xs font-medium text-muted">
+        Deployment tag
+      </span>
+      <DeploymentTagBadge tag={tag} />
+    </div>
+  );
 }

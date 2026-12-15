@@ -170,6 +170,7 @@ const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   completed_at: 110,
   // journal_size: 180,
   pinned_service_protocol_version: 80,
+  deployment_tag: 140,
 };
 const COMPACT_COLUMN_WIDTH: Partial<
   Record<ColumnKey, PanelTableColumn<ColumnKey>['defaultWidth']>

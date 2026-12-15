@@ -10,6 +10,7 @@ import { RetentionIllustration } from './illustrations';
 import { FormEvent, useId } from 'react';
 import { useFilter } from 'react-aria';
 import { Form, useSearchParams } from 'react-router';
+import { SERVICE_TAG_QUERY_PARAM } from '@restate/util-panel';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useModifyService,
@@ -36,6 +37,7 @@ export function EditRetentionDialog() {
   const { startsWith } = useFilter({ sensitivity: 'base' });
   const [searchParams] = useSearchParams();
   const service = searchParams.get(SERVICE_RETENTION_EDIT);
+  const tag = searchParams.get(SERVICE_TAG_QUERY_PARAM) ?? undefined;
 
   const {
     data,
@@ -43,6 +45,7 @@ export function EditRetentionDialog() {
     error: fetchError,
     isPending,
   } = useServiceDetails(String(service), {
+    tag,
     ...(!service && { enabled: false }),
   });
   const [, setSearchParams] = useSearchParams();
@@ -54,6 +57,7 @@ export function EditRetentionDialog() {
     isPending: isSubmitting,
     reset,
   } = useModifyService(String(service), {
+    tag,
     onSuccess(data, variables) {
       queryClient.setQueryData(queryKey, data);
       setSearchParams(

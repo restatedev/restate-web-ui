@@ -1,5 +1,6 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import {
+  INVOCATION_DEPLOYMENT_TAG_COLUMN_FEATURE,
   INVOCATION_ENTRY_INDEX_FEATURES,
   INVOCATION_STAGE_COLUMNS_FEATURE,
   VQUEUE_TARGET_COLUMNS_FEATURE,
@@ -352,6 +353,20 @@ export const INVOCATION_LIST_FIELDS = {
           VQUEUE_TARGET_COLUMNS_FEATURE,
           ...INVOCATION_ENTRY_INDEX_FEATURES,
         ],
+      },
+    },
+  },
+  deployment_tag: {
+    filter: 'column',
+    sort: false,
+    tables: {
+      sys_invocation: {
+        column: 'deployment_tag',
+        requiresFeatures: [INVOCATION_DEPLOYMENT_TAG_COLUMN_FEATURE],
+      },
+      sys_invocation_status: {
+        column: 'deployment_tag',
+        requiresFeatures: [INVOCATION_DEPLOYMENT_TAG_COLUMN_FEATURE],
       },
     },
   },

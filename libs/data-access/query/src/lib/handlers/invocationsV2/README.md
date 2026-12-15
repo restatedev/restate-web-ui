@@ -193,6 +193,16 @@ entries (no status filter, or any terminal status) keeps the plans above: V1
 resolves each entry's target from its queue, so filtering finished entries is
 slower than `sys_invocation_status`, and V2 is no faster.
 
+### Deployment tags (1.8.2)
+
+When `sys_invocation_status` has `deployment_tag` (probed with the stage
+columns and sent as the `sys_invocation_status.deployment_tag` feature),
+invocation rows read it and the list filters by it on `sys_invocation_status`
+and `sys_invocation`. Without the feature the field is unavailable, and a
+request that filters by it fails with "not available on this Restate server".
+`NOT_EQUALS` and `NOT_IN` also match invocations without a tag (`IS NULL`), as
+they do for an unpinned `deployment`.
+
 ### Last error kind
 
 Rows of a list page that are backing off or paused and have no error code from

@@ -225,20 +225,26 @@ function rawStatusPrefilter(
 export function fieldFilterClause(
   filter: FilterItem,
   source: InvocationColumnSource,
+  features: ReadonlySet<string> = new Set(),
 ): string | undefined {
   const table =
     source.type === 'invocation' ? 'sys_invocation' : 'sys_invocation_status';
-  const tableField = getInvocationListFieldOnTable(filter.field, table);
+  const tableField = getInvocationListFieldOnTable(
+    filter.field,
+    table,
+    features,
+  );
   if (!tableField) return undefined;
   const column = `${source.alias}.${tableField.column}`;
   const clause = filterToSql(filter, column);
   if (
-    filter.field === 'deployment' &&
+    (filter.field === 'deployment' || filter.field === 'deployment_tag') &&
     clause &&
     (filter.operation === 'NOT_EQUALS' || filter.operation === 'NOT_IN')
   ) {
     // SQL excludes NULL from negative comparisons. A NULL deployment means
-    // "not pinned", so it should match NOT_EQUALS and NOT_IN filters.
+    // "not pinned" and a NULL deployment tag means "untagged", so both should
+    // match NOT_EQUALS and NOT_IN filters.
     return `(${clause} OR ${column} IS NULL)`;
   }
   return clause;
@@ -262,11 +268,12 @@ export function invocationStatusColumnForField(
 export function invocationStatusFilterClauses(
   filters: InvocationFilterV2[],
   alias: string,
+  features: ReadonlySet<string> = new Set(),
 ) {
   const source = { type: 'invocation-status', alias } as const;
   return (filters as FilterItem[])
     .filter((filter) => filter.field !== 'status')
-    .map((filter) => fieldFilterClause(filter, source))
+    .map((filter) => fieldFilterClause(filter, source, features))
     .filter((clause): clause is string => Boolean(clause));
 }
 
@@ -274,6 +281,7 @@ export function invocationStatusClauses(
   filters: InvocationFilterV2[],
   invocationStatusAlias: string,
   invocationStateAlias: string,
+  features: ReadonlySet<string> = new Set(),
 ): string[] {
   const source: InvocationFilterSource = {
     type: 'invocation-status',
@@ -282,7 +290,7 @@ export function invocationStatusClauses(
   };
   const clauses = filters.flatMap((filter) => {
     if (filter.field !== 'status') {
-      const clause = fieldFilterClause(filter as FilterItem, source);
+      const clause = fieldFilterClause(filter as FilterItem, source, features);
       return clause ? [clause] : [];
     }
     const raw = rawStatusPrefilter(filter as FilterItem, invocationStatusAlias);

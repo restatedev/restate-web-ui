@@ -221,9 +221,11 @@ export function ServicePlaygroundSheet({ service }: { service: string }) {
 
 export function ServicePlaygroundEmbed({
   service,
+  tag,
   className,
 }: {
   service: string;
+  tag?: string;
   className?: string;
 }) {
   const { handler, onSelect } = usePlaygroundSelection(HANDLER_QUERY_PARAM, {
@@ -238,6 +240,7 @@ export function ServicePlaygroundEmbed({
           handler={handler}
           onSelect={onSelect}
           scroll="page"
+          tag={tag}
         />
       </div>
     </div>

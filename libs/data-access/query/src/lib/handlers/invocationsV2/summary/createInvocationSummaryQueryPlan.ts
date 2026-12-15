@@ -71,6 +71,7 @@ function createQueryPlanFromSysVqueueMetaAndSysVqueues(
 
 function createQueryPlanFromSysInvocationStatusAndSysInvocationState(
   filters: InvocationFilterV2[],
+  features: ReadonlySet<string>,
 ): SummaryQueryPlan {
   const source = 'sys_invocation_status_and_sys_invocation_state' as const;
   if (
@@ -85,6 +86,7 @@ function createQueryPlanFromSysInvocationStatusAndSysInvocationState(
         !isInvocationListFieldAvailableOnTable(
           filter.field,
           'sys_invocation_status',
+          features,
         ),
     )
   ) {
@@ -98,6 +100,7 @@ function createExactSummaryQueryPlanFromSysInvocationStatusAndSysInvocationState
   filters: InvocationFilterV2[],
   mode: ResolvedInvocationModeV2,
   view: 'all' | 'stages' | 'live-stages' | 'breakdowns',
+  features: ReadonlySet<string>,
 ): SummaryQueryPlan {
   const source =
     'sys_invocation_status_and_sys_invocation_state_exact_summary' as const;
@@ -110,6 +113,7 @@ function createExactSummaryQueryPlanFromSysInvocationStatusAndSysInvocationState
         !isInvocationListFieldAvailableOnTable(
           filter.field,
           'sys_invocation_status',
+          features,
         ),
     )
   ) {
@@ -137,6 +141,7 @@ function createQueryPlanFromVqueueEntries(
           isInvocationListFieldAvailableOnTable(
             filter.field,
             'sys_invocation_status',
+            context.features,
           ))),
   );
   return coversEveryFilter
@@ -167,8 +172,12 @@ export function createInvocationSummaryQueryPlan(
       filters,
       mode,
       view,
+      context.features,
     ),
-    createQueryPlanFromSysInvocationStatusAndSysInvocationState(filters),
+    createQueryPlanFromSysInvocationStatusAndSysInvocationState(
+      filters,
+      context.features,
+    ),
   ];
   const entriesPlan = createQueryPlanFromVqueueEntries(context, filters);
   const selectedPlan =

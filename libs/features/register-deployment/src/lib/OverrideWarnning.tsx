@@ -1,13 +1,25 @@
 import { FormFieldCheckbox } from '@restate/ui-form-field';
 import { Icon, IconName } from '@restate/ui-icons';
+import { Callout } from '@restate/ui-callout';
+import { DeploymentTagBadge } from '@restate/features-deployment';
 import { useRegisterDeploymentContext } from './Context';
 
 export function OverrideWarning() {
-  const { isLambda, isDuplicate, shouldForce, updateShouldForce } =
+  const { isLambda, isDuplicate, shouldForce, updateShouldForce, tag } =
     useRegisterDeploymentContext();
 
   if (!isDuplicate) {
     return null;
+  }
+
+  if (tag) {
+    return (
+      <Callout intent="info" title="Deployment already exists">
+        A deployment with the same {isLambda ? 'ARN' : 'URL'} is already
+        registered. Registering it with the tag <DeploymentTagBadge tag={tag} />{' '}
+        routes the tag to that deployment and keeps its services unchanged.
+      </Callout>
+    );
   }
 
   return (

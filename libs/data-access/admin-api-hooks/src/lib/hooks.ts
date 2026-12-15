@@ -25,7 +25,7 @@ import {
   getOverviewRefreshMeta,
   type DefaultOperationData,
 } from '@restate/data-access-admin-api';
-import { useAdminBaseUrl } from '@restate/data-access-admin-api';
+import { useAdminBaseUrl, useFeatures } from '@restate/data-access-admin-api';
 import type {
   DeploymentId,
   Revision,
@@ -51,6 +51,7 @@ import { getAuthToken } from '@restate/util-api-config';
 import { isQueryForPath, refreshAfterInvocationAction } from './queryMatchers';
 import {
   QUERY_ORIGIN_HEADER,
+  SERVICE_DEPLOYMENT_TABLE_FEATURE,
   type QueryOrigin,
 } from '@restate/data-access-query';
 
@@ -233,8 +234,11 @@ export function getListDeploymentsQueryOptions(
 
 const SERVICE_CATALOG_QUERY = `SELECT s.name, s.ty, s.revision, s.public, s.deployment_id, d.id, d.endpoint, d.created_at FROM sys_service s FULL OUTER JOIN sys_deployment d ON s.deployment_id = d.id ORDER BY d.id, s.name`;
 
+const SERVICE_ROUTES_CATALOG_QUERY = `SELECT s.name, s.tag, s.ty, s.revision, s.public, s.deployment_id, d.id, d.endpoint, d.created_at, d.tags, d.draining FROM sys_service_deployment s FULL OUTER JOIN sys_deployment d ON s.deployment_id = d.id ORDER BY d.id, s.name, s.tag NULLS FIRST`;
+
 type ServiceCatalogRow = {
   name?: string | null;
+  tag?: string | null;
   ty?: string | null;
   revision?: number | null;
   public?: boolean | null;
@@ -242,12 +246,41 @@ type ServiceCatalogRow = {
   id?: string | null;
   endpoint?: string | null;
   created_at?: string | null;
+  tags?: string[] | null;
+  draining?: boolean | null;
 };
 
 export type ServiceSummary = Pick<
   Service,
   'name' | 'ty' | 'revision' | 'public' | 'deployment_id'
->;
+> & {
+  hasDefaultRoute?: boolean;
+  tags?: string[];
+};
+
+export type ServiceRouteTarget = {
+  deploymentId: DeploymentId;
+  revision: number;
+  public: boolean;
+};
+
+export type ServiceRoutes = {
+  name: ServiceName;
+  ty: Service['ty'];
+  defaultRoute?: ServiceRouteTarget;
+  taggedRoutes: Map<string, ServiceRouteTarget>;
+};
+
+export type DeploymentServiceRoutes = {
+  servesDefault: boolean;
+  tags: string[];
+};
+
+export type ServiceRoutesData = {
+  byService: Map<ServiceName, ServiceRoutes>;
+  byDeployment: Map<DeploymentId, Map<ServiceName, DeploymentServiceRoutes>>;
+  allTags: string[];
+};
 
 const SERVICE_CATALOG_TYPES: Record<string, Service['ty']> = {
   service: 'Service',
@@ -256,29 +289,120 @@ const SERVICE_CATALOG_TYPES: Record<string, Service['ty']> = {
 };
 
 const EMPTY_SERVICE_SUMMARIES = new Map<string, ServiceSummary>();
+const EMPTY_SERVICE_ROUTES: ServiceRoutesData = {
+  byService: new Map(),
+  byDeployment: new Map(),
+  allTags: [],
+};
 
-function serviceCatalogSelector(rows: ServiceCatalogRow[]) {
-  const services = new Map<string, ServiceSummary>();
+export function getPrimaryServiceRoute(routes?: ServiceRoutes) {
+  if (!routes) return undefined;
+  if (routes.defaultRoute) {
+    return { tag: undefined, target: routes.defaultRoute };
+  }
+  const [tag] = [...routes.taggedRoutes.keys()].sort();
+  const target = tag ? routes.taggedRoutes.get(tag) : undefined;
+  return tag && target ? { tag, target } : undefined;
+}
+
+function serviceRoutesSelector(rows: ServiceCatalogRow[]): ServiceRoutesData {
+  const byService = new Map<ServiceName, ServiceRoutes>();
+  const byDeployment = new Map<
+    DeploymentId,
+    Map<ServiceName, DeploymentServiceRoutes>
+  >();
+  const allTags = new Set<string>();
   for (const row of rows) {
     const ty = row.ty ? SERVICE_CATALOG_TYPES[row.ty] : undefined;
     if (!row.name || !ty || !row.deployment_id) continue;
-    services.set(row.name, {
-      name: row.name,
-      ty,
+    const target: ServiceRouteTarget = {
+      deploymentId: row.deployment_id,
       revision: row.revision ?? 0,
       public: row.public ?? false,
-      deployment_id: row.deployment_id,
+    };
+    const routes = byService.get(row.name) ?? {
+      name: row.name,
+      ty,
+      taggedRoutes: new Map<string, ServiceRouteTarget>(),
+    };
+    byService.set(row.name, routes);
+    const deploymentRoutes =
+      byDeployment.get(row.deployment_id) ??
+      new Map<ServiceName, DeploymentServiceRoutes>();
+    byDeployment.set(row.deployment_id, deploymentRoutes);
+    const serviceRoutes = deploymentRoutes.get(row.name) ?? {
+      servesDefault: false,
+      tags: [],
+    };
+    deploymentRoutes.set(row.name, serviceRoutes);
+    if (row.tag) {
+      routes.taggedRoutes.set(row.tag, target);
+      serviceRoutes.tags = [...serviceRoutes.tags, row.tag].sort();
+      allTags.add(row.tag);
+    } else {
+      routes.defaultRoute = target;
+      serviceRoutes.servesDefault = true;
+    }
+  }
+  return { byService, byDeployment, allTags: [...allTags].sort() };
+}
+
+function serviceRoutesFromServices(
+  services: Map<string, Service>,
+): ServiceRoutesData {
+  return serviceRoutesSelector(
+    [...services.values()].map((service) => ({
+      name: service.name,
+      ty:
+        Object.entries(SERVICE_CATALOG_TYPES).find(
+          ([, ty]) => ty === service.ty,
+        )?.[0] ?? null,
+      revision: service.revision,
+      public: service.public,
+      deployment_id: service.deployment_id,
+    })),
+  );
+}
+
+function serviceSummariesFromRoutes({ byService }: ServiceRoutesData) {
+  const services = new Map<string, ServiceSummary>();
+  for (const routes of byService.values()) {
+    const primary = getPrimaryServiceRoute(routes);
+    if (!primary) continue;
+    services.set(routes.name, {
+      name: routes.name,
+      ty: routes.ty,
+      revision: primary.target.revision,
+      public: primary.target.public,
+      deployment_id: primary.target.deploymentId,
+      hasDefaultRoute: Boolean(routes.defaultRoute),
+      tags: [...routes.taggedRoutes.keys()].sort(),
     });
   }
   return services;
 }
 
-function getServiceCatalogAdminApi(baseUrl: string) {
+function serviceCatalogSelector(rows: ServiceCatalogRow[]) {
+  return serviceSummariesFromRoutes(serviceRoutesSelector(rows));
+}
+
+function getServiceCatalogAdminApi(baseUrl: string, usesRoutes = false) {
   return adminApi('query', '/query', 'post', {
     baseUrl,
-    body: { query: SERVICE_CATALOG_QUERY },
+    body: {
+      query: usesRoutes ? SERVICE_ROUTES_CATALOG_QUERY : SERVICE_CATALOG_QUERY,
+    },
     parameters: { query: { name: 'service-catalog' } },
   });
+}
+
+function getServiceCatalogQueryFilter(baseUrl: string) {
+  return {
+    queryKey: [
+      '/query',
+      { baseUrl, parameters: { query: { name: 'service-catalog' } } },
+    ],
+  };
 }
 
 function invalidateServiceCatalog(queryClient: QueryClient, baseUrl: string) {
@@ -307,7 +431,11 @@ function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
   const queryClient = useQueryClient();
-  const { queryFn, ...queryOptions } = getServiceCatalogAdminApi(baseUrl);
+  const usesRoutes = useFeatures().has(SERVICE_DEPLOYMENT_TABLE_FEATURE);
+  const { queryFn, ...queryOptions } = getServiceCatalogAdminApi(
+    baseUrl,
+    usesRoutes,
+  );
 
   return useQuery<ServiceCatalogRow[], Error, TData>({
     ...queryOptions,
@@ -347,7 +475,7 @@ function useServiceCatalogRefresh() {
 export function useServiceCatalog() {
   const catalog = useServiceCatalogQuery({ select: serviceCatalogSelector });
   const fullServices = useListServices({ enabled: catalog.isError });
-  const data =
+  const data: Map<string, ServiceSummary> | undefined =
     catalog.data ?? (fullServices.isSuccess ? fullServices.data : undefined);
 
   return {
@@ -355,6 +483,21 @@ export function useServiceCatalog() {
     isPending: !data && !(catalog.isError && fullServices.isError),
     error: catalog.isError ? fullServices.error : null,
   };
+}
+
+export function useServiceRoutes() {
+  const catalog = useServiceCatalogQuery({ select: serviceRoutesSelector });
+  const fullServices = useListServices({ enabled: catalog.isError });
+  const fallback = useMemo(
+    () =>
+      catalog.isError && fullServices.isSuccess
+        ? serviceRoutesFromServices(fullServices.data)
+        : undefined,
+    [catalog.isError, fullServices.isSuccess, fullServices.data],
+  );
+  const data = catalog.data ?? fallback;
+
+  return { ...(data ?? EMPTY_SERVICE_ROUTES), isLoaded: Boolean(data) };
 }
 
 export function useListDeployments(options?: ListDeploymentsOptions) {
@@ -935,21 +1078,23 @@ export function invalidateListServices(
     queryClient.invalidateQueries({
       queryKey: getListServicesAdminApi(baseUrl).queryKey,
     }),
-    queryClient.invalidateQueries({
-      queryKey: getServiceCatalogAdminApi(baseUrl).queryKey,
-    }),
+    queryClient.invalidateQueries(getServiceCatalogQueryFilter(baseUrl)),
   ]);
 }
 
 export function useServiceDetails(
   service: string,
-  options?: HookQueryOptions<'/services/{service}', 'get'>,
+  options?: HookQueryOptions<'/services/{service}', 'get'> & { tag?: string },
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
+  const { tag, ...queryHookOptions } = options ?? {};
   const { queryFn, ...queryOptions } = getServiceAdminApi({
     baseUrl,
-    parameters: { path: { service } },
+    parameters: {
+      path: { service },
+      ...(tag ? { query: { tag } } : {}),
+    },
   });
 
   const results = useQuery({
@@ -965,9 +1110,9 @@ export function useServiceDetails(
           handlers: data?.handlers.sort((a, b) => a.name.localeCompare(b.name)),
         };
       }),
-    ...options,
+    ...queryHookOptions,
     meta: { ...queryOptions.meta, ...getOverviewRefreshMeta() },
-    enabled: options?.enabled !== false && enabled,
+    enabled: queryHookOptions.enabled !== false && enabled,
   });
 
   return { ...results, queryKey: queryOptions.queryKey };
@@ -1249,18 +1394,36 @@ export function useGetInvocationStatusDetails(
 
 export function useModifyService(
   service: string,
-  options?: HookMutationOptions<'/services/{service}', 'patch'>,
+  options?: HookMutationOptions<'/services/{service}', 'patch'> & {
+    tag?: string;
+  },
 ) {
   const baseUrl = useAdminBaseUrl();
   const queryClient = useQueryClient();
+  const { tag, ...mutationHookOptions } = options ?? {};
   const mutationOptions = adminApi('mutate', '/services/{service}', 'patch', {
     baseUrl,
     resolvedPath: `/services/${service}`,
   });
+  const { mutationFn } = mutationOptions;
 
   return useMutation({
     ...mutationOptions,
-    ...options,
+    ...mutationHookOptions,
+    mutationFn: (variables, context) =>
+      mutationFn(
+        tag
+          ? {
+              ...variables,
+              parameters: {
+                path: { service },
+                ...variables.parameters,
+                query: { tag },
+              },
+            }
+          : variables,
+        context,
+      ),
     onSettled(data, error, variables, context, meta) {
       invalidateListServices(queryClient, baseUrl);
       queryClient.invalidateQueries({
@@ -1269,7 +1432,7 @@ export function useModifyService(
           parameters: { path: { service } },
         }).queryKey,
       });
-      options?.onSettled?.(data, error, variables, context, meta);
+      mutationHookOptions.onSettled?.(data, error, variables, context, meta);
     },
   });
 }
@@ -1322,22 +1485,178 @@ export function useBulkDeleteDeployments(
   });
 }
 
+function invalidateDeploymentRouting(
+  queryClient: QueryClient,
+  baseUrl: string,
+  deployment: string,
+  services: string[] = [],
+) {
+  return Promise.all([
+    invalidateListServices(queryClient, baseUrl),
+    queryClient.invalidateQueries({
+      queryKey: adminApi('query', '/deployments', 'get', { baseUrl }).queryKey,
+    }),
+    queryClient.invalidateQueries({
+      queryKey: adminApi('query', '/deployments/{deployment}', 'get', {
+        baseUrl,
+        resolvedPath: `/deployments/${deployment}`,
+        parameters: { path: { deployment } },
+      }).queryKey,
+    }),
+    queryClient.invalidateQueries({
+      queryKey: adminApi('query', '/query/deployments/drained', 'get', {
+        baseUrl,
+      }).queryKey,
+    }),
+    ...services.map((service) =>
+      queryClient.invalidateQueries({
+        queryKey: getServiceAdminApi({
+          baseUrl,
+          parameters: { path: { service } },
+        }).queryKey,
+      }),
+    ),
+  ]);
+}
+
+function serviceNamesOf(data?: { services?: { name: string }[] } | null) {
+  return data?.services?.map(({ name }) => name) ?? [];
+}
+
+export function useTagDeployment(
+  deployment: string,
+  options?: Omit<
+    HookMutationOptions<'/deployments/{deployment}/tags/{tag}', 'put'>,
+    'onSettled'
+  >,
+) {
+  const baseUrl = useAdminBaseUrl();
+  const queryClient = useQueryClient();
+  const { onSuccess, ...rest } = options ?? {};
+
+  return useMutation({
+    ...adminApi('mutate', '/deployments/{deployment}/tags/{tag}', 'put', {
+      baseUrl,
+    }),
+    ...rest,
+    onSuccess(data, variables, context, meta) {
+      invalidateDeploymentRouting(
+        queryClient,
+        baseUrl,
+        deployment,
+        serviceNamesOf(data),
+      );
+      return onSuccess?.(data, variables, context, meta);
+    },
+  });
+}
+
+export function useUntagDeployment(
+  deployment: string,
+  options?: Omit<
+    HookMutationOptions<'/deployments/{deployment}/tags/{tag}', 'delete'>,
+    'onSettled'
+  >,
+) {
+  const baseUrl = useAdminBaseUrl();
+  const queryClient = useQueryClient();
+  const { onSuccess, ...rest } = options ?? {};
+
+  return useMutation({
+    ...adminApi('mutate', '/deployments/{deployment}/tags/{tag}', 'delete', {
+      baseUrl,
+    }),
+    ...rest,
+    onSuccess(data, variables, context, meta) {
+      invalidateDeploymentRouting(
+        queryClient,
+        baseUrl,
+        deployment,
+        serviceNamesOf(data),
+      );
+      return onSuccess?.(data, variables, context, meta);
+    },
+  });
+}
+
+export function usePromoteDeployment(
+  deployment: string,
+  options?: Omit<
+    HookMutationOptions<'/deployments/{deployment}/promote', 'post'>,
+    'onSettled'
+  >,
+) {
+  const baseUrl = useAdminBaseUrl();
+  const queryClient = useQueryClient();
+  const { onSuccess, ...rest } = options ?? {};
+
+  return useMutation({
+    ...adminApi('mutate', '/deployments/{deployment}/promote', 'post', {
+      baseUrl,
+    }),
+    ...rest,
+    onSuccess(data, variables, context, meta) {
+      invalidateDeploymentRouting(
+        queryClient,
+        baseUrl,
+        deployment,
+        serviceNamesOf(data),
+      );
+      return onSuccess?.(data, variables, context, meta);
+    },
+  });
+}
+
+export function useDrainDeployment(
+  deployment: string,
+  options?: Omit<
+    HookMutationOptions<'/deployments/{deployment}/drain', 'post'>,
+    'onSettled'
+  >,
+) {
+  const baseUrl = useAdminBaseUrl();
+  const queryClient = useQueryClient();
+  const { onSuccess, ...rest } = options ?? {};
+
+  return useMutation({
+    ...adminApi('mutate', '/deployments/{deployment}/drain', 'post', {
+      baseUrl,
+    }),
+    ...rest,
+    onSuccess(data, variables, context, meta) {
+      invalidateDeploymentRouting(
+        queryClient,
+        baseUrl,
+        deployment,
+        serviceNamesOf(data),
+      );
+      return onSuccess?.(data, variables, context, meta);
+    },
+  });
+}
+
 export function useServiceOpenApi(
   service: string,
-  options?: HookQueryOptions<'/services/{service}/openapi', 'get'>,
+  options?: HookQueryOptions<'/services/{service}/openapi', 'get'> & {
+    tag?: string;
+  },
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
+  const { tag, ...queryHookOptions } = options ?? {};
   const queryOptions = adminApi('query', '/services/{service}/openapi', 'get', {
     baseUrl,
-    parameters: { path: { service } },
+    parameters: {
+      path: { service },
+      ...(tag ? { query: { tag } } : {}),
+    },
   });
 
   const results = useQuery({
     staleTime: 0,
     ...queryOptions,
-    ...options,
-    enabled: options?.enabled !== false && enabled,
+    ...queryHookOptions,
+    enabled: queryHookOptions.enabled !== false && enabled,
   });
 
   return { ...results, queryKey: queryOptions.queryKey };

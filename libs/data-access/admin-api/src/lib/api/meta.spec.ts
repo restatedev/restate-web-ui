@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { getEnabledFeatures, getServerQueryEngine } from './meta';
+import {
+  getDeploymentCapabilities,
+  getEnabledFeatures,
+  getServerQueryEngine,
+} from './meta';
 
 const SERVER_V1 = {
   version: '1.8.2',
@@ -46,5 +50,56 @@ describe('getServerQueryEngine', () => {
     expect(
       getServerQueryEngine({ query_engine: { default_engine: 'v3' } }),
     ).toBeUndefined();
+  });
+});
+
+describe('getDeploymentCapabilities', () => {
+  it('splits safe deletion from deployment tags', () => {
+    expect(
+      getDeploymentCapabilities({
+        max_admin_api_version: 5,
+        features: { deployment_tags: true },
+      }),
+    ).toEqual({
+      supportsSafeDeploymentDelete: false,
+      supportsDeploymentTags: false,
+    });
+    expect(
+      getDeploymentCapabilities({ max_admin_api_version: 6, features: {} }),
+    ).toEqual({
+      supportsSafeDeploymentDelete: true,
+      supportsDeploymentTags: false,
+    });
+    expect(
+      getDeploymentCapabilities({
+        max_admin_api_version: 6,
+        features: { deployment_tags: true },
+      }),
+    ).toEqual({
+      supportsSafeDeploymentDelete: true,
+      supportsDeploymentTags: true,
+    });
+    expect(getDeploymentCapabilities(undefined)).toEqual({
+      supportsSafeDeploymentDelete: false,
+      supportsDeploymentTags: false,
+    });
+  });
+
+  it('sends the route tables of v1.8.2 to the query handlers', () => {
+    expect(getEnabledFeatures(OLDER_SERVER)).not.toContain(
+      'sys_service_deployment.table',
+    );
+    expect(
+      getEnabledFeatures({
+        ...SERVER_V1,
+        service_deployment_table: true,
+        invocation_deployment_tag_column: true,
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        'sys_service_deployment.table',
+        'sys_invocation_status.deployment_tag',
+      ]),
+    );
   });
 });

@@ -1,3 +1,4 @@
+import { DeploymentTagBadge } from '@restate/features-deployment';
 import {
   Invocation,
   JournalEntryV2,
@@ -243,6 +244,12 @@ function RestartedFromCell({ invocation }: CellProps) {
     return null;
   }
   return <InvocationId id={invocation.restarted_from} />;
+}
+
+function DeploymentTagCell({ invocation }: CellProps) {
+  return invocation.deployment_tag ? (
+    <DeploymentTagBadge tag={invocation.deployment_tag} />
+  ) : null;
 }
 
 function ScopeCell({ invocation }: CellProps) {
@@ -529,6 +536,7 @@ const CELLS: Record<
   journal_size: withCell(JournalCell, 'journal_size'),
   // retry_count: withCell(withField({ field: 'retry_count' }), 'retry_count'),
   deployment: withCell(InvocationDeploymentCell, 'deployment'),
+  deployment_tag: withCell(DeploymentTagCell, 'deployment_tag'),
   target_service_key: withCell(
     withField({ field: 'target_service_key' }),
     'target_service_key',

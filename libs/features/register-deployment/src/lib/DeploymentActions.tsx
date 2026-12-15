@@ -1,4 +1,12 @@
-import { DELETE_DEPLOYMENT_QUERY_PARAM } from '@restate/features-deployment';
+import {
+  deleteDeploymentHref,
+  drainDeploymentHref,
+  promoteDeploymentHref,
+  tagDeploymentHref,
+  useDeploymentRoutes,
+} from '@restate/features-deployment';
+import { useListDeployments } from '@restate/data-access-admin-api-hooks';
+import { useRestateContext } from '@restate/features-restate-context';
 import { DropdownItem } from '@restate/ui-dropdown';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
@@ -33,7 +41,14 @@ export function DeploymentActions({
   variant?: 'row' | 'header';
 }) {
   const updateHref = `?${UPDATE_DEPLOYMENT_QUERY}=${deploymentId}`;
-  const deleteHref = `?${DELETE_DEPLOYMENT_QUERY_PARAM}=${deploymentId}`;
+  const deleteHref = deleteDeploymentHref(deploymentId);
+  const { supportsDeploymentTags } = useRestateContext();
+  const { data } = useListDeployments({ refetchOnMount: false });
+  const { defaultServices, isRouted } = useDeploymentRoutes(deploymentId);
+  const serviceCount =
+    data?.deployments.get(deploymentId)?.services.length ?? 0;
+  const servesDefaultForAll =
+    serviceCount > 0 && defaultServices.length >= serviceCount;
   const primaryAction = {
     href: updateHref,
     label: 'Update',
@@ -56,6 +71,32 @@ export function DeploymentActions({
             )}
             Update
           </DropdownItem>
+          {supportsDeploymentTags && (
+            <>
+              <DropdownItem href={tagDeploymentHref(deploymentId)}>
+                {isHeader && (
+                  <Icon name={IconName.Tag} size="sm" tone="dimmed" />
+                )}
+                Add tag
+              </DropdownItem>
+              {!servesDefaultForAll && (
+                <DropdownItem href={promoteDeploymentHref(deploymentId)}>
+                  {isHeader && (
+                    <Icon name={IconName.ArrowUp} size="sm" tone="dimmed" />
+                  )}
+                  Promote to default
+                </DropdownItem>
+              )}
+              {isRouted && (
+                <DropdownItem href={drainDeploymentHref(deploymentId)}>
+                  {isHeader && (
+                    <Icon name={IconName.CircleStop} size="sm" tone="dimmed" />
+                  )}
+                  Drain
+                </DropdownItem>
+              )}
+            </>
+          )}
           <DropdownItem href={deleteHref} destructive>
             {isHeader && <Icon name={IconName.Trash} size="sm" tone="dimmed" />}
             Delete

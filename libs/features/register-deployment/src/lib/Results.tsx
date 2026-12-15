@@ -11,6 +11,32 @@ import { ServiceType, Handler } from '@restate/features-service';
 import { Link } from '@restate/ui-link';
 import { MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION } from '@restate/features-deployment';
 import { Heading } from '@restate/ui-heading';
+import {
+  DEPLOYMENT_TAG_HEADER,
+  DeploymentTagBadge,
+} from '@restate/features-deployment';
+
+export function DeploymentTagResult() {
+  const { tag } = useRegisterDeploymentContext();
+
+  if (!tag) {
+    return null;
+  }
+
+  return (
+    <Callout intent="info" title="Tagged deployment" className="mt-2">
+      <span className="inline-flex flex-wrap items-center gap-1">
+        Only requests with the header
+        <code>
+          {DEPLOYMENT_TAG_HEADER}: {tag}
+        </code>
+        start invocations on this deployment
+        <DeploymentTagBadge tag={tag} />. Invocations without a tag keep going
+        to the default deployment.
+      </span>
+    </Callout>
+  );
+}
 
 export function DeploymentProtocolCheck() {
   const { max_protocol_version } = useRegisterDeploymentContext();

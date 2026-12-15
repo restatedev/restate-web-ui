@@ -1,4 +1,4 @@
-import { clearPlaygroundHandler, panelHref } from './panel';
+import { clearPlaygroundHandler, panelHref, serviceHref } from './panel';
 
 describe('panelHref', () => {
   it('adds the handler as a query param', () => {
@@ -18,5 +18,17 @@ describe('clearPlaygroundHandler', () => {
         ),
       ).toString(),
     ).toBe('servicePlayground=Cart&panel=servicePlayground');
+  });
+});
+
+describe('serviceHref', () => {
+  it('links to a route of the service', () => {
+    expect(serviceHref('/ui', { service: 'Cart' })).toBe('/ui/services/Cart');
+    expect(serviceHref('/ui', { service: 'Cart', handler: 'add' })).toBe(
+      '/ui/services/Cart?handler=add',
+    );
+    expect(serviceHref('/ui', { service: 'Cart', tag: 'canary' })).toBe(
+      '/ui/services/Cart?tag=canary',
+    );
   });
 });

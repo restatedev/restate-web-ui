@@ -86,6 +86,9 @@
       "path": "../../data-access/admin-api-hooks/tsconfig.lib.json"
     },
     {
+      "path": "../../util/panel/tsconfig.lib.json"
+    },
+    {
       "path": "../../ui/dialog/tsconfig.lib.json"
     }
   ]

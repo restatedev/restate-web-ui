@@ -8,7 +8,11 @@ import {
 } from 'react';
 import { Radio } from 'react-aria-components';
 import { RadioGroup } from '@restate/ui-radio-group';
-import { DeploymentProtocolCheck, RegisterDeploymentResults } from './Results';
+import {
+  DeploymentProtocolCheck,
+  DeploymentTagResult,
+  RegisterDeploymentResults,
+} from './Results';
 import { Callout } from '@restate/ui-callout';
 import { AdditionalHeaders } from './AdditionalHeaders';
 import { UseHTTP11 } from './UseHTTP11';
@@ -32,6 +36,11 @@ import { OverrideBreaking } from './OverrideBreaking';
 import { Metadata } from './Metadata';
 import { Link } from '@restate/ui-link';
 import { DialogTitle } from '@restate/ui-dialog';
+import {
+  DEPLOYMENT_TAG_DESCRIPTION,
+  DEPLOYMENT_TAG_HEADER,
+  isValidDeploymentTag,
+} from '@restate/features-deployment';
 
 const customRadioStyles = tv({
   base: 'group relative flex cursor-default justify-center rounded-lg border bg-clip-padding shadow-none outline-hidden',
@@ -143,6 +152,7 @@ export function RegistrationForm() {
           title="Services"
           description="Please confirm the list of registered services in this deployment."
         >
+          <DeploymentTagResult />
           <DeploymentProtocolCheck />
           <RegisterDeploymentResults />
         </Container>
@@ -579,12 +589,48 @@ function EndpointForm() {
 
       {isRegister && (
         <>
+          <DeploymentTagField />
           <OverrideWarning />
           <OverrideBreaking />
           <Helper isLambda={isLambda} isTunnel={isTunnel} />
         </>
       )}
     </>
+  );
+}
+
+function DeploymentTagField() {
+  const { tag, updateTag, isPending } = useRegisterDeploymentContext();
+  const { supportsDeploymentTags } = useRestateContext();
+
+  if (!supportsDeploymentTags) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <FormFieldInput
+        label="Deployment tag"
+        name="tag"
+        placeholder="Optional, e.g. canary"
+        value={tag ?? ''}
+        disabled={isPending}
+        onChange={(value) => updateTag?.(value)}
+        validate={(value) =>
+          value && !isValidDeploymentTag(value.trim())
+            ? `Use ${DEPLOYMENT_TAG_DESCRIPTION}`
+            : null
+        }
+      />
+      <p className="pl-0.5 text-0.5xs text-muted">
+        With a tag, only requests with the header{' '}
+        <code>
+          {DEPLOYMENT_TAG_HEADER}: {tag || '<tag>'}
+        </code>{' '}
+        start invocations on this deployment. Invocations without a tag keep
+        going to the default deployment.
+      </p>
+    </div>
   );
 }
 

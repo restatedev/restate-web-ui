@@ -20,10 +20,17 @@ export function invocationIdsFromFilters(filters: InvocationFilterV2[]) {
   );
 }
 
-function isEntryOnlyFilter({ field }: InvocationFilterV2) {
+function isEntryOnlyFilter(
+  { field }: InvocationFilterV2,
+  features: ReadonlySet<string>,
+) {
   return (
     field !== 'stage' &&
-    !isInvocationListFieldAvailableOnTable(field, 'sys_invocation_status')
+    !isInvocationListFieldAvailableOnTable(
+      field,
+      'sys_invocation_status',
+      features,
+    )
   );
 }
 
@@ -32,7 +39,9 @@ export async function invocationIdsMatchingEntryFilters(
   filters: InvocationFilterV2[],
 ) {
   const ids = invocationIdsFromFilters(filters);
-  const entryFilters = filters.filter(isEntryOnlyFilter);
+  const entryFilters = filters.filter((filter) =>
+    isEntryOnlyFilter(filter, context.features),
+  );
   if (!ids || ids.length === 0 || entryFilters.length === 0) return ids;
   const { rows } = await queryVqueueEntryStatusRowsByIds(
     context,
@@ -49,13 +58,16 @@ export async function withIdsMatchingEntryFilters(
   context: QueryContext,
   filters: InvocationFilterV2[],
 ): Promise<InvocationFilterV2[]> {
-  if (!filters.some(isEntryOnlyFilter)) return filters;
+  if (!filters.some((filter) => isEntryOnlyFilter(filter, context.features))) {
+    return filters;
+  }
   const ids = await invocationIdsMatchingEntryFilters(context, filters);
   if (!ids) return filters;
   return [
     { field: 'id', type: 'STRING_LIST', operation: 'IN', value: ids },
     ...filters.filter(
-      (filter) => filter.field !== 'id' && !isEntryOnlyFilter(filter),
+      (filter) =>
+        filter.field !== 'id' && !isEntryOnlyFilter(filter, context.features),
     ),
   ];
 }

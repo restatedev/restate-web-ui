@@ -5,6 +5,8 @@ import { useLocation } from 'react-router';
 import { useInvocationSearchParams } from './useInvocationSearchParams';
 import { addUserCol, removeUserCol } from './userPreferences';
 import { INVOCATION_TABLE_COLUMN_CONFIG } from '@restate/features-invocation-ui';
+import { useFeatures } from '@restate/data-access-admin-api';
+import { INVOCATION_DEPLOYMENT_TAG_COLUMN_FEATURE } from '@restate/data-access-query';
 
 export const COLUMN_QUERY_PREFIX = 'column';
 
@@ -24,6 +26,7 @@ export const COLUMNS_KEYS = [
   'journal_size',
   'invoked_by',
   'deployment',
+  'deployment_tag',
   // 'retry_count',
   'idempotency_key',
   'target_service_ty',
@@ -57,6 +60,7 @@ export const COLUMN_NAMES: Record<ColumnKey, string> = {
   journal_size: 'Journal',
   invoked_by: 'Invoked by',
   deployment: 'Deployment',
+  deployment_tag: 'Deployment tag',
   // retry_count: 'Attempt count',
   idempotency_key: 'Idempotency key',
   target_service_ty: 'Service type',
@@ -119,7 +123,19 @@ export function isColumnValid(searchParams: URLSearchParams) {
   );
 }
 
+export function getAvailableColumnNames(
+  features: ReadonlySet<string>,
+): Partial<Record<ColumnKey, string>> {
+  if (features.has(INVOCATION_DEPLOYMENT_TAG_COLUMN_FEATURE)) {
+    return COLUMN_NAMES;
+  }
+  return Object.fromEntries(
+    Object.entries(COLUMN_NAMES).filter(([key]) => key !== 'deployment_tag'),
+  );
+}
+
 export function useColumns() {
+  const features = useFeatures();
   const [searchParams, setSearchParams] = useInvocationSearchParams();
   const location = useLocation();
   const [selectedColumns, _setSelectedColumns] = useState<ColumnKey[]>(
@@ -179,6 +195,6 @@ export function useColumns() {
     selectedColumns,
     setSelectedColumns,
     sortedColumnsList,
-    availableColumnNames: COLUMN_NAMES,
+    availableColumnNames: getAvailableColumnNames(features),
   };
 }

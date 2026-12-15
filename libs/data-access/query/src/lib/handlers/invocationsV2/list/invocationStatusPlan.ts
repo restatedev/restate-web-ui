@@ -11,12 +11,14 @@ export function invocationStatusSampleColumns(
   filters: InvocationFilterV2[],
   sortField: InvocationSortV2['field'] | undefined,
   requiredColumns: string[] = ['id'],
+  features: ReadonlySet<string> = new Set(),
 ): string {
   const columns = new Set(requiredColumns);
   for (const filter of filters) {
     const tableField = getInvocationListFieldOnTable(
       filter.field,
       'sys_invocation_status',
+      features,
     );
     if (!tableField) continue;
     columns.add(tableField.column);

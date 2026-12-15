@@ -81,8 +81,10 @@ export function ServiceDetails({
   tab,
   isPending,
   error,
+  tag,
 }: {
   service: string;
+  tag?: string;
   serviceType?: ServiceType;
   handlers: Handler[];
   selectedHandler?: string;
@@ -211,7 +213,7 @@ export function ServiceDetails({
             ) : activeTab === 'deployments' ? (
               <ServiceDeploymentsTable service={service} />
             ) : (
-              <ServicePlaygroundEmbed service={service} />
+              <ServicePlaygroundEmbed service={service} tag={tag} />
             )}
           </ContentPanelSection>
         </ContentPanelBody>

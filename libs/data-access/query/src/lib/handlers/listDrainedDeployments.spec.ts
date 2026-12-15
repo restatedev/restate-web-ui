@@ -43,4 +43,18 @@ describe('listDrainedDeployments', () => {
       deployment_ids: ['dp_drained'],
     });
   });
+
+  it('keeps deployments that only a deployment tag routes to active', async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [] });
+    const context = {
+      query,
+      features: new Set(['sys_service_deployment.table']),
+    } as unknown as QueryContext;
+
+    await listDrainedDeployments.call(context);
+
+    const [sql] = querySql(query);
+    expect(sql).toContain('FROM sys_service_deployment\n');
+    expect(sql).not.toContain('FROM sys_service\n');
+  });
 });

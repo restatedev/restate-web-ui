@@ -5,6 +5,7 @@ import {
   useVersion,
   useQueryHealthCheck,
   useAdminBaseUrl,
+  getDeploymentCapabilities,
 } from '@restate/data-access-admin-api';
 import {
   ComponentType,
@@ -90,6 +91,8 @@ type RestateContext = {
   healthError?: Error;
   version?: string;
   isVersionGte?: (version: string) => boolean;
+  supportsDeploymentTags: boolean;
+  supportsSafeDeploymentDelete: boolean;
   ingressUrl: string;
   baseUrl: string;
   observabilityDashboardUrl?: string;
@@ -147,6 +150,8 @@ const InternalRestateContext = createContext<RestateContext>({
   baseUrl: '',
   isGoogleIdTokenAuthAvailable: true,
   invocationsListOptions: DEFAULT_INVOCATIONS_LIST_OPTIONS,
+  supportsDeploymentTags: false,
+  supportsSafeDeploymentDelete: false,
 });
 
 function InternalRestateContextProvider({
@@ -202,6 +207,8 @@ function InternalRestateContextProvider({
   );
   const { data } = useVersion({ enabled: !isPending && isSuccess });
   const version = data?.version;
+  const { supportsDeploymentTags, supportsSafeDeploymentDelete } =
+    getDeploymentCapabilities(data);
   const releasedVersion = version?.split('-')?.at(0);
   const resolvedIngress =
     ingressUrl || data?.ingress_endpoint || 'http://localhost:8080';
@@ -279,6 +286,8 @@ function InternalRestateContextProvider({
         healthError,
         ingressUrl: resolvedIngress,
         isVersionGte,
+        supportsDeploymentTags,
+        supportsSafeDeploymentDelete,
         baseUrl,
         observabilityDashboardUrl,
         defaultInvocationsPreset,

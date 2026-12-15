@@ -37,8 +37,9 @@ export function useServiceHandler(
   service: string,
   handlerName: string | null | undefined,
   onSelect: (handler: string, isHandler: boolean) => void,
+  deploymentTag?: string,
 ) {
-  const loaded = useServiceContract(service);
+  const loaded = useServiceContract(service, deploymentTag);
   const [selected, setSelected] = useState(handlerName);
   const [urlName, setUrlName] = useState(handlerName);
   if (urlName !== handlerName) {

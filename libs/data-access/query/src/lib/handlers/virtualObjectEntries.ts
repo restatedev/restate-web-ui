@@ -5,7 +5,7 @@ import type {
 import { convertInvocation, type VqueueStatus } from '../convertInvocation.js';
 import {
   isInvocationId,
-  SYS_INVOCATION_LIST_SELECT_COLUMNS,
+  getSysInvocationListSelectColumns,
   quoteSqlString,
   type QueryContext,
 } from './shared.js';
@@ -103,7 +103,7 @@ async function getInvocationsByIds(
   const statusClause =
     invocationSelection === 'active' ? "\n      AND status <> 'completed'" : '';
   const { rows } = await context.query(
-    `SELECT ${SYS_INVOCATION_LIST_SELECT_COLUMNS.join(', ')}
+    `SELECT ${getSysInvocationListSelectColumns(context.features).join(', ')}
     FROM sys_invocation
     WHERE id IN (${invocationIds.map(quoteSqlString).join(', ')})${statusClause}`,
     'invocations/by-ids',

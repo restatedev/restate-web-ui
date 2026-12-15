@@ -40,7 +40,12 @@ import {
 } from './fields';
 import { Hint, runHint } from './floating';
 import { RunResult } from './outcome';
-import { useHandlerRun, useOperationRun } from './useHandlerRun';
+import {
+  useHandlerRun,
+  useOperationRun,
+  type DeploymentTagInput,
+} from './useHandlerRun';
+import { useRestateContext } from '@restate/features-restate-context';
 import { Heading } from '@restate/ui-heading';
 
 export interface PlaygroundProps {
@@ -50,14 +55,32 @@ export interface PlaygroundProps {
   showNavigation?: boolean;
   headerActions?: ReactNode;
   scroll?: 'contained' | 'page';
+  tag?: string;
 }
 
 export function Playground(props: PlaygroundProps) {
+  const { supportsDeploymentTags } = useRestateContext();
+  const [deploymentTag, setDeploymentTag] = useState(props.tag ?? '');
+  const [initialTag, setInitialTag] = useState(props.tag);
+  if (initialTag !== props.tag) {
+    setInitialTag(props.tag);
+    setDeploymentTag(props.tag ?? '');
+  }
   const loaded = useServiceHandler(
     props.service,
     props.handler,
     props.onSelect,
+    deploymentTag.trim() || undefined,
   );
+  const tagValue = deploymentTag || loaded.deploymentTag || '';
+  const deploymentTagInput: DeploymentTagInput | undefined =
+    supportsDeploymentTags || loaded.serviceTags.length > 0
+      ? {
+          value: tagValue,
+          options: loaded.serviceTags,
+          onChange: setDeploymentTag,
+        }
+      : undefined;
   const { contract, handler, tool } = loaded;
   if (!contract || (!handler && !tool)) {
     return (
@@ -116,6 +139,7 @@ export function Playground(props: PlaygroundProps) {
           showDescription={props.scroll !== 'page' || !showRail}
           onSelect={loaded.select}
           headerActions={props.headerActions}
+          deploymentTag={deploymentTagInput}
         />
       ) : null}
     </div>
@@ -271,6 +295,7 @@ function Workspace({
   showDescription,
   onSelect,
   headerActions,
+  deploymentTag,
 }: {
   contract: ServiceContract;
   handler: ContractHandler;
@@ -282,6 +307,7 @@ function Workspace({
   showDescription: boolean;
   onSelect: (name: string) => void;
   headerActions?: ReactNode;
+  deploymentTag?: DeploymentTagInput;
 }) {
   const run = useHandlerRun({
     service: contract.name,
@@ -289,6 +315,7 @@ function Workspace({
     handler,
     ingressUrl,
     serviceType,
+    deploymentTag,
   });
   const [view, setView] = useState<View>('invoke');
   const tabsId = useId();

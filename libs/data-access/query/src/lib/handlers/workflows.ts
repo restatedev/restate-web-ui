@@ -6,7 +6,7 @@ import type {
 import { convertInvocationV2, durationBetween } from '../convertInvocation.js';
 import { fetchVqueueStatuses } from './vqueue.js';
 import {
-  SYS_INVOCATION_LIST_SELECT_COLUMNS,
+  getSysInvocationListSelectColumns,
   quoteSqlString,
   targetServiceKeyClause,
   type QueryContext,
@@ -102,7 +102,7 @@ async function hydrateInvocations(
   if (uniqueIds.length === 0) return new Map<string, InvocationV2>();
   const [invocationResult, vqueueStatuses] = await Promise.all([
     context.query(
-      `SELECT ${SYS_INVOCATION_LIST_SELECT_COLUMNS.join(', ')}
+      `SELECT ${getSysInvocationListSelectColumns(context.features).join(', ')}
     FROM sys_invocation
     WHERE id IN (${uniqueIds.map(quoteSqlString).join(', ')})`,
       'invocations/by-ids',
