@@ -64,7 +64,7 @@ const legendItemStyles = tv({
 });
 
 const failedShareStyles = tv({
-  base: 'w-16 shrink-0 text-right text-2xs whitespace-nowrap tabular-nums',
+  base: 'w-24 shrink-0 text-right text-2xs whitespace-nowrap tabular-nums',
   variants: {
     hasFailures: {
       true: 'text-tertiary',
@@ -117,7 +117,7 @@ function ServiceCompletionsRow({
   return (
     <CardLinkRow
       href={href}
-      aria-label={`${service}: ${formatNumber(total)} completed, ${failed} failed`}
+      aria-label={`${service}: ${formatNumber(total)} shown, ${failed} failed overall`}
     >
       <span className="flex min-w-0 grow basis-full items-center gap-3">
         <span className="w-24 shrink-0 truncate text-xs font-medium text-secondary sm:w-36">
@@ -151,17 +151,23 @@ function ServiceCompletionsRow({
         <span
           className={failedShareStyles({ hasFailures: outcomes.failed > 0 })}
         >
-          {failed} failed
+          {failed} failed overall
         </span>
       </span>
     </CardLinkRow>
   );
 }
 
-export function CompletedTimelineCard({ className }: { className?: string }) {
+export function CompletedTimelineCard({
+  className,
+  asOf,
+}: {
+  className?: string;
+  asOf: string;
+}) {
   const { baseUrl, linkParams } = useOverviewContext();
   const navigate = useNavigate();
-  const timeline = useCompletedTimeline();
+  const timeline = useCompletedTimeline(asOf);
   const [view, setView] = useState<CompletedView>('time');
   const [showsAllServices, setShowsAllServices] = useState(false);
   const [hiddenOutcomes, setHiddenOutcomes] = useState<
@@ -316,8 +322,7 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
             <Skeleton shape="block" className="m-1 h-44 w-auto" />
           ) : isEmpty ? (
             <p className="flex flex-auto items-center justify-center px-4 text-xs text-muted">
-              No invocations completed in the {range.contextLabel.toLowerCase()}
-              .
+              No retained completions in the {range.contextLabel.toLowerCase()}.
             </p>
           ) : (
             <>
@@ -356,13 +361,12 @@ export function CompletedTimelineCard({ className }: { className?: string }) {
                       startRangeKey="start"
                       endRangeKey="end"
                       color={OUTCOME_COLORS[outcome]}
-                      liveIndex={rows.length - 1}
                       onSelect={({ data }) =>
                         navigate(
                           toCompletedInvocationsBucketHref(baseUrl, {
                             start: new Date(data.start),
                             end: new Date(data.end),
-                            outcomes: visibleOutcomes,
+                            outcome,
                             existingParams: linkParams,
                           }),
                         )

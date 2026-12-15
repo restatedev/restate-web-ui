@@ -12,7 +12,17 @@ const STATUS_COUNTS = new Map([
 ]);
 
 describe('service issues', () => {
-  it('leaves every global threshold to the Problems card while it is shown', () => {
+  it('does not present cancelled invocations as failed in the Overview', () => {
+    const counts = new Map([
+      ['succeeded', 90],
+      ['cancelled', 10],
+    ]);
+    expect(getGlobalIssues(counts, { showsProblems: true })[0]?.label).toBe(
+      '0 failed, 10 cancelled and 0 killed out of 100 retained completions',
+    );
+  });
+
+  it('keeps independent checks visible and distinguishes unsuccessful outcomes', () => {
     expect(getGlobalIssues(STATUS_COUNTS).map(({ status }) => status)).toEqual([
       'failed',
       'backing-off',
@@ -20,7 +30,15 @@ describe('service issues', () => {
       'new',
       'ready',
     ]);
-    expect(getGlobalIssues(STATUS_COUNTS, { showsProblems: true })).toEqual([]);
+    const active = getGlobalIssues(STATUS_COUNTS, { showsProblems: true });
+    expect(active.map(({ status }) => status)).toEqual([
+      'failed',
+      'backing-off',
+      'paused',
+      'new',
+      'ready',
+    ]);
+    expect(active[0]?.label).toContain('cancelled');
     expect(
       getServiceIssues({ statusCounts: STATUS_COUNTS }).map(
         ({ status }) => status,

@@ -419,7 +419,7 @@
       "post": {
         "tags": ["query-invocations"],
         "summary": "Find invocations that need attention, per handler",
-        "description": "Groups the invocations that are paused, back off after a failure, retry while running, run for a long time, failed more often than usual in the last hour, or are pinned to a removed deployment, per service and handler, with how many joined each group in the last hour, the oldest of each and the latest error of one of them.",
+        "description": "Returns paused and backing-off invocations and live pins to missing deployments from gauges. With asOf, also checks current attempts, recent retained outcomes and error examples. Groups can overlap.",
         "operationId": "attention_invocations_v2",
         "security": [],
         "requestBody": {
@@ -460,7 +460,7 @@
       "post": {
         "tags": ["query-invocations"],
         "summary": "Count completed invocations per time bucket",
-        "description": "Counts the kept invocations that completed in each bucket since startTime, by outcome, from their VQueue transition time.",
+        "description": "Counts retained completions by outcome, time and service for the half-open interval from startTime to endTime.",
         "operationId": "completed_invocations_timeline_v2",
         "security": [],
         "requestBody": {
@@ -5378,7 +5378,13 @@
       },
       "WaitingInvocationsV2RequestBody": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": ["asOf"]
       },
       "WaitingInvocationsV2Response": {
         "type": "object",
@@ -5400,11 +5406,14 @@
           },
           "blockedIsUnavailable": {
             "type": "boolean",
-            "description": "The scheduler state could not be read, so no service lists what holds it."
+            "description": "The scheduler could not be read. Due counts are available without blocker attribution."
           },
           "holdersIsUnavailable": {
             "type": "boolean",
-            "description": "The holders of the locks that queues wait for could not be read, so no service lists them."
+            "description": "At least one current lock holder could not be confirmed."
+          },
+          "blockedIsPartial": {
+            "type": "boolean"
           }
         }
       },
@@ -5433,20 +5442,16 @@
             "items": {
               "$ref": "#/components/schemas/WaitingInvocationsBlockedV2"
             }
-          },
-          "holders": {
-            "type": "array",
-            "description": "The invocations that have held, for 5 minutes or more, the locks that this service's blocked queues wait for, grouped by their handler and status.",
-            "items": {
-              "$ref": "#/components/schemas/WaitingInvocationsHolderV2"
-            }
           }
         }
       },
       "WaitingInvocationsHolderV2": {
         "type": "object",
-        "required": ["service", "status", "keys", "invocations"],
+        "required": ["id", "service", "status"],
         "properties": {
+          "id": {
+            "type": "string"
+          },
           "service": {
             "type": "string"
           },
@@ -5454,48 +5459,54 @@
             "type": "string"
           },
           "status": {
+            "type": "string"
+          },
+          "acquiredAt": {
             "type": "string",
-            "description": "The holders' status, as sys_vqueue_entry_status names it, or unknown when a holder has no entry."
-          },
-          "keys": {
-            "type": "integer",
-            "description": "Locks these invocations hold."
-          },
-          "invocations": {
-            "type": "integer",
-            "description": "Inbox invocations in the queues waiting for those locks, due or not."
-          },
-          "oldestAcquiredAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the longest-held of those locks was acquired."
+            "format": "date-time"
           }
         }
       },
       "WaitingInvocationsBlockedV2": {
         "type": "object",
-        "required": ["blockedOn", "queues", "invocations"],
+        "required": ["blockedOn", "invocations"],
         "properties": {
           "blockedOn": {
-            "type": "string",
-            "description": "What the scheduler waits for, as sys_scheduler.blocked_on names it."
+            "type": "string"
           },
-          "queues": {
-            "type": "integer",
-            "description": "Blocked queues of the service."
+          "queueId": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
           },
           "invocations": {
-            "type": "integer",
-            "description": "Inbox invocations in those queues, due or not."
+            "type": "integer"
+          },
+          "recentlyDue": {
+            "type": "integer"
+          },
+          "oldestDueAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "example": {
             "$ref": "#/components/schemas/VqueueBlockedResource"
+          },
+          "holder": {
+            "$ref": "#/components/schemas/WaitingInvocationsHolderV2"
           }
         }
       },
       "AttentionInvocationsV2RequestBody": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Upper bound for this detailed check. Omit for lightweight statistics only."
+          }
+        }
       },
       "AttentionInvocationsV2Response": {
         "type": "object",
@@ -5517,7 +5528,13 @@
             "description": "Checks that could not run, so their groups are missing.",
             "items": {
               "type": "string",
-              "enum": ["running", "failures", "deployments"]
+              "enum": [
+                "running",
+                "failures",
+                "deployments",
+                "problems",
+                "examples"
+              ]
             }
           },
           "queryDurationMs": {
@@ -5539,7 +5556,7 @@
               "failed",
               "removed-deployment"
             ],
-            "description": "paused: stopped until someone resumes them. retrying: waiting in the inbox for the next attempt after a failure. retrying-running: running again after failed attempts, without having suspended or paused. running-long: running without errors for 15 minutes or more. failed: failed in the last hour, more often than before. removed-deployment: live invocations of one service pinned to one deployment that is no longer registered."
+            "description": "Current paused, backing off and running groups, retained failures in the last hour, or unfinished invocations pinned to a missing deployment. Groups may overlap."
           },
           "service": {
             "type": "string"
@@ -5554,20 +5571,16 @@
           },
           "recent": {
             "type": "integer",
-            "description": "Invocations that joined the group in the hour before asOf: paused or started running long in it, or were created in it for the other kinds. Missing when it could not be counted."
+            "description": "Current invocations whose latest stage transition was in the hour before asOf."
           },
           "oldestAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the oldest invocation of the group was created. For paused groups, when the first of them paused; for running-long groups, when it started running."
+            "description": "Earliest transition into the current stage among group members."
           },
           "failureRate": {
             "type": "number",
             "description": "For failed groups: the share of the handler's completions in the last hour that failed."
-          },
-          "usualFailureRate": {
-            "type": "number",
-            "description": "For failed groups: the share of its earlier kept completions that failed. Missing when there are too few to compare."
           },
           "deployment": {
             "type": "string",
@@ -5575,6 +5588,25 @@
           },
           "error": {
             "$ref": "#/components/schemas/AttentionInvocationsErrorV2"
+          },
+          "completed": {
+            "type": "integer"
+          },
+          "previousCompleted": {
+            "type": "integer"
+          },
+          "previousFailed": {
+            "type": "integer"
+          },
+          "lastFailedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "byStatus": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
           }
         }
       },
@@ -5601,7 +5633,7 @@
       },
       "CompletedInvocationsTimelineV2RequestBody": {
         "type": "object",
-        "required": ["startTime", "bucket"],
+        "required": ["startTime", "bucket", "endTime"],
         "properties": {
           "startTime": {
             "type": "string",
@@ -5612,6 +5644,10 @@
             "type": "string",
             "enum": ["PT5M", "PT1H", "P1D"],
             "description": "Bucket length."
+          },
+          "endTime": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -5622,7 +5658,8 @@
           "bucket",
           "buckets",
           "services",
-          "queryDurationMs"
+          "queryDurationMs",
+          "endTime"
         ],
         "properties": {
           "startTime": {
@@ -5648,6 +5685,10 @@
           },
           "queryDurationMs": {
             "type": "integer"
+          },
+          "endTime": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

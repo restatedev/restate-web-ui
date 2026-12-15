@@ -740,7 +740,7 @@ export interface paths {
     put?: never;
     /**
      * Find invocations that need attention, per handler
-     * @description Groups the invocations that are paused, back off after a failure, retry while running, run for a long time, failed more often than usual in the last hour, or are pinned to a removed deployment, per service and handler, with how many joined each group in the last hour, the oldest of each and the latest error of one of them.
+     * @description Returns paused and backing-off invocations and live pins to missing deployments from gauges. With asOf, also checks current attempts, recent retained outcomes and error examples. Groups can overlap.
      */
     post: operations['attention_invocations_v2'];
     delete?: never;
@@ -760,7 +760,7 @@ export interface paths {
     put?: never;
     /**
      * Count completed invocations per time bucket
-     * @description Counts the kept invocations that completed in each bucket since startTime, by outcome, from their VQueue transition time.
+     * @description Counts retained completions by outcome, time and service for the half-open interval from startTime to endTime.
      */
     post: operations['completed_invocations_timeline_v2'];
     delete?: never;
@@ -3806,7 +3806,10 @@ export interface components {
       scannedCount: number;
       outcomes: components['schemas']['FinishedInvocationOutcomeBreakdownV2'][];
     };
-    WaitingInvocationsV2RequestBody: Record<string, never>;
+    WaitingInvocationsV2RequestBody: {
+      /** Format: date-time */
+      asOf: string;
+    };
     WaitingInvocationsV2Response: {
       /**
        * Format: date-time
@@ -3815,10 +3818,11 @@ export interface components {
       asOf: string;
       queryDurationMs: number;
       services: components['schemas']['WaitingInvocationsServiceV2'][];
-      /** @description The scheduler state could not be read, so no service lists what holds it. */
+      /** @description The scheduler could not be read. Due counts are available without blocker attribution. */
       blockedIsUnavailable?: boolean;
-      /** @description The holders of the locks that queues wait for could not be read, so no service lists them. */
+      /** @description At least one current lock holder could not be confirmed. */
       holdersIsUnavailable?: boolean;
+      blockedIsPartial?: boolean;
     };
     WaitingInvocationsServiceV2: {
       service: string;
@@ -3832,34 +3836,33 @@ export interface components {
        */
       oldestDueAt?: string;
       blocked: components['schemas']['WaitingInvocationsBlockedV2'][];
-      /** @description The invocations that have held, for 5 minutes or more, the locks that this service's blocked queues wait for, grouped by their handler and status. */
-      holders?: components['schemas']['WaitingInvocationsHolderV2'][];
     };
     WaitingInvocationsHolderV2: {
+      id: string;
       service: string;
       handler?: string;
-      /** @description The holders' status, as sys_vqueue_entry_status names it, or unknown when a holder has no entry. */
       status: string;
-      /** @description Locks these invocations hold. */
-      keys: number;
-      /** @description Inbox invocations in the queues waiting for those locks, due or not. */
-      invocations: number;
-      /**
-       * Format: date-time
-       * @description When the longest-held of those locks was acquired.
-       */
-      oldestAcquiredAt?: string;
+      /** Format: date-time */
+      acquiredAt?: string;
     };
     WaitingInvocationsBlockedV2: {
-      /** @description What the scheduler waits for, as sys_scheduler.blocked_on names it. */
       blockedOn: string;
-      /** @description Blocked queues of the service. */
-      queues: number;
-      /** @description Inbox invocations in those queues, due or not. */
+      queueId?: string;
+      scope?: string;
       invocations: number;
+      recentlyDue?: number;
+      /** Format: date-time */
+      oldestDueAt?: string;
       example?: components['schemas']['VqueueBlockedResource'];
+      holder?: components['schemas']['WaitingInvocationsHolderV2'];
     };
-    AttentionInvocationsV2RequestBody: Record<string, never>;
+    AttentionInvocationsV2RequestBody: {
+      /**
+       * Format: date-time
+       * @description Upper bound for this detailed check. Omit for lightweight statistics only.
+       */
+      asOf?: string;
+    };
     AttentionInvocationsV2Response: {
       /**
        * Format: date-time
@@ -3868,12 +3871,18 @@ export interface components {
       asOf: string;
       groups: components['schemas']['AttentionInvocationsGroupV2'][];
       /** @description Checks that could not run, so their groups are missing. */
-      unavailable?: ('running' | 'failures' | 'deployments')[];
+      unavailable?: (
+        | 'running'
+        | 'failures'
+        | 'deployments'
+        | 'problems'
+        | 'examples'
+      )[];
       queryDurationMs: number;
     };
     AttentionInvocationsGroupV2: {
       /**
-       * @description paused: stopped until someone resumes them. retrying: waiting in the inbox for the next attempt after a failure. retrying-running: running again after failed attempts, without having suspended or paused. running-long: running without errors for 15 minutes or more. failed: failed in the last hour, more often than before. removed-deployment: live invocations of one service pinned to one deployment that is no longer registered.
+       * @description Current paused, backing off and running groups, retained failures in the last hour, or unfinished invocations pinned to a missing deployment. Groups may overlap.
        * @enum {string}
        */
       kind:
@@ -3888,20 +3897,26 @@ export interface components {
       handler?: string;
       /** @description Invocations in the group. For failed groups, the failures in the last hour. */
       count: number;
-      /** @description Invocations that joined the group in the hour before asOf: paused or started running long in it, or were created in it for the other kinds. Missing when it could not be counted. */
+      /** @description Current invocations whose latest stage transition was in the hour before asOf. */
       recent?: number;
       /**
        * Format: date-time
-       * @description When the oldest invocation of the group was created. For paused groups, when the first of them paused; for running-long groups, when it started running.
+       * @description Earliest transition into the current stage among group members.
        */
       oldestAt?: string;
       /** @description For failed groups: the share of the handler's completions in the last hour that failed. */
       failureRate?: number;
-      /** @description For failed groups: the share of its earlier kept completions that failed. Missing when there are too few to compare. */
-      usualFailureRate?: number;
       /** @description For removed-deployment groups: the deployment they are pinned to. */
       deployment?: string;
       error?: components['schemas']['AttentionInvocationsErrorV2'];
+      completed?: number;
+      previousCompleted?: number;
+      previousFailed?: number;
+      /** Format: date-time */
+      lastFailedAt?: string;
+      byStatus?: {
+        [key: string]: number;
+      };
     };
     AttentionInvocationsErrorV2: {
       message: string;
@@ -3925,6 +3940,8 @@ export interface components {
        * @enum {string}
        */
       bucket: 'PT5M' | 'PT1H' | 'P1D';
+      /** Format: date-time */
+      endTime: string;
     };
     CompletedInvocationsTimelineV2Response: {
       /** Format: date-time */
@@ -3935,6 +3952,8 @@ export interface components {
       /** @description Completions per service over the whole window. */
       services: components['schemas']['CompletedInvocationsTimelineServiceV2'][];
       queryDurationMs: number;
+      /** Format: date-time */
+      endTime: string;
     };
     CompletedInvocationsTimelineBucketV2: {
       /**

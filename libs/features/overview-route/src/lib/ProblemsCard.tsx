@@ -1,13 +1,9 @@
 import { useState } from 'react';
-import { useBatchOperations } from '@restate/features-batch-operations';
-import { useInvocationFilterSchema } from '@restate/features-invocations-route';
 import { ServiceTarget } from '@restate/features-service-target';
-import type { FilterItem } from '@restate/data-access-admin-api-spec';
 import { Badge, type BadgeIntent } from '@restate/ui-badge';
 import { Button } from '@restate/ui-button';
 import { Callout } from '@restate/ui-callout';
 import { Card, CardHeader, CardLinkRow, CardRow } from '@restate/ui-card';
-import { ErrorBanner } from '@restate/ui-error';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
 import { Skeleton } from '@restate/ui-loading';
@@ -21,488 +17,425 @@ import { tv } from '@restate/util-styles';
 import { useOverviewContext } from './OverviewContext';
 import {
   getProblemHref,
+  getLiveProblemCounts,
   getProblems,
-  getResumeFilters,
   getVisibleProblems,
+  COLLAPSED_ROWS,
+  EXPANDED_PAGE_SIZE,
   type Problem,
   type ProblemKind,
 } from './problems';
 
-type KindDisplay = {
-  icon: IconName;
-  intent: BadgeIntent;
-  noun: string;
-  action: string;
-  fallback: string;
-  detail?: string;
-};
-
-const KINDS: Record<ProblemKind, KindDisplay> = {
+const KINDS: Record<
+  ProblemKind,
+  {
+    icon: IconName;
+    intent: BadgeIntent;
+    title: string;
+    action: string;
+    time: string;
+  }
+> = {
   blocking: {
     icon: IconName.Security,
     intent: 'danger',
-    noun: 'waiting',
-    action: 'Open holders',
-    fallback: 'Keys held by other invocations',
-    detail: 'Others wait in the inbox until these keys are released',
+    title: 'Waiting for a key',
+    action: 'Open holder',
+    time: 'Oldest due',
   },
   paused: {
     icon: IconName.Pause,
     intent: 'warning',
-    noun: 'paused',
-    action: 'Resume…',
-    fallback: 'Paused until someone resumes them',
-    detail: 'Paused until someone resumes them',
+    title: 'Paused',
+    action: 'Review paused',
+    time: 'Oldest pause',
   },
   'removed-deployment': {
     icon: IconName.Pause,
-    intent: 'warning',
-    noun: 'pinned',
-    action: 'Resume…',
-    fallback: 'Pinned to a deleted deployment',
+    intent: 'danger',
+    title: 'Pinned to an unregistered deployment',
+    action: 'Review pinned',
+    time: '',
   },
   failed: {
     icon: IconName.CircleX,
     intent: 'danger',
-    noun: 'failed',
+    title: 'Failed in the last hour',
     action: 'Open failures',
-    fallback: 'Failing more than usual',
-  },
-  'failure-rate': {
-    icon: IconName.CircleX,
-    intent: 'danger',
-    noun: 'failed',
-    action: 'Open failures',
-    fallback: 'Failure rate above usual',
+    time: 'Last failure',
   },
   retrying: {
     icon: IconName.Retry,
     intent: 'neutral',
-    noun: 'backing off',
+    title: 'Backing off',
     action: 'Open backoffs',
-    fallback: 'Backing off after failed attempts',
-    detail: 'Backing off between attempts',
+    time: 'Oldest backoff',
   },
   'retrying-running': {
     icon: IconName.Retry,
     intent: 'neutral',
-    noun: 'running',
-    action: 'Open backoffs',
-    fallback: 'Running again after failed attempts',
-    detail: 'Running again after failed attempts',
+    title: 'Running after a recorded backoff',
+    action: 'Open running',
+    time: 'Oldest start',
   },
   'running-long': {
     icon: IconName.Timer,
     intent: 'neutral',
-    noun: 'running',
-    action: 'Open running',
-    fallback: 'Running for over 15 min without errors',
+    title: 'Current attempt running for at least 15 min',
+    action: 'All running',
+    time: 'Oldest start',
   },
   waiting: {
     icon: IconName.Hourglass,
     intent: 'neutral',
-    noun: 'waiting',
-    action: 'Open waiting',
-    fallback: 'Waiting for over 5 min',
-    detail: 'Due for over 5 min and still waiting in the inbox',
+    title: 'Due in the inbox',
+    action: 'Open queue',
+    time: 'Oldest due',
   },
 };
-
-const CHECKED =
-  'Checked held keys, limits, paused, failing and backing-off invocations, long runs and deleted deployments.';
 
 const UNAVAILABLE_LABELS: Record<string, string> = {
+  attention: 'invocation checks',
+  problems: 'paused and backing-off invocations',
   running: 'running invocations',
-  failures: 'failures in the last hour',
-  deployments: 'deleted deployments',
+  failures: 'recent outcomes',
+  deployments: 'deployment pins',
   holders: 'lock holders',
-  blocked: 'why invocations wait',
+  blocked: 'queue blockers',
+  waiting: 'due invocations',
+  partial: 'blockers beyond the first 10,000 queues',
+  examples: 'error examples',
 };
 
-const problemStyles = tv({
+const rowStyles = tv({
   slots: {
-    list: '@container/problems flex flex-col pb-1',
-    head: 'hidden gap-3 px-3 pt-1.5 pb-0.5 text-2xs text-subtle @min-[60rem]/problems:flex',
-    headSpacer: 'w-2 shrink-0',
-    headChevron: 'w-4 shrink-0',
-    grid: 'grid min-w-0 flex-[1_1_100%] grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 py-1 @min-[32rem]/problems:grid-cols-[1rem_minmax(0,1fr)_auto_7rem] @min-[60rem]/problems:grid-cols-[1rem_minmax(0,1fr)_12rem_7.5rem_4.5rem_4.5rem_7rem]',
-    cause: 'flex min-w-0 flex-col',
-    title: 'truncate text-xs font-medium text-tertiary',
-    detail: 'hidden truncate text-2xs text-muted @min-[60rem]/problems:block',
-    meta: 'flex flex-wrap gap-x-1 text-2xs text-muted tabular-nums @min-[60rem]/problems:hidden',
-    metaPart: 'max-w-full truncate',
-    where: 'hidden min-w-0 items-center gap-1 @min-[60rem]/problems:flex',
-    more: 'shrink-0 text-2xs text-subtle tabular-nums',
+    grid: 'grid min-w-0 flex-[1_1_100%] grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 py-1 @min-[36rem]/problems:grid-cols-[1rem_minmax(0,1fr)_auto_7.5rem] @min-[59rem]/problems:grid-cols-[1rem_minmax(0,1fr)_13rem_5rem_7.5rem_7.5rem]',
+    detail: 'text-2xs [overflow-wrap:anywhere] text-muted',
+    wide: 'hidden min-w-0 @min-[59rem]/problems:block',
+    narrow:
+      'text-2xs [overflow-wrap:anywhere] text-muted @min-[59rem]/problems:hidden',
+    action: 'hidden w-full @min-[36rem]/problems:flex',
+    example: 'relative z-10 max-w-full truncate',
     count: 'justify-self-end',
-    number:
-      'hidden justify-self-end text-2xs whitespace-nowrap text-muted tabular-nums @min-[60rem]/problems:block',
-    action: 'hidden @min-[32rem]/problems:flex',
-    fill: 'w-full',
-    target: 'max-w-full flex-initial',
-    lift: 'relative z-10',
   },
 });
 
-const headStyles = tv({
-  base: 'grid min-w-0 flex-[1_1_100%] grid-cols-[1rem_minmax(0,1fr)_12rem_7.5rem_4.5rem_4.5rem_7rem] gap-x-3',
-  slots: {
-    right: 'text-right',
-  },
-});
-
-function formatPercent(rate: number) {
-  const percent = rate * 100;
-  return `${formatNumber(percent < 10 ? Math.round(percent * 10) / 10 : Math.round(percent))}%`;
-}
-
-function getMore({ handlers, services }: Problem) {
-  return Math.max((handlers ?? services ?? []).length - 1, 0);
-}
-
-function whereText(
-  problem: Problem,
-  formatMore = (more: number) => `+${formatNumber(more)}`,
-) {
-  if (problem.kind === 'failure-rate') return 'All services';
-  const more = getMore(problem);
-  const where = `${problem.service}${problem.handler ? `/${problem.handler}` : ''}`;
-  return more > 0 ? `${where} ${formatMore(more)}` : where;
-}
-
-function titleText(problem: Problem) {
-  if (problem.kind === 'removed-deployment') {
-    return KINDS[problem.kind].fallback;
-  }
-  return (
-    problem.error?.message ?? problem.reason ?? KINDS[problem.kind].fallback
-  );
-}
-
-function newText(recent: number | undefined, suffix = '') {
-  if (recent === undefined) return undefined;
-  return recent > 0 ? `+${formatNumber(recent)}${suffix}` : 'none';
-}
-
-function sinceText(oldestAt: string | undefined, asOf: string | undefined) {
-  if (!oldestAt) return undefined;
-  const date = new Date(oldestAt);
-  const reference = asOf ? new Date(asOf) : new Date();
-  return date.toDateString() === reference.toDateString()
-    ? formatShortTime(date)
-    : formatShortDate(date, reference);
-}
-
-function Title({ problem }: { problem: Problem }) {
-  const { error } = problem;
-  const code =
-    problem.kind !== 'removed-deployment' &&
-    error?.code !== undefined &&
-    error.code !== 500 &&
-    !error.message.includes(String(error.code))
-      ? error.code
-      : undefined;
-  return (
-    <>
-      {code !== undefined && (
-        <code className="mr-1.5 font-mono text-subtle">{code}</code>
-      )}
-      {titleText(problem)}
-    </>
-  );
-}
-
-function Detail({ problem }: { problem: Problem }) {
-  if (problem.kind === 'removed-deployment') {
-    return problem.deployment ? (
-      <>
-        Deployment <code className="font-mono">{problem.deployment}</code> was
-        deleted. Resume them on the latest deployment
-      </>
-    ) : null;
-  }
+function description(problem: Problem) {
+  if (problem.kind === 'removed-deployment')
+    return [
+      problem.deployment,
+      ...Object.entries(problem.byStatus ?? {}).map(
+        ([status, count]) => `${formatNumber(count)} ${status}`,
+      ),
+    ].join(' · ');
   if (problem.kind === 'failed') {
-    if (problem.failureRate === undefined) return null;
-    return (
-      <>
-        {formatPercent(problem.failureRate)} of invocations failed in the last
-        hour
-        {problem.usualFailureRate !== undefined &&
-          `, usually ${formatPercent(problem.usualFailureRate)}`}
-      </>
-    );
+    const previous = problem.previousCompleted
+      ? `${formatNumber(problem.previousFailed ?? 0)} of ${formatNumber(problem.previousCompleted)} failed in the preceding hour`
+      : 'No retained completions in the preceding hour';
+    const percent = (problem.failureRate ?? 0) * 100;
+    const rate =
+      percent > 0 && percent < 0.1
+        ? '<0.1'
+        : formatNumber(Math.round(percent * 10) / 10);
+    return `${formatNumber(problem.count)} of ${formatNumber(problem.completed ?? 0)} retained completions (${rate}%) · ${previous}`;
   }
-  if (problem.kind === 'failure-rate') {
-    return problem.failureRate !== undefined && problem.completed ? (
-      <>
-        {formatPercent(problem.failureRate)} of{' '}
-        {formatNumber(problem.completed)} completed invocations did not succeed
-      </>
-    ) : null;
-  }
-  const { detail } = KINDS[problem.kind];
-  const hasOwnTitle = Boolean(problem.error ?? problem.reason);
-  return hasOwnTitle && detail ? <>{detail}</> : null;
+  if (problem.kind === 'running-long')
+    return 'Opens all running invocations, oldest start first';
+  if (problem.kind === 'retrying-running')
+    return 'A recorded backoff can be from an earlier attempt';
+  const recent = problem.recent;
+  if (recent === undefined) return undefined;
+  const event = problem.wait
+    ? 'became due'
+    : problem.kind === 'paused'
+      ? 'paused'
+      : 'entered their current backoff';
+  return [
+    problem.wait?.scope && `Scope ${problem.wait.scope}`,
+    `${formatNumber(recent)} ${event} in the last hour`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
-function Since({ problem, asOf }: { problem: Problem; asOf?: string }) {
-  const styles = problemStyles();
-  const text = sinceText(problem.oldestAt, asOf);
-  if (!text || !problem.oldestAt) return <>—</>;
-  return (
-    <DateTooltip
-      date={new Date(problem.oldestAt)}
-      title="Since"
-      className={styles.lift()}
-    >
-      {text}
-    </DateTooltip>
-  );
-}
-
-function ProblemRow({
-  problem,
-  href,
-  asOf,
-  onResume,
-}: {
-  problem: Problem;
-  href: string;
-  asOf?: string;
-  onResume: (filters: FilterItem[]) => void;
-}) {
-  const styles = problemStyles();
+function ProblemRow({ problem, asOf }: { problem: Problem; asOf?: string }) {
+  const { baseUrl, linkParams } = useOverviewContext();
+  const href = getProblemHref(problem, baseUrl, linkParams, asOf);
   const kind = KINDS[problem.kind];
-  const more = getMore(problem);
-  const resumeFilters = getResumeFilters(problem);
-  const since = sinceText(problem.oldestAt, asOf);
-  const recent = newText(problem.recent, ' in 1 h');
-  const count = `${formatNumber(problem.count)} ${kind.noun}`;
-  const meta = [
-    whereText(problem),
-    since && `since ${since}`,
-    recent && (recent === 'none' ? 'none new in 1 h' : recent),
-  ].filter((part): part is string => Boolean(part));
-  const label = [
-    titleText(problem),
-    count,
-    whereText(problem, (more) => `and ${formatNumber(more)} more`),
-  ].join(', ');
+  const title = problem.reason ?? kind.title;
+  const detail = description(problem);
+  const target = [problem.service, problem.handler].filter(Boolean).join('/');
+  const extra = (problem.services?.length ?? 1) - 1;
+  const more = extra > 0 ? ` +${formatNumber(extra)}` : '';
+  const at = problem.lastFailedAt ?? problem.oldestAt;
+  const date = at ? new Date(at) : undefined;
+  const reference = asOf ? new Date(asOf) : date;
+  const time =
+    date &&
+    reference &&
+    (date.toDateString() === reference.toDateString()
+      ? formatShortTime(date)
+      : formatShortDate(date, reference));
+  const action =
+    problem.wait && !problem.wait.holder
+      ? problem.wait.queueId
+        ? 'Open queue'
+        : 'All inbox'
+      : kind.action;
+  const styles = rowStyles();
+  const count = formatNumber(problem.count);
   return (
-    <CardLinkRow href={href} allowsInteractiveChildren aria-label={label}>
+    <CardLinkRow
+      href={href}
+      allowsInteractiveChildren
+      aria-label={`${title}, ${target}${more}, ${count}. ${action}`}
+    >
       <span className={styles.grid()}>
         <Icon name={kind.icon} size="sm" tone="subtle" />
-        <span className={styles.cause()}>
-          <span className={styles.title()}>
-            <Title problem={problem} />
+        <span className="flex min-w-0 flex-col">
+          <span className="text-xs font-medium [overflow-wrap:anywhere] text-tertiary">
+            {title}
           </span>
-          <span className={styles.detail()}>
-            <Detail problem={problem} />
+          <span className={styles.narrow()}>
+            {target}
+            {more}
+            {time && ` · ${kind.time} ${time}`}
           </span>
-          <span className={styles.meta()}>
-            {meta.map((part, index) => (
-              <span key={part} className={styles.metaPart()}>
-                {index < meta.length - 1 ? `${part} ·` : part}
-              </span>
-            ))}
-          </span>
+          {detail && <span className={styles.detail()}>{detail}</span>}
+          {problem.error && (
+            <span className="flex min-w-0 gap-1 text-2xs text-muted">
+              Example
+              <Link
+                className={styles.example()}
+                href={`${baseUrl}/invocations/${encodeURIComponent(problem.error.invocationId)}`}
+              >
+                {problem.error.message}
+              </Link>
+            </span>
+          )}
         </span>
-        <span className={styles.where()}>
-          {problem.kind === 'failure-rate' ? (
-            <span className="text-xs text-tertiary">All services</span>
-          ) : (
+        <span className={styles.wide()}>
+          <span className="flex min-w-0 items-center gap-1 text-2xs text-muted">
             <ServiceTarget
               service={problem.service}
               handler={problem.handler}
               showHandler={Boolean(problem.handler)}
               links={false}
-              className={styles.target()}
+              className="max-w-full flex-initial"
             />
-          )}
-          {more > 0 && (
-            <span className={styles.more()}>
-              +{formatNumber(more)}
-              <span className="sr-only">
-                {' '}
-                more {problem.services ? 'services' : 'handlers'}
-              </span>
-            </span>
-          )}
+            {more}
+          </span>
         </span>
         <span className={styles.count()}>
           <Badge intent={kind.intent} size="xs">
             {count}
+            {problem.wait ? ' due' : ''}
           </Badge>
         </span>
-        <span className={styles.number()}>
-          {newText(problem.recent) ?? '—'}
-        </span>
-        <span className={styles.number()}>
-          <Since problem={problem} asOf={asOf} />
-        </span>
-        <span className={styles.action()}>
-          {resumeFilters ? (
-            <Button
-              variant="secondary"
-              size="xs"
-              className={styles.fill()}
-              onClick={() => onResume(resumeFilters)}
-            >
-              {kind.action}
-            </Button>
-          ) : (
-            <Link
-              href={href}
-              variant="secondary-button"
-              size="xs"
-              className={styles.fill()}
-            >
-              {kind.action}
-            </Link>
+        <span className={styles.wide()}>
+          {date && (
+            <span className="flex flex-col items-end text-2xs text-muted tabular-nums">
+              {kind.time}
+              <DateTooltip date={date} title={kind.time}>
+                {time}
+              </DateTooltip>
+            </span>
           )}
         </span>
+        <Link
+          href={href}
+          variant="secondary-button"
+          size="xs"
+          className={styles.action()}
+        >
+          {action}
+        </Link>
       </span>
     </CardLinkRow>
-  );
-}
-
-function ColumnHeads() {
-  const styles = problemStyles();
-  const head = headStyles();
-  return (
-    <div className={styles.head()} aria-hidden>
-      <span className={head.base()}>
-        <span />
-        <span>Cause</span>
-        <span>Where</span>
-        <span className={head.right()}>Affected</span>
-        <span className={head.right()}>New in 1 h</span>
-        <span className={head.right()}>Since</span>
-        <span />
-      </span>
-      <span className={styles.headSpacer()} />
-      <span className={styles.headChevron()} />
-    </div>
   );
 }
 
 export function ProblemsCard({ className }: { className?: string }) {
   const {
     baseUrl,
-    linkParams,
     attentionGroups,
     attentionAsOf,
     attentionUnavailable,
     waitingServices,
     waitingAsOf,
-    failureRateProblem,
     isAttentionLoading,
-    isAttentionError,
-    attentionError,
     refetchAttention,
+    detailsAsOf,
+    refreshDetails,
+    canLoadDetails,
+    isSummaryLoading,
   } = useOverviewContext();
-  const { batchResume } = useBatchOperations();
-  const { schema } = useInvocationFilterSchema();
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [limit, setLimit] = useState(COLLAPSED_ROWS);
   const problems = getProblems(
     attentionGroups ?? [],
     waitingServices ?? [],
     waitingAsOf,
-    failureRateProblem,
   );
-  const visible = getVisibleProblems(problems, isExpanded);
+  const visible = getVisibleProblems(problems, limit);
   const hidden = problems.length - visible.length;
-  const styles = problemStyles();
-  const asOf = attentionAsOf ?? waitingAsOf;
   const unavailable = attentionUnavailable.map(
     (check) => UNAVAILABLE_LABELS[check] ?? check,
   );
-  const isReady = !isAttentionError && !isAttentionLoading;
-
+  const asOf = detailsAsOf ?? attentionAsOf;
+  const counts = getLiveProblemCounts(attentionGroups, attentionUnavailable);
+  const [previous, setPrevious] = useState<{
+    asOf: string;
+    baseUrl: string;
+    counts: NonNullable<typeof counts>;
+  }>();
+  const loadDetails = () => {
+    if (counts && asOf) setPrevious({ asOf, baseUrl, counts });
+    refreshDetails();
+  };
   return (
     <Card className={className}>
       <CardHeader
         title="Problems"
         titleAddon={
-          isReady && problems.length > 0 ? (
+          problems.length > 0 ? (
             <span className="text-2xs text-subtle tabular-nums">
               {formatNumber(problems.length)}
             </span>
           ) : undefined
         }
+        action={
+          detailsAsOf && (
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={isAttentionLoading}
+              onClick={loadDetails}
+            >
+              <Icon name={IconName.Retry} size="xs" />
+              Refresh checks
+            </Button>
+          )
+        }
       />
-      {isAttentionError ? (
-        <div className="p-2">
-          <ErrorBanner error={attentionError} />
-        </div>
-      ) : isAttentionLoading ? (
-        Array.from({ length: 3 }, (_, index) => (
-          <CardRow key={index}>
-            <Skeleton shape="text" className="h-3 w-full" />
-          </CardRow>
-        ))
-      ) : (
-        <>
-          {unavailable.length > 0 && (
-            <div className="p-2">
-              <Callout intent="warning" title="Some checks could not run">
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  Missing: {unavailable.join(', ')}.
-                  <Button
-                    variant="secondary"
-                    onClick={() => refetchAttention()}
-                  >
-                    Retry
-                  </Button>
-                </span>
-              </Callout>
-            </div>
-          )}
-          {problems.length === 0 ? (
-            unavailable.length === 0 && (
-              <CardRow>
-                <span className="flex items-start gap-2 py-1">
-                  <Icon name={IconName.CircleCheck} size="sm" tone="subtle" />
-                  <span className="flex flex-col">
-                    <span className="text-xs font-medium text-tertiary">
-                      Nothing needs attention
-                    </span>
-                    <span className="text-2xs text-muted">{CHECKED}</span>
-                  </span>
-                </span>
-              </CardRow>
-            )
-          ) : (
-            <div className={styles.list()}>
-              <ColumnHeads />
-              {visible.map((problem) => (
-                <ProblemRow
-                  key={[
-                    problem.kind,
-                    problem.service,
-                    problem.handler ?? '',
-                    problem.deployment ?? '',
-                    problem.error?.message ?? '',
-                  ].join('\x00')}
-                  problem={problem}
-                  asOf={asOf}
-                  href={getProblemHref(problem, baseUrl, linkParams, asOf)}
-                  onResume={(filters) => batchResume({ filters }, schema)}
-                />
-              ))}
-            </div>
-          )}
-          {(isExpanded || hidden > 0) && (
-            <CardRow>
-              <Button variant="ghost" onClick={() => setIsExpanded((v) => !v)}>
-                <Icon
-                  name={isExpanded ? IconName.ChevronUp : IconName.ChevronDown}
-                  size="xs"
-                />
-                {isExpanded ? 'Show less' : `Show ${formatNumber(hidden)} more`}
+      {!canLoadDetails && !isSummaryLoading && (
+        <CardRow>
+          <span className="flex w-full flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            {detailsAsOf
+              ? 'Refreshing details and changing the chart range can be slow on large environments.'
+              : 'Showing current counts. Queue, running and completion checks can be slow on large environments.'}
+            {!detailsAsOf && (
+              <Button size="xs" variant="secondary" onClick={loadDetails}>
+                Load details once
               </Button>
-            </CardRow>
+            )}
+          </span>
+        </CardRow>
+      )}
+      {counts &&
+        previous &&
+        previous.baseUrl === baseUrl &&
+        previous.asOf !== asOf && (
+          <CardRow>
+            <span className="text-xs text-muted tabular-nums">
+              Since{' '}
+              <DateTooltip
+                date={new Date(previous.asOf)}
+                title="Previous check"
+              >
+                {formatShortTime(new Date(previous.asOf))}
+              </DateTooltip>
+              {' · '}Paused {formatNumber(previous.counts.paused)} →{' '}
+              {formatNumber(counts.paused)}
+              {' · '}Backing off {formatNumber(previous.counts.backingOff)} →{' '}
+              {formatNumber(counts.backingOff)}
+              {' · '}Pinned to missing deployments{' '}
+              {formatNumber(previous.counts.missingDeployment)} →{' '}
+              {formatNumber(counts.missingDeployment)}
+            </span>
+          </CardRow>
+        )}
+      {unavailable.length > 0 && (
+        <div className="p-2">
+          <Callout intent="warning" title="Some checks are incomplete">
+            <span className="flex flex-wrap items-center gap-2">
+              Missing {unavailable.join(', ')}.
+              <Button
+                variant="secondary"
+                size="xs"
+                disabled={isAttentionLoading}
+                onClick={refetchAttention}
+              >
+                Retry
+              </Button>
+            </span>
+          </Callout>
+        </div>
+      )}
+      {isAttentionLoading && (
+        <CardRow>
+          <Skeleton shape="text" className="h-3 w-full" />
+        </CardRow>
+      )}
+      {!isAttentionLoading && !problems.length && !unavailable.length && (
+        <CardRow>
+          <span className="text-xs text-muted">
+            {detailsAsOf
+              ? 'No matches in the completed checks.'
+              : 'No paused or backing-off invocations or unregistered deployment pins.'}
+          </span>
+        </CardRow>
+      )}
+      {problems.length > 0 && (
+        <div className="@container/problems flex flex-col pb-1">
+          {visible.map((problem) => (
+            <ProblemRow
+              key={JSON.stringify([
+                problem.kind,
+                problem.service,
+                problem.handler,
+                problem.deployment,
+                problem.wait?.queueId,
+              ])}
+              problem={problem}
+              asOf={asOf}
+            />
+          ))}
+        </div>
+      )}
+      {(hidden > 0 || limit > COLLAPSED_ROWS) && (
+        <CardRow>
+          {hidden > 0 && (
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => setLimit(limit + EXPANDED_PAGE_SIZE)}
+            >
+              Show {formatNumber(Math.min(hidden, EXPANDED_PAGE_SIZE))} more
+            </Button>
           )}
-        </>
+          {limit > COLLAPSED_ROWS && (
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => setLimit(COLLAPSED_ROWS)}
+            >
+              Show less
+            </Button>
+          )}
+        </CardRow>
+      )}
+      {asOf && (
+        <CardRow>
+          <span className="text-2xs text-muted">
+            {detailsAsOf ? 'Detailed checks' : 'Counts'} at{' '}
+            <DateTooltip date={new Date(asOf)} title="Checked at">
+              {formatShortTime(new Date(asOf))}
+            </DateTooltip>
+            . Groups can overlap.
+            {detailsAsOf &&
+              ' Recent counts include only current members. Completed results depend on retention.'}
+          </span>
+        </CardRow>
       )}
     </Card>
   );

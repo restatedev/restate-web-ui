@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  describeHolders,
-  getFailureRateProblem,
+  shouldLoadOverviewDetails,
   getProblemHref,
+  getLiveProblemCounts,
   getProblems,
-  getResumeFilters,
   getVisibleProblems,
   type Problem,
 } from './problems';
@@ -24,468 +23,176 @@ function linkTo(href: string) {
 const href = (problem: Problem) =>
   linkTo(getProblemHref(problem, '/ui', new URLSearchParams(), asOf));
 
-function summary(problems: Problem[]) {
-  return problems.map(({ kind, service, handler, count }) =>
-    [kind, service, handler ?? '', count].join(' '),
-  );
-}
-
 describe('problems', () => {
-  it('lists new problems first, then the rest, each by kind and then by size', () => {
-    const problems = getProblems(
-      [
-        {
-          kind: 'retrying',
-          service: 'Webhooks',
-          handler: 'deliver',
-          count: 833,
-          recent: 0,
-        },
-        {
-          kind: 'paused',
-          service: 'Imports',
-          handler: 'run',
-          count: 1695,
-          recent: 0,
-        },
-        {
-          kind: 'paused',
-          service: 'DataSync',
-          handler: 'run',
-          count: 142,
-          recent: 55,
-        },
-        {
-          kind: 'failed',
-          service: 'Notifications',
-          handler: 'push',
-          count: 88,
-          failureRate: 0.09,
-          usualFailureRate: 0.004,
-        },
-        {
-          kind: 'running-long',
-          service: 'Search',
-          handler: 'reindex',
-          count: 2,
-          recent: 1,
-        },
-        {
-          kind: 'removed-deployment',
-          service: 'Orders',
-          count: 57,
-          deployment: 'dp_old',
-        },
-      ],
-      [
-        {
-          service: 'Account',
-          due: 2518,
-          recentlyDue: 0,
-          oldestDueAt: '2026-11-29T12:00:00.000Z',
-          blocked: [{ blockedOn: 'lock', queues: 20, invocations: 2518 }],
-          holders: [
-            {
-              service: 'Account',
-              handler: 'hold',
-              status: 'suspended',
-              keys: 20,
-              invocations: 2518,
-              oldestAcquiredAt: '2026-11-29T12:00:00.000Z',
-            },
-          ],
-        },
-        {
-          service: 'Payments',
-          due: 40,
-          recentlyDue: 38,
-          oldestDueAt: '2026-12-03T11:50:00.000Z',
-          blocked: [
-            {
-              blockedOn: 'limit-key-concurrency',
-              queues: 1,
-              invocations: 40,
-              example: {
-                resource: 'limit-key-concurrency',
-                blockedRule: 'northwind/eu/*',
-              },
-            },
-          ],
-        },
-        {
-          service: 'Webhooks',
-          due: 104,
-          recentlyDue: 0,
-          oldestDueAt: '2026-12-01T12:00:00.000Z',
-          blocked: [],
-        },
-      ],
-      asOf,
-    );
-
-    expect(summary(problems)).toEqual([
-      'paused DataSync run 142',
-      'failed Notifications push 88',
-      'blocking Account hold 2518',
-      'paused Imports run 1695',
-      'removed-deployment Orders  57',
-      'retrying Webhooks deliver 833',
-      'waiting Payments  40',
-      'running-long Search reindex 2',
-    ]);
-    expect(problems[1]).toMatchObject({ recent: 88 });
-    expect(problems[2]).toMatchObject({
-      reason: '20 keys held by suspended invocations',
-      holderStatuses: ['suspended'],
-      recent: 0,
-      oldestAt: '2026-11-29T12:00:00.000Z',
+  it('compares overlapping live counts separately and never treats an unavailable check as zero', () => {
+    const groups = [
+      { service: 'Ledger', kind: 'paused' as const, count: 3 },
+      { service: 'Ledger', kind: 'removed-deployment' as const, count: 3 },
+      { service: 'Payments', kind: 'paused' as const, count: 4 },
+      { service: 'Payments', kind: 'failed' as const, count: 15 },
+    ];
+    expect(getLiveProblemCounts(groups, ['examples'])).toEqual({
+      paused: 7,
+      backingOff: 0,
+      missingDeployment: 3,
     });
-    expect(problems.find(({ kind }) => kind === 'waiting')).toMatchObject({
-      reason: 'Held by concurrency rule northwind/eu/*',
-      recent: 38,
+    expect(getLiveProblemCounts([], [])).toEqual({
+      paused: 0,
+      backingOff: 0,
+      missingDeployment: 0,
     });
+    expect(getLiveProblemCounts(groups, ['problems'])).toBeUndefined();
+    expect(getLiveProblemCounts(groups, ['deployments'])).toBeUndefined();
+    expect(getLiveProblemCounts(undefined, [])).toBeUndefined();
   });
 
-  it('merges the handlers of one service that share an error, and links to exactly those', () => {
-    const refused = { message: 'Connection refused', invocationId: 'inv_1' };
+  it('only auto-loads details after a complete, small, nonempty gauge count', () => {
+    expect(shouldLoadOverviewDetails(true, 1, false)).toBe(true);
+    expect(shouldLoadOverviewDetails(true, 50_000, false)).toBe(true);
+    for (const count of [undefined, 0, 50_001, 1_000_000])
+      expect(shouldLoadOverviewDetails(true, count, false)).toBe(false);
+    expect(shouldLoadOverviewDetails(false, 1, false)).toBe(false);
+    expect(shouldLoadOverviewDetails(true, 1, true)).toBe(false);
+  });
+
+  it('keeps handlers with matching example text independent and links to the whole selected group', () => {
+    const message = 'gateway timeout';
     const problems = getProblems(
       [
         {
           kind: 'paused',
           service: 'Billing',
           handler: 'charge',
-          count: 3000,
-          recent: 1000,
-          oldestAt: '2026-12-03T11:05:00.000Z',
-          error: refused,
+          count: 12,
+          recent: 0,
+          error: { message, invocationId: 'inv_charge' },
         },
         {
           kind: 'paused',
           service: 'Billing',
           handler: 'refund',
-          count: 2000,
-          recent: 240,
-          oldestAt: '2026-12-03T10:05:00.000Z',
-          error: { ...refused, invocationId: 'inv_2' },
-        },
-        {
-          kind: 'paused',
-          service: 'Billing',
-          handler: 'void',
-          count: 620,
-          recent: 0,
-        },
-        {
-          kind: 'paused',
-          service: 'Ledger',
-          handler: 'post',
-          count: 10,
-          recent: 2,
-          error: { ...refused, invocationId: 'inv_3' },
+          count: 1,
+          recent: 1,
+          error: { message, invocationId: 'inv_refund' },
         },
       ],
       [],
-      asOf,
     );
-
-    expect(summary(problems)).toEqual([
-      'paused Billing charge 5000',
-      'paused Ledger post 10',
-      'paused Billing void 620',
-    ]);
+    expect(problems).toHaveLength(2);
     expect(problems[0]).toMatchObject({
-      handlers: ['charge', 'refund'],
-      recent: 1240,
-      oldestAt: '2026-12-03T10:05:00.000Z',
-      error: refused,
+      handler: 'refund',
+      count: 1,
+      error: { invocationId: 'inv_refund' },
     });
-    expect(href(problems[0]!)).toEqual({
+    expect(href(problems[1]!)).toEqual({
       filter_target_service_name: { operation: 'IN', value: ['Billing'] },
-      filter_target_handler_name: {
-        operation: 'IN',
-        value: ['charge', 'refund'],
-      },
+      filter_target_handler_name: { operation: 'IN', value: ['charge'] },
       filter_status: { operation: 'IN', value: ['paused'] },
     });
-    expect(getResumeFilters(problems[0]!)).toEqual([
-      {
-        type: 'STRING_LIST',
-        field: 'status',
-        operation: 'IN',
-        value: ['paused'],
-      },
-      {
-        type: 'STRING_LIST',
-        field: 'target_service_name',
-        operation: 'IN',
-        value: ['Billing'],
-      },
-      {
-        type: 'STRING_LIST',
-        field: 'target_handler_name',
-        operation: 'IN',
-        value: ['charge', 'refund'],
-      },
-    ]);
   });
 
-  it('gives each deleted deployment one row and leaves its invocations out of the other rows', () => {
-    const problems = getProblems(
+  it('keeps a removed deployment across all live statuses, without subtracting from overlapping groups', () => {
+    const [pinned, paused] = getProblems(
       [
+        { kind: 'paused', service: 'Ledger', count: 4 },
+        {
+          kind: 'removed-deployment',
+          service: 'Payments',
+          deployment: 'dp_old',
+          count: 3,
+          byStatus: { suspended: 3 },
+        },
         {
           kind: 'removed-deployment',
           service: 'Ledger',
-          count: 330,
-          deployment: 'dp_1',
-        },
-        {
-          kind: 'removed-deployment',
-          service: 'Payments',
-          count: 600,
-          deployment: 'dp_1',
-        },
-        {
-          kind: 'paused',
-          service: 'Payments',
-          handler: 'charge',
-          count: 12,
-          recent: 0,
-        },
-        {
-          kind: 'retrying-running',
-          service: 'Payments',
-          handler: 'charge',
+          deployment: 'dp_old',
           count: 4,
-          recent: 0,
+          byStatus: { paused: 3, suspended: 1 },
         },
       ],
       [],
-      asOf,
     );
-
-    expect(summary(problems)).toEqual([
-      'removed-deployment Payments  930',
-      'paused Payments charge 12',
-      'retrying-running Payments charge 4',
-    ]);
-    expect(problems[0]).toMatchObject({
-      services: ['Payments', 'Ledger'],
-      deployment: 'dp_1',
+    expect(pinned).toMatchObject({
+      count: 7,
+      services: ['Ledger', 'Payments'],
+      byStatus: { paused: 3, suspended: 4 },
     });
-    expect(href(problems[0]!)).toEqual({
-      filter_deployment: { operation: 'IN', value: ['dp_1'] },
+    expect(href(pinned!)).toEqual({
+      filter_deployment: { operation: 'IN', value: ['dp_old'] },
       filter_status: {
         operation: 'NOT_IN',
         value: ['succeeded', 'failed', 'cancelled', 'killed'],
       },
     });
-    expect(getResumeFilters(problems[0]!)).toEqual([
-      {
-        type: 'STRING_LIST',
-        field: 'status',
-        operation: 'IN',
-        value: ['paused'],
-      },
-      {
-        type: 'STRING_LIST',
-        field: 'deployment',
-        operation: 'IN',
-        value: ['dp_1'],
-      },
-    ]);
-    expect(href(problems[1]!).filter_deployment).toEqual({
-      operation: 'NOT_IN',
-      value: ['dp_1'],
-    });
-    expect(href(problems[2]!).filter_deployment).toBeUndefined();
-    expect(getResumeFilters(problems[2]!)).toBeUndefined();
+    expect(paused?.count).toBe(4);
+    expect(href(paused!).filter_deployment).toBeUndefined();
   });
 
-  it('shows the all-services failure rate only while no handler fails more than usual', () => {
-    const failureRate = getFailureRateProblem(
-      new Map([
-        ['succeeded', 150],
-        ['failed', 40],
-        ['killed', 10],
-        ['running', 300],
-      ]),
-    );
-
-    expect(failureRate).toMatchObject({
-      kind: 'failure-rate',
-      count: 50,
-      completed: 200,
-      failureRate: 0.25,
-      reason: 'Failure rate above 10% of completed invocations',
-    });
-    expect(
-      getFailureRateProblem(
-        new Map([
-          ['succeeded', 950],
-          ['failed', 50],
-        ]),
-      ),
-    ).toBeUndefined();
-    expect(summary(getProblems([], [], asOf, failureRate))).toEqual([
-      'failure-rate   50',
-    ]);
-    expect(
-      summary(
-        getProblems(
-          [{ kind: 'failed', service: 'Emails', handler: 'send', count: 40 }],
-          [],
-          asOf,
-          failureRate,
-        ),
-      ),
-    ).toEqual(['failed Emails send 40']);
-    expect(href(failureRate!)).toEqual({
-      filter_status: {
-        operation: 'IN',
-        value: ['failed', 'cancelled', 'killed'],
-      },
-    });
-  });
-
-  it('shows 8 rows when there are more than 10', () => {
-    const problems = Array.from({ length: 11 }, (_, index): Problem => ({
-      kind: 'paused',
-      service: `Service${index}`,
-      count: 100 - index,
-    }));
-
-    expect(getVisibleProblems(problems.slice(0, 10), false)).toHaveLength(10);
-    expect(getVisibleProblems(problems, false)).toHaveLength(8);
-    expect(getVisibleProblems(problems, true)).toHaveLength(11);
-  });
-
-  it('leaves out locks and limits that have held invocations for less than five minutes', () => {
-    const problems = getProblems(
-      [],
-      [
-        {
-          service: 'Ledger',
-          due: 3,
-          oldestDueAt: '2026-12-03T11:58:00.000Z',
-          blocked: [
-            { blockedOn: 'lock', queues: 1, invocations: 3 },
-            { blockedOn: 'invoker-concurrency', queues: 1, invocations: 1 },
-          ],
-          holders: [
-            {
-              service: 'Ledger',
-              handler: 'reconcile',
-              status: 'suspended',
-              keys: 1,
-              invocations: 3,
-              oldestAcquiredAt: '2026-12-03T11:57:00.000Z',
-            },
-          ],
-        },
-      ],
-      asOf,
-    );
-
-    expect(problems).toEqual([]);
-  });
-
-  it('links every status and handler that holds the locks and never counts more new invocations than the row has', () => {
-    const problems = getProblems(
-      [],
-      [
-        {
-          service: 'Ledger',
-          due: 305,
-          recentlyDue: 300,
-          oldestDueAt: '2026-12-03T11:50:00.000Z',
-          blocked: [{ blockedOn: 'lock', queues: 2, invocations: 5 }],
-          holders: [
-            {
-              service: 'Ledger',
-              handler: 'reconcile',
-              status: 'suspended',
-              keys: 1,
-              invocations: 2,
-              oldestAcquiredAt: '2026-12-03T11:40:00.000Z',
-            },
-            {
-              service: 'Ledger',
-              handler: 'close',
-              status: 'paused',
-              keys: 1,
-              invocations: 3,
-              oldestAcquiredAt: '2026-12-03T11:30:00.000Z',
-            },
-          ],
-        },
-      ],
-      asOf,
-    );
-
-    expect(problems).toEqual([
-      {
-        kind: 'blocking',
-        service: 'Ledger',
-        handler: 'close',
-        handlers: ['close', 'reconcile'],
-        count: 5,
-        recent: 5,
-        oldestAt: '2026-12-03T11:50:00.000Z',
-        reason: '2 keys held by suspended and paused invocations',
-        holderStatuses: ['suspended', 'paused'],
-      },
-    ]);
-    expect(href(problems[0]!)).toEqual({
-      filter_target_service_name: { operation: 'IN', value: ['Ledger'] },
-      filter_target_handler_name: {
-        operation: 'IN',
-        value: ['close', 'reconcile'],
-      },
-      filter_status: { operation: 'IN', value: ['suspended', 'paused'] },
-    });
-  });
-
-  it('names the holders of the locks in one sentence', () => {
-    const holder = (status: string, keys: number) => ({
+  it('uses each queue’s age, raises paused holders immediately and preserves the exact holder and queue links', () => {
+    const holder = {
       service: 'Ledger',
-      handler: 'reconcile',
-      status,
-      keys,
-      invocations: keys,
+      handler: 'settle',
+      status: 'paused',
+      id: 'inv_42',
+    };
+    const recent = { invocations: 3, recentlyDue: 3, oldestDueAt: asOf };
+    const old = {
+      invocations: 6,
+      recentlyDue: 2,
+      oldestDueAt: '2026-12-03T11:55:00.000Z',
+    };
+    const problems = getProblems(
+      [],
+      [
+        {
+          service: 'Ledger',
+          due: 18,
+          oldestDueAt: old.oldestDueAt,
+          blocked: [
+            { ...recent, blockedOn: 'lock', holder, queueId: 'vq_one' },
+            {
+              ...recent,
+              blockedOn: 'lock',
+              holder: { ...holder, status: 'running' },
+              queueId: 'vq_two',
+            },
+            { ...old, blockedOn: 'invoker-concurrency', queueId: 'vq_three' },
+            { ...old, blockedOn: 'unknown' },
+          ],
+        },
+      ],
+      asOf,
+    );
+    expect(problems).toHaveLength(3);
+    const link = (problem: Problem) =>
+      getProblemHref(problem, '/ui', new URLSearchParams(), asOf);
+    expect(problems[0]).toMatchObject({
+      kind: 'blocking',
+      count: 3,
+      recent: 3,
+      oldestAt: asOf,
     });
-
-    expect(describeHolders([holder('running', 1)])).toBe(
-      '1 key held by a running invocation',
+    expect(link(problems[0]!)).toBe('/ui/invocations/inv_42');
+    expect(link(problems.find((p) => p.wait?.queueId === 'vq_three')!)).toBe(
+      '/ui/flow-control/vqueues/vq_three',
     );
-    expect(describeHolders([holder('paused', 3)])).toBe(
-      '3 keys held by paused invocations',
-    );
-    expect(
-      describeHolders([
-        holder('suspended', 2),
-        holder('paused', 3),
-        holder('running', 1),
-      ]),
-    ).toBe('6 keys held by paused, suspended and running invocations');
-    expect(describeHolders([holder('unknown', 2)])).toBe(
-      '2 keys held by other invocations',
+    expect(problems.find((p) => p.wait?.blockedOn === 'unknown')).toMatchObject(
+      { kind: 'waiting', count: 6, recent: 2 },
     );
   });
 
-  it('opens the invocations each row counts', () => {
-    expect(
-      href({
-        kind: 'blocking',
-        service: 'Ledger',
-        handler: 'close',
-        count: 5,
-        holderStatuses: ['paused', 'suspended', 'unknown'],
-      }),
-    ).toEqual({
-      filter_target_service_name: { operation: 'IN', value: ['Ledger'] },
-      filter_target_handler_name: { operation: 'IN', value: ['close'] },
-      filter_status: { operation: 'IN', value: ['paused', 'suspended'] },
-    });
+  it('caps the number of rendered rows when many queues are blocked', () => {
+    const list = Array.from({ length: 500 }, (): Problem => ({
+      kind: 'waiting',
+      service: 'Ledger',
+      count: 1,
+    }));
+    expect(getVisibleProblems(list.slice(0, 10), 8)).toHaveLength(10);
+    expect(getVisibleProblems(list, 8)).toHaveLength(8);
+    expect(getVisibleProblems(list, 108)).toHaveLength(108);
+  });
+
+  it('matches status, handler and completion-time filters', () => {
     expect(
       href({
         kind: 'running-long',

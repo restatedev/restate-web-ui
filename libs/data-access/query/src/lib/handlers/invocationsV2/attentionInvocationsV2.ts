@@ -1,3 +1,4 @@
+import { badRequest } from './shared.js';
 import type { components } from '@restate/data-access-admin-api-spec';
 import { quoteSqlString, type QueryContext } from '../shared.js';
 
@@ -18,45 +19,14 @@ type EventJson = FailureJson & {
   last_failure?: FailureJson;
 };
 
-type Group = AttentionGroup & { status?: string; sampleId?: string };
-
-type RemovedDeployments = Map<
-  string,
-  {
-    service: string;
-    deployment: string;
-    count: number;
-    byStatus: Map<string, number>;
-  }
->;
+export type AttentionInvocationsV2Args =
+  components['schemas']['AttentionInvocationsV2RequestBody'];
+type Group = AttentionGroup & { sampleId?: string };
 
 const HOUR_MS = 60 * 60_000;
-const RUNNING_LONG_MS = 15 * 60_000;
 const ERROR_SAMPLES = 10;
-const MIN_FAILURES = 5;
-const MIN_USUAL_COMPLETIONS = 20;
-const FAILURE_RATIO = 3;
-const MIN_FAILURE_RATE_INCREASE = 0.02;
-const MIN_NEW_FAILURE_RATE = 0.1;
-const PROBLEM_STATUS_VALUES = ['paused', 'backing-off'];
-const PROBLEM_STATUSES = `status IN (${PROBLEM_STATUS_VALUES.map(quoteSqlString).join(', ')})`;
+const PROBLEM_STATUSES = "status IN ('paused', 'backing-off')";
 const LIVE_STAGES = "stage IN ('inbox', 'running', 'suspended', 'paused')";
-const RETRIED = 'num_errors > 0 AND num_suspensions = 0 AND num_pauses = 0';
-
-const KIND_ORDER: Record<AttentionGroup['kind'], number> = {
-  paused: 0,
-  'removed-deployment': 1,
-  failed: 2,
-  'retrying-running': 3,
-  retrying: 4,
-  'running-long': 5,
-};
-const SAMPLED_KINDS = new Set<AttentionGroup['kind']>([
-  'paused',
-  'failed',
-  'retrying-running',
-  'retrying',
-]);
 
 function stringValue(value: unknown): string | undefined {
   return value === null || value === undefined || value === ''
@@ -80,398 +50,179 @@ function handlerKey(service: string, handler?: string) {
   return [service, handler ?? ''].join('\x00');
 }
 
-function statusKey(status: string, service: string, handler?: string) {
-  return [status, service, handler ?? ''].join('\x00');
-}
-
 function target(row: Row) {
   const service = stringValue(row.service_name);
   const handler = stringValue(row.handler);
   return service ? { service, ...(handler && { handler }) } : undefined;
 }
 
-function byKind(a: Group, b: Group) {
-  return (
-    KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
-    b.count - a.count ||
-    a.service.localeCompare(b.service) ||
-    (a.handler ?? '').localeCompare(b.handler ?? '')
-  );
-}
-
-function isNewGroup(group: Group) {
-  return group.kind === 'failed' || (group.recent ?? 0) > 0;
-}
-
-async function queryProblems(context: QueryContext, since: string) {
-  const { rows } = (await context.query(
-    `
-      SELECT
+async function queryProblems(
+  context: QueryContext,
+  asOf?: string,
+): Promise<Group[]> {
+  const since = asOf && new Date(Date.parse(asOf) - HOUR_MS).toISOString();
+  const { rows } = (await (asOf && since
+    ? context.query(
+        `SELECT
         target_service_name AS service_name,
         target_handler_name AS handler,
         status,
         COUNT(1) AS count,
-        MIN(created_at) AS oldest_at,
-        MIN(entry_id) AS sample_id,
-        SUM(CASE WHEN created_at >= ${quoteSqlString(since)} THEN 1 ELSE 0 END) AS created_recently
+        MIN(transitioned_at) AS oldest_at,
+        first_value(entry_id ORDER BY transitioned_at DESC, entry_id) AS sample_id,
+        SUM(CASE WHEN transitioned_at >= ${quoteSqlString(since)} AND transitioned_at < ${quoteSqlString(asOf)} THEN 1 ELSE 0 END) AS recent
       FROM sys_vqueue_entry_status
-      WHERE ${PROBLEM_STATUSES}
-      GROUP BY target_service_name, target_handler_name, status
-    `.trim(),
-    'invocations-v2/attention-problems',
-  )) as { rows: Row[] };
-  return rows;
-}
-
-async function queryPausedSince(context: QueryContext) {
-  const { rows } = (await context.query(
-    `
-      SELECT
-        target_service_name AS service_name,
-        target_handler_name AS handler,
-        MIN(transitioned_at) AS paused_at
-      FROM sys_vqueue_entry_status
-      WHERE status = 'paused'
-      GROUP BY target_service_name, target_handler_name
-    `.trim(),
-    'invocations-v2/attention-paused-since',
-  )) as { rows: Row[] };
-  const pausedSince = new Map<string, string>();
-  for (const row of rows) {
-    const group = target(row);
-    const pausedAt = dateValue(row.paused_at);
-    if (!group || !pausedAt) continue;
-    pausedSince.set(handlerKey(group.service, group.handler), pausedAt);
-  }
-  return pausedSince;
-}
-
-async function queryRecent(context: QueryContext, since: string) {
-  const { rows } = (await context.query(
-    `
-      SELECT
-        target_service_name AS service_name,
-        target_handler_name AS handler,
-        status,
-        COUNT(1) AS count,
-        first_value(entry_id ORDER BY transitioned_at DESC) AS sample_id
-      FROM sys_vqueue_entry_status
-      WHERE ${PROBLEM_STATUSES}
-        AND transitioned_at >= ${quoteSqlString(since)}
-      GROUP BY target_service_name, target_handler_name, status
-    `.trim(),
-    'invocations-v2/attention-recent-samples',
-  )) as { rows: Row[] };
-  const recent = new Map<string, { count: number; sampleId?: string }>();
-  for (const row of rows) {
-    const status = stringValue(row.status);
-    const group = target(row);
-    if (!status || !group) continue;
-    const sampleId = stringValue(row.sample_id);
-    recent.set(statusKey(status, group.service, group.handler), {
-      count: countValue(row.count),
-      ...(sampleId && { sampleId }),
-    });
-  }
-  return recent;
-}
-
-function toProblemGroups(
-  rows: Row[],
-  recent: Map<string, { count: number; sampleId?: string }> | undefined,
-  pausedSince: Map<string, string> | undefined,
-) {
+      WHERE ${PROBLEM_STATUSES} AND entry_kind = 'invocation'
+      GROUP BY target_service_name, target_handler_name, status`,
+        'invocations-v2/attention-problems',
+      )
+    : context.query(
+        `SELECT service_name, handler, status, SUM(num_entries) AS count
+      FROM sys_service_stats
+      WHERE ${PROBLEM_STATUSES} AND kind = 'invocation'
+      GROUP BY service_name, handler, status`,
+        'invocations-v2/attention-gauges',
+      ))) as { rows: Row[] };
   return rows.flatMap((row): Group[] => {
     const group = target(row);
-    const status = stringValue(row.status);
     const count = countValue(row.count);
-    if (!group || !status || count <= 0) return [];
-    const paused = status === 'paused';
-    const latest = recent?.get(statusKey(status, group.service, group.handler));
-    const joined = paused
-      ? recent && (latest?.count ?? 0)
-      : countValue(row.created_recently);
-    const oldestAt =
-      (paused && pausedSince?.get(handlerKey(group.service, group.handler))) ||
-      dateValue(row.oldest_at);
-    const sampleId = latest?.sampleId ?? stringValue(row.sample_id);
+    if (!group || !count) return [];
     return [
       {
-        kind: paused ? 'paused' : 'retrying',
         ...group,
+        kind: row.status === 'paused' ? 'paused' : 'retrying',
         count,
-        ...(joined !== undefined && { recent: Math.min(count, joined) }),
-        ...(oldestAt && { oldestAt }),
-        status,
-        ...(sampleId && { sampleId }),
+        ...(row.recent != null && { recent: countValue(row.recent) }),
+        oldestAt: dateValue(row.oldest_at),
+        sampleId: stringValue(row.sample_id),
       },
     ];
   });
 }
 
-async function queryRunning(context: QueryContext, now: number) {
-  const since = quoteSqlString(new Date(now - HOUR_MS).toISOString());
-  const longSince = quoteSqlString(
-    new Date(now - RUNNING_LONG_MS).toISOString(),
-  );
-  const recentLongSince = quoteSqlString(
-    new Date(now - HOUR_MS - RUNNING_LONG_MS).toISOString(),
-  );
+async function queryRunning(
+  context: QueryContext,
+  now: number,
+): Promise<Group[]> {
+  const longSince = quoteSqlString(new Date(now - 15 * 60_000).toISOString());
   const { rows } = (await context.query(
-    `
-      SELECT
-        target_service_name AS service_name,
-        target_handler_name AS handler,
-        SUM(CASE WHEN ${RETRIED} THEN 1 ELSE 0 END) AS retrying,
-        SUM(CASE WHEN ${RETRIED} AND created_at >= ${since} THEN 1 ELSE 0 END) AS retrying_recently,
-        MIN(CASE WHEN ${RETRIED} THEN created_at END) AS retrying_oldest_at,
-        MAX(CASE WHEN ${RETRIED} THEN entry_id END) AS retrying_sample_id,
-        SUM(CASE WHEN NOT (${RETRIED}) AND transitioned_at <= ${longSince} THEN 1 ELSE 0 END) AS running_long,
-        SUM(CASE WHEN NOT (${RETRIED}) AND transitioned_at <= ${longSince} AND transitioned_at >= ${recentLongSince} THEN 1 ELSE 0 END) AS running_long_recently,
-        MIN(CASE WHEN NOT (${RETRIED}) THEN transitioned_at END) AS running_long_since
+    `SELECT target_service_name AS service_name, target_handler_name AS handler,
+        SUM(CASE WHEN num_errors > 0 THEN 1 ELSE 0 END) AS retried,
+        MIN(CASE WHEN num_errors > 0 THEN transitioned_at END) AS retried_since,
+        SUM(CASE WHEN transitioned_at <= ${longSince} THEN 1 ELSE 0 END) AS running_long,
+        MIN(transitioned_at) AS running_since
       FROM sys_vqueue_entry_status
-      WHERE stage = 'running'
-      GROUP BY target_service_name, target_handler_name
-    `.trim(),
+      WHERE stage = 'running' AND entry_kind = 'invocation'
+      GROUP BY target_service_name, target_handler_name`,
     'invocations-v2/attention-running',
   )) as { rows: Row[] };
   return rows.flatMap((row): Group[] => {
     const group = target(row);
     if (!group) return [];
     const groups: Group[] = [];
-    const retrying = countValue(row.retrying);
-    if (retrying > 0) {
-      const oldestAt = dateValue(row.retrying_oldest_at);
-      const sampleId = stringValue(row.retrying_sample_id);
+    const retried = countValue(row.retried);
+    const long = countValue(row.running_long);
+    if (retried)
       groups.push({
+        ...group,
         kind: 'retrying-running',
-        ...group,
-        count: retrying,
-        recent: countValue(row.retrying_recently),
-        ...(oldestAt && { oldestAt }),
-        ...(sampleId && { sampleId }),
+        count: retried,
+        oldestAt: dateValue(row.retried_since),
       });
-    }
-    const runningLong = countValue(row.running_long);
-    if (runningLong > 0) {
-      const oldestAt = dateValue(row.running_long_since);
+    if (long)
       groups.push({
-        kind: 'running-long',
         ...group,
-        count: runningLong,
-        recent: countValue(row.running_long_recently),
-        ...(oldestAt && { oldestAt }),
+        kind: 'running-long',
+        count: long,
+        oldestAt: dateValue(row.running_since),
       });
-    }
     return groups;
   });
 }
 
-function getUsualRate(failed: number, completed: number) {
-  return completed >= MIN_USUAL_COMPLETIONS ? failed / completed : undefined;
-}
-
-function isFailingMoreThanUsual(
-  failed: number,
-  rate: number,
-  usualRate: number | undefined,
-) {
-  if (failed < MIN_FAILURES) return false;
-  if (usualRate === undefined) return rate >= MIN_NEW_FAILURE_RATE;
-  return (
-    rate >= usualRate * FAILURE_RATIO &&
-    rate - usualRate >= MIN_FAILURE_RATE_INCREASE
-  );
-}
-
-async function queryFailures(context: QueryContext, since: string) {
-  const [{ rows: recentRows }, { rows: keptRows }] = (await Promise.all([
-    context.query(
-      `
-        SELECT
-          target_service_name AS service_name,
-          target_handler_name AS handler,
-          status,
-          COUNT(1) AS count,
-          first_value(entry_id ORDER BY transitioned_at DESC) AS sample_id
-        FROM sys_vqueue_entry_status
-        WHERE stage = 'finished'
-          AND transitioned_at >= ${quoteSqlString(since)}
-        GROUP BY target_service_name, target_handler_name, status
-      `.trim(),
-      'invocations-v2/attention-recent-completions',
-    ),
-    context.query(
-      `
-        SELECT service_name, handler, status, SUM(num_entries) AS count
-        FROM sys_service_stats
-        WHERE stage = 'finished'
-        GROUP BY service_name, handler, status
-      `.trim(),
-      'invocations-v2/attention-kept-completions',
-    ),
-  ])) as [{ rows: Row[] }, { rows: Row[] }];
-  type Totals = {
-    service: string;
-    handler?: string;
-    failed: number;
-    completed: number;
-    sampleId?: string;
-  };
-  const tally = (rows: Row[]) => {
-    const totals = new Map<string, Totals>();
-    for (const row of rows) {
-      const group = target(row);
-      if (!group) continue;
-      const key = handlerKey(group.service, group.handler);
-      const current = totals.get(key) ?? { ...group, failed: 0, completed: 0 };
-      const count = countValue(row.count);
-      current.completed += count;
-      if (stringValue(row.status) === 'failed') {
-        current.failed += count;
-        current.sampleId = stringValue(row.sample_id);
-      }
-      totals.set(key, current);
+async function queryFailures(
+  context: QueryContext,
+  now: number,
+): Promise<Group[]> {
+  const since = quoteSqlString(new Date(now - HOUR_MS).toISOString());
+  const previous = quoteSqlString(new Date(now - 2 * HOUR_MS).toISOString());
+  const end = quoteSqlString(new Date(now).toISOString());
+  const { rows } = (await context.query(
+    `SELECT target_service_name AS service_name, target_handler_name AS handler, status,
+        COUNT(1) AS count,
+        SUM(CASE WHEN transitioned_at >= ${since} THEN 1 ELSE 0 END) AS recent,
+        MAX(transitioned_at) AS last_at,
+        first_value(entry_id ORDER BY transitioned_at DESC, entry_id) AS sample_id
+      FROM sys_vqueue_entry_status
+      WHERE stage = 'finished' AND entry_kind = 'invocation'
+        AND transitioned_at >= ${previous} AND transitioned_at < ${end}
+      GROUP BY target_service_name, target_handler_name, status`,
+    'invocations-v2/attention-recent-completions',
+  )) as { rows: Row[] };
+  const totals = new Map<string, Group>();
+  for (const row of rows) {
+    const group = target(row);
+    if (!group) continue;
+    const key = handlerKey(group.service, group.handler);
+    const current: Group = totals.get(key) ?? {
+      ...group,
+      kind: 'failed',
+      count: 0,
+      previousFailed: 0,
+    };
+    const recent = countValue(row.recent);
+    const before = countValue(row.count) - recent;
+    current.completed = (current.completed ?? 0) + recent;
+    current.previousCompleted = (current.previousCompleted ?? 0) + before;
+    if (row.status === 'failed') {
+      current.count = recent;
+      current.previousFailed = before;
+      current.sampleId = stringValue(row.sample_id);
+      current.lastFailedAt = dateValue(row.last_at);
     }
-    return totals;
-  };
-  const kept = tally(keptRows);
-  return [...tally(recentRows).values()].flatMap((recent): Group[] => {
-    if (recent.completed <= 0) return [];
-    const before = kept.get(handlerKey(recent.service, recent.handler));
-    const rate = recent.failed / recent.completed;
-    const usualRate = getUsualRate(
-      Math.max(0, (before?.failed ?? 0) - recent.failed),
-      Math.max(0, (before?.completed ?? 0) - recent.completed),
-    );
-    if (!isFailingMoreThanUsual(recent.failed, rate, usualRate)) return [];
-    return [
-      {
-        kind: 'failed',
-        service: recent.service,
-        ...(recent.handler && { handler: recent.handler }),
-        count: recent.failed,
-        failureRate: rate,
-        ...(usualRate !== undefined && { usualFailureRate: usualRate }),
-        ...(recent.sampleId && { sampleId: recent.sampleId }),
-      },
-    ];
-  });
+    totals.set(key, current);
+  }
+  return [...totals.values()].flatMap((g) =>
+    g.count && g.completed
+      ? [{ ...g, failureRate: g.count / g.completed }]
+      : [],
+  );
 }
 
 async function queryRemovedDeployments(
   context: QueryContext,
-): Promise<RemovedDeployments> {
+): Promise<Group[]> {
   const [{ rows }, registered] = await Promise.all([
     context.query(
-      `
-        SELECT deployment_id, service_name, status, SUM(num_entries) AS count
+      `SELECT deployment_id, service_name, status, SUM(num_entries) AS count
         FROM sys_deployment_stats
         WHERE ${LIVE_STAGES}
-        GROUP BY deployment_id, service_name, status
-      `.trim(),
+        GROUP BY deployment_id, service_name, status`,
       'invocations-v2/attention-pinned-deployments',
     ) as Promise<{ rows: Row[] }>,
-    context.adminApi<{ deployments?: { id?: string }[] }>('/deployments'),
+    context.adminApi<{ deployments: { id: string }[] }>('/deployments'),
   ]);
-  const ids = new Set(
-    (registered.deployments ?? []).flatMap(({ id }) => id ?? []),
-  );
-  const removed: RemovedDeployments = new Map();
+  const ids = new Set(registered.deployments.map(({ id }) => id));
+  const result = new Map<string, Group>();
   for (const row of rows) {
     const deployment = stringValue(row.deployment_id);
     const service = stringValue(row.service_name);
     const status = stringValue(row.status);
     const count = countValue(row.count);
-    if (!deployment || !service || !status || count <= 0) continue;
-    if (ids.has(deployment)) continue;
-    const key = [deployment, service].join('\x00');
-    const current = removed.get(key) ?? {
+    if (!deployment || !service || !status || !count || ids.has(deployment))
+      continue;
+    const key = JSON.stringify([deployment, service]);
+    const g: Group = result.get(key) ?? {
+      kind: 'removed-deployment',
       service,
       deployment,
       count: 0,
-      byStatus: new Map<string, number>(),
     };
-    current.count += count;
-    current.byStatus.set(status, (current.byStatus.get(status) ?? 0) + count);
-    removed.set(key, current);
+    g.count += count;
+    g.byStatus = { ...g.byStatus, [status]: count };
+    result.set(key, g);
   }
-  return removed;
-}
-
-function toRemovedDeploymentGroups(removed: RemovedDeployments): Group[] {
-  return [...removed.values()].map(({ service, deployment, count }) => ({
-    kind: 'removed-deployment',
-    service,
-    count,
-    deployment,
-  }));
-}
-
-async function queryPinnedProblems(
-  context: QueryContext,
-  removed: RemovedDeployments,
-) {
-  const deployments = [
-    ...new Set(
-      [...removed.values()].flatMap(({ byStatus, deployment }) =>
-        PROBLEM_STATUS_VALUES.some((status) => byStatus.has(status))
-          ? [deployment]
-          : [],
-      ),
-    ),
-  ].sort();
-  const pinned = new Map<string, number>();
-  if (deployments.length === 0) return pinned;
-  const { rows } = (await context.query(
-    `
-      SELECT
-        target_service_name AS service_name,
-        target_handler_name AS handler,
-        status,
-        COUNT(1) AS count
-      FROM sys_vqueue_entry_status
-      WHERE ${PROBLEM_STATUSES}
-        AND deployment IN (${deployments.map(quoteSqlString).join(', ')})
-      GROUP BY target_service_name, target_handler_name, status
-    `.trim(),
-    'invocations-v2/attention-pinned-problems',
-  )) as { rows: Row[] };
-  for (const row of rows) {
-    const group = target(row);
-    const status = stringValue(row.status);
-    if (!group || !status) continue;
-    pinned.set(
-      statusKey(status, group.service, group.handler),
-      countValue(row.count),
-    );
-  }
-  return pinned;
-}
-
-async function queryDeletedDeployments(context: QueryContext) {
-  const removed = await queryRemovedDeployments(context);
-  return { removed, pinned: await queryPinnedProblems(context, removed) };
-}
-
-function withoutPinned(groups: Group[], pinned: Map<string, number>) {
-  return groups.flatMap((group): Group[] => {
-    const pinnedCount = group.status
-      ? (pinned.get(statusKey(group.status, group.service, group.handler)) ?? 0)
-      : 0;
-    if (pinnedCount === 0) return [group];
-    const count = group.count - pinnedCount;
-    if (count <= 0) return [];
-    return [
-      {
-        ...group,
-        count,
-        ...(group.recent !== undefined && {
-          recent: Math.min(group.recent, count),
-        }),
-      },
-    ];
-  });
+  return [...result.values()];
 }
 
 function parseError(row: Row): AttentionError | undefined {
@@ -525,7 +276,11 @@ async function queryLatestErrors(context: QueryContext, ids: string[]) {
     `.trim(),
     'invocations-v2/attention-errors',
   )) as { rows: Row[] };
+  const expected = new Map(
+    latest.map((row) => [row.id, dateValue(row.appended_at)]),
+  );
   for (const row of rows) {
+    if (dateValue(row.appended_at) !== expected.get(row.id)) continue;
     const error = parseError(row);
     if (!error) continue;
     const current = errors.get(error.invocationId);
@@ -569,9 +324,12 @@ async function queryCompletionFailures(context: QueryContext, ids: string[]) {
 
 async function attachErrors(context: QueryContext, groups: Group[]) {
   const sampled = groups
-    .filter((group) => SAMPLED_KINDS.has(group.kind))
+    .filter((g) => g.sampleId)
     .toSorted(
-      (a, b) => Number(isNewGroup(b)) - Number(isNewGroup(a)) || byKind(a, b),
+      (a, b) =>
+        b.count - a.count ||
+        a.service.localeCompare(b.service) ||
+        (a.handler ?? '').localeCompare(b.handler ?? ''),
     )
     .slice(0, ERROR_SAMPLES);
   const ids = (failed: boolean) => [
@@ -583,67 +341,53 @@ async function attachErrors(context: QueryContext, groups: Group[]) {
       ),
     ),
   ];
-  const [journalErrors, failures] = await Promise.all([
+  const [journalErrors, failures] = await Promise.allSettled([
     queryLatestErrors(context, ids(false)),
     queryCompletionFailures(context, ids(true)),
   ]);
   for (const group of sampled) {
     if (!group.sampleId) continue;
-    const error = (group.kind === 'failed' ? failures : journalErrors).get(
-      group.sampleId,
-    );
+    const result = group.kind === 'failed' ? failures : journalErrors;
+    if (result.status !== 'fulfilled') continue;
+    const error = result.value.get(group.sampleId);
     if (error) group.error = error;
   }
-}
-
-async function check<T>(
-  name: AttentionCheck,
-  read: Promise<T>,
-): Promise<{ name: AttentionCheck; value?: T }> {
-  try {
-    return { name, value: await read };
-  } catch {
-    return { name };
-  }
+  return (
+    journalErrors.status === 'fulfilled' && failures.status === 'fulfilled'
+  );
 }
 
 export async function attentionInvocationsV2(
   this: QueryContext,
+  { asOf: requested }: AttentionInvocationsV2Args = {},
 ): Promise<Response> {
   const startedAt = Date.now();
-  const asOf = new Date(startedAt).toISOString();
-  const since = new Date(startedAt - HOUR_MS).toISOString();
-  const [problems, recent, pausedSince, running, failures, deleted] =
-    await Promise.all([
-      queryProblems(this, since),
-      queryRecent(this, since).catch(() => undefined),
-      queryPausedSince(this).catch(() => undefined),
-      check('running', queryRunning(this, startedAt)),
-      check('failures', queryFailures(this, since)),
-      check('deployments', queryDeletedDeployments(this)),
-    ]);
-  const { removed: removedDeployments, pinned } = deleted.value ?? {
-    removed: new Map(),
-    pinned: new Map<string, number>(),
-  };
-  const groups = [
-    ...withoutPinned(toProblemGroups(problems, recent, pausedSince), pinned),
-    ...toRemovedDeploymentGroups(removedDeployments),
-    ...(running.value ?? []),
-    ...(failures.value ?? []),
-  ].toSorted(byKind);
-  await attachErrors(this, groups).catch(() => undefined);
-  const unavailable = [running, failures, deleted].flatMap(({ name, value }) =>
-    value === undefined ? [name] : [],
-  );
-  const queryDurationMs = Date.now() - startedAt;
-
+  const now = requested === undefined ? startedAt : Date.parse(requested);
+  if (!Number.isFinite(now)) return badRequest('asOf must be a date-time');
+  const asOf = new Date(now).toISOString();
+  const unavailable: AttentionCheck[] = [];
+  async function check(name: AttentionCheck, run: () => Promise<Group[]>) {
+    try {
+      return await run();
+    } catch {
+      unavailable.push(name);
+      return [];
+    }
+  }
+  const [problems, deleted] = await Promise.all([
+    check('problems', () => queryProblems(this, requested ? asOf : undefined)),
+    check('deployments', () => queryRemovedDeployments(this)),
+  ]);
+  const groups = [...problems, ...deleted];
+  if (requested) {
+    groups.push(...(await check('running', () => queryRunning(this, now))));
+    groups.push(...(await check('failures', () => queryFailures(this, now))));
+    if (!(await attachErrors(this, groups))) unavailable.push('examples');
+  }
   return Response.json({
     asOf,
-    groups: groups.map(
-      ({ status: _status, sampleId: _sampleId, ...group }) => group,
-    ),
+    groups: groups.map(({ sampleId: _sampleId, ...group }) => group),
     ...(unavailable.length > 0 && { unavailable }),
-    queryDurationMs,
+    queryDurationMs: Date.now() - startedAt,
   });
 }

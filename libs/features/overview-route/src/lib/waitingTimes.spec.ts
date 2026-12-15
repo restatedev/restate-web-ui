@@ -12,7 +12,6 @@ describe('waiting to run', () => {
       getWaitingReason([
         {
           blockedOn: 'lock',
-          queues: 3,
           invocations: 12,
           example: { resource: 'lock', lockName: 'Ledger/acct-1' },
         },
@@ -22,14 +21,13 @@ describe('waiting to run', () => {
       getWaitingReason([
         {
           blockedOn: 'limit-key-concurrency',
-          queues: 1,
           invocations: 40,
           example: {
             resource: 'limit-key-concurrency',
             blockedRule: 'northwind/eu/*',
           },
         },
-        { blockedOn: 'invoker-concurrency', queues: 1, invocations: 2 },
+        { blockedOn: 'invoker-concurrency', invocations: 2 },
       ]),
     ).toBe('Held by concurrency rule northwind/eu/* and 1 more');
   });

@@ -601,9 +601,9 @@ export function ServicesTable() {
     waitingByService,
     waitingAsOf,
     isWaitingLoading,
-    showsNewOverview,
+    detailsAsOf,
   } = useOverviewContext();
-  const tableColumns = showsNewOverview ? COLUMNS : COLUMNS_WITHOUT_WAITING;
+  const tableColumns = detailsAsOf ? COLUMNS : COLUMNS_WITHOUT_WAITING;
   const { OnboardingGuide } = useRestateContext();
   const isOnboarding = useOnboarding();
   const notCompletedInvocationCounts = useMemo(
