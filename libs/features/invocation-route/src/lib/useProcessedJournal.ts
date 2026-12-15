@@ -33,6 +33,7 @@ export type CombinedJournalEntry = {
   parentCommand?: JournalEntryV2;
   parentInvocationId?: string;
   commandPath?: number[];
+  isInStep?: boolean;
 };
 
 type CommitEntry = Extract<
@@ -439,6 +440,20 @@ export function useProcessedJournal(
         })
       : [];
 
+    const nestingHosts = new Map<string, string>();
+    allCombinedEntries.forEach(({ entry, depth }, position) => {
+      const next = allCombinedEntries[position + 1];
+      if (
+        entry?.attemptKey &&
+        isExpandable(entry) &&
+        entry.invocationId &&
+        next?.invocationId === entry.invocationId &&
+        next.depth === depth + 1
+      ) {
+        nestingHosts.set(entry.invocationId, entry.attemptKey);
+      }
+    });
+
     // Only the *root* invocation's Input is surfaced; nested invocations'
     // Inputs are dropped from the timeline.
     let inputEntry: JournalEntryV2 | undefined;
@@ -511,11 +526,13 @@ export function useProcessedJournal(
       const stepShift = isStep
         ? (rawCombinedEntry.entry?.stepDepth ?? 1) - (isSingleAttempt ? 1 : 0)
         : 0;
+      const isInStep = !isStep && stepShifts.length > 0;
       const combinedEntry =
-        outerShift + stepShift > 0
+        outerShift + stepShift > 0 || isInStep
           ? {
               ...rawCombinedEntry,
               depth: rawCombinedEntry.depth + outerShift + stepShift,
+              isInStep,
             }
           : rawCombinedEntry;
       if (isStep) {
@@ -577,6 +594,7 @@ export function useProcessedJournal(
       inputEntry,
       relatedEntriesByInvocation,
       lifecycleDataByInvocation,
+      nestingHosts,
     };
   }, [
     invocationId,

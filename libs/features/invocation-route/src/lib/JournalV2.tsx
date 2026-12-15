@@ -449,7 +449,7 @@ export function JournalV2({
     ReadonlyMap<string, string>
   >(() => new Map());
   const addInvocationId = useCallback((id: string, attemptKey?: string) => {
-    setInvocationIds((ids) => [...ids, id]);
+    setInvocationIds((ids) => (ids.includes(id) ? ids : [...ids, id]));
     setNestingAttemptKeys((keys) => {
       const next = new Map(keys);
       if (attemptKey) {
@@ -485,6 +485,7 @@ export function JournalV2({
     relatedEntriesByInvocation,
     lifecycleDataByInvocation,
     hiddenEntriesCount,
+    nestingHosts,
   } = useProcessedJournal(
     invocationId,
     data,
@@ -1035,6 +1036,7 @@ export function JournalV2({
             dataUpdatedAt={snapshotAt}
             isPending={isPending}
             error={apiError}
+            nestingHosts={nestingHosts}
             areAllInvocationsCompleted={areAllInvocationsCompleted}
             isLive={isLive}
             detail={detail}
@@ -1354,6 +1356,7 @@ export function JournalV2({
                           invocationId: entryInvocationId,
                           entry,
                           depth,
+                          isInStep,
                           parentCommand,
                         },
                         index,
@@ -1370,6 +1373,7 @@ export function JournalV2({
                               entry={entry}
                               depth={depth}
                               nextDepth={entriesWithoutInput[index + 1]?.depth}
+                              isInStep={isInStep}
                               parentCommand={parentCommand}
                             />
                           </ErrorBoundary>
@@ -1462,6 +1466,7 @@ function TimelineEngineJournalBridge({
   dataUpdatedAt,
   isPending,
   error,
+  nestingHosts,
   areAllInvocationsCompleted,
   isLive,
   detail,
@@ -1480,6 +1485,7 @@ function TimelineEngineJournalBridge({
   dataUpdatedAt: number;
   isPending: Record<string, boolean | undefined>;
   error?: Record<string, Error | null | undefined>;
+  nestingHosts: ReadonlyMap<string, string>;
   areAllInvocationsCompleted: boolean;
   isLive: boolean;
   detail: JournalDetail;
@@ -1501,6 +1507,7 @@ function TimelineEngineJournalBridge({
       dataUpdatedAt={dataUpdatedAt}
       isPending={isPending}
       error={error}
+      nestingHosts={nestingHosts}
       isLive={!areAllInvocationsCompleted && isLive}
       detail={detail}
       isFit={isFit}
@@ -1732,6 +1739,7 @@ const VirtualizedEntries = memo(function VirtualizedEntries({
         invocationId: entryInvocationId,
         entry,
         depth,
+        isInStep,
         parentCommand,
       } = combinedEntry;
       const invocation = data?.[entryInvocationId];
@@ -1767,6 +1775,7 @@ const VirtualizedEntries = memo(function VirtualizedEntries({
               entry={entry}
               depth={depth}
               nextDepth={entriesWithoutInput[virtualItem.index + 1]?.depth}
+              isInStep={isInStep}
               parentCommand={parentCommand}
               problemTone={problemTones?.get(
                 getProblemRowKey(combinedEntry) ?? '',

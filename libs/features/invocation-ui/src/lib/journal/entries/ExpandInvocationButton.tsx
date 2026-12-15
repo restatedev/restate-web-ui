@@ -24,6 +24,7 @@ export function ExpandInvocationButton({
     isPending,
     invocationIds,
     error: invocationsError,
+    nestingHosts,
   } = useJournalExpansionContext();
   const isCircularRef = useIsCircularRef(invocationId, parentInvocationId);
 
@@ -31,8 +32,10 @@ export function ExpandInvocationButton({
     return null;
   }
 
-  const isExpanded = !isCircularRef && invocationIds.includes(invocationId);
-  const invokedIsPending = isPending?.[invocationId];
+  const isHere = !attemptKey || nestingHosts?.get(invocationId) === attemptKey;
+  const isExpanded =
+    !isCircularRef && isHere && invocationIds.includes(invocationId);
+  const invokedIsPending = isHere && isPending?.[invocationId];
   const invokedError = invocationsError?.[invocationId];
 
   return (
@@ -44,7 +47,7 @@ export function ExpandInvocationButton({
       ) : (
         <Button
           onClick={() => {
-            if (invocationIds.includes(invocationId)) {
+            if (isExpanded) {
               removeInvocationId?.(invocationId);
             } else {
               addInvocationId?.(invocationId, attemptKey);

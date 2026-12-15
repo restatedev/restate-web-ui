@@ -278,6 +278,7 @@ interface JournalRowProps {
   entry?: JournalEntryV2;
   depth: number;
   nextDepth?: number;
+  isInStep?: boolean;
   parentCommand?: JournalEntryV2;
   compact?: boolean;
   showEventTime?: boolean;
@@ -308,6 +309,7 @@ function EntryContent({
   entry,
   depth,
   nextDepth,
+  isInStep = false,
   parentCommand,
   compact = false,
   showEventTime = false,
@@ -346,7 +348,7 @@ function EntryContent({
   if (!invocation || !entry) {
     return null;
   }
-  const isStepRow = Boolean(entry.attemptKey);
+  const isStepRow = Boolean(entry.attemptKey) || isInStep;
 
   const lineNumber =
     entry.category === 'command' && !isStepRow

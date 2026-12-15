@@ -259,5 +259,35 @@ describe('useProcessedJournal', () => {
     it('moves it to an open attempt once the clicked one is closed', () => {
       expect(nestedUnder(['attempt-2'], 'attempt-1')).toBe('attempt-2');
     });
+
+    it('names the attempt that holds the journal and lays its rows out as steps', () => {
+      const { result } = renderHook(() =>
+        useProcessedJournal(
+          'inv_root',
+          data,
+          COMPACT,
+          new Map(),
+          new Set(['inv_root:attempt-1', 'inv_root:attempt-3']),
+          new Map([['inv_child', 'attempt-1']]),
+        ),
+      );
+
+      expect(result.current.nestingHosts).toEqual(
+        new Map([['inv_child', 'attempt-1']]),
+      );
+      expect(
+        result.current.entriesWithoutInput.map(
+          ({ invocationId, depth, isInStep }) =>
+            `${depth} ${invocationId} ${isInStep ? 'in step' : ''}`.trim(),
+        ),
+      ).toEqual([
+        '0 inv_root',
+        '1 inv_root',
+        '2 inv_child in step',
+        '0 inv_root',
+        '0 inv_root',
+        '1 inv_root',
+      ]);
+    });
   });
 });
