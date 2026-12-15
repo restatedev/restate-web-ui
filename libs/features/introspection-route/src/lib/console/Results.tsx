@@ -52,7 +52,9 @@ const styles = tv({
     root: 'flex min-w-0 flex-col',
     bar: 'flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 px-4 text-xs text-muted',
     count: 'font-medium text-secondary tabular-nums',
-    meta: 'flex items-center gap-x-1.5 tabular-nums',
+    meta: 'flex items-center gap-x-1.5 whitespace-nowrap tabular-nums',
+    took: 'flex items-center gap-x-1.5 @max-xs/console-bar:hidden',
+    ranAt: 'flex items-center gap-x-1.5 @max-lg/console-bar:hidden',
     dot: 'text-subtle',
     actions: 'ml-auto flex items-center gap-1',
     pending: 'h-3 w-28',
@@ -75,7 +77,7 @@ const styles = tv({
     openButton:
       'absolute inset-0 flex items-center justify-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100',
     nullValue: 'font-mono text-2xs text-subtle',
-    edited: 'text-subtle',
+    edited: 'min-w-0 truncate text-subtle',
   },
   variants: {
     density: {
@@ -253,18 +255,27 @@ export function ResultsBar({
                   })}
                 </span>
               )}
-              <span aria-hidden className={s.dot()}>
-                ·
+              <span className={s.took()}>
+                <span aria-hidden className={s.dot()}>
+                  ·
+                </span>
+                <span>
+                  {formatMilliseconds(Math.round(current.durationMs))}
+                </span>
               </span>
-              <span>{formatMilliseconds(Math.round(current.durationMs))}</span>
-              <span aria-hidden className={s.dot()}>
-                ·
-              </span>
-              <span>
-                as of{' '}
-                <DateTooltip date={new Date(current.finishedAt)} title="Ran at">
-                  {formatCompactTime(new Date(current.finishedAt))}
-                </DateTooltip>
+              <span className={s.ranAt()}>
+                <span aria-hidden className={s.dot()}>
+                  ·
+                </span>
+                <span>
+                  as of{' '}
+                  <DateTooltip
+                    date={new Date(current.finishedAt)}
+                    title="Ran at"
+                  >
+                    {formatCompactTime(new Date(current.finishedAt))}
+                  </DateTooltip>
+                </span>
               </span>
             </span>
             {current.hasMore && onLoadMore && nextLimit && (

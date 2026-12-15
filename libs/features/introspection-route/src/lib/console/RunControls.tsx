@@ -84,12 +84,13 @@ function Elapsed({ startedAt }: { startedAt: number }) {
 
 const runBlockStyles = tv({
   slots: {
-    root: 'flex h-full w-40 shrink-0 border-r',
+    root: 'flex h-full w-40 shrink-0 border-r @max-sm/console-bar:w-32',
     run: 'flex h-full min-w-0 flex-1 cursor-default items-center justify-center gap-2 px-3.5 text-sm font-semibold -outline-offset-2 outline-focus transition-[background-color,color] duration-150 focus-visible:outline-2',
     more: 'flex w-6 shrink-0 cursor-default items-center justify-center -outline-offset-2 outline-focus transition-[background-color,color] duration-150 focus-visible:outline-2',
     stack: 'grid items-center justify-items-center',
     label: 'col-start-1 row-start-1 flex items-center gap-2',
     spinner: 'col-start-1 row-start-1',
+    keys: '@max-sm/console-bar:hidden',
   },
   variants: {
     isBusy: { true: { label: 'invisible' }, false: {} },
@@ -186,7 +187,9 @@ export function RunBlock({
         <span className={s.stack()}>
           <span className={s.label()}>
             Run
-            {(isBusy || !isDisabled) && <SubmitShortcutKey />}
+            {(isBusy || !isDisabled) && (
+              <SubmitShortcutKey className={s.keys()} />
+            )}
           </span>
           {isBusy && <Spinner size="sm" className={s.spinner()} />}
         </span>

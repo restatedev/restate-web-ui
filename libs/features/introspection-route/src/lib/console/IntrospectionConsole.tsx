@@ -64,7 +64,7 @@ const styles = tv({
       'flex min-w-0 flex-1 flex-col pb-6 [&_[data-panel-table-body-scroll]_:focus]:scroll-mb-[calc(var(--console-dock-height,0px)+0.5rem)]',
     dock: 'group/dock sticky bottom-0 z-40 flex flex-col border-t border-default bg-surface shadow-[0_-12px_32px_-24px_--theme(--box-shadow-color-default/30%)] data-[record-open]:border-transparent data-[record-open]:shadow-none',
     header:
-      'flex h-11 shrink-0 items-stretch bg-subtle transition-[opacity,visibility] duration-150 group-data-[record-open]/dock:invisible group-data-[record-open]/dock:opacity-0',
+      '@container/console-bar flex h-11 shrink-0 items-stretch bg-subtle transition-[opacity,visibility] duration-150 group-data-[record-open]/dock:invisible group-data-[record-open]/dock:opacity-0',
     tools: 'flex min-w-0 flex-1 items-center gap-1.5 px-2.5',
     preview:
       'min-w-0 flex-1 cursor-default truncate rounded-md px-2 py-1 text-left font-mono text-xs text-muted -outline-offset-2 outline-focus hover:bg-tint-subtle hover:text-secondary focus-visible:outline-2',

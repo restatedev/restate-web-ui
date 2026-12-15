@@ -196,6 +196,10 @@ const cardRowStyles = tv({
         label: 'text-2xs text-subtle',
       },
     },
+    truncateLabel: {
+      true: { label: 'min-w-0 shrink' },
+      false: {},
+    },
   },
   defaultVariants: { variant: 'default' },
 });
@@ -250,6 +254,8 @@ type CardLinkRowProps = PropsWithChildren<
     label?: ReactNode;
     variant?: 'hero' | 'default';
     showChevron?: boolean;
+    /** Lets a long label, such as an ID, shrink and cut so the value and chevron stay on its line. */
+    truncateLabel?: boolean;
     className?: string;
   } & (
     | {
@@ -271,12 +277,13 @@ export function CardLinkRow({
   label,
   variant,
   showChevron = true,
+  truncateLabel = false,
   allowsInteractiveChildren = false,
   labelAction,
   className,
   children,
 }: CardLinkRowProps) {
-  const styles = cardRowStyles({ variant });
+  const styles = cardRowStyles({ variant, truncateLabel });
   const chevron = showChevron ? (
     <Icon
       name={IconName.ChevronRight}

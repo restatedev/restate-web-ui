@@ -76,7 +76,7 @@ export function VirtualObjectLockHero({
           href={`${baseUrl}/invocations/${lockHolder.id}`}
           aria-label={`Open invocation ${lockHolder.id}`}
           allowsInteractiveChildren
-          className="flex-wrap gap-y-1"
+          truncateLabel
           labelAction={
             <Copy
               copyText={lockHolder.id}
@@ -88,11 +88,12 @@ export function VirtualObjectLockHero({
               id={lockHolder.id}
               popover={false}
               link={false}
+              truncateInMiddle
               className="w-fit max-w-full min-w-0 text-sm font-normal [&_svg]:text-subtle"
             />
           }
         >
-          <div className="min-w-0">
+          <div className="shrink-0">
             {invocation ? (
               <Status invocation={invocation} mini="md" timeline={false} />
             ) : fallbackStatus ? (
