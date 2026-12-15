@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import type { PropsWithChildren } from 'react';
 import { Button } from '@restate/ui-button';
 import { Chip, ChipSegment } from '@restate/ui-chip';
 import {
@@ -21,22 +21,31 @@ const styles = tv({
     nav: 'isolate flex max-w-full min-w-0 items-center gap-3 max-md:gap-2',
     icon: 'size-3 shrink-0 text-subtle',
     label: 'min-w-0 truncate',
-    back: 'group/back flex shrink-0 rounded-[0.625rem] no-underline focus-visible:outline-offset-0 md:rounded-b-none',
-    backRoot:
-      'bg-subtle text-xs font-medium text-secondary group-hover/back:bg-surface group-hover/back:text-primary group-active/back:bg-tint',
-    backSegment: 'px-2.5 pb-0.5 max-md:px-2 max-md:pb-0',
+    tab: 'group/tab flex min-w-0 rounded-[0.625rem] no-underline focus-visible:outline-offset-0 md:rounded-b-none',
+    tabRoot:
+      'bg-subtle group-hover/tab:bg-surface group-hover/tab:text-primary group-active/tab:bg-tint',
+    tabSegment: 'px-2.5 pb-0.5 max-md:px-2 max-md:pb-0',
     arrow: 'size-3.5 shrink-0 text-accent',
     section: 'whitespace-nowrap',
-    path: 'hidden min-w-0 items-center gap-2 pb-0.5 sm:flex',
+    path: 'hidden min-w-0 items-center gap-1 sm:flex',
     compact: 'shrink-0 sm:hidden',
-    ancestor:
-      'flex h-6 max-w-xs min-w-0 items-center gap-1.5 text-2xs font-normal text-tertiary no-underline underline-offset-2 hover:text-accent hover:underline [&_[data-crumb-label]]:font-mono',
     identity:
       'flex min-w-0 items-center gap-1.5 pb-0.5 text-2xs font-normal text-muted max-md:gap-1 max-md:pb-0 [&_[data-crumb-label]]:font-mono [&>button]:size-5 max-md:[&>button]:size-6.5',
   },
   variants: {
+    isList: {
+      true: { tab: 'shrink-0', tabRoot: 'text-xs font-medium text-secondary' },
+      false: {
+        tab: 'max-w-xs min-w-18',
+        tabRoot:
+          'min-w-18 text-2xs font-normal text-tertiary [&_[data-crumb-label]]:font-mono',
+        tabSegment: 'justify-center gap-1.5',
+      },
+    },
     hasAncestors: {
       true: {
+        nav: 'sm:gap-1',
+        identity: 'sm:ml-2',
         section: 'max-[360px]:hidden',
       },
     },
@@ -61,6 +70,31 @@ function PageCrumb({ crumb }: BreadcrumbComponentProps) {
     pages.find((page) => page.pattern === crumb.pattern)?.Content ??
     CrumbContent;
   return <Content crumb={crumb} />;
+}
+
+function BreadcrumbLink({
+  crumb,
+  preserveQueryParams,
+  children,
+}: PropsWithChildren<
+  BreadcrumbComponentProps & { preserveQueryParams?: string[] }
+>) {
+  const s = styles({ isList: crumb.kind === 'list' });
+  return (
+    <Link
+      href={crumb.href}
+      preserveQueryParams={preserveQueryParams}
+      variant="secondary"
+      aria-label={crumb.label}
+      className={s.tab()}
+    >
+      <Chip variant="tab" className={s.tabRoot()}>
+        <ChipSegment className={s.tabSegment()}>
+          {children ?? <PageCrumb crumb={crumb} />}
+        </ChipSegment>
+      </Chip>
+    </Link>
+  );
 }
 
 function BreadcrumbMenu({ crumbs }: { crumbs: TrailCrumb[] }) {
@@ -106,27 +140,17 @@ export function Breadcrumbs({
   const s = styles({ hasAncestors: ancestors.length > 0 });
   return (
     <nav aria-label="Breadcrumb" className={s.nav({ className })}>
-      <Link
-        href={list.href}
-        preserveQueryParams={preserveQueryParams}
-        variant="secondary"
-        aria-label={list.label}
-        className={s.back()}
-      >
-        <Chip variant="tab" className={s.backRoot()}>
-          <ChipSegment className={s.backSegment()}>
-            <span
-              className="flex h-full items-center justify-center"
-              title={`Back to ${list.label}`}
-            >
-              <Icon name={IconName.ArrowLeft} className={s.arrow()} />
-            </span>
-            <span data-location-section className={s.section()}>
-              {list.label}
-            </span>
-          </ChipSegment>
-        </Chip>
-      </Link>
+      <BreadcrumbLink crumb={list} preserveQueryParams={preserveQueryParams}>
+        <span
+          className="flex h-full items-center justify-center"
+          title={`Back to ${list.label}`}
+        >
+          <Icon name={IconName.ArrowLeft} className={s.arrow()} />
+        </span>
+        <span data-location-section className={s.section()}>
+          {list.label}
+        </span>
+      </BreadcrumbLink>
 
       {ancestors.length > 0 && (
         <>
@@ -138,23 +162,7 @@ export function Breadcrumbs({
               <BreadcrumbMenu crumbs={ancestors.slice(0, -2)} />
             )}
             {ancestors.slice(-2).map((crumb) => (
-              <Fragment key={crumb.pathname}>
-                <Link
-                  href={crumb.href}
-                  aria-label={crumb.label}
-                  variant="secondary"
-                  className={s.ancestor()}
-                >
-                  <PageCrumb crumb={crumb} />
-                </Link>
-                {(variant !== 'back' || crumb !== ancestors.at(-1)) && (
-                  <Icon
-                    name={IconName.ChevronRight}
-                    className={s.icon()}
-                    aria-hidden
-                  />
-                )}
-              </Fragment>
+              <BreadcrumbLink key={crumb.pathname} crumb={crumb} />
             ))}
           </div>
         </>

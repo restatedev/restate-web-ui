@@ -285,7 +285,11 @@ describe.each(['flat', 'back'] as const)(
       expect(listLink.getAttribute('href')).toBe(
         '/invocations?filter_status=paused',
       );
-      expect(screen.getAllByRole('link')).toHaveLength(2);
+      const links = screen.getAllByRole('link');
+      expect(links).toHaveLength(2);
+      for (const link of links) {
+        expect(link.querySelector('[data-chip-root]')).toBeTruthy();
+      }
       expect(screen.queryByRole('link', { name: 'inv-1' })).toBeNull();
       const currentLabel = screen.getByText('inv-1');
       const currentCrumb = currentLabel.closest('[aria-current="page"]');
@@ -295,7 +299,6 @@ describe.each(['flat', 'back'] as const)(
         expect(currentCrumb?.querySelector('[data-crumb-label]')).toBeNull();
       } else {
         expect(currentCrumb?.getAttribute('title')).toBe('inv-1');
-        expect(listLink.querySelector('[data-chip]')).toBeTruthy();
         expect(currentCrumb?.querySelector('[data-chip]')).toBeNull();
         expect(currentCrumb?.querySelector('svg')).toBeTruthy();
         expect(currentCrumb?.querySelector('[data-crumb-label]')).toBe(
