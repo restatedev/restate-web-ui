@@ -394,7 +394,7 @@ function inTreeOrder(steps: Step[]) {
     nested.forEach(visit);
   };
   roots.forEach(visit);
-  for (const rest of [...children.values()]) {
+  for (const rest of children.values()) {
     rest.forEach(visit);
   }
   return ordered;
