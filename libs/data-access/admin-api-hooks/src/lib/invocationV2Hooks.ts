@@ -436,6 +436,7 @@ export function useCompletedInvocationsTimelineV2(
 }
 
 export function useWaitingInvocationsV2(
+  body: components['schemas']['WaitingInvocationsV2RequestBody'],
   options?: HookQueryOptions<'/query/v2/invocations/waiting', 'post'>,
 ) {
   const enabled = useAPIStatus();
@@ -444,7 +445,7 @@ export function useWaitingInvocationsV2(
     'query',
     '/query/v2/invocations/waiting',
     'post',
-    { baseUrl, body: {} },
+    { baseUrl, body },
   );
   const result = useQuery({
     ...queryOptions,
@@ -457,6 +458,7 @@ export function useWaitingInvocationsV2(
 }
 
 export function useAttentionInvocationsV2(
+  body: components['schemas']['AttentionInvocationsV2RequestBody'],
   options?: HookQueryOptions<'/query/v2/invocations/attention', 'post'>,
 ) {
   const enabled = useAPIStatus();
@@ -465,7 +467,7 @@ export function useAttentionInvocationsV2(
     'query',
     '/query/v2/invocations/attention',
     'post',
-    { baseUrl, body: {} },
+    { baseUrl, body },
   );
   const result = useQuery({
     ...queryOptions,

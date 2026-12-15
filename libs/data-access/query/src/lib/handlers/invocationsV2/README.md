@@ -275,118 +275,86 @@ Sampled is the default mode. Time bounds are applied before `LIMIT S`.
 | VQueue exact   | `SELECT status, COUNT(*) FROM sys_vqueues WHERE stage = 'finished' AND entry_kind = 'invocation' [AND transitioned_at range] GROUP BY status` |
 | VQueue sampled | Aggregate `(SELECT status FROM sys_vqueues WHERE stage = 'finished' AND entry_kind = 'invocation' [AND transitioned_at range] LIMIT S)`       |
 
+## Overview checks
+
+The new Overview requires V2, entry indexes and stats tables. It refreshes
+gauges without scanning invocation entries. A complete, successful service
+stats summary fetched after mounting can start one detailed check automatically
+when it counts 1 to 50,000 invocations, including retained completions. A large
+or uncertain result leaves all entry reads behind **Load details once**. Those
+reads run in sequence on large environments. They never poll, retry or refresh
+on focus or reconnect. Refreshing details starts a new check, and changing the
+timeline range reads the new window.
+
+The time boundaries below use one browser timestamp. Independent SQL reads can
+observe different current states. Retention and purges affect all completion
+counts, including comparisons.
+
 ## `POST /query/v2/invocations/completed-timeline`
 
-Counts completions per bucket and outcome for the Overview chart, and per
-service for its By service view, in one query: `bucket` is `PT5M`, `PT1H` or
-`P1D`, at most 1,000 buckets from `startTime`. Rows of the second grouping set
-come back without a bucket.
-
-| Scenario              | Query shape                                                                                                                                                                                                                                                       |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| V2 with entry indexes | `SELECT date_bin(bucket, transitioned_at, startTime), target_service_name, status, COUNT(1) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= startTime GROUP BY GROUPING SETS ((date_bin(…), status), (target_service_name, status))` |
-
-Overview sends this, `waiting` and `attention` only on query engine V2 with
-entry indexes and stats tables (`readsInvocationEntryIndexes`). Other servers
-keep the Overview without them. The `transitioned_at` range reads the status
-transition index, so the cost follows the completions in the window, not
-everything kept. The grouping sets read the rows once: the per-service counts
-cost about as much as the chart alone.
+The chart and service totals come from one query over
+`sys_vqueue_entry_status` with `stage = 'finished' AND entry_kind = 'invocation'`
+and `transitioned_at >= startTime AND transitioned_at < endTime`. It groups by
+`GROUPING SETS ((date_bin(bucket, transitioned_at, startTime), status), (target_service_name, status))`.
+The second grouping set has no bucket. The API accepts `PT5M`, `PT1H` and
+`P1D` with at most 1,000 buckets. Overview requests 12 five-minute or 24 hourly
+intervals ending exactly at the detailed check time. Changing the window
+invalidates both sets of counts.
 
 ## `POST /query/v2/invocations/waiting`
 
-Due inbox entries per service, how many became due in the last hour, the time
-the longest-waiting one became due (the later of its last move into the inbox
-and its next run time), what the scheduler says holds their queues and, for
-queues waiting for a lock held 5 minutes or more, which invocations hold it. The due count and
-the blocked queues are read in parallel; the services of the blocked queues come
-from point reads of `sys_vqueue_meta` by queue id, and the reasons are grouped
-per service in the browser, so no query joins the two tables. When the scheduler
-can't be read, the response keeps the counts and sets `blockedIsUnavailable`;
-when only the lock holders can't be read, it sets `holdersIsUnavailable`.
+Reads `sys_scheduler WHERE status = 'blocked' LIMIT 10001`. Only the first
+10,000 queue IDs are used. An extra row sets `blockedIsPartial`. A scheduler
+error sets `blockedIsUnavailable` and still returns service totals.
 
-| Scenario     | Query shape                                                                                                                                                                                                                                                                            |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Due now      | `SELECT target_service_name, COUNT(1), SUM(CASE WHEN <due at> >= asOf - 1 hour THEN 1 ELSE 0 END), MIN(CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END) FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND next_at <= asOf GROUP BY target_service_name` |
-| Held by      | `SELECT id, blocked_on, num_inbox, blocked_on_json FROM sys_scheduler WHERE status = 'blocked' LIMIT 10000`, then `SELECT id, service_name FROM sys_vqueue_meta WHERE id IN (…)`                                                                                                       |
-| Lock holders | For queues blocked on a lock: `SELECT scope, lock_name, acquired_at, acquired_by FROM sys_locks WHERE lock_name IN (…)`, then `SELECT entry_id, target_service_name, target_handler_name, status FROM sys_vqueue_entry_status WHERE entry_id IN (holders)`                             |
+The due query scans the inbox once, filtering `sys_vqueue_entry_status` by
+`stage = 'inbox' AND entry_kind = 'invocation' AND next_at <= asOf`.
+It groups by service and the queue ID when that ID is in the scheduler result.
+Other due entries are grouped per service with an unknown reason. Each group's
+age and last-hour count use the later of `next_at` and `transitioned_at`.
+Scheduled entries in the same queue do not contribute until due.
 
-The due query reads the whole inbox: no index serves `next_at` yet. `sys_locks`
-holds only the locks held right now, and the holders are point reads. Locks
-acquired less than 5 minutes before `asOf` are dropped before those reads, so a
-handler whose locks are usually held for a moment doesn't count every waiter
-when one of its locks gets stuck.
+For queues blocked on a lock, read `sys_locks` by lock name and match the
+scope and name together. Look up the resulting `acquired_by` invocation IDs
+in `sys_vqueue_entry_status`, requiring `has_lock = TRUE`. Missing or stale
+holders set `holdersIsUnavailable`. Show the exact holder when available,
+otherwise the queue. The Problems threshold is five minutes since the oldest
+entry became due. A paused holder appears immediately.
 
 ## `POST /query/v2/invocations/attention`
 
-The invocations that the Problems card on Overview lists, per service and handler:
-paused, backing off in the inbox, running again after failed attempts, running
-for 15 minutes or more without errors, failing more often than usual in the
-last hour, and pinned to a deployment that is no longer registered (one group
-per service and deployment). Each group says how many joined it in the last hour
-and when the oldest was created, or for paused groups when the first one paused,
-and up to ten groups carry the latest error of one of their invocations, the
-newest groups first. The sample is the latest invocation of the last hour, or
-for a group without one the smallest id, which keeps the same sample, and so the
-same row, from one refresh to the next. Since 1.8.2 an
-entry's status follows from its stage, so `status IN ('paused', 'backing-off')`
-is exactly the paused stage plus the inbox entries backing off. Retries that a
-deployment handles without the scheduler stay `running` with no errors counted.
+With an empty body the handler reads only gauges and the registry.
 
-| Scenario           | Query shape                                                                                                                                                                                                                                                   |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Problems           | `SELECT target_service_name, target_handler_name, status, COUNT(1), MIN(created_at), MIN(entry_id), SUM(CASE WHEN created_at >= now - 1 hour …) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') GROUP BY 1, 2, 3`                      |
-| Paused since       | `SELECT target_service_name, target_handler_name, MIN(transitioned_at) FROM sys_vqueue_entry_status WHERE status = 'paused' GROUP BY 1, 2`                                                                                                                    |
-| Recent samples     | `SELECT target_service_name, target_handler_name, status, COUNT(1), first_value(entry_id ORDER BY transitioned_at DESC) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND transitioned_at >= now - 1 hour GROUP BY 1, 2, 3`          |
-| Running            | `SELECT target_service_name, target_handler_name, <counts, oldest and a sample of retried entries>, <counts and oldest of the other entries running since 15 minutes or more> FROM sys_vqueue_entry_status WHERE stage = 'running' GROUP BY 1, 2`             |
-| Recent completions | `SELECT target_service_name, target_handler_name, status, COUNT(1), first_value(entry_id ORDER BY transitioned_at DESC) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND transitioned_at >= now - 1 hour GROUP BY 1, 2, 3`                           |
-| Kept completions   | `SELECT service_name, handler, status, SUM(num_entries) FROM sys_service_stats WHERE stage = 'finished' GROUP BY 1, 2, 3`                                                                                                                                     |
-| Pinned deployments | `SELECT deployment_id, service_name, status, SUM(num_entries) FROM sys_deployment_stats WHERE stage IN ('inbox', 'running', 'suspended', 'paused') GROUP BY 1, 2, 3`, and `GET /deployments`                                                                  |
-| Pinned problems    | Only when deleted deployments hold paused or backing-off invocations: `SELECT target_service_name, target_handler_name, status, COUNT(1) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND deployment IN (deleted) GROUP BY 1, 2, 3` |
-| Latest error times | `SELECT id, MAX(appended_at) FROM sys_journal_events WHERE id IN (samples) AND event_type IN ('Paused', 'TransientError') GROUP BY id`                                                                                                                        |
-| Latest errors      | `SELECT id, event_type, appended_at, event_json FROM sys_journal_events WHERE id IN (samples) AND event_type IN (...) AND appended_at IN (latest times)`                                                                                                      |
-| Failures           | `SELECT id, completion_failure, completion_failure_code, completed_at FROM sys_invocation_status WHERE id IN (failed samples)`                                                                                                                                |
+- `sys_service_stats` gives current paused and backing-off invocations grouped
+  by service, handler and status.
+- `sys_deployment_stats` gives unfinished pinned invocations grouped by
+  deployment, service and status. Comparing with `GET /deployments` identifies
+  missing deployments. Those groups can overlap status groups. A pin does not
+  imply a compatible replacement deployment.
 
-Every read is bounded by what it reports, not by everything kept: the problems
-read the status-and-creation index of the paused and backing-off entries only,
-the recent reads take the last hour of the status transition index, so their
-cost follows the last hour's traffic (about 20 ms for 9,000 completions on a
-lab), the running read takes the running stage, and the stats don't grow with
-the history. Adding
-`created_at` to a `transitioned_at` range read would make it scan the table: the
-transition index doesn't hold it, which is why the problems and the recent
-samples are two reads. For the same reason the time the first invocation paused
-is its own read: with `transitioned_at` the problems read scans the table
-instead of the `entry_by_status_created` index (checked on a lab with
-`EXPLAIN ANALYZE`), while the paused-only read uses `entry_by_status_transitioned`.
+An explicit `asOf` requests details. Three independent reads of
+`sys_vqueue_entry_status` restrict `entry_kind = 'invocation'`.
 
-A running entry counts as retried when `num_errors > 0` and it never suspended
-or paused. The error counters never reset, so without that an invocation that
-failed once before it suspended would count as retrying on every later run.
-Retried entries don't count as running long.
+- `status IN ('paused', 'backing-off')` replaces service gauges with counts,
+  oldest current transition and number whose current transition was in the
+  last hour. Selecting `transitioned_at` without `created_at` or `deployment`
+  allows the status transition index to serve this read.
+- `stage = 'running'` counts entries with `num_errors > 0` and attempts
+  started at least 15 minutes earlier. These sets can overlap. Error counters
+  persist across pauses and suspensions.
+- `stage = 'finished'` reads the two hours before `asOf`. For each handler
+  with failures in the latest hour, compare two adjacent one-hour windows.
+  Only `failed` contributes to the numerator. The denominator includes all
+  retained completions, including cancelled and killed invocations. An empty
+  previous window supplies no baseline.
 
-A handler is failing more than usual when it failed at least 5 times in the last
-hour and its failure rate is at least 3 times its rate over the earlier kept
-completions and 2 points above it; with fewer than 20 earlier completions to
-compare with, a rate of 10 % is enough.
-
-Paused and backing-off invocations pinned to a deleted deployment are taken out
-of their handler's group, so each one is counted once, in the deleted-deployment
-row. The deployment stats have no handler column, so a second read counts them
-per handler, and only when those stats show some. It scans the paused and
-backing-off entries (about 100 ms for 19,000 of them on a lab), because the
-status index doesn't hold the deployment; adding `deployment` to the problems
-read would make every refresh scan the same way. Running invocations on a
-deleted deployment can still show as running long or retrying while their
-current attempt lasts.
-
-The running, failure and deployment checks are best effort: when one fails,
-the others come back and `unavailable` names it. Samples and errors are best
-effort too.
-
-The errors are read in two steps because an invocation that retried for days
-can keep tens of thousands of `TransientError` events (35,000 and 9 MB for one
-invocation on a 1.8.1 lab): the first step returns only times.
+Up to ten of the largest groups receive an example. The example is the latest
+transition in the group with entry ID as a tiebreaker. Completion errors come
+from `sys_invocation_status` by ID. For pause and retry examples, read the
+latest `Paused` or `TransientError` time by ID in `sys_journal_events` before
+fetching matching events. This avoids transferring the full retry history.
+Examples never determine group membership or the scope of a bulk action.
+Failed checks are listed in `unavailable`. Other checks still return results.
 
 ## Point APIs
 

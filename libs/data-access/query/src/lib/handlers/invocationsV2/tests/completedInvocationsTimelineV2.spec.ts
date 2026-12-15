@@ -53,6 +53,7 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
 
     const response = await post('/v2/invocations/completed-timeline', {
       startTime: '2026-01-01T00:00:00.000Z',
+      endTime: '2026-01-02T00:00:00.000Z',
       bucket: 'PT1H',
     });
 
@@ -64,8 +65,8 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
               status,
               COUNT(1) AS count
             FROM sys_vqueue_entry_status
-            WHERE stage = 'finished'
-              AND transitioned_at >= '2026-01-01T00:00:00.000Z'
+            WHERE stage = 'finished' AND entry_kind = 'invocation'
+              AND transitioned_at >= '2026-01-01T00:00:00.000Z' AND transitioned_at < '2026-01-02T00:00:00.000Z'
             GROUP BY GROUPING SETS (
               (date_bin(INTERVAL '1 hour', transitioned_at, TIMESTAMP '2026-01-01T00:00:00.000Z'), status),
               (target_service_name, status)
@@ -74,6 +75,7 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
     `);
     expect(await response.json()).toMatchObject({
       startTime: '2026-01-01T00:00:00.000Z',
+      endTime: '2026-01-02T00:00:00.000Z',
       bucket: 'PT1H',
       buckets: [
         { start: '2026-01-01T00:00:00.000Z', outcome: 'killed', count: 1 },
@@ -88,17 +90,30 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
     });
   });
 
+  it('rejects an empty or inverted window before querying', async () => {
+    const result = await post('/v2/invocations/completed-timeline', {
+      startTime: '2026-01-02T00:00:00.000Z',
+      endTime: '2026-01-02T00:00:00.000Z',
+      bucket: 'PT5M',
+    });
+    expect(result.status).toBe(400);
+    expect(sql).toEqual([]);
+  });
+
   it('rejects an unknown bucket, a bad start and too many buckets', async () => {
     const unknownBucket = await post('/v2/invocations/completed-timeline', {
       startTime: '2026-01-01T00:00:00.000Z',
+      endTime: '2026-01-02T00:00:00.000Z',
       bucket: 'PT1M',
     });
     const badStart = await post('/v2/invocations/completed-timeline', {
       startTime: 'yesterday',
+      endTime: '2026-01-02T00:00:00.000Z',
       bucket: 'PT1H',
     });
     const tooMany = await post('/v2/invocations/completed-timeline', {
       startTime: '2025-01-01T00:00:00.000Z',
+      endTime: '2026-01-02T00:00:00.000Z',
       bucket: 'PT5M',
     });
 

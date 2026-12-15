@@ -46,7 +46,7 @@ function toOutcome(status: unknown): Outcome | undefined {
 
 export async function completedInvocationsTimelineV2(
   this: QueryContext,
-  { startTime, bucket }: CompletedInvocationsTimelineV2Args,
+  { startTime, endTime, bucket }: CompletedInvocationsTimelineV2Args,
 ): Promise<Response> {
   const size = BUCKETS[bucket as keyof typeof BUCKETS];
   if (!size) return badRequest('bucket must be PT5M, PT1H or P1D');
@@ -54,7 +54,11 @@ export async function completedInvocationsTimelineV2(
   if (!Number.isFinite(start.getTime())) {
     return badRequest('startTime must be a date-time');
   }
-  if ((Date.now() - start.getTime()) / size.ms > MAX_BUCKETS) {
+  const end = new Date(endTime);
+  if (!Number.isFinite(end.getTime()) || end <= start)
+    return badRequest('endTime must be a date-time after startTime');
+  const endIso = end.toISOString();
+  if ((end.getTime() - start.getTime()) / size.ms > MAX_BUCKETS) {
     return badRequest(`The range can span at most ${MAX_BUCKETS} buckets`);
   }
   const startIso = start.toISOString();
@@ -68,8 +72,8 @@ export async function completedInvocationsTimelineV2(
         status,
         COUNT(1) AS count
       FROM sys_vqueue_entry_status
-      WHERE stage = 'finished'
-        AND transitioned_at >= ${sqlString(startIso)}
+      WHERE stage = 'finished' AND entry_kind = 'invocation'
+        AND transitioned_at >= ${sqlString(startIso)} AND transitioned_at < ${sqlString(endIso)}
       GROUP BY GROUPING SETS (
         (${bucketStart}, status),
         (target_service_name, status)
@@ -115,6 +119,7 @@ export async function completedInvocationsTimelineV2(
 
   return Response.json({
     startTime: startIso,
+    endTime: endIso,
     bucket,
     buckets,
     services,

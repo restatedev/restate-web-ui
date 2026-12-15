@@ -1,45 +1,29 @@
-import { useEffect, useMemo, useState } from 'react';
-import { keepPreviousData } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
 import { useCompletedInvocationsTimelineV2 } from '@restate/data-access-admin-api-hooks';
-import { getOverviewRefreshMeta } from '@restate/data-access-admin-api';
 import {
   buildCompletedTimelineRows,
   coversCompletedTimelineWindow,
-  getCompletedTimelineCurrentStart,
-  getCompletedTimelineRefetchInterval,
-  getCompletedTimelineServices,
   getCompletedTimelineWindow,
   sumCompletedTimeline,
   type CompletedTimelineRange,
 } from './completedTimeline';
 
-const OVERVIEW_REFRESH_META = getOverviewRefreshMeta();
-const CLOCK_INTERVAL = 30_000;
-
-export function useCompletedTimeline() {
-  const [range, setRange] = useState<CompletedTimelineRange>('P1D');
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), CLOCK_INTERVAL);
-    return () => clearInterval(interval);
-  }, []);
-  const currentStart = getCompletedTimelineCurrentStart(range, now);
+export function useCompletedTimeline(asOf: string) {
+  const [range, setRange] = useState<CompletedTimelineRange>('PT1H');
   const window = useMemo(
-    () => getCompletedTimelineWindow(range, currentStart),
-    [range, currentStart],
+    () => getCompletedTimelineWindow(range, Date.parse(asOf)),
+    [range, asOf],
   );
-
   const query = useCompletedInvocationsTimelineV2(
-    { startTime: window.startTime, bucket: window.bucket },
+    { startTime: window.startTime, endTime: asOf, bucket: window.bucket },
     {
-      placeholderData: keepPreviousData,
-      refetchInterval: (query) =>
-        getCompletedTimelineRefetchInterval(query.state.data?.queryDurationMs),
       refetchOnWindowFocus: false,
-      meta: OVERVIEW_REFRESH_META,
+      refetchOnReconnect: false,
+      refetchOnMount: false,
+      staleTime: 'static',
+      retry: false,
     },
   );
-
   const data = coversCompletedTimelineWindow(window, query.data)
     ? query.data
     : undefined;
@@ -55,7 +39,7 @@ export function useCompletedTimeline() {
     window,
     rows,
     totals,
-    services: getCompletedTimelineServices(window, data),
+    services: data?.services,
     isLoading: !data && !query.isError,
     isError: query.isError,
     error: query.error,

@@ -100,7 +100,7 @@ describe('createSystemHealthMonitor', () => {
     ]);
   });
 
-  it('leaves paused, retrying and waiting invocations to the Problems card while it is shown', async () => {
+  it('keeps independent global checks when the Problems query is active', async () => {
     const client = new QueryClient();
     cleanup = createSystemHealthMonitor(client).cleanup;
 
@@ -109,7 +109,7 @@ describe('createSystemHealthMonitor', () => {
 
     const hideProblems = showProblems(client);
     await fetchSummary(client, 'all', SUMMARY_WITH_STUCK_WORK);
-    expect(issueLabels()).toEqual([]);
+    expect(issueLabels()).toHaveLength(4);
 
     hideProblems();
     await fetchSummary(client, 'all', SUMMARY_WITH_STUCK_WORK);

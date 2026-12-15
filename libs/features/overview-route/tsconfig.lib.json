@@ -74,12 +74,6 @@
       "path": "../service-target/tsconfig.lib.json"
     },
     {
-      "path": "../invocations-route/tsconfig.lib.json"
-    },
-    {
-      "path": "../batch-operations/tsconfig.lib.json"
-    },
-    {
       "path": "../../ui/heading/tsconfig.lib.json"
     },
     {

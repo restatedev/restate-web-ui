@@ -12,13 +12,13 @@ export const COMPLETED_TIMELINE_RANGES = [
     value: 'PT1H',
     label: '1h',
     contextLabel: 'Past hour',
-    title: 'Completed per 5 minutes',
+    title: 'Retained · 5 min',
   },
   {
     value: 'P1D',
     label: '24h',
     contextLabel: 'Past 24 hours',
-    title: 'Completed per hour',
+    title: 'Retained · hourly',
   },
 ] as const satisfies readonly {
   value: CompletedTimelineRange;
@@ -54,41 +54,18 @@ export type CompletedTimelineWindow = {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-export function getCompletedTimelineCurrentStart(
-  range: CompletedTimelineRange,
-  now: number,
-) {
-  if (range === 'PT1H') return Math.floor(now / (5 * MINUTE)) * 5 * MINUTE;
-  const current = new Date(now);
-  current.setMinutes(0, 0, 0);
-  return current.getTime();
-}
-
 export function getCompletedTimelineWindow(
   range: CompletedTimelineRange,
-  currentStart: number,
+  end: number,
 ): CompletedTimelineWindow {
-  if (range === 'PT1H') {
-    const starts = Array.from(
-      { length: 12 },
-      (_, index) => currentStart - (11 - index) * 5 * MINUTE,
-    );
-    return {
-      startTime: new Date(starts[0] ?? currentStart).toISOString(),
-      bucket: 'PT5M',
-      starts,
-      end: currentStart + 5 * MINUTE,
-    };
-  }
-  const starts = Array.from(
-    { length: 24 },
-    (_, index) => currentStart - (23 - index) * HOUR,
-  );
+  const size = range === 'PT1H' ? 5 * MINUTE : HOUR;
+  const length = range === 'PT1H' ? 12 : 24;
+  const start = end - length * size;
   return {
-    startTime: new Date(starts[0] ?? currentStart).toISOString(),
-    bucket: 'PT1H',
-    starts,
-    end: currentStart + HOUR,
+    startTime: new Date(start).toISOString(),
+    bucket: range === 'PT1H' ? 'PT5M' : 'PT1H',
+    starts: Array.from({ length }, (_, i) => start + i * size),
+    end,
   };
 }
 
@@ -135,25 +112,9 @@ export function coversCompletedTimelineWindow(
 ) {
   return (
     response?.bucket === window.bucket &&
-    Date.parse(response.startTime) <= Date.parse(window.startTime)
+    response.startTime === window.startTime &&
+    Date.parse(response.endTime) === window.end
   );
-}
-
-const BUCKET_LENGTHS: Record<TimelineBucketSize, number> = {
-  PT5M: 5 * MINUTE,
-  PT1H: HOUR,
-  P1D: 24 * HOUR,
-};
-
-export function getCompletedTimelineServices(
-  window: CompletedTimelineWindow,
-  response: TimelineResponse | undefined,
-) {
-  if (response?.bucket !== window.bucket) return undefined;
-  const behind = Date.parse(window.startTime) - Date.parse(response.startTime);
-  return behind >= 0 && behind <= BUCKET_LENGTHS[window.bucket]
-    ? response.services
-    : undefined;
 }
 
 export function buildCompletedTimelineRows(
@@ -214,18 +175,6 @@ export function sumCompletedTimeline(rows: CompletedTimelineRow[]) {
     }
   }
   return totals;
-}
-
-const MIN_REFETCH_INTERVAL = 30_000;
-const MAX_REFETCH_INTERVAL = 600_000;
-
-export function getCompletedTimelineRefetchInterval(
-  queryDurationMs: number | undefined,
-) {
-  return Math.min(
-    MAX_REFETCH_INTERVAL,
-    Math.max(MIN_REFETCH_INTERVAL, (queryDurationMs ?? 0) * 20),
-  );
 }
 
 const AXIS_STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];

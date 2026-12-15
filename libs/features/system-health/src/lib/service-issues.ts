@@ -97,7 +97,21 @@ export function getGlobalIssues(
   globalStatusCounts: Map<string, number>,
   { showsProblems = false }: { showsProblems?: boolean } = {},
 ): ServiceIssue[] {
-  return showsProblems ? [] : checkSlaThresholds(globalStatusCounts);
+  const issues = checkSlaThresholds(globalStatusCounts);
+  if (!showsProblems) return issues;
+  const count = (status: string) => globalStatusCounts.get(status) ?? 0;
+  const completed = TERMINAL_INVOCATION_STATUSES.reduce(
+    (sum, key) => sum + count(key),
+    0,
+  );
+  return issues.map((issue) =>
+    issue.status === 'failed'
+      ? {
+          ...issue,
+          label: `${count('failed')} failed, ${count('cancelled')} cancelled and ${count('killed')} killed out of ${completed} retained completions`,
+        }
+      : issue,
+  );
 }
 
 export function issuesSortScore(issues: ServiceIssue[]): number {

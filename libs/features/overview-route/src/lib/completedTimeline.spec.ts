@@ -3,9 +3,7 @@ import {
   COMPLETED_TIMELINE_OUTCOMES,
   buildCompletedTimelineRows,
   coversCompletedTimelineWindow,
-  getCompletedTimelineServices,
   getCompletedTimelineAxis,
-  getCompletedTimelineCurrentStart,
   getCompletedTimelineWindow,
   getCompletionsByService,
   stackCompletedTimelineRows,
@@ -13,86 +11,52 @@ import {
   type CompletedTimelineRow,
 } from './completedTimeline';
 
-function windowAt(range: 'PT1H' | 'P1D', now: number) {
-  return getCompletedTimelineWindow(
-    range,
-    getCompletedTimelineCurrentStart(range, now),
-  );
-}
-
+const windowAt = getCompletedTimelineWindow;
 describe('completed timeline', () => {
-  it('ends the past hour with the five-minute step that is still filling', () => {
-    const window = windowAt('PT1H', Date.parse('2026-12-03T12:43:10.000Z'));
-
-    expect(window.bucket).toBe('PT5M');
-    expect(window.starts).toHaveLength(12);
-    expect(window.startTime).toBe('2026-12-03T11:45:00.000Z');
-    expect(window.end).toBe(Date.parse('2026-12-03T12:45:00.000Z'));
-  });
-
-  it('uses local hours for the past 24 hours', () => {
-    const now = new Date(2026, 11, 3, 13, 40).getTime();
+  it('uses the exact last hour and day, including unaligned snapshot times', () => {
+    const now = Date.parse('2026-12-03T12:43:10.123Z');
+    const hour = windowAt('PT1H', now);
+    expect(hour.bucket).toBe('PT5M');
+    expect(hour.starts).toHaveLength(12);
+    expect(hour.startTime).toBe('2026-12-03T11:43:10.123Z');
+    expect(hour.starts.at(-1)).toBe(now - 5 * 60_000);
+    expect(hour.end).toBe(now);
     const day = windowAt('P1D', now);
-
     expect(day.bucket).toBe('PT1H');
     expect(day.starts).toHaveLength(24);
-    expect(day.starts.at(-1)).toBe(new Date(2026, 11, 3, 13).getTime());
-    expect(day.end).toBe(new Date(2026, 11, 3, 14).getTime());
+    expect(day.startTime).toBe('2026-12-02T12:43:10.123Z');
+    expect(day.starts.at(-1)).toBe(now - 60 * 60_000);
+    expect(day.end).toBe(now);
   });
 
-  it('reuses earlier data only when it covers the whole window at the same step', () => {
-    const now = Date.parse('2026-12-03T12:43:10.000Z');
+  it('rejects stale totals unless start, end and bucket match exactly', () => {
+    const now = Date.parse('2026-12-03T12:43:10.123Z');
     const day = windowAt('P1D', now);
-    const earlier = windowAt('P1D', now - 2 * 60 * 60 * 1000);
-    const response = (startTime: string, bucket: 'PT5M' | 'PT1H') => ({
-      startTime,
-      bucket,
+    const data = {
+      startTime: day.startTime,
+      endTime: new Date(now).toISOString(),
+      bucket: day.bucket,
       buckets: [],
       services: [],
       queryDurationMs: 1,
-    });
-
+    };
+    expect(coversCompletedTimelineWindow(day, data)).toBe(true);
     expect(
-      coversCompletedTimelineWindow(day, response(earlier.startTime, 'PT1H')),
-    ).toBe(true);
-    expect(
-      coversCompletedTimelineWindow(earlier, response(day.startTime, 'PT1H')),
+      coversCompletedTimelineWindow(day, {
+        ...data,
+        startTime: windowAt('P1D', now - 1).startTime,
+      }),
     ).toBe(false);
     expect(
-      coversCompletedTimelineWindow(day, response(earlier.startTime, 'PT5M')),
+      coversCompletedTimelineWindow(day, {
+        ...data,
+        endTime: new Date(now - 1).toISOString(),
+      }),
+    ).toBe(false);
+    expect(
+      coversCompletedTimelineWindow(day, { ...data, bucket: 'PT5M' }),
     ).toBe(false);
     expect(coversCompletedTimelineWindow(day, undefined)).toBe(false);
-  });
-
-  it('keeps service totals only from this window or the poll before it moved', () => {
-    const now = Date.parse('2026-12-03T12:43:10.000Z');
-    const day = windowAt('P1D', now);
-    const hour = 60 * 60 * 1000;
-    const services = [
-      { service: 'Payments', outcome: 'succeeded' as const, count: 1 },
-    ];
-    const response = (startTime: number, bucket: 'PT5M' | 'PT1H' = 'PT1H') => ({
-      startTime: new Date(startTime).toISOString(),
-      bucket,
-      buckets: [],
-      services,
-      queryDurationMs: 1,
-    });
-    const dayStart = Date.parse(day.startTime);
-
-    expect(getCompletedTimelineServices(day, response(dayStart))).toBe(
-      services,
-    );
-    expect(getCompletedTimelineServices(day, response(dayStart - hour))).toBe(
-      services,
-    );
-    expect(
-      getCompletedTimelineServices(day, response(dayStart - 2 * hour)),
-    ).toBeUndefined();
-    expect(
-      getCompletedTimelineServices(day, response(dayStart, 'PT5M')),
-    ).toBeUndefined();
-    expect(getCompletedTimelineServices(day, undefined)).toBeUndefined();
   });
 
   it('sums the shown outcomes per service, busiest first', () => {
@@ -132,9 +96,10 @@ describe('completed timeline', () => {
   });
 
   it('places buckets by start time, fills the gaps and stacks the outcomes', () => {
-    const window = windowAt('PT1H', Date.parse('2026-12-03T12:43:10.000Z'));
+    const window = windowAt('PT1H', Date.parse('2026-12-03T12:45:00.000Z'));
     const rows = buildCompletedTimelineRows(window, {
       startTime: window.startTime,
+      endTime: new Date(window.end).toISOString(),
       bucket: 'PT5M',
       queryDurationMs: 12,
       services: [],
@@ -170,9 +135,10 @@ describe('completed timeline', () => {
   });
 
   it('stacks only the outcomes left in the legend', () => {
-    const window = windowAt('PT1H', Date.parse('2026-12-03T12:43:10.000Z'));
+    const window = windowAt('PT1H', Date.parse('2026-12-03T12:45:00.000Z'));
     const rows = buildCompletedTimelineRows(window, {
       startTime: window.startTime,
+      endTime: new Date(window.end).toISOString(),
       bucket: 'PT5M',
       queryDurationMs: 12,
       services: [],
