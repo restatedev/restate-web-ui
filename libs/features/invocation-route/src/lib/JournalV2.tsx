@@ -105,6 +105,7 @@ import {
   getFocusInvocationId,
   getFocusViewport,
   getInitialInvocationIds,
+  getJournalScrollBounds,
 } from './journalFocus';
 import { getRowKeys, getRowGroup } from './journalRowKeys';
 import {
@@ -299,6 +300,16 @@ export interface JournalV2Props {
   // Tenant view hides the SQL introspection link; the main app keeps it by default.
   showIntrospection?: boolean;
   withVqueueSnapshot?: boolean;
+}
+
+function journalScrollBounds(list: HTMLElement) {
+  const stickyHeight = getComputedStyle(list).getPropertyValue(
+    '--cp-sticky-area-height',
+  );
+  return getJournalScrollBounds(
+    window.innerHeight,
+    Number.parseFloat(stickyHeight) || 0,
+  );
 }
 
 export function JournalV2({
@@ -679,7 +690,7 @@ export function JournalV2({
         row.start -
         scrollMargin +
         row.size / 2 -
-        window.innerHeight / 2,
+        journalScrollBounds(list).center,
     });
   }, [
     withTimeline,
@@ -751,7 +762,7 @@ export function JournalV2({
         window.scrollY +
         row.start -
         scrollMargin -
-        window.innerHeight / 3,
+        journalScrollBounds(list).focus,
     });
   }, [
     withTimeline,
@@ -780,19 +791,12 @@ export function JournalV2({
     const rowTop =
       listRect.top + (row ? row.start - scrollMargin : target * 36);
     const rowBottom = rowTop + (row?.size ?? 36);
-    const visibleTop =
-      (document.querySelector('[data-journal-header]')?.getBoundingClientRect()
-        .bottom ?? 0) + 8;
-    const visibleBottom = window.innerHeight - 96;
-    if (rowTop >= visibleTop && rowBottom <= visibleBottom) {
+    const { top, bottom, center } = journalScrollBounds(list);
+    if (rowTop >= top && rowBottom <= bottom) {
       return;
     }
     window.scrollTo({
-      top:
-        listRect.top +
-        window.scrollY +
-        rowCenter(target) -
-        window.innerHeight / 2,
+      top: listRect.top + window.scrollY + rowCenter(target) - center,
     });
   };
   const goToProblem = (direction: 1 | -1) => {
@@ -809,7 +813,8 @@ export function JournalV2({
             shownProblemRows.length
         ];
     } else {
-      const center = window.scrollY + window.innerHeight / 2 - listTop;
+      const center =
+        window.scrollY + journalScrollBounds(list).center - listTop;
       target =
         direction === 1
           ? (shownProblemRows.find((index) => rowCenter(index) > center + 1) ??

@@ -3,7 +3,26 @@ import {
   getFocusInvocationId,
   getFocusViewport,
   getInitialInvocationIds,
+  getJournalScrollBounds,
 } from './journalFocus';
+
+describe('getJournalScrollBounds', () => {
+  it.each([568, 667, 768])(
+    'keeps linked entries and problems below the wrapped toolbar at %i px',
+    (height) => {
+      const { top, bottom, center, focus } = getJournalScrollBounds(
+        height,
+        347,
+      );
+      expect(top).toBe(355);
+      expect(bottom).toBe(height - 96);
+      expect(focus).toBeGreaterThanOrEqual(top);
+      expect(focus + 36).toBeLessThanOrEqual(bottom);
+      expect(center - 18).toBeGreaterThanOrEqual(top);
+      expect(center + 18).toBeLessThanOrEqual(bottom);
+    },
+  );
+});
 
 describe('getInitialInvocationIds', () => {
   it('puts the opened invocation first and drops duplicates and blanks', () => {
