@@ -49,8 +49,7 @@ export function flowControlTabs(
 export function FlowControlHeader() {
   return (
     <ListPageHeader icon={IconName.FlowControl} title="Flow control">
-      Configure flow-control policies and inspect limit usage, capacity, and
-      VQueue activity across scopes and limit keys.{' '}
+      Set concurrency limits, check usage, and inspect queues.{' '}
       <Link
         href="https://docs.restate.dev/services/flow-control"
         variant="secondary"

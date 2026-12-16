@@ -121,6 +121,7 @@ export function AddQueryTrigger({
   popoverPlacement,
   showSectionTitle,
   tagsPlacement,
+  clearAction,
   maxVisibleChips,
   chipOverflowStrategy,
 }: {
@@ -147,9 +148,10 @@ export function AddQueryTrigger({
   popoverClassName?: string;
   popoverPlacement?: 'bottom' | 'bottom start' | 'bottom end';
   showSectionTitle?: boolean;
-  tagsPlacement?: 'inside' | 'outside';
+  tagsPlacement?: 'inside' | 'outside' | 'after';
+  clearAction?: ReactNode;
   maxVisibleChips?: number | 'auto';
-  chipOverflowStrategy?: 'partial' | 'all';
+  chipOverflowStrategy?: 'partial' | 'all' | 'fit';
 }) {
   const { query, schema, newId, setNewId, multiple, canRemoveItem } =
     use(QueryBuilderContext);
@@ -193,6 +195,13 @@ export function AddQueryTrigger({
     return null;
   }
 
+  const applied = query.items.filter(
+    ({ id }) => id !== newId && !isItemHidden?.(id),
+  );
+  const showClear =
+    applied.length > 1 ||
+    (applied[0] && canRemoveItem?.(applied[0].id) === false);
+
   return (
     <FormFieldMultiCombobox<QueryClause<QueryClauseType>>
       selectedList={query}
@@ -220,6 +229,7 @@ export function AddQueryTrigger({
       popoverPlacement={popoverPlacement}
       showSectionTitle={showSectionTitle}
       tagsPlacement={tagsPlacement}
+      tagAction={showClear ? clearAction : undefined}
       maxVisibleTags={maxVisibleChips}
       tagOverflowStrategy={newId ? 'partial' : chipOverflowStrategy}
       overflowItemLabel="filter"

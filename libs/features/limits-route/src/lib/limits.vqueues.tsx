@@ -13,7 +13,6 @@ import {
   AddFilterTrigger,
   FilterBuilder,
   FilterChip,
-  FilteredResultsCaption,
   QueryClause,
   QueryClauseType,
   readFilterClauses,
@@ -142,7 +141,7 @@ function VQueuesComponent() {
     <>
       <Form
         ref={formRef}
-        className="hidden min-w-0 flex-auto sm:block"
+        className="min-w-0 flex-auto"
         onSubmit={(event) => {
           event.preventDefault();
           setSearchParams(writeFilterClauses(searchParams, query.items), {
@@ -157,6 +156,14 @@ function VQueuesComponent() {
             title="VQueue filters"
             onInputSubmit={applyVQueueId}
             onItemRemove={scheduleSubmit}
+            onClear={
+              hasFilters
+                ? () =>
+                    setSearchParams(writeFilterClauses(searchParams, []), {
+                      preventScrollReset: true,
+                    })
+                : undefined
+            }
             renderOption={renderFilterOption}
           >
             {(props) => (
@@ -178,7 +185,7 @@ function VQueuesComponent() {
             aria-label={
               vqueues.isFetching ? 'Refreshing VQueues' : 'Refresh VQueues'
             }
-            size="sm"
+            size="lg"
             onClick={() => void vqueues.refetch()}
             disabled={vqueues.isFetching}
           >
@@ -194,22 +201,12 @@ function VQueuesComponent() {
       </Tooltip>
     </>
   );
-  const filteredResultsCaption = hasFilters ? (
-    <FilteredResultsCaption
-      noun="VQueues"
-      onClear={() =>
-        setSearchParams(writeFilterClauses(searchParams, []), {
-          preventScrollReset: true,
-        })
-      }
-    />
-  ) : undefined;
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <FlowControlHeader />
       <ContentPanel tabs={flowControlTabs(baseUrl, 'vqueues')}>
-        <ContentPanelToolbar variant="search">
+        <ContentPanelToolbar variant="search" className="max-sm:flex-wrap">
           {pageToolbar}
         </ContentPanelToolbar>
         <ContentPanelBody bottomSpace>
@@ -219,7 +216,6 @@ function VQueuesComponent() {
               vqueues={allVqueues}
               isLoading={vqueues.isFetching}
               error={vqueues.error as Error | null}
-              caption={filteredResultsCaption}
               dependencies={[searchString, vqueues.isFetching]}
               sortDescriptor={sortDescriptor}
               onSortChange={setSortDescriptor}

@@ -55,6 +55,7 @@ import {
 export interface PanelTableColumn<TId extends string = string> {
   id: TId;
   name: ReactNode;
+  numeric?: boolean;
   isRowHeader?: boolean;
   allowsSorting?: boolean;
   preferredSortDirection?: SortDescriptor['direction'];
@@ -483,6 +484,7 @@ export function PanelTable<
           key={col.id}
           id={columnKey(col.id)}
           isRowHeader={col.isRowHeader}
+          numeric={col.numeric}
           allowsSorting={
             variant === 'stickyHeader' &&
             Boolean(onSortChange) &&
@@ -544,8 +546,9 @@ export function PanelTable<
       const width = columnWidths.get(columnKey(col.id)) ?? col.width ?? 120;
       const bar = Math.min(width - 24, Math.round(width * 0.6));
       if (!col.hideLabel && bar >= 12) {
+        const barX = x + (col.numeric ? width - 8 - bar : 8);
         shapes.push(
-          `<rect x='${x + 8}' y='${barY}' width='${bar}' height='${barHeight}' rx='6'/>`,
+          `<rect x='${barX}' y='${barY}' width='${bar}' height='${barHeight}' rx='6'/>`,
         );
       }
       x += width;
@@ -596,6 +599,7 @@ export function PanelTable<
         error={error}
         isLoading={isLoading}
         numOfColumns={dataTableColumns.length}
+        loadingColumns={dataTableColumns}
         numOfRows={numOfRows}
         emptyPlaceholder={emptyPlaceholder}
         hasLoadingLeadingCell

@@ -6,10 +6,10 @@ import { tv } from '@restate/util-styles';
 import type { PastRetries } from './problemRows';
 
 const styles = tv({
-  base: 'mx-1 flex shrink-0 items-center gap-0.5 self-center rounded-md px-1 py-0 font-sans text-2xs leading-5 text-warning hover:bg-warning-subtle',
+  base: 'mx-1 flex h-5 shrink-0 items-center gap-1 self-center rounded-md border border-warning bg-warning-subtle px-1.5 py-0 font-sans text-xs leading-none font-medium text-warning-strong tabular-nums hover:bg-warning/15',
   variants: {
     isExpanded: {
-      true: 'bg-warning-subtle',
+      true: 'border-warning-strong bg-warning/15',
       false: '',
     },
   },
@@ -52,7 +52,7 @@ export function PastRetriesBadge({
         aria-expanded={isExpanded}
         className={styles({ isExpanded })}
       >
-        <Icon name={IconName.Retry} size="xs" />
+        <Icon name={IconName.Retry} size="xs" className="stroke-[2.25]" />
         {formatNumber(count)}
       </Button>
     </HoverTooltip>

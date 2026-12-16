@@ -35,7 +35,7 @@ export interface JournalProblemsBarProps {
 
 const modeStyles = tv({
   slots: {
-    base: 'mr-auto flex min-w-0 items-center gap-2 self-end',
+    base: 'mr-auto flex min-w-0 items-center gap-2 self-end max-md:flex-wrap',
     group:
       'inline-flex shrink-0 items-stretch rounded-xl border-[0.5px] border-tint-subtle bg-tint-subtle shadow-[inset_0_1px_0px_0px_--theme(--box-shadow-color-default/3%)]',
     divider: 'my-1.5 border-l border-tint',

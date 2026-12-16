@@ -1,8 +1,15 @@
 import { act, render, screen } from '@testing-library/react';
 import { IconName } from '@restate/ui-icons';
-import { createMemoryRouter, Outlet, RouterProvider } from 'react-router';
-import { Breadcrumbs } from './Breadcrumbs';
+import { registerTransientQueryParams } from '@restate/util-panel';
+import {
+  createMemoryRouter,
+  type InitialEntry,
+  Outlet,
+  RouterProvider,
+} from 'react-router';
+import { Breadcrumbs, type BreadcrumbsVariant } from './Breadcrumbs';
 import { BreadcrumbsProvider, useBreadcrumbs } from './BreadcrumbsProvider';
+import { getListSearch } from './store';
 import type { PageDefinition } from './types';
 
 const pages: PageDefinition[] = [
@@ -16,6 +23,7 @@ const pages: PageDefinition[] = [
   {
     pattern: '/invocations/:id',
     kind: 'detail',
+    currentOnly: true,
     resource: 'invocations',
     label: (params) => params['id'] ?? '',
     icon: IconName.Invocation,
@@ -25,6 +33,13 @@ const pages: PageDefinition[] = [
     kind: 'list',
     resource: 'services',
     label: 'Services',
+    icon: IconName.Box,
+  },
+  {
+    pattern: '/services/:service',
+    kind: 'detail',
+    resource: 'services',
+    label: (params) => params['service'] ?? '',
     icon: IconName.Box,
   },
 ];
@@ -41,9 +56,9 @@ function TrailProbe() {
 }
 
 function createTestRouter(
-  initialPath = '/invocations',
+  initialPath: InitialEntry = '/invocations',
   testPages = pages,
-  variant?: 'chips' | 'flat',
+  variant?: BreadcrumbsVariant,
 ) {
   return createMemoryRouter(
     [
@@ -59,6 +74,7 @@ function createTestRouter(
           { path: '/invocations', element: null },
           { path: '/invocations/:id', element: null },
           { path: '/services', element: null },
+          { path: '/services/:service', element: null },
           { path: '/features', element: null },
         ],
       },
@@ -85,7 +101,7 @@ describe('BreadcrumbsProvider', () => {
     window.sessionStorage.clear();
   });
 
-  it('should build the trail while navigating and mark the current crumb', async () => {
+  it('should show the list and the current page while navigating', async () => {
     const router = createTestRouter();
     render(<RouterProvider router={router} />);
     expect(trail()).toBe('Invocations*');
@@ -94,7 +110,42 @@ describe('BreadcrumbsProvider', () => {
     expect(trail()).toBe('Invocations / inv-1*');
 
     await navigate(router, '/invocations/inv-2');
-    expect(trail()).toBe('Invocations / inv-1 / inv-2*');
+    expect(trail()).toBe('Invocations / inv-2*');
+  });
+
+  it('keeps the filtered service path while following calls and going back', async () => {
+    const list = '/services?filter_type=workflow';
+    const service = '/services/Checkout?tab=handlers';
+    const router = createTestRouter(list);
+    const { unmount } = render(<RouterProvider router={router} />);
+    await navigate(router, service);
+    await navigate(router, '/invocations/inv-1');
+    await navigate(router, '/invocations/inv-2');
+
+    expect(trail()).toBe('Services / Checkout / inv-2*');
+    expect(
+      screen.getByRole('link', { name: 'Services' }).getAttribute('href'),
+    ).toBe(list);
+    expect(
+      screen.getByRole('link', { name: 'Checkout' }).getAttribute('href'),
+    ).toBe(service);
+    expect(screen.queryByText('inv-1')).toBeNull();
+    expect(screen.getByTitle('inv-2').getAttribute('aria-current')).toBe(
+      'page',
+    );
+
+    await navigate(router, '/invocations');
+    await navigate(router, -1);
+    expect(trail()).toBe('Services / Checkout / inv-2*');
+    await navigate(router, -1);
+    expect(trail()).toBe('Services / Checkout / inv-1*');
+    await navigate(router, 1);
+    expect(trail()).toBe('Services / Checkout / inv-2*');
+
+    unmount();
+    const reloaded = createTestRouter(router.state.location);
+    render(<RouterProvider router={reloaded} />);
+    expect(trail()).toBe('Services / Checkout / inv-2*');
   });
 
   it('should reset on list pages', async () => {
@@ -105,50 +156,19 @@ describe('BreadcrumbsProvider', () => {
     expect(trail()).toBe('Services*');
   });
 
-  it('should restore each history entry on back/forward instead of recomputing', async () => {
+  it('should follow back and forward navigation', async () => {
     const router = createTestRouter();
     render(<RouterProvider router={router} />);
     await navigate(router, '/invocations/inv-1');
+    await navigate(router, '/invocations/inv-2');
     await navigate(router, '/services');
 
     await navigate(router, -1);
-    expect(trail()).toBe('Invocations / inv-1*');
-
-    await navigate(router, 1);
-    expect(trail()).toBe('Services*');
-  });
-
-  it('should restore deep trails when walking back through details', async () => {
-    const router = createTestRouter();
-    render(<RouterProvider router={router} />);
-    await navigate(router, '/invocations/inv-1');
-    await navigate(router, '/invocations/inv-2');
-    await navigate(router, '/invocations/inv-3');
-
-    await navigate(router, -1);
-    expect(trail()).toBe('Invocations / inv-1 / inv-2*');
+    expect(trail()).toBe('Invocations / inv-2*');
     await navigate(router, -1);
     expect(trail()).toBe('Invocations / inv-1*');
     await navigate(router, 1);
-    expect(trail()).toBe('Invocations / inv-1 / inv-2*');
-  });
-
-  it('should restore the pre-loop trail when going back after a cycle truncation', async () => {
-    const router = createTestRouter();
-    render(<RouterProvider router={router} />);
-    await navigate(router, '/invocations/inv-1');
-    await navigate(router, '/invocations/inv-2');
-    await navigate(router, '/invocations/inv-3');
-    expect(trail()).toBe('Invocations / inv-1 / inv-2 / inv-3*');
-
-    await navigate(router, '/invocations/inv-1');
-    expect(trail()).toBe('Invocations / inv-1*');
-
-    await navigate(router, -1);
-    expect(trail()).toBe('Invocations / inv-1 / inv-2 / inv-3*');
-
-    await navigate(router, 1);
-    expect(trail()).toBe('Invocations / inv-1*');
+    expect(trail()).toBe('Invocations / inv-2*');
   });
 
   it('should keep the query params the list was left with in the list crumb href', async () => {
@@ -164,6 +184,37 @@ describe('BreadcrumbsProvider', () => {
     expect(listLink.getAttribute('href')).toBe(
       '/invocations?filter_status=running&sort_field=modified_at',
     );
+  });
+
+  it('stores filters without dialog params for lists with a trailing slash', async () => {
+    registerTransientQueryParams('confirm-test');
+    const router = createTestRouter(
+      '/invocations/?filter_status=paused&confirm-test=inv-1',
+    );
+    render(<RouterProvider router={router} />);
+    expect(getListSearch('/invocations')).toBe('?filter_status=paused');
+    await navigate(router, '/invocations/inv-1');
+    expect(
+      screen.getByRole('link', { name: 'Invocations' }).getAttribute('href'),
+    ).toBe('/invocations?filter_status=paused');
+  });
+
+  it('recovers the saved list query on direct entry after visiting another list', async () => {
+    const router = createTestRouter('/invocations?filter_status=running');
+    const { unmount } = render(<RouterProvider router={router} />);
+    await navigate(router, '/invocations/inv-1');
+    await navigate(router, '/services');
+    await navigate(router, '/invocations/inv-2');
+    expect(trail()).toBe('Services / inv-2*');
+    expect(
+      screen.getByRole('link', { name: 'Services' }).getAttribute('href'),
+    ).toBe('/services');
+    unmount();
+
+    render(<RouterProvider router={createTestRouter('/invocations/inv-3')} />);
+    expect(
+      screen.getByRole('link', { name: /Invocations/ }).getAttribute('href'),
+    ).toBe('/invocations?filter_status=running');
   });
 
   it('should render custom crumb content configured for a page type', async () => {
@@ -183,33 +234,17 @@ describe('BreadcrumbsProvider', () => {
     expect(screen.getByTestId('custom-crumb').textContent).toBe('inv-1!');
   });
 
-  it('should synthesize the list on direct entry to a detail page', () => {
+  it('should put the list before a detail page on direct entry', () => {
     const router = createTestRouter('/invocations/inv-9');
     render(<RouterProvider router={router} />);
     expect(trail()).toBe('Invocations / inv-9*');
-  });
-
-  it('should collapse long trails into edge crumbs plus dropdowns', async () => {
-    const router = createTestRouter();
-    render(<RouterProvider router={router} />);
-    for (let i = 1; i <= 5; i++) {
-      await navigate(router, `/invocations/inv-${i}`);
-    }
-    expect(trail()).toBe(
-      'Invocations / inv-1 / inv-2 / inv-3 / inv-4 / inv-5*',
+    const link = screen.getByRole('link', { name: 'Invocations' });
+    expect(link.querySelector('[data-location-section]')?.textContent).toBe(
+      'Invocations',
     );
-
-    expect(screen.getByRole('link', { name: 'Invocations' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'inv-1' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'inv-4' })).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'inv-2' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'inv-3' })).toBeNull();
-    expect(
-      screen.getByRole('button', { name: 'Show 2 more pages' }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: 'Show 4 more pages' }),
-    ).toBeTruthy();
+    expect(screen.getByTitle('inv-9').getAttribute('aria-current')).toBe(
+      'page',
+    );
   });
 
   it('should clear the trail on unclassified pages', async () => {
@@ -220,42 +255,51 @@ describe('BreadcrumbsProvider', () => {
   });
 });
 
-describe('Breadcrumbs flat variant', () => {
-  beforeEach(() => {
-    window.sessionStorage.clear();
-  });
+describe.each(['flat', 'back'] as const)(
+  'Breadcrumbs %s variant',
+  (variant) => {
+    beforeEach(() => {
+      window.sessionStorage.clear();
+    });
 
-  it('should render crumbs as flat links with a bordered current crumb', async () => {
-    const router = createTestRouter('/invocations', pages, 'flat');
-    render(<RouterProvider router={router} />);
-    await navigate(router, '/invocations/inv-1');
+    it('keeps the filtered list link and the current ID after a cross-page visit', async () => {
+      const router = createTestRouter(
+        '/invocations?filter_status=paused',
+        pages,
+        variant,
+      );
+      render(<RouterProvider router={router} />);
+      await navigate(router, '/invocations/inv-2');
+      await navigate(router, '/services/Checkout');
+      expect(trail()).toBe('Invocations / Checkout*');
+      await navigate(router, '/invocations/inv-1');
+      expect(trail()).toBe('Invocations / Checkout / inv-1*');
 
-    const listLink = screen.getByRole('link', { name: 'Invocations' });
-    expect(listLink.getAttribute('href')).toBe('/invocations');
-    expect(screen.queryByRole('link', { name: 'inv-1' })).toBeNull();
-    const currentLabel = screen.getByText('inv-1');
-    const currentCrumb = currentLabel.closest('[aria-current="page"]');
-    expect(currentCrumb).toBeTruthy();
-    expect(currentCrumb?.querySelector('[data-chip]')).toBeTruthy();
-  });
-
-  it('should keep the collapse dropdowns in the flat variant', async () => {
-    const router = createTestRouter('/invocations', pages, 'flat');
-    render(<RouterProvider router={router} />);
-    for (let i = 1; i <= 5; i++) {
-      await navigate(router, `/invocations/inv-${i}`);
-    }
-
-    expect(screen.getByRole('link', { name: 'Invocations' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'inv-1' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'inv-4' })).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'inv-2' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'inv-3' })).toBeNull();
-    expect(
-      screen.getByRole('button', { name: 'Show 2 more pages' }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: 'Show 4 more pages' }),
-    ).toBeTruthy();
-  });
-});
+      const listLink = screen.getByRole('link', { name: 'Invocations' });
+      expect(listLink.querySelector('svg')).toBeTruthy();
+      expect(listLink.getAttribute('href')).toBe(
+        '/invocations?filter_status=paused',
+      );
+      const links = screen.getAllByRole('link');
+      expect(links).toHaveLength(2);
+      for (const link of links) {
+        expect(link.querySelector('[data-chip-root]')).toBeTruthy();
+      }
+      expect(screen.queryByRole('link', { name: 'inv-1' })).toBeNull();
+      const currentLabel = screen.getByText('inv-1');
+      const currentCrumb = currentLabel.closest('[aria-current="page"]');
+      expect(currentCrumb).toBeTruthy();
+      if (variant === 'back') {
+        expect(currentCrumb?.classList.contains('sr-only')).toBe(true);
+        expect(currentCrumb?.querySelector('[data-crumb-label]')).toBeNull();
+      } else {
+        expect(currentCrumb?.getAttribute('title')).toBe('inv-1');
+        expect(currentCrumb?.querySelector('[data-chip]')).toBeNull();
+        expect(currentCrumb?.querySelector('svg')).toBeTruthy();
+        expect(currentCrumb?.querySelector('[data-crumb-label]')).toBe(
+          currentLabel,
+        );
+      }
+    });
+  },
+);

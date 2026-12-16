@@ -259,7 +259,7 @@ export function FilterChip({
   }
 
   if (appearance === 'light' || appearance === 'segments') {
-    const hasRemove = Boolean(showRemove && onRemove);
+    const hasRemove = Boolean(!isNew && showRemove && onRemove);
     return (
       <ChipGroup className={lightGroupStyles({ className })}>
         <EditFilterTrigger
@@ -298,11 +298,11 @@ export function FilterChip({
                 size="xs"
                 className="text-accent"
               />
-              <span className="shrink-0 font-medium whitespace-nowrap text-accent-strong">
+              <span className="truncate font-medium text-accent-strong">
                 {item.label}
               </span>
             </ChipSegment>
-            {item.operationLabel && (
+            {!isNew && item.operationLabel && (
               <ChipSegment className={lightOperationStyles({ appearance })}>
                 {item.operationLabel}
                 {!hasValue && (
@@ -314,7 +314,7 @@ export function FilterChip({
                 )}
               </ChipSegment>
             )}
-            {(hasValue || !item.operationLabel) && (
+            {!isNew && (hasValue || !item.operationLabel) && (
               <ChipSegment className="gap-0.5 px-2.5">
                 <span
                   className={lightValueStyles({
@@ -462,7 +462,7 @@ function EditFilterTrigger({
     const isEmptyAnySelection =
       clause.type === 'STRING_LIST' &&
       (clause.value.operation === 'IN' || clause.value.operation === 'NOT_IN');
-    if (!clause.isValid && !isEmptyAnySelection) {
+    if (!clause.isValid && (isNew || !isEmptyAnySelection)) {
       onRemove?.();
     }
     finish();

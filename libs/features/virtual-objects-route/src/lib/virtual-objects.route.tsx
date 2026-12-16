@@ -1,6 +1,6 @@
+import { IconName } from '@restate/ui-icons';
 import { useServiceCatalog } from '@restate/data-access-admin-api-hooks';
 import { ContentPanel, isTabStateParam } from '@restate/ui-content-panel';
-import { IconName } from '@restate/ui-icons';
 import { ListPageHeader } from '@restate/ui-layout';
 import { Link } from '@restate/ui-link';
 import type { RailNavGroup } from '@restate/ui-rail';
@@ -31,10 +31,7 @@ function serviceHref(
 function VirtualObjectsHeader() {
   return (
     <ListPageHeader icon={IconName.VirtualObject} title="Virtual Objects">
-      Virtual Objects are stateful entities identified by a service, key, and
-      optional scope. Each instance has persistent K/V state. Restate runs at
-      most one exclusive handler at a time per instance, while shared handlers
-      can run concurrently.{' '}
+      Open an object by key to inspect its inbox, lock holder, and state.{' '}
       <Link
         href="https://docs.restate.dev/foundations/services#virtual-object"
         variant="secondary"

@@ -31,11 +31,7 @@ export function ServicesGroupBy() {
   return (
     <Dropdown>
       <DropdownTrigger>
-        <Button
-          variant="secondary"
-          size="xs"
-          className="shrink-0 py-0.5 pr-2 pl-1.5 text-sm"
-        >
+        <Button variant="ghost" size="lg">
           <span className="flex max-w-44 min-w-0 items-center gap-1.5">
             <Icon name={IconName.Rows3} size="sm" tone="dimmed" />
             <span className="min-w-0 truncate max-lg:sr-only">

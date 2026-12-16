@@ -43,9 +43,6 @@
       "path": "../chip/tsconfig.lib.json"
     },
     {
-      "path": "../button/tsconfig.lib.json"
-    },
-    {
       "path": "../keyboard/tsconfig.lib.json"
     },
     {
@@ -61,13 +58,19 @@
       "path": "../query-builder/tsconfig.lib.json"
     },
     {
-      "path": "../icons/tsconfig.lib.json"
-    },
-    {
       "path": "../form-field/tsconfig.lib.json"
     },
     {
       "path": "../dropdown/tsconfig.lib.json"
+    },
+    {
+      "path": "../tooltip/tsconfig.lib.json"
+    },
+    {
+      "path": "../icons/tsconfig.lib.json"
+    },
+    {
+      "path": "../button/tsconfig.lib.json"
     }
   ]
 }

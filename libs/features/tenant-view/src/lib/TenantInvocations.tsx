@@ -62,7 +62,7 @@ const columns: PanelTableColumn<Column>[] = [
   { id: 'id', name: 'Invocation', isRowHeader: true, defaultWidth: 190 },
   { id: 'created_at', name: 'Created at', defaultWidth: 120 },
   { id: 'modified_at', name: 'Modified at', defaultWidth: 120 },
-  { id: 'duration', name: 'Duration', defaultWidth: 110 },
+  { id: 'duration', name: 'Duration', numeric: true, defaultWidth: 110 },
   { id: 'target', name: 'Target', minWidth: 240 },
   { id: 'status', name: 'Status', minWidth: 320 },
   { id: 'actions', name: 'Actions', width: 40, hideLabel: true },
@@ -227,7 +227,7 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
           <span className="font-mono">{scope}</span>.
         </ListPageHeader>
         <ContentPanel>
-          <ContentPanelToolbar className="items-center gap-2 px-3 pb-1">
+          <ContentPanelToolbar variant="search" className="flex-wrap">
             <TenantFilters
               key={`${service}:${status.join(',')}`}
               service={service}
@@ -250,7 +250,7 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
               <Button
                 variant="icon"
                 aria-label="Refresh invocations"
-                size="sm"
+                size="lg"
                 disabled={isFetching || summary.isFetching}
                 onClick={() => {
                   void refetch();

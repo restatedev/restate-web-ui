@@ -43,9 +43,6 @@
       "path": "../../util/styles/tsconfig.lib.json"
     },
     {
-      "path": "../popover/tsconfig.lib.json"
-    },
-    {
       "path": "../link/tsconfig.lib.json"
     },
     {

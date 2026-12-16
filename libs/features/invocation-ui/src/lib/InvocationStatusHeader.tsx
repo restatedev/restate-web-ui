@@ -34,6 +34,7 @@ export function InvocationStatusHeader({
   status,
   className,
   trail,
+  actions,
   children,
   ...iconProps
 }: PropsWithChildren<{
@@ -41,6 +42,7 @@ export function InvocationStatusHeader({
   status?: string;
   className?: string;
   trail?: ReactNode;
+  actions?: ReactNode;
 }> &
   HeaderIconProps) {
   return (
@@ -48,6 +50,7 @@ export function InvocationStatusHeader({
       intent={getInvocationStatusIntent(invocation, status)}
       className={className}
       trail={trail}
+      actions={actions}
       {...iconProps}
     >
       {children}

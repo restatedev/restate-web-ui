@@ -1,4 +1,4 @@
-import { generatePath, matchPath, type Params } from 'react-router';
+import { generatePath, matchPath, parsePath, type Params } from 'react-router';
 import { stripTransientSearch } from '@restate/util-panel';
 import type { Crumb, PageDefinition } from './types';
 
@@ -15,24 +15,18 @@ export function classify(
 ): ClassifiedPage | undefined {
   for (const page of pages) {
     const match = matchPath(page.pattern, pathname);
-    if (match) {
-      return { page, params: match.params };
+    if (!match) continue;
+    const params: Record<string, string | undefined> = {};
+    for (const [key, value] of Object.entries(match.params)) {
+      try {
+        params[key] = value === undefined ? value : decodeURIComponent(value);
+      } catch {
+        params[key] = value;
+      }
     }
+    return { page, params };
   }
   return undefined;
-}
-
-function synthesizeListCrumb(
-  list: PageDefinition,
-  detailParams: Params,
-): Crumb | undefined {
-  try {
-    const pathname = generatePath(list.pattern, detailParams);
-    const params = matchPath(list.pattern, pathname)?.params ?? {};
-    return createCrumb({ page: list, params }, pathname, '');
-  } catch {
-    return undefined;
-  }
 }
 
 function createCrumb(
@@ -57,48 +51,84 @@ function createCrumb(
   };
 }
 
-export function sanitizeCrumb(crumb: Crumb): Crumb {
-  const queryIndex = crumb.href.indexOf('?');
-  if (queryIndex === -1) {
-    return crumb;
+function resourceListCrumb(
+  pages: PageDefinition[],
+  current: Crumb,
+  getListSearch?: (pathname: string) => string | undefined,
+): Crumb | undefined {
+  const list = pages.find(
+    (page) => page.kind === 'list' && page.resource === current.resource,
+  );
+  if (!list) return;
+  try {
+    const pathname = generatePath(list.pattern, current.params);
+    const params = classify([list], pathname)?.params ?? {};
+    return createCrumb(
+      { page: list, params },
+      pathname,
+      getListSearch?.(pathname) ?? '',
+    );
+  } catch {
+    return undefined;
   }
-  const search = stripTransientSearch(crumb.href.slice(queryIndex));
-  const href = `${crumb.href.slice(0, queryIndex)}${search}`;
-  return href === crumb.href ? crumb : { ...crumb, href };
 }
 
-export function computeNextTrail({
+export function restoreParents(
+  pages: PageDefinition[],
+  hrefs: string[],
+): Crumb[] {
+  const parents: Crumb[] = [];
+  for (const href of hrefs) {
+    const { pathname, search = '' } = parsePath(href);
+    if (!pathname || !pathname.startsWith('/') || pathname.startsWith('//'))
+      return [];
+    const matched = classify(pages, pathname);
+    if (!matched) return [];
+    parents.push(createCrumb(matched, pathname, search));
+  }
+  return parents;
+}
+
+export function computeTrail({
   pages,
-  prevTrail = [],
   pathname,
   search = '',
+  getListSearch,
+  prevTrail = [],
 }: {
   pages: PageDefinition[];
-  prevTrail?: Crumb[];
   pathname: string;
   search?: string;
+  getListSearch?: (pathname: string) => string | undefined;
+  prevTrail?: Crumb[];
 }): Crumb[] {
   const matched = classify(pages, pathname);
   if (!matched) {
     return [];
   }
-  const current = createCrumb(matched, pathname, search);
   if (matched.page.kind === 'list') {
-    return [current];
+    return [createCrumb(matched, pathname.replace(/\/+$/, '') || '/', search)];
   }
-
-  const cycleIndex = prevTrail.findIndex(
-    (crumb) => crumb.pathname === pathname,
-  );
-  if (cycleIndex >= 0) {
-    return [...prevTrail.slice(0, cycleIndex), current];
-  }
-  if (prevTrail.length === 0) {
-    const list = pages.find(
-      (page) => page.kind === 'list' && page.resource === matched.page.resource,
+  const current = createCrumb(matched, pathname, search);
+  const root = prevTrail[0];
+  const sameContext =
+    root &&
+    (root.kind !== 'list' ||
+      Object.entries(root.params).every(
+        ([key, value]) => current.params[key] === value,
+      ));
+  if (sameContext && pages.some((page) => page.pattern === root.pattern)) {
+    const parents = prevTrail.filter(
+      (crumb) =>
+        !pages.find((page) => page.pattern === crumb.pattern)?.currentOnly,
     );
-    const listCrumb = list && synthesizeListCrumb(list, matched.params);
-    return listCrumb ? [listCrumb, current] : [current];
+    const cycle = parents.findIndex((crumb) => crumb.pathname === pathname);
+    if (cycle >= 0) return [...parents.slice(0, cycle), current];
+    if (parents.length >= MAX_TRAIL_LENGTH) {
+      parents.splice(1, parents.length - MAX_TRAIL_LENGTH + 1);
+    }
+    if (parents.length) return [...parents, current];
   }
-  return [...prevTrail, current].slice(-MAX_TRAIL_LENGTH);
+  const list = resourceListCrumb(pages, current, getListSearch);
+  return list ? [list, current] : [current];
 }

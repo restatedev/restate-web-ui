@@ -6,6 +6,7 @@ import {
 import { ServiceTarget } from '@restate/features-service-target';
 import { StateStatsCard } from '@restate/features-state-object-route';
 import {
+  formatWorkflowRunIdentity,
   workflowScopeFromSearch,
   type WorkflowRunIdentity,
 } from '@restate/features-workflow-run';
@@ -79,13 +80,24 @@ function Component() {
     <SnapshotTimeProvider
       lastSnapshot={Math.max(dataUpdatedAt, statsDataUpdatedAt)}
     >
-      <div className="flex min-h-0 flex-1 flex-col pt-4 [--cp-toolbar-top:5rem] [--cp-toolbar-tuck:5rem] max-md:[--cp-toolbar-top:calc(0.75rem+var(--header-height,3.5rem)+0.5rem)] max-md:[--cp-toolbar-tuck:var(--cp-toolbar-top)]">
+      <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        <h1 className="sr-only">
+          Workflow {formatWorkflowRunIdentity(identity)}
+        </h1>
         <InvocationStatusHeader
+          actions={
+            runInvocation && (
+              <Actions
+                invocation={runInvocation}
+                mini={false}
+                className="rounded-l-lg text-sm"
+                splitClassName="rounded-r-lg"
+              />
+            )
+          }
           invocation={runInvocation}
-          icon={IconName.Workflow}
-          iconLabel="Workflow"
           className="min-w-0"
-          trail={<Breadcrumbs variant="flat" />}
+          trail={<Breadcrumbs />}
         >
           <ServiceTarget
             scope={scope}
@@ -96,22 +108,12 @@ function Component() {
             variant="header"
             className="min-w-0 flex-[0_1_auto]"
           />
-          {runInvocation && (
-            <div className="ml-auto shrink-0">
-              <Actions
-                invocation={runInvocation}
-                mini={false}
-                className="rounded-l-lg text-[0.9375rem]"
-                splitClassName="rounded-r-lg"
-              />
-            </div>
-          )}
         </InvocationStatusHeader>
         {data && !runInvocation && <WorkflowRunUnavailableBanner />}
         {(runInvocation || statsData) && (
           <CardGrid
             distribution={runInvocation && statsData?.state ? '5-4-2' : 'equal'}
-            className="relative z-40 mx-5 mt-3"
+            className="relative z-40 mx-5 mt-2 max-md:mx-4"
           >
             {runInvocation && (
               <WorkflowRunCard invocation={runInvocation} stats={statsData} />

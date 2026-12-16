@@ -105,6 +105,7 @@ import {
   getFocusInvocationId,
   getFocusViewport,
   getInitialInvocationIds,
+  getJournalScrollBounds,
 } from './journalFocus';
 import { getRowKeys, getRowGroup } from './journalRowKeys';
 import {
@@ -186,18 +187,6 @@ const inputHeaderStyles = tv({
     isActive: {
       true: 'bg-accent-subtle/50',
       false: '',
-    },
-  },
-});
-
-const problemMarkStyles = tv({
-  base: 'pointer-events-none absolute top-2 bottom-2 left-0 z-[1] w-0.5 rounded-r-full',
-  variants: {
-    tone: {
-      danger: 'bg-danger-strong',
-      warning: 'bg-warning-strong',
-      info: 'bg-info-strong',
-      neutral: 'bg-neutral',
     },
   },
 });
@@ -311,6 +300,43 @@ export interface JournalV2Props {
   // Tenant view hides the SQL introspection link; the main app keeps it by default.
   showIntrospection?: boolean;
   withVqueueSnapshot?: boolean;
+}
+
+function journalScrollBounds(list: HTMLElement) {
+  const stickyHeight = getComputedStyle(list).getPropertyValue(
+    '--cp-sticky-area-height',
+  );
+  return getJournalScrollBounds(
+    window.innerHeight,
+    Number.parseFloat(stickyHeight) || 0,
+  );
+}
+
+function scrollAfterJournalLayout(
+  list: HTMLElement,
+  offset: number,
+  alignment: 'center' | 'focus',
+  onScroll: () => void,
+) {
+  let frame = 0;
+  const observer = new ResizeObserver(() => {
+    observer.disconnect();
+    frame = requestAnimationFrame(() => {
+      if (!list.isConnected) {
+        return;
+      }
+      const listTop = list.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo({
+        top: listTop + offset - journalScrollBounds(list)[alignment],
+      });
+      onScroll();
+    });
+  });
+  observer.observe(list);
+  return () => {
+    observer.disconnect();
+    cancelAnimationFrame(frame);
+  };
 }
 
 export function JournalV2({
@@ -683,16 +709,14 @@ export function JournalV2({
       }
       return;
     }
-    scrolledLocationKey.current = locationKey;
-    const listTop = list.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo({
-      top:
-        listTop +
-        row.start -
-        scrollMargin +
-        row.size / 2 -
-        window.innerHeight / 2,
-    });
+    return scrollAfterJournalLayout(
+      list,
+      row.start - scrollMargin + row.size / 2,
+      'center',
+      () => {
+        scrolledLocationKey.current = locationKey;
+      },
+    );
   }, [
     withTimeline,
     hash,
@@ -756,15 +780,14 @@ export function JournalV2({
     if (!withTimeline || hasScrolledToFocus.current || !row || !list) {
       return;
     }
-    hasScrolledToFocus.current = true;
-    window.scrollTo({
-      top:
-        list.getBoundingClientRect().top +
-        window.scrollY +
-        row.start -
-        scrollMargin -
-        window.innerHeight / 3,
-    });
+    return scrollAfterJournalLayout(
+      list,
+      row.start - scrollMargin,
+      'focus',
+      () => {
+        hasScrolledToFocus.current = true;
+      },
+    );
   }, [
     withTimeline,
     focusRowIndex,
@@ -792,19 +815,12 @@ export function JournalV2({
     const rowTop =
       listRect.top + (row ? row.start - scrollMargin : target * 36);
     const rowBottom = rowTop + (row?.size ?? 36);
-    const visibleTop =
-      (document.querySelector('[data-journal-header]')?.getBoundingClientRect()
-        .bottom ?? 0) + 8;
-    const visibleBottom = window.innerHeight - 96;
-    if (rowTop >= visibleTop && rowBottom <= visibleBottom) {
+    const { top, bottom, center } = journalScrollBounds(list);
+    if (rowTop >= top && rowBottom <= bottom) {
       return;
     }
     window.scrollTo({
-      top:
-        listRect.top +
-        window.scrollY +
-        rowCenter(target) -
-        window.innerHeight / 2,
+      top: listRect.top + window.scrollY + rowCenter(target) - center,
     });
   };
   const goToProblem = (direction: 1 | -1) => {
@@ -821,7 +837,8 @@ export function JournalV2({
             shownProblemRows.length
         ];
     } else {
-      const center = window.scrollY + window.innerHeight / 2 - listTop;
+      const center =
+        window.scrollY + journalScrollBounds(list).center - listTop;
       target =
         direction === 1
           ? (shownProblemRows.find((index) => rowCenter(index) > center + 1) ??
@@ -976,7 +993,7 @@ export function JournalV2({
               }
             >
               {withTimeline && (
-                <ContentPanelToolbar className="relative">
+                <ContentPanelToolbar className="relative max-md:flex-wrap">
                   <JournalProblemsBar
                     isProblemsOnly={journalProblems.isProblemsOnly}
                     onModeChange={journalProblems.setProblemsOnly}
@@ -992,7 +1009,7 @@ export function JournalV2({
                     onPrevious={goToPreviousProblem}
                     onNext={goToNextProblem}
                   />
-                  <div className="z-10 ml-auto flex flex-row items-center justify-end gap-1 self-end rounded-lg bg-linear-to-l from-canvas via-canvas to-canvas/5 pl-10">
+                  <div className="z-10 ml-auto flex flex-row items-center justify-end gap-1 self-end rounded-lg bg-linear-to-l from-canvas via-canvas to-canvas/5 md:pl-10">
                     <JournalDetailToggle
                       availableCategories={journalDetail.availableCategories}
                       selectedCategories={journalDetail.selectedCategories}
@@ -1068,15 +1085,8 @@ export function JournalV2({
                           isActive: journalProblems.isInputActive,
                         })}
                       >
-                        {journalProblems.inputTone && (
-                          <span
-                            aria-hidden
-                            className={problemMarkStyles({
-                              tone: journalProblems.inputTone,
-                            })}
-                          />
-                        )}
                         <Input
+                          problemTone={journalProblems.inputTone}
                           entry={typedInputEntry}
                           invocation={data?.[invocationId]}
                         />
@@ -1673,14 +1683,6 @@ const VirtualizedEntries = memo(function VirtualizedEntries({
             height: virtualItem.size,
           }}
         >
-          {problemTones?.has(getProblemRowKey(combinedEntry) ?? '') && (
-            <span
-              aria-hidden
-              className={problemMarkStyles({
-                tone: problemTones.get(getProblemRowKey(combinedEntry) ?? ''),
-              })}
-            />
-          )}
           <ErrorBoundary
             onError={handle.touch}
             entry={entry}
@@ -1692,6 +1694,9 @@ const VirtualizedEntries = memo(function VirtualizedEntries({
               depth={depth}
               nextDepth={entriesWithoutInput[virtualItem.index + 1]?.depth}
               parentCommand={parentCommand}
+              problemTone={problemTones?.get(
+                getProblemRowKey(combinedEntry) ?? '',
+              )}
               lineHref={linePath && `${lineHrefBase}${getLineHash(linePath)}`}
               isLineSelected={virtualItem.index === selectedRowIndex}
               onLineClick={onLineClick}

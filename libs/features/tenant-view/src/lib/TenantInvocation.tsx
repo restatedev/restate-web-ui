@@ -13,7 +13,6 @@ import {
 import { ContentPanel, ContentPanelBody } from '@restate/ui-content-panel';
 import { ErrorBanner } from '@restate/ui-error';
 import { CardGrid } from '@restate/ui-card';
-import { IconName } from '@restate/ui-icons';
 import {
   InvocationLifecycleCard,
   Actions,
@@ -66,17 +65,19 @@ function TenantInvocationContent({ invocationId }: { invocationId: string }) {
     );
   return (
     <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col pt-4 [--cp-toolbar-top:5rem] [--cp-toolbar-tuck:5rem] max-md:[--cp-toolbar-top:calc(0.75rem+var(--header-height,3.5rem)+0.5rem)] max-md:[--cp-toolbar-tuck:var(--cp-toolbar-top)]">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        <h1 className="sr-only">Invocation {invocationId}</h1>
         <InvocationStatusHeader
-          invocation={data}
-          icon={IconName.Invocation}
-          iconLabel="Invocation"
-          trail={
-            <Breadcrumbs
-              variant="flat"
-              preserveQueryParams={['service', 'status']}
+          actions={
+            <Actions
+              invocation={data}
+              mini={false}
+              className="rounded-l-lg text-sm"
+              splitClassName="rounded-r-lg"
             />
           }
+          invocation={data}
+          trail={<Breadcrumbs preserveQueryParams={['service', 'status']} />}
         >
           {data && (
             <>
@@ -89,19 +90,11 @@ function TenantInvocationContent({ invocationId }: { invocationId: string }) {
                 variant="header"
                 className="min-w-0 flex-[0_1_auto]"
               />
-              <div className="shrink-0 pr-2 *:origin-[center_left] *:scale-[1.15]">
+              <div className="shrink-0">
                 <Status invocation={data} mini="md" timeline={false} />
               </div>
             </>
           )}
-          <div className="ml-auto shrink-0">
-            <Actions
-              invocation={data}
-              mini={false}
-              className="rounded-l-lg text-[0.9375rem]"
-              splitClassName="rounded-r-lg"
-            />
-          </div>
         </InvocationStatusHeader>
         {error && <ErrorBanner error={error} />}
         {isPending && (
@@ -117,7 +110,7 @@ function TenantInvocationContent({ invocationId }: { invocationId: string }) {
           <>
             <CardGrid
               columns={1}
-              className="relative z-40 mx-5 mt-3 empty:hidden"
+              className="relative z-40 mx-5 mt-2 empty:hidden max-md:mx-4"
             >
               <InvocationLifecycleCard
                 invocation={data}
@@ -126,7 +119,7 @@ function TenantInvocationContent({ invocationId }: { invocationId: string }) {
               />
             </CardGrid>
             <ContentPanel
-              className="-mt-[calc(var(--cp-toolbar-tuck,0px)-1.5rem)]"
+              variant="details"
               tabs={{
                 items: [{ id: 'journal', label: 'Journal' }],
                 defaultId: 'journal',

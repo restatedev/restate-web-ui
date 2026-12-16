@@ -133,6 +133,7 @@ export function StatusTree({
     return (
       <RailCheckRow
         key={entry.name}
+        size="sm"
         label={entry.label ?? STATUS_LABELS[entry.name] ?? entry.name}
         title={entry.hint}
         count={count(
@@ -174,6 +175,7 @@ export function StatusTree({
         return (
           <div key={group.id} className={s.item()}>
             <RailCheckRow
+              size="sm"
               label={group.label}
               count={count(
                 groupTotal,

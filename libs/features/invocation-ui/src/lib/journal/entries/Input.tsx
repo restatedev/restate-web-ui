@@ -7,6 +7,10 @@ import { EntryProps } from './types';
 import { tv } from '@restate/util-styles';
 import { EntryExpression } from './EntryExpression';
 import { Icon, IconName } from '@restate/ui-icons';
+import {
+  JournalProblemMark,
+  type JournalProblemTone,
+} from '../JournalProblemMark';
 import { LazyJournalEntryPayload } from './LazyJournalEntryPayload';
 
 const inputStyles = tv({
@@ -19,9 +23,14 @@ const inputStyles = tv({
 
 type InputProps = Partial<
   EntryProps<Extract<JournalEntryV2, { type?: 'Input'; category?: 'command' }>>
->;
+> & { problemTone?: JournalProblemTone };
 
-export function Input({ entry, invocation, className }: InputProps) {
+export function Input({
+  entry,
+  invocation,
+  className,
+  problemTone,
+}: InputProps) {
   const handlerName = invocation?.target_handler_name;
   const codecOptions = entry
     ? ({
@@ -45,17 +54,17 @@ export function Input({ entry, invocation, className }: InputProps) {
       } satisfies RestateCodecOptions)
     : undefined;
   const { root, expression } = inputStyles();
+  const icon = problemTone ? (
+    <JournalProblemMark tone={problemTone} />
+  ) : (
+    <Icon name={IconName.Function} size="lg" tone="subtle" className="mr-0.5" />
+  );
 
   return (
     <div className={root({ className })}>
       {entry ? (
         <div className={expression()}>
-          <Icon
-            name={IconName.Function}
-            size="lg"
-            tone="subtle"
-            className="mr-0.5"
-          />
+          {icon}
           <EntryExpression
             entry={entry}
             invocation={invocation}
@@ -76,12 +85,7 @@ export function Input({ entry, invocation, className }: InputProps) {
         </div>
       ) : (
         <div className="flex font-medium italic">
-          <Icon
-            name={IconName.Function}
-            size="lg"
-            tone="subtle"
-            className="mr-0.5"
-          />
+          {icon}
           {invocation?.target_handler_name}
         </div>
       )}

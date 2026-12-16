@@ -35,6 +35,12 @@ describe('getAdaptiveVisibleTagCount', () => {
     expect(getAdaptiveVisibleTagCount([240, 240], 200, 80, 6)).toBe(1);
   });
 
+  it('fits a filter row beside its clear action without forcing the last tag off screen', () => {
+    expect(getAdaptiveVisibleTagCount([240, 240], 200, 80, 6, 'fit')).toBe(0);
+    expect(getAdaptiveVisibleTagCount([240, 100], 200, 80, 6, 'fit')).toBe(1);
+    expect(getAdaptiveVisibleTagCount([120, 100], 226, 80, 6, 'fit')).toBe(2);
+  });
+
   it('collapses the whole set when using the all-or-nothing strategy', () => {
     expect(getAdaptiveVisibleTagCount([120, 140, 100], 332, 80, 6, 'all')).toBe(
       0,

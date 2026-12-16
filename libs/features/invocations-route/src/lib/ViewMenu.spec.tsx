@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { vi } from 'vitest';
@@ -18,6 +18,19 @@ function scanItem(name: 'Partial' | 'Complete') {
 }
 
 describe('ViewMenu', () => {
+  it('returns keyboard focus to View when the menu is dismissed', async () => {
+    const user = userEvent.setup();
+    const onScanChange = renderMenu('complete');
+    const button = screen.getByRole('button', { name: 'View' });
+    await user.tab();
+    expect(document.activeElement).toBe(button);
+    await user.keyboard('{Enter}');
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(document.activeElement).toBe(button));
+    expect(onScanChange).not.toHaveBeenCalled();
+  });
+
   it('ticks Complete and shows no dot in a complete scan', async () => {
     renderMenu('complete');
     const button = screen.getByRole('button', { name: 'View' });

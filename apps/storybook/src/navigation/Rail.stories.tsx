@@ -150,26 +150,34 @@ function StatusChecks() {
     );
   return (
     <div className="w-64 p-2">
-      <RailSection title="Status" info="Counts come from the stats table.">
+      <RailSection
+        variant="filter"
+        title="Status"
+        info="Counts come from the stats table."
+      >
         <RailCheckRow
+          size="sm"
           label="Running"
           isSelected={selected.includes('running')}
           count={<RailCount value="12" />}
           onChange={toggle('running')}
         />
         <RailCheckRow
+          size="sm"
           label="Backing off"
           isSelected={selected.includes('backing-off')}
           count={<RailCount value="3" tone="warning" />}
           onChange={toggle('backing-off')}
         />
         <RailCheckRow
+          size="sm"
           label="Failed"
           isSelected={selected.includes('failed')}
           count={<RailCount value="1.2K" tone="danger" />}
           onChange={toggle('failed')}
         />
         <RailCheckRow
+          size="sm"
           label="Paused"
           isEmpty
           isSelected={selected.includes('paused')}

@@ -16,7 +16,6 @@ import {
   AddFilterTrigger,
   FilterBuilder,
   FilterChip,
-  ClearFiltersButton,
   QueryClause,
   QueryClauseOption,
   QueryClauseSchema,
@@ -234,7 +233,7 @@ function CountersComponent() {
     <>
       <Form
         ref={formRef}
-        className="hidden min-w-0 flex-auto sm:block"
+        className="min-w-0 flex-auto max-sm:basis-full"
         onSubmit={(event) => {
           event.preventDefault();
           const ruleFilter = query.getItem(LIMIT_COUNTER_RULE_QUERY_PARAM);
@@ -266,6 +265,18 @@ function CountersComponent() {
             placeholder="Filter limit counters…"
             title="Limit counter filters"
             onItemRemove={scheduleSubmit}
+            onClear={
+              hasFilteredResults
+                ? () => {
+                    const next = writeFilterClauses(searchParams, []);
+                    next.set(
+                      LIMIT_COUNTER_RULE_QUERY_PARAM,
+                      ALL_LIMIT_COUNTERS,
+                    );
+                    setSearchParams(next, { preventScrollReset: true });
+                  }
+                : undefined
+            }
             renderOption={renderFilterOption}
           >
             {(props) => {
@@ -289,15 +300,6 @@ function CountersComponent() {
           </AddFilterTrigger>
         </FilterBuilder>
       </Form>
-      {hasFilteredResults && (
-        <ClearFiltersButton
-          onClear={() => {
-            const next = writeFilterClauses(searchParams, []);
-            next.set(LIMIT_COUNTER_RULE_QUERY_PARAM, ALL_LIMIT_COUNTERS);
-            setSearchParams(next, { preventScrollReset: true });
-          }}
-        />
-      )}
       <Tooltip>
         <TooltipTrigger>
           <Button
@@ -308,7 +310,7 @@ function CountersComponent() {
                 ? 'Refreshing limit counters'
                 : 'Refresh limit counters'
             }
-            size="sm"
+            size="lg"
             onClick={() => {
               void counters.refetch();
               void rules.refetch();
@@ -332,7 +334,7 @@ function CountersComponent() {
     <div className="relative flex min-h-0 flex-1 flex-col">
       <FlowControlHeader />
       <ContentPanel tabs={flowControlTabs(baseUrl, 'counters')}>
-        <ContentPanelToolbar variant="search">
+        <ContentPanelToolbar variant="search" className="max-sm:flex-wrap">
           {pageToolbar}
         </ContentPanelToolbar>
         <ContentPanelBody bottomSpace>

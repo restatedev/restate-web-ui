@@ -31,7 +31,7 @@ type QueryButtonVariant = 'filterBar' | 'toolbar';
 
 const queryButtonStyles = tv({
   slots: {
-    button: 'flex shrink-0 items-center rounded-lg',
+    button: '',
     operation: 'font-mono',
     field: 'shrink-0 whitespace-nowrap',
     value: 'font-semibold',
@@ -41,14 +41,15 @@ const queryButtonStyles = tv({
     variant: {
       filterBar: {
         button:
-          'min-w-0 gap-[0.7ch] bg-inverse-tint px-1.5 py-1 text-xs text-inverse hover:bg-inverse-tint-strong pressed:bg-inverse-tint-strong',
+          'flex min-w-0 shrink-0 items-center gap-[0.7ch] rounded-lg bg-inverse-tint px-1.5 py-1 text-xs text-inverse hover:bg-inverse-tint-strong pressed:bg-inverse-tint-strong',
         value: 'truncate',
         chevron: 'ml-2',
       },
       toolbar: {
-        button: 'gap-1.5 p-0.5 px-2 text-0.5xs',
-        value: 'font-medium whitespace-nowrap',
-        chevron: 'opacity-80',
+        button: 'max-md:-ml-2',
+        field: 'max-sm:sr-only',
+        value: 'font-medium whitespace-nowrap max-sm:sr-only',
+        chevron: 'opacity-80 max-sm:hidden',
       },
     },
   },
@@ -70,8 +71,17 @@ function QueryButton({
 }) {
   const s = queryButtonStyles({ variant });
   return (
-    <Button variant="secondary" className={s.button()}>
+    <Button
+      variant={variant === 'toolbar' ? 'ghost' : 'secondary'}
+      size={variant === 'toolbar' ? 'lg' : undefined}
+      className={s.button()}
+    >
       {operation != null && <span className={s.operation()}>{operation}</span>}
+      {variant === 'toolbar' && (
+        <span aria-hidden className="sm:hidden">
+          Sort
+        </span>
+      )}
       {field != null && <span className={s.field()}>{field}</span>}
       {value != null && <span className={s.value()}>{value}</span>}
       <Icon name={IconName.ChevronsUpDown} className={s.chevron()} />

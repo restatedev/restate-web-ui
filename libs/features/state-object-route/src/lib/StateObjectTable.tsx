@@ -52,6 +52,13 @@ import type {
 const COLLAPSED_STATE_PREVIEW_KEYS = 5;
 const STATE_ENTRIES_PAGE_SIZE = 100;
 
+const sizeColumn: PanelTableColumn<StateTableColumnId> = {
+  id: 'size',
+  name: 'Size',
+  numeric: true,
+  width: 104,
+};
+
 type StateServiceType = 'virtual_object' | 'workflow' | 'service';
 
 type StateChildRow =
@@ -216,11 +223,7 @@ export function StateObjectTable({
         defaultWidth: '2fr',
         minWidth: 240,
       },
-      {
-        id: 'size',
-        name: 'Size',
-        width: 72,
-      },
+      sizeColumn,
       {
         id: 'actions',
         name: 'Actions',
@@ -343,11 +346,7 @@ export function StateEntriesTable({
         name: 'Value',
         minWidth: 360,
       },
-      {
-        id: 'size',
-        name: 'Size',
-        width: 96,
-      },
+      sizeColumn,
       {
         id: 'actions',
         name: 'Actions',
@@ -952,7 +951,7 @@ function StateEntryCell({
 
   if (col.id === 'size') {
     return (
-      <Cell>
+      <Cell numeric>
         <span className={sizeText()}>{formatBytes(entry.size)}</span>
       </Cell>
     );

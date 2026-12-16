@@ -19,7 +19,7 @@ import {
 import { Icon, IconName } from '@restate/ui-icons';
 import { Checkbox } from '@restate/ui-form-field';
 import { memo, PropsWithChildren, ReactNode } from 'react';
-import { TableError, LoadingRows } from './Placeholder';
+import { TableError, LoadingRows, type LoadingRowsProps } from './Placeholder';
 import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import {
   DRAG_COLUMN_KEY,
@@ -62,6 +62,11 @@ export function Table({ className, ...props }: PropsWithChildren<TableProps>) {
 const columnGroupStyles = tv({
   extend: focusRing,
   base: 'flex h-5 flex-1 items-center gap-1 overflow-hidden',
+  variants: {
+    numeric: {
+      true: 'justify-end pr-2',
+    },
+  },
 });
 
 const sortArrowStyles = tv({
@@ -76,12 +81,21 @@ const sortArrowStyles = tv({
 
 const resizerStyles = tv({
   extend: focusRing,
-  base: 'resizer absolute right-0 box-content h-5 w-px cursor-col-resize rounded-sm bg-neutral bg-clip-content px-[8px] py-1 -outline-offset-2 resizing:w-[2px] resizing:bg-accent resizing:pl-[7px]',
+  base: [
+    'resizer absolute right-0 flex h-7 w-4.25 cursor-col-resize items-center justify-center rounded-sm -outline-offset-2',
+    'after:pointer-events-none after:h-3 after:w-px after:rounded-full after:bg-neutral/45',
+    'hover:after:h-4 hover:after:bg-neutral focus-visible:after:h-4 focus-visible:after:bg-neutral',
+    'resizing:after:h-5 resizing:after:w-0.5 resizing:after:bg-accent',
+  ],
 });
 
 const columnStyles = tv({
-  base: 'py-2 pl-2 text-start text-sm font-semibold text-secondary last:pr-2 focus-within:z-20 [&:hover]:z-20 [&:not(:last-child)_.resizer]:translate-x-[10px]',
+  base: 'py-2 text-sm font-semibold text-secondary focus-within:z-20 [&:hover]:z-20 [&:not(:last-child)_.resizer]:translate-x-[10px]',
   variants: {
+    numeric: {
+      true: 'text-right',
+      false: 'pl-2 text-start last:pr-2',
+    },
     allowsSorting: {
       true: 'cursor-pointer',
       false: 'cursor-default',
@@ -101,18 +115,27 @@ interface ColumnProps extends Pick<
 > {
   className?: string;
   allowsResizing?: boolean;
+  numeric?: boolean;
 }
 
 const ColumnLabel = memo(function ColumnLabel({
   children,
+  numeric,
   allowsSorting,
   sortDirection,
 }: PropsWithChildren<{
+  numeric: boolean;
   allowsSorting?: boolean;
   sortDirection?: 'ascending' | 'descending';
 }>) {
   return (
-    <Group role="presentation" tabIndex={-1} className={columnGroupStyles}>
+    <Group
+      role="presentation"
+      tabIndex={-1}
+      className={({ isFocusVisible }) =>
+        columnGroupStyles({ isFocusVisible, numeric })
+      }
+    >
       <TruncateWithTooltip hideCopy>{children}</TruncateWithTooltip>
       {allowsSorting && (
         <span
@@ -140,6 +163,7 @@ const ColumnLabel = memo(function ColumnLabel({
 export function Column({
   className,
   allowsResizing = true,
+  numeric = false,
   ...props
 }: PropsWithChildren<ColumnProps>) {
   return (
@@ -147,7 +171,7 @@ export function Column({
       minWidth={0}
       {...props}
       className={({ allowsSorting }) =>
-        columnStyles({ allowsSorting, className })
+        columnStyles({ allowsSorting, numeric, className })
       }
     >
       {composeRenderProps(
@@ -155,6 +179,7 @@ export function Column({
         (children, { allowsSorting, sortDirection }) => (
           <div className="relative flex items-center">
             <ColumnLabel
+              numeric={numeric}
               allowsSorting={allowsSorting}
               sortDirection={sortDirection}
             >
@@ -216,17 +241,14 @@ export function TableHeader<T extends object>({
   );
 }
 
-interface TableBodyProps<T extends object> extends Pick<
-  AriaTableBodyProps<T>,
-  'items' | 'children' | 'dependencies'
-> {
+interface TableBodyProps<T extends object>
+  extends
+    Pick<AriaTableBodyProps<T>, 'items' | 'children' | 'dependencies'>,
+    LoadingRowsProps {
   className?: string;
   isLoading?: boolean;
   error?: Error | null;
-  numOfColumns: number;
-  numOfRows?: number;
   emptyPlaceholder?: ReactNode;
-  hasLoadingLeadingCell?: boolean;
 }
 
 export function TableBody<T extends object>({
@@ -235,6 +257,7 @@ export function TableBody<T extends object>({
   children,
   dependencies = [],
   numOfColumns,
+  loadingColumns,
   emptyPlaceholder,
   numOfRows,
   hasLoadingLeadingCell,
@@ -259,8 +282,9 @@ export function TableBody<T extends object>({
       {isLoading ? (
         <LoadingRows
           numOfColumns={numOfColumns}
+          loadingColumns={loadingColumns}
           numOfRows={numOfRows}
-          hasLeadingCell={hasLoadingLeadingCell}
+          hasLoadingLeadingCell={hasLoadingLeadingCell}
         />
       ) : (
         children

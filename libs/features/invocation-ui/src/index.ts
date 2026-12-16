@@ -18,6 +18,7 @@ export * from './lib/StatusTimeline';
 export { Retention } from './lib/Retention';
 export { InvocationPopoverContent } from './lib/InvocationPopoverContent';
 export * from './lib/journal/Entry';
+export type { JournalProblemTone } from './lib/journal/JournalProblemMark';
 export * from './lib/journal/JournalContext';
 export * from './lib/journal/timelineWarp';
 export * from './lib/journal/useJournalDetail';

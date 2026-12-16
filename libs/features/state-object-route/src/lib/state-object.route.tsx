@@ -16,7 +16,6 @@ import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
 import {
   AddFilterTrigger,
-  ClearFiltersButton,
   FilterBuilder,
   FilterChip,
   QueryClause,
@@ -151,9 +150,8 @@ const stateRouteStyles = tv({
 
 const toolbarStyles = tv({
   slots: {
-    root: 'flex w-full min-w-0 flex-wrap items-end justify-end gap-2',
-    form: 'min-w-0 flex-[1_1_18rem]',
-    actions: 'flex shrink-0 items-end gap-2',
+    root: 'flex w-full min-w-0 flex-wrap items-start justify-end gap-2',
+    form: 'min-w-0 flex-[1_1_10rem] max-sm:basis-32',
     refreshIcon: 'h-3.5 w-3.5',
     loadingNote: 'px-4 pt-3 text-xs text-subtle',
   },
@@ -392,8 +390,7 @@ function Component() {
         })}
       >
         <ListPageHeader icon={IconName.Database} title="State">
-          Browse and manage the key/value state stored by your Virtual Objects
-          and Workflows.
+          Browse and edit the state of Virtual Objects and Workflows.
         </ListPageHeader>
         {showStateStorage && (
           <div className="mx-auto flex w-full max-w-3xl flex-col items-stretch gap-2 px-4">
@@ -455,10 +452,22 @@ function Component() {
                 >
                   <AddFilterTrigger
                     variant="toolbar"
+                    align="start"
                     placeholder="Filter state…"
                     title="State filters"
                     onInputSubmit={applyObjectKeyFilter}
                     onItemRemove={scheduleSubmit}
+                    onClear={
+                      hasActiveFilters
+                        ? () =>
+                            setSearchParams(
+                              new URLSearchParams(
+                                getStateServiceSearch(searchParams),
+                              ),
+                              { preventScrollReset: true },
+                            )
+                        : undefined
+                    }
                     renderOption={renderFilterOption}
                   >
                     {(props) => (
@@ -472,37 +481,23 @@ function Component() {
                   </AddFilterTrigger>
                 </FilterBuilder>
               </Form>
-              <div className={s.actions()}>
-                {hasActiveFilters && (
-                  <ClearFiltersButton
-                    onClear={() =>
-                      setSearchParams(
-                        new URLSearchParams(
-                          getStateServiceSearch(searchParams),
-                        ),
-                        { preventScrollReset: true },
-                      )
+              <Tooltip>
+                <TooltipTrigger>
+                  <Button
+                    type="button"
+                    variant="icon"
+                    aria-label={
+                      isFetching ? 'Refreshing state' : 'Refresh state'
                     }
-                  />
-                )}
-                <Tooltip>
-                  <TooltipTrigger>
-                    <Button
-                      type="button"
-                      variant="icon"
-                      aria-label={
-                        isFetching ? 'Refreshing state' : 'Refresh state'
-                      }
-                      size="sm"
-                      onClick={() => void refetchState()}
-                      disabled={!isValid || isFetching}
-                    >
-                      <Icon name={IconName.Retry} className={s.refreshIcon()} />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent size="sm">Refresh state</TooltipContent>
-                </Tooltip>
-              </div>
+                    size="lg"
+                    onClick={() => void refetchState()}
+                    disabled={!isValid || isFetching}
+                  >
+                    <Icon name={IconName.Retry} className={s.refreshIcon()} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent size="sm">Refresh state</TooltipContent>
+              </Tooltip>
             </div>
           </ContentPanelToolbar>
           <ContentPanelBody>

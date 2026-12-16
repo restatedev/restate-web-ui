@@ -23,10 +23,10 @@ export async function walkInvocationAncestors(
     seen.add(nextId);
     const invocation = await getInvocation(nextId);
     if (!invocation) {
-      break;
+      return { ancestors, missingId: nextId };
     }
     ancestors.push(invocation);
     nextId = invocation.invoked_by_id;
   }
-  return ancestors;
+  return { ancestors };
 }

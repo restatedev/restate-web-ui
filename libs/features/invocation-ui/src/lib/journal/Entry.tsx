@@ -50,6 +50,11 @@ import {
   isTargetInvocationEntry,
 } from './entries/EntryCodecProvider';
 import { RelativeTime } from './entries/RelativeTime';
+import {
+  JournalProblemMark,
+  journalProblems,
+  type JournalProblemTone,
+} from './JournalProblemMark';
 
 export const ENTRY_COMMANDS_COMPONENTS: {
   [K in CommandEntryType]:
@@ -182,7 +187,7 @@ function DepthGuides({
 }
 
 const lineNumberStyles = tv({
-  base: '-mx-1 px-1 hover:text-secondary',
+  base: '-mx-1 flex items-center px-1 hover:text-secondary',
   variants: {
     isSelected: {
       true: 'font-semibold text-primary',
@@ -241,6 +246,7 @@ interface JournalRowProps {
   compact?: boolean;
   showEventTime?: boolean;
   trailing?: ReactNode;
+  problemTone?: JournalProblemTone;
   lineHref?: string;
   isLineSelected?: boolean;
   onLineClick?: MouseEventHandler<HTMLAnchorElement>;
@@ -270,6 +276,7 @@ function EntryContent({
   compact = false,
   showEventTime = false,
   trailing,
+  problemTone,
   lineHref,
   isLineSelected = false,
   onLineClick,
@@ -303,6 +310,16 @@ function EntryContent({
   if (!invocation || !entry) {
     return null;
   }
+
+  const lineNumber =
+    entry.category === 'command'
+      ? (entry.commandIndex ?? entry.index ?? 0)
+      : undefined;
+  const lineLabel = problemTone ? (
+    <JournalProblemMark tone={problemTone} lineNumber={lineNumber} />
+  ) : (
+    lineNumber
+  );
 
   return (
     <EntryCodecProvider entry={entry} invocation={invocation}>
@@ -362,25 +379,25 @@ function EntryContent({
       >
         <DepthGuides depth={depth} nextDepth={nextDepth} />
         <div
-          style={{ width: compact ? '2ch' : `${numOfDigits + 2}ch` }}
+          style={{
+            width: compact ? '2ch' : `${numOfDigits + 2}ch`,
+            minWidth: isFit && !compact ? '2.25rem' : undefined,
+          }}
           className="relative flex h-full shrink-0 items-center justify-center font-mono text-0.5xs text-faint"
         >
-          {entry?.category === 'command' ? (
-            lineHref ? (
-              <a
-                href={lineHref}
-                onClick={onLineClick}
-                tabIndex={-1}
-                aria-current={isLineSelected ? 'location' : undefined}
-                className={lineNumberStyles({ isSelected: isLineSelected })}
-              >
-                {entry.commandIndex ?? entry.index ?? 0}
-              </a>
-            ) : (
-              (entry?.commandIndex ?? entry?.index ?? 0)
-            )
+          {lineHref && lineNumber !== undefined ? (
+            <a
+              href={lineHref}
+              onClick={onLineClick}
+              tabIndex={-1}
+              aria-current={isLineSelected ? 'location' : undefined}
+              title={problemTone && journalProblems[problemTone].label}
+              className={lineNumberStyles({ isSelected: isLineSelected })}
+            >
+              {lineLabel}
+            </a>
           ) : (
-            <div className="mt-0.5 mr-1 hidden w-full border-b border-dashed border-neutral/30" />
+            lineLabel
           )}
         </div>
 

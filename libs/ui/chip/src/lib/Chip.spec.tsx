@@ -206,6 +206,18 @@ describe('Chip', () => {
     );
   });
 
+  it('keeps the flat bottom specific to header tabs', () => {
+    const { container } = render(
+      <>
+        <Chip variant="tab">Invocations</Chip>
+        <Chip>order-1089</Chip>
+      </>,
+    );
+    const [back, key] = container.querySelectorAll('[data-chip-root]');
+    expect(back?.className).toContain('md:rounded-b-none');
+    expect(key?.className).not.toContain('md:rounded-b-none');
+  });
+
   it('should render angled borders without CSS filters', () => {
     const { container } = render(
       <Chip right="angled">

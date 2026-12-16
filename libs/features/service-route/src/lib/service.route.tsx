@@ -59,12 +59,14 @@ function Component() {
     <SnapshotTimeProvider
       lastSnapshot={Math.max(dataUpdatedAt, deploymentsUpdatedAt)}
     >
-      <div className="flex min-h-0 flex-1 flex-col pt-4 [--cp-toolbar-top:5rem] [--cp-toolbar-tuck:5rem] max-md:[--cp-toolbar-top:calc(0.75rem+var(--header-height,3.5rem)+0.5rem)] max-md:[--cp-toolbar-tuck:var(--cp-toolbar-top)]">
+      <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        <h1 className="sr-only">Service {service}</h1>
         <Header
-          icon={IconName.Box}
-          iconLabel="Service"
+          actions={
+            <ServiceEditActions service={service} isReadonly={isHandlerMode} />
+          }
           className="min-w-0"
-          trail={<Breadcrumbs variant="flat" />}
+          trail={<Breadcrumbs variant="back" />}
         >
           <ServiceTarget
             service={service}
@@ -100,9 +102,6 @@ function Component() {
               className="h-6 shrink-0 text-xs"
             />
           )}
-          <div className="ml-auto flex shrink-0 items-center">
-            <ServiceEditActions service={service} isReadonly={isHandlerMode} />
-          </div>
         </Header>
         {error && !data ? (
           <div className="px-5 py-20">
@@ -116,7 +115,10 @@ function Component() {
           </div>
         ) : (
           <>
-            <CardGrid columns={2} className="relative z-40 mx-5 mt-3">
+            <CardGrid
+              columns={2}
+              className="relative z-40 mx-5 mt-2 max-md:mx-4"
+            >
               <DeploymentCard
                 deploymentId={data?.deployment_id}
                 revision={data?.revision}

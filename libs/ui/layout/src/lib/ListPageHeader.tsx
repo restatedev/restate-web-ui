@@ -1,3 +1,4 @@
+import { Heading } from '@restate/ui-heading';
 import { Icon, type IconName } from '@restate/ui-icons';
 import { tv } from '@restate/util-styles';
 import type {
@@ -8,16 +9,15 @@ import type {
 
 const styles = tv({
   slots: {
-    root: 'flex w-full flex-col gap-2.5 px-6 pt-8 pb-6',
-    heading: 'flex items-center',
-    title:
-      'inline-flex h-8 items-center gap-1.5 rounded-[0.625rem] bg-accent-subtle px-2.5 text-sm font-semibold tracking-[-0.01em] text-accent-strong/80 shadow-xs ring-1 ring-accent-muted',
-    icon: 'h-4 w-4 text-accent',
-    description: 'max-w-[68ch] text-sm leading-6 text-muted',
+    root: 'flex w-full min-w-0 flex-col gap-1.5 px-4 pt-6 pb-2 pl-[calc(1rem+var(--sidebar-toggle-gap,0px))] max-md:gap-2 max-md:pt-5.5 max-md:pb-1',
+    heading: 'flex min-w-0 items-center gap-2 tracking-tight wrap-anywhere',
+    icon: 'size-4.5 shrink-0 text-accent',
+    description:
+      'max-w-[88ch] min-w-0 text-0.5xs leading-5 text-pretty wrap-anywhere text-muted',
   },
 });
 
-interface ListPageHeaderProps extends Omit<
+export interface ListPageHeaderProps extends Omit<
   ComponentPropsWithoutRef<'section'>,
   'title'
 > {
@@ -27,22 +27,20 @@ interface ListPageHeaderProps extends Omit<
 
 export function ListPageHeader({
   icon,
-  title: titleContent,
+  title,
   children,
   className,
   ...props
 }: PropsWithChildren<ListPageHeaderProps>) {
-  const { root, heading, title, icon: iconStyles, description } = styles();
+  const s = styles();
 
   return (
-    <section {...props} className={root({ className })}>
-      <h1 className={heading()}>
-        <span className={title()}>
-          <Icon name={icon} className={iconStyles()} />
-          {titleContent}
-        </span>
-      </h1>
-      <p className={description()}>{children}</p>
+    <section {...props} className={s.root({ className })}>
+      <Heading level={1} size="lg" className={s.heading()}>
+        <Icon name={icon} className={s.icon()} />
+        {title}
+      </Heading>
+      {children && <p className={s.description()}>{children}</p>}
     </section>
   );
 }

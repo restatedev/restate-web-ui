@@ -135,6 +135,7 @@ describe('TenantInvocations', () => {
     renderInvocations(
       '/tenants/acme/invocations?service=Greeter&status=running',
     );
+    expect(screen.getByText('acme')).toBeTruthy();
     expect(hooks.list.mock.lastCall?.[0]).toMatchObject({
       mode: { type: 'exact' },
       filters: [

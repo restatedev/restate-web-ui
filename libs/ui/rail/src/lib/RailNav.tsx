@@ -52,7 +52,7 @@ const styles = tv({
     empty: 'px-2.5 py-1 text-0.5xs text-subtle',
     loadingRow: 'flex h-7 items-center px-2.5',
     picker:
-      'flex max-w-full min-w-0 items-center gap-1.5 self-end rounded-lg p-0.5 px-2 text-0.5xs',
+      'max-w-full min-w-0 self-start max-[28rem]:w-full max-[28rem]:justify-between',
     pickerLabel: 'min-w-0 truncate',
   },
 });
@@ -233,6 +233,7 @@ export function RailNavPicker({
       <DropdownTrigger>
         <Button
           variant="secondary"
+          size="lg"
           aria-label={selected ? `${ariaLabel}: ${selected.label}` : ariaLabel}
           className={s.picker()}
         >

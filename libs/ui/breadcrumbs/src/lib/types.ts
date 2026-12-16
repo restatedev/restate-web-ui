@@ -14,8 +14,8 @@ export interface PageDefinition {
   resource: string;
   label: string | ((params: Params, search: string) => string);
   icon: IconName;
+  currentOnly?: boolean;
   Content?: ComponentType<BreadcrumbComponentProps>;
-  Popover?: ComponentType<BreadcrumbComponentProps>;
 }
 
 export interface Crumb {

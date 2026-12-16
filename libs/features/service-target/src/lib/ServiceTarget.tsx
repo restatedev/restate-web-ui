@@ -51,8 +51,20 @@ const styles = tv({
     handlerIcon: '-mr-1 h-5 w-5 shrink-0 text-subtle',
   },
   variants: {
+    compactHeader: {
+      true: {
+        group:
+          'max-[440px]:[&_[data-chip-root]]:text-0.5xs max-[440px]:[&_[data-chip-segment-inner]]:gap-0.5 max-[440px]:[&_[data-chip-segment-inner]]:px-1.5',
+        serviceIcon: 'max-[375px]:hidden',
+        icon: 'max-[440px]:size-3 max-[375px]:hidden',
+        handlerIcon: 'max-[440px]:mr-0 max-[440px]:size-3 max-[375px]:hidden',
+      },
+    },
     isHeader: {
       true: {
+        service: 'text-0.5xs',
+        key: 'text-tertiary',
+        handler: 'text-0.5xs text-tertiary',
         group:
           'mix-blend-normal! [&>[data-chip]]:mix-blend-tone [&>[data-scope]]:mix-blend-normal! [&>[data-scope]]:[--text-color-tertiary:var(--raised-text-quiet)]',
       },
@@ -509,6 +521,7 @@ export function ServiceTargetContent({
     handlerIcon,
   } = styles({
     isHeader: variant === 'header',
+    compactHeader: variant === 'header' && hasVisibleHandler,
   });
   const serviceChip = (
     <Chip

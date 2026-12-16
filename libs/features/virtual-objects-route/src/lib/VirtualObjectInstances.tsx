@@ -23,7 +23,6 @@ import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
 import {
   AddFilterTrigger,
-  ClearFiltersButton,
   FilterBuilder,
   FilterChip,
   QueryClause,
@@ -70,9 +69,8 @@ const NO_SORT = 'none';
 
 const toolbarStyles = tv({
   slots: {
-    root: 'flex w-full min-w-0 flex-wrap items-end justify-end gap-2',
-    form: 'min-w-0 flex-[1_1_16rem]',
-    actions: 'flex shrink-0 items-end gap-2',
+    root: 'flex w-full min-w-0 flex-wrap items-start justify-end gap-2',
+    form: 'min-w-0 flex-[1_1_10rem] max-sm:basis-32',
     refreshIcon: 'h-3.5 w-3.5',
   },
   variants: {
@@ -265,6 +263,8 @@ export function VirtualObjectInstances({
   servicesError?: Error | null;
 }) {
   const isRailVisible = useIsRailVisible();
+  const hasServiceNav =
+    serviceGroups.length > 0 && (isServicesPending || hasServices);
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { baseUrl } = useRestateContext();
@@ -418,7 +418,7 @@ export function VirtualObjectInstances({
     <>
       <ContentPanelToolbar variant="search">
         <div className={toolbar.root()}>
-          {!isRailVisible && (
+          {hasServiceNav && !isRailVisible && (
             <RailNavPicker
               groups={serviceGroups}
               selectedId={service}
@@ -444,11 +444,23 @@ export function VirtualObjectInstances({
             >
               <AddFilterTrigger
                 variant="toolbar"
+                align="start"
                 placeholder="Filter, or open by key…"
                 title="Virtual Object filters"
                 disabled={!service}
                 onInputSubmit={openInstance}
                 onItemRemove={scheduleSubmit}
+                onClear={
+                  hasFilters
+                    ? () =>
+                        setSearchParams(
+                          writeVirtualObjectFilters(searchParams, []),
+                          {
+                            preventScrollReset: true,
+                          },
+                        )
+                    : undefined
+                }
                 renderOption={renderFilterOption}
               >
                 {(props) => (
@@ -462,44 +474,30 @@ export function VirtualObjectInstances({
               </AddFilterTrigger>
             </FilterBuilder>
           </Form>
-          <div className={toolbar.actions()}>
-            {hasFilters && (
-              <ClearFiltersButton
-                onClear={() =>
-                  setSearchParams(writeVirtualObjectFilters(searchParams, []), {
-                    preventScrollReset: true,
-                  })
+          <Tooltip>
+            <TooltipTrigger>
+              <Button
+                type="button"
+                variant="icon"
+                aria-label={
+                  isInstancesFetching
+                    ? 'Refreshing Virtual Objects'
+                    : 'Refresh Virtual Objects'
                 }
-              />
-            )}
-            <Tooltip>
-              <TooltipTrigger>
-                <Button
-                  type="button"
-                  variant="icon"
-                  aria-label={
-                    isInstancesFetching
-                      ? 'Refreshing Virtual Objects'
-                      : 'Refresh Virtual Objects'
-                  }
-                  size="sm"
-                  onClick={() => void refetchInstances()}
-                  disabled={!service || isInstancesFetching}
-                >
-                  <Icon
-                    name={IconName.Retry}
-                    className={toolbar.refreshIcon()}
-                  />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent size="sm">Refresh Virtual Objects</TooltipContent>
-            </Tooltip>
-          </div>
+                size="lg"
+                onClick={() => void refetchInstances()}
+                disabled={!service || isInstancesFetching}
+              >
+                <Icon name={IconName.Retry} className={toolbar.refreshIcon()} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent size="sm">Refresh Virtual Objects</TooltipContent>
+          </Tooltip>
         </div>
       </ContentPanelToolbar>
       <ContentPanelBody>
         <RailLayout>
-          {(isServicesPending || hasServices) && (
+          {hasServiceNav && (
             <Rail
               aria-label="Virtual Objects"
               resizeLabel="Resize Virtual Objects"

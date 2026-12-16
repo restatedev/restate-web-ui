@@ -4,12 +4,16 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
-import { useLocation } from 'react-router';
-import { getStoredTrail, storeTrail } from './store';
-import { computeNextTrail, sanitizeCrumb } from './trail';
+import { useLocation, useNavigationType } from 'react-router';
+import {
+  getListSearch,
+  getStoredParents,
+  storeListSearch,
+  storeParents,
+} from './store';
+import { computeTrail, restoreParents } from './trail';
 import type { Crumb, PageDefinition, TrailCrumb } from './types';
 
 const BreadcrumbsContext = createContext<{
@@ -22,29 +26,34 @@ export function BreadcrumbsProvider({
   children,
 }: PropsWithChildren<{ pages: PageDefinition[] }>) {
   const location = useLocation();
-  const [trail, setTrail] = useState<Crumb[]>([]);
-  const prevTrailRef = useRef<Crumb[]>([]);
+  const navigationType = useNavigationType();
+  function resolve(prevTrail?: Crumb[]) {
+    const { pathname, search, key } = location;
+    return {
+      location,
+      pages,
+      trail: computeTrail({
+        pages,
+        pathname,
+        search,
+        getListSearch,
+        prevTrail: prevTrail ?? restoreParents(pages, getStoredParents(key)),
+      }),
+    };
+  }
+  const [value, setValue] = useState(() => resolve());
+  if (value.location !== location || value.pages !== pages) {
+    setValue(resolve(navigationType === 'POP' ? undefined : value.trail));
+  }
 
   useEffect(() => {
-    const stored = getStoredTrail(location.key);
-    const isRestorable =
-      stored && stored.at(-1)?.pathname === location.pathname;
-    const next = isRestorable
-      ? stored.map(sanitizeCrumb)
-      : computeNextTrail({
-          pages,
-          prevTrail: prevTrailRef.current,
-          pathname: location.pathname,
-          search: location.search,
-        });
-    if (!isRestorable) {
-      storeTrail(location.key, next);
+    const current = value.trail.at(-1);
+    if (current?.kind === 'list') {
+      storeListSearch(current.pathname, value.location.search);
+    } else {
+      storeParents(value.location.key, value.trail);
     }
-    prevTrailRef.current = next;
-    setTrail(next);
-  }, [location.key, location.pathname, location.search, pages]);
-
-  const value = useMemo(() => ({ trail, pages }), [trail, pages]);
+  }, [value]);
 
   return (
     <BreadcrumbsContext.Provider value={value}>

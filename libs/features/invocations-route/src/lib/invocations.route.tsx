@@ -782,6 +782,7 @@ function Component() {
           : {
               id: col.id,
               name: col.name,
+              numeric: col.id === 'duration',
               isRowHeader: col.isRowHeader,
               defaultWidth:
                 COMPACT_COLUMN_WIDTH[col.id] ?? COLUMN_WIDTH[col.id],
@@ -1074,8 +1075,7 @@ function Component() {
     <SnapshotTimeProvider lastSnapshot={dataUpdate}>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <ListPageHeader icon={IconName.Invocation} title="Invocations">
-          Invocations are requests to execute handlers. Follow their lifecycle,
-          inspect their journals, and intervene when execution needs attention.
+          Track requests to your handlers and inspect their journals.
         </ListPageHeader>
         <InvocationsPanel
           leading={
@@ -1217,6 +1217,7 @@ function InlineFilterChip(
     <FilterChip
       {...props}
       appearance="segments"
+      emptyValueLabel="…"
       renderValue={value ? () => value : undefined}
       valueClassName={value ? 'font-medium text-primary' : undefined}
       showRemove
@@ -1228,38 +1229,28 @@ function InlineFilterChip(
 
 const inlineFilterStyles = tv({
   slots: {
-    form: 'relative flex min-w-0 flex-auto items-center',
-    tagGroup: '',
-    input: 'max-w-none min-w-24 flex-[1_1_24ch]',
-  },
-  variants: {
-    hasChips: {
-      true: {},
-      false: { form: 'max-w-2xl', tagGroup: 'hidden!' },
-    },
+    form: 'relative flex min-w-0 flex-[1_1_9rem] items-start max-[22rem]:-ml-(--sidebar-toggle-gap) max-[22rem]:basis-full',
   },
 });
 
 function InlineFilterInput({
-  hasChips,
+  onClear,
   isItemHidden,
   onItemRemove,
   onInvocationId,
 }: {
-  hasChips: boolean;
+  onClear?: () => void;
   isItemHidden: (key: string | number) => boolean;
   onItemRemove: () => void;
   onInvocationId: (id: string) => void;
 }) {
-  const s = inlineFilterStyles({ hasChips });
   return (
     <AddFilterTrigger
       variant="toolbar"
       placeholder="Filter, or paste an invocation ID…"
       title="Filters"
-      className="min-w-0 justify-start"
-      inputClassName={s.input()}
-      tagGroupClassName={s.tagGroup()}
+      align="start"
+      onClear={onClear}
       onItemRemove={onItemRemove}
       isItemHidden={isItemHidden}
       onInputSubmit={(value) => {
@@ -1302,7 +1293,6 @@ function InvocationsForm({
     (key: string | number) => hiddenFilters.has(String(key)),
     [hiddenFilters],
   );
-  const hasChips = query.items.some((item) => !hiddenFilters.has(item.id));
   const formRef = useRef<HTMLFormElement>(null);
   const submitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const submitSoon = useCallback(() => {
@@ -1323,7 +1313,7 @@ function InvocationsForm({
       ref={formRef}
       action="/query/v2/invocations"
       method="POST"
-      className={inlineFilterStyles({ hasChips }).form()}
+      className={inlineFilterStyles().form()}
       onSubmit={async (event) => {
         event.preventDefault();
         const isExplicitSubmit = Boolean(
@@ -1344,7 +1334,14 @@ function InvocationsForm({
         canRemoveItem={(key) => !isItemHidden(key)}
       >
         <InlineFilterInput
-          hasChips={hasChips}
+          onClear={() => {
+            query.remove(
+              ...query.items
+                .filter((item) => !isItemHidden(item.id))
+                .map((item) => item.id),
+            );
+            submitSoon();
+          }}
           isItemHidden={isItemHidden}
           onItemRemove={submitSoon}
           onInvocationId={(id) =>

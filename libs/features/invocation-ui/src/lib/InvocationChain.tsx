@@ -5,7 +5,7 @@ import { useRestateContext } from '@restate/features-restate-context';
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
-import { HoverTooltip } from '@restate/ui-tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 
 export const EXPAND_INVOCATIONS_PARAM = 'expand';
@@ -30,7 +30,7 @@ const chipStyles = tv({
       more: 'border-dashed text-muted',
       placeholder: 'w-24 animate-pulse border-transparent bg-emphasis/70',
     },
-    isUnresolved: {
+    isMissing: {
       true: 'border-dashed',
       false: '',
     },
@@ -75,27 +75,34 @@ function getAncestorHref(
 function ChainLink({
   ref,
   href,
-  id,
   label,
-  isUnresolved = false,
+  isMissing = false,
 }: {
   ref?: Ref<HTMLAnchorElement>;
   href: string;
-  id: string;
   label: string;
-  isUnresolved?: boolean;
+  isMissing?: boolean;
 }) {
   return (
-    <HoverTooltip content={`Opens ${id} with this invocation expanded`}>
-      <Link
-        ref={ref}
-        href={href}
-        variant="secondary"
-        className={chipStyles({ kind: 'link', isUnresolved })}
-      >
-        <span className="truncate">{label}</span>
-      </Link>
-    </HoverTooltip>
+    <Tooltip>
+      <TooltipTrigger>
+        <Link
+          ref={ref}
+          href={href}
+          variant="secondary"
+          className={chipStyles({ kind: 'link', isMissing })}
+        >
+          <span className="truncate">{label}</span>
+        </Link>
+      </TooltipTrigger>
+      <TooltipContent size="sm" offset={5}>
+        <span className="text-balance break-normal">
+          {isMissing
+            ? 'This invocation was likely purged after completion'
+            : 'Show this invocation in the caller’s journal'}
+        </span>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -122,16 +129,14 @@ export function InvocationChain({
       firstRevealedRef.current?.focus();
     }
   }, [isExpanded]);
-  const { data: ancestors, isError } = useGetInvocationAncestors(
-    invocation.invoked_by_id,
-  );
+  const { data, isError } = useGetInvocationAncestors(invocation.invoked_by_id);
   const { base, current, separator } = styles();
 
   if (!invocation.invoked_by_id) {
     return null;
   }
 
-  const chain = ancestors ? [...ancestors].reverse() : [];
+  const chain = [...(data?.ancestors ?? [])].reverse();
   const chainIds = chain.map(({ id }) => id);
   const oldest = chain[0] ?? invocation;
   const hiddenCount =
@@ -149,7 +154,7 @@ export function InvocationChain({
 
   return (
     <nav aria-label="Invoked by" className={base({ className })}>
-      {!ancestors && !isError && (
+      {!data && !isError && (
         <>
           <Placeholder />
           {chevron}
@@ -159,13 +164,12 @@ export function InvocationChain({
         <>
           <ChainLink
             href={hrefFor(oldest.invoked_by_id, chainIds)}
-            id={oldest.invoked_by_id}
             label={
               oldest.invoked_by_target
                 ? getTargetLabel(oldest.invoked_by_target)
                 : oldest.invoked_by_id
             }
-            isUnresolved={Boolean(ancestors)}
+            isMissing={!isError && data?.missingId === oldest.invoked_by_id}
           />
           {chevron}
         </>
@@ -191,7 +195,6 @@ export function InvocationChain({
             <ChainLink
               ref={index === 1 ? firstRevealedRef : undefined}
               href={hrefFor(ancestor.id, chainIds.slice(index + 1))}
-              id={ancestor.id}
               label={getInvocationLabel(ancestor)}
             />
             {chevron}

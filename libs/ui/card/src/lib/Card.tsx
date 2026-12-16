@@ -305,7 +305,9 @@ export function CardLinkRow({
     const stretchedLink =
       label && labelAction ? (
         <span
-          className={styles.label({ className: 'flex items-center gap-1' })}
+          className={styles.label({
+            className: 'flex max-w-full min-w-0 items-center gap-1',
+          })}
         >
           <Link
             href={href}

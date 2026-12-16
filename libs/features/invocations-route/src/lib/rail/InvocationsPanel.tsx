@@ -27,7 +27,6 @@ import {
   RailSection,
   useRailSearch,
 } from '@restate/ui-rail';
-import { ClearFiltersButton } from './ClearFiltersButton';
 import type { PopulationEntry } from './model';
 import { ServiceList } from './ServiceList';
 import { StatusTree } from './StatusTree';
@@ -36,10 +35,11 @@ import { useHeld } from './useHeld';
 
 const styles = tv({
   slots: {
-    toolbar:
-      '@container flex w-full min-w-0 flex-wrap items-end justify-end gap-2',
-    filter:
-      'mr-auto flex min-w-0 flex-1 items-center gap-1 @max-[48rem]:basis-full',
+    toolbar: 'flex w-full min-w-0 flex-wrap items-start gap-x-6 gap-y-2',
+    filters:
+      'flex min-w-0 flex-[1_1_18rem] flex-wrap items-start gap-2 max-md:basis-full',
+    controls:
+      'ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1 max-md:grow max-sm:gap-0.5 max-[22rem]:-ml-(--sidebar-toggle-gap) md:min-w-[min(100%,26rem)] md:pointer-coarse:min-w-[min(100%,27rem)]',
     actions: 'flex items-center gap-1',
     countsError: 'px-2 py-1 text-xs text-muted',
   },
@@ -184,6 +184,7 @@ export function InvocationsPanel({
     <Button
       variant="ghost"
       size="xs"
+      aria-label="Clear status filters"
       onClick={() => filters.setStatuses(undefined)}
     >
       Clear
@@ -193,6 +194,7 @@ export function InvocationsPanel({
     <Button
       variant="ghost"
       size="xs"
+      aria-label="Clear service filters"
       onClick={() => filters.setServices(undefined)}
     >
       Clear
@@ -203,10 +205,11 @@ export function InvocationsPanel({
     <ContentPanel>
       <ContentPanelToolbar variant="search">
         <div className={s.toolbar()}>
-          {leading}
-          <div className={s.filter()}>{filterBar}</div>
-          <ClearFiltersButton baseUrl={baseUrl} searchParams={searchParams} />
-          {toolbarControls}
+          <div className={s.filters()}>
+            {leading}
+            {filterBar}
+          </div>
+          <div className={s.controls()}>{toolbarControls}</div>
         </div>
       </ContentPanelToolbar>
       <ContentPanelBody>
@@ -218,6 +221,7 @@ export function InvocationsPanel({
             widthStorageKey="restate:invocations-rail-width"
           >
             <RailSection
+              variant="filter"
               title="Status"
               info={estimated}
               summary={statusBar}
@@ -240,6 +244,7 @@ export function InvocationsPanel({
               />
             </RailSection>
             <RailSection
+              variant="filter"
               title={servicesTitle}
               info={estimated}
               action={

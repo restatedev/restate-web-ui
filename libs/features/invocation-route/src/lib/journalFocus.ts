@@ -7,6 +7,21 @@ import {
 const FOCUS_VIEWPORT_PADDING_RATIO = 0.1;
 const FOCUS_VIEWPORT_MAX_RANGE_SHARE = 0.8;
 
+export function getJournalScrollBounds(
+  viewportHeight: number,
+  stickyHeight: number,
+) {
+  const top = stickyHeight + 8;
+  const bottom = viewportHeight - 96;
+  const available = Math.max(0, bottom - top);
+  return {
+    top,
+    bottom,
+    center: top + available / 2,
+    focus: top + available / 3,
+  };
+}
+
 export function getInitialInvocationIds(
   invocationId: string,
   searchParams: URLSearchParams,
