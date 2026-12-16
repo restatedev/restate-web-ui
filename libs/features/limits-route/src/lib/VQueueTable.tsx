@@ -538,9 +538,11 @@ function renderCell(
       return (
         <Cell className="min-w-0">
           {row.scope || row.limit_key ? (
-            <ChipGroup density="compact" className="min-w-0">
+            <ChipGroup density="compact" className="w-full min-w-0">
               <Scope
                 value={row.scope ?? undefined}
+                variant="table"
+                containerClassName="w-fit shrink-0 data-[scope-relationship]:max-w-[45%]"
                 relationship={row.limit_key ? 'target' : undefined}
                 labelVariant="compact"
               />

@@ -93,6 +93,7 @@ const fitStyles = tv({
   variants: {
     hasHandler: {
       true: { keyChip: '@max-[12rem]/chips:hidden' },
+      false: { keyChip: 'max-w-[calc(100%-1.75rem)]' },
     },
     isShortKey: {
       true: { keyChip: 'flex-none' },
