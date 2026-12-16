@@ -1,6 +1,7 @@
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -9,6 +10,7 @@ import {
 import userEvent from '@testing-library/user-event';
 import {
   focusManager,
+  onlineManager,
   QueryClient,
   QueryClientProvider,
   useMutation,
@@ -22,6 +24,8 @@ import type { BatchState, ProgressState } from './types';
 const summary = vi.hoisted(() => ({
   total: 70_000,
   calls: 0,
+  mutate: vi.fn(),
+  isPartial: false,
   gate: undefined as Promise<void> | undefined,
 }));
 
@@ -33,7 +37,7 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
       queryFn: async () => {
         summary.calls += 1;
         await summary.gate;
-        return { total: summary.total, isPartial: false };
+        return { total: summary.total, isPartial: summary.isPartial };
       },
       ...options,
     }),
@@ -41,7 +45,7 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
 
 vi.mock('./useBatchMutation', () => ({
   useBatchMutation: () => ({
-    ...useMutation({ mutationFn: () => new Promise(() => undefined) }),
+    ...useMutation({ mutationFn: summary.mutate }),
     pause: vi.fn(),
     resume: vi.fn(),
     isPaused: () => false,
@@ -55,6 +59,10 @@ const originalScrollTo = Element.prototype.scrollTo;
 beforeEach(() => {
   summary.total = 70_000;
   summary.calls = 0;
+  summary.isPartial = false;
+  summary.mutate
+    .mockReset()
+    .mockImplementation(() => new Promise(() => undefined));
   summary.gate = undefined;
   Element.prototype.getAnimations = () => [];
   Element.prototype.scrollTo = vi.fn();
@@ -72,6 +80,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   focusManager.setFocused(undefined);
+  onlineManager.setOnline(true);
   Element.prototype.getAnimations = originalGetAnimations;
   Element.prototype.scrollTo = originalScrollTo;
   vi.unstubAllGlobals();
@@ -117,7 +126,7 @@ function renderDialog(state: BatchState, queryClient: QueryClient) {
       ),
     },
   ]);
-  render(
+  return render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
@@ -165,6 +174,174 @@ describe('BatchOperationDialog', () => {
     expect(service.getByText('is')).toBeTruthy();
     expect(service.getByText('not')).toBeTruthy();
     expect(service.getByText('acme.Cart')).toBeTruthy();
+  });
+
+  it('blocks submission while loading and when the exact filter intersection is empty', async () => {
+    const gate = Promise.withResolvers<void>();
+    summary.gate = gate.promise;
+    summary.total = 0;
+    const state = killState();
+    state.params = {
+      filters: [
+        { field: 'id', type: 'STRING', operation: 'EQUALS', value: 'inv_1' },
+        {
+          field: 'target_service_key',
+          type: 'STRING',
+          operation: 'EQUALS',
+          value: 'other',
+        },
+      ],
+    };
+    renderDialog(state, new QueryClient());
+    const submit = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'Kill',
+    });
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.form!);
+    gate.resolve();
+    expect(
+      await screen.findByText('No invocations match your criteria.'),
+    ).toBeTruthy();
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.form!);
+    expect(summary.mutate).not.toHaveBeenCalled();
+  });
+
+  it('prevents submission if the count request fails', async () => {
+    const gate = Promise.withResolvers<void>();
+    summary.gate = gate.promise;
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    renderDialog(killState(), client);
+    const submit = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'Kill',
+    });
+    gate.reject(new Error('Cannot count invocations'));
+    expect(
+      await screen.findByText(/Could not verify which invocations match/),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText('Loading invocation count')).toBeNull();
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.form!);
+    expect(summary.mutate).not.toHaveBeenCalled();
+  });
+
+  it('keeps a zero lower bound distinct from a confirmed empty result', async () => {
+    summary.total = 0;
+    summary.isPartial = true;
+    renderDialog(killState(), new QueryClient());
+    const submit = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'Kill',
+    });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    expect(
+      screen.queryByText('No invocations match your criteria.'),
+    ).toBeNull();
+  });
+
+  it('keeps an offline restart unsubmitted until the user confirms after reconnecting', async () => {
+    const state = killState();
+    state.type = 'restart-as-new';
+    renderDialog(state, new QueryClient());
+    const submit = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'Restart',
+    });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    act(() => onlineManager.setOnline(false));
+    expect(await screen.findByText(/Reconnect before starting/)).toBeTruthy();
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.form!);
+    expect(screen.queryByText(/outcome is unknown/)).toBeNull();
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    expect(summary.mutate).not.toHaveBeenCalled();
+    await userEvent.setup().click(submit);
+    await waitFor(() => expect(summary.mutate).toHaveBeenCalledOnce());
+  });
+
+  it('does not resubmit a restart after a page fails with an uncertain outcome', async () => {
+    const user = userEvent.setup();
+    const state = killState();
+    state.type = 'restart-as-new';
+    summary.total = 2000;
+    const pageTwo = Promise.withResolvers<void>();
+    summary.mutate.mockReturnValue(pageTwo.promise);
+    renderDialog(state, new QueryClient());
+    const submit = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'Restart',
+    });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    act(() => {
+      fireEvent.submit(submit.form!);
+      fireEvent.submit(submit.form!);
+    });
+    await waitFor(() => expect(summary.mutate).toHaveBeenCalledTimes(1));
+    expect(submit.disabled).toBe(true);
+    act(() => state.progressStore.update({ successful: 1000 }));
+    pageTwo.reject(new Error('Lost response'));
+    expect(await screen.findByText(/outcome is unknown/)).toBeTruthy();
+    expect(submit.disabled).toBe(true);
+    await user.click(submit);
+    fireEvent.submit(submit.form!);
+    expect(summary.mutate).toHaveBeenCalledTimes(1);
+    expect(state.progressStore.getSnapshot()?.successful).toBe(1000);
+  });
+
+  it('waits for a fresh count when reopening the same scope', async () => {
+    const client = new QueryClient();
+    const first = renderDialog(killState(), client);
+    expect(await screen.findByText(/70K invocations/)).toBeTruthy();
+    first.unmount();
+
+    const gate = Promise.withResolvers<void>();
+    summary.gate = gate.promise;
+    summary.total = 21;
+    renderDialog(killState(), client);
+    const submit = await screen.findByRole<HTMLButtonElement>('button', {
+      name: 'Kill',
+    });
+    expect(summary.calls).toBe(2);
+    expect(submit.disabled).toBe(true);
+    expect(screen.queryByText(/70K invocations/)).toBeNull();
+    fireEvent.submit(submit.form!);
+    expect(summary.mutate).not.toHaveBeenCalled();
+    gate.resolve();
+    expect(await screen.findByText(/21 invocations/)).toBeTruthy();
+    expect(submit.disabled).toBe(false);
+  });
+
+  it('keeps the confirmed restart and its error visible if a count refetch fails', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const state = killState();
+    state.type = 'restart-as-new';
+    const page = Promise.withResolvers<void>();
+    summary.mutate.mockReturnValue(page.promise);
+    renderDialog(state, client);
+    expect(await screen.findByText(/70K invocations/)).toBeTruthy();
+    const gate = Promise.withResolvers<void>();
+    summary.gate = gate.promise;
+    const refresh = client.invalidateQueries();
+    await waitFor(() => expect(summary.calls).toBe(2));
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Restart' }));
+    await waitFor(() => expect(summary.mutate).toHaveBeenCalledOnce());
+    await act(async () => {
+      gate.reject(new Error('Count unavailable'));
+      await refresh;
+    });
+    await waitFor(() =>
+      expect(client.getQueryCache().getAll()[0]?.state.status).toBe('error'),
+    );
+    expect(screen.queryByText(/Close this dialog and try again/)).toBeNull();
+    expect(screen.getByText(/70K invocations/)).toBeTruthy();
+    page.reject(new Error('Restart response lost'));
+    expect(await screen.findByText(/outcome is unknown/)).toBeTruthy();
+    expect(screen.queryByText(/Close this dialog and try again/)).toBeNull();
+    expect(screen.queryByText(/Count unavailable/)).toBeNull();
   });
 
   it('keeps the confirmed count while the operation runs', async () => {

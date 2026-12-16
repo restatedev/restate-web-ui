@@ -284,6 +284,7 @@ describe('TenantInvocations', () => {
       const user = userEvent.setup();
       hooks.summary.mockReturnValue({
         data: { total: 2, stageBuckets: [], statusBuckets: [] },
+        isFetchedAfterMount: true,
         refetch: vi.fn(),
       });
       hooks.list.mockReturnValue({

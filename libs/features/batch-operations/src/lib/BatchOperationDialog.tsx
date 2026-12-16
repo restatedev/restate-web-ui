@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useSyncExternalStore } from 'react';
+import { onlineManager } from '@tanstack/react-query';
 import { useSummaryInvocationsV2 } from '@restate/data-access-admin-api-hooks';
 import { resolveRelativeDateFilters } from '@restate/data-access-query';
 import type {
@@ -74,11 +75,30 @@ function BatchOperationContent({
   const duration = formatDurations(durationSinceLastSnapshot(now));
   const hasInvocationIds = state.params && 'invocationIds' in state.params;
 
-  if (count === 0 && hasInvocationIds) {
+  const selectedIds =
+    'filters' in state.params
+      ? state.params.filters.find(
+          (filter) => filter.field === 'id' && filter.isActionImplicitFilter,
+        )
+      : undefined;
+  if (selectedIds?.type === 'STRING_LIST' && count !== undefined) {
+    return (
+      <p>
+        {count} of {selectedIds.value.length} selected invocations{' '}
+        {count === 1 ? 'is' : 'are'} backing off.
+        {count > 0 &&
+          ' Retry only those still backing off when the request is sent?'}
+      </p>
+    );
+  }
+
+  if (count === 0 && !isLowerBound) {
     return (
       <div className="flex flex-col gap-2">
         <p>No invocations match your criteria.</p>
-        <Filters showScope={showScope} state={state} className="mt-0" />
+        {!hasInvocationIds && (
+          <Filters showScope={showScope} state={state} className="mt-0" />
+        )}
         <Callout intent="info" className="mt-2">
           {config.emptyMessage}
         </Callout>
@@ -94,7 +114,9 @@ function BatchOperationContent({
         `${duration} ago`,
         state.params,
       )}
-      {!hasInvocationIds && <Filters showScope={showScope} state={state} />}
+      {!hasInvocationIds && !selectedIds && (
+        <Filters showScope={showScope} state={state} />
+      )}
     </div>
   );
 }
@@ -229,6 +251,10 @@ export function BatchOperationDialog({
     () => state.progressStore.update({ isError: true }),
   );
   const progress = useProgress(state.progressStore);
+  const restartSubmitted = useRef(false);
+  const online = useSyncExternalStore(onlineManager.subscribe, () =>
+    onlineManager.isOnline(),
+  );
 
   useEffect(() => {
     return () => {
@@ -254,7 +280,9 @@ export function BatchOperationDialog({
     {
       filters:
         summaryFilters as components['schemas']['InvocationV2FilterItem'][],
-      mode: { type: 'sampled', sampleSize: 1_000_000 },
+      mode: summaryFilters.some(({ field }) => field === 'id')
+        ? { type: 'exact' }
+        : { type: 'sampled', sampleSize: 1_000_000 },
       view: 'count',
     },
     {
@@ -268,7 +296,11 @@ export function BatchOperationDialog({
     data: NonNullable<typeof invocationSummary.data>;
     updatedAt: number;
   }>();
-  const summaryData = confirmedSummary?.data ?? invocationSummary.data;
+  const summaryData =
+    confirmedSummary?.data ??
+    (invocationSummary.isFetchedAfterMount
+      ? invocationSummary.data
+      : undefined);
   const summaryUpdatedAt =
     confirmedSummary?.updatedAt ?? invocationSummary.dataUpdatedAt;
 
@@ -280,8 +312,30 @@ export function BatchOperationDialog({
           count: summaryData?.total,
           isLowerBound: summaryData?.isPartial,
         };
-  const showOperationDetails =
-    paramsWithFilters !== undefined || (count !== undefined && count > 0);
+  const isPaused = mutation.isPending && mutation.isPaused(state.id);
+  const countFailed =
+    paramsWithFilters !== undefined &&
+    !confirmedSummary &&
+    invocationSummary.isError;
+  const showOperationDetails = !countFailed && (count !== 0 || !!isLowerBound);
+  const restartInterrupted =
+    state.type === 'restart-as-new' && mutation.isError;
+  const submitDisabled =
+    !online ||
+    count === undefined ||
+    (count === 0 && !isLowerBound) ||
+    countFailed ||
+    mutation.isPending ||
+    restartInterrupted ||
+    progress?.isFinished;
+
+  const warning = restartInterrupted
+    ? 'Restart stopped. The last request’s outcome is unknown. Check the results before selecting only the remaining invocations.'
+    : isPaused
+      ? 'Close to stop this operation. Requests already sent may still complete.'
+      : !online && mutation.isIdle
+        ? 'You are offline. Reconnect before starting this operation.'
+        : undefined;
 
   useEffect(() => {
     if (count) {
@@ -295,8 +349,8 @@ export function BatchOperationDialog({
         open={state.isDialogOpen}
         surface={`batch-${state.type}`}
         onOpenChange={(isOpen) => {
-          const canClose = !mutation.isPending || mutation.isPaused(state.id);
-          if (canClose && !isOpen) {
+          const canClose = !mutation.isPending || isPaused;
+          if (isPaused && !isOpen) {
             mutation.cancel(state.id);
           }
           onOpenChange(isOpen, canClose);
@@ -305,32 +359,49 @@ export function BatchOperationDialog({
         icon={config.icon}
         iconClassName={config.iconClassName}
         description={
-          <BatchOperationContent
-            count={count}
-            isLowerBound={isLowerBound}
-            config={config}
-            state={state}
-            showScope={showScope}
-          />
+          countFailed ? (
+            <p>
+              Could not verify which invocations match. Close this dialog and
+              try again.
+            </p>
+          ) : (
+            <BatchOperationContent
+              count={count}
+              isLowerBound={isLowerBound}
+              config={config}
+              state={state}
+              showScope={showScope}
+            />
+          )
         }
         closeText={
-          mutation.isPending && !mutation.isPaused(state.id)
-            ? 'Continue in background'
-            : 'Close'
+          mutation.isPending && !isPaused ? 'Continue in background' : 'Close'
         }
-        alertIntent={showOperationDetails ? config.alertIntent : undefined}
-        alertContent={showOperationDetails ? config.alertContent : undefined}
+        alertIntent={
+          warning
+            ? 'warning'
+            : showOperationDetails
+              ? config.alertIntent
+              : undefined
+        }
+        alertContent={
+          warning ?? (showOperationDetails ? config.alertContent : undefined)
+        }
         submitText={config.submitText}
         submitVariant={config.submitVariant}
         formMethod={config.formMethod}
         formAction={config.formAction}
-        error={invocationSummary.error ?? mutation.error}
-        isSubmitDisabled={
-          ('invocationIds' in state.params && count === 0) ||
-          progress?.isFinished
-        }
+        error={countFailed ? invocationSummary.error : mutation.error}
+        isSubmitDisabled={submitDisabled}
         onSubmit={(e) => {
           e.preventDefault();
+          if (
+            submitDisabled ||
+            restartSubmitted.current ||
+            !onlineManager.isOnline()
+          )
+            return;
+          if (state.type === 'restart-as-new') restartSubmitted.current = true;
           const formData = new FormData(e.currentTarget);
           const selectedDeployment = formData.get('deployment') as
             | 'Keep'
@@ -367,7 +438,7 @@ export function BatchOperationDialog({
                             (mutation.isPending ? 1.01 : 1),
                         )
                   }
-                  isPending={mutation.isPending && !mutation.isPaused(state.id)}
+                  isPending={mutation.isPending && !isPaused}
                   failedInvocations={progress?.failedInvocationIds}
                   isCompleted={mutation.isSuccess}
                 >
@@ -376,21 +447,19 @@ export function BatchOperationDialog({
                       className="flex items-center gap-1 rounded-md p-1 py-0.5 text-xs"
                       variant="secondary"
                       onClick={() =>
-                        mutation.isPaused(state.id)
+                        isPaused
                           ? mutation.resume(state.id)
                           : mutation.pause(state.id)
                       }
                     >
                       <Icon
                         name={
-                          mutation.isPaused(state.id)
-                            ? IconName.CirclePlay
-                            : IconName.CircleStop
+                          isPaused ? IconName.CirclePlay : IconName.CircleStop
                         }
                         size="sm"
                         className="opacity-70"
                       />
-                      {mutation.isPaused(state.id) ? 'Continue' : 'Stop'}
+                      {isPaused ? 'Continue' : 'Stop'}
                     </Button>
                   )}
                 </BatchProgressBar>

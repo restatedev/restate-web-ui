@@ -1,3 +1,4 @@
+export { selectedIdBatches } from './lib/handlers/getInvocationIds.js';
 export { query, routes } from './lib/query.js';
 export { resolveRelativeDateFilters } from './lib/convertFilters.js';
 export {

@@ -499,6 +499,18 @@ export function BatchOperationsProvider({
       params: { invocationIds: string[] } | { filters: FilterItem[] },
       schema?: QueryClauseSchema<QueryClauseType>[],
     ) => {
+      const filters =
+        'invocationIds' in params
+          ? [
+              {
+                field: 'id',
+                type: 'STRING_LIST',
+                operation: 'IN',
+                value: params.invocationIds,
+                isActionImplicitFilter: true,
+              } as const,
+            ]
+          : params.filters;
       const id = generateBatchId();
       const progressStore = new ProgressStore({
         failed: 0,
@@ -513,22 +525,19 @@ export function BatchOperationsProvider({
         {
           id,
           type: 'retry-now',
-          params:
-            'invocationIds' in params
-              ? { invocationIds: params.invocationIds }
-              : {
-                  filters: [
-                    ...params.filters,
-                    {
-                      field: 'status',
-                      type: 'STRING',
-                      operation: 'EQUALS',
-                      value: 'backing-off',
-                      isActionImplicitFilter: true,
-                    },
-                  ],
-                  schema,
-                },
+          params: {
+            filters: [
+              ...filters,
+              {
+                field: 'status',
+                type: 'STRING',
+                operation: 'EQUALS',
+                value: 'backing-off',
+                isActionImplicitFilter: true,
+              },
+            ],
+            schema,
+          },
           progressStore,
           isDialogOpen: true,
         },
