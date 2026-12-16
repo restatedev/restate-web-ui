@@ -17,7 +17,7 @@ const styles = tv({
     density: {
       default: {},
       fit: {
-        root: 'flex-nowrap items-center gap-1.5',
+        root: 'items-center gap-x-1.5',
         timing: 'px-0',
       },
     },

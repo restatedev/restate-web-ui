@@ -16,7 +16,10 @@ import {
   STATUS_STYLE,
   type StatusBarEntry,
 } from '@restate/features-status-chart';
-import { ServiceTarget } from '@restate/features-service-target';
+import {
+  getServiceTargetEntityLink,
+  ServiceTarget,
+} from '@restate/features-service-target';
 import { InvocationId, VQueueEntryId } from '@restate/features-invocation-ui';
 import {
   BlockedStatus,
@@ -447,7 +450,7 @@ function HeadEntry({ row, baseUrl }: { row: VQueueMetaRow; baseUrl: string }) {
           />
         </div>
       )}
-      <div className="min-w-40 basis-[55%]">
+      <div className="min-w-[min(10rem,65%)] basis-[55%]">
         <HeadState row={row} baseUrl={baseUrl} />
       </div>
     </div>
@@ -503,28 +506,27 @@ function renderCell(
       );
     case 'serviceLock': {
       const identity = lockIdentity(row);
+      const service = identity?.service ?? row.service_name;
       return (
         <Cell className="min-w-0">
-          {identity ? (
-            <VirtualObjectInstanceTarget
-              identity={identity}
-              serviceHref={serviceHref(baseUrl, { service: identity.service })}
-              href={virtualObjectInstanceHref(baseUrl, {
-                ...identity,
-                ...(row.scope ? { scope: row.scope } : {}),
-              })}
-              containerClassName="w-full min-w-0 overflow-hidden"
-            />
-          ) : row.service_name ? (
+          {service ? (
             <ServiceTarget
-              service={row.service_name}
+              service={service}
+              serviceKey={identity?.key}
+              serviceType={identity ? 'VirtualObject' : undefined}
+              density="fit"
               links={{
-                service: {
-                  href: serviceHref(baseUrl, { service: row.service_name }),
-                  ariaLabel: `Open service ${row.service_name}`,
-                },
+                service: { href: serviceHref(baseUrl, { service }) },
+                serviceKey: identity
+                  ? getServiceTargetEntityLink({
+                      baseUrl,
+                      service,
+                      serviceKey: identity.key,
+                      serviceType: 'VirtualObject',
+                      scope: row.scope ?? undefined,
+                    })
+                  : undefined,
               }}
-              className="w-full"
             />
           ) : (
             <span className="text-faint">Unknown</span>

@@ -407,6 +407,22 @@ describe('ServiceTarget', () => {
     expect(key?.getAttribute('class')).not.toContain('min-w-19');
   });
 
+  it('keeps the key visible in narrow fit targets without a handler', () => {
+    const { container } = renderTarget(
+      <ServiceTarget
+        service="acme.Cart"
+        serviceKey="case-1009"
+        serviceType="VirtualObject"
+        density="fit"
+      />,
+    );
+
+    const chips = container.querySelectorAll('[data-chip]');
+    expect(chips).toHaveLength(2);
+    expect(screen.getByText('case-1009')).toBeTruthy();
+    expect(chips[1]?.getAttribute('class')).not.toContain('chips:hidden');
+  });
+
   it('fits a service-only target into one fading chip', () => {
     const { container } = renderTarget(
       <ServiceTarget
