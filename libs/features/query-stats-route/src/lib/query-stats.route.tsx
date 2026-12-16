@@ -692,6 +692,9 @@ function Component() {
     ];
   }, [stats]);
   const filters = useFilterBuilder();
+  const hasFilterOptions = filterSchema.some(
+    (field) => field.options.length > 0,
+  );
   const [sortDescriptor, setSortDescriptor] = useState<
     SortDescriptor | undefined
   >({ column: 'max', direction: 'descending' });
@@ -736,7 +739,10 @@ function Component() {
             <FilterBuilder query={filters} schema={filterSchema} multiple>
               <AddFilterTrigger
                 variant="toolbar"
-                placeholder="Filter queries…"
+                disabled={!hasFilterOptions}
+                placeholder={
+                  hasFilterOptions ? 'Filter queries…' : 'No queries to filter'
+                }
                 title="Query filters"
                 onClear={
                   filters.items.length

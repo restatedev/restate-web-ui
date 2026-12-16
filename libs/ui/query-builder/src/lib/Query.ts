@@ -192,17 +192,15 @@ export class QueryClause<T extends QueryClauseType> {
   }
 
   get isAllSelected() {
-    if (this.type === 'STRING_LIST') {
-      return Boolean(
-        this.options &&
-        this.options.length > 1 &&
-        this.options?.every(
-          ({ value }) =>
-            Array.isArray(this.value.value) && this.value.value.includes(value),
-        ),
-      );
-    }
-    return false;
+    const selected = this.value.value;
+    return Boolean(
+      this.type === 'STRING_LIST' &&
+      this.options &&
+      this.options.length > 1 &&
+      Array.isArray(selected) &&
+      selected.length === this.options.length &&
+      this.options.every(({ value }) => selected.includes(value)),
+    );
   }
 
   get isNothingSelected() {

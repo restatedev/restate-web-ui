@@ -57,12 +57,14 @@ export function useQueryBuilder(
     };
   });
 
-  const initialClausesSignature = initialClauses
-    .map((c) => `${c.id}:${c.schema.label}:${String(c)}`)
-    .join('|');
+  const initialClausesSignature = JSON.stringify(
+    initialClauses.map(({ id, value }) => [id, value]),
+  );
+  const appliedSignature = useRef(initialClausesSignature);
 
   useEffect(() => {
-    if (!isLoading) {
+    if (!isLoading && appliedSignature.current !== initialClausesSignature) {
+      appliedSignature.current = initialClausesSignature;
       ref.current.selectedClauses.remove(
         ...ref.current.selectedClauses.items.map((item) => item.id),
       );
@@ -208,14 +210,22 @@ export function AddQueryTrigger({
       label={title}
       items={items}
       children={
-        children && canRemoveItem
-          ? (props) =>
-              children(
-                canRemoveItem(props.item.id)
-                  ? props
-                  : { ...props, onRemove: undefined },
-              )
-          : children
+        children &&
+        ((props) => {
+          const { item } = props;
+          const field = schema.find(({ id }) => id === item.id);
+          return children({
+            ...props,
+            item:
+              field && field !== item.schema && !field.loadOptions
+                ? new QueryClause(field, item.value)
+                : item,
+            onRemove:
+              canRemoveItem && !canRemoveItem(item.id)
+                ? undefined
+                : props.onRemove,
+          });
+        })
       }
       placeholder={placeholder}
       className={className}

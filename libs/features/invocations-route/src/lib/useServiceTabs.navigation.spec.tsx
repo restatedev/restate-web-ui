@@ -21,6 +21,7 @@ import {
   INVOCATION_SUMMARY_STAGES,
   type components,
 } from '@restate/data-access-admin-api-spec';
+import { withServices } from './rail/model';
 import { useServiceTabs } from './useServiceTabs';
 import { useInvocationSearchParams } from './useInvocationSearchParams';
 import type { StatusFilter } from './statusFilter';
@@ -430,7 +431,7 @@ function ServiceCounts({ summary }: { summary: Summary }) {
   );
 }
 
-function renderServiceCounts(summary: Summary) {
+function renderServiceCounts(summary: Summary, search = '') {
   const router = createMemoryRouter(
     [
       {
@@ -438,7 +439,7 @@ function renderServiceCounts(summary: Summary) {
         element: <ServiceCounts summary={summary} />,
       },
     ],
-    { basename: '/ui', initialEntries: ['/ui/invocations'] },
+    { basename: '/ui', initialEntries: [`/ui/invocations${search}`] },
   );
   routers.push(router);
   render(<RouterProvider router={router} />);
@@ -453,6 +454,26 @@ describe('service status counts', () => {
     Checkout: { scheduled: 10, new: 15, 'backing-off': 5, suspended: 20 },
     Billing: { scheduled: 10, succeeded: 30 },
   };
+
+  it.each([
+    { isPartial: false, count: '0' },
+    { isPartial: true, count: '–' },
+  ])(
+    'keeps missing selected services in the rail once (partial: $isPartial)',
+    ({ isPartial, count }) => {
+      const params = withServices(new URLSearchParams(), [
+        'acme.Cart',
+        'Checkout',
+        'acme.Cart',
+      ]);
+      const entries = renderServiceCounts(
+        { ...statsSummary(services, true), isPartial },
+        `?${params}`,
+      );
+      expect(entries).toHaveLength(3);
+      expect(entries).toContain(`acme.Cart ${count}`);
+    },
+  );
 
   it('counts each service from its per-status breakdown when the summary has one', () => {
     expect(renderServiceCounts(statsSummary(services, true))).toEqual([

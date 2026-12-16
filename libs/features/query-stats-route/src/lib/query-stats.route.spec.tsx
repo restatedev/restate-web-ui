@@ -55,6 +55,11 @@ describe('queryStats route', () => {
   it('shows an empty state before any query is recorded', () => {
     renderRoute();
     expect(screen.getByText('No queries recorded yet')).toBeTruthy();
+    expect(
+      screen
+        .getByRole('combobox', { name: 'Query filters' })
+        .hasAttribute('disabled'),
+    ).toBe(true);
   });
 
   it('renders recorded executions aggregated per query id', () => {

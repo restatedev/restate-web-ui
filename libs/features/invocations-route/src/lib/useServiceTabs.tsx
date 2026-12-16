@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useInvocationSearchParams } from './useInvocationSearchParams';
+import { parseServiceIds } from './rail/model';
 import { useRestateContext } from '@restate/features-restate-context';
 import type { components } from '@restate/data-access-admin-api-spec';
 import { useListDeployments } from '@restate/data-access-admin-api-hooks';
@@ -50,6 +51,7 @@ function serviceRows(
   serviceBuckets: ServiceBucket[] | undefined,
   deploymentsData: DeploymentsData | undefined,
   missingCountsAreUnknown: boolean,
+  selectedIds?: ReadonlySet<string>,
 ) {
   const services: ServiceRow[] = (serviceBuckets ?? []).map(
     ({ service, count, statusBuckets, statusBreakdown }) => ({
@@ -60,14 +62,19 @@ function serviceRows(
     }),
   );
   const seen = new Set(services.map(({ id }) => id));
-  for (const service of deploymentsData?.sortedServiceNames ?? []) {
-    if (!seen.has(service)) {
-      services.push({
-        id: service,
-        count: missingCountsAreUnknown ? undefined : 0,
-        statusBuckets: [],
-      });
+  for (const id of [
+    ...(deploymentsData?.sortedServiceNames ?? []),
+    ...(selectedIds ?? []),
+  ]) {
+    if (typeof id !== 'string' || !id || id === ALL_TAB_ID || seen.has(id)) {
+      continue;
     }
+    seen.add(id);
+    services.push({
+      id,
+      count: missingCountsAreUnknown ? undefined : 0,
+      statusBuckets: [],
+    });
   }
   return services.sort(
     (a, b) => (b.count ?? -1) - (a.count ?? -1) || a.id.localeCompare(b.id),
@@ -171,6 +178,7 @@ export function useServiceTabs(
   const [searchParams] = useInvocationSearchParams();
   const { baseUrl } = useRestateContext();
   const orderKey = countFiltersKey(searchParams);
+  const serviceParam = searchParams.get('filter_target_service_name');
   const [tabLayout, setTabLayout] = useState<{
     baseUrl: string;
     orderKey: string;
@@ -188,6 +196,7 @@ export function useServiceTabs(
       populationIsAvailable ? summary?.serviceBuckets : undefined,
       deploymentsData,
       summaryCountsArePartial || !populationIsAvailable,
+      parseServiceIds(serviceParam),
     );
     const keepsOrder =
       tabLayout.baseUrl === baseUrl &&
@@ -214,6 +223,7 @@ export function useServiceTabs(
   }, [
     summary?.serviceBuckets,
     deploymentsData,
+    serviceParam,
     summaryCountsArePartial,
     populationIsAvailable,
     tabLayout,

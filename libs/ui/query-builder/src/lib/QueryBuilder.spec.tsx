@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { AddQueryTrigger, QueryBuilder, useQueryBuilder } from './QueryBuilder';
@@ -91,6 +91,43 @@ function LockedHarness() {
     </QueryBuilder>
   );
 }
+
+describe('useQueryBuilder', () => {
+  it('keeps a new clause while the same URL filters finish loading', () => {
+    const { result, rerender } = renderHook(
+      (loading) =>
+        useQueryBuilder(
+          [new QueryClause(KEPT, { operation: 'EQUALS', value: 'x' })],
+          loading,
+        ),
+      { initialProps: true },
+    );
+    const draft = new QueryClause(customSchema('pending'));
+    act(() => result.current.append(draft));
+    rerender(false);
+    expect(result.current.items).toHaveLength(2);
+    expect(result.current.getItem(draft.id)).toBe(draft);
+  });
+
+  it('restores a different State key with the same operator and value', () => {
+    const { result, rerender } = renderHook(
+      (fieldValue) =>
+        useQueryBuilder([
+          new QueryClause(
+            { ...KEPT, type: 'KEY_VALUE' },
+            {
+              operation: 'EQUALS',
+              value: 'started',
+              fieldValue,
+            },
+          ),
+        ]),
+      { initialProps: 'mode.name' },
+    );
+    rerender('phase.name');
+    expect(result.current.items[0]?.fieldValue).toBe('phase.name');
+  });
+});
 
 describe('AddQueryTrigger', () => {
   it('uses the latest schema from a stable add handler', async () => {

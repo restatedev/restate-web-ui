@@ -8,6 +8,7 @@ interface Item {
   id: string;
   textValue: string;
   detail?: string;
+  disabled?: boolean;
 }
 
 function Tag({ item, onRemove }: { item: Item; onRemove?: VoidFunction }) {
@@ -157,6 +158,8 @@ function InputSubmitHarness({
     <FormFieldMultiCombobox
       label="Filters"
       items={[
+        { id: 'service', textValue: 'Service', disabled: true },
+        { id: 'service-key', textValue: 'Service key' },
         { id: 'key', textValue: 'Key' },
         { id: 'scope', textValue: 'Scope' },
       ]}
@@ -296,6 +299,20 @@ describe('FormFieldMultiCombobox tag rendering', () => {
 
     expect(onInputSubmit).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Scope' })).toBeTruthy();
+  });
+
+  it('keeps disabled fields out of Enter selection and direct submission', async () => {
+    const user = userEvent.setup();
+    const onInputSubmit = vi.fn(() => true);
+    render(<InputSubmitHarness onInputSubmit={onInputSubmit} />);
+
+    const input = screen.getByRole('combobox', { name: 'Filters' });
+    await user.type(input, 'Service{Enter}');
+    expect(onInputSubmit).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: /^Service/ })).toBeNull();
+    await user.clear(input);
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Service key' })).toBeTruthy();
   });
 
   it('picks the highlighted option on Enter instead of submitting the text', async () => {

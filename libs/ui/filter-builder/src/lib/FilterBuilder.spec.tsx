@@ -197,6 +197,58 @@ describe('FilterChip list editor', () => {
     { operation: 'IN', value: ['pay'] },
   );
 
+  it('stops showing Any when the catalog grows beyond the selected values', () => {
+    const item = new QueryClause(selectedHandler.schema, {
+      operation: 'IN',
+      value: ['pay', 'refund'],
+    });
+    renderToolbar([item], {}, [
+      {
+        ...selectedHandler.schema,
+        options: [...handlers.options, { value: 'settle', label: 'settle' }],
+      },
+    ]);
+    expect(screen.getByText('pay, refund')).toBeTruthy();
+    expect(screen.queryByText('Any')).toBeNull();
+  });
+
+  it('allows clearing a saved value that has disappeared from the catalog', async () => {
+    const item = new QueryClause(selectedHandler.schema, {
+      operation: 'IN',
+      value: ['removed', 'pay'],
+    });
+    const onSubmit = vi.fn();
+    const user = renderToolbar([item], { onSubmit });
+    await user.click(
+      screen.getByRole('button', { name: 'Edit Handler filter' }),
+    );
+    const editor = within(await screen.findByRole('dialog'));
+    await user.click(
+      editor.getByRole('menuitemcheckbox', { name: 'removed', checked: true }),
+    );
+    await user.click(editor.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('pay'));
+    await user.click(
+      screen.getByRole('button', { name: 'Edit Handler filter' }),
+    );
+    expect(
+      within(await screen.findByRole('dialog')).queryByText('removed'),
+    ).toBeNull();
+  });
+
+  it('drops the chip when the last selection is cleared without a URL round trip', async () => {
+    const user = renderToolbar([selectedHandler]);
+    await user.click(
+      screen.getByRole('button', { name: 'Edit Handler filter' }),
+    );
+    const editor = within(await screen.findByRole('dialog'));
+    await user.click(editor.getByRole('menuitemcheckbox', { name: 'pay' }));
+    await user.click(editor.getByRole('button', { name: 'Done' }));
+    expect(
+      screen.queryByRole('button', { name: 'Edit Handler filter' }),
+    ).toBeNull();
+  });
+
   it('applies the last list option selected with Enter when the menu closes', async () => {
     const onSubmit = vi.fn();
     const user = renderToolbar([selectedHandler], { onSubmit });
