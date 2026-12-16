@@ -427,7 +427,7 @@ export function WorkflowRuns({
                               searchParams,
                             )}
                             showService={false}
-                            density="tight"
+                            density="fit"
                           />
                         </Cell>
                       );

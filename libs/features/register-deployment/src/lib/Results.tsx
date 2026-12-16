@@ -9,16 +9,13 @@ import {
 } from '@restate/ui-disclosure';
 import { ServiceType, Handler } from '@restate/features-service';
 import { Link } from '@restate/ui-link';
-import { MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION } from '@restate/features-deployment';
+import { isDeprecatedDeployment } from '@restate/features-deployment';
 import { Heading } from '@restate/ui-heading';
 
 export function DeploymentProtocolCheck() {
   const { max_protocol_version } = useRegisterDeploymentContext();
 
-  if (
-    max_protocol_version &&
-    max_protocol_version < MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION
-  ) {
+  if (isDeprecatedDeployment({ max_protocol_version })) {
     return (
       <Callout intent="warning" title="Outdated SDK Version" className="mt-2">
         This deployment uses an older SDK version (Service Protocol{' '}

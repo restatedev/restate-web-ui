@@ -135,6 +135,7 @@ const KIND_LABELS: Record<IdleGapKind, string> = {
   paused: 'Paused',
   scheduled: 'Scheduled',
   queued: 'Queued',
+  suspended: 'Suspended',
 };
 
 const KIND_SENTENCES: Record<IdleGapKind, string> = {
@@ -145,6 +146,7 @@ const KIND_SENTENCES: Record<IdleGapKind, string> = {
   paused: 'Paused for',
   scheduled: 'Scheduled to start after',
   queued: 'Queued for',
+  suspended: 'Suspended for',
 };
 
 function isGroupLead(gap: IdleGap) {

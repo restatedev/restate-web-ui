@@ -10,6 +10,7 @@ const COMPACT: JournalDetail = {
   completions: false,
   lifecycle: false,
   hidden: false,
+  commits: false,
   size: false,
 };
 
@@ -196,5 +197,97 @@ describe('useProcessedJournal', () => {
         ({ invocationId, commandPath }) => `${invocationId} ${commandPath}`,
       ),
     ).toEqual(['inv_root ', 'inv_root ', 'inv_child 2', 'inv_grandchild 2,1']);
+  });
+
+  describe('a call repeated in several attempts', () => {
+    function attempt(index: number, attemptKey: string): JournalEntryV2 {
+      return {
+        ...lifecycle(index, 'Attempt'),
+        attemptKey,
+        resultType: 'failure',
+      } as JournalEntryV2;
+    }
+    function call(index: number, attemptKey: string): JournalEntryV2 {
+      return {
+        ...command(index, index, 'Call', 'inv_child'),
+        attemptKey,
+      } as JournalEntryV2;
+    }
+    const data = {
+      inv_root: invocation('inv_root', [
+        attempt(0, 'attempt-1'),
+        call(1, 'attempt-1'),
+        attempt(2, 'attempt-2'),
+        call(3, 'attempt-2'),
+        attempt(4, 'attempt-3'),
+        call(5, 'attempt-3'),
+      ]),
+      inv_child: invocation('inv_child', [command(0, 1, 'Run')], 'inv_root'),
+    } as unknown as Data;
+
+    function nestedUnder(
+      openAttempts: string[],
+      clickedAttempt?: string,
+    ): string | undefined {
+      const { result } = renderHook(() =>
+        useProcessedJournal(
+          'inv_root',
+          data,
+          COMPACT,
+          new Map(),
+          new Set(openAttempts.map((key) => `inv_root:${key}`)),
+          new Map(clickedAttempt ? [['inv_child', clickedAttempt]] : []),
+        ),
+      );
+      const rows = result.current.entriesWithoutInput;
+      const childRow = rows.findIndex(
+        ({ invocationId }) => invocationId === 'inv_child',
+      );
+      return childRow > 0 ? rows[childRow - 1]?.entry?.attemptKey : undefined;
+    }
+
+    it('nests the called journal under the row that was clicked', () => {
+      expect(nestedUnder(['attempt-1', 'attempt-3'], 'attempt-1')).toBe(
+        'attempt-1',
+      );
+    });
+
+    it('nests it under the last open attempt when nothing was clicked', () => {
+      expect(nestedUnder(['attempt-1', 'attempt-2'])).toBe('attempt-2');
+    });
+
+    it('moves it to an open attempt once the clicked one is closed', () => {
+      expect(nestedUnder(['attempt-2'], 'attempt-1')).toBe('attempt-2');
+    });
+
+    it('names the attempt that holds the journal and lays its rows out as steps', () => {
+      const { result } = renderHook(() =>
+        useProcessedJournal(
+          'inv_root',
+          data,
+          COMPACT,
+          new Map(),
+          new Set(['inv_root:attempt-1', 'inv_root:attempt-3']),
+          new Map([['inv_child', 'attempt-1']]),
+        ),
+      );
+
+      expect(result.current.nestingHosts).toEqual(
+        new Map([['inv_child', 'attempt-1']]),
+      );
+      expect(
+        result.current.entriesWithoutInput.map(
+          ({ invocationId, depth, isInStep }) =>
+            `${depth} ${invocationId} ${isInStep ? 'in step' : ''}`.trim(),
+        ),
+      ).toEqual([
+        '0 inv_root',
+        '1 inv_root',
+        '2 inv_child in step',
+        '0 inv_root',
+        '0 inv_root',
+        '1 inv_root',
+      ]);
+    });
   });
 });

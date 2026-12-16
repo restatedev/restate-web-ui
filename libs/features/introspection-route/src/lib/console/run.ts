@@ -33,6 +33,31 @@ export interface RunOutcome {
 
 export type RunError = Error & { queryDurationMs?: number };
 
+export interface SqlQueryOptions {
+  enabled: boolean;
+  gcTime: number;
+  refetchOnMount: 'always';
+  refetchOnWindowFocus: boolean;
+  refetchOnReconnect: boolean;
+  retry: boolean;
+}
+
+export interface SqlQueryResult {
+  refetch: () => Promise<unknown>;
+  isFetching: boolean;
+  status: 'pending' | 'error' | 'success';
+  data?: { rows?: unknown[]; queryDurationMs: number; truncated?: boolean };
+  dataUpdatedAt: number;
+  errorUpdatedAt: number;
+  error: RunError | null;
+  queryKey: readonly unknown[];
+}
+
+export type SqlQueryHook = (
+  sql: string,
+  options: SqlQueryOptions,
+) => SqlQueryResult;
+
 export interface RunState {
   request: RunRequest | null;
   isRunning: boolean;
@@ -71,10 +96,14 @@ const NO_TABLES: SchemaTable[] = [];
 export function useRun(
   request: RunRequest | null,
   tables: SchemaTable[] = NO_TABLES,
+  {
+    useQuery = useSqlQuery,
+    recordHistory = true,
+  }: { useQuery?: SqlQueryHook; recordHistory?: boolean } = {},
 ): RunState {
   const queryClient = useQueryClient();
   const sql = request ? executedSql(request) : '';
-  const query = useSqlQuery(sql, {
+  const query = useQuery(sql, {
     enabled: Boolean(sql),
     gcTime: 0,
     refetchOnMount: 'always',
@@ -121,7 +150,8 @@ export function useRun(
       request.mode === 'run' &&
       withRowLimit(trimStatement(request.statement), request.limit).limited;
     const hasMore =
-      limited && request.limit !== null && rows.length > request.limit;
+      (limited && request.limit !== null && rows.length > request.limit) ||
+      Boolean(data.truncated);
     const visible = hasMore ? rows.slice(0, request.limit ?? undefined) : rows;
     return {
       request,
@@ -152,7 +182,7 @@ export function useRun(
     const key = `${request.id}:${dataUpdatedAt}:${errorUpdatedAt}`;
     if (recorded.current === key) return;
     recorded.current = key;
-    if (request.mode !== 'run') return;
+    if (request.mode !== 'run' || !recordHistory) return;
     const statement = trimStatement(request.statement);
     if (status === 'error') {
       recordRun({
@@ -178,6 +208,7 @@ export function useRun(
     errorUpdatedAt,
     outcome,
     query.error,
+    recordHistory,
   ]);
 
   const isRunning = isFetching && Boolean(sql);

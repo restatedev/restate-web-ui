@@ -90,6 +90,7 @@ export function DeploymentServicesTable({
                 {row.service.ty && (
                   <ServiceType
                     type={row.service.ty}
+                    service={row.service.name}
                     variant="subtle"
                     className="ml-auto"
                   />

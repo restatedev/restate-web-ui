@@ -8,12 +8,15 @@ import { IconName } from '@restate/ui-icons';
 import { HoverTooltip } from '@restate/ui-tooltip';
 import {
   formatVirtualObjectInstanceIdentity,
+  VIRTUAL_OBJECTS_PATH,
   virtualObjectInstanceHref,
   virtualObjectScopeFromSearch,
   type VirtualObjectInstanceIdentity,
 } from '@restate/features-virtual-object-instance';
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useActorNames } from '@restate/data-access-admin-api-hooks';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router';
+import { SidebarKey } from './SidebarKey';
 
 interface VirtualObjectsSidebarItemProps {
   baseUrl?: string;
@@ -42,7 +45,7 @@ function setRecent(
 }
 
 export function useRecentVirtualObjectInstance(baseUrl = '') {
-  const path = `${baseUrl}/virtual-objects`;
+  const path = `${baseUrl}${VIRTUAL_OBJECTS_PATH}`;
   return useSyncExternalStore(
     subscribeToRecent,
     () => getRecent(path),
@@ -96,14 +99,66 @@ function VirtualObjectInstanceSidebarLabel({
             labelVariant="compact"
           />
         )}
-        <span className="min-w-0 flex-1 truncate">{identity.service}</span>
+        <span className="min-w-0 truncate">{identity.service}</span>
         <span className="shrink-0 text-subtle">/</span>
-        <span className="max-w-24 shrink-0 truncate font-mono">
-          {identity.key}
-        </span>
+        <SidebarKey value={identity.key} />
       </span>
     </HoverTooltip>
   );
+}
+
+export function useKeyPageSubItems({
+  path,
+  hrefOf,
+  isShown,
+  preserveSearchParams,
+}: {
+  path: string;
+  hrefOf: (identity: VirtualObjectInstanceIdentity) => string;
+  isShown: (identity: VirtualObjectInstanceIdentity) => boolean;
+  preserveSearchParams?: boolean | string[];
+}): SidebarSubItem[] {
+  const location = useLocation();
+  const current = useMemo(
+    () =>
+      currentVirtualObjectInstance(path, location.pathname, location.search),
+    [location.pathname, location.search, path],
+  );
+  const recent = useSyncExternalStore(
+    subscribeToRecent,
+    () => getRecent(path),
+    () => undefined,
+  );
+  const shownCurrent = current && isShown(current) ? current : undefined;
+
+  useEffect(() => {
+    if (shownCurrent) setRecent(path, shownCurrent);
+  }, [shownCurrent, path]);
+
+  const visibleInstance =
+    shownCurrent ?? (recent && isShown(recent) ? recent : undefined);
+  if (!visibleInstance) {
+    return [];
+  }
+  return [
+    {
+      href: hrefOf(visibleInstance),
+      label: <VirtualObjectInstanceSidebarLabel identity={visibleInstance} />,
+      match: ((sidebarLocation: SidebarLocation) => {
+        const candidate = currentVirtualObjectInstance(
+          path,
+          sidebarLocation.pathname,
+          sidebarLocation.searchParams,
+        );
+        return (
+          candidate?.service === visibleInstance.service &&
+          candidate.key === visibleInstance.key &&
+          candidate.scope === visibleInstance.scope
+        );
+      }) satisfies SidebarSubItem['match'],
+      preserveSearchParams,
+    },
+  ];
 }
 
 export function VirtualObjectsSidebarItem({
@@ -111,43 +166,24 @@ export function VirtualObjectsSidebarItem({
   disabled,
   preserveSearchParams = true,
 }: VirtualObjectsSidebarItemProps) {
-  const path = `${baseUrl}/virtual-objects`;
-  const location = useLocation();
-  const current = useMemo(
-    () =>
-      currentVirtualObjectInstance(path, location.pathname, location.search),
-    [location.pathname, location.search, path],
+  const path = `${baseUrl}${VIRTUAL_OBJECTS_PATH}`;
+  const actorNames = useActorNames();
+  const isShown = useCallback(
+    (identity: VirtualObjectInstanceIdentity) =>
+      !actorNames.has(identity.service),
+    [actorNames],
   );
-  const recent = useRecentVirtualObjectInstance(baseUrl);
-
-  useEffect(() => {
-    if (current) setRecent(path, current);
-  }, [current, path]);
-
-  const visibleInstance = current ?? recent;
-  const extraSubItems: SidebarSubItem[] = visibleInstance
-    ? [
-        {
-          href: virtualObjectInstanceHref(baseUrl, visibleInstance),
-          label: (
-            <VirtualObjectInstanceSidebarLabel identity={visibleInstance} />
-          ),
-          match: ((sidebarLocation: SidebarLocation) => {
-            const candidate = currentVirtualObjectInstance(
-              path,
-              sidebarLocation.pathname,
-              sidebarLocation.searchParams,
-            );
-            return (
-              candidate?.service === visibleInstance.service &&
-              candidate.key === visibleInstance.key &&
-              candidate.scope === visibleInstance.scope
-            );
-          }) satisfies SidebarSubItem['match'],
-          preserveSearchParams,
-        },
-      ]
-    : [];
+  const hrefOf = useCallback(
+    (identity: VirtualObjectInstanceIdentity) =>
+      virtualObjectInstanceHref(baseUrl, identity),
+    [baseUrl],
+  );
+  const extraSubItems = useKeyPageSubItems({
+    path,
+    hrefOf,
+    isShown,
+    preserveSearchParams,
+  });
 
   return (
     <SidebarNavItem
@@ -157,7 +193,7 @@ export function VirtualObjectsSidebarItem({
       preserveSearchParams={preserveSearchParams}
       disabled={disabled}
       extraSubItems={extraSubItems}
-      defaultExpanded={Boolean(visibleInstance)}
+      defaultExpanded={extraSubItems.length > 0}
     />
   );
 }

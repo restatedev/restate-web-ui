@@ -5,7 +5,8 @@ export type IdleGapKind =
   | 'retry'
   | 'paused'
   | 'scheduled'
-  | 'queued';
+  | 'queued'
+  | 'suspended';
 
 export interface IdleGap {
   start: number;

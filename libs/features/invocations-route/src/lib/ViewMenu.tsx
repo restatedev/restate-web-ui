@@ -35,7 +35,7 @@ export function ViewMenu({
           className="relative max-md:mr-auto"
         >
           <Icon
-            name={IconName.TableProperties}
+            name={IconName.ViewOptions}
             size="sm"
             className="aspect-square opacity-70"
           />

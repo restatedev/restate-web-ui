@@ -13,6 +13,7 @@ import { Card, CardHeader, CardLinkRow, CardRow } from '@restate/ui-card';
 import { Copy } from '@restate/ui-copy';
 import { Icon, IconName } from '@restate/ui-icons';
 import type { ReactNode } from 'react';
+import { actorKeyHref } from '@restate/features-virtual-object-instance';
 
 function CopyValue({ value }: { value: string }) {
   return (
@@ -85,9 +86,11 @@ function RelatedEntityRow({
 export function InvocationDetailsCard({
   invocation,
   vqueueSnapshot,
+  isActor,
 }: {
   invocation?: Invocation;
   vqueueSnapshot?: VqueueSnapshot;
+  isActor?: boolean;
 }) {
   const { baseUrl } = useRestateContext();
   if (!invocation) return null;
@@ -141,10 +144,18 @@ export function InvocationDetailsCard({
       <CardHeader title="Details" icon={IconName.Info} />
       {isVirtualObject && entityLink && (
         <RelatedEntityRow
-          label="Virtual Object"
-          icon={IconName.VirtualObject}
-          href={entityLink.href}
-          ariaLabel={entityLink.ariaLabel}
+          label={isActor ? 'Actor' : 'Virtual Object'}
+          icon={isActor ? IconName.TableProperties : IconName.VirtualObject}
+          href={
+            isActor
+              ? actorKeyHref(baseUrl, service, serviceKey)
+              : entityLink.href
+          }
+          ariaLabel={
+            isActor
+              ? `Open Actor ${service}/${serviceKey}`
+              : entityLink.ariaLabel
+          }
         >
           <ServiceTarget
             scope={scope}

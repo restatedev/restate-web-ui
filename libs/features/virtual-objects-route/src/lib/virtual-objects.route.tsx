@@ -1,5 +1,8 @@
 import { IconName } from '@restate/ui-icons';
-import { useServiceCatalog } from '@restate/data-access-admin-api-hooks';
+import {
+  useServiceCatalog,
+  useActorServices,
+} from '@restate/data-access-admin-api-hooks';
 import { ContentPanel, isTabStateParam } from '@restate/ui-content-panel';
 import { ListPageHeader } from '@restate/ui-layout';
 import { Link } from '@restate/ui-link';
@@ -52,14 +55,17 @@ function Component() {
     isPending: isServicesPending,
     error: servicesError,
   } = useServiceCatalog();
-  const services = useMemo(
-    () =>
-      Array.from(serviceData.values())
-        .filter((service) => service.ty === 'VirtualObject')
-        .map((service) => service.name)
-        .sort((a, b) => a.localeCompare(b)),
-    [serviceData],
-  );
+  const { services: actors } = useActorServices();
+  const services = useMemo(() => {
+    const actorNames = new Set(actors.map((service) => service.name));
+    return Array.from(serviceData.values())
+      .filter(
+        (service) =>
+          service.ty === 'VirtualObject' && !actorNames.has(service.name),
+      )
+      .map((service) => service.name)
+      .sort((a, b) => a.localeCompare(b));
+  }, [serviceData, actors]);
   const requestedService = searchParams.get(SERVICE_QUERY_PARAM);
   const selectedService =
     services.find((service) => service === requestedService) ??

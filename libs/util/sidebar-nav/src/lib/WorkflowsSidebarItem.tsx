@@ -11,6 +11,7 @@ import {
 } from '@restate/features-workflow-run';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router';
+import { SidebarKey } from './SidebarKey';
 
 interface WorkflowsSidebarItemProps {
   baseUrl?: string;
@@ -77,11 +78,9 @@ function WorkflowRunSidebarLabel({
             labelVariant="compact"
           />
         )}
-        <span className="min-w-0 flex-1 truncate">{identity.service}</span>
+        <span className="min-w-0 truncate">{identity.service}</span>
         <span className="shrink-0 text-subtle">/</span>
-        <span className="max-w-24 shrink-0 truncate font-mono">
-          {identity.id}
-        </span>
+        <SidebarKey value={identity.id} />
       </span>
     </HoverTooltip>
   );

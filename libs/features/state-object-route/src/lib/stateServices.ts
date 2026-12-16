@@ -1,4 +1,7 @@
-import { useServiceCatalog } from '@restate/data-access-admin-api-hooks';
+import {
+  useServiceCatalog,
+  useActorServices,
+} from '@restate/data-access-admin-api-hooks';
 import { useRestateContext } from '@restate/features-restate-context';
 import { useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router';
@@ -76,13 +79,15 @@ export function useStateServiceCatalog() {
     isPending: isServicesPending,
     error,
   } = useServiceCatalog();
+  const { services: actors } = useActorServices();
 
   return useMemo(() => {
     const byName = new Map<string, StateRouteService>();
+    const actorNames = new Set(actors.map((service) => service.name));
 
     for (const service of serviceData.values()) {
       const serviceType = getStateRouteServiceType(service.ty);
-      if (!serviceType) continue;
+      if (!serviceType || actorNames.has(service.name)) continue;
       byName.set(service.name, {
         name: service.name,
         serviceType,
@@ -116,7 +121,7 @@ export function useStateServiceCatalog() {
       virtualObjects: virtualObjects.map((service) => service.name),
       workflows: workflows.map((service) => service.name),
     };
-  }, [isServicesPending, serviceData, error]);
+  }, [isServicesPending, serviceData, error, actors]);
 }
 
 export function useValidateVirtualObject(serviceParamOverride?: string) {

@@ -239,19 +239,32 @@ function useLazyPayload<F extends PayloadField>(
     entry?.resultType === 'void' ||
     entry?.resultType === 'failure';
 
-  const { data, isPending, error, isSuccess, refetch } =
-    useGetJournalEntryPayloads(invocationId ?? '', entryIndex ?? -1, {
-      enabled:
-        entryIndex !== undefined &&
-        !!invocationId &&
-        !entry?.isLoaded &&
-        (shouldFetch || shouldAutoFetch),
-      refetchOnMount: false,
-      staleTime: Infinity,
-      initialData: entry ? getInitialData(entry, field) : undefined,
-    });
+  const loadedData = useMemo(
+    () =>
+      entry?.isLoaded
+        ? (getInitialData(entry, field) as JournalEntryPayloads | undefined)
+        : undefined,
+    [entry, field],
+  );
+  const {
+    data: fetchedData,
+    isPending: isFetchPending,
+    error,
+    isSuccess,
+    refetch,
+  } = useGetJournalEntryPayloads(invocationId ?? '', entryIndex ?? -1, {
+    enabled:
+      entryIndex !== undefined &&
+      !!invocationId &&
+      !entry?.isLoaded &&
+      (shouldFetch || shouldAutoFetch),
+    refetchOnMount: false,
+    staleTime: Infinity,
+  });
 
   const isLoaded = entry?.isLoaded || isSuccess;
+  const data = entry?.isLoaded ? loadedData : fetchedData;
+  const isPending = entry?.isLoaded ? false : isFetchPending;
 
   return {
     data: data?.[field] as JournalEntryPayloads[F] | undefined,
@@ -541,7 +554,13 @@ function LazyValue({
       'value',
     );
 
-  if (!entry || !invocationId || hideOutput || isHiddenPendingEntry) {
+  if (
+    !entry ||
+    !invocationId ||
+    hideOutput ||
+    isHiddenPendingEntry ||
+    (entry.attemptKey && !data && !failure?.message)
+  ) {
     return null;
   }
 
@@ -622,7 +641,7 @@ function LazyInput({
   const parametersData = rawData?.parameters;
   const headersData = rawData?.headers;
 
-  if (!entry || !invocationId) {
+  if (!entry || !invocationId || (entry.attemptKey && !parametersData)) {
     return null;
   }
 

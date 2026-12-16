@@ -9,7 +9,7 @@ import { COMPACT_DETAIL, type JournalDetail } from './useJournalDetail';
 import { LINEAR_WARP, type TimelineWarp } from './timelineWarp';
 
 const JournalEntriesContext = createContext<{
-  addInvocationId?: (id: string) => void;
+  addInvocationId?: (id: string, attemptKey?: string) => void;
   removeInvocationId?: (id: string) => void;
   detail: JournalDetail;
   disableExpand?: boolean;
@@ -27,6 +27,7 @@ const JournalExpansionContext = createContext<{
   invocationIds: string[];
   isPending?: Record<string, boolean | undefined>;
   error?: Record<string, Error | null | undefined>;
+  nestingHosts?: ReadonlyMap<string, string>;
 }>({
   invocationIds: [],
 });
@@ -60,6 +61,7 @@ export function JournalContextProvider({
   cancelTime,
   isPending,
   error,
+  nestingHosts,
   containerRef,
   isLive,
   detail,
@@ -68,7 +70,7 @@ export function JournalContextProvider({
   warp = LINEAR_WARP,
 }: PropsWithChildren<{
   invocationIds: string[];
-  addInvocationId?: (id: string) => void;
+  addInvocationId?: (id: string, attemptKey?: string) => void;
   removeInvocationId?: (id: string) => void;
   start: number;
   end: number;
@@ -76,6 +78,7 @@ export function JournalContextProvider({
   dataUpdatedAt: number;
   isPending?: Record<string, boolean | undefined>;
   error?: Record<string, Error | null | undefined>;
+  nestingHosts?: ReadonlyMap<string, string>;
   containerRef?: RefObject<HTMLDivElement | null>;
   isLive: boolean;
   detail: JournalDetail;
@@ -95,8 +98,8 @@ export function JournalContextProvider({
   );
 
   const expansionValue = useMemo(
-    () => ({ invocationIds, isPending, error }),
-    [invocationIds, isPending, error],
+    () => ({ invocationIds, isPending, error, nestingHosts }),
+    [invocationIds, isPending, error, nestingHosts],
   );
 
   const timelineValue = useMemo(() => {

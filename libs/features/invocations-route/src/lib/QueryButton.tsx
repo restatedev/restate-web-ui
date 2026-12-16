@@ -89,6 +89,91 @@ function QueryButton({
   );
 }
 
+export type SortMenuOrder = 'ASC' | 'DESC';
+
+export interface SortMenuItem<Field extends string> {
+  id: Field;
+  label: string;
+  isDisabled?: boolean;
+  note?: ReactNode;
+}
+
+export function SortMenu<Field extends string>({
+  field,
+  order,
+  items,
+  noneId,
+  variant,
+  onFieldChange,
+  onOrderChange,
+}: {
+  field: Field;
+  order: SortMenuOrder;
+  items: SortMenuItem<Field>[];
+  noneId?: Field;
+  variant?: QueryButtonVariant;
+  onFieldChange: (field: Field) => void;
+  onOrderChange: (order: SortMenuOrder) => void;
+}) {
+  const isNone = noneId !== undefined && field === noneId;
+  return (
+    <Dropdown>
+      <DropdownTrigger>
+        <QueryButton
+          variant={variant}
+          field={isNone ? 'No sorting' : 'Sort by'}
+          value={
+            isNone ? undefined : items.find((item) => item.id === field)?.label
+          }
+          operation={
+            isNone ? (
+              <Icon name={IconName.Minus} size="sm" />
+            ) : (
+              <Icon
+                name={order === 'ASC' ? IconName.ArrowUp : IconName.ArrowDown}
+                size="sm"
+              />
+            )
+          }
+        />
+      </DropdownTrigger>
+      <DropdownPopover>
+        <DropdownSection title="Sort by">
+          <DropdownMenu
+            selectable
+            selectedItems={[field]}
+            disabledItems={items
+              .filter((item) => item.isDisabled)
+              .map((item) => item.id)}
+            onSelect={(value) => onFieldChange(value as Field)}
+          >
+            {items.map((item) => (
+              <DropdownItem key={item.id} value={item.id}>
+                {item.label}
+                {item.note && (
+                  <span className="ml-2 text-xs text-subtle">{item.note}</span>
+                )}
+              </DropdownItem>
+            ))}
+          </DropdownMenu>
+        </DropdownSection>
+        {!isNone && (
+          <DropdownSection>
+            <DropdownMenu
+              selectable
+              selectedItems={[order]}
+              onSelect={(value) => onOrderChange(value as SortMenuOrder)}
+            >
+              <DropdownItem value="ASC">Ascending</DropdownItem>
+              <DropdownItem value="DESC">Descending</DropdownItem>
+            </DropdownMenu>
+          </DropdownSection>
+        )}
+      </DropdownPopover>
+    </Dropdown>
+  );
+}
+
 export function Sort({
   setSortParams,
   sortParams,
@@ -100,92 +185,44 @@ export function Sort({
   variant?: QueryButtonVariant;
   filterFields?: Iterable<string>;
 }) {
-  const isNone = sortParams.field === SORT_NONE;
   const transitionSort = useInvocationTransitionSort();
   const canSortByTransition = transitionSort !== undefined;
   const isTransitionSortUnavailable = !transitionSortSupportsFilters(
     transitionSort,
     filterFields,
   );
+  const items: SortMenuItem<SortSelection['field']>[] = [
+    { id: SORT_NONE, label: 'No sorting' },
+    ...SORT_COLUMN_KEYS.filter((field) =>
+      isSortFieldAvailable(field, canSortByTransition),
+    ).map((field) => {
+      const isDisabled =
+        field === 'transitioned_at' && isTransitionSortUnavailable;
+      return {
+        id: field,
+        label: SORT_FIELD_LABELS[field],
+        isDisabled,
+        note: isDisabled
+          ? transitionSort === 'entry-tables'
+            ? 'Not available with these filters'
+            : 'Needs a status filter'
+          : undefined,
+      };
+    }),
+  ];
   return (
-    <Dropdown>
-      <DropdownTrigger>
-        <QueryButton
-          variant={variant}
-          field={isNone ? 'No sorting' : 'Sort by'}
-          value={
-            sortParams.field === SORT_NONE
-              ? undefined
-              : SORT_FIELD_LABELS[sortParams.field]
-          }
-          operation={
-            isNone ? (
-              <Icon name={IconName.Minus} size="sm" />
-            ) : (
-              <Icon
-                name={
-                  sortParams.order === 'ASC'
-                    ? IconName.ArrowUp
-                    : IconName.ArrowDown
-                }
-                size="sm"
-              />
-            )
-          }
-        />
-      </DropdownTrigger>
-      <DropdownPopover>
-        <DropdownSection title="Sort by">
-          <DropdownMenu
-            selectable
-            selectedItems={[sortParams?.field]}
-            disabledItems={
-              isTransitionSortUnavailable ? ['transitioned_at'] : []
-            }
-            onSelect={(value) =>
-              setSortParams((sortParams) => ({
-                ...sortParams,
-                field: value as SortSelection['field'],
-              }))
-            }
-          >
-            <DropdownItem key={SORT_NONE} value={SORT_NONE}>
-              No sorting
-            </DropdownItem>
-            {SORT_COLUMN_KEYS.filter((field) =>
-              isSortFieldAvailable(field, canSortByTransition),
-            ).map((item) => (
-              <DropdownItem key={item} value={item}>
-                {SORT_FIELD_LABELS[item]}
-                {item === 'transitioned_at' && isTransitionSortUnavailable && (
-                  <span className="ml-2 text-xs text-subtle">
-                    {transitionSort === 'entry-tables'
-                      ? 'Not available with these filters'
-                      : 'Needs a status filter'}
-                  </span>
-                )}
-              </DropdownItem>
-            ))}
-          </DropdownMenu>
-        </DropdownSection>
-        {!isNone && (
-          <DropdownSection>
-            <DropdownMenu
-              selectable
-              selectedItems={[sortParams?.order]}
-              onSelect={(value) =>
-                setSortParams((sortParams) => ({
-                  ...sortParams,
-                  order: value as SortSelection['order'],
-                }))
-              }
-            >
-              <DropdownItem value="ASC">Ascending</DropdownItem>
-              <DropdownItem value="DESC">Descending</DropdownItem>
-            </DropdownMenu>
-          </DropdownSection>
-        )}
-      </DropdownPopover>
-    </Dropdown>
+    <SortMenu
+      variant={variant}
+      field={sortParams.field}
+      order={sortParams.order}
+      items={items}
+      noneId={SORT_NONE}
+      onFieldChange={(field) =>
+        setSortParams((sortParams) => ({ ...sortParams, field }))
+      }
+      onOrderChange={(order) =>
+        setSortParams((sortParams) => ({ ...sortParams, order }))
+      }
+    />
   );
 }

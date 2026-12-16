@@ -14,6 +14,7 @@ import {
   getProblemStats,
   getRecoveredRows,
   getRetriedCommands,
+  getRetriedTone,
   getRowProblem,
   insertRetryRows,
 } from './problemRows';
@@ -166,6 +167,44 @@ describe('getRowProblem', () => {
     ).toBe('waiting');
     expect(
       getRowProblem(row(command(4)), retried, noChildren, nothingCompleted),
+    ).toBeUndefined();
+  });
+
+  it('counts failed actor attempts', () => {
+    const attempt = (fields: Record<string, unknown>) =>
+      row({
+        index: 1,
+        category: 'event',
+        type: 'Attempt',
+        attemptKey: 'attempt-1',
+        ...fields,
+      } as JournalEntryV2);
+    expect(
+      getRowProblem(
+        attempt({
+          resultType: 'failure',
+          error: { message: 'Too Many Requests', isTransient: true },
+        }),
+        retried,
+        noChildren,
+        nothingCompleted,
+      ),
+    ).toBe('retried');
+    expect(
+      getRowProblem(
+        attempt({ resultType: 'failure', error: { message: 'no such table' } }),
+        retried,
+        noChildren,
+        nothingCompleted,
+      ),
+    ).toBe('failed');
+    expect(
+      getRowProblem(
+        attempt({ outcome: 'suspended' }),
+        retried,
+        noChildren,
+        nothingCompleted,
+      ),
     ).toBeUndefined();
   });
 
@@ -480,14 +519,12 @@ describe('getProblemStats', () => {
       statuses,
       nothingCompleted,
     );
-    const recovered = getRecoveredRows(
-      kindByRow,
-      rows,
-      journal.inheritedRetryRows,
-    );
+    const recovered = getRecoveredRows(kindByRow, rows, journal.childRetryRows);
 
     expect([...recovered]).toEqual([1]);
-    expect(getProblemStats(kindByRow, rows, statuses, recovered)).toEqual({
+    expect(
+      getProblemStats(kindByRow, rows, statuses, recovered, nothingCompleted),
+    ).toEqual({
       failed: 1,
       failedChildren: 1,
       backingOffChildren: 0,
@@ -495,7 +532,92 @@ describe('getProblemStats', () => {
       retrying: 1,
       paused: 0,
       recovered: 1,
+      unrecovered: 0,
+      failedAttempts: 0,
       waiting: 1,
+    });
+  });
+
+  it('counts failed actor attempts, folded ones too, instead of recovered steps', () => {
+    const attempt = (index: number, count: number) =>
+      row({
+        index,
+        category: 'event',
+        type: 'Attempt',
+        count,
+        resultType: 'failure',
+        error: { message: 'timed out', isTransient: true },
+      } as JournalEntryV2);
+    const rows = [attempt(1, 3), attempt(2, 1)];
+    const retried = getRetriedCommands({});
+    const { kindByRow } = findProblems(rows, retried, {}, nothingCompleted);
+
+    expect(
+      getProblemStats(
+        kindByRow,
+        rows,
+        {},
+        getRecoveredRows(kindByRow, rows),
+        nothingCompleted,
+      ),
+    ).toMatchObject({ failedAttempts: 4, recovered: 0, failed: 0 });
+    expect(getRetriedTone(rows[0], true, nothingCompleted)).toBeUndefined();
+  });
+
+  it('says a step never recovered when its invocation ended first', () => {
+    const entriesByInvocation = {
+      [ROOT]: [
+        command(1, { isPending: true }),
+        command(2, { isPending: true }),
+        command(3),
+        transientError(4, 1, 'flaky'),
+        pausedEvent(5, 2),
+        transientError(6, 3, 'flaky'),
+      ],
+    };
+    const rows = entriesByInvocation[ROOT]
+      .slice(0, 3)
+      .map((entry) => row(entry));
+    const getTones = (completed: ReadonlySet<string>) => {
+      const journal = findJournalProblems(
+        rows,
+        getRetriedCommands(entriesByInvocation),
+        completed,
+        entriesByInvocation,
+        getPausedCommands(entriesByInvocation, () => false),
+      );
+      const recovered = getRecoveredRows(
+        journal.kindByRow,
+        rows,
+        journal.childRetryRows,
+      );
+      return {
+        tones: rows.map((value, index) =>
+          getRetriedTone(value, recovered.has(index), completed),
+        ),
+        stats: getProblemStats(
+          journal.kindByRow,
+          rows,
+          {},
+          recovered,
+          completed,
+        ),
+      };
+    };
+
+    const live = getTones(nothingCompleted);
+    expect(live.tones).toEqual(['warning', 'warning', 'neutral']);
+    expect(live.stats).toMatchObject({
+      retrying: 2,
+      unrecovered: 0,
+      recovered: 1,
+    });
+    const ended = getTones(new Set([ROOT]));
+    expect(ended.tones).toEqual(['unrecovered', 'unrecovered', 'neutral']);
+    expect(ended.stats).toMatchObject({
+      retrying: 0,
+      unrecovered: 2,
+      recovered: 1,
     });
   });
 
@@ -522,7 +644,7 @@ describe('getProblemStats', () => {
     const journal = findJournalProblems(rows, retried, nothingCompleted);
 
     expect([
-      ...getRecoveredRows(journal.kindByRow, rows, journal.inheritedRetryRows),
+      ...getRecoveredRows(journal.kindByRow, rows, journal.childRetryRows),
     ]).toEqual([0]);
   });
 });
@@ -600,7 +722,7 @@ describe('paused invocations', () => {
 
     expect(problems.kindByRow.get(1)).toBe('retried');
     expect([
-      ...getRecoveredRows(problems.kindByRow, rows, journal.inheritedRetryRows),
+      ...getRecoveredRows(problems.kindByRow, rows, journal.childRetryRows),
     ]).toEqual([1]);
   });
 });
@@ -753,6 +875,45 @@ describe('filterJournalRows', () => {
 
     expect(shown.map(({ entry }) => entry?.index)).toEqual([0, 2, 3]);
     expect(matches).toBe(1);
+  });
+
+  it('keeps only failed attempts of an actor journal', () => {
+    const attempt = (index: number, fields: Record<string, unknown> = {}) =>
+      ({
+        index,
+        category: 'event',
+        type: 'Attempt',
+        attemptKey: `attempt-${index}`,
+        ...fields,
+      }) as JournalEntryV2;
+    const actorRows = [
+      row({ index: 0, category: 'event', type: 'Event: Created' } as never),
+      row(attempt(1, { outcome: 'suspended' })),
+      row(
+        attempt(2, {
+          resultType: 'failure',
+          error: { message: 'Too Many Requests', isTransient: true },
+        }),
+      ),
+      row(
+        { index: 3, category: 'command', type: 'Run', name: 'model' } as never,
+        { depth: 1 },
+      ),
+      row(attempt(4, { outcome: 'suspended' })),
+    ];
+    const problems = findProblems(
+      actorRows,
+      new Map(),
+      noChildren,
+      nothingCompleted,
+    );
+    const { rows: shown } = filterJournalRows(
+      actorRows,
+      { problemsOnly: true, query: '' },
+      problems.kindByRow,
+    );
+
+    expect(shown.map(({ entry }) => entry?.index)).toEqual([0, 2, 3]);
   });
 
   it('keeps the row that shows the problem of the invocation itself', () => {

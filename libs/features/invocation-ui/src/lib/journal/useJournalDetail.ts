@@ -16,6 +16,7 @@ export const DETAIL_CATEGORIES = [
   'completions',
   'lifecycle',
   'hidden',
+  'commits',
   'size',
 ] as const;
 export type DetailCategory = (typeof DETAIL_CATEGORIES)[number];
@@ -25,6 +26,7 @@ export const DETAIL_CATEGORY_LABELS: Record<DetailCategory, string> = {
   completions: 'Completions',
   lifecycle: 'Lifecycle history',
   hidden: 'Hidden entries',
+  commits: 'Commits',
   size: 'Payload sizes',
 };
 
@@ -36,6 +38,7 @@ export const DETAIL_CATEGORY_DESCRIPTIONS: Record<DetailCategory, string> = {
   lifecycle: 'Past suspensions and pauses',
   hidden:
     'Entries the service/handler marked hidden by default in the metadata',
+  commits: 'Each write to an Actor’s database, at the moment it was committed',
   size: 'Approximate byte size shown next to each payload',
 };
 
@@ -48,6 +51,7 @@ export const COMPACT_DETAIL: JournalDetail = Object.freeze({
   completions: false,
   lifecycle: false,
   hidden: false,
+  commits: false,
   size: false,
 });
 
@@ -58,9 +62,21 @@ export const COMPACT_DETAIL: JournalDetail = Object.freeze({
 // links are stable regardless of click order. Memoized on the `?detail=`
 // values only, so live-poll re-renders and other query params (such as
 // `?show=`) don't churn `useProcessedJournal`.
+const ACTOR_CATEGORIES: ReadonlySet<DetailCategory> = new Set([
+  'hidden',
+  'commits',
+  'size',
+]);
+
 export function useJournalDetail({
   hasHiddenEntries = false,
-}: { hasHiddenEntries?: boolean } = {}) {
+  hasCommits = false,
+  isActorJournal = false,
+}: {
+  hasHiddenEntries?: boolean;
+  hasCommits?: boolean;
+  isActorJournal?: boolean;
+} = {}) {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const detailKey = searchParams.getAll(DETAIL_QUERY_PARAM).join('&');
@@ -71,6 +87,7 @@ export function useJournalDetail({
       completions: selected.has('completions'),
       lifecycle: selected.has('lifecycle'),
       hidden: selected.has('hidden'),
+      commits: selected.has('commits'),
       size: selected.has('size'),
     };
   }, [detailKey]);
@@ -81,9 +98,12 @@ export function useJournalDetail({
   const availableCategories = useMemo(
     () =>
       DETAIL_CATEGORIES.filter(
-        (category) => category !== 'hidden' || hasHiddenEntries,
+        (category) =>
+          (category !== 'hidden' || hasHiddenEntries) &&
+          (category !== 'commits' || hasCommits) &&
+          (!isActorJournal || ACTOR_CATEGORIES.has(category)),
       ),
-    [hasHiddenEntries],
+    [hasCommits, hasHiddenEntries, isActorJournal],
   );
 
   const selectedCategories = useMemo(

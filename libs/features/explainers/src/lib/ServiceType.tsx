@@ -17,6 +17,9 @@ const DESCRIPTIONS: Record<ServiceType, string> = {
     'Workflows orchestrate multi-step processes with guaranteed once per ID execution. The run handler executes exactly once per workflow ID, while other handlers can run concurrently to signal, query state, or wait for events, making workflows ideal for approvals, onboarding, multi-step transactions, and complex orchestration.',
 };
 
+const ACTOR_DESCRIPTION =
+  'Actors are Virtual Objects built with the actors SDK. Each key keeps its own SQLite database. One invocation per key changes it at a time, and every invocation runs in attempts made of steps and commits.';
+
 const LEARN_MORE: Record<ServiceType, string> = {
   Service: 'https://docs.restate.dev/foundations/services#basic-service',
   VirtualObject: 'https://docs.restate.dev/foundations/services#virtual-object',
@@ -27,10 +30,12 @@ export function ServiceTypeExplainer({
   className,
   variant,
   type,
+  isActor = false,
 }: PropsWithChildren<{
   className?: string;
   variant?: ComponentProps<typeof InlineTooltip>['variant'];
   type?: ServiceType;
+  isActor?: boolean;
 }>) {
   if (!type) {
     return children;
@@ -39,9 +44,9 @@ export function ServiceTypeExplainer({
     <InlineTooltip
       variant={variant}
       className={className}
-      title={SERVICE_TYPE_LABELS[type]}
-      description={<p>{DESCRIPTIONS[type]}</p>}
-      learnMoreHref={LEARN_MORE[type]}
+      title={isActor ? 'Actor' : SERVICE_TYPE_LABELS[type]}
+      description={<p>{isActor ? ACTOR_DESCRIPTION : DESCRIPTIONS[type]}</p>}
+      {...(!isActor && { learnMoreHref: LEARN_MORE[type] })}
     >
       {children}
     </InlineTooltip>

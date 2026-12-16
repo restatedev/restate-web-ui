@@ -5,7 +5,7 @@ import {
 } from '@restate/data-access-admin-api-hooks';
 import {
   DeploymentStatusBadge,
-  MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION,
+  isDeprecatedDeployment,
   resolveDeploymentEndpoint,
 } from '@restate/features-deployment';
 import { DeploymentActions } from '@restate/features-register-deployment';
@@ -123,9 +123,7 @@ function Component() {
   const isDrained = drainedDeploymentIds
     ? drainedDeploymentIds.has(deploymentId)
     : undefined;
-  const isDeprecated = Boolean(
-    data && data.max_protocol_version < MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION,
-  );
+  const isDeprecated = isDeprecatedDeployment(data);
   const { endpoint: displayedEndpoint, tunnelName } = resolveDeploymentEndpoint(
     data,
     tunnel,

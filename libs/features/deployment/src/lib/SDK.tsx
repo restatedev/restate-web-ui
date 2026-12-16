@@ -4,7 +4,7 @@ import { HoverTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 
 const RESTATE_SDK_REGEXP =
-  /restate-sdk-(?<sdk>[typescript|go|kotlin|java|rust|python]+)\/(?<version>[\d\\.]+)?/;
+  /restate-sdk-(?<sdk>typescript|go|kotlin|java|rust|python)(?:\/(?<version>[\d.]+)?)?/;
 export function getSDKVersion(value: Invocation['last_attempt_server'] = '') {
   if (!value) {
     return {};

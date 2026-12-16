@@ -37,6 +37,9 @@ import { ServiceCatalogProvider } from '@restate/features-service-target';
 import {
   JournalContextProvider,
   JournalInvocationProvider,
+  JournalAttemptsProvider,
+  getOpenAttemptKeys,
+  getSoleAttemptInvocationIds,
   type TimelineWarp,
   useJournalTimelineContext,
 } from '@restate/features-invocation-ui';
@@ -270,15 +273,20 @@ function getLiveRefetchInterval(entryCount = 0) {
   );
 }
 
-const commandCounts = new WeakMap<JournalEntryV2[], number>();
+const commandCounts = new WeakMap<
+  JournalEntryV2[],
+  { rows: number; journal: number }
+>();
 function countCommands(entries?: JournalEntryV2[]) {
   if (!entries) return undefined;
   const cached = commandCounts.get(entries);
-  if (cached !== undefined) return cached;
-  const count = entries.reduce(
-    (total, entry) => (entry.category === 'command' ? total + 1 : total),
-    0,
-  );
+  if (cached) return cached;
+  const count = { rows: 0, journal: 0 };
+  for (const entry of entries) {
+    if (entry.category !== 'command') continue;
+    count.rows += 1;
+    if (!entry.attemptKey) count.journal += 1;
+  }
   commandCounts.set(entries, count);
   return count;
 }
@@ -287,7 +295,7 @@ function hasPendingJournalUpdates(invocation?: JournalInvocation) {
   return (
     !invocation?.completed_at ||
     invocation.journal_commands_size !==
-      countCommands(invocation.journal?.entries)
+      countCommands(invocation.journal?.entries)?.journal
   );
 }
 
@@ -392,18 +400,70 @@ export function JournalV2({
   );
 
   const hiddenEntryMatchersByInvocation = useHiddenEntryMatchers(data);
+  const [attemptToggles, setAttemptToggles] = useState<
+    ReadonlyMap<string, boolean>
+  >(() => new Map());
+  const openAttemptKeys = useMemo(
+    () => getOpenAttemptKeys(data ?? {}, attemptToggles),
+    [data, attemptToggles],
+  );
+  const toggleAttempt = useCallback((key: string, isOpen: boolean) => {
+    setAttemptToggles((toggles) => new Map(toggles).set(key, isOpen));
+  }, []);
+  const soleAttemptInvocationIds = useMemo(
+    () => getSoleAttemptInvocationIds(data ?? {}),
+    [data],
+  );
+  const attemptsContext = useMemo(
+    () => ({
+      openKeys: openAttemptKeys,
+      soleInvocationIds: soleAttemptInvocationIds,
+      toggle: toggleAttempt,
+    }),
+    [openAttemptKeys, soleAttemptInvocationIds, toggleAttempt],
+  );
 
   // The detailed-view selection lives in the URL (?detail=). The toggle is only
   // shown on the full timeline view; embedded previews (withTimeline={false})
   // stay compact and don't read or write the URL. The `hidden` category is only
   // offered when a loaded handler actually defines hidden entries.
+  const hasCommits = useMemo(
+    () =>
+      Object.values(data ?? {}).some((invocation) =>
+        invocation?.journal?.entries?.some((entry) => entry.type === 'Commit'),
+      ),
+    [data],
+  );
+  const isActorJournal = useMemo(() => {
+    const invocations = Object.values(data ?? {});
+    return (
+      invocations.length > 0 &&
+      invocations.every((invocation) =>
+        invocation?.journal?.entries?.some((entry) => entry.type === 'Attempt'),
+      )
+    );
+  }, [data]);
   const journalDetail = useJournalDetail({
     hasHiddenEntries: hiddenEntryMatchersByInvocation.size > 0,
+    hasCommits,
+    isActorJournal,
   });
   const detail = withTimeline ? journalDetail.detail : COMPACT_DETAIL;
 
-  const addInvocationId = useCallback((id: string) => {
-    setInvocationIds((ids) => [...ids, id]);
+  const [nestingAttemptKeys, setNestingAttemptKeys] = useState<
+    ReadonlyMap<string, string>
+  >(() => new Map());
+  const addInvocationId = useCallback((id: string, attemptKey?: string) => {
+    setInvocationIds((ids) => (ids.includes(id) ? ids : [...ids, id]));
+    setNestingAttemptKeys((keys) => {
+      const next = new Map(keys);
+      if (attemptKey) {
+        next.set(id, attemptKey);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
   }, []);
   const removeInvocationId = useCallback((idToBeRemoved: string) => {
     setInvocationIds((ids) => {
@@ -412,6 +472,11 @@ export function JournalV2({
   }, []);
 
   const journalAndInvocationData = data?.[invocationId];
+  const introspectionQuery = journalAndInvocationData?.journal?.entries?.some(
+    (entry) => entry.type === 'Attempt',
+  )
+    ? `SELECT id, appended_at, event_type, event_json FROM sys_journal_events WHERE id = '${journalAndInvocationData.id}' ORDER BY appended_at`
+    : `SELECT id, index, appended_at, entry_type, name, entry_lite_json AS metadata FROM sys_journal WHERE id = '${journalAndInvocationData?.id}'`;
 
   const { baseUrl, onAnalyticsEvent } = useRestateContext();
   const split = useJournalSplit(1 - timelineWidth);
@@ -425,11 +490,14 @@ export function JournalV2({
     relatedEntriesByInvocation,
     lifecycleDataByInvocation,
     hiddenEntriesCount,
+    nestingHosts,
   } = useProcessedJournal(
     invocationId,
     data,
     detail,
     hiddenEntryMatchersByInvocation,
+    openAttemptKeys,
+    nestingAttemptKeys,
   );
   const hasMoreEntries =
     !withTimeline &&
@@ -572,7 +640,7 @@ export function JournalV2({
     [rowKeys],
   );
   const rootEntries = journalAndInvocationData?.journal?.entries;
-  const rootCommandCount = countCommands(rootEntries) ?? 0;
+  const rootCommandCount = countCommands(rootEntries)?.rows ?? 0;
   const journalEndRef = useRef<HTMLDivElement>(null);
   const entriesListRef = useRef<HTMLDivElement>(null);
   const [entriesListCallbackRef, scrollMargin] =
@@ -936,395 +1004,410 @@ export function JournalV2({
     | undefined;
 
   return (
-    <PortalProvider>
-      {journalProblems.childCheck.invocationIds.length > 0 && (
-        <ProblemChildCheck
-          invocationIds={journalProblems.childCheck.invocationIds}
-          referenceInvocationId={invocationId}
-          isLive={isLive}
-          isScrolling={isUserScrolling}
-          onProgress={journalProblems.childCheck.onProgress}
-        />
-      )}
-      <TimelineEngineProvider
-        actualStart={start}
-        actualEnd={warp.toTimeline(end)}
-        authoritativeNowMs={warp.toTimeline(latestDataUpdatedAt)}
-        areAllCompleted={areAllInvocationsCompleted}
-        isNowPaused={isIdleNow}
-        rangeKey={rangeKey}
-        isLiveEnabled={isLive}
-        containerWidthPx={containerWidthPx}
-      >
-        {withTimeline && focusRowIndex >= 0 && (
-          <FocusedInvocationViewport
-            decidedRef={hasDecidedFocusViewport}
-            start={toTimelineTime(warp, focusedInvocation?.created_at)}
-            end={toTimelineTime(warp, focusedInvocation?.completed_at)}
+    <JournalAttemptsProvider value={attemptsContext}>
+      <PortalProvider>
+        {journalProblems.childCheck.invocationIds.length > 0 && (
+          <ProblemChildCheck
+            invocationIds={journalProblems.childCheck.invocationIds}
+            referenceInvocationId={invocationId}
+            isLive={isLive}
+            isScrolling={isUserScrolling}
+            onProgress={journalProblems.childCheck.onProgress}
           />
         )}
-        <TimelineEngineJournalBridge
-          invocationIds={invocationIds}
-          addInvocationId={addInvocationId}
-          removeInvocationId={removeInvocationId}
-          start={start}
-          end={end}
-          dataUpdatedAt={snapshotAt}
-          isPending={isPending}
-          error={apiError}
-          areAllInvocationsCompleted={areAllInvocationsCompleted}
-          isLive={isLive}
-          detail={detail}
-          isFit={withTimeline}
-          referenceInvocationId={invocationId}
-          warp={warp}
-          toggleGap={toggleGap}
-          isAnimating={isAnimating}
+        <TimelineEngineProvider
+          actualStart={start}
+          actualEnd={warp.toTimeline(end)}
+          authoritativeNowMs={warp.toTimeline(latestDataUpdatedAt)}
+          areAllCompleted={areAllInvocationsCompleted}
+          isNowPaused={isIdleNow}
+          rangeKey={rangeKey}
+          isLiveEnabled={isLive}
+          containerWidthPx={containerWidthPx}
         >
-          <SnapshotTimeProvider lastSnapshot={snapshotAt}>
-            <Suspense
-              fallback={
-                <ContentPanelSection>
-                  <div className="flex items-center gap-1.5 p-4 text-sm text-muted">
-                    <Spinner size="md" />
-                    Loading…
-                  </div>
-                </ContentPanelSection>
-              }
-            >
-              {withTimeline && (
-                <ContentPanelToolbar className="relative max-md:flex-wrap">
-                  <JournalProblemsBar
-                    isProblemsOnly={journalProblems.isProblemsOnly}
-                    onModeChange={journalProblems.setProblemsOnly}
-                    problemTotal={journalProblems.problemTotal}
-                    problemStats={journalProblems.problemStats}
-                    find={journalProblems.findText}
-                    onFindChange={journalProblems.setFindText}
-                    matchCount={journalProblems.matchCount}
-                    navigableTotal={shownProblemRows.length}
-                    announcement={journalProblems.announcement}
-                    checkProgress={journalProblems.childCheck.progress}
-                    checkLimit={journalProblems.childCheck.limit}
-                    onPrevious={goToPreviousProblem}
-                    onNext={goToNextProblem}
-                  />
-                  <div className="z-10 ml-auto flex flex-row items-center justify-end gap-1 self-end rounded-lg bg-linear-to-l from-canvas via-canvas to-canvas/5 md:pl-10">
-                    <JournalDetailToggle
-                      availableCategories={journalDetail.availableCategories}
-                      selectedCategories={journalDetail.selectedCategories}
-                      isCompact={journalDetail.isCompact}
-                      onCompact={journalDetail.setCompact}
-                      onDetailed={journalDetail.setDetailed}
-                      onChange={journalDetail.setSelection}
+          {withTimeline && focusRowIndex >= 0 && (
+            <FocusedInvocationViewport
+              decidedRef={hasDecidedFocusViewport}
+              start={toTimelineTime(warp, focusedInvocation?.created_at)}
+              end={toTimelineTime(warp, focusedInvocation?.completed_at)}
+            />
+          )}
+          <TimelineEngineJournalBridge
+            invocationIds={invocationIds}
+            addInvocationId={addInvocationId}
+            removeInvocationId={removeInvocationId}
+            start={start}
+            end={end}
+            dataUpdatedAt={snapshotAt}
+            isPending={isPending}
+            error={apiError}
+            nestingHosts={nestingHosts}
+            areAllInvocationsCompleted={areAllInvocationsCompleted}
+            isLive={isLive}
+            detail={detail}
+            isFit={withTimeline}
+            referenceInvocationId={invocationId}
+            warp={warp}
+            toggleGap={toggleGap}
+            isAnimating={isAnimating}
+          >
+            <SnapshotTimeProvider lastSnapshot={snapshotAt}>
+              <Suspense
+                fallback={
+                  <ContentPanelSection>
+                    <div className="flex items-center gap-1.5 p-4 text-sm text-muted">
+                      <Spinner size="md" />
+                      Loading…
+                    </div>
+                  </ContentPanelSection>
+                }
+              >
+                {withTimeline && (
+                  <ContentPanelToolbar className="relative max-md:flex-wrap">
+                    <JournalProblemsBar
+                      isProblemsOnly={journalProblems.isProblemsOnly}
+                      onModeChange={journalProblems.setProblemsOnly}
+                      problemTotal={journalProblems.problemTotal}
+                      problemStats={journalProblems.problemStats}
+                      find={journalProblems.findText}
+                      onFindChange={journalProblems.setFindText}
+                      matchCount={journalProblems.matchCount}
+                      navigableTotal={shownProblemRows.length}
+                      announcement={journalProblems.announcement}
+                      checkProgress={journalProblems.childCheck.progress}
+                      checkLimit={journalProblems.childCheck.limit}
+                      onPrevious={goToPreviousProblem}
+                      onNext={goToNextProblem}
                     />
-                    <ZoomControlsPortalTarget className="hidden md:flex" />
-                    {breakCount > 0 && (
-                      <CollapseIdleTimeToggle
-                        className="hidden md:flex"
-                        isCollapsed={collapseIdleTime}
-                        breaks={breakCount}
-                        onChange={setCollapseIdleTime}
+                    <div className="z-10 ml-auto flex flex-row items-center justify-end gap-1 self-end rounded-lg bg-linear-to-l from-canvas via-canvas to-canvas/5 md:pl-10">
+                      <JournalDetailToggle
+                        availableCategories={journalDetail.availableCategories}
+                        selectedCategories={journalDetail.selectedCategories}
+                        isCompact={journalDetail.isCompact}
+                        onCompact={journalDetail.setCompact}
+                        onDetailed={journalDetail.setDetailed}
+                        onChange={journalDetail.setSelection}
                       />
-                    )}
-                    <ReturnToLiveButton
-                      areAllCompleted={areAllInvocationsCompleted}
-                      isLive={isLive}
-                      setIsLive={setIsLive}
-                    />
-                    {areAllInvocationsCompleted && (
-                      <HoverTooltip content="Refresh">
-                        <Button
-                          aria-label="Refresh"
-                          variant="icon"
-                          onClick={refetch}
-                        >
-                          <Icon name={IconName.Retry} size="md" />
-                        </Button>
-                      </HoverTooltip>
-                    )}
-                    {showIntrospection && (
-                      <HoverTooltip content="Introspect">
-                        <Link
-                          variant="icon"
-                          aria-label="Introspect"
-                          href={`${baseUrl}/introspection?query=SELECT id, index, appended_at, entry_type, name, entry_lite_json AS metadata FROM sys_journal WHERE id = '${journalAndInvocationData?.id}'`}
-                          target="_blank"
-                        >
-                          <Icon name={IconName.ScanSearch} size="md" />
-                        </Link>
-                      </HoverTooltip>
-                    )}
-                  </div>
-                </ContentPanelToolbar>
-              )}
-              {withTimeline && (
-                <ContentPanelHeader className="font-mono text-0.5xs">
-                  <div
-                    ref={split.headerRef}
-                    className="relative h-9 w-full"
-                    data-journal-header
-                  >
-                    <div className="pointer-events-none absolute inset-0 z-30 hidden md:block">
-                      <div
-                        className={splitTimelineOverlay({
-                          className: 'h-full',
-                        })}
-                        data-journal-timeline-start
-                      >
-                        <StartDateTimeUnit start={start} />
-                      </div>
+                      <ZoomControlsPortalTarget className="hidden md:flex" />
+                      {breakCount > 0 && (
+                        <CollapseIdleTimeToggle
+                          className="hidden md:flex"
+                          isCollapsed={collapseIdleTime}
+                          breaks={breakCount}
+                          onChange={setCollapseIdleTime}
+                        />
+                      )}
+                      <ReturnToLiveButton
+                        areAllCompleted={areAllInvocationsCompleted}
+                        isLive={isLive}
+                        setIsLive={setIsLive}
+                      />
+                      {areAllInvocationsCompleted && (
+                        <HoverTooltip content="Refresh">
+                          <Button
+                            aria-label="Refresh"
+                            variant="icon"
+                            onClick={refetch}
+                          >
+                            <Icon name={IconName.Retry} size="md" />
+                          </Button>
+                        </HoverTooltip>
+                      )}
+                      {showIntrospection && (
+                        <HoverTooltip content="Introspect">
+                          <Link
+                            variant="icon"
+                            aria-label="Introspect"
+                            href={`${baseUrl}/introspection?query=${encodeURIComponent(introspectionQuery)}`}
+                            target="_blank"
+                          >
+                            <Icon name={IconName.ScanSearch} size="md" />
+                          </Link>
+                        </HoverTooltip>
+                      )}
                     </div>
+                  </ContentPanelToolbar>
+                )}
+                {withTimeline && (
+                  <ContentPanelHeader className="font-mono text-0.5xs">
                     <div
-                      className={splitColumns({
-                        className: 'h-full w-full md:grid',
-                      })}
+                      ref={split.headerRef}
+                      className="relative h-9 w-full"
+                      data-journal-header
                     >
-                      <div
-                        className={inputHeaderStyles({
-                          isActive: journalProblems.isInputActive,
-                        })}
-                      >
-                        <Input
-                          problemTone={journalProblems.inputTone}
-                          entry={typedInputEntry}
-                          invocation={data?.[invocationId]}
-                        />
-                        {!detail.hidden && (
-                          <HiddenEntriesChip
-                            count={hiddenEntriesCount}
-                            className="mt-0.5 mr-2 ml-auto"
-                          />
-                        )}
+                      <div className="pointer-events-none absolute inset-0 z-30 hidden md:block">
+                        <div
+                          className={splitTimelineOverlay({
+                            className: 'h-full',
+                          })}
+                          data-journal-timeline-start
+                        >
+                          <StartDateTimeUnit start={start} />
+                        </div>
                       </div>
                       <div
-                        ref={containerWidthRef}
-                        className="relative hidden min-w-0 md:block"
+                        className={splitColumns({
+                          className: 'h-full w-full md:grid',
+                        })}
                       >
-                        <div className="relative h-full overflow-hidden rounded-tr-2xl">
-                          <LifeCycleProgress
-                            className="h-9 px-2"
-                            invocation={journalAndInvocationData}
-                            createdEvent={
-                              lifecycleDataByInvocation.get(invocationId)
-                                ?.createdEvent
-                            }
-                            lifeCycleEntries={
-                              lifecycleDataByInvocation.get(invocationId)
-                                ?.lifeCycleEntries ?? []
-                            }
+                        <div
+                          className={inputHeaderStyles({
+                            isActive: journalProblems.isInputActive,
+                          })}
+                        >
+                          <Input
+                            problemTone={journalProblems.inputTone}
+                            entry={typedInputEntry}
+                            invocation={data?.[invocationId]}
                           />
-                          <ViewportSelectorPortalTarget className="absolute inset-x-0 inset-y-0 z-10 my-auto h-6" />
+                          {!detail.hidden && (
+                            <HiddenEntriesChip
+                              count={hiddenEntriesCount}
+                              className="mt-0.5 mr-2 ml-auto"
+                            />
+                          )}
+                        </div>
+                        <div
+                          ref={containerWidthRef}
+                          className="relative hidden min-w-0 md:block"
+                        >
+                          <div className="relative h-full overflow-hidden rounded-tr-2xl">
+                            <LifeCycleProgress
+                              className="h-9 px-2"
+                              invocation={journalAndInvocationData}
+                              createdEvent={
+                                lifecycleDataByInvocation.get(invocationId)
+                                  ?.createdEvent
+                              }
+                              lifeCycleEntries={
+                                lifecycleDataByInvocation.get(invocationId)
+                                  ?.lifeCycleEntries ?? []
+                              }
+                            />
+                            <ViewportSelectorPortalTarget className="absolute inset-x-0 inset-y-0 z-10 my-auto h-6" />
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                </ContentPanelHeader>
-              )}
-              {withTimeline ? (
-                <div
-                  ref={journalEndRef}
-                  className="relative flex min-h-0 flex-1 flex-col"
-                >
-                  {isJournalEmpty ? (
-                    <JournalPurgedMessage />
-                  ) : (
-                    <div className="relative isolate flex min-h-0 flex-1 flex-col font-mono text-0.5xs">
-                      <div
-                        ref={split.bodyRef}
-                        className={splitColumns({
-                          className:
-                            'relative grid min-h-full flex-1 grid-cols-1',
-                        })}
-                      >
-                        {/* Left panel */}
+                  </ContentPanelHeader>
+                )}
+                {withTimeline ? (
+                  <div
+                    ref={journalEndRef}
+                    className="relative flex min-h-0 flex-1 flex-col"
+                  >
+                    {isJournalEmpty ? (
+                      <JournalPurgedMessage />
+                    ) : (
+                      <div className="relative isolate flex min-h-0 flex-1 flex-col font-mono text-0.5xs">
                         <div
-                          data-panel
-                          id={entriesPanelId}
-                          className="z-[2] grid min-w-0"
-                          style={{
-                            marginBottom: JOURNAL_BOTTOM_PADDING_PX,
-                            minHeight: totalSize,
-                            gridTemplateColumns: '1fr',
-                            gridTemplateRows: '1fr',
-                          }}
+                          ref={split.bodyRef}
+                          className={splitColumns({
+                            className:
+                              'relative grid min-h-full flex-1 grid-cols-1',
+                          })}
                         >
-                          {/* Content */}
-                          <ContentPanelSection
-                            className="z-[2] col-start-1 row-start-1 min-w-0 md:border-r"
-                            style={{ minHeight: totalSize }}
+                          {/* Left panel */}
+                          <div
+                            data-panel
+                            id={entriesPanelId}
+                            className="z-[2] grid min-w-0"
+                            style={{
+                              marginBottom: JOURNAL_BOTTOM_PADDING_PX,
+                              minHeight: totalSize,
+                              gridTemplateColumns: '1fr',
+                              gridTemplateRows: '1fr',
+                            }}
                           >
-                            <JournalInvocationProvider
-                              invocation={journalAndInvocationData}
-                              failureCommandIndex={failureCommandIndex}
+                            {/* Content */}
+                            <ContentPanelSection
+                              className="z-[2] col-start-1 row-start-1 min-w-0 md:border-r"
+                              style={{ minHeight: totalSize }}
                             >
-                              <VirtualizedEntries
-                                ref={entriesListCallbackRef}
-                                virtualItems={virtualItems}
-                                scrollMargin={scrollMargin}
-                                totalSize={totalSize}
-                                entriesWithoutInput={entriesWithoutInput}
-                                scrolling={virtualizer.isScrolling}
-                                data={data}
-                                failureRow={failureRow}
-                                focusInvocationId={focusInvocationId}
-                                activeRowIndex={activeProblemIndex}
-                                selectedRowIndex={selectedRowIndex}
-                                lineHrefBase={lineHrefBase}
-                                onLineClick={onLineClick}
-                                problemTones={journalProblems.problemTones}
-                                pastRetries={journalProblems.pastRetries}
-                                onToggleRetries={journalProblems.toggleRetryRow}
-                                isRetryRowExpanded={
-                                  journalProblems.isRetryRowExpanded
-                                }
-                                isFit={withTimeline}
-                              />
-                            </JournalInvocationProvider>
-                            {journalAndInvocationData && (
-                              <div className="flex items-center gap-1.5 px-6 py-2 font-sans text-xs text-muted">
-                                <Retention
-                                  invocation={journalAndInvocationData}
-                                  type="journal"
-                                  prefixForCompletion="retention "
-                                  prefixForInProgress="retained "
-                                />
-                              </div>
-                            )}
-                          </ContentPanelSection>
-                        </div>
-                        <JournalSplitSeparator
-                          ref={split.separatorRef}
-                          split={split}
-                          controls={entriesPanelId}
-                        />
-                        {/* Right panel - grid container for overlapping Units */}
-                        <div
-                          data-panel
-                          className="relative hidden min-w-0 bg-tint-subtle md:grid"
-                          style={{
-                            minHeight: totalSize,
-                            gridTemplateColumns: '1fr',
-                            gridTemplateRows: '1fr',
-                          }}
-                        >
-                          {/* Sticky Units - limited to viewport height */}
-                          <UnitsPortalTarget className="pointer-events-none sticky top-[var(--cp-content-top,0px)] z-10 col-start-1 row-start-1 mt-[var(--cp-section-pt,0px)] h-[calc(100%-var(--cp-section-pt,0px))] max-h-[calc(100vh-var(--cp-content-top,0px))] overflow-hidden [--timeline-units-header-offset:0rem]" />
-
-                          {/* Scrollable timeline content with Units overlay */}
-                          <ContentPanelSection
-                            className="relative z-[2] col-start-1 row-start-1 h-full"
-                            style={{ minHeight: totalSize }}
-                            fadeClassName="from-muted"
-                          >
-                            <ScrollableTimeline
-                              cancelEvent={
-                                lifecycleDataByInvocation.get(invocationId)
-                                  ?.cancelEvent
-                              }
-                            >
-                              <SegmentWidthProvider>
-                                <VirtualizedTimeline
+                              <JournalInvocationProvider
+                                invocation={journalAndInvocationData}
+                                failureCommandIndex={failureCommandIndex}
+                              >
+                                <VirtualizedEntries
+                                  ref={entriesListCallbackRef}
                                   virtualItems={virtualItems}
                                   scrollMargin={scrollMargin}
                                   totalSize={totalSize}
                                   entriesWithoutInput={entriesWithoutInput}
                                   scrolling={virtualizer.isScrolling}
                                   data={data}
-                                  relatedEntriesByInvocation={
-                                    relatedEntriesByInvocation
-                                  }
-                                  referencedInvocations={
-                                    referencedInvocationStatuses?.invocations
-                                  }
-                                  isReferencedInvocationsError={
-                                    isReferencedInvocationStatusesError
-                                  }
+                                  failureRow={failureRow}
                                   focusInvocationId={focusInvocationId}
                                   activeRowIndex={activeProblemIndex}
                                   selectedRowIndex={selectedRowIndex}
-                                  childNow={
-                                    referencedInvocationStatusesUpdatedAt
+                                  lineHrefBase={lineHrefBase}
+                                  onLineClick={onLineClick}
+                                  problemTones={journalProblems.problemTones}
+                                  pastRetries={journalProblems.pastRetries}
+                                  onToggleRetries={
+                                    journalProblems.toggleRetryRow
                                   }
-                                  shownInvocationIds={shownInvocationIds}
+                                  isRetryRowExpanded={
+                                    journalProblems.isRetryRowExpanded
+                                  }
+                                  isFit={withTimeline}
                                 />
-                              </SegmentWidthProvider>
-                            </ScrollableTimeline>
-                          </ContentPanelSection>
+                              </JournalInvocationProvider>
+                              {journalAndInvocationData && (
+                                <div className="flex items-center gap-1.5 px-6 py-2 font-sans text-xs text-muted">
+                                  <Retention
+                                    invocation={journalAndInvocationData}
+                                    type="journal"
+                                    prefixForCompletion="retention "
+                                    prefixForInProgress="retained "
+                                  />
+                                </div>
+                              )}
+                            </ContentPanelSection>
+                          </div>
+                          <JournalSplitSeparator
+                            ref={split.separatorRef}
+                            split={split}
+                            controls={entriesPanelId}
+                          />
+                          {/* Right panel - grid container for overlapping Units */}
+                          <div
+                            data-panel
+                            className="relative hidden min-w-0 bg-tint-subtle md:grid"
+                            style={{
+                              minHeight: totalSize,
+                              gridTemplateColumns: '1fr',
+                              gridTemplateRows: '1fr',
+                            }}
+                          >
+                            {/* Sticky Units - limited to viewport height */}
+                            <UnitsPortalTarget className="pointer-events-none sticky top-[var(--cp-content-top,0px)] z-10 col-start-1 row-start-1 mt-[var(--cp-section-pt,0px)] h-[calc(100%-var(--cp-section-pt,0px))] max-h-[calc(100vh-var(--cp-content-top,0px))] overflow-hidden [--timeline-units-header-offset:0rem]" />
+
+                            {/* Scrollable timeline content with Units overlay */}
+                            <ContentPanelSection
+                              className="relative z-[2] col-start-1 row-start-1 h-full"
+                              style={{ minHeight: totalSize }}
+                              fadeClassName="from-muted"
+                            >
+                              <ScrollableTimeline
+                                cancelEvent={
+                                  lifecycleDataByInvocation.get(invocationId)
+                                    ?.cancelEvent
+                                }
+                              >
+                                <SegmentWidthProvider>
+                                  <VirtualizedTimeline
+                                    virtualItems={virtualItems}
+                                    scrollMargin={scrollMargin}
+                                    totalSize={totalSize}
+                                    entriesWithoutInput={entriesWithoutInput}
+                                    scrolling={virtualizer.isScrolling}
+                                    data={data}
+                                    relatedEntriesByInvocation={
+                                      relatedEntriesByInvocation
+                                    }
+                                    referencedInvocations={
+                                      referencedInvocationStatuses?.invocations
+                                    }
+                                    isReferencedInvocationsError={
+                                      isReferencedInvocationStatusesError
+                                    }
+                                    focusInvocationId={focusInvocationId}
+                                    activeRowIndex={activeProblemIndex}
+                                    selectedRowIndex={selectedRowIndex}
+                                    childNow={
+                                      referencedInvocationStatusesUpdatedAt
+                                    }
+                                    shownInvocationIds={shownInvocationIds}
+                                  />
+                                </SegmentWidthProvider>
+                              </ScrollableTimeline>
+                            </ContentPanelSection>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  )}
-                  <div data-last-failure-fallback aria-hidden className="h-0" />
-                  <JournalFollow
-                    journalRef={journalEndRef}
-                    onFollowingChange={setIsFollowing}
-                    isEnabled={
-                      isLive &&
-                      !areAllInvocationsCompleted &&
-                      !isJournalEmpty &&
-                      !journalProblems.isProblemsOnly &&
-                      !journalProblems.findText.trim()
-                    }
-                    isComplete={areAllInvocationsCompleted}
-                    contentSize={totalSize}
-                    entryCount={rootCommandCount}
-                  />
-                </div>
-              ) : (
-                <div className={className}>
-                  <ContentPanelHeader className="rounded-tl-2xl rounded-bl-2xl">
-                    <Input
-                      entry={typedInputEntry}
-                      invocation={data?.[invocationId]}
+                    )}
+                    <div
+                      data-last-failure-fallback
+                      aria-hidden
+                      className="h-0"
                     />
-                  </ContentPanelHeader>
-                  {entriesWithoutInput.map(
-                    (
-                      {
-                        invocationId: entryInvocationId,
-                        entry,
-                        depth,
-                        parentCommand,
-                      },
-                      index,
-                    ) => {
-                      const invocation = data?.[entryInvocationId];
-                      return (
-                        <ErrorBoundary
-                          entry={entry}
-                          className="h-9"
-                          key={rowKeys[index]}
-                        >
-                          <Entry
-                            invocation={invocation}
+                    <JournalFollow
+                      journalRef={journalEndRef}
+                      onFollowingChange={setIsFollowing}
+                      isEnabled={
+                        isLive &&
+                        !areAllInvocationsCompleted &&
+                        !isJournalEmpty &&
+                        !journalProblems.isProblemsOnly &&
+                        !journalProblems.findText.trim()
+                      }
+                      isComplete={areAllInvocationsCompleted}
+                      contentSize={totalSize}
+                      entryCount={rootCommandCount}
+                    />
+                  </div>
+                ) : (
+                  <div className={className}>
+                    <ContentPanelHeader className="rounded-tl-2xl rounded-bl-2xl">
+                      <Input
+                        entry={typedInputEntry}
+                        invocation={data?.[invocationId]}
+                      />
+                    </ContentPanelHeader>
+                    {entriesWithoutInput.map(
+                      (
+                        {
+                          invocationId: entryInvocationId,
+                          entry,
+                          depth,
+                          isInStep,
+                          parentCommand,
+                        },
+                        index,
+                      ) => {
+                        const invocation = data?.[entryInvocationId];
+                        return (
+                          <ErrorBoundary
                             entry={entry}
-                            depth={depth}
-                            nextDepth={entriesWithoutInput[index + 1]?.depth}
-                            parentCommand={parentCommand}
-                          />
-                        </ErrorBoundary>
-                      );
-                    },
-                  )}
-                  {hasMoreEntries && (
-                    <Link
-                      variant="icon"
-                      href={`${baseUrl}/invocations/${invocationId}`}
-                      className="flex items-center justify-center gap-1 py-3 text-xs text-accent hover:text-accent-strong"
-                    >
-                      View all entries
-                      <Icon name={IconName.ChevronRight} size="xs" />
-                    </Link>
-                  )}
-                  <div data-last-failure-fallback aria-hidden className="h-0" />
-                </div>
-              )}
-            </Suspense>
-          </SnapshotTimeProvider>
-        </TimelineEngineJournalBridge>
-      </TimelineEngineProvider>
-    </PortalProvider>
+                            className="h-9"
+                            key={rowKeys[index]}
+                          >
+                            <Entry
+                              invocation={invocation}
+                              entry={entry}
+                              depth={depth}
+                              nextDepth={entriesWithoutInput[index + 1]?.depth}
+                              isInStep={isInStep}
+                              parentCommand={parentCommand}
+                            />
+                          </ErrorBoundary>
+                        );
+                      },
+                    )}
+                    {hasMoreEntries && (
+                      <Link
+                        variant="icon"
+                        href={`${baseUrl}/invocations/${invocationId}`}
+                        className="flex items-center justify-center gap-1 py-3 text-xs text-accent hover:text-accent-strong"
+                      >
+                        View all entries
+                        <Icon name={IconName.ChevronRight} size="xs" />
+                      </Link>
+                    )}
+                    <div
+                      data-last-failure-fallback
+                      aria-hidden
+                      className="h-0"
+                    />
+                  </div>
+                )}
+              </Suspense>
+            </SnapshotTimeProvider>
+          </TimelineEngineJournalBridge>
+        </TimelineEngineProvider>
+      </PortalProvider>
+    </JournalAttemptsProvider>
   );
 }
 
@@ -1388,6 +1471,7 @@ function TimelineEngineJournalBridge({
   dataUpdatedAt,
   isPending,
   error,
+  nestingHosts,
   areAllInvocationsCompleted,
   isLive,
   detail,
@@ -1399,13 +1483,14 @@ function TimelineEngineJournalBridge({
   children,
 }: {
   invocationIds: string[];
-  addInvocationId: (id: string) => void;
+  addInvocationId: (id: string, attemptKey?: string) => void;
   removeInvocationId: (id: string) => void;
   start: number;
   end: number;
   dataUpdatedAt: number;
   isPending: Record<string, boolean | undefined>;
   error?: Record<string, Error | null | undefined>;
+  nestingHosts: ReadonlyMap<string, string>;
   areAllInvocationsCompleted: boolean;
   isLive: boolean;
   detail: JournalDetail;
@@ -1427,6 +1512,7 @@ function TimelineEngineJournalBridge({
       dataUpdatedAt={dataUpdatedAt}
       isPending={isPending}
       error={error}
+      nestingHosts={nestingHosts}
       isLive={!areAllInvocationsCompleted && isLive}
       detail={detail}
       isFit={isFit}
@@ -1658,6 +1744,7 @@ const VirtualizedEntries = memo(function VirtualizedEntries({
         invocationId: entryInvocationId,
         entry,
         depth,
+        isInStep,
         parentCommand,
       } = combinedEntry;
       const invocation = data?.[entryInvocationId];
@@ -1693,6 +1780,7 @@ const VirtualizedEntries = memo(function VirtualizedEntries({
               entry={entry}
               depth={depth}
               nextDepth={entriesWithoutInput[virtualItem.index + 1]?.depth}
+              isInStep={isInStep}
               parentCommand={parentCommand}
               problemTone={problemTones?.get(
                 getProblemRowKey(combinedEntry) ?? '',

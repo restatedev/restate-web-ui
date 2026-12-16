@@ -13,6 +13,10 @@ export default [
     index('routes/virtual-objects.tsx'),
     route(':service/:key', 'routes/virtual-object-instance.tsx'),
   ]),
+  ...prefix('actors', [
+    index('routes/actors.tsx'),
+    route(':service/:key', 'routes/actor-key.tsx'),
+  ]),
   ...prefix('workflows', [
     index('routes/workflows.tsx'),
     route(':service/:workflowId', 'routes/workflow-run.tsx'),

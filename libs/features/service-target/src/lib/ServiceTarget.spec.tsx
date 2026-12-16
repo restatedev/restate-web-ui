@@ -21,6 +21,20 @@ describe('ServiceTarget', () => {
     serviceCatalog.clear();
   });
 
+  it('renders a long header key as one text, so selecting it copies it whole', () => {
+    const key = '7714f07a-5fce-46d5-979e-a6ba8b655411';
+    renderTarget(
+      <ServiceTarget
+        service="codegen"
+        serviceKey={key}
+        serviceType="VirtualObject"
+        variant="header"
+      />,
+    );
+
+    expect(screen.getByText(key)).toBeTruthy();
+  });
+
   it('separates a scoped Virtual Object identity from its handler link', () => {
     const { container } = renderTarget(
       <ServiceTarget
@@ -106,7 +120,7 @@ describe('ServiceTarget', () => {
     ).toContain('flex-[0_1_auto]');
     expect(
       screen.getByText('user-1').closest('[data-chip]')?.getAttribute('class'),
-    ).toContain('flex-[0_2_auto]');
+    ).toContain('flex-none');
     expect(
       screen
         .getByText('tenant-a')
@@ -425,6 +439,22 @@ describe('ServiceTarget', () => {
     expect(chips).toHaveLength(2);
     expect(screen.getByText('case-1009')).toBeTruthy();
     expect(chips[1]?.getAttribute('class')).not.toContain('chips:hidden');
+  });
+
+  it('shrinks a long key before the service when there is no handler', () => {
+    const { container } = renderTarget(
+      <ServiceTarget
+        service="acme.Cart"
+        serviceKey="0b8c2f9e-41b8-4d0e-9c55-6a2d1e7f3c19"
+        serviceType="VirtualObject"
+        density="fit"
+      />,
+    );
+
+    const chips = container.querySelectorAll('[data-chip]');
+    expect(chips[0]?.getAttribute('class')).toContain('flex-[0_3_auto]');
+    expect(chips[1]?.getAttribute('class')).toContain('flex-[0_9999_auto]');
+    expect(chips[1]?.getAttribute('class')).not.toContain('flex-[0_10_auto]');
   });
 
   it('fits a service-only target into one fading chip', () => {

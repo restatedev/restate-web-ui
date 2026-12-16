@@ -537,7 +537,7 @@ function Tabs({
         // scroll. Intentionally no `flex-1`: when tabs fit naturally we want
         // AriaTabs to size to its content so the More button sits right next
         // to the last tab (no dead space).
-        className="relative hidden min-w-0 self-stretch md:flex"
+        className="relative hidden min-h-9 min-w-0 self-stretch md:flex"
         selectedKey={selectedTab}
         disabledKeys={disabledTabs}
         onSelectionChange={(tab) => selectTab(String(tab))}

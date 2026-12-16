@@ -31,25 +31,32 @@ function isServiceColumn(col: string) {
   return col.includes('service_name') || col === 'name';
 }
 
-export function renderIntrospectionCell(col: string, row: IntrospectionRow) {
+export type CellFormat = 'auto' | 'plain';
+
+export function renderIntrospectionCell(
+  col: string,
+  row: IntrospectionRow,
+  format: CellFormat = 'auto',
+) {
   if (col === '__actions__') {
     return <Cell key={col} />;
   }
 
   const value = row[col];
+  const isAuto = format === 'auto';
   const className =
     typeof value === 'string' &&
-    (isInvocationIdString(value) || value.startsWith('dp_'))
+    (isInvocationIdString(value) || (isAuto && value.startsWith('dp_')))
       ? undefined
-      : typeof value === 'string' && isServiceColumn(col)
+      : isAuto && typeof value === 'string' && isServiceColumn(col)
         ? 'pr-2'
-        : typeof value === 'string' && isISODateString(value)
+        : isAuto && typeof value === 'string' && isISODateString(value)
           ? undefined
           : 'min-h-6';
 
   return (
     <Cell key={col} className={className}>
-      <IntrospectionValue col={col} value={value} />
+      <IntrospectionValue col={col} value={value} format={format} />
     </Cell>
   );
 }
@@ -57,13 +64,29 @@ export function renderIntrospectionCell(col: string, row: IntrospectionRow) {
 function IntrospectionValue({
   col,
   value,
+  format,
 }: {
   col: string;
   value: IntrospectionValueType | IntrospectionValueType[];
+  format: CellFormat;
 }) {
   const services = use(IntrospectionServicesContext);
   if (typeof value === 'string' && isInvocationIdString(value)) {
     return <InvocationId id={value} />;
+  }
+  if (format === 'plain') {
+    const text = Array.isArray(value)
+      ? value.map(String).join(', ')
+      : value !== undefined
+        ? String(value)
+        : undefined;
+    return (
+      <TruncateWithTooltip
+        size={text && (text.length > 100 || text.includes('\n')) ? 'lg' : 'sm'}
+      >
+        {text || <br />}
+      </TruncateWithTooltip>
+    );
   }
 
   if (typeof value === 'string' && value.startsWith('dp_')) {

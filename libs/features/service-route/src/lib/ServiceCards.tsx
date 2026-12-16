@@ -8,6 +8,8 @@ import {
 } from '@restate/data-access-admin-api-spec';
 import {
   Deployment,
+  formatServiceProtocol,
+  isDeprecatedDeployment,
   MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION,
   SDK,
 } from '@restate/features-deployment';
@@ -120,19 +122,12 @@ export function CardEditAction({
 
 type DeploymentLike = DeploymentData | DetailedDeployment;
 
-export function useIsDeprecatedDeployment(deployment?: DeploymentLike) {
-  return Boolean(
-    deployment &&
-    deployment.max_protocol_version < MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION,
-  );
-}
-
 export function DeploymentSdkRow({
   deployment,
 }: {
   deployment?: DeploymentLike;
 }) {
-  const isDeprecated = useIsDeprecatedDeployment(deployment);
+  const isDeprecated = isDeprecatedDeployment(deployment);
   if (!deployment || (!deployment.sdk_version && !isDeprecated)) {
     return null;
   }
@@ -215,12 +210,7 @@ export function DeploymentProtocolRows({
         {deployment ? (
           <ConfigChip
             label="supports"
-            value={
-              deployment.min_protocol_version ===
-              deployment.max_protocol_version
-                ? `v${deployment.max_protocol_version}`
-                : `v${deployment.min_protocol_version} – v${deployment.max_protocol_version}`
-            }
+            value={formatServiceProtocol(deployment)}
           />
         ) : (
           <Skeleton shape="pill" className="h-4 w-12" />
@@ -258,7 +248,7 @@ export function DeploymentCard({
   const deployment = deploymentId
     ? data?.deployments.get(deploymentId)
     : undefined;
-  const isDeprecated = useIsDeprecatedDeployment(deployment);
+  const isDeprecated = isDeprecatedDeployment(deployment);
 
   return (
     <Card intent={isDeprecated ? 'warning' : 'none'}>

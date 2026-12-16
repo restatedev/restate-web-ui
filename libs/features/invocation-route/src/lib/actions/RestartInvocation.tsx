@@ -1,9 +1,11 @@
 import { withConfirmation } from '@restate/ui-dialog';
 import { FormEvent } from 'react';
 import {
+  isActorService,
   useGetInvocation,
   useGetCachedInvocationJournalWithInvocationV2,
   useListDeployments,
+  useListServices,
   useRestartInvocationAsNew,
 } from '@restate/data-access-admin-api-hooks';
 import { showSuccessNotification } from '@restate/ui-notification';
@@ -71,15 +73,24 @@ function EntryParams({
       return null;
   }
 }
-function RestartInvocationContent() {
+function useRestartedInvocation() {
   const [searchParams] = useSearchParams();
   const invocationId = searchParams.get(RESTART_AS_NEW_INVOCATION_QUERY_PARAM);
-  const startFrom =
-    searchParams.get(RESTART_AS_NEW_INVOCATION_FROM_QUERY_PARAM) || '0';
-
   const { data: invocation } = useGetInvocation(String(invocationId), {
     enabled: Boolean(invocationId),
   });
+  const { data: services } = useListServices();
+  const isActor = isActorService(
+    services.get(String(invocation?.target_service_name)),
+  );
+  return { invocationId, invocation, isActor };
+}
+
+function RestartInvocationContent() {
+  const [searchParams] = useSearchParams();
+  const startFrom =
+    searchParams.get(RESTART_AS_NEW_INVOCATION_FROM_QUERY_PARAM) || '0';
+  const { invocationId, invocation, isActor } = useRestartedInvocation();
 
   const { data: listDeployments } = useListDeployments();
   const service = listDeployments?.services.get(
@@ -119,7 +130,7 @@ function RestartInvocationContent() {
     {
       refetchOnMount: false,
       staleTime: 0,
-      enabled: !!invocationId,
+      enabled: !!invocationId && !isActor,
     },
   );
 
@@ -130,70 +141,81 @@ function RestartInvocationContent() {
 
   return (
     <>
-      <FormFieldSelect
-        className="mt-4 min-w-xs flex-auto basis-[calc(50%-var(--spacing)*2)] [&_button>*]:max-w-full"
-        label={
-          <>
-            Restart from
-            <span slot="description">
-              Journal is retained up to and including this action
-            </span>
-          </>
-        }
-        placeholder={
-          journalQuery.isPending
-            ? 'Loading…'
-            : 'Select which journal entry to restart from'
-        }
-        disabled={journalQuery.isPending}
-        defaultValue={startFrom}
-        name="from"
-        required
-        dropdownFooter={
-          firstPendingCommand !== -1 ? (
-            <div className="mt-1 mr-2 mb-2 ml-4">
-              Remaining actions unavailable. Restart requires all prior actions
-              to be completed.
-            </div>
-          ) : undefined
-        }
-      >
-        {journalQuery.data?.journal?.entries
-          ?.filter(
-            (entry, index) =>
-              (firstPendingCommand === -1 || index < firstPendingCommand) &&
-              entry.category === 'command' &&
-              entry.type !== 'Output',
-          )
-          ?.map((entry, index) => {
-            if (entry.type === 'Input') {
+      {!isActor && (
+        <FormFieldSelect
+          className="mt-4 min-w-xs flex-auto basis-[calc(50%-var(--spacing)*2)] [&_button>*]:max-w-full"
+          label={
+            <>
+              Restart from
+              <span slot="description">
+                Journal is retained up to and including this action
+              </span>
+            </>
+          }
+          placeholder={
+            journalQuery.isPending
+              ? 'Loading…'
+              : 'Select which journal entry to restart from'
+          }
+          disabled={journalQuery.isPending}
+          defaultValue={startFrom}
+          name="from"
+          required
+          dropdownFooter={
+            firstPendingCommand !== -1 ? (
+              <div className="mt-1 mr-2 mb-2 ml-4">
+                Remaining actions unavailable. Restart requires all prior
+                actions to be completed.
+              </div>
+            ) : undefined
+          }
+        >
+          {journalQuery.data?.journal?.entries
+            ?.filter(
+              (entry, index) =>
+                (firstPendingCommand === -1 || index < firstPendingCommand) &&
+                entry.category === 'command' &&
+                entry.type !== 'Output',
+            )
+            ?.map((entry, index) => {
+              if (entry.type === 'Input') {
+                return (
+                  <ListBoxItem
+                    className="w-full max-w-xl"
+                    value={'0'}
+                    key="input"
+                  >
+                    <div>Beginning</div>
+                    <div className="text-xs opacity-70">
+                      (retains only the original input)
+                    </div>
+                  </ListBoxItem>
+                );
+              }
               return (
                 <ListBoxItem
                   className="w-full max-w-xl"
-                  value={'0'}
-                  key="input"
+                  value={String(entry.index)}
+                  key={index}
                 >
-                  <div>Beginning</div>
-                  <div className="text-xs opacity-70">
-                    (retains only the original input)
-                  </div>
-                </ListBoxItem>
-              );
-            }
-            return (
-              <ListBoxItem
-                className="w-full max-w-xl"
-                value={String(entry.index)}
-                key={index}
-              >
-                <div className="flex items-center gap-1.5 font-mono text-0.5xs">
-                  <div className="opacity-70">{entry.commandIndex}</div>
-                  <div className="font-medium italic">
-                    {ENTRY_COMMANDS_NAMES[entry.type as CommandEntryType]}
-                    <span className="inline-flex items-baseline">
-                      <span className="opacity-70">(</span>
-                      <span className="max-w-[30ch] truncate px-0.5 font-sans text-xs opacity-70">
-                        <EntryParams
+                  <div className="flex items-center gap-1.5 font-mono text-0.5xs">
+                    <div className="opacity-70">{entry.commandIndex}</div>
+                    <div className="font-medium italic">
+                      {ENTRY_COMMANDS_NAMES[entry.type as CommandEntryType]}
+                      <span className="inline-flex items-baseline">
+                        <span className="opacity-70">(</span>
+                        <span className="max-w-[30ch] truncate px-0.5 font-sans text-xs opacity-70">
+                          <EntryParams
+                            entry={
+                              entry as Extract<
+                                JournalEntryV2,
+                                { category?: 'command' }
+                              >
+                            }
+                          />
+                        </span>
+                        <span className="opacity-70">)</span>
+                        <EntryChain
                           entry={
                             entry as Extract<
                               JournalEntryV2,
@@ -202,22 +224,13 @@ function RestartInvocationContent() {
                           }
                         />
                       </span>
-                      <span className="opacity-70">)</span>
-                      <EntryChain
-                        entry={
-                          entry as Extract<
-                            JournalEntryV2,
-                            { category?: 'command' }
-                          >
-                        }
-                      />
-                    </span>
+                    </div>
                   </div>
-                </div>
-              </ListBoxItem>
-            );
-          })}
-      </FormFieldSelect>
+                </ListBoxItem>
+              );
+            })}
+        </FormFieldSelect>
+      )}
       <FormFieldSelect
         className="mt-4 min-w-xs flex-auto basis-[calc(50%-var(--spacing)*2)] [&_button>*]:max-w-full"
         label=<>Deployment</>
@@ -306,10 +319,13 @@ function RestartInvocationContent() {
 }
 
 function RestartAlert() {
+  const { isActor } = useRestartedInvocation();
   return (
     <>
-      This creates a new invocation with the journal retained up to the selected
-      action, leaving the original unchanged. The new invocation will have a{' '}
+      {isActor
+        ? 'This creates a new invocation that runs from the beginning with the original input, leaving the original unchanged.'
+        : 'This creates a new invocation with the journal retained up to the selected action, leaving the original unchanged.'}{' '}
+      The new invocation will have a{' '}
       <span className="font-semibold">different ID</span>, and after a
       successful restart you'll be{' '}
       <span className="font-semibold">redirected</span> to it.

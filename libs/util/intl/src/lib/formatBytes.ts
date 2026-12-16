@@ -1,6 +1,7 @@
 export function formatBytes(
   value: number,
   unit: 'B' | 'KiB' | 'MiB' | 'GiB' | 'TiB' = 'B',
+  { isRounded = false }: { isRounded?: boolean } = {},
 ): string {
   const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
   const index = units.indexOf(unit);
@@ -16,7 +17,7 @@ export function formatBytes(
 
   const formatter = new Intl.NumberFormat('en', {
     minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
+    maximumFractionDigits: isRounded ? (bytes < 10 && u > 0 ? 1 : 0) : 2,
   });
 
   return `${formatter.format(bytes)} ${units[u]}`;

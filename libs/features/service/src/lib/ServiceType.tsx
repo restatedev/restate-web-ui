@@ -1,3 +1,4 @@
+import { useActorNames } from '@restate/data-access-admin-api-hooks';
 import type { ServiceType } from '@restate/data-access-admin-api-spec';
 import {
   SERVICE_TYPE_LABELS,
@@ -19,21 +20,29 @@ const styles = tv({
 });
 export function ServiceType({
   type,
+  service,
   variant = 'default',
   className,
 }: {
   type?: ServiceType;
+  service?: string;
   variant?: 'default' | 'subtle';
   className?: string;
 }) {
+  const actorNames = useActorNames();
+  const isActor =
+    type === 'VirtualObject' &&
+    service !== undefined &&
+    actorNames.has(service);
   return (
     <Badge intent="info" size="sm" className={styles({ variant, className })}>
       <ServiceTypeExplainer
         type={type}
+        isActor={isActor}
         variant="indicator-button"
         className="z-10"
       >
-        {type && SERVICE_TYPE_LABELS[type]}
+        {isActor ? 'Actor' : type && SERVICE_TYPE_LABELS[type]}
       </ServiceTypeExplainer>
     </Badge>
   );

@@ -1,4 +1,8 @@
-import { useGetInvocationJournalWithInvocationV2 } from '@restate/data-access-admin-api-hooks';
+import {
+  isActorService,
+  useGetInvocationJournalWithInvocationV2,
+  useListServices,
+} from '@restate/data-access-admin-api-hooks';
 import { ErrorBanner } from '@restate/ui-error';
 import { useParams, useSearchParams } from 'react-router';
 import {
@@ -21,7 +25,11 @@ import { JournalV2 } from './JournalV2';
 import { LAST_FAILURE_HASH } from './journalLineLinks';
 import { findOwnPauseOrRetry } from './problemRows';
 import { useRestateContext } from '@restate/features-restate-context';
-import { ServiceTarget } from '@restate/features-service-target';
+import {
+  ServiceTarget,
+  type ServiceTargetLinks,
+} from '@restate/features-service-target';
+import { serviceHref } from '@restate/util-panel';
 import { tv } from '@restate/util-styles';
 import { Copy } from '@restate/ui-copy';
 import { useEffect, useMemo, useRef } from 'react';
@@ -42,6 +50,7 @@ import { useInvocationsRecent } from '@restate/util-sidebar-nav';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { CardGrid } from '@restate/ui-card';
 import { Skeleton } from '@restate/ui-loading';
+import { actorKeyHref } from '@restate/features-virtual-object-instance';
 
 const lastFailureContainer = tv({
   base: 'z-20 min-w-0 origin-bottom-right rounded-2xl p-0',
@@ -155,7 +164,42 @@ function Component() {
 
   const isFailed = !!journalAndInvocationData?.completion_failure;
 
-  const { OnboardingGuide } = useRestateContext();
+  const { OnboardingGuide, baseUrl } = useRestateContext();
+  const { data: services } = useListServices();
+  const isActor =
+    isActorService(
+      services.get(String(journalAndInvocationData?.target_service_name)),
+    ) ||
+    Boolean(
+      journalAndInvocationData?.journal?.entries?.some(
+        (entry) => entry.type === 'Attempt',
+      ),
+    );
+  const actorLinks = useMemo<ServiceTargetLinks | undefined>(() => {
+    const service = journalAndInvocationData?.target_service_name;
+    const key = journalAndInvocationData?.target_service_key;
+    const handler = journalAndInvocationData?.target_handler_name;
+    if (!isActor || !service || key === undefined) {
+      return undefined;
+    }
+    const object = {
+      href: actorKeyHref(baseUrl, service, key),
+      ariaLabel: `Open Actor ${service}/${key}`,
+    };
+    return {
+      service: object,
+      serviceKey: object,
+      ...(handler
+        ? { handler: { href: serviceHref(baseUrl, { service, handler }) } }
+        : {}),
+    };
+  }, [
+    baseUrl,
+    isActor,
+    journalAndInvocationData?.target_handler_name,
+    journalAndInvocationData?.target_service_key,
+    journalAndInvocationData?.target_service_name,
+  ]);
 
   if (error && !journalAndInvocationData) {
     return <InvocationUnavailable id={id} error={error} />;
@@ -184,7 +228,9 @@ function Component() {
               serviceKey={journalAndInvocationData.target_service_key}
               handler={journalAndInvocationData.target_handler_name}
               serviceType={journalAndInvocationData.target_service_ty}
+              isActor={isActor}
               variant="header"
+              links={actorLinks}
               className="min-w-0 flex-[0_1_auto]"
             />
           )}
@@ -220,6 +266,7 @@ function Component() {
               <InvocationDetailsCard
                 invocation={journalAndInvocationData}
                 vqueueSnapshot={journalAndInvocationData?.vqueueSnapshot}
+                isActor={isActor}
               />
               <InvocationDeploymentCard invocation={journalAndInvocationData} />
             </>
@@ -316,7 +363,7 @@ function Component() {
                 id: 'journal',
                 label: (
                   <span className="inline-flex items-center">
-                    Journal
+                    {isActor ? 'Timeline' : 'Journal'}
                     {OnboardingGuide && (
                       <OnboardingGuide stage="view-invocation" />
                     )}

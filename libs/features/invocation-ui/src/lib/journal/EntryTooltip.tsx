@@ -240,6 +240,7 @@ export const ENTRY_COMMANDS_NAMES: {
   ClearAllState: 'clearAll',
   Call: 'call',
   Run: 'run',
+  Span: 'span',
   Output: '',
   OneWayCall: 'send',
   Sleep: 'sleep',
@@ -286,6 +287,7 @@ const ENTRY_COMMANDS_TITLES: {
   ClearAllState: 'Clear All State',
   Call: 'Call',
   Run: 'Run',
+  Span: 'Span',
   Output: 'Output',
   OneWayCall: 'Send',
   Sleep: 'Sleep',
@@ -333,6 +335,8 @@ export const ENTRY_EVENTS_TITLES: {
   'Event: Paused': '',
   'Event: Suspended': 'Suspended at',
   Killed: 'Killed at',
+  Attempt: 'Attempt',
+  Commit: 'Commit',
 };
 
 export const ENTRY_EVENTS_ENTRY_LABELS: {
@@ -350,4 +354,6 @@ export const ENTRY_EVENTS_ENTRY_LABELS: {
   'Event: Paused': '',
   'Event: Suspended': 'Suspended at',
   Killed: 'Killed at',
+  Attempt: 'Attempt',
+  Commit: 'Commit',
 };

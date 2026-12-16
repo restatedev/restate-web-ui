@@ -121,7 +121,7 @@ export function JournalSplitSeparator({
       ref={ref}
       role="separator"
       tabIndex={0}
-      aria-label="Resize journal entries"
+      aria-label="Resize the entries list"
       aria-controls={controls}
       aria-orientation="vertical"
       aria-valuemin={MIN_SPLIT_PERCENT}

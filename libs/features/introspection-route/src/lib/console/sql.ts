@@ -334,7 +334,18 @@ export function mergeColumns(
   actual: string[],
 ) {
   if (!predicted) return actual;
-  const named = new Set(predicted.filter(Boolean));
+  const exact = new Set(actual);
+  const byLowerCase = new Map<string, string>();
+  for (const column of actual) {
+    const key = column.toLowerCase();
+    if (!byLowerCase.has(key)) byLowerCase.set(key, column);
+  }
+  const resolved = predicted.map((name) =>
+    name === null || exact.has(name)
+      ? name
+      : (byLowerCase.get(name.toLowerCase()) ?? name),
+  );
+  const named = new Set(resolved.filter(Boolean));
   const extras = actual.filter((column) => !named.has(column));
   const result: string[] = [];
   const seen = new Set<string>();
@@ -344,7 +355,7 @@ export function mergeColumns(
       result.push(column);
     }
   };
-  for (const name of predicted) {
+  for (const name of resolved) {
     add(name ?? extras.shift());
   }
   extras.forEach(add);
@@ -366,4 +377,15 @@ export function splitLongLists(sql: string) {
       return `${indent}${clause}\n${items.map((item) => `${indent}  ${item}`).join(',\n')}`;
     })
     .join('\n');
+}
+
+const SELECT_ALL = /^select\s+\*\s+from\s+("(?:[^"]|"")+"|[a-z_][\w$]*)$/i;
+
+export function selectAllTable(sql: string) {
+  const match = SELECT_ALL.exec(trimStatement(toSingleLine(sql)));
+  const name = match?.[1];
+  if (!name) return undefined;
+  return name.startsWith('"')
+    ? { name: name.slice(1, -1).replace(/""/g, '"'), quoted: true }
+    : { name, quoted: false };
 }

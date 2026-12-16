@@ -18,6 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@restate/ui-popover';
 import { Button } from '@restate/ui-button';
 import { MiniGithubMetadata } from '@restate/features-options';
 import { MiniSDK } from './SDK';
+import { isDeprecatedDeployment } from './serviceProtocol';
 
 const styles = tv({
   base: 'group/deployment relative flex flex-row items-center border border-transparent text-0.5xs transition-all ease-in-out',
@@ -89,8 +90,6 @@ const endpointStyles = tv({
   },
 });
 
-export const MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION = 5;
-
 export function Deployment({
   className,
   revision,
@@ -119,10 +118,7 @@ export function Deployment({
   const deployment = deploymentId ? deployments?.get(deploymentId) : undefined;
   const linkRef = useRef<HTMLAnchorElement>(null);
 
-  const isDeprecated = Boolean(
-    deployment &&
-    deployment.max_protocol_version < MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION,
-  );
+  const isDeprecated = isDeprecatedDeployment(deployment);
 
   if (!deployment) {
     if (deploymentId) {

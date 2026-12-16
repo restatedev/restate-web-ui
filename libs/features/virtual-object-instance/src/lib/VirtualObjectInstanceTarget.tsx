@@ -3,6 +3,8 @@ import {
   Chip,
   ChipGroup,
   ChipSegment,
+  ChipKeyText,
+  isShortChipKey,
   type ChipGroupDensity,
   type ChipGroupVariant,
 } from '@restate/ui-chip';
@@ -28,12 +30,27 @@ const targetStyles = tv({
     serviceIcon: 'h-3.5 w-3.5 shrink-0 text-subtle',
     instanceIcon: 'h-3.5 w-3.5 shrink-0 text-subtle',
     chevron: '-mr-1.5 h-3.5 w-3.5 shrink-0 text-subtle',
+    keyChip: '',
+    container: '',
   },
   variants: {
+    isShortKey: {
+      true: { keyChip: 'shrink-0' },
+      false: {
+        keyChip:
+          'min-w-31 shrink-[9999] @max-[15rem]/target:min-w-28 @max-[13rem]/target:min-w-23',
+      },
+    },
+    isFit: {
+      true: {
+        container: '@container/target w-full',
+      },
+      false: {},
+    },
     showService: {
       true: {},
       false: {
-        key: 'pl-1.5 font-sans text-xs font-medium text-tertiary',
+        key: 'pl-1.5 font-medium text-tertiary',
       },
     },
     hasLeadingScope: {
@@ -44,6 +61,23 @@ const targetStyles = tv({
     },
   },
   compoundVariants: [
+    {
+      isFit: true,
+      showService: true,
+      class: {
+        chevron: '@max-[15rem]/target:hidden',
+        serviceIcon: '@max-[13rem]/target:hidden',
+        instanceIcon: '@max-[13rem]/target:hidden',
+      },
+    },
+    {
+      isFit: true,
+      showService: false,
+      class: {
+        chevron: '@max-[10rem]/target:hidden',
+        instanceIcon: '@max-[8rem]/target:hidden',
+      },
+    },
     {
       showService: false,
       hasLeadingScope: true,
@@ -64,6 +98,7 @@ export interface VirtualObjectInstanceTargetProps {
   serviceHref?: string;
   showService?: boolean;
   showKeyIcon?: boolean;
+  entityLabel?: string;
 }
 
 export function VirtualObjectInstanceTarget({
@@ -76,11 +111,14 @@ export function VirtualObjectInstanceTarget({
   serviceHref,
   showService = true,
   showKeyIcon = true,
+  entityLabel = 'Virtual Object instance',
 }: VirtualObjectInstanceTargetProps) {
   const { service, key, scope } = identity;
   const hasVisibleScope = Boolean(scope);
-  const resolvedDensity =
-    density ?? (variant === 'header' ? 'default' : 'compact');
+  const isFit = density === 'fit';
+  const resolvedDensity = isFit
+    ? 'tight'
+    : (density ?? (variant === 'header' ? 'default' : 'compact'));
   const copyText = formatVirtualObjectInstanceIdentity(identity);
   const {
     serviceLink,
@@ -90,8 +128,12 @@ export function VirtualObjectInstanceTarget({
     serviceIcon,
     instanceIcon,
     chevron,
+    keyChip,
+    container,
   } = targetStyles({
     showService,
+    isShortKey: isShortChipKey(key),
+    isFit,
     hasLeadingScope: hasVisibleScope,
   });
 
@@ -135,10 +177,11 @@ export function VirtualObjectInstanceTarget({
         right="straight"
         size="lg"
         className={chip({ className })}
+        containerClassName={keyChip()}
         href={showService && serviceHref ? href : undefined}
         aria-label={
           showService && serviceHref && href
-            ? `Virtual Object instance ${copyText}`
+            ? `${entityLabel} ${copyText}`
             : undefined
         }
       >
@@ -149,7 +192,7 @@ export function VirtualObjectInstanceTarget({
           {showKeyIcon && (
             <Icon name={IconName.VirtualObject} className={instanceIcon()} />
           )}
-          <TruncateTooltipTrigger>{key || <>&nbsp;</>}</TruncateTooltipTrigger>
+          <ChipKeyText value={key} />
           {href && <Icon name={IconName.ChevronRight} className={chevron()} />}
         </ChipSegment>
       </Chip>
@@ -160,13 +203,14 @@ export function VirtualObjectInstanceTarget({
     <TruncateWithTooltip
       tooltipContent={copyText}
       copyText={copyText}
+      containerClassName={container()}
       overflowVisible
     >
       <ChipGroup
         variant={variant}
         density={resolvedDensity}
         href={!showService || !serviceHref ? href : undefined}
-        aria-label={href ? `Virtual Object instance ${copyText}` : undefined}
+        aria-label={href ? `${entityLabel} ${copyText}` : undefined}
         className={containerClassName}
       >
         {chips}

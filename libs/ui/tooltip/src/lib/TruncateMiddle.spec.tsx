@@ -39,6 +39,21 @@ describe('TruncateMiddle', () => {
     ).toBe('min(5ch, 100%)');
   });
 
+  it('keeps text outside ASCII in one piece, cut at the end', () => {
+    for (const text of [
+      '日本語のキー東京都渋谷区神南一丁目',
+      '🚀🚀🚀🚀🚀🚀🚀🚀',
+    ]) {
+      const { container, unmount } = render(
+        <TruncateMiddle text={text} start={4} />,
+      );
+      expect(
+        container.querySelector('[data-truncate-tooltip]')?.textContent,
+      ).toBe(text);
+      unmount();
+    }
+  });
+
   it('renders short text as is', () => {
     const { container } = render(<TruncateMiddle text="inv_12345678" />);
 

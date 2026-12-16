@@ -4,6 +4,7 @@ import {
   useInvocationTransitionSort,
   useListDeployments,
   useListServices,
+  useActorNames,
 } from '@restate/data-access-admin-api-hooks';
 import {
   type Deployment,
@@ -27,7 +28,11 @@ import {
   REGISTER_DEPLOYMENT_QUERY,
 } from '@restate/features-register-deployment';
 import { useRestateContext } from '@restate/features-restate-context';
-import { virtualObjectInstanceHref } from '@restate/features-virtual-object-instance';
+import {
+  actorKeyHref,
+  actorsHref,
+  virtualObjectInstanceHref,
+} from '@restate/features-virtual-object-instance';
 import {
   createLimitRuleHref,
   limitCountersForRuleHref,
@@ -229,6 +234,7 @@ export function useCommandSections(
   const { baseUrl, tunnel } = useRestateContext();
   const [searchParams] = useSearchParams();
   const { data: services } = useListServices();
+  const actorNames = useActorNames();
   const { data: deploymentsData } = useListDeployments();
   const { getLastQuery } = useInvocationsLastQuery();
   const queryHistory = useQueryHistory();
@@ -304,6 +310,23 @@ export function useCommandSections(
         href: toPage(`${baseUrl}/virtual-objects`),
         keywords: ['objects', 'keys', 'instances'],
       },
+      ...(actorNames.size > 0
+        ? [
+            {
+              id: 'page:actors',
+              label: 'Actors',
+              icon: IconName.TableProperties,
+              href: toPage(actorsHref(baseUrl)),
+              keywords: [
+                'session objects',
+                'agents',
+                'keys',
+                'database',
+                'sqlite',
+              ],
+            },
+          ]
+        : []),
       {
         id: 'page:state',
         label: 'State',
@@ -481,6 +504,7 @@ export function useCommandSections(
     };
   }, [
     services,
+    actorNames,
     baseUrl,
     transitionSort,
     hasLastQuery,
@@ -723,17 +747,20 @@ export function useCommandSections(
         }
       }
       if (service?.ty === 'VirtualObject') {
+        const isActor = actorNames.has(service.name);
         matches.push({
           id: `match:object:${service.name}/${rest}`,
           label: `${service.name}/${rest}`,
-          description: 'Virtual Object instance',
+          description: isActor ? 'Actor' : 'Virtual Object instance',
           hint: 'Go to',
-          icon: IconName.VirtualObject,
+          icon: isActor ? IconName.TableProperties : IconName.VirtualObject,
           href: toPage(
-            virtualObjectInstanceHref(baseUrl, {
-              service: service.name,
-              key: rest,
-            }),
+            isActor
+              ? actorKeyHref(baseUrl, service.name, rest)
+              : virtualObjectInstanceHref(baseUrl, {
+                  service: service.name,
+                  key: rest,
+                }),
           ),
         });
       }
@@ -921,6 +948,7 @@ export function useCommandSections(
     extensionActions,
     extensionSections,
     services,
+    actorNames,
     deployments,
     baseUrl,
     toPage,

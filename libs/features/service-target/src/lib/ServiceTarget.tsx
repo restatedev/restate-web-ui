@@ -8,8 +8,10 @@ import { workflowRunHref } from '@restate/features-workflow-run';
 import {
   Chip,
   ChipGroup,
+  ChipKeyText,
   ChipSegment,
   ChipText,
+  isShortChipKey,
   type ChipGroupDensity,
   type ChipGroupVariant,
   type ChipSegmentTone,
@@ -37,7 +39,7 @@ const styles = tv({
     scopeChip:
       'flex-[0_1_auto] [&_[data-chip-root]]:w-full [&>[data-chip]]:w-full',
     serviceChip: 'flex-[0_1_auto] [&>[data-chip-root]]:w-full',
-    keyChip: 'flex-[0_2_auto] [&>[data-chip-root]]:w-full',
+    keyChip: '[&>[data-chip-root]]:w-full',
     handlerChip: 'flex-[0_1_auto] [&>[data-chip-root]]:w-full',
     trailingChip: 'flex-[0_1_auto] [&>[data-chip-root]]:w-full',
     chip: 'max-w-full text-xs font-medium text-tertiary',
@@ -46,7 +48,7 @@ const styles = tv({
     handler: 'min-w-0 pr-2 pl-1 font-medium text-muted italic',
     trailing: 'min-w-0 px-1.5 text-muted',
     endContent: 'ml-1 flex shrink-0 items-center',
-    serviceIcon: 'h-3 w-3 shrink-0 text-subtle',
+    serviceIcon: 'h-3 w-3 shrink-0 text-subtle @max-[13rem]/target:hidden',
     icon: 'h-3.5 w-3.5 shrink-0 text-subtle',
     handlerIcon: '-mr-1 h-5 w-5 shrink-0 text-subtle',
   },
@@ -59,6 +61,14 @@ const styles = tv({
         icon: 'max-[440px]:size-3 max-[375px]:hidden',
         handlerIcon: 'max-[440px]:mr-0 max-[440px]:size-3 max-[375px]:hidden',
       },
+    },
+    isShortKey: {
+      true: { keyChip: 'flex-none' },
+      false: { keyChip: 'min-w-[min(7.75rem,100%)] flex-[0_9999_auto]' },
+    },
+    isFlat: {
+      true: { keyChip: 'min-w-0' },
+      false: {},
     },
     isHeader: {
       true: {
@@ -100,6 +110,13 @@ const fitStyles = tv({
       false: { keyChip: 'min-w-[min(4.75rem,50%)] flex-[0_10_auto]' },
     },
   },
+  compoundVariants: [
+    {
+      hasHandler: false,
+      isShortKey: false,
+      class: { keyChip: 'flex-[0_9999_auto]' },
+    },
+  ],
 });
 
 const FIT_SHORT_KEY_LENGTH = 9;
@@ -128,6 +145,7 @@ export interface ServiceTargetProps {
   serviceKey?: string;
   handler?: string;
   serviceType?: ServiceType | 'service' | 'virtual_object' | 'workflow';
+  isActor?: boolean;
   showHandler?: boolean;
   links?: ServiceTargetLinks;
   className?: string;
@@ -173,7 +191,7 @@ function TargetLinkChevron({ isMarked = false }: { isMarked?: boolean }) {
       name={IconName.ChevronRight}
       size="sm"
       tone="subtle"
-      className="-mr-1"
+      className="-mr-1 @max-[15rem]/target:hidden"
       {...(isMarked && { 'data-target-link-chevron': true })}
     />
   );
@@ -246,15 +264,17 @@ function ServiceTargetDetails({
   serviceKey,
   handler,
   serviceType: resolvedServiceType,
+  isActor,
 }: Pick<
   ServiceTargetProps,
-  'scope' | 'service' | 'serviceKey' | 'handler' | 'serviceType'
+  'scope' | 'service' | 'serviceKey' | 'handler' | 'serviceType' | 'isActor'
 >) {
   const { root: tooltip, term, description } = tooltipStyles();
-  const serviceLabel =
-    resolvedServiceType === 'Service' ||
-    resolvedServiceType === 'VirtualObject' ||
-    resolvedServiceType === 'Workflow'
+  const serviceLabel = isActor
+    ? 'Actor'
+    : resolvedServiceType === 'Service' ||
+        resolvedServiceType === 'VirtualObject' ||
+        resolvedServiceType === 'Workflow'
       ? SERVICE_TYPE_LABELS[resolvedServiceType]
       : 'Service';
   const keyLabel =
@@ -296,6 +316,7 @@ export function ServiceTargetContent({
   serviceKey,
   handler,
   serviceType,
+  isActor = false,
   showHandler = true,
   links,
   className,
@@ -377,6 +398,7 @@ export function ServiceTargetContent({
       serviceKey={serviceKey}
       handler={hasVisibleHandler ? handler : undefined}
       serviceType={resolvedServiceType}
+      isActor={isActor}
     />
   );
   if (density === 'fit') {
@@ -527,6 +549,8 @@ export function ServiceTargetContent({
   } = styles({
     isHeader: variant === 'header',
     compactHeader: variant === 'header' && hasVisibleHandler,
+    isShortKey: isShortChipKey(serviceKey),
+    isFlat: flat,
   });
   const serviceChip = (
     <Chip
@@ -613,9 +637,10 @@ export function ServiceTargetContent({
             {...(flat && { 'data-target-icon': true })}
           />
         )}
-        <TruncateTooltipTrigger>
-          {serviceKey || <>&nbsp;</>}
-        </TruncateTooltipTrigger>
+        <ChipKeyText
+          value={serviceKey}
+          cut={variant === 'header' ? 'end' : 'middle'}
+        />
         {identityChevronSegment === 'serviceKey' && (
           <TargetLinkChevron isMarked={flat} />
         )}

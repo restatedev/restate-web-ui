@@ -1,8 +1,15 @@
 import { JournalEntryV2 } from '@restate/data-access-admin-api-spec';
 import { useGetInvocationsJournalWithInvocationsV2 } from '@restate/data-access-admin-api-hooks';
 import { useMemo } from 'react';
-import type { JournalDetail } from '@restate/features-invocation-ui';
+import {
+  getAttemptOpenKey,
+  getSoleAttemptInvocationIds,
+  type JournalDetail,
+} from '@restate/features-invocation-ui';
 import { isHiddenEntryName, type HiddenEntryMatcher } from './hiddenEntries';
+
+const NO_OPEN_ATTEMPTS: ReadonlySet<string> = new Set();
+const NO_NESTING_ATTEMPTS: ReadonlyMap<string, string> = new Map();
 
 // Event types that the lifecycle viewer renders separately from the main
 // timeline.
@@ -26,7 +33,17 @@ export type CombinedJournalEntry = {
   parentCommand?: JournalEntryV2;
   parentInvocationId?: string;
   commandPath?: number[];
+  isInStep?: boolean;
 };
+
+type CommitEntry = Extract<
+  JournalEntryV2,
+  { type?: 'Commit'; category?: 'event' }
+>;
+
+function isCommit(entry: JournalEntryV2): entry is CommitEntry {
+  return entry.type === 'Commit' && entry.category === 'event';
+}
 
 type LifecycleData = {
   createdEvent?: JournalEntryV2;
@@ -176,10 +193,48 @@ function preprocessInvocationData(
 // back-edge exists (A → B → A) we'd loop forever, so revisiting bails out.
 // When entries haven't loaded yet, returns a single placeholder so the row
 // can still render a loading state.
+type NestingAttempts = {
+  openAttemptKeys: ReadonlySet<string>;
+  nestingAttemptKeys: ReadonlyMap<string, string>;
+};
+
+function getNestingReferences(
+  invocationId: string,
+  entries: JournalEntryV2[],
+  lastReferenceByInvocationId: Map<string, JournalEntryV2>,
+  { openAttemptKeys, nestingAttemptKeys }: NestingAttempts,
+) {
+  if (!entries.some((entry) => entry.attemptKey)) {
+    return lastReferenceByInvocationId;
+  }
+  const lastShown = new Map<string, JournalEntryV2>();
+  const clicked = new Map<string, JournalEntryV2>();
+  for (const entry of entries) {
+    if (!isExpandable(entry) || !entry.invocationId) {
+      continue;
+    }
+    if (
+      entry.attemptKey &&
+      !openAttemptKeys.has(getAttemptOpenKey(invocationId, entry.attemptKey))
+    ) {
+      continue;
+    }
+    lastShown.set(entry.invocationId, entry);
+    if (
+      entry.attemptKey &&
+      nestingAttemptKeys.get(entry.invocationId) === entry.attemptKey
+    ) {
+      clicked.set(entry.invocationId, entry);
+    }
+  }
+  return new Map([...lastReferenceByInvocationId, ...lastShown, ...clicked]);
+}
+
 function getCombinedJournal(
   invocationId: string,
   data: ReturnType<typeof useGetInvocationsJournalWithInvocationsV2>['data'],
   preprocessedData: Map<string, PreprocessedInvocationData>,
+  nestingAttempts: NestingAttempts,
   depth = 0,
   visited: Set<string> = new Set(),
   parentInvocationId?: string,
@@ -207,6 +262,12 @@ function getCombinedJournal(
     lastReferenceByInvocationId,
   } = processed;
 
+  const nestingReferences = getNestingReferences(
+    invocationId,
+    entries,
+    lastReferenceByInvocationId,
+    nestingAttempts,
+  );
   const combinedEntries: CombinedJournalEntry[] = [];
 
   for (const entry of entries) {
@@ -235,12 +296,13 @@ function getCombinedJournal(
     if (
       isExpandable(entry) &&
       entry.invocationId &&
-      lastReferenceByInvocationId.get(entry.invocationId) === entry
+      nestingReferences.get(entry.invocationId) === entry
     ) {
       const nestedEntries = getCombinedJournal(
         entry.invocationId,
         data,
         preprocessedData,
+        nestingAttempts,
         depth + 1,
         visited,
         invocationId,
@@ -305,6 +367,13 @@ function shouldIncludeEntry(
   ) {
     return false;
   }
+  if (
+    !detail.commits &&
+    isCommit(entry) &&
+    Boolean(entry.inStep || entry.afterStep)
+  ) {
+    return false;
+  }
   // Transient retry errors.
   if (!detail.errors && entry.type === 'Event: TransientError') {
     return false;
@@ -339,6 +408,8 @@ export function useProcessedJournal(
   data: ReturnType<typeof useGetInvocationsJournalWithInvocationsV2>['data'],
   detail: JournalDetail,
   hiddenEntryMatchersByInvocation: Map<string, HiddenEntryMatcher>,
+  openAttemptKeys: ReadonlySet<string> = NO_OPEN_ATTEMPTS,
+  nestingAttemptKeys: ReadonlyMap<string, string> = NO_NESTING_ATTEMPTS,
 ) {
   return useMemo(() => {
     const preprocessedData = new Map<string, PreprocessedInvocationData>();
@@ -363,8 +434,25 @@ export function useProcessedJournal(
     }
 
     const allCombinedEntries = data
-      ? getCombinedJournal(invocationId, data, preprocessedData)
+      ? getCombinedJournal(invocationId, data, preprocessedData, {
+          openAttemptKeys,
+          nestingAttemptKeys,
+        })
       : [];
+
+    const nestingHosts = new Map<string, string>();
+    allCombinedEntries.forEach(({ entry, depth }, position) => {
+      const next = allCombinedEntries[position + 1];
+      if (
+        entry?.attemptKey &&
+        isExpandable(entry) &&
+        entry.invocationId &&
+        next?.invocationId === entry.invocationId &&
+        next.depth === depth + 1
+      ) {
+        nestingHosts.set(entry.invocationId, entry.attemptKey);
+      }
+    });
 
     // Only the *root* invocation's Input is surfaced; nested invocations'
     // Inputs are dropped from the timeline.
@@ -376,8 +464,83 @@ export function useProcessedJournal(
     let hiddenEntriesCount = 0;
     const repeatedCreatedEntries = new Set<CombinedJournalEntry>();
     const shownRowCounts = new Map<string, number>();
+    const actorInvocationIds = new Set(
+      Object.entries(data ?? {})
+        .filter(([, invocationData]) =>
+          invocationData?.journal?.entries?.some(
+            (entry) => entry.type === 'Attempt',
+          ),
+        )
+        .map(([id]) => id),
+    );
+    const singleAttemptInvocationIds = getSoleAttemptInvocationIds(data ?? {});
+    const stepShifts: { depth: number; shift: number }[] = [];
+    let skipDeeperThan: number | undefined;
 
-    for (const combinedEntry of allCombinedEntries) {
+    for (const rawCombinedEntry of allCombinedEntries) {
+      if (skipDeeperThan !== undefined) {
+        if (rawCombinedEntry.depth > skipDeeperThan) {
+          continue;
+        }
+        skipDeeperThan = undefined;
+      }
+      while (
+        stepShifts.length > 0 &&
+        rawCombinedEntry.depth <= stepShifts.at(-1)!.depth
+      ) {
+        stepShifts.pop();
+      }
+      const outerShift = stepShifts.at(-1)?.shift ?? 0;
+      const attemptKey = rawCombinedEntry.entry?.attemptKey;
+      const isStep = Boolean(
+        attemptKey && rawCombinedEntry.entry?.type !== 'Attempt',
+      );
+      if (
+        rawCombinedEntry.entry?.type === 'Running' &&
+        rawCombinedEntry.entry.category === 'event' &&
+        actorInvocationIds.has(rawCombinedEntry.invocationId)
+      ) {
+        continue;
+      }
+      const isSingleAttempt = singleAttemptInvocationIds.has(
+        rawCombinedEntry.invocationId,
+      );
+      if (
+        isSingleAttempt &&
+        rawCombinedEntry.entry?.type === 'Attempt' &&
+        rawCombinedEntry.entry.category === 'event' &&
+        rawCombinedEntry.entry.resultType !== 'failure'
+      ) {
+        continue;
+      }
+      if (
+        isStep &&
+        !isSingleAttempt &&
+        !openAttemptKeys.has(
+          getAttemptOpenKey(rawCombinedEntry.invocationId, attemptKey),
+        )
+      ) {
+        skipDeeperThan = rawCombinedEntry.depth;
+        continue;
+      }
+      const stepShift = isStep
+        ? (rawCombinedEntry.entry?.stepDepth ?? 1) - (isSingleAttempt ? 1 : 0)
+        : 0;
+      const isInStep = !isStep && stepShifts.length > 0;
+      const combinedEntry =
+        outerShift + stepShift > 0 || isInStep
+          ? {
+              ...rawCombinedEntry,
+              depth: rawCombinedEntry.depth + outerShift + stepShift,
+              isInStep,
+            }
+          : rawCombinedEntry;
+      if (isStep) {
+        stepShifts.push({
+          depth: rawCombinedEntry.depth,
+          shift: outerShift + stepShift,
+        });
+      }
       if (
         !shouldIncludeEntry(
           combinedEntry.entry,
@@ -431,6 +594,14 @@ export function useProcessedJournal(
       inputEntry,
       relatedEntriesByInvocation,
       lifecycleDataByInvocation,
+      nestingHosts,
     };
-  }, [invocationId, data, detail, hiddenEntryMatchersByInvocation]);
+  }, [
+    invocationId,
+    data,
+    detail,
+    hiddenEntryMatchersByInvocation,
+    openAttemptKeys,
+    nestingAttemptKeys,
+  ]);
 }

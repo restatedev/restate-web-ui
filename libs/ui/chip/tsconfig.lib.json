@@ -40,6 +40,9 @@
       "path": "../../util/styles/tsconfig.lib.json"
     },
     {
+      "path": "../tooltip/tsconfig.lib.json"
+    },
+    {
       "path": "../link/tsconfig.lib.json"
     }
   ]

@@ -20,7 +20,7 @@ import { useSnapshotTime } from '@restate/util-snapshot-time';
 import { Ellipsis, Spinner } from '@restate/ui-loading';
 import { getLastStatusChange, StatusTimeline } from './StatusTimeline';
 import { useInvocationTableLook } from './InvocationTableLook';
-import { AwaitingOn } from './journal/entries/AwaitingOn';
+import { AwaitingOn, countAwaitedEntries } from './journal/entries/AwaitingOn';
 import { StatusFitContext, statusFitStyles, useStatusFit } from './StatusFit';
 import { type PropsWithChildren, type ReactNode, useState } from 'react';
 import { StatusDetails } from './StatusDetails';
@@ -222,6 +222,7 @@ export function InvocationStatusBadge({
   mini = false,
   density,
   details,
+  size,
   children,
 }: PropsWithChildren<{
   status: InvocationComputedStatus2;
@@ -235,15 +236,16 @@ export function InvocationStatusBadge({
   density?: StatusDensity;
   /** Shows on hover over the status label. */
   details?: ReactNode;
+  size?: 'xs';
 }>) {
   const variant = getBadgeVariant(status, isRetrying);
   const isCompact = useInvocationTableLook() === 'compact';
   const isInFitStatus = useStatusFit();
-  const isFit = density ? density === 'fit' : isInFitStatus;
+  const isFit = !size && (density ? density === 'fit' : isInFitStatus);
   return (
     <Badge
       intent={variant}
-      size={isFit ? 'sm' : undefined}
+      size={size ?? (isFit ? 'sm' : undefined)}
       className={styles({
         className,
         status,
@@ -265,6 +267,24 @@ export function InvocationStatusBadge({
           {STATUS_LABEL[status]}
         </Ellipsis>
       )}
+      {children}
+    </Badge>
+  );
+}
+
+export function NeutralStatusBadge({
+  children,
+  density,
+  size,
+}: PropsWithChildren<{ density?: StatusDensity; size?: 'xs' }>) {
+  const isInFitStatus = useStatusFit();
+  const isFit = !size && (density ? density === 'fit' : isInFitStatus);
+  return (
+    <Badge
+      intent="neutral"
+      size={size ?? (isFit ? 'sm' : undefined)}
+      className={styles({ variant: 'neutral', isFit })}
+    >
       {children}
     </Badge>
   );
@@ -320,11 +340,15 @@ export function Status({
           details={
             isFit ? <StatusDetails invocation={invocation} /> : undefined
           }
-          hasAwaitingOn={Boolean(
-            (status === 'running' && invocation.last_awaiting_on_future_json) ||
-            (status === 'suspended' &&
-              invocation.suspended_waiting_future_json),
-          )}
+          hasAwaitingOn={
+            countAwaitedEntries(
+              status === 'running'
+                ? invocation.last_awaiting_on_future_json
+                : status === 'suspended'
+                  ? invocation.suspended_waiting_future_json
+                  : undefined,
+            ) > 0
+          }
         >
           {/* Secondary detail (error chip, awaiting-on, duration) — hidden
             below `md` so the status stays a single compact pill where space

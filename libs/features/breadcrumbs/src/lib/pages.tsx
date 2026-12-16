@@ -88,6 +88,25 @@ export const virtualObjectsCrumb: CrumbFragment = {
   icon: IconName.VirtualObject,
 };
 
+export const actorsCrumb: CrumbFragment = {
+  kind: 'list',
+  resource: 'actors',
+  label: 'Actors',
+  icon: IconName.TableProperties,
+};
+
+export const actorKeyCrumb: CrumbFragment = {
+  kind: 'detail',
+  resource: 'actors',
+  label: (params) =>
+    formatVirtualObjectInstanceIdentity({
+      service: params['service'] ?? '',
+      key: params['key'] ?? '',
+    }),
+  icon: IconName.TableProperties,
+  Content: IdentifierCrumbContent,
+};
+
 export const virtualObjectInstanceCrumb: CrumbFragment = {
   kind: 'detail',
   resource: 'virtual-objects',
@@ -216,6 +235,11 @@ export function createBreadcrumbPages(options?: {
     {
       pattern: `${prefix}/virtual-objects/:service/:key`,
       ...virtualObjectInstanceCrumb,
+    },
+    { pattern: `${prefix}/actors`, ...actorsCrumb },
+    {
+      pattern: `${prefix}/actors/:service/:key`,
+      ...actorKeyCrumb,
     },
     { pattern: `${prefix}/workflows`, ...workflowsCrumb },
     {

@@ -1,4 +1,5 @@
 export const VIRTUAL_OBJECTS_PATH = '/virtual-objects';
+export const ACTORS_PATH = '/actors';
 export const VIRTUAL_OBJECT_SCOPE_QUERY_PARAM = 'scope';
 
 export interface VirtualObjectInstanceIdentity {
@@ -33,6 +34,14 @@ export function virtualObjectInstanceHref(
   const searchParams = new URLSearchParams();
   searchParams.set(VIRTUAL_OBJECT_SCOPE_QUERY_PARAM, scope);
   return `${pathname}?${searchParams}`;
+}
+
+export function actorsHref(baseUrl: string) {
+  return `${baseUrl}${ACTORS_PATH}`;
+}
+
+export function actorKeyHref(baseUrl: string, service: string, key: string) {
+  return `${actorsHref(baseUrl)}/${encodeURIComponent(service)}/${encodeURIComponent(key)}`;
 }
 
 export function virtualObjectScopeFromSearch(

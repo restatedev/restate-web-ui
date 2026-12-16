@@ -4,6 +4,10 @@ import { tv } from '@restate/util-styles';
 export const journalProblems = {
   danger: { icon: IconName.CircleX, label: 'Step or child invocation failed' },
   warning: { icon: IconName.CircleAlert, label: 'Paused or retrying' },
+  unrecovered: {
+    icon: IconName.CircleAlert,
+    label: "Didn't recover from an error",
+  },
   info: { icon: IconName.Hourglass, label: 'Waiting' },
   neutral: { icon: IconName.History, label: 'Recovered after an error' },
 };
@@ -16,6 +20,7 @@ const mark = tv({
     tone: {
       danger: 'bg-danger-subtle text-danger-strong',
       warning: 'bg-warning-subtle text-warning-strong',
+      unrecovered: 'bg-warning-subtle text-warning-strong',
       info: 'bg-info-subtle text-info-strong',
       neutral: 'bg-muted text-tertiary',
     },

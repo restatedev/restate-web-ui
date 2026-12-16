@@ -24,6 +24,10 @@ vi.mock('./entries/Run', () => ({
   Run: () => <button>Payload</button>,
 }));
 
+vi.mock('./entries/Output', () => ({
+  Output: () => <button>Result</button>,
+}));
+
 vi.mock('./entries/EntryCodecProvider', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./entries/EntryCodecProvider')>()),
   EntryCodecProvider: ({ children }: React.PropsWithChildren) => children,
@@ -126,6 +130,13 @@ it('keeps command links and updates their status as a retry recovers', () => {
   expect(
     getByRole('link', { name: '0', description: 'Recovered after an error' }),
   ).toBe(line);
+  rerender(row('unrecovered'));
+  expect(
+    getByRole('link', {
+      name: '0',
+      description: "Didn't recover from an error",
+    }),
+  ).toBe(line);
   rerender(row());
   expect(getByRole('link', { name: '0', description: '' })).toBe(line);
 });
@@ -144,4 +155,36 @@ it('labels a problem on an unnumbered input without hiding the handler', () => {
   );
   expect(getByRole('img', { name: 'Paused or retrying' })).toBeTruthy();
   expect(getByText('capture')).toBeTruthy();
+});
+
+it('numbers the result of a handler but not the result of an actor', () => {
+  const output = {
+    category: 'command',
+    type: 'Output',
+    index: 1,
+    commandIndex: 1,
+  } as Props['entry'];
+  const attempt = {
+    category: 'event',
+    type: 'Attempt',
+    index: 2,
+    attemptKey: 'attempt-1',
+  } as Props['entry'];
+  const view = (entries: Props['entry'][]) => (
+    <Entry
+      entry={output}
+      invocation={
+        {
+          id: 'inv_test',
+          status: 'succeeded',
+          journal: { entries },
+        } as Props['invocation']
+      }
+      depth={0}
+    />
+  );
+  const { queryByText, rerender } = render(view([output]));
+  expect(queryByText('1')).toBeTruthy();
+  rerender(view([output, attempt]));
+  expect(queryByText('1')).toBeNull();
 });

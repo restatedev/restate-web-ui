@@ -3,6 +3,7 @@ import {
   memo,
   use,
   useMemo,
+  useState,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -24,7 +25,7 @@ import {
   DisclosureTrigger,
 } from '@restate/ui-disclosure';
 import { Icon, IconName } from '@restate/ui-icons';
-import { Spinner } from '@restate/ui-loading';
+import { Skeleton } from '@restate/ui-loading';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
 import { DateTooltip, HoverTooltip } from '@restate/ui-tooltip';
 import {
@@ -37,6 +38,7 @@ import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
 import type { Key } from 'react-aria-components';
 import {
+  type CellFormat,
   IntrospectionServicesContext,
   renderIntrospectionCell,
 } from '../IntrospectionCell';
@@ -50,9 +52,12 @@ const styles = tv({
     root: 'flex min-w-0 flex-col',
     bar: 'flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 px-4 text-xs text-muted',
     count: 'font-medium text-secondary tabular-nums',
-    meta: 'flex items-center gap-x-1.5 tabular-nums',
+    meta: 'flex items-center gap-x-1.5 whitespace-nowrap tabular-nums',
+    took: 'flex items-center gap-x-1.5 @max-xs/console-bar:hidden',
+    ranAt: 'flex items-center gap-x-1.5 @max-lg/console-bar:hidden',
     dot: 'text-subtle',
     actions: 'ml-auto flex items-center gap-1',
+    pending: 'h-3 w-28',
     error: 'flex flex-col gap-2 px-3 pb-3',
     problem: 'font-medium',
     fix: 'mt-2 flex',
@@ -72,15 +77,17 @@ const styles = tv({
     openButton:
       'absolute inset-0 flex items-center justify-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100',
     nullValue: 'font-mono text-2xs text-subtle',
-    edited: 'text-subtle',
+    edited: 'min-w-0 truncate text-subtle',
   },
   variants: {
     density: {
       page: {},
       cell: { bar: 'px-3' },
       toolbar: { bar: 'w-full px-4 pb-1' },
+      dock: { bar: 'min-h-0 min-w-0 flex-1 flex-nowrap pr-0 pl-1' },
       console: {
-        error: 'px-2 pt-[calc(var(--cp-section-pt,0px)+0.5rem)]',
+        error:
+          'relative z-10 mb-[calc(-1*var(--cp-toolbar-tuck,0px))] px-2 pt-[calc(var(--cp-section-pt,0px)+0.5rem)]',
         plan: 'px-2 pt-[calc(var(--cp-section-pt,0px)+0.5rem)]',
       },
     },
@@ -115,14 +122,29 @@ function download(outcome: RunOutcome, format: 'json' | 'csv') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function DownloadMenu({ outcome }: { outcome: RunOutcome }) {
+function DownloadMenu({
+  outcome,
+  isCompact,
+}: {
+  outcome: RunOutcome;
+  isCompact: boolean;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
   return (
-    <Dropdown>
+    <Dropdown isOpen={isOpen} onOpenChange={setIsOpen}>
       <DropdownTrigger>
-        <Button variant="ghost" size="xs">
-          Download
-          <Icon name={IconName.ChevronsUpDown} size="xs" />
-        </Button>
+        {isCompact ? (
+          <HoverTooltip content="Download" disabled={isOpen}>
+            <Button variant="icon" size="sm" aria-label="Download">
+              <Icon name={IconName.Download} size="sm" />
+            </Button>
+          </HoverTooltip>
+        ) : (
+          <Button variant="ghost" size="xs">
+            Download
+            <Icon name={IconName.ChevronsUpDown} size="xs" />
+          </Button>
+        )}
       </DropdownTrigger>
       <DropdownPopover placement="bottom end">
         <DropdownMenu
@@ -152,37 +174,50 @@ export interface ResultsBarProps {
   run: RunState;
   isEdited?: boolean;
   onLoadMore?: (limit: RowLimit) => void;
+  maxLimit?: number;
   idle?: ReactNode;
-  density?: 'page' | 'cell' | 'toolbar';
+  actions?: ReactNode;
+  density?: 'page' | 'cell' | 'toolbar' | 'dock';
 }
 
 export function ResultsBar({
   run,
   isEdited = false,
   onLoadMore,
+  maxLimit,
   idle,
+  actions,
   density = 'page',
 }: ResultsBarProps) {
   const s = styles({ density });
   const shown = shownOutcome(run);
   const isStale = Boolean(shown) && shown !== run.outcome;
   const current = run.outcome;
-  const nextLimit =
+  const next =
     current?.request.limit != null
       ? NEXT_LIMIT[String(current.request.limit)]
       : undefined;
+  const nextLimit =
+    next != null && (maxLimit === undefined || next <= maxLimit)
+      ? next
+      : undefined;
 
   if (!run.request && !shown) {
-    return idle ? <div className={s.bar()}>{idle}</div> : null;
+    return idle || actions ? (
+      <div className={s.bar()}>
+        {idle}
+        <div className={s.actions()}>{actions}</div>
+      </div>
+    ) : null;
   }
 
   return (
     <div className={s.bar()}>
       {run.isRunning ? (
-        <span className="flex items-center gap-1.5">
-          <Spinner size="xs" />
-          Running…
-        </span>
+        <>
+          <Skeleton className={s.pending()} />
+          <span className="sr-only">Running…</span>
+        </>
       ) : run.error ? (
         <span className="font-medium text-danger">
           Query failed
@@ -220,18 +255,27 @@ export function ResultsBar({
                   })}
                 </span>
               )}
-              <span aria-hidden className={s.dot()}>
-                ·
+              <span className={s.took()}>
+                <span aria-hidden className={s.dot()}>
+                  ·
+                </span>
+                <span>
+                  {formatMilliseconds(Math.round(current.durationMs))}
+                </span>
               </span>
-              <span>{formatMilliseconds(Math.round(current.durationMs))}</span>
-              <span aria-hidden className={s.dot()}>
-                ·
-              </span>
-              <span>
-                as of{' '}
-                <DateTooltip date={new Date(current.finishedAt)} title="Ran at">
-                  {formatCompactTime(new Date(current.finishedAt))}
-                </DateTooltip>
+              <span className={s.ranAt()}>
+                <span aria-hidden className={s.dot()}>
+                  ·
+                </span>
+                <span>
+                  as of{' '}
+                  <DateTooltip
+                    date={new Date(current.finishedAt)}
+                    title="Ran at"
+                  >
+                    {formatCompactTime(new Date(current.finishedAt))}
+                  </DateTooltip>
+                </span>
               </span>
             </span>
             {current.hasMore && onLoadMore && nextLimit && (
@@ -253,7 +297,10 @@ export function ResultsBar({
       <div className={s.actions()}>
         {current &&
           current.request.mode === 'run' &&
-          current.rows.length > 0 && <DownloadMenu outcome={current} />}
+          current.rows.length > 0 && (
+            <DownloadMenu outcome={current} isCompact={density === 'dock'} />
+          )}
+        {actions}
       </div>
     </div>
   );
@@ -271,6 +318,8 @@ export interface ResultsProps {
   density?: 'page' | 'cell' | 'console';
   empty?: ReactNode;
   shown?: RunOutcome | null;
+  loadingColumns?: string[];
+  cellFormat?: CellFormat;
 }
 
 export function Results({
@@ -285,6 +334,8 @@ export function Results({
   onLoadMore,
   density = 'page',
   empty,
+  loadingColumns,
+  cellFormat,
 }: ResultsProps) {
   const s = styles({ density });
   const shown =
@@ -335,16 +386,79 @@ export function Results({
           )}
         </div>
       )}
+      {!shown &&
+        run.request &&
+        run.request.mode !== 'explain' &&
+        !run.error &&
+        !run.isCancelled && (
+          <LoadingTable columns={loadingColumns} hasOpen={Boolean(onOpenRow)} />
+        )}
       {shown &&
         (shown.request.mode === 'explain' ? (
           <PlanView outcome={shown} density={density} />
         ) : (
           <>
             {openRow !== null && <RowHighlight index={openRow} />}
-            <ResultTable outcome={shown} onOpenRow={onOpenRow} />
+            <ResultTable
+              outcome={shown}
+              onOpenRow={onOpenRow}
+              cellFormat={cellFormat}
+            />
           </>
         ))}
     </div>
+  );
+}
+
+const PLACEHOLDER_COLUMNS = ['1', '2', '3', '4'];
+
+function LoadingTable({
+  columns,
+  hasOpen,
+}: {
+  columns?: string[];
+  hasOpen: boolean;
+}) {
+  const tableColumns = useMemo<PanelTableColumn[]>(
+    () => [
+      ...(hasOpen
+        ? [
+            {
+              id: OPEN_COLUMN,
+              name: 'Open row',
+              hideLabel: true,
+              allowsSorting: false,
+              width: 36,
+            },
+          ]
+        : []),
+      ...(columns && columns.length > 0
+        ? columns.map((name, index) => ({
+            id: name,
+            name,
+            isRowHeader: index === 0,
+            allowsSorting: false,
+            minWidth: minColumnWidth(name, []),
+          }))
+        : PLACEHOLDER_COLUMNS.map((id, index) => ({
+            id: `placeholder-${id}`,
+            name: 'Loading',
+            hideLabel: true,
+            isRowHeader: index === 0,
+            allowsSorting: false,
+          }))),
+    ],
+    [columns, hasOpen],
+  );
+  return (
+    <PanelTable
+      aria-label="Query results"
+      columns={tableColumns}
+      items={[]}
+      isLoading
+      numOfRows={8}
+      renderCell={() => <Cell />}
+    />
   );
 }
 
@@ -448,18 +562,25 @@ function OpenRowCell({ index }: { index: number }) {
   );
 }
 
-function renderResultCell(item: ResultItem, { id }: { id: string }) {
-  if (id === OPEN_COLUMN) {
-    return <OpenRowCell key={id} index={Number(item.id)} />;
-  }
-  return item.row[id] === undefined || item.row[id] === null ? (
-    <Cell key={id} className={cellStyles.nullCell()}>
-      <span className={cellStyles.nullValue()}>NULL</span>
-    </Cell>
-  ) : (
-    renderIntrospectionCell(id, item.row)
-  );
+function resultCellRenderer(format: CellFormat) {
+  return function renderResultCell(item: ResultItem, { id }: { id: string }) {
+    if (id === OPEN_COLUMN) {
+      return <OpenRowCell key={id} index={Number(item.id)} />;
+    }
+    return item.row[id] === undefined || item.row[id] === null ? (
+      <Cell key={id} className={cellStyles.nullCell()}>
+        <span className={cellStyles.nullValue()}>NULL</span>
+      </Cell>
+    ) : (
+      renderIntrospectionCell(id, item.row, format)
+    );
+  };
 }
+
+const CELL_RENDERERS = {
+  auto: resultCellRenderer('auto'),
+  plain: resultCellRenderer('plain'),
+} satisfies Record<CellFormat, ReturnType<typeof resultCellRenderer>>;
 
 const ID_VALUE = /^(inv|vq|dp)_/;
 const DATE_VALUE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -477,12 +598,14 @@ function minColumnWidth(column: string, rows: RunOutcome['rows']) {
   return Math.min(200, Math.max(100, Math.round(24 + longest * 7.5)));
 }
 
-const ResultTable = memo(function ResultTable({
+export const ResultTable = memo(function ResultTable({
   outcome,
   onOpenRow,
+  cellFormat = 'auto',
 }: {
   outcome: RunOutcome;
   onOpenRow?: (index: number) => void;
+  cellFormat?: CellFormat;
 }) {
   const s = styles();
   const services = useIntrospectionServices();
@@ -569,7 +692,7 @@ const ResultTable = memo(function ResultTable({
               rowDataAttributes={rowAttributes}
               rowDependencies={[columns]}
               onRowAction={onRowAction}
-              renderCell={renderResultCell}
+              renderCell={CELL_RENDERERS[cellFormat]}
             />
           </div>
         </OpenRowContext>

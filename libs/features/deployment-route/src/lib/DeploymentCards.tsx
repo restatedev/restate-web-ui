@@ -3,6 +3,7 @@ import {
   isHttpDeployment,
   isLambdaDeployment,
 } from '@restate/data-access-admin-api-spec';
+import { isDeprecatedDeployment } from '@restate/features-deployment';
 import {
   GithubMetadata,
   getCustomMetadataEntries,
@@ -12,7 +13,6 @@ import {
   DeploymentProtocolRows,
   DeploymentSdkRow,
   RegisteredCaption,
-  useIsDeprecatedDeployment,
 } from '@restate/features-service-route';
 import { Badge } from '@restate/ui-badge';
 import { Card, CardHeader, CardRow } from '@restate/ui-card';
@@ -84,7 +84,7 @@ export function DetailsCard({
   deployment?: DetailedDeployment;
   registeredAt?: string;
 }) {
-  const isDeprecated = useIsDeprecatedDeployment(deployment);
+  const isDeprecated = isDeprecatedDeployment(deployment);
 
   return (
     <Card intent={isDeprecated ? 'warning' : 'none'}>
@@ -140,7 +140,7 @@ export function HeadersCard({
 
   return (
     <Card intent="none">
-      <CardHeader title="Headers" icon={IconName.TableProperties}>
+      <CardHeader title="Headers" icon={IconName.List}>
         {headers.length > 0 && (
           <span className={captionStyles()}>
             {formatNumber(headers.length)}{' '}

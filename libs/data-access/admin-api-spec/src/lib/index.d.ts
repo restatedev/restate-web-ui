@@ -1521,6 +1521,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/internal/services/{service}/query/{key}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Query the database of an Actor key
+     * @description Runs one read-only SQL statement on the committed state of an Actor key. The leader of the key's partition runs it on the service's deployment.
+     */
+    post: operations['query_actor'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1813,6 +1833,12 @@ export interface components {
       retry_policy?: components['schemas']['HandlerRetryPolicyMetadata'];
       state_preload_policy?: components['schemas']['StatePreloadPolicy'] | null;
       ty?: components['schemas']['HandlerMetadataType'] | null;
+      /**
+       * @description # Protocol family
+       *
+       *     The protocol family the handler runs on: `DurableExecution` or `ExplicitRecovery`.
+       */
+      protocol_family?: components['schemas']['ProtocolFamily'];
     };
     /** @enum {string} */
     HandlerMetadataType: 'Exclusive' | 'Shared' | 'Workflow';
@@ -2994,6 +3020,13 @@ export interface components {
        */
       version: string;
     };
+    /**
+     * @description The protocol family a handler, and every invocation of it, runs on.
+     *
+     *     The family of an invocation is fixed when the invocation is created.
+     * @enum {string}
+     */
+    ProtocolFamily: 'DurableExecution' | 'ExplicitRecovery';
     ListDrainedDeploymentsResponse: {
       deployment_ids: components['schemas']['DeploymentId'][];
     };
@@ -3941,6 +3974,7 @@ export interface components {
         | components['schemas']['ClearAllStateJournalEntryV2']
         | components['schemas']['CallJournalEntryV2']
         | components['schemas']['RunJournalEntryV2']
+        | components['schemas']['SpanJournalEntryV2']
         | components['schemas']['OutputJournalEntryV2']
         | components['schemas']['NotificationCallJournalEntryV2']
         | components['schemas']['NotificationCallInvocationIdJournalEntryV2']
@@ -3979,6 +4013,8 @@ export interface components {
         | components['schemas']['PendingLifecycleJournalEntryV2']
         | components['schemas']['CompletionLifecycleJournalEntryV2']
         | components['schemas']['KilledLifecycleJournalEntryV2']
+        | components['schemas']['AttemptJournalEntryV2']
+        | components['schemas']['CommitJournalEntryV2']
         | components['schemas']['JournalGroupEntryV2']
         | {
             type?: string;
@@ -4098,6 +4134,12 @@ export interface components {
     };
     JournalBaseEntryV2: {
       name?: string;
+      attemptKey?: string;
+      stepDepth?: number;
+      /** @description Database commits made inside this step (actors). */
+      commits?: number;
+      /** @description Database commits made after this step ended, before the next step started (actors). */
+      commitsAfter?: number;
       isPending?: boolean;
       /** @enum {string} */
       resultType?: 'success' | 'failure' | 'void';
@@ -4949,6 +4991,40 @@ export interface components {
       category?: 'command';
       value?: string;
     };
+    SpanJournalEntryV2: {
+      name?: string;
+      spanId?: number;
+      attempt?: number;
+      /** @enum {string} */
+      type?: 'Span';
+      /** @enum {string} */
+      category?: 'command';
+    };
+    /** @description A database commit of an actor, at the moment it was committed. */
+    CommitJournalEntryV2: {
+      /** @enum {string} */
+      type?: 'Commit';
+      /** @enum {string} */
+      category?: 'event';
+      attempt?: number;
+      /** @description Name of the step the commit ran inside. */
+      inStep?: string;
+      /** @description Name of the step that ended last before the commit, when it ran between steps. */
+      afterStep?: string;
+    };
+    AttemptJournalEntryV2: {
+      /** @enum {string} */
+      type?: 'Attempt';
+      /** @enum {string} */
+      category?: 'event';
+      attempt?: number;
+      lastAttempt?: number;
+      count?: number;
+      outcome?: string;
+      /** Format: datetime */
+      retryAt?: string;
+      stepCount?: number;
+    };
     InvocationFuture:
       | components['schemas']['InvocationFutureSingle']
       | components['schemas']['InvocationFutureAttempt']
@@ -5205,6 +5281,33 @@ export interface components {
       };
       range?: string;
       appliedFilters?: components['schemas']['FilterItem'][];
+    };
+    ActorQueryRequest: {
+      /** @description One SQL statement. Writes are refused. */
+      sql: string;
+      params?: unknown[];
+      /** @description One of the key's other databases, by name. Defaults to the object database. */
+      database?: string;
+      /** @description At most 1000. */
+      maxRows?: number;
+    };
+    /** @description A SQL value: an integer past 2^53 is { $bigint }, a blob is { $blob } in base64. */
+    ActorQueryValue:
+      | (
+          | number
+          | string
+          | {
+              $bigint: string;
+            }
+          | {
+              $blob: string;
+            }
+        )
+      | null;
+    ActorQueryResponse: {
+      columns: string[];
+      rows: components['schemas']['ActorQueryValue'][][];
+      truncated: boolean;
     };
   };
   responses: {
@@ -9312,6 +9415,67 @@ export interface operations {
         };
       };
       500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  query_actor: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Actor name. */
+        service: string;
+        /** @description Actor key. */
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ActorQueryRequest'];
+      };
+    };
+    responses: {
+      /** @description The columns and rows of the statement */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ActorQueryResponse'];
+        };
+      };
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+      503: {
         headers: {
           [name: string]: unknown;
         };

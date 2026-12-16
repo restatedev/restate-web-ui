@@ -9,6 +9,7 @@ import { getDuration } from '@restate/util-snapshot-time';
 import { CSSProperties, memo, PropsWithChildren, use } from 'react';
 import { tv } from '@restate/util-styles';
 import {
+  type AttemptEntry,
   type TimelineWarp,
   useJournalTimelineContext,
 } from '@restate/features-invocation-ui';
@@ -312,6 +313,14 @@ function getLineVariant(
   }
 
   if (entry?.resultType === 'failure') {
+    return 'danger';
+  }
+  if (
+    entry?.type === 'Attempt' &&
+    entry.category === 'event' &&
+    (entry as AttemptEntry).outcome === 'returned' &&
+    invocation?.completion_result === 'failure'
+  ) {
     return 'danger';
   }
   if (isTargetInvocationStatusPending) {

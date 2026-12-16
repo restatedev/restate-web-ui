@@ -25,7 +25,7 @@ describe('WorkflowInteractionTooltip', () => {
 
     fireEvent.mouseEnter(indicator.parentElement!);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(251);
+      await vi.advanceTimersByTimeAsync(501);
     });
 
     expect(screen.getByRole('tooltip').textContent).toContain(

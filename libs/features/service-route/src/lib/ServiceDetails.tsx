@@ -17,7 +17,11 @@ import {
   useServiceInvocationsTab,
 } from './ServiceInvocations';
 import { ServicePlaygroundEmbed } from '@restate/features-service';
-import { VirtualObjectInstances } from '@restate/features-virtual-objects-route';
+import { useRestateContext } from '@restate/features-restate-context';
+import {
+  actorsHref,
+  VirtualObjectInstances,
+} from '@restate/features-virtual-objects-route';
 import { WorkflowRuns } from '@restate/features-workflows-route';
 import { tv } from '@restate/util-styles';
 import {
@@ -38,7 +42,7 @@ const panelStyles = tv({
 
 const KEYED_TAB_LABELS: Record<KeyedServiceTab, string> = {
   runs: 'Workflow runs',
-  instances: 'Virtual Object instances',
+  instances: 'Virtual Objects',
 };
 
 export {
@@ -76,6 +80,7 @@ export function ServiceDetails({
   handlers,
   selectedHandler,
   isServicePublic,
+  isActor,
   hasPlayground,
   tab,
   isPending,
@@ -86,11 +91,13 @@ export function ServiceDetails({
   handlers: Handler[];
   selectedHandler?: string;
   isServicePublic: boolean;
+  isActor: boolean;
   hasPlayground: boolean;
   tab: ServiceTab;
   isPending: boolean;
   error: Error | null;
 }) {
+  const { baseUrl } = useRestateContext();
   const { data: deploymentsData } = useListDeployments();
   const deploymentsCount = useMemo(() => {
     const serviceDeployments = deploymentsData?.services.get(service);
@@ -109,8 +116,12 @@ export function ServiceDetails({
   const keyedTab =
     keyedServiceTab(serviceType) ??
     (!serviceType && (tab === 'runs' || tab === 'instances') ? tab : undefined);
+  const actorsTabHref = isActor
+    ? `${actorsHref(baseUrl)}?${new URLSearchParams({ service })}`
+    : undefined;
+  const keyedBodyTab = actorsTabHref ? undefined : keyedTab;
   const activeTab =
-    ((tab === 'runs' || tab === 'instances') && tab !== keyedTab) ||
+    ((tab === 'runs' || tab === 'instances') && tab !== keyedBodyTab) ||
     (tab === 'playground' && !hasPlayground)
       ? 'invocations'
       : tab;
@@ -132,9 +143,17 @@ export function ServiceDetails({
             />
           ),
         },
-        ...(keyedTab
-          ? [{ id: keyedTab, label: KEYED_TAB_LABELS[keyedTab] }]
-          : []),
+        ...(actorsTabHref
+          ? [
+              {
+                id: 'instances',
+                label: 'Actors',
+                href: actorsTabHref,
+              },
+            ]
+          : keyedTab
+            ? [{ id: keyedTab, label: KEYED_TAB_LABELS[keyedTab] }]
+            : []),
         {
           id: 'handlers',
           label: (
@@ -169,6 +188,7 @@ export function ServiceDetails({
       hasPlayground,
       isPending,
       keyedTab,
+      actorsTabHref,
       tabBadge,
       isTabBadgeLoading,
     ],

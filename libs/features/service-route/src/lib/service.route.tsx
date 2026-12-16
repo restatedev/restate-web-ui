@@ -1,4 +1,5 @@
 import {
+  isActorService,
   useListDeployments,
   useServiceCatalog,
   useServiceDetails,
@@ -78,7 +79,13 @@ function Component() {
           >
             <HandlerSelector handlers={handlers} selected={handler?.name} />
           </ServiceTarget>
-          {data?.ty && <ServiceType type={data.ty} className="shrink-0" />}
+          {data?.ty && (
+            <ServiceType
+              type={data.ty}
+              service={data.name}
+              className="shrink-0"
+            />
+          )}
           {isPrivate && (
             <HoverTooltip
               content={privateTargetNote(isHandlerMode ? 'handler' : 'service')}
@@ -140,6 +147,7 @@ function Component() {
               handlers={handlers}
               selectedHandler={handler?.name}
               isServicePublic={data?.public !== false}
+              isActor={isActorService(data)}
               hasPlayground={hasPlayground}
               tab={tab}
               isPending={isPending}

@@ -35,6 +35,10 @@ export const VIRTUAL_OBJECT_FILTER_SCHEMA = [
   scopeFilterSchema,
 ] satisfies QueryClauseSchema<QueryClauseType>[];
 
+export const ACTOR_FILTER_SCHEMA = [
+  keyFilterSchema,
+] satisfies QueryClauseSchema<QueryClauseType>[];
+
 export function createVirtualObjectKeyFilter(input: string) {
   const value = input.trim();
   return value
