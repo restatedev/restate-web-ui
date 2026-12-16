@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, userEvent, within } from 'storybook/test';
 import { useState, type ReactNode } from 'react';
 import {
   Collection,
@@ -422,6 +423,32 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const ColumnSettings: Story = {
+  args: { allowColumnSelection: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const page = within(canvasElement.ownerDocument.body);
+    const header = within(
+      canvas.getByRole('grid', { name: 'Invocations columns' }),
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Columns' }));
+    const status = await page.findByRole('menuitemcheckbox', {
+      name: 'Status',
+    });
+    await userEvent.click(status);
+    await expect(status).toHaveAttribute('aria-checked', 'false');
+    await expect(
+      header.queryByRole('columnheader', { name: /^Status/, hidden: true }),
+    ).toBeNull();
+    await userEvent.click(
+      page.getByRole('menuitem', { name: 'Show all columns' }),
+    );
+    await expect(
+      await header.findByRole('columnheader', { name: /^Status/ }),
+    ).toBeVisible();
+  },
+};
 
 export const Loading: Story = {
   args: { isLoading: true, numOfRows: 6 },

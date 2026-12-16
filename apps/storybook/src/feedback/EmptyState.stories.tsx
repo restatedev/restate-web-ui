@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import { EmptyState } from '@restate/ui-empty-state';
 import { IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
@@ -25,6 +26,29 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const FilteredList: Story = {
+  args: {
+    icon: IconName.Search,
+    title: 'No invocations match these filters',
+    description: 'Try adjusting the active filters.',
+    onClearFilters: fn(),
+  },
+  play: async ({ args, canvasElement }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: 'Clear filters' }),
+    );
+    await expect(args.onClearFilters).toHaveBeenCalledOnce();
+  },
+};
+
+export const FilteredCounters: Story = {
+  args: {
+    ...FilteredList.args,
+    title: 'No limit counters match these filters',
+    clearLabel: 'Show all counters',
+  },
+};
 
 export const WithAction: Story = {
   args: {

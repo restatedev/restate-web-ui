@@ -1,7 +1,7 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { useMemo, type ComponentProps, type PropsWithChildren } from 'react';
 import { Form } from 'react-router';
-import { userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { Button, SubmitButton } from '@restate/ui-button';
 import {
   ContentPanel,
@@ -378,6 +378,35 @@ export const EditingAFilter: Story = {
         name: 'Edit Status filter',
       }),
     );
+  },
+};
+
+export const KeyboardFocusOnFilter: Story = {
+  parameters: {
+    filterClauses: [
+      new QueryClause(schemaFor('scope'), {
+        operation: 'EQUALS',
+        value: 'beta',
+      }),
+    ],
+  },
+  render: (args) => <AddFilterTrigger {...args} variant="toolbar" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const edit = await canvas.findByRole('button', {
+      name: 'Edit Scope filter',
+    });
+    const remove = await canvas.findByRole('button', {
+      name: 'Remove Scope filter',
+    });
+    await userEvent.click(edit);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(edit).toHaveFocus());
+    await expect(edit).toHaveAttribute('data-focus-visible');
+    await userEvent.tab();
+    await expect(remove).toHaveFocus();
+    await expect(remove).toHaveAttribute('data-focus-visible');
+    await expect(edit).not.toHaveAttribute('data-focus-visible');
   },
 };
 
