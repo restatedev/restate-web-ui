@@ -245,6 +245,95 @@ export const QUERY_DEFINITIONS = {
       "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'finished' [AND transitioned_at >= ? AND < ?] GROUP BY status [sampled: FROM (… LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
   },
+  'invocations-v2/completed-timeline-from-vqueues': {
+    description:
+      'Count retained completions for one bounded time window by outcome, time and service.',
+    shape:
+      "SELECT date_bin(INTERVAL ?, transitioned_at, TIMESTAMP ?), target_service_name, status, COUNT(1) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ? AND transitioned_at < ? GROUP BY GROUPING SETS ((date_bin(…), status), (target_service_name, status))",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/waiting-by-service': {
+    description:
+      'Count due invocations per service and identified blocked queue. Reads the inbox.',
+    shape:
+      "SELECT target_service_name, CASE WHEN vqueue_id IN (…) THEN vqueue_id END AS queue_id, MIN(scope), COUNT(1), SUM(CASE WHEN <due at> >= ? AND <due at> < ? THEN 1 ELSE 0 END), MIN(CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END) FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND entry_kind = 'invocation' AND next_at <= ? GROUP BY target_service_name, queue_id",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-gauges': {
+    description:
+      'Current paused and backing-off invocations from service gauges.',
+    shape:
+      "SELECT service_name, handler, status, SUM(num_entries) FROM sys_service_stats WHERE status IN ('paused', 'backing-off') AND kind = 'invocation' GROUP BY service_name, handler, status",
+    tables: ['sys_service_stats'],
+  },
+  'invocations-v2/attention-problems': {
+    description:
+      'Current paused and backing-off invocations with the age of this stage and one example per handler from the transition index.',
+    shape:
+      "SELECT target_service_name, target_handler_name, status, COUNT(1), MIN(transitioned_at), first_value(entry_id ORDER BY transitioned_at DESC, entry_id), SUM(CASE WHEN transitioned_at >= ? AND transitioned_at < ? THEN 1 ELSE 0 END) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND entry_kind = 'invocation' GROUP BY target_service_name, target_handler_name, status",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-running': {
+    description:
+      'Count currently running invocations with a recorded backoff and attempts running 15 minutes or more. The two sets may overlap.',
+    shape:
+      "SELECT target_service_name, target_handler_name, SUM(CASE WHEN num_errors > 0 THEN 1 ELSE 0 END), MIN(CASE WHEN num_errors > 0 THEN transitioned_at END), SUM(CASE WHEN transitioned_at <= ? THEN 1 ELSE 0 END), MIN(transitioned_at) FROM sys_vqueue_entry_status WHERE stage = 'running' AND entry_kind = 'invocation' GROUP BY target_service_name, target_handler_name",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-recent-completions': {
+    description: 'Compare retained outcomes in two adjacent one-hour windows.',
+    shape:
+      "SELECT target_service_name, target_handler_name, status, COUNT(1), SUM(CASE WHEN transitioned_at >= ? THEN 1 ELSE 0 END), MAX(transitioned_at), first_value(entry_id ORDER BY transitioned_at DESC, entry_id) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ? AND transitioned_at < ? GROUP BY target_service_name, target_handler_name, status",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-pinned-deployments': {
+    description:
+      'Count live invocations per deployment, service and status from the deployment stats, so the Problems card can find the ones pinned to a deployment that is no longer registered.',
+    shape:
+      "SELECT deployment_id, service_name, status, SUM(num_entries) FROM sys_deployment_stats WHERE stage IN ('inbox', 'running', 'suspended', 'paused') GROUP BY deployment_id, service_name, status",
+    tables: ['sys_deployment_stats'],
+  },
+  'invocations-v2/attention-error-times': {
+    description:
+      'Find when one invocation per Problems row last recorded a pause or retry error. Reads only times, since a long-retrying invocation can keep tens of thousands of error events.',
+    shape:
+      "SELECT id, MAX(appended_at) FROM sys_journal_events WHERE id IN (…) AND event_type IN ('Paused', 'TransientError') GROUP BY id",
+    tables: ['sys_journal_events'],
+  },
+  'invocations-v2/attention-failures': {
+    description:
+      'Read the failure of one recently failed invocation per Problems row, by id.',
+    shape:
+      'SELECT id, completion_failure, completion_failure_code, completed_at FROM sys_invocation_status WHERE id IN (…)',
+    tables: ['sys_invocation_status'],
+  },
+  'invocations-v2/attention-errors': {
+    description:
+      'Read the latest pause or retry error of one invocation per Problems row, by the times found first.',
+    shape:
+      "SELECT id, event_type, appended_at, event_json FROM sys_journal_events WHERE id IN (…) AND event_type IN ('Paused', 'TransientError') AND appended_at IN (…)",
+    tables: ['sys_journal_events'],
+  },
+  'invocations-v2/blocked-queues': {
+    description: 'Look up individual blockers, checking for a partial result.',
+    shape:
+      "SELECT id, blocked_on, blocked_on_json FROM sys_scheduler WHERE status = 'blocked' LIMIT 10001",
+    tables: ['sys_scheduler'],
+  },
+  'invocations-v2/lock-holders': {
+    description:
+      'Look up lock holders for due queues and match by scope and lock name.',
+    shape:
+      'SELECT scope, lock_name, acquired_at, acquired_by FROM sys_locks WHERE lock_name IN (…) LIMIT 10001',
+    tables: ['sys_locks'],
+  },
+  'invocations-v2/lock-holder-entries': {
+    description:
+      'Verify that each invocation still holds a lock and get its current status.',
+    shape:
+      "SELECT entry_id, target_service_name, target_handler_name, status FROM sys_vqueue_entry_status WHERE entry_id IN (…) AND has_lock = TRUE AND entry_kind = 'invocation'",
+    tables: ['sys_vqueue_entry_status'],
+  },
   'invocations-v2/flow-control-meta': {
     description:
       'Hydrate queue counts and stage averages for the VQueues of the listed invocations.',

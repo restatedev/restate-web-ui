@@ -7,6 +7,22 @@ import type {
 } from './types';
 import type { BarSeriesOption } from 'echarts/charts';
 
+const glassHighlight = (percent: number) =>
+  `color-mix(in oklab, var(--box-shadow-color-highlight) ${percent}%, transparent)`;
+
+const GLASS_RIM = {
+  type: 'linear',
+  x: 0,
+  y: 0,
+  x2: 0,
+  y2: 1,
+  colorStops: [
+    { offset: 0, color: glassHighlight(55) },
+    { offset: 0.4, color: glassHighlight(15) },
+    { offset: 1, color: glassHighlight(0) },
+  ],
+} as unknown as string;
+
 export type SeriesBuildCtx = { resolvedXKey: string };
 export type SeriesBuilder = (
   cfg: AnySeriesCfg,
@@ -50,6 +66,7 @@ export const seriesBuilders: Record<'bar' | 'bar-time', SeriesBuilder> = {
         y: series.dataKey,
       },
       selectedMode: 'single',
+      ...(series.variant === 'glass' && { animation: false }),
       clip: series.clip ?? true,
       cursor: series.cursor ?? (series.onSelect ? 'pointer' : undefined),
 
@@ -84,6 +101,103 @@ export const seriesBuilders: Record<'bar' | 'bar-time', SeriesBuilder> = {
           typeof series.barWidth === 'number'
             ? Math.min(width, series.barWidth)
             : width - 2 * gap;
+
+        if (series.variant === 'glass') {
+          const glassGap = series.gap ?? Math.max(1, width * 0.16);
+          const glassWidth =
+            typeof series.barWidth === 'number'
+              ? Math.min(width, series.barWidth)
+              : width - 2 * glassGap;
+          if (!hasValue || Number(val) === 0 || glassWidth <= 0) return;
+          const total = series.stackTotalKey
+            ? Number(api.value(series.stackTotalKey))
+            : stackEnd;
+          const isOuter = !(Math.abs(stackEnd) < Math.abs(total));
+          const segmentGap = numericStackStart === 0 ? 0 : 1.5;
+          const segmentHeight = Math.max(1, Math.abs(yv - y0) - segmentGap);
+          const segmentTop = down
+            ? y0 + segmentGap
+            : y0 - segmentGap - segmentHeight;
+          const segmentX = x0 + (width - glassWidth) / 2;
+          const corner = isOuter
+            ? Math.min(4, glassWidth / 2, segmentHeight / 2)
+            : 0;
+          const isLiveSegment =
+            series.liveIndex != null && params.dataIndex === series.liveIndex;
+          const color = String(
+            series.fillColor ?? series.color ?? api.visual('color'),
+          );
+          const tint = (percent: number) =>
+            `color-mix(in oklab, ${color} ${percent}%, transparent)`;
+          const isOutlined = segmentHeight >= 3 && glassWidth >= 4;
+          const rimInset = 1.25;
+          const rimCorner = Math.max(0, corner - rimInset);
+          return {
+            type: 'group',
+            children: [
+              {
+                type: 'rect',
+                name: 'hit-area',
+                shape: {
+                  x: x0,
+                  y: down ? y0 : coordY,
+                  width,
+                  height: down
+                    ? Math.max(0, coordBottom - y0)
+                    : Math.max(0, y0 - coordY),
+                },
+                style: { fill: 'transparent' },
+              },
+              {
+                type: 'rect',
+                name: 'segment',
+                shape: {
+                  x: segmentX,
+                  y: segmentTop,
+                  width: glassWidth,
+                  height: segmentHeight,
+                  r: down ? [0, 0, corner, corner] : [corner, corner, 0, 0],
+                },
+                style: isOutlined
+                  ? {
+                      fill: tint(isLiveSegment ? 12 : 28),
+                      stroke: color,
+                      lineWidth: 1.25,
+                      ...(isLiveSegment && { lineDash: [3, 2] }),
+                    }
+                  : { fill: color, opacity: isLiveSegment ? 0.6 : 1 },
+                emphasis: {
+                  style: {
+                    fill: isOutlined ? tint(isLiveSegment ? 30 : 50) : color,
+                  },
+                },
+              },
+              ...(isOutlined && !isLiveSegment && segmentHeight > 8
+                ? [
+                    {
+                      type: 'rect' as const,
+                      name: 'rim',
+                      silent: true,
+                      shape: {
+                        x: segmentX + rimInset,
+                        y: segmentTop + rimInset,
+                        width: glassWidth - 2 * rimInset,
+                        height: segmentHeight - 2 * rimInset,
+                        r: down
+                          ? [0, 0, rimCorner, rimCorner]
+                          : [rimCorner, rimCorner, 0, 0],
+                      },
+                      style: {
+                        fill: 'transparent',
+                        stroke: GLASS_RIM,
+                        lineWidth: 1,
+                      },
+                    },
+                  ]
+                : []),
+            ],
+          };
+        }
         const baseline = down ? y0 + baselineGap : y0 - baselineGap;
         const directionDistance = down ? yv - baseline : baseline - yv;
         const height =

@@ -1,0 +1,193 @@
+import type { components } from '@restate/data-access-admin-api-spec';
+
+type TimelineResponse =
+  components['schemas']['CompletedInvocationsTimelineV2Response'];
+type TimelineBucketSize =
+  components['schemas']['CompletedInvocationsTimelineV2RequestBody']['bucket'];
+
+export type CompletedTimelineRange = 'PT1H' | 'P1D';
+
+export const COMPLETED_TIMELINE_RANGES = [
+  {
+    value: 'PT1H',
+    label: '1h',
+    contextLabel: 'Past hour',
+    title: 'Retained · 5 min',
+  },
+  {
+    value: 'P1D',
+    label: '24h',
+    contextLabel: 'Past 24 hours',
+    title: 'Retained · hourly',
+  },
+] as const satisfies readonly {
+  value: CompletedTimelineRange;
+  label: string;
+  contextLabel: string;
+  title: string;
+}[];
+
+export const COMPLETED_TIMELINE_OUTCOMES = [
+  'succeeded',
+  'failed',
+  'cancelled',
+  'killed',
+] as const;
+
+export type CompletedTimelineOutcome =
+  (typeof COMPLETED_TIMELINE_OUTCOMES)[number];
+
+export type CompletedTimelineRow = {
+  start: number;
+  end: number;
+  total: number;
+} & Record<CompletedTimelineOutcome, number> &
+  Record<`${CompletedTimelineOutcome}Start`, number>;
+
+export type CompletedTimelineWindow = {
+  startTime: string;
+  bucket: TimelineBucketSize;
+  starts: number[];
+  end: number;
+};
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+export function getCompletedTimelineWindow(
+  range: CompletedTimelineRange,
+  end: number,
+): CompletedTimelineWindow {
+  const size = range === 'PT1H' ? 5 * MINUTE : HOUR;
+  const length = range === 'PT1H' ? 12 : 24;
+  const start = end - length * size;
+  return {
+    startTime: new Date(start).toISOString(),
+    bucket: range === 'PT1H' ? 'PT5M' : 'PT1H',
+    starts: Array.from({ length }, (_, i) => start + i * size),
+    end,
+  };
+}
+
+function findBucketIndex(starts: number[], end: number, time: number) {
+  if (time < (starts[0] ?? Infinity) || time >= end) return -1;
+  for (let index = starts.length - 1; index >= 0; index--) {
+    if (time >= (starts[index] ?? Infinity)) return index;
+  }
+  return -1;
+}
+
+export type ServiceCompletions = {
+  service: string;
+  total: number;
+  all: number;
+  outcomes: Record<CompletedTimelineOutcome, number>;
+};
+
+export function getCompletionsByService(
+  services: TimelineResponse['services'] | undefined,
+  visibleOutcomes: readonly CompletedTimelineOutcome[],
+) {
+  const byService = new Map<string, ServiceCompletions>();
+  for (const { service, outcome, count } of services ?? []) {
+    const completions = byService.get(service) ?? {
+      service,
+      total: 0,
+      all: 0,
+      outcomes: { succeeded: 0, failed: 0, cancelled: 0, killed: 0 },
+    };
+    completions.all += count;
+    completions.outcomes[outcome] += count;
+    if (visibleOutcomes.includes(outcome)) completions.total += count;
+    byService.set(service, completions);
+  }
+  return [...byService.values()]
+    .filter(({ total }) => total > 0)
+    .sort((a, b) => b.total - a.total || a.service.localeCompare(b.service));
+}
+
+export function coversCompletedTimelineWindow(
+  window: CompletedTimelineWindow,
+  response: TimelineResponse | undefined,
+) {
+  return (
+    response?.bucket === window.bucket &&
+    response.startTime === window.startTime &&
+    Date.parse(response.endTime) === window.end
+  );
+}
+
+export function buildCompletedTimelineRows(
+  window: CompletedTimelineWindow,
+  response: TimelineResponse | undefined,
+): CompletedTimelineRow[] {
+  const rows = window.starts.map((start, index) => {
+    const row = {
+      start,
+      end: window.starts[index + 1] ?? window.end,
+      total: 0,
+    } as CompletedTimelineRow;
+    for (const outcome of COMPLETED_TIMELINE_OUTCOMES) {
+      row[outcome] = 0;
+      row[`${outcome}Start`] = 0;
+    }
+    return row;
+  });
+  for (const bucket of response?.buckets ?? []) {
+    const index = findBucketIndex(
+      window.starts,
+      window.end,
+      new Date(bucket.start).getTime(),
+    );
+    const row = rows[index];
+    if (!row) continue;
+    row[bucket.outcome] += bucket.count;
+  }
+  return stackCompletedTimelineRows(rows, COMPLETED_TIMELINE_OUTCOMES);
+}
+
+export function stackCompletedTimelineRows(
+  rows: CompletedTimelineRow[],
+  outcomes: readonly CompletedTimelineOutcome[],
+): CompletedTimelineRow[] {
+  return rows.map((row) => {
+    const stacked = { ...row, total: 0 };
+    for (const outcome of outcomes) {
+      stacked[`${outcome}Start`] = stacked.total;
+      stacked.total += row[outcome];
+    }
+    return stacked;
+  });
+}
+
+export function sumCompletedTimeline(rows: CompletedTimelineRow[]) {
+  const totals = {
+    total: 0,
+    succeeded: 0,
+    failed: 0,
+    cancelled: 0,
+    killed: 0,
+  };
+  for (const row of rows) {
+    totals.total += row.total;
+    for (const outcome of COMPLETED_TIMELINE_OUTCOMES) {
+      totals[outcome] += row[outcome];
+    }
+  }
+  return totals;
+}
+
+const AXIS_STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+
+export function getCompletedTimelineAxis(rows: CompletedTimelineRow[]) {
+  const maxTotal = Math.max(0, ...rows.map((row) => row.total));
+  if (maxTotal === 0) return { max: 2, interval: 1 };
+  const rough = maxTotal / 2;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const step =
+    AXIS_STEPS.map((factor) => factor * magnitude).find(
+      (value) => value >= rough,
+    ) ?? 10 * magnitude;
+  const interval = Math.max(1, Math.ceil(step));
+  return { max: interval * 2, interval };
+}

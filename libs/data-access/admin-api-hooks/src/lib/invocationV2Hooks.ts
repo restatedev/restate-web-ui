@@ -9,6 +9,7 @@ import {
 import {
   canSummarizeInvocationsFromStats,
   getInvocationTransitionSort,
+  readsInvocationEntryIndexes,
   type InvocationTransitionSort,
 } from '@restate/data-access-query';
 import {
@@ -403,6 +404,79 @@ export function useLazyServiceInboxStatusBreakdownsV2() {
   );
 
   return { breakdowns, load };
+}
+
+export function useReadsInvocationEntryIndexes() {
+  return readsInvocationEntryIndexes({ features: useQueryHandlerFeatures() });
+}
+
+export function useCompletedInvocationsTimelineV2(
+  body: components['schemas']['CompletedInvocationsTimelineV2RequestBody'],
+  options?: HookQueryOptions<
+    '/query/v2/invocations/completed-timeline',
+    'post'
+  >,
+) {
+  const enabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+  const queryOptions = adminApi(
+    'query',
+    '/query/v2/invocations/completed-timeline',
+    'post',
+    { baseUrl, body },
+  );
+  const result = useQuery({
+    ...queryOptions,
+    ...options,
+    meta: { ...queryOptions.meta, ...options?.meta },
+    enabled: options?.enabled !== false && enabled,
+  });
+
+  return { ...result, queryKey: queryOptions.queryKey };
+}
+
+export function useWaitingInvocationsV2(
+  body: components['schemas']['WaitingInvocationsV2RequestBody'],
+  options?: HookQueryOptions<'/query/v2/invocations/waiting', 'post'>,
+) {
+  const enabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+  const queryOptions = adminApi(
+    'query',
+    '/query/v2/invocations/waiting',
+    'post',
+    { baseUrl, body },
+  );
+  const result = useQuery({
+    ...queryOptions,
+    ...options,
+    meta: { ...queryOptions.meta, ...options?.meta },
+    enabled: options?.enabled !== false && enabled,
+  });
+
+  return { ...result, queryKey: queryOptions.queryKey };
+}
+
+export function useAttentionInvocationsV2(
+  body: components['schemas']['AttentionInvocationsV2RequestBody'],
+  options?: HookQueryOptions<'/query/v2/invocations/attention', 'post'>,
+) {
+  const enabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+  const queryOptions = adminApi(
+    'query',
+    '/query/v2/invocations/attention',
+    'post',
+    { baseUrl, body },
+  );
+  const result = useQuery({
+    ...queryOptions,
+    ...options,
+    meta: { ...queryOptions.meta, ...options?.meta },
+    enabled: options?.enabled !== false && enabled,
+  });
+
+  return { ...result, queryKey: queryOptions.queryKey };
 }
 
 export function useFinishedInvocationsBreakdownV2(

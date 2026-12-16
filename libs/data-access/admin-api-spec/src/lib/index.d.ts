@@ -687,6 +687,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/query/v2/invocations/waiting': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Count due inbox invocations per service
+     * @description Counts the inbox invocations whose next run time has passed, per service, with when the longest-waiting one first became runnable and what holds the blocked queues of each service.
+     */
+    post: operations['waiting_invocations_v2'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/query/v2/invocations/attention': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Find invocations that need attention, per handler
+     * @description Returns paused and backing-off invocations and live pins to missing deployments from gauges. With asOf, also checks current attempts, recent retained outcomes and error examples. Groups can overlap.
+     */
+    post: operations['attention_invocations_v2'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/query/v2/invocations/completed-timeline': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Count completed invocations per time bucket
+     * @description Counts retained completions by outcome, time and service for the half-open interval from startTime to endTime.
+     */
+    post: operations['completed_invocations_timeline_v2'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/query/invocations/statuses': {
     parameters: {
       query?: never;
@@ -3584,6 +3644,171 @@ export interface components {
       isPartial: boolean;
       scannedCount: number;
       outcomes: components['schemas']['FinishedInvocationOutcomeBreakdownV2'][];
+    };
+    WaitingInvocationsV2RequestBody: {
+      /** Format: date-time */
+      asOf: string;
+    };
+    WaitingInvocationsV2Response: {
+      /**
+       * Format: date-time
+       * @description The time the due state was evaluated at.
+       */
+      asOf: string;
+      queryDurationMs: number;
+      services: components['schemas']['WaitingInvocationsServiceV2'][];
+      /** @description The scheduler could not be read. Due counts are available without blocker attribution. */
+      blockedIsUnavailable?: boolean;
+      /** @description At least one current lock holder could not be confirmed. */
+      holdersIsUnavailable?: boolean;
+      blockedIsPartial?: boolean;
+    };
+    WaitingInvocationsServiceV2: {
+      service: string;
+      /** @description Inbox invocations whose next run time has passed. */
+      due: number;
+      /** @description Due inbox invocations that became due in the hour before asOf. */
+      recentlyDue?: number;
+      /**
+       * Format: date-time
+       * @description When the longest-waiting due invocation became due: the later of its last move into the inbox and its next run time.
+       */
+      oldestDueAt?: string;
+      blocked: components['schemas']['WaitingInvocationsBlockedV2'][];
+    };
+    WaitingInvocationsHolderV2: {
+      id: string;
+      service: string;
+      handler?: string;
+      status: string;
+      /** Format: date-time */
+      acquiredAt?: string;
+    };
+    WaitingInvocationsBlockedV2: {
+      blockedOn: string;
+      queueId?: string;
+      scope?: string;
+      invocations: number;
+      recentlyDue?: number;
+      /** Format: date-time */
+      oldestDueAt?: string;
+      example?: components['schemas']['VqueueBlockedResource'];
+      holder?: components['schemas']['WaitingInvocationsHolderV2'];
+    };
+    AttentionInvocationsV2RequestBody: {
+      /**
+       * Format: date-time
+       * @description Upper bound for this detailed check. Omit for lightweight statistics only.
+       */
+      asOf?: string;
+    };
+    AttentionInvocationsV2Response: {
+      /**
+       * Format: date-time
+       * @description The time the checks ran at. Recent counts cover the hour before it.
+       */
+      asOf: string;
+      groups: components['schemas']['AttentionInvocationsGroupV2'][];
+      /** @description Checks that could not run, so their groups are missing. */
+      unavailable?: (
+        | 'running'
+        | 'failures'
+        | 'deployments'
+        | 'problems'
+        | 'examples'
+      )[];
+      queryDurationMs: number;
+    };
+    AttentionInvocationsGroupV2: {
+      /**
+       * @description Current paused, backing off and running groups, retained failures in the last hour, or unfinished invocations pinned to a missing deployment. Groups may overlap.
+       * @enum {string}
+       */
+      kind:
+        | 'paused'
+        | 'retrying'
+        | 'retrying-running'
+        | 'running-long'
+        | 'failed'
+        | 'removed-deployment';
+      service: string;
+      /** @description Missing when the server's queues do not name the handler, and for removed-deployment groups, which are per service and deployment. */
+      handler?: string;
+      /** @description Invocations in the group. For failed groups, the failures in the last hour. */
+      count: number;
+      /** @description Current invocations whose latest stage transition was in the hour before asOf. */
+      recent?: number;
+      /**
+       * Format: date-time
+       * @description Earliest transition into the current stage among group members.
+       */
+      oldestAt?: string;
+      /** @description For failed groups: the share of the handler's completions in the last hour that failed. */
+      failureRate?: number;
+      /** @description For removed-deployment groups: the deployment they are pinned to. */
+      deployment?: string;
+      error?: components['schemas']['AttentionInvocationsErrorV2'];
+      completed?: number;
+      previousCompleted?: number;
+      previousFailed?: number;
+      /** Format: date-time */
+      lastFailedAt?: string;
+      byStatus?: {
+        [key: string]: number;
+      };
+    };
+    AttentionInvocationsErrorV2: {
+      message: string;
+      code?: number;
+      /**
+       * Format: date-time
+       * @description When the error was recorded.
+       */
+      at?: string;
+      /** @description The invocation the error comes from, one of the group. */
+      invocationId: string;
+    };
+    CompletedInvocationsTimelineV2RequestBody: {
+      /**
+       * Format: date-time
+       * @description Start of the first bucket. Buckets are aligned to it.
+       */
+      startTime: string;
+      /**
+       * @description Bucket length.
+       * @enum {string}
+       */
+      bucket: 'PT5M' | 'PT1H' | 'P1D';
+      /** Format: date-time */
+      endTime: string;
+    };
+    CompletedInvocationsTimelineV2Response: {
+      /** Format: date-time */
+      startTime: string;
+      /** @enum {string} */
+      bucket: 'PT5M' | 'PT1H' | 'P1D';
+      buckets: components['schemas']['CompletedInvocationsTimelineBucketV2'][];
+      /** @description Completions per service over the whole window. */
+      services: components['schemas']['CompletedInvocationsTimelineServiceV2'][];
+      queryDurationMs: number;
+      /** Format: date-time */
+      endTime: string;
+    };
+    CompletedInvocationsTimelineBucketV2: {
+      /**
+       * Format: date-time
+       * @description Start of the bucket.
+       */
+      start: string;
+      /** @enum {string} */
+      outcome: 'succeeded' | 'failed' | 'cancelled' | 'killed';
+      count: number;
+    };
+    CompletedInvocationsTimelineServiceV2: {
+      service: string;
+      /** @enum {string} */
+      outcome: 'succeeded' | 'failed' | 'cancelled' | 'killed';
+      count: number;
     };
     LimitRuleSort: {
       /** @enum {string} */
@@ -6808,6 +7033,105 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['FinishedInvocationsBreakdownV2Response'];
+        };
+      };
+      /** @description Invalid query */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  waiting_invocations_v2: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['WaitingInvocationsV2RequestBody'];
+      };
+    };
+    responses: {
+      /** @description Due inbox invocations per service */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WaitingInvocationsV2Response'];
+        };
+      };
+      /** @description Invalid query */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  attention_invocations_v2: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AttentionInvocationsV2RequestBody'];
+      };
+    };
+    responses: {
+      /** @description Invocations that need attention, per handler */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AttentionInvocationsV2Response'];
+        };
+      };
+      /** @description Invalid query */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  completed_invocations_timeline_v2: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CompletedInvocationsTimelineV2RequestBody'];
+      };
+    };
+    responses: {
+      /** @description Completed invocations per bucket */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CompletedInvocationsTimelineV2Response'];
         };
       };
       /** @description Invalid query */

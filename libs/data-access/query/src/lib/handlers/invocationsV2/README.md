@@ -275,6 +275,87 @@ Sampled is the default mode. Time bounds are applied before `LIMIT S`.
 | VQueue exact   | `SELECT status, COUNT(*) FROM sys_vqueues WHERE stage = 'finished' AND entry_kind = 'invocation' [AND transitioned_at range] GROUP BY status` |
 | VQueue sampled | Aggregate `(SELECT status FROM sys_vqueues WHERE stage = 'finished' AND entry_kind = 'invocation' [AND transitioned_at range] LIMIT S)`       |
 
+## Overview checks
+
+The new Overview requires V2, entry indexes and stats tables. It refreshes
+gauges without scanning invocation entries. A complete, successful service
+stats summary fetched after mounting can start one detailed check automatically
+when it counts 1 to 50,000 invocations, including retained completions. A large
+or uncertain result leaves all entry reads behind **Load details once**. Those
+reads run in sequence on large environments. They never poll, retry or refresh
+on focus or reconnect. Refreshing details starts a new check, and changing the
+timeline range reads the new window.
+
+The time boundaries below use one browser timestamp. Independent SQL reads can
+observe different current states. Retention and purges affect all completion
+counts, including comparisons.
+
+## `POST /query/v2/invocations/completed-timeline`
+
+The chart and service totals come from one query over
+`sys_vqueue_entry_status` with `stage = 'finished' AND entry_kind = 'invocation'`
+and `transitioned_at >= startTime AND transitioned_at < endTime`. It groups by
+`GROUPING SETS ((date_bin(bucket, transitioned_at, startTime), status), (target_service_name, status))`.
+The second grouping set has no bucket. The API accepts `PT5M`, `PT1H` and
+`P1D` with at most 1,000 buckets. Overview requests 12 five-minute or 24 hourly
+intervals ending exactly at the detailed check time. Changing the window
+invalidates both sets of counts.
+
+## `POST /query/v2/invocations/waiting`
+
+Reads `sys_scheduler WHERE status = 'blocked' LIMIT 10001`. Only the first
+10,000 queue IDs are used. An extra row sets `blockedIsPartial`. A scheduler
+error sets `blockedIsUnavailable` and still returns service totals.
+
+The due query scans the inbox once, filtering `sys_vqueue_entry_status` by
+`stage = 'inbox' AND entry_kind = 'invocation' AND next_at <= asOf`.
+It groups by service and the queue ID when that ID is in the scheduler result.
+Other due entries are grouped per service with an unknown reason. Each group's
+age and last-hour count use the later of `next_at` and `transitioned_at`.
+Scheduled entries in the same queue do not contribute until due.
+
+For queues blocked on a lock, read `sys_locks` by lock name and match the
+scope and name together. Look up the resulting `acquired_by` invocation IDs
+in `sys_vqueue_entry_status`, requiring `has_lock = TRUE`. Missing or stale
+holders set `holdersIsUnavailable`. Show the exact holder when available,
+otherwise the queue. The Problems threshold is five minutes since the oldest
+entry became due. A paused holder appears immediately.
+
+## `POST /query/v2/invocations/attention`
+
+With an empty body the handler reads only gauges and the registry.
+
+- `sys_service_stats` gives current paused and backing-off invocations grouped
+  by service, handler and status.
+- `sys_deployment_stats` gives unfinished pinned invocations grouped by
+  deployment, service and status. Comparing with `GET /deployments` identifies
+  missing deployments. Those groups can overlap status groups. A pin does not
+  imply a compatible replacement deployment.
+
+An explicit `asOf` requests details. Three independent reads of
+`sys_vqueue_entry_status` restrict `entry_kind = 'invocation'`.
+
+- `status IN ('paused', 'backing-off')` replaces service gauges with counts,
+  oldest current transition and number whose current transition was in the
+  last hour. Selecting `transitioned_at` without `created_at` or `deployment`
+  allows the status transition index to serve this read.
+- `stage = 'running'` counts entries with `num_errors > 0` and attempts
+  started at least 15 minutes earlier. These sets can overlap. Error counters
+  persist across pauses and suspensions.
+- `stage = 'finished'` reads the two hours before `asOf`. For each handler
+  with failures in the latest hour, compare two adjacent one-hour windows.
+  Only `failed` contributes to the numerator. The denominator includes all
+  retained completions, including cancelled and killed invocations. An empty
+  previous window supplies no baseline.
+
+Up to ten of the largest groups receive an example. The example is the latest
+transition in the group with entry ID as a tiebreaker. Completion errors come
+from `sys_invocation_status` by ID. For pause and retry examples, read the
+latest `Paused` or `TransientError` time by ID in `sys_journal_events` before
+fetching matching events. This avoids transferring the full retry history.
+Examples never determine group membership or the scope of a bulk action.
+Failed checks are listed in `unavailable`. Other checks still return results.
+
 ## Point APIs
 
 All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists are split into queries of at most 10,000 IDs (about 420 KB of SQL), so no `/query` body reaches the admin API's 2 MB limit.

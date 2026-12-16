@@ -1,6 +1,7 @@
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
+import { ToggleButton, ToggleButtonGroup } from 'react-aria-components';
 import { tv, type Intent } from '@restate/util-styles';
 import {
   Children,
@@ -8,6 +9,7 @@ import {
   forwardRef,
   isValidElement,
   useContext,
+  useId,
   type PropsWithChildren,
   type ReactNode,
   type Ref,
@@ -72,7 +74,12 @@ export function Card({
 const cardHeaderStyles = tv({
   slots: {
     base: 'flex min-w-0 items-center gap-2 pr-2 pl-2.5',
-    tab: 'relative z-1 -mb-px flex h-8 min-w-0 shrink-0 items-center gap-1.5 self-end rounded-t-lg border border-b-0 bg-subtle px-2.5',
+    tab: 'relative z-1 -mb-px flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 self-end rounded-t-lg border border-b-0 bg-subtle px-2.5 -outline-offset-2 outline-focus focus-visible:outline-2',
+    tabs: 'flex min-w-0 items-end gap-0.5 self-end',
+    tabsHeading: 'sr-only',
+    otherTab:
+      'relative -mb-px flex h-8 min-w-0 cursor-default items-center self-end rounded-t-lg border border-b-0 border-transparent px-2.5 text-muted -outline-offset-2 outline-focus transition-colors hover:bg-emphasis/70 hover:text-secondary focus-visible:outline-2',
+    otherTitle: 'truncate text-xs leading-4 font-semibold',
     icon: 'h-3.5 w-3.5 shrink-0',
     title: 'truncate text-xs leading-4 font-semibold',
   },
@@ -118,36 +125,96 @@ const cardHeaderStyles = tv({
   defaultVariants: { intent: 'none' },
 });
 
+type CardHeaderTitleProps = {
+  titleAddon?: ReactNode;
+  icon?: IconName;
+  iconClassName?: string;
+  tabs?: never;
+  selectedTab?: never;
+  onTabChange?: never;
+};
+
+type CardHeaderTabsProps = {
+  tabs: { id: string; title: string }[];
+  selectedTab: string;
+  onTabChange: (tab: string) => void;
+  titleAddon?: never;
+  icon?: never;
+  iconClassName?: never;
+};
+
 export function CardHeader({
   title,
   titleAddon,
   icon,
   iconClassName,
   action,
+  tabs,
+  selectedTab,
+  onTabChange,
   className,
   children,
-}: PropsWithChildren<{
-  title: string;
-  titleAddon?: ReactNode;
-  icon?: IconName;
-  iconClassName?: string;
-  action?: ReactNode;
-  className?: string;
-}>) {
+}: PropsWithChildren<
+  {
+    title: string;
+    action?: ReactNode;
+    className?: string;
+  } & (CardHeaderTitleProps | CardHeaderTabsProps)
+>) {
   const intent = useContext(CardIntentContext);
   const styles = cardHeaderStyles({ intent });
+  const tabsHeadingId = useId();
   return (
     <div className={styles.base({ className })}>
-      <span className={styles.tab()}>
-        {icon && (
-          <Icon
-            name={icon}
-            className={styles.icon({ className: iconClassName })}
-          />
-        )}
-        <h3 className={styles.title()}>{title}</h3>
-        {titleAddon}
-      </span>
+      {tabs && (
+        <h3 id={tabsHeadingId} className={styles.tabsHeading()}>
+          {title}
+        </h3>
+      )}
+      {tabs ? (
+        <ToggleButtonGroup
+          aria-labelledby={tabsHeadingId}
+          selectionMode="single"
+          disallowEmptySelection
+          selectedKeys={selectedTab ? [selectedTab] : []}
+          onSelectionChange={(keys) => {
+            const [key] = keys;
+            if (key !== undefined && key !== selectedTab) {
+              onTabChange?.(String(key));
+            }
+          }}
+          className={styles.tabs()}
+        >
+          {tabs.map((tab) => (
+            <ToggleButton
+              key={tab.id}
+              id={tab.id}
+              className={({ isSelected }) =>
+                isSelected ? styles.tab() : styles.otherTab()
+              }
+            >
+              {({ isSelected }) => (
+                <span
+                  className={isSelected ? styles.title() : styles.otherTitle()}
+                >
+                  {tab.title}
+                </span>
+              )}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+      ) : (
+        <span className={styles.tab()}>
+          {icon && (
+            <Icon
+              name={icon}
+              className={styles.icon({ className: iconClassName })}
+            />
+          )}
+          <h3 className={styles.title()}>{title}</h3>
+          {titleAddon}
+        </span>
+      )}
       {children}
       <span className="min-w-2 flex-auto" />
       {action}
@@ -281,14 +348,13 @@ export function CardLinkRow({
     <Icon
       name={IconName.ChevronRight}
       size="md"
-      className="text-subtle transition-transform duration-150 group-hover:translate-x-0.5"
+      className="ml-auto text-subtle transition-transform duration-150 group-hover:translate-x-0.5"
     />
   ) : null;
   const rowContent = (
     <>
       {label && <span className={styles.label()}>{label}</span>}
       {withValueStyles(children)}
-      {!label && <span className="min-w-2 flex-auto" />}
       {chevron}
     </>
   );
