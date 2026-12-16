@@ -116,7 +116,7 @@ import {
 } from './journalFocus';
 import { getRowKeys, getRowGroup } from './journalRowKeys';
 import {
-  findLineRow,
+  resolveLineTarget,
   getLineHash,
   getRowLinePath,
   LAST_FAILURE_HASH,
@@ -142,6 +142,7 @@ import {
   useJournalSplit,
 } from './JournalSplit';
 import {
+  SHOW_PARAM,
   getPastRetries,
   getProblemRowKey,
   getRetryKey,
@@ -418,6 +419,13 @@ export function JournalV2({
     withVqueueSnapshot ? invocationId : undefined,
   );
 
+  const { pathname, search, hash, key: locationKey } = useLocation();
+  const navigate = useNavigate();
+  const lineHrefBase = useHref({ pathname, search });
+  const linePath = useMemo(
+    () => (withTimeline ? parseLineHash(hash) : undefined),
+    [withTimeline, hash],
+  );
   const hiddenEntryMatchersByInvocation = useHiddenEntryMatchers(data);
 
   // The detailed-view selection lives in the URL (?detail=). The toggle is only
@@ -457,6 +465,7 @@ export function JournalV2({
     data,
     detail,
     hiddenEntryMatchersByInvocation,
+    linePath,
   );
   const hasMoreEntries =
     !withTimeline &&
@@ -651,30 +660,21 @@ export function JournalV2({
       ? virtualizer.measurementsCache[failureRowIndex]
       : undefined;
 
-  const { pathname, search, hash, key: locationKey } = useLocation();
-  const navigate = useNavigate();
-  const lineHrefBase = useHref({ pathname, search });
-  const linePath = useMemo(
-    () => (withTimeline ? parseLineHash(hash) : undefined),
-    [withTimeline, hash],
-  );
   const lineRow = useMemo(
     () =>
       linePath
-        ? findLineRow(entriesWithoutInputUnfiltered, linePath)
+        ? resolveLineTarget(
+            entriesWithoutInputUnfiltered,
+            entriesWithoutInput,
+            linePath,
+          )
         : undefined,
-    [linePath, entriesWithoutInputUnfiltered],
+    [linePath, entriesWithoutInputUnfiltered, entriesWithoutInput],
   );
   const isFailureHash = Boolean(withTimeline) && hash === LAST_FAILURE_HASH;
-  const selectedRowIndex = useMemo(
-    () =>
-      linePath
-        ? findLineRow(entriesWithoutInput, linePath).index
-        : isFailureHash
-          ? failureRowIndex
-          : -1,
-    [linePath, entriesWithoutInput, isFailureHash, failureRowIndex],
-  );
+  const selectedRowIndex =
+    lineRow?.visibleIndex ?? (isFailureHash ? failureRowIndex : -1);
+  const { setFindText, isProblemsOnly } = journalProblems;
   const lineParent =
     lineRow && linePath && lineRow.depth < linePath.length
       ? entriesWithoutInputUnfiltered[lineRow.index]?.entry
@@ -735,6 +735,18 @@ export function JournalV2({
     ) {
       return;
     }
+    if (lineRow?.isFiltered) {
+      setFindText('');
+      if (isProblemsOnly) {
+        const next = new URLSearchParams(search);
+        next.delete(SHOW_PARAM);
+        navigate(
+          { pathname, search: next.toString(), hash },
+          { replace: true, preventScrollReset: true },
+        );
+      }
+      return;
+    }
     const row = virtualizer.measurementsCache[selectedRowIndex];
     const list = entriesListRef.current;
     if (!list) {
@@ -759,6 +771,12 @@ export function JournalV2({
     hash,
     locationKey,
     linePath,
+    lineRow?.isFiltered,
+    setFindText,
+    isProblemsOnly,
+    search,
+    pathname,
+    navigate,
     isFailureHash,
     isLineCollapsed,
     selectedRowIndex,

@@ -188,6 +188,41 @@ describe('useProcessedJournal', () => {
     expect(rows(data)).toEqual(['0 inv_root Call', '1 inv_child Pending']);
   });
 
+  it('reveals only the linked command and its ancestors in a compact journal', () => {
+    const data = {
+      inv_root: invocation('inv_root', [
+        { ...command(0, 1, 'Call', 'inv_child'), name: 'internal' },
+        { ...command(1, 2, 'Run'), name: 'internal' },
+      ]),
+      inv_child: invocation('inv_child', [
+        { ...command(0, 1, 'Run'), name: 'internal' },
+        { ...command(1, 2, 'Run'), name: 'internal' },
+      ]),
+    } as unknown as Data;
+    const matcher = { names: new Set(['internal']) };
+    const hidden = new Map([
+      ['inv_root', matcher],
+      ['inv_child', matcher],
+    ]);
+    const { result, rerender } = renderHook(
+      (path: number[] | undefined) =>
+        useProcessedJournal('inv_root', data, COMPACT, hidden, path),
+      { initialProps: [2] as number[] | undefined },
+    );
+    expect(result.current.entriesWithoutInput).toMatchObject([
+      { invocationId: 'inv_root', entry: { commandIndex: 2 } },
+    ]);
+    expect(result.current.hiddenEntriesCount).toBe(3);
+    rerender([1, 2]);
+    expect(result.current.entriesWithoutInput).toMatchObject([
+      { invocationId: 'inv_root', entry: { commandIndex: 1 } },
+      { invocationId: 'inv_child', entry: { commandIndex: 2 } },
+    ]);
+    expect(result.current.hiddenEntriesCount).toBe(2);
+    rerender(undefined);
+    expect(result.current.entriesWithoutInput).toEqual([]);
+  });
+
   it('records the calls each nested row sits under', () => {
     const data = {
       inv_root: invocation('inv_root', [
