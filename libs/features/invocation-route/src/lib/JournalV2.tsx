@@ -312,6 +312,33 @@ function journalScrollBounds(list: HTMLElement) {
   );
 }
 
+function scrollAfterJournalLayout(
+  list: HTMLElement,
+  offset: number,
+  alignment: 'center' | 'focus',
+  onScroll: () => void,
+) {
+  let frame = 0;
+  const observer = new ResizeObserver(() => {
+    observer.disconnect();
+    frame = requestAnimationFrame(() => {
+      if (!list.isConnected) {
+        return;
+      }
+      const listTop = list.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo({
+        top: listTop + offset - journalScrollBounds(list)[alignment],
+      });
+      onScroll();
+    });
+  });
+  observer.observe(list);
+  return () => {
+    observer.disconnect();
+    cancelAnimationFrame(frame);
+  };
+}
+
 export function JournalV2({
   invocationId,
   className,
@@ -682,16 +709,14 @@ export function JournalV2({
       }
       return;
     }
-    scrolledLocationKey.current = locationKey;
-    const listTop = list.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo({
-      top:
-        listTop +
-        row.start -
-        scrollMargin +
-        row.size / 2 -
-        journalScrollBounds(list).center,
-    });
+    return scrollAfterJournalLayout(
+      list,
+      row.start - scrollMargin + row.size / 2,
+      'center',
+      () => {
+        scrolledLocationKey.current = locationKey;
+      },
+    );
   }, [
     withTimeline,
     hash,
@@ -755,15 +780,14 @@ export function JournalV2({
     if (!withTimeline || hasScrolledToFocus.current || !row || !list) {
       return;
     }
-    hasScrolledToFocus.current = true;
-    window.scrollTo({
-      top:
-        list.getBoundingClientRect().top +
-        window.scrollY +
-        row.start -
-        scrollMargin -
-        journalScrollBounds(list).focus,
-    });
+    return scrollAfterJournalLayout(
+      list,
+      row.start - scrollMargin,
+      'focus',
+      () => {
+        hasScrolledToFocus.current = true;
+      },
+    );
   }, [
     withTimeline,
     focusRowIndex,

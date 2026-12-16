@@ -174,3 +174,59 @@ test('returns to Workflows when a run invocation is no longer available', async 
     page.getByRole('link', { name: 'Back to Workflows' }),
   ).toHaveAttribute('href', '/ui/workflows', { timeout: 30000 });
 });
+
+test('keeps the linked journal command in view when returning to a cached invocation', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 520 });
+  const invocation = await mockAdminApi(page);
+  const start = Date.parse(invocation.running_at);
+  const journal = Array.from({ length: 41 }, (_, index) => ({
+    id: INVOCATION_ID,
+    index,
+    appended_at: new Date(start + index).toISOString(),
+    entry_type: index ? 'Command: Run' : 'Command: Input',
+    version: 2,
+    entry_lite_json: JSON.stringify({
+      Command: index ? { Run: { completion_id: index } } : { Input: {} },
+    }),
+  }));
+  invocation.journal_size = journal.length;
+  await page.route('**/query?name=invocations/journal-entries', (route) => {
+    const { query } = route.request().postDataJSON() as { query: string };
+    const from = Number(/AND index >= (\d+)/.exec(query)?.[1] ?? 0);
+    return route.fulfill({ json: { rows: journal.slice(from) } });
+  });
+
+  const hash = '#command-24';
+  const row = page.locator('[data-depth]').filter({
+    has: page.locator(`a[href$="${hash}"][aria-current="location"]`),
+  });
+  await page.goto(`/ui/invocations/${INVOCATION_ID}${hash}`);
+  await expect(row).toBeInViewport({ ratio: 1, timeout: 30_000 });
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Invocations' })
+    .click();
+  await expect(
+    page.getByRole('heading', { name: 'No invocations found' }),
+  ).toBeVisible({ timeout: 30_000 });
+  await page.goBack();
+
+  const header = page.locator('[data-journal-header]');
+  await expect(header).toBeInViewport({ ratio: 1 });
+  await expect(row).toBeInViewport({ ratio: 1 });
+  await page.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  });
+  const headerBottom = await header.evaluate(
+    (el) => el.getBoundingClientRect().bottom,
+  );
+  const { top, bottom, viewportHeight } = await row.evaluate((el) => {
+    const { top, bottom } = el.getBoundingClientRect();
+    return { top, bottom, viewportHeight: window.innerHeight };
+  });
+  expect(top).toBeGreaterThanOrEqual(headerBottom);
+  expect(bottom).toBeLessThanOrEqual(viewportHeight - 96);
+});
