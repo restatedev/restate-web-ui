@@ -42,6 +42,15 @@ function outcomeLabel(kind: string) {
   );
 }
 
+function getReturnedStatus(
+  invocation: EntryProps<AttemptEntry>['invocation'],
+): InvocationComputedStatus2 {
+  if (invocation?.completion_result !== 'failure') {
+    return 'succeeded';
+  }
+  return invocation.status === 'cancelled' ? 'cancelled' : 'failed';
+}
+
 function AttemptOutcome({ entry, invocation }: EntryProps<AttemptEntry>) {
   const isFit = useIsFit();
   const message = entry.error?.message;
@@ -62,12 +71,7 @@ function AttemptOutcome({ entry, invocation }: EntryProps<AttemptEntry>) {
   }
   if (entry.outcome === 'returned') {
     return (
-      <InvocationStatusBadge
-        status={
-          invocation?.completion_result === 'failure' ? 'failed' : 'succeeded'
-        }
-        size="xs"
-      />
+      <InvocationStatusBadge status={getReturnedStatus(invocation)} size="xs" />
     );
   }
   if (!entry.outcome) {

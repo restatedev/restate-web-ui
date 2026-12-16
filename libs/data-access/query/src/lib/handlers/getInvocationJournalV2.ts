@@ -242,6 +242,7 @@ function convertJournalEntries(
   const actorEntries = convertActorEvents(
     actorEventRows,
     allocateSyntheticIndex,
+    entries.some((entry) => entry.type === 'Output'),
   ) as JournalEntryV2[];
   return mergeByStart(sorted, actorEntries);
 }

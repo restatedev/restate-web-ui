@@ -411,6 +411,7 @@ function attemptSignature(attempt: ParsedAttempt) {
 export function convertActorEvents(
   rows: ActorEventRow[],
   allocateIndex: () => number,
+  hasOutput = false,
 ): (AttemptEntry | StepEntry)[] {
   const { attempts } = parseAttempts(rows);
 
@@ -435,7 +436,8 @@ export function convertActorEvents(
       continue;
     }
     const attemptKey = `attempt-${first.attempt}`;
-    const failure = last.outcome?.failure;
+    const isFailureInOutput = hasOutput && last.outcome?.kind === 'returned';
+    const failure = isFailureInOutput ? undefined : last.outcome?.failure;
     const retryAt = last.outcome?.retry_at;
     entries.push({
       category: 'event',

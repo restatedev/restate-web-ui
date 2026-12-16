@@ -349,9 +349,12 @@ function EntryContent({
     return null;
   }
   const isStepRow = Boolean(entry.attemptKey) || isInStep;
+  const isActorOutput =
+    entry.type === 'Output' &&
+    invocation.journal?.entries?.some(({ type }) => type === 'Attempt');
 
   const lineNumber =
-    entry.category === 'command' && !isStepRow
+    entry.category === 'command' && !isStepRow && !isActorOutput
       ? (entry.commandIndex ?? entry.index ?? 0)
       : undefined;
   const lineLabel = problemTone ? (

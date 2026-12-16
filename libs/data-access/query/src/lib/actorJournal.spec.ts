@@ -66,6 +66,32 @@ describe('convertActorEvents', () => {
     ]);
   });
 
+  it('leaves the final failure to the output row when there is one', () => {
+    const failure = { code: 500, message: 'not enough kettle' };
+    const rows = [
+      ...failingAttempt(1, 1000),
+      row(2000, { ty: 'AttemptStarted', attempt: 2, cause: { kind: 'retry' } }),
+      row(2010, {
+        ty: 'AttemptEnded',
+        attempt: 2,
+        outcome: { kind: 'returned', failure },
+      }),
+    ];
+    const attempts = (hasOutput: boolean) =>
+      convertActorEvents(rows, allocator(), hasOutput)
+        .filter((entry) => entry.type === 'Attempt')
+        .map(({ resultType, error }) => [resultType, error?.message]);
+
+    expect(attempts(true)).toEqual([
+      ['failure', '502 Bad Gateway'],
+      [undefined, undefined],
+    ]);
+    expect(attempts(false)).toEqual([
+      ['failure', '502 Bad Gateway'],
+      ['failure', 'not enough kettle'],
+    ]);
+  });
+
   it('ends the awaited call when the next attempt wakes up', () => {
     const rows = [
       row(0, { ty: 'AttemptStarted', attempt: 1, cause: { kind: 'first' } }),
