@@ -1,7 +1,7 @@
+import { isShortChipKey } from '@restate/ui-chip';
 import { TruncateMiddle } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 
-const SHORT_KEY_LENGTH = 12;
 const KEY_START = 4;
 const KEY_END = 5;
 
@@ -17,7 +17,7 @@ const styles = tv({
 
 export function SidebarKey({ value }: { value: string }) {
   return (
-    <span className={styles({ isShort: value.length <= SHORT_KEY_LENGTH })}>
+    <span className={styles({ isShort: isShortChipKey(value) })}>
       <TruncateMiddle text={value} start={KEY_START} end={KEY_END} />
     </span>
   );
