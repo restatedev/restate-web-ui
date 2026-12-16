@@ -202,8 +202,27 @@ test('keeps the linked journal command in view when returning to a cached invoca
   const row = page.locator('[data-depth]').filter({
     has: page.locator(`a[href$="${hash}"][aria-current="location"]`),
   });
+  async function expectLinkedRowVisible() {
+    const header = page.locator('[data-journal-header]');
+    await expect(row).toBeInViewport({ timeout: 30_000 });
+    await expect(header).toBeInViewport();
+    await page.evaluate(async () => {
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    });
+    const headerBottom = await header.evaluate(
+      (el) => el.getBoundingClientRect().bottom,
+    );
+    const { top, bottom, viewportHeight } = await row.evaluate((el) => {
+      const { top, bottom } = el.getBoundingClientRect();
+      return { top, bottom, viewportHeight: window.innerHeight };
+    });
+    expect(top).toBeGreaterThanOrEqual(headerBottom);
+    expect(bottom).toBeLessThanOrEqual(viewportHeight - 96);
+  }
+
   await page.goto(`/ui/invocations/${INVOCATION_ID}${hash}`);
-  await expect(row).toBeInViewport({ ratio: 1, timeout: 30_000 });
+  await expectLinkedRowVisible();
   await page
     .getByRole('navigation', { name: 'Breadcrumb' })
     .getByRole('link', { name: 'Invocations' })
@@ -212,21 +231,5 @@ test('keeps the linked journal command in view when returning to a cached invoca
     page.getByRole('heading', { name: 'No invocations found' }),
   ).toBeVisible({ timeout: 30_000 });
   await page.goBack();
-
-  const header = page.locator('[data-journal-header]');
-  await expect(header).toBeInViewport({ ratio: 1 });
-  await expect(row).toBeInViewport({ ratio: 1 });
-  await page.evaluate(async () => {
-    await new Promise(requestAnimationFrame);
-    await new Promise(requestAnimationFrame);
-  });
-  const headerBottom = await header.evaluate(
-    (el) => el.getBoundingClientRect().bottom,
-  );
-  const { top, bottom, viewportHeight } = await row.evaluate((el) => {
-    const { top, bottom } = el.getBoundingClientRect();
-    return { top, bottom, viewportHeight: window.innerHeight };
-  });
-  expect(top).toBeGreaterThanOrEqual(headerBottom);
-  expect(bottom).toBeLessThanOrEqual(viewportHeight - 96);
+  await expectLinkedRowVisible();
 });
