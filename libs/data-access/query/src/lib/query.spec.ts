@@ -1,22 +1,23 @@
+import { Route, type RouteMap } from '@remix-run/fetch-router/routes';
 import ky from 'ky';
 import { describe, expect, it, vi } from 'vitest';
 import { getState } from './handlers/index.js';
-import { query } from './query.js';
+import { query, routes } from './query.js';
 
 vi.mock('./handlers/index.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./handlers/index.js')>();
+  const { createQueryContext, isVqueueEntryStage } = actual;
   const echo = (handler: string) =>
     vi.fn((...args: unknown[]) => Response.json({ handler, args }));
   return {
-    ...(await importOriginal<typeof import('./handlers/index.js')>()),
-    listVirtualObjectInstances: echo('listVirtualObjectInstances'),
-    listWorkflowRuns: echo('listWorkflowRuns'),
-    listState: echo('listState'),
-    getVirtualObjectLock: echo('getVirtualObjectLock'),
-    getVirtualObjectStats: echo('getVirtualObjectStats'),
-    getWorkflowRun: echo('getWorkflowRun'),
-    getWorkflowRunStats: echo('getWorkflowRunStats'),
-    getState: echo('getState'),
-    listStateEntries: echo('listStateEntries'),
+    ...Object.fromEntries(
+      Object.entries(actual).map(([name, value]) => [
+        name,
+        typeof value === 'function' ? echo(name) : value,
+      ]),
+    ),
+    createQueryContext,
+    isVqueueEntryStage,
   };
 });
 
@@ -97,61 +98,38 @@ describe('query routes with keys', () => {
   });
 });
 
-describe('query routes with service names', () => {
-  it.each([
-    [
-      'Virtual Object instances',
-      '/virtual-objects/harness.Session/instances',
-      'POST',
-      'listVirtualObjectInstances',
-      ['harness.Session', {}],
-    ],
-    [
-      'a Virtual Object lock',
-      `/virtual-objects/harness.Session/instances/${e('v1.2.3')}/lock`,
-      'GET',
-      'getVirtualObjectLock',
-      ['harness.Session', 'v1.2.3', null],
-    ],
-    [
-      'workflow runs',
-      '/workflows/harness.SessionResume/runs',
-      'POST',
-      'listWorkflowRuns',
-      ['harness.SessionResume', {}],
-    ],
-    [
-      'a workflow run',
-      `/workflows/harness.SessionResume/runs/${e('grace@example.com')}`,
-      'GET',
-      'getWorkflowRun',
-      ['harness.SessionResume', 'grace@example.com', null],
-    ],
-    [
-      'state',
-      '/services/harness.Session/state',
-      'POST',
-      'listState',
-      ['harness.Session', { keys: [] }],
-    ],
-    [
-      'scoped state',
-      `/services/harness.Session/scopes/${e('tenant.eu')}/keys/${e('a.b')}/state`,
-      'GET',
-      'getState',
-      ['harness.Session', 'a.b', 'tenant.eu', []],
-    ],
-  ])(
-    'matches %s whose service name contains dots',
-    async (_, path, method, handler, args) => {
-      expect(
-        await send(path, {
+describe('query routes with names', () => {
+  const dotlessParams: Record<string, string> = {
+    invocationId: 'inv_1',
+    entryIndex: '1',
+    vqueueId: 'vq_1',
+  };
+
+  const listRoutes = (map: RouteMap): Route[] =>
+    Object.values(map).flatMap((entry) =>
+      entry instanceof Route ? entry : listRoutes(entry),
+    );
+
+  for (const { method, pattern } of listRoutes(routes)) {
+    const path = pattern.source.replace(
+      /[:*](\w+)/g,
+      (_, param: string) => dotlessParams[param] ?? `${param}.v1`,
+    );
+    const names = path.match(/\w+\.v1/g);
+    if (!names) continue;
+
+    it(`${method} ${pattern.source} accepts names with dots`, async () => {
+      const response = await query(
+        new Request(`http://localhost${path}`, {
           method,
-          ...(method === 'POST' && { body: JSON.stringify({}) }),
+          ...(method === 'POST' && { body: '{}' }),
         }),
-      ).toEqual({ status: 200, handler, args });
-    },
-  );
+      );
+      expect(response.status).toBe(200);
+      const { args } = await response.json();
+      expect(args).toEqual(expect.arrayContaining(names));
+    });
+  }
 });
 
 describe('query errors', () => {
