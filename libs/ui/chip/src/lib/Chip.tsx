@@ -236,8 +236,8 @@ const textStyles = tv({
 export type ChipSegmentTone = 'inherit' | 'raised' | 'subtle' | 'muted';
 
 const SMALL_GROUP = [
-  '[&_[data-chip]]:[--chip-height:var(--chip-height-sm,1.25rem)] [&_[data-chip]]:[--chip-slope:5px]',
-  '[&>[data-chip]:not(:first-child)]:-ml-0.5 [&>a:not(:first-child)]:-ml-0.5',
+  '[&_[data-chip]]:[--chip-height:var(--chip-height-sm,1.25rem)] [&_[data-chip]]:[--chip-slope:4px]',
+  '[&>:not(:first-child)]:-ml-[2px]',
 ];
 
 const groupStyles = tv({
@@ -263,7 +263,7 @@ const groupStyles = tv({
         ...SMALL_GROUP,
         '@container/chips flex w-full [&_[data-chip]]:[--chip-gap:8px]',
         '@max-[16rem]/chips:[&_[data-chip]]:[--chip-gap:7.5px]',
-        '@max-[11rem]/chips:[&_[data-chip]]:[--chip-gap:7px] @max-[11rem]/chips:[&_[data-chip]]:[--chip-slope:3.5px]',
+        '@max-[11rem]/chips:[&_[data-chip]]:[--chip-gap:7px]',
       ],
     },
     isLink: {
