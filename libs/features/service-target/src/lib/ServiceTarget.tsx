@@ -110,6 +110,13 @@ const fitStyles = tv({
       false: { keyChip: 'min-w-[min(4.75rem,50%)] flex-[0_10_auto]' },
     },
   },
+  compoundVariants: [
+    {
+      hasHandler: false,
+      isShortKey: false,
+      class: { keyChip: 'flex-[0_9999_auto]' },
+    },
+  ],
 });
 
 const FIT_SHORT_KEY_LENGTH = 9;

@@ -441,6 +441,22 @@ describe('ServiceTarget', () => {
     expect(chips[1]?.getAttribute('class')).not.toContain('chips:hidden');
   });
 
+  it('shrinks a long key before the service when there is no handler', () => {
+    const { container } = renderTarget(
+      <ServiceTarget
+        service="acme.Cart"
+        serviceKey="0b8c2f9e-41b8-4d0e-9c55-6a2d1e7f3c19"
+        serviceType="VirtualObject"
+        density="fit"
+      />,
+    );
+
+    const chips = container.querySelectorAll('[data-chip]');
+    expect(chips[0]?.getAttribute('class')).toContain('flex-[0_3_auto]');
+    expect(chips[1]?.getAttribute('class')).toContain('flex-[0_9999_auto]');
+    expect(chips[1]?.getAttribute('class')).not.toContain('flex-[0_10_auto]');
+  });
+
   it('fits a service-only target into one fading chip', () => {
     const { container } = renderTarget(
       <ServiceTarget

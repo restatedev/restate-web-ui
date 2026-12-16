@@ -36,9 +36,6 @@ import { EmptyState } from '@restate/ui-empty-state';
 import {
   AddFilterTrigger,
   FilterBuilder,
-  FilterChip,
-  type QueryClause,
-  type QueryClauseType,
   useFilterBuilder,
 } from '@restate/ui-filter-builder';
 import { ErrorBanner } from '@restate/ui-error';
@@ -313,17 +310,6 @@ function Component() {
     },
     [committedFilters, setSearchParams],
   );
-  const renderFilterOption = useCallback(
-    (item: QueryClause<QueryClauseType>) => (
-      <div className="flex items-baseline gap-2">
-        <span>{item.label}</span>
-        <span className="font-mono text-xs opacity-60">
-          {item.operations.map((operation) => operation.label).join(' / ')}
-        </span>
-      </div>
-    ),
-    [],
-  );
   const requestedNow = searchParams.get(STATUS_QUERY_PARAM);
   const now: StatusFilter = isActivity(requestedNow)
     ? requestedNow
@@ -536,17 +522,7 @@ function Component() {
                           )
                       : undefined
                   }
-                  renderOption={renderFilterOption}
-                >
-                  {(props) => (
-                    <FilterChip
-                      {...props}
-                      appearance="light"
-                      showRemove
-                      popoverPlacement="bottom"
-                    />
-                  )}
-                </AddFilterTrigger>
+                />
               </FilterBuilder>
             </Form>
             <div className={toolbar.actions()}>
