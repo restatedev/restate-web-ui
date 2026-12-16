@@ -238,8 +238,7 @@ describe('listVirtualObjectInstances', () => {
 
     await listVirtualObjectInstances.call(context, { services: ['Cart'] });
 
-    expect(sqlOf(query)['virtual-objects/backing-off-vqueues'])
-      .toBe(`SELECT id
+    expect(sqlOf(query)['virtual-objects/backing-off-vqueues']).toBe(`SELECT id
     FROM sys_vqueues
     WHERE stage = 'inbox'
       AND status = 'backing-off'

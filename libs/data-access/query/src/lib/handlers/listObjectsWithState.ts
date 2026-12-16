@@ -7,6 +7,7 @@ import {
   parseStructuredStringFilters,
   quoteSqlContainsPattern,
   structuredStringFilterClause,
+  type StructuredStringFilter,
 } from './structuredStringFilters.js';
 import {
   identityFromLockName,
@@ -38,6 +39,53 @@ function valueCondition(filter: FilterItem) {
   }
 }
 
+export async function findObjectsWithState(
+  context: QueryContext,
+  services: string[],
+  filters: StructuredStringFilter<'key' | 'scope'>[],
+  stateFilters: FilterItem[] = [],
+): Promise<
+  { objects: VirtualObjectIdentity[]; truncated: boolean } | { error: string }
+> {
+  const stateConditions: string[] = [];
+  for (const filter of stateFilters) {
+    const condition = valueCondition(filter);
+    if (!condition) {
+      return {
+        error: `Unsupported state filter operation for ${filter.field}: ${filter.operation}`,
+      };
+    }
+    stateConditions.push(
+      `\n      AND key = ${quoteSqlString(filter.field)}\n      AND ${condition}`,
+    );
+  }
+  if (services.length === 0) {
+    return { objects: [], truncated: false };
+  }
+
+  const objectsQuery = `SELECT DISTINCT service_name, service_key, scope
+    FROM state
+    WHERE service_name IN (${quotedList(services)})${structuredStringFilterClause(
+      filters,
+      { key: 'service_key', scope: 'scope' },
+    )}`;
+  const { rows } = await context.query(
+    `${(stateConditions.length ? stateConditions : [''])
+      .map((condition) => `${objectsQuery}${condition}`)
+      .join('\n    INTERSECT\n    ')}
+    LIMIT ${OBJECTS_LIMIT + 1}`,
+    'state/objects-of-services',
+  );
+  return {
+    objects: rows.slice(0, OBJECTS_LIMIT).map((row) => ({
+      service: String(row.service_name),
+      key: String(row.service_key),
+      ...(row.scope != null ? { scope: String(row.scope) } : {}),
+    })),
+    truncated: rows.length > OBJECTS_LIMIT,
+  };
+}
+
 export async function listObjectsWithState(
   this: QueryContext,
   args: ListObjectsWithStateArgs,
@@ -49,62 +97,35 @@ export async function listObjectsWithState(
   if (error) {
     return new Response(error, { status: 400 });
   }
-  const stateConditions: string[] = [];
-  for (const filter of args.stateFilters ?? []) {
-    const condition = valueCondition(filter);
-    if (!condition) {
-      return new Response(
-        `Unsupported state filter operation for ${filter.field}: ${filter.operation}`,
-        { status: 400 },
-      );
-    }
-    stateConditions.push(
-      `\n      AND key = ${quoteSqlString(filter.field)}\n      AND ${condition}`,
-    );
-  }
-  if (args.services.length === 0) {
-    return Response.json({ objects: [], truncated: false });
-  }
-
-  const objectsQuery = `SELECT DISTINCT service_name, service_key, scope
-    FROM state
-    WHERE service_name IN (${quotedList(args.services)})${structuredStringFilterClause(
-      filters,
-      { key: 'service_key', scope: 'scope' },
-    )}`;
-  const { rows } = await this.query(
-    `${(stateConditions.length ? stateConditions : [''])
-      .map((condition) => `${objectsQuery}${condition}`)
-      .join('\n    INTERSECT\n    ')}
-    LIMIT ${OBJECTS_LIMIT + 1}`,
-    'state/objects-of-services',
+  const found = await findObjectsWithState(
+    this,
+    args.services,
+    filters,
+    args.stateFilters,
   );
-  const identities = rows
-    .slice(0, OBJECTS_LIMIT)
-    .map<VirtualObjectIdentity>((row) => ({
-      service: String(row.service_name),
-      key: String(row.service_key),
-      ...(row.scope != null ? { scope: String(row.scope) } : {}),
-    }));
-  if (identities.length === 0) {
-    return Response.json({ objects: [], truncated: false });
+  if ('error' in found) {
+    return new Response(found.error, { status: 400 });
+  }
+  const { objects, truncated } = found;
+  if (objects.length === 0) {
+    return Response.json({ objects: [], truncated });
   }
 
   const { rows: vqueues } = await this.query(
     `SELECT DISTINCT service_name, lock_name, scope
     FROM sys_vqueue_meta
     WHERE service_name IN (${quotedList(args.services)})
-      AND ${lockNamesCondition(identities)}`,
+      AND ${lockNamesCondition(objects)}`,
     'virtual-objects/objects-with-vqueue',
   );
   const withVqueue = new Set(
     vqueues.map((row) => virtualObjectIdentityId(identityFromLockName(row))),
   );
   return Response.json({
-    objects: identities.map((identity) => ({
+    objects: objects.map((identity) => ({
       ...identity,
       hasVqueue: withVqueue.has(virtualObjectIdentityId(identity)),
     })),
-    truncated: rows.length > OBJECTS_LIMIT,
+    truncated,
   });
 }

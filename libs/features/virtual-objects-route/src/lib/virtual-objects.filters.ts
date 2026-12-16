@@ -1,14 +1,27 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import {
+  readStateFilters,
+  setStateFilters,
+  stateFilterParam,
+  stateFilterSchema,
+  toStateFilterItems,
+} from '@restate/features-state-object-route';
+import {
   QueryClause,
   readFilterClauses,
   type QueryClauseSchema,
   type QueryClauseType,
   writeFilterClauses,
 } from '@restate/ui-filter-builder';
+import { STATUS_QUERY_PARAM } from './virtual-objects.search';
 
 type VirtualObjectInstanceFilterItem =
   components['schemas']['VirtualObjectInstanceFilterItem'];
+
+const STATE_SECTION_PARAMS: Record<string, string> = {
+  sysFilter_service_key: 'filter_key',
+  sysFilter_scope: 'filter_scope',
+};
 
 const keyFilterSchema = {
   id: 'key',
@@ -30,23 +43,37 @@ const scopeFilterSchema = {
   type: 'STRING',
 } satisfies QueryClauseSchema<'STRING'>;
 
-export const VIRTUAL_OBJECT_FILTER_SCHEMA = [
+const IDENTITY_FILTER_SCHEMA = [
   keyFilterSchema,
   scopeFilterSchema,
+] satisfies QueryClauseSchema<QueryClauseType>[];
+
+export const VIRTUAL_OBJECT_FILTER_SCHEMA = [
+  ...IDENTITY_FILTER_SCHEMA,
+  stateFilterSchema,
 ] satisfies QueryClauseSchema<QueryClauseType>[];
 
 export function createVirtualObjectKeyFilter(input: string) {
   const value = input.trim();
   return value
-    ? new QueryClause(keyFilterSchema, { operation: 'CONTAINS', value })
+    ? new QueryClause<QueryClauseType>(keyFilterSchema, {
+        operation: 'CONTAINS',
+        value,
+      })
     : undefined;
 }
 
-export function readVirtualObjectFilters(
-  searchParams: URLSearchParams,
-  schema: QueryClauseSchema<QueryClauseType>[],
-) {
-  const clauses = readFilterClauses(searchParams, schema);
+function hasSupportedOperation(clause: QueryClause<QueryClauseType>) {
+  return clause.operations.some(
+    ({ value }) => value === clause.value.operation,
+  );
+}
+
+export function readVirtualObjectFilters(searchParams: URLSearchParams) {
+  const clauses: QueryClause<QueryClauseType>[] = [
+    ...readFilterClauses(searchParams, IDENTITY_FILTER_SCHEMA),
+    ...readStateFilters(searchParams),
+  ];
   if (clauses.length > 0) return clauses;
   const legacyFilter = createVirtualObjectKeyFilter(
     searchParams.get('q') ?? '',
@@ -58,7 +85,13 @@ export function writeVirtualObjectFilters(
   searchParams: URLSearchParams,
   clauses: QueryClause<QueryClauseType>[],
 ) {
-  const next = writeFilterClauses(searchParams, clauses);
+  const status = searchParams.get(STATUS_QUERY_PARAM);
+  const next = writeFilterClauses(
+    searchParams,
+    clauses.filter(({ type }) => type !== 'KEY_VALUE'),
+  );
+  setStateFilters(next, clauses);
+  if (status) next.set(STATUS_QUERY_PARAM, status);
   next.delete('q');
   return next;
 }
@@ -66,23 +99,48 @@ export function writeVirtualObjectFilters(
 export function toVirtualObjectFilters(
   clauses: QueryClause<QueryClauseType>[],
 ) {
-  return clauses.flatMap((clause) => {
-    const operation = clause.value.operation;
-    if (
-      !clause.isValid ||
-      !operation ||
-      !clause.operations.some((candidate) => candidate.value === operation) ||
-      typeof clause.value.value !== 'string'
-    ) {
-      return [];
+  return {
+    filters: clauses.flatMap((clause) => {
+      const { operation, value } = clause.value;
+      return clause.type !== 'KEY_VALUE' &&
+        clause.isValid &&
+        hasSupportedOperation(clause) &&
+        typeof value === 'string'
+        ? [
+            {
+              field: clause.id,
+              type: 'STRING',
+              operation,
+              value,
+            } as VirtualObjectInstanceFilterItem,
+          ]
+        : [];
+    }),
+    stateFilters: toStateFilterItems(clauses),
+  };
+}
+
+export function fromStateSectionSearch(
+  searchParams: URLSearchParams,
+  keyParam: 'filter_key' | 'filter_id' = 'filter_key',
+) {
+  const params = new URLSearchParams();
+  for (const [param, value] of searchParams) {
+    const identityParam = STATE_SECTION_PARAMS[param];
+    if (identityParam) {
+      params.set(identityParam, value);
+    } else if (param.startsWith('filter_')) {
+      params.set(stateFilterParam(param.slice('filter_'.length)), value);
     }
-    return [
-      {
-        field: clause.id,
-        type: 'STRING',
-        operation,
-        value: clause.value.value,
-      } as VirtualObjectInstanceFilterItem,
-    ];
-  });
+  }
+  const supported = writeVirtualObjectFilters(
+    new URLSearchParams(),
+    readVirtualObjectFilters(params).filter(hasSupportedOperation),
+  );
+  return new URLSearchParams(
+    Array.from(supported, ([param, value]) => [
+      param === 'filter_key' ? keyParam : param,
+      value,
+    ]),
+  );
 }

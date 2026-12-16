@@ -163,6 +163,13 @@ export const STATUS_STYLE: Record<
     stroke: 'var(--background-color-warning)',
     color: 'var(--background-color-warning)',
   },
+  idle: {
+    fill: 'var(--background-color-emphasis)',
+    fillLight: 'var(--background-color-surface)',
+    fillDark: 'var(--background-color-strong)',
+    stroke: 'var(--border-color-strong)',
+    color: 'var(--background-color-neutral)',
+  },
 };
 
 export const DEFAULT_STYLE: (typeof STATUS_STYLE)[string] = {
@@ -198,6 +205,7 @@ export const STATUS_LABELS: Record<string, string> = {
   killed: 'Killed',
   'backing-off': 'Backing off',
   paused: 'Paused',
+  idle: 'Idle',
 };
 
 for (const status of Object.keys(STATUS_STYLE)) {

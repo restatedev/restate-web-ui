@@ -32,7 +32,6 @@ import {
   InvocationsSidebarItem,
   WorkflowsSidebarItem,
   VirtualObjectsSidebarItem,
-  StateSidebarItem,
   LimitsSidebarItem,
   IntrospectionSidebarItem,
 } from '@restate/util-sidebar-nav';
@@ -406,7 +405,6 @@ function SidebarPanels() {
         <VirtualObjectsSidebarItem
           preserveSearchParams={PRESERVED_QUERY_PARAMS}
         />
-        <StateSidebarItem preserveSearchParams={PRESERVED_QUERY_PARAMS} />
         <LimitsSidebarItem preserveSearchParams={PRESERVED_QUERY_PARAMS} />
         <IntrospectionSidebarItem
           preserveSearchParams={PRESERVED_QUERY_PARAMS}
@@ -425,7 +423,6 @@ function TopbarPanels() {
     { href: '/invocations', label: 'Invocations' },
     { href: '/workflows', label: 'Workflows' },
     { href: '/virtual-objects', label: 'Virtual Objects' },
-    { href: '/state', label: 'State' },
     { href: '/flow-control/rules', label: 'Flow control' },
     { href: '/introspection', label: 'Introspection' },
   ];

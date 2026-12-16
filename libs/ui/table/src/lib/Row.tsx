@@ -144,7 +144,7 @@ const cellStyles = tv({
 export type CellAlign = 'middle' | 'top' | 'bottom' | 'baseline';
 export type CellOverflow = 'hidden' | 'visible';
 
-export interface CellProps extends Pick<AriaCellProps, 'id'> {
+export interface CellProps extends Pick<AriaCellProps, 'id' | 'colSpan'> {
   align?: CellAlign;
   overflow?: CellOverflow;
   numeric?: boolean;

@@ -223,6 +223,7 @@ export function InvocationStatusBadge({
   density,
   details,
   size,
+  label = STATUS_LABEL[status],
   children,
 }: PropsWithChildren<{
   status: InvocationComputedStatus2;
@@ -237,6 +238,7 @@ export function InvocationStatusBadge({
   /** Shows on hover over the status label. */
   details?: ReactNode;
   size?: 'xs';
+  label?: string;
 }>) {
   const variant = getBadgeVariant(status, isRetrying);
   const isCompact = useInvocationTableLook() === 'compact';
@@ -260,11 +262,11 @@ export function InvocationStatusBadge({
     >
       {details ? (
         <HoverTooltip className={labelTriggerStyles()} content={details}>
-          {STATUS_LABEL[status]}
+          {label}
         </HoverTooltip>
       ) : (
         <Ellipsis visible={status === 'running' && !isCompact && !isFit}>
-          {STATUS_LABEL[status]}
+          {label}
         </Ellipsis>
       )}
       {children}

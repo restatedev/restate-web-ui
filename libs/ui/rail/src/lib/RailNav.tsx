@@ -33,7 +33,6 @@ export interface RailNavItem {
   href: string;
   leading?: ReactNode;
   count?: ReactNode;
-  replace?: boolean;
 }
 
 export interface RailNavGroup {
@@ -41,7 +40,6 @@ export interface RailNavGroup {
   title: string;
   items: RailNavItem[];
   summary?: ReactNode;
-  action?: ReactNode;
 }
 
 const linkStyles = tv({
@@ -104,7 +102,6 @@ function RailNavLink({
   return (
     <Link
       href={item.href}
-      routerOptions={item.replace ? { replace: true } : undefined}
       preserveQueryParams={false}
       aria-current={isSelected ? 'page' : undefined}
       className={linkStyles({ isActive: isSelected })}
@@ -193,9 +190,7 @@ export function RailNav({
             action={
               index === 0 && searchLabel ? (
                 <RailSearchButton search={search} label={searchLabel} />
-              ) : (
-                group.action
-              )
+              ) : undefined
             }
           >
             {index === 0 && searchLabel && (
@@ -266,12 +261,7 @@ export function RailNavPicker({
               onSelect={onSelect}
             >
               {group.items.map((item) => (
-                <DropdownItem
-                  key={item.id}
-                  value={item.id}
-                  href={item.href}
-                  routerOptions={item.replace ? { replace: true } : undefined}
-                >
+                <DropdownItem key={item.id} value={item.id} href={item.href}>
                   <span className={s.pickerLabel()}>{item.label}</span>
                 </DropdownItem>
               ))}

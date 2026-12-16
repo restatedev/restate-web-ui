@@ -15,6 +15,8 @@ import {
   parseStructuredStringFilters,
   structuredStringFilterClause,
 } from './structuredStringFilters.js';
+import { findObjectsWithState } from './listObjectsWithState.js';
+import { targetKeysCondition } from './virtualObjectInstances.js';
 
 const WORKFLOW_RUN_LIMIT = 50;
 const WORKFLOW_RUN_QUERY_LIMIT = WORKFLOW_RUN_LIMIT + 1;
@@ -161,17 +163,42 @@ export async function listWorkflowRuns(
     id: 'target_service_key',
     scope: 'scope',
   });
+  const withState = args.stateFilters?.length
+    ? await findObjectsWithState(
+        this,
+        [service],
+        parsedFilters.filters.map((filter) => ({
+          ...filter,
+          field: filter.field === 'id' ? 'key' : filter.field,
+        })),
+        args.stateFilters,
+      )
+    : undefined;
+  if (withState && 'error' in withState) {
+    return new Response(withState.error, { status: 400 });
+  }
+  if (withState?.objects.length === 0) {
+    return Response.json({
+      rows: [],
+      limit: WORKFLOW_RUN_LIMIT,
+      truncated: false,
+    } satisfies ListWorkflowRunsResponse);
+  }
+  const stateClause = withState
+    ? `\n      AND ${targetKeysCondition(withState.objects)}`
+    : '';
   const { rows: candidateRows } = await this.query(
     `SELECT id
     FROM sys_invocation_status
     WHERE target_service_name = ${quoteSqlString(service)}
       AND target_service_ty = 'workflow'
-      AND target_handler_name = ${quoteSqlString(handlers.run)}${nonNullIdClause}${searchClause}${filterClause}
+      AND target_handler_name = ${quoteSqlString(handlers.run)}${nonNullIdClause}${searchClause}${filterClause}${stateClause}
     ORDER BY created_at DESC NULLS LAST
     LIMIT ${WORKFLOW_RUN_QUERY_LIMIT}`,
     'workflows/runs-page',
   );
-  const truncated = candidateRows.length > WORKFLOW_RUN_LIMIT;
+  const truncated =
+    candidateRows.length > WORKFLOW_RUN_LIMIT || Boolean(withState?.truncated);
   const ids = candidateRows
     .slice(0, WORKFLOW_RUN_LIMIT)
     .map((row) => String(row['id']));

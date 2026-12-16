@@ -392,7 +392,7 @@ export const QUERY_DEFINITIONS = {
   },
   'state/objects-of-services': {
     description:
-      'Find objects with state across services, optionally only those whose values match state filters, for the Virtual Objects list.',
+      'Find objects with state across services, optionally only those whose values match state filters, for the Virtual Objects and Workflows lists.',
     shape:
       'SELECT DISTINCT service_name, service_key, scope FROM state WHERE service_name IN (…) [AND <filters>] [AND key = ? AND <value_utf8 filter>] [INTERSECT SELECT …] LIMIT 1001',
     tables: ['state'],
@@ -406,7 +406,7 @@ export const QUERY_DEFINITIONS = {
   },
   'state/previews': {
     description:
-      'Fetch the smallest state entries, the number of keys and the total size of each object on a page of the Virtual Objects list.',
+      'Fetch the smallest state entries, the number of keys and the total size of each object on a page of the Virtual Objects or Workflows list.',
     shape:
       'SELECT … FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY service_name, service_key, scope ORDER BY value_length, key) AS position, COUNT(*) OVER (PARTITION BY …), SUM(value_length) OVER (PARTITION BY …) FROM (SELECT service_name, service_key, scope, key, value_length, CASE value_length <= 2048 THEN value END FROM state WHERE <service, scope and key list> LIMIT 50000)) WHERE position <= 4',
     tables: ['state'],
@@ -663,7 +663,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Select the most recent workflow-run invocation ids matching search and filters for the Workflow runs table.',
     shape:
-      "SELECT id FROM sys_invocation_status WHERE target_service_name = ? AND target_service_ty = 'workflow' AND target_handler_name = ? [AND <search LIKE>] [AND <filters>] ORDER BY created_at DESC NULLS LAST LIMIT 51",
+      "SELECT id FROM sys_invocation_status WHERE target_service_name = ? AND target_service_ty = 'workflow' AND target_handler_name = ? [AND <search LIKE>] [AND <filters>] [AND <scope and key list>] ORDER BY created_at DESC NULLS LAST LIMIT 51",
     tables: ['sys_invocation_status'],
   },
 } as const satisfies Record<string, QueryDefinition>;

@@ -33,13 +33,7 @@
       "path": "../../libs/features/workflows-route/tsconfig.lib.json"
     },
     {
-      "path": "../../libs/features/state-object-route/tsconfig.lib.json"
-    },
-    {
       "path": "../../libs/features/virtual-objects-route/tsconfig.lib.json"
-    },
-    {
-      "path": "../../libs/features/state-route/tsconfig.lib.json"
     },
     {
       "path": "../../libs/features/service-route/tsconfig.lib.json"

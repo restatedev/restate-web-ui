@@ -11,6 +11,15 @@ import {
 } from '@restate/features-invocation-ui';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
+  canExpandState,
+  StateEntryRows,
+  stateObjectId,
+  StatePreviewContent,
+  StateRowKey,
+  useStatePreviews,
+  withStateValueFilter,
+} from '@restate/features-state-object-route';
+import {
   workflowRunHref,
   WorkflowRunTarget,
   type WorkflowRunIdentity,
@@ -44,7 +53,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import type { Key } from 'react-aria-components';
 import { Form, useNavigate, useSearchParams } from 'react-router';
 import {
   readWorkflowFilters,
@@ -70,6 +80,7 @@ type ColumnId =
   | 'identity'
   | 'status'
   | 'createdAt'
+  | 'state'
   | 'limit_key'
   | 'invocation'
   | 'actions';
@@ -84,6 +95,7 @@ const COLUMNS = [
     id: 'identity',
     name: 'Workflow run',
     isRowHeader: true,
+    defaultWidth: 264,
     minWidth: 200,
   },
   { id: 'status', name: 'Status', defaultWidth: 205, minWidth: 180 },
@@ -94,6 +106,7 @@ const COLUMNS = [
     minWidth: 80,
     maxWidth: 160,
   },
+  { id: 'state', name: 'State', defaultWidth: '1fr', minWidth: 160 },
   {
     ...INVOCATION_TABLE_COLUMN_CONFIG.limit_key,
     id: 'limit_key' as const,
@@ -113,6 +126,10 @@ const COLUMNS = [
     hideLabel: true,
   },
 ] satisfies PanelTableColumn<ColumnId>[];
+
+const COLUMNS_WITHOUT_LIMIT_KEY = COLUMNS.filter(
+  ({ id }) => id !== 'limit_key',
+);
 
 function workflowIdentity(
   service: string,
@@ -158,11 +175,7 @@ export function WorkflowRuns({
   const { baseUrl } = useRestateContext();
   const searchString = searchParams.toString();
   const committedFilters = useMemo(
-    () =>
-      readWorkflowFilters(
-        new URLSearchParams(searchString),
-        WORKFLOW_FILTER_SCHEMA,
-      ),
+    () => readWorkflowFilters(new URLSearchParams(searchString)),
     [searchString],
   );
   const filterQuery = useFilterBuilder(committedFilters);
@@ -179,11 +192,11 @@ export function WorkflowRuns({
       0,
     );
   }, []);
-  const filters = useMemo(
+  const { filters, stateFilters } = useMemo(
     () => toWorkflowFilters(committedFilters),
     [committedFilters],
   );
-  const hasFilters = filters.length > 0;
+  const hasFilters = committedFilters.length > 0;
   const openScope = filters.find(
     ({ field, operation }) => field === 'scope' && operation === 'EQUALS',
   )?.value;
@@ -205,21 +218,56 @@ export function WorkflowRuns({
     error: runsError,
     isFetching: isRunsFetching,
     refetch: refetchRuns,
-  } = useListWorkflowRuns(service, filters.length > 0 ? { filters } : {}, {
-    enabled: Boolean(service),
-    refetchOnMount: true,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    staleTime: 0,
-  });
+  } = useListWorkflowRuns(
+    service,
+    {
+      ...(filters.length > 0 ? { filters } : {}),
+      ...(stateFilters.length > 0 ? { stateFilters } : {}),
+    },
+    {
+      enabled: Boolean(service),
+      refetchOnMount: true,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      staleTime: 0,
+    },
+  );
   const items = useMemo<WorkflowRunRow[]>(
     () =>
       (data?.rows ?? []).map((row) => ({
         ...row,
-        id: JSON.stringify([row.id, row.scope]),
+        id: stateObjectId({ service, key: row.id, scope: row.scope }),
         workflowId: row.id,
       })),
-    [data?.rows],
+    [data?.rows, service],
+  );
+  const { states, refetch: refetchStates } = useStatePreviews(
+    useMemo(
+      () => [
+        items.map(({ workflowId, scope }) => ({
+          service,
+          key: workflowId,
+          scope,
+        })),
+      ],
+      [items, service],
+    ),
+  );
+  const hasLimitKeys = items.some(({ runInvocation }) =>
+    Boolean(runInvocation.limit_key),
+  );
+  const [expandedKeys, setExpandedKeys] = useState<Set<Key>>(() => new Set());
+  const filterByValue = useCallback(
+    (stateKey: string, value: string) =>
+      setSearchParams(
+        (current) =>
+          writeWorkflowFilters(
+            current,
+            withStateValueFilter(committedFilters, stateKey, value),
+          ),
+        { preventScrollReset: true },
+      ),
+    [committedFilters, setSearchParams],
   );
   const isLoading = isServicesPending || (Boolean(service) && isRunsFetching);
   const error = servicesError ?? runsError;
@@ -284,7 +332,10 @@ export function WorkflowRuns({
                   isRunsFetching ? 'Refreshing Workflows' : 'Refresh Workflows'
                 }
                 size="lg"
-                onClick={() => void refetchRuns()}
+                onClick={() => {
+                  void refetchRuns();
+                  refetchStates();
+                }}
                 disabled={!service || isRunsFetching}
               >
                 <Icon name={IconName.Retry} className={toolbar.refreshIcon()} />
@@ -313,9 +364,32 @@ export function WorkflowRuns({
                 <InvocationTableLookContext.Provider value="compact">
                   <PanelTable
                     aria-label="Workflow runs"
-                    columns={COLUMNS}
-                    columnWidthsStorageKey="workflow-runs-user-col-widths-v2"
+                    key={hasLimitKeys ? 'limit-key' : 'default'}
+                    columns={hasLimitKeys ? COLUMNS : COLUMNS_WITHOUT_LIMIT_KEY}
+                    columnWidthsStorageKey={
+                      hasLimitKeys
+                        ? 'workflow-runs-limit-key-user-col-widths-v3'
+                        : 'workflow-runs-user-col-widths-v3'
+                    }
                     items={items}
+                    treeColumn="identity"
+                    expandedKeys={expandedKeys}
+                    onExpandedChange={(keys) => setExpandedKeys(new Set(keys))}
+                    renderChildRows={(item, tableColumns) => {
+                      const state = states.get(item.id);
+                      return canExpandState(state) ? (
+                        <StateEntryRows
+                          rowId={item.id}
+                          service={service}
+                          serviceKey={item.workflowId}
+                          scope={item.scope}
+                          state={state}
+                          columns={tableColumns}
+                          isExpanded={expandedKeys.has(item.id)}
+                          onFilter={filterByValue}
+                        />
+                      ) : null;
+                    }}
                     isLoading={isLoading}
                     numOfRows={Math.max(items.length, 6)}
                     bodyDependencies={[
@@ -323,7 +397,10 @@ export function WorkflowRuns({
                       searchString,
                       isRunsFetching,
                       error,
+                      expandedKeys,
+                      states,
                     ]}
+                    rowDependencies={[expandedKeys, states]}
                     onRowAction={(rowId) => {
                       const item = items.find(({ id }) => id === String(rowId));
                       if (item) {
@@ -388,6 +465,17 @@ export function WorkflowRuns({
                           </Cell>
                         );
                       }
+                      if (column.id === 'state') {
+                        return (
+                          <Cell>
+                            {!expandedKeys.has(item.id) && (
+                              <StatePreviewContent
+                                state={states.get(item.id)}
+                              />
+                            )}
+                          </Cell>
+                        );
+                      }
                       if (column.id === 'invocation') {
                         return (
                           <Cell overflow="visible">
@@ -419,16 +507,19 @@ export function WorkflowRuns({
                       const identity = workflowIdentity(service, item);
                       return (
                         <Cell overflow="visible">
-                          <WorkflowRunTarget
-                            identity={identity}
-                            href={workflowRunRouteHref(
-                              baseUrl,
-                              identity,
-                              searchParams,
-                            )}
-                            showService={false}
-                            density="tight"
-                          />
+                          <StateRowKey state={states.get(item.id)}>
+                            <WorkflowRunTarget
+                              identity={identity}
+                              href={workflowRunRouteHref(
+                                baseUrl,
+                                identity,
+                                searchParams,
+                              )}
+                              showService={false}
+                              density="tight"
+                              containerClassName="max-w-full min-w-0"
+                            />
+                          </StateRowKey>
                         </Cell>
                       );
                     }}
@@ -443,7 +534,8 @@ export function WorkflowRuns({
                       <span className="font-medium text-tertiary">
                         {data.rows.length}
                       </span>{' '}
-                      most recent runs; more exist.
+                      {stateFilters.length > 0 ? 'matching' : 'most recent'}{' '}
+                      runs; more exist.
                     </span>
                   ) : (
                     <span>

@@ -1836,6 +1836,7 @@ function combineStatePreviews(
     data: results.map(({ data }) => data),
     errors: results.map(({ error }) => error),
     isFetching: results.some(({ isFetching }) => isFetching),
+    refetch: () => results.forEach(({ refetch }) => void refetch()),
   };
 }
 

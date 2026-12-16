@@ -86,13 +86,30 @@ function anyOf(conditions: string[]) {
     : `(${conditions.join(' OR ')})`;
 }
 
-export function lockNamesCondition(objects: VirtualObjectIdentity[]) {
+function perScopeCondition(
+  objects: VirtualObjectIdentity[],
+  condition: (objects: VirtualObjectIdentity[]) => string,
+) {
   return anyOf(
     Array.from(
       groupByScope(objects),
-      ([scope, group]) =>
-        `(${scopeCondition(scope)} AND lock_name IN (${quotedList(group.map(lockNameOf))}))`,
+      ([scope, group]) => `(${scopeCondition(scope)} AND ${condition(group)})`,
     ),
+  );
+}
+
+export function lockNamesCondition(objects: VirtualObjectIdentity[]) {
+  return perScopeCondition(
+    objects,
+    (group) => `lock_name IN (${quotedList(group.map(lockNameOf))})`,
+  );
+}
+
+export function targetKeysCondition(objects: VirtualObjectIdentity[]) {
+  return perScopeCondition(
+    objects,
+    (group) =>
+      `target_service_key IN (${quotedList(group.map(({ key }) => key))})`,
   );
 }
 

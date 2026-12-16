@@ -3338,6 +3338,8 @@ export interface components {
       /** @description Substring matched against the Workflow id and scope. */
       search?: string;
       filters?: components['schemas']['WorkflowRunFilterItem'][];
+      /** @description The field is the state key. A text value also matches the same JSON string. */
+      stateFilters?: components['schemas']['FilterItem'][];
     };
     WorkflowRunSummary: {
       /** @description Workflow id. */

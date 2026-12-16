@@ -1,7 +1,3 @@
-import { state } from '@restate/features-state-route';
+import { stateRedirect } from '@restate/features-virtual-objects-route';
 
-export function meta() {
-  return [{ title: 'Restate - State' }];
-}
-
-export default state.Component;
+export default stateRedirect.Component;

@@ -4639,6 +4639,11 @@
             "items": {
               "$ref": "#/components/schemas/WorkflowRunFilterItem"
             }
+          },
+          "stateFilters": {
+            "type": "array",
+            "description": "The field is the state key. A text value also matches the same JSON string.",
+            "items": { "$ref": "#/components/schemas/FilterItem" }
           }
         }
       },
