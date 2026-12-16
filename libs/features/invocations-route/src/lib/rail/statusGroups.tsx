@@ -1,5 +1,3 @@
-import { DEFAULT_STYLE, STATUS_STYLE } from '@restate/features-status-chart';
-import { tv } from '@restate/util-styles';
 import {
   hiddenStatus,
   isOptionalStatus,
@@ -32,35 +30,6 @@ const PROBLEM_TONES: Record<string, RailCountTone> = {
 export function countTone(name: string, count: number): RailCountTone {
   if (count === 0) return 'empty';
   return PROBLEM_TONES[name] ?? 'neutral';
-}
-
-const styles = tv({
-  slots: {
-    bullet:
-      'h-3 w-3 shrink-0 rounded-full border-[1.5px] shadow-[inset_0_1px_0_0_--theme(--box-shadow-color-highlight/35%)] swatch',
-  },
-  variants: {
-    isEmpty: { true: { bullet: 'opacity-60' } },
-    dashed: { true: { bullet: 'border-dashed' } },
-  },
-});
-
-export function StatusBullet({
-  name,
-  isEmpty,
-}: {
-  name: string;
-  isEmpty?: boolean;
-}) {
-  const style = STATUS_STYLE[name] ?? DEFAULT_STYLE;
-  const s = styles({ dashed: Boolean(style.borderType), isEmpty });
-  return (
-    <span
-      aria-hidden
-      className={s.bullet()}
-      style={{ backgroundColor: style.fillLight, borderColor: style.stroke }}
-    />
-  );
 }
 
 export function orderedStatuses(

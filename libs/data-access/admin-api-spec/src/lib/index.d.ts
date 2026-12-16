@@ -887,7 +887,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/query/virtual-objects/{service}/instances': {
+  '/query/virtual-objects': {
     parameters: {
       query?: never;
       header?: never;
@@ -898,9 +898,29 @@ export interface paths {
     put?: never;
     /**
      * List virtual object instances
-     * @description Returns a bounded set of virtual object identities discovered from state and pending work. Pending work includes unfinished exclusive and shared invocations, plus state-mutation entries when virtual queues are available. An inactive instance without state cannot be enumerated. By default the candidate sources remain bounded and unordered. The optional backlog sort performs an exact service-wide aggregate before selecting the largest backlogs.
+     * @description Lists the Virtual Object instances of the given services that have a VQueue, one row per instance, with the status of the instance and its inbox size. A VQueue stays until the last finished invocation of the instance expires. Instances that only have state are listed by `/query/state/objects`.
      */
     post: operations['list_virtual_object_instances'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/query/virtual-objects/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Count virtual object instances by status
+     * @description Counts the instances that `/query/virtual-objects` lists for the same population, by status.
+     */
+    post: operations['summarize_virtual_object_instances'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1281,6 +1301,46 @@ export interface paths {
     get: operations['get_state_storage_size'];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/query/state/objects': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * List objects with state
+     * @description Returns up to 1,000 objects of the given services that have state, in no particular order, and says which of them have a VQueue. With state filters, returns only the objects whose values match all of them.
+     */
+    post: operations['list_objects_with_state'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/query/state/previews': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Preview the state of several objects
+     * @description Returns the smallest state entries of each object, with the number of keys and their total size. Values larger than 2 KiB are left out.
+     */
+    post: operations['preview_state'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3169,41 +3229,101 @@ export interface components {
       operation: 'EQUALS' | 'CONTAINS';
       value: string;
     };
-    ListVirtualObjectInstancesRequest: {
-      /** @description Known identities to force into the bounded result when they match the active search and filters. Candidates receive the same backlog and lock hydration as discovered identities. */
-      candidates?: components['schemas']['VirtualObjectInstanceCandidate'][];
-      /** @description Substring matched against the object key and scope. */
-      search?: string;
+    ListVirtualObjectInstancesRequest: components['schemas']['VirtualObjectInstancesPopulation'] & {
+      status?: components['schemas']['VirtualObjectInstanceStatus'];
+      sort?: components['schemas']['VirtualObjectInstancesSort'];
+      cursor?: components['schemas']['VirtualObjectInstancesCursor'];
+    };
+    VirtualObjectInstancesPopulation: {
+      services: string[];
       filters?: components['schemas']['VirtualObjectInstanceFilterItem'][];
-      /** @description Omit to use the default order: descending backlog when the server tracks status gauges, otherwise unordered. Send null for unordered. */
-      sort?: components['schemas']['VirtualObjectInstanceSort'] | null;
+      /** @description Restricts the instances to these objects, for example to the ones that match a state filter. */
+      objects?: components['schemas']['VirtualObjectIdentity'][];
     };
-    VirtualObjectInstanceCandidate: {
+    VirtualObjectIdentity: {
+      service: string;
       key: string;
+      /** @description Part of the object identity. Omitted for an unscoped object. */
       scope?: string;
     };
-    /** @description Descending backlog order. Aggregates the service's backlog before applying the response limit. */
-    VirtualObjectInstanceSort: {
+    /**
+     * @description Status of the invocation that holds the object lock. `queued` when invocations wait and nothing holds the lock, `idle` when the object has no unfinished invocations.
+     * @enum {string}
+     */
+    VirtualObjectInstanceStatus:
+      | 'running'
+      | 'backing-off'
+      | 'paused'
+      | 'suspended'
+      | 'queued'
+      | 'idle';
+    VirtualObjectInstancesSort: {
       /** @enum {string} */
-      field: 'backlog';
+      field: 'last_enqueued_at' | 'inbox';
       /** @enum {string} */
-      order: 'DESC';
+      order: 'ASC' | 'DESC';
     };
-    VirtualObjectInstanceSummary: {
-      key: string;
-      /** @description Part of the virtual object identity. Omitted for an unscoped object. */
-      scope?: string;
-      /** @description Number of exclusive entries waiting for the object lock. The current lock holder and shared invocations are excluded. */
-      backlog: number;
-      lockHolder?: components['schemas']['VirtualObjectLockHolder'];
+    /** @description The last row of the previous page. */
+    VirtualObjectInstancesCursor: components['schemas']['VirtualObjectIdentity'] & {
+      inbox: number;
+      /** Format: date-time */
+      lastEnqueuedAt?: string;
+    };
+    VirtualObjectInstance: components['schemas']['VirtualObjectIdentity'] & {
+      status: components['schemas']['VirtualObjectInstanceStatus'];
+      /** @description Handler of the invocation that holds the object lock. */
+      handler?: string;
+      /** @description Number of invocations and state mutations waiting for the object lock. The lock holder is excluded. */
+      inbox: number;
+      /** Format: date-time */
+      lastEnqueuedAt?: string;
     };
     ListVirtualObjectInstancesResponse: {
-      /** @description Virtual object instances, in the order described by `sort`. */
-      rows: components['schemas']['VirtualObjectInstanceSummary'][];
-      /** @description True when more matching identities exist than the bounded response contains. */
+      rows: components['schemas']['VirtualObjectInstance'][];
+      nextCursor?: components['schemas']['VirtualObjectInstancesCursor'];
+    };
+    VirtualObjectInstancesSummaryResponse: {
+      byStatus: {
+        running: number;
+        'backing-off': number;
+        paused: number;
+        suspended: number;
+        queued: number;
+        idle: number;
+      };
+    };
+    ListObjectsWithStateRequest: {
+      services: string[];
+      filters?: components['schemas']['VirtualObjectInstanceFilterItem'][];
+      /** @description The field is the state key. A text value also matches the same JSON string. */
+      stateFilters?: components['schemas']['FilterItem'][];
+    };
+    ObjectWithState: components['schemas']['VirtualObjectIdentity'] & {
+      hasVqueue: boolean;
+    };
+    ListObjectsWithStateResponse: {
+      objects: components['schemas']['ObjectWithState'][];
       truncated: boolean;
-      /** @description The order applied to `rows`; null when unordered. */
-      sort: components['schemas']['VirtualObjectInstanceSort'] | null;
+    };
+    PreviewStateRequest: {
+      objects: components['schemas']['VirtualObjectIdentity'][];
+    };
+    StatePreview: components['schemas']['VirtualObjectIdentity'] & {
+      numKeys: number;
+      /** @description Total size of the values in bytes. */
+      size: number;
+      entries: {
+        name: string;
+        /** Format: byte */
+        value?: string;
+        size: number;
+      }[];
+    };
+    PreviewStateResponse: {
+      /** @description Objects without state are left out. */
+      objects: components['schemas']['StatePreview'][];
+      /** @description True when the objects have too many state keys in total, so some of them may be missing or incomplete. */
+      truncated: boolean;
     };
     WorkflowRunFilterItem: {
       /** @enum {string} */
@@ -7543,10 +7663,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: never;
-      path: {
-        /** @description Virtual object service name */
-        service: string;
-      };
+      path?: never;
       cookie?: never;
     };
     requestBody: {
@@ -7555,7 +7672,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Virtual object instances */
+      /** @description List virtual object instances */
       200: {
         headers: {
           [name: string]: unknown;
@@ -7580,7 +7697,39 @@ export interface operations {
           'application/json': components['schemas']['ErrorDescriptionResponse'];
         };
       };
-      503: {
+    };
+  };
+  summarize_virtual_object_instances: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VirtualObjectInstancesPopulation'];
+      };
+    };
+    responses: {
+      /** @description Count virtual object instances by status */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VirtualObjectInstancesSummaryResponse'];
+        };
+      };
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+      500: {
         headers: {
           [name: string]: unknown;
         };
@@ -8851,6 +9000,86 @@ export interface operations {
         };
       };
       503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  list_objects_with_state: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ListObjectsWithStateRequest'];
+      };
+    };
+    responses: {
+      /** @description List objects with state */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListObjectsWithStateResponse'];
+        };
+      };
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  preview_state: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PreviewStateRequest'];
+      };
+    };
+    responses: {
+      /** @description Preview the state of several objects */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PreviewStateResponse'];
+        };
+      };
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+      500: {
         headers: {
           [name: string]: unknown;
         };

@@ -390,11 +390,25 @@ export const QUERY_DEFINITIONS = {
       'SELECT DISTINCT service_key, scope FROM state WHERE <filters> LIMIT 301',
     tables: ['state'],
   },
+  'state/objects-of-services': {
+    description:
+      'Find objects with state across services, optionally only those whose values match state filters, for the Virtual Objects list.',
+    shape:
+      'SELECT DISTINCT service_name, service_key, scope FROM state WHERE service_name IN (…) [AND <filters>] [AND key = ? AND <value_utf8 filter>] [INTERSECT SELECT …] LIMIT 1001',
+    tables: ['state'],
+  },
   'state/preview': {
     description:
       'Fetch a bounded preview of small state values for the visible page of state objects.',
     shape:
       'SELECT service_key, scope, key, value_length, value FROM state WHERE service_name = ? AND service_key IN (…) AND scope … AND value_length <= 2048 LIMIT 1500',
+    tables: ['state'],
+  },
+  'state/previews': {
+    description:
+      'Fetch the smallest state entries, the number of keys and the total size of each object on a page of the Virtual Objects list.',
+    shape:
+      'SELECT … FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY service_name, service_key, scope ORDER BY value_length, key) AS position, COUNT(*) OVER (PARTITION BY …), SUM(value_length) OVER (PARTITION BY …) FROM (SELECT service_name, service_key, scope, key, value_length, CASE value_length <= 2048 THEN value END FROM state WHERE <service, scope and key list> LIMIT 50000)) WHERE position <= 4',
     tables: ['state'],
   },
   'state/storage-size': {
@@ -425,53 +439,25 @@ export const QUERY_DEFINITIONS = {
       'SELECT service_name, scope, key, handler, kind, stage, status, num_entries FROM sys_virtual_object_stats [WHERE <service/scope/key/handler filters>]',
     tables: ['sys_virtual_object_stats'],
   },
-  'virtual-objects/backlogs-from-stats': {
+  'virtual-objects/backing-off-vqueues': {
     description:
-      'Sum inbox backlog per selected virtual object instance from the virtual object stats table.',
+      'Find the VQueues whose lock holder waits for its next attempt, so the Virtual Objects list can show those instances as backing off.',
     shape:
-      "SELECT key, scope, SUM(CASE WHEN stage = 'inbox' THEN num_entries ELSE 0 END) FROM sys_virtual_object_stats WHERE service_name = ? AND (<identity OR-list>) GROUP BY key, scope",
-    tables: ['sys_virtual_object_stats'],
+      "SELECT id FROM sys_vqueues WHERE stage = 'inbox' AND status = 'backing-off' AND has_lock = true [AND target_service_name IN (…)] LIMIT 10000",
+    tables: ['sys_vqueues'],
   },
-  'virtual-objects/backlogs-from-vqueue-meta': {
+  'virtual-objects/instances': {
     description:
-      'Sum inbox backlog per selected virtual object instance from VQueue metadata.',
+      'List one page of virtual object instances with their status and inbox size from VQueue metadata (Virtual Objects list).',
     shape:
-      'SELECT lock_name, scope, SUM(num_inbox) FROM sys_vqueue_meta WHERE [partition_key IN (…) AND] service_name = ? AND (<identity OR-list>) GROUP BY lock_name, scope',
+      'SELECT * FROM (SELECT service_name, lock_name, scope, CASE <status from SUM(num_*)> AS status, SUM(num_inbox) AS inbox, MAX(last_enqueued_at) FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL [AND <scope and lock_name list>] [AND <filters>] GROUP BY service_name, lock_name, scope) [WHERE [status = ?] [AND <cursor>]] ORDER BY last_enqueued_at|inbox ASC|DESC NULLS LAST, lock_name, scope LIMIT 251',
     tables: ['sys_vqueue_meta'],
   },
-  'virtual-objects/identities-by-backlog': {
+  'virtual-objects/instances-by-status': {
     description:
-      'Rank virtual object instances by inbox backlog when the Instances table sorts by backlog.',
+      'Count virtual object instances by status from VQueue metadata for the Virtual Objects list.',
     shape:
-      'SELECT lock_name, scope, SUM(num_inbox) AS backlog FROM sys_vqueue_meta WHERE service_name = ? AND num_inbox > 0 [AND <search/filters>] GROUP BY lock_name, scope ORDER BY backlog DESC, lock_name, scope LIMIT 51',
-    tables: ['sys_vqueue_meta'],
-  },
-  'virtual-objects/identities-from-invocations': {
-    description:
-      'Discover virtual object instances with non-completed invocations targeting them (Instances table).',
-    shape:
-      "SELECT DISTINCT [partition_key,] target_service_key, scope FROM sys_invocation_status WHERE target_service_name = ? AND target_service_ty = 'virtual_object' AND status <> 'completed' [AND <search/filters>] LIMIT 51",
-    tables: ['sys_invocation_status'],
-  },
-  'virtual-objects/instances-from-stats': {
-    description:
-      'List virtual object instances of a service from the virtual object stats table, unordered, to fill the Instances table after the objects with a backlog.',
-    shape:
-      'SELECT DISTINCT key, scope FROM sys_virtual_object_stats WHERE service_name = ? [AND <search/filters>] LIMIT 102',
-    tables: ['sys_virtual_object_stats'],
-  },
-  'virtual-objects/instances-with-backlog-from-stats': {
-    description:
-      'List the virtual object instances of a service with the largest inbox backlog from the virtual object stats table (Instances table).',
-    shape:
-      "SELECT key, scope, SUM(num_entries) AS backlog FROM sys_virtual_object_stats WHERE service_name = ? AND stage = 'inbox' [AND <search/filters>] GROUP BY key, scope ORDER BY backlog DESC LIMIT 51",
-    tables: ['sys_virtual_object_stats'],
-  },
-  'virtual-objects/identities-from-vqueue-meta': {
-    description:
-      'Discover virtual object instances with unfinished queue entries from VQueue metadata (Instances table).',
-    shape:
-      'SELECT DISTINCT [partition_key,] lock_name, scope FROM sys_vqueue_meta WHERE service_name = ? AND (num_inbox > 0 OR num_running > 0 OR …) [AND <search/filters>] LIMIT 51',
+      'SELECT status, COUNT(*) FROM (SELECT service_name, lock_name, scope, CASE <status from SUM(num_*)> AS status, … FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL [AND <scope and lock_name list>] [AND <filters>] GROUP BY service_name, lock_name, scope) GROUP BY status',
     tables: ['sys_vqueue_meta'],
   },
   'virtual-objects/inbox-count': {
@@ -488,12 +474,26 @@ export const QUERY_DEFINITIONS = {
       'SELECT acquired_by, acquired_at FROM sys_locks WHERE lock_name = ? AND scope … AND acquired_by IS NOT NULL LIMIT 1',
     tables: ['sys_locks'],
   },
-  'virtual-objects/locks-for-instances': {
+  'virtual-objects/lock-holder-handlers': {
     description:
-      'Fetch lock holders for the listed virtual object instances (Instances table).',
+      'Look up the handler names of the invocations that hold the locks of the listed virtual object instances.',
     shape:
-      'SELECT lock_name, scope, acquired_by, acquired_at FROM sys_locks WHERE acquired_by IS NOT NULL AND (<identity OR-list>)',
+      'SELECT id, target_handler_name FROM sys_invocation_status WHERE id IN (…)',
+    tables: ['sys_invocation_status'],
+  },
+  'virtual-objects/lock-holders': {
+    description:
+      'Find which invocations hold the locks of the listed virtual object instances.',
+    shape:
+      'SELECT lock_name, scope, acquired_by FROM sys_locks WHERE acquired_by IS NOT NULL AND <scope and lock_name list>',
     tables: ['sys_locks'],
+  },
+  'virtual-objects/objects-with-vqueue': {
+    description:
+      'Check which objects with state have a VQueue, so the Virtual Objects list can add the ones that have only state.',
+    shape:
+      'SELECT DISTINCT service_name, lock_name, scope FROM sys_vqueue_meta WHERE service_name IN (…) AND <scope and lock_name list>',
+    tables: ['sys_vqueue_meta'],
   },
   'virtual-objects/recent-invocation-ids': {
     description:

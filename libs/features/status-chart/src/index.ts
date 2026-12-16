@@ -8,4 +8,5 @@ export * from './lib/VQueueStageLegend';
 export * from './lib/BreakdownMode';
 export * from './lib/ChartControlTrigger';
 export * from './lib/ServiceStatusBar';
+export * from './lib/StatusBullet';
 export * from './lib/InvocationsBreakdownTooltipContent';

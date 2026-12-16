@@ -25,30 +25,35 @@ import {
   RailSearchField,
   useRailSearch,
 } from './RailSearch';
-import { RailSection } from './RailSection';
+import { RailSection, type RailSectionProps } from './RailSection';
 
 export interface RailNavItem {
   id: string;
   label: string;
   href: string;
+  leading?: ReactNode;
+  count?: ReactNode;
+  replace?: boolean;
 }
 
 export interface RailNavGroup {
   id: string;
   title: string;
   items: RailNavItem[];
+  summary?: ReactNode;
+  action?: ReactNode;
 }
 
 const linkStyles = tv({
   extend: sidebarSubLinkStyles,
-  base: 'h-7 w-full',
+  base: 'h-7 w-full gap-1.5',
 });
 
 const styles = tv({
   slots: {
     root: 'contents',
     list: 'flex min-w-0 flex-col gap-px',
-    label: 'min-w-0 truncate',
+    label: 'min-w-0 flex-1 truncate',
     empty: 'px-2.5 py-1 text-0.5xs text-subtle',
     loadingRow: 'flex h-7 items-center px-2.5',
     picker:
@@ -99,28 +104,33 @@ function RailNavLink({
   return (
     <Link
       href={item.href}
+      routerOptions={item.replace ? { replace: true } : undefined}
       preserveQueryParams={false}
       aria-current={isSelected ? 'page' : undefined}
       className={linkStyles({ isActive: isSelected })}
       onClick={() => onSelect?.(item.id)}
     >
+      {item.leading}
       <span className={s.label()} title={item.label}>
         {item.label}
       </span>
+      {item.count}
     </Link>
   );
 }
 
 export interface RailNavProps {
+  variant?: RailSectionProps['variant'];
   groups: RailNavGroup[];
   selectedId?: string;
   isLoading?: boolean;
-  searchLabel: string;
+  searchLabel?: string;
   emptyLabel?: (query: string) => ReactNode;
   onSelect?: (id: string) => void;
 }
 
 export function RailNav({
+  variant,
   groups,
   selectedId,
   isLoading,
@@ -150,7 +160,7 @@ export function RailNav({
   if (isLoading && shownGroups.length === 0) {
     const title = groups[0]?.title ?? '';
     return (
-      <RailSection title={title}>
+      <RailSection variant={variant} title={title}>
         <div aria-hidden className={s.list()}>
           {LOADING_WIDTHS.map((width) => (
             <span key={width} className={s.loadingRow()}>
@@ -177,14 +187,18 @@ export function RailNav({
         return (
           <RailSection
             key={group.id}
+            variant={variant}
             title={group.title}
+            summary={group.summary}
             action={
-              index === 0 ? (
+              index === 0 && searchLabel ? (
                 <RailSearchButton search={search} label={searchLabel} />
-              ) : undefined
+              ) : (
+                group.action
+              )
             }
           >
-            {index === 0 && (
+            {index === 0 && searchLabel && (
               <RailSearchField search={search} label={searchLabel} />
             )}
             {visible.length > 0 && (
@@ -252,7 +266,12 @@ export function RailNavPicker({
               onSelect={onSelect}
             >
               {group.items.map((item) => (
-                <DropdownItem key={item.id} value={item.id} href={item.href}>
+                <DropdownItem
+                  key={item.id}
+                  value={item.id}
+                  href={item.href}
+                  routerOptions={item.replace ? { replace: true } : undefined}
+                >
                   <span className={s.pickerLabel()}>{item.label}</span>
                 </DropdownItem>
               ))}

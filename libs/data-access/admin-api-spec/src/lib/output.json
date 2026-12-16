@@ -3052,24 +3052,13 @@
         }
       }
     },
-    "/query/virtual-objects/{service}/instances": {
+    "/query/virtual-objects": {
       "post": {
         "tags": ["query-virtual-objects"],
         "summary": "List virtual object instances",
-        "description": "Returns a bounded set of virtual object identities discovered from state and pending work. Pending work includes unfinished exclusive and shared invocations, plus state-mutation entries when virtual queues are available. An inactive instance without state cannot be enumerated. By default the candidate sources remain bounded and unordered. The optional backlog sort performs an exact service-wide aggregate before selecting the largest backlogs.",
+        "description": "Lists the Virtual Object instances of the given services that have a VQueue, one row per instance, with the status of the instance and its inbox size. A VQueue stays until the last finished invocation of the instance expires. Instances that only have state are listed by `/query/state/objects`.",
         "operationId": "list_virtual_object_instances",
         "security": [],
-        "parameters": [
-          {
-            "name": "service",
-            "in": "path",
-            "description": "Virtual object service name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3082,7 +3071,7 @@
         },
         "responses": {
           "200": {
-            "description": "Virtual object instances",
+            "description": "List virtual object instances",
             "content": {
               "application/json": {
                 "schema": {
@@ -3110,8 +3099,49 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/query/virtual-objects/summary": {
+      "post": {
+        "tags": ["query-virtual-objects"],
+        "summary": "Count virtual object instances by status",
+        "description": "Counts the instances that `/query/virtual-objects` lists for the same population, by status.",
+        "operationId": "summarize_virtual_object_instances",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VirtualObjectInstancesPopulation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Count virtual object instances by status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VirtualObjectInstancesSummaryResponse"
+                }
+              }
+            }
           },
-          "503": {
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          },
+          "500": {
             "description": "",
             "content": {
               "application/json": {
@@ -4997,6 +5027,108 @@
             }
           },
           "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/query/state/objects": {
+      "post": {
+        "tags": ["query-state"],
+        "summary": "List objects with state",
+        "description": "Returns up to 1,000 objects of the given services that have state, in no particular order, and says which of them have a VQueue. With state filters, returns only the objects whose values match all of them.",
+        "operationId": "list_objects_with_state",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListObjectsWithStateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "List objects with state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListObjectsWithStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/query/state/previews": {
+      "post": {
+        "tags": ["query-state"],
+        "summary": "Preview the state of several objects",
+        "description": "Returns the smallest state entries of each object, with the number of keys and their total size. Values larger than 2 KiB are left out.",
+        "operationId": "preview_state",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewStateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Preview the state of several objects",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          },
+          "500": {
             "description": "",
             "content": {
               "application/json": {
@@ -7816,20 +7948,35 @@
         }
       },
       "ListVirtualObjectInstancesRequest": {
-        "type": "object",
-        "properties": {
-          "candidates": {
-            "type": "array",
-            "maxItems": 10,
-            "description": "Known identities to force into the bounded result when they match the active search and filters. Candidates receive the same backlog and lock hydration as discovered identities.",
-            "items": {
-              "$ref": "#/components/schemas/VirtualObjectInstanceCandidate"
-            }
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VirtualObjectInstancesPopulation"
           },
-          "search": {
-            "type": "string",
-            "maxLength": 256,
-            "description": "Substring matched against the object key and scope."
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "$ref": "#/components/schemas/VirtualObjectInstanceStatus"
+              },
+              "sort": {
+                "$ref": "#/components/schemas/VirtualObjectInstancesSort"
+              },
+              "cursor": {
+                "$ref": "#/components/schemas/VirtualObjectInstancesCursor"
+              }
+            }
+          }
+        ]
+      },
+      "VirtualObjectInstancesPopulation": {
+        "type": "object",
+        "required": ["services"],
+        "properties": {
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "filters": {
             "type": "array",
@@ -7837,92 +7984,286 @@
               "$ref": "#/components/schemas/VirtualObjectInstanceFilterItem"
             }
           },
-          "sort": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/VirtualObjectInstanceSort"
-              }
-            ],
-            "nullable": true,
-            "description": "Omit to use the default order: descending backlog when the server tracks status gauges, otherwise unordered. Send null for unordered."
+          "objects": {
+            "type": "array",
+            "description": "Restricts the instances to these objects, for example to the ones that match a state filter.",
+            "items": {
+              "$ref": "#/components/schemas/VirtualObjectIdentity"
+            }
           }
         }
       },
-      "VirtualObjectInstanceCandidate": {
+      "VirtualObjectIdentity": {
         "type": "object",
-        "required": ["key"],
+        "required": ["service", "key"],
         "properties": {
-          "key": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
+          "service": {
+            "type": "string"
           },
-          "scope": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          }
-        }
-      },
-      "VirtualObjectInstanceSort": {
-        "type": "object",
-        "required": ["field", "order"],
-        "description": "Descending backlog order. Aggregates the service's backlog before applying the response limit.",
-        "properties": {
-          "field": {
-            "type": "string",
-            "enum": ["backlog"]
-          },
-          "order": {
-            "type": "string",
-            "enum": ["DESC"]
-          }
-        }
-      },
-      "VirtualObjectInstanceSummary": {
-        "type": "object",
-        "required": ["key", "backlog"],
-        "properties": {
           "key": {
             "type": "string"
           },
           "scope": {
             "type": "string",
-            "description": "Part of the virtual object identity. Omitted for an unscoped object."
-          },
-          "backlog": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Number of exclusive entries waiting for the object lock. The current lock holder and shared invocations are excluded."
-          },
-          "lockHolder": {
-            "$ref": "#/components/schemas/VirtualObjectLockHolder"
+            "description": "Part of the object identity. Omitted for an unscoped object."
           }
         }
       },
+      "VirtualObjectInstanceStatus": {
+        "type": "string",
+        "enum": [
+          "running",
+          "backing-off",
+          "paused",
+          "suspended",
+          "queued",
+          "idle"
+        ],
+        "description": "Status of the invocation that holds the object lock. `queued` when invocations wait and nothing holds the lock, `idle` when the object has no unfinished invocations."
+      },
+      "VirtualObjectInstancesSort": {
+        "type": "object",
+        "required": ["field", "order"],
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": ["last_enqueued_at", "inbox"]
+          },
+          "order": {
+            "type": "string",
+            "enum": ["ASC", "DESC"]
+          }
+        }
+      },
+      "VirtualObjectInstancesCursor": {
+        "description": "The last row of the previous page.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VirtualObjectIdentity"
+          },
+          {
+            "type": "object",
+            "required": ["inbox"],
+            "properties": {
+              "inbox": {
+                "type": "integer"
+              },
+              "lastEnqueuedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        ]
+      },
+      "VirtualObjectInstance": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VirtualObjectIdentity"
+          },
+          {
+            "type": "object",
+            "required": ["status", "inbox"],
+            "properties": {
+              "status": {
+                "$ref": "#/components/schemas/VirtualObjectInstanceStatus"
+              },
+              "handler": {
+                "type": "string",
+                "description": "Handler of the invocation that holds the object lock."
+              },
+              "inbox": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Number of invocations and state mutations waiting for the object lock. The lock holder is excluded."
+              },
+              "lastEnqueuedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        ]
+      },
       "ListVirtualObjectInstancesResponse": {
         "type": "object",
-        "required": ["rows", "truncated", "sort"],
+        "required": ["rows"],
         "properties": {
           "rows": {
             "type": "array",
-            "description": "Virtual object instances, in the order described by `sort`.",
             "items": {
-              "$ref": "#/components/schemas/VirtualObjectInstanceSummary"
+              "$ref": "#/components/schemas/VirtualObjectInstance"
+            }
+          },
+          "nextCursor": {
+            "$ref": "#/components/schemas/VirtualObjectInstancesCursor"
+          }
+        }
+      },
+      "VirtualObjectInstancesSummaryResponse": {
+        "type": "object",
+        "required": ["byStatus"],
+        "properties": {
+          "byStatus": {
+            "type": "object",
+            "required": [
+              "running",
+              "backing-off",
+              "paused",
+              "suspended",
+              "queued",
+              "idle"
+            ],
+            "properties": {
+              "running": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "backing-off": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "paused": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "suspended": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "queued": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "idle": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "ListObjectsWithStateRequest": {
+        "type": "object",
+        "required": ["services"],
+        "properties": {
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VirtualObjectInstanceFilterItem"
+            }
+          },
+          "stateFilters": {
+            "type": "array",
+            "description": "The field is the state key. A text value also matches the same JSON string.",
+            "items": {
+              "$ref": "#/components/schemas/FilterItem"
+            }
+          }
+        }
+      },
+      "ObjectWithState": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VirtualObjectIdentity"
+          },
+          {
+            "type": "object",
+            "required": ["hasVqueue"],
+            "properties": {
+              "hasVqueue": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "ListObjectsWithStateResponse": {
+        "type": "object",
+        "required": ["objects", "truncated"],
+        "properties": {
+          "objects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObjectWithState"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PreviewStateRequest": {
+        "type": "object",
+        "required": ["objects"],
+        "properties": {
+          "objects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VirtualObjectIdentity"
+            }
+          }
+        }
+      },
+      "StatePreview": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VirtualObjectIdentity"
+          },
+          {
+            "type": "object",
+            "required": ["numKeys", "size", "entries"],
+            "properties": {
+              "numKeys": {
+                "type": "integer"
+              },
+              "size": {
+                "type": "integer",
+                "description": "Total size of the values in bytes."
+              },
+              "entries": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "size"],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string",
+                      "format": "byte"
+                    },
+                    "size": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "PreviewStateResponse": {
+        "type": "object",
+        "required": ["objects", "truncated"],
+        "properties": {
+          "objects": {
+            "type": "array",
+            "description": "Objects without state are left out.",
+            "items": {
+              "$ref": "#/components/schemas/StatePreview"
             }
           },
           "truncated": {
             "type": "boolean",
-            "description": "True when more matching identities exist than the bounded response contains."
-          },
-          "sort": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/VirtualObjectInstanceSort"
-              }
-            ],
-            "nullable": true,
-            "description": "The order applied to `rows`; null when unordered."
+            "description": "True when the objects have too many state keys in total, so some of them may be missing or incomplete."
           }
         }
       },

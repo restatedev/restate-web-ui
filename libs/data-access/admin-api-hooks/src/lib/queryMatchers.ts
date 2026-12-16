@@ -22,7 +22,7 @@ export function isQueryForPath(
 const INVOCATION_QUERY_PATHS = [
   '/query/v2/invocations',
   '/query/invocations/',
-  '/query/virtual-objects/',
+  '/query/virtual-objects',
   '/query/workflows/',
   '/query/vqueues/',
   '/query/limits/vqueues',
@@ -73,6 +73,20 @@ const STATE_STATS_PATHS = new Set([
   '/query/workflows/{service}/runs/{workflowId}/stats',
 ]);
 
+const OBJECT_LIST_PATHS = new Set([
+  '/query/virtual-objects',
+  '/query/virtual-objects/summary',
+  '/query/state/objects',
+  '/query/state/previews',
+]);
+
+export function isVirtualObjectListQuery(
+  query: Query | QueryCacheNotifyEvent['query'],
+): boolean {
+  const path = query.meta?.['path'];
+  return typeof path === 'string' && OBJECT_LIST_PATHS.has(path);
+}
+
 function pathParameters(
   query: Query | QueryCacheNotifyEvent['query'],
 ): Record<string, unknown> {
@@ -101,7 +115,7 @@ export function isStateQuery(
   service: string,
   key: string,
 ): boolean {
-  if (isServiceStateQuery(query, service)) {
+  if (isServiceStateQuery(query, service) || isVirtualObjectListQuery(query)) {
     return true;
   }
   const path = query.meta?.['path'];

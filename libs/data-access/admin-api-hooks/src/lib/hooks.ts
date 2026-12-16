@@ -1747,39 +1747,115 @@ export function useGetInvocationsJournalWithInvocationsV2(
   };
 }
 
+const LIST_QUERY_OPTIONS = {
+  staleTime: 0,
+  refetchOnMount: true,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+} as const;
+
 export function useListVirtualObjectInstances(
-  serviceName: string,
-  body: components['schemas']['ListVirtualObjectInstancesRequest'],
-  options?: HookQueryOptions<
-    '/query/virtual-objects/{service}/instances',
-    'post'
+  body: Omit<
+    components['schemas']['ListVirtualObjectInstancesRequest'],
+    'cursor'
   >,
+  options?: { enabled?: boolean },
+) {
+  const apiEnabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+  const enabled = options?.enabled !== false && apiEnabled;
+  const queryKey = ['/query/virtual-objects', { baseUrl, body }];
+
+  const results = useInfiniteQuery({
+    queryKey,
+    meta: { path: '/query/virtual-objects', method: 'post', isAdmin: true },
+    queryFn: ({ pageParam, signal }) => {
+      const { queryFn, queryKey: pageQueryKey } = adminApi(
+        'query',
+        '/query/virtual-objects',
+        'post',
+        {
+          baseUrl,
+          body: { ...body, ...(pageParam ? { cursor: pageParam } : {}) },
+        },
+      );
+      return queryFn({
+        signal,
+        queryKey: pageQueryKey,
+        meta: undefined,
+      } as Parameters<typeof queryFn>[0]);
+    },
+    initialPageParam: undefined as
+      | components['schemas']['VirtualObjectInstancesCursor']
+      | undefined,
+    getNextPageParam: (lastPage) => lastPage?.nextCursor,
+    ...LIST_QUERY_OPTIONS,
+    enabled,
+  });
+
+  return { ...results, queryKey };
+}
+
+export function useSummarizeVirtualObjectInstances(
+  body: components['schemas']['VirtualObjectInstancesPopulation'],
+  options?: { enabled?: boolean },
+) {
+  const apiEnabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+
+  return useQuery({
+    ...adminApi('query', '/query/virtual-objects/summary', 'post', {
+      baseUrl,
+      body,
+    }),
+    ...LIST_QUERY_OPTIONS,
+    enabled: options?.enabled !== false && apiEnabled,
+  });
+}
+
+export function useListObjectsWithState(
+  body: components['schemas']['ListObjectsWithStateRequest'],
+  options?: { enabled?: boolean },
+) {
+  const apiEnabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+
+  return useQuery({
+    ...adminApi('query', '/query/state/objects', 'post', { baseUrl, body }),
+    ...LIST_QUERY_OPTIONS,
+    enabled: options?.enabled !== false && apiEnabled,
+  });
+}
+
+type PreviewStateData = components['schemas']['PreviewStateResponse'];
+
+function combineStatePreviews(
+  results: UseQueryResult<PreviewStateData | undefined, RestateError | Error>[],
+) {
+  return {
+    data: results.map(({ data }) => data),
+    errors: results.map(({ error }) => error),
+    isFetching: results.some(({ isFetching }) => isFetching),
+  };
+}
+
+export function usePreviewState(
+  pages: components['schemas']['VirtualObjectIdentity'][][],
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
-  const queryOptions = adminApi(
-    'query',
-    '/query/virtual-objects/{service}/instances',
-    'post',
-    {
-      baseUrl,
-      resolvedPath: `/query/virtual-objects/${encodeURIComponent(serviceName)}/instances`,
-      parameters: { path: { service: serviceName } },
-      body,
-    },
-  );
 
-  const results = useQuery({
-    ...queryOptions,
-    ...options,
-    enabled: Boolean(serviceName) && options?.enabled !== false && enabled,
+  return useQueries({
+    queries: pages.map((objects) => ({
+      ...adminApi('query', '/query/state/previews', 'post', {
+        baseUrl,
+        body: { objects },
+      }),
+      ...LIST_QUERY_OPTIONS,
+      enabled: enabled && objects.length > 0,
+    })),
+    combine: combineStatePreviews,
   });
-
-  return {
-    ...results,
-    queryKey: queryOptions.queryKey,
-    isPending: results.isPending || !enabled,
-  };
 }
 
 export function useListWorkflowRuns(
