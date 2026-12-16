@@ -117,7 +117,7 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
   const count = (table: RegExp) =>
     sql.filter((statement) => table.test(statement)).length;
 
-  it('fetches only the rows after the last known one and all events', async () => {
+  it('fetches only the rows after the last known one and all supported events', async () => {
     const server: Server = {
       invocation: invocationRow(),
       rows: [input(), run(1, 1)],
@@ -131,7 +131,7 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
       .toMatchInlineSnapshot(`
       [
         "SELECT id, index, appended_at, entry_type, name, raw_length, entry_lite_json,  version, completed, sleep_wakeup_at, invoked_id, invoked_target, promise_name FROM sys_journal WHERE id = 'inv-a' AND index >= 1 ORDER BY index",
-        "SELECT after_journal_entry_index, appended_at, event_type, event_json from sys_journal_events WHERE id = 'inv-a' ORDER BY appended_at",
+        "SELECT after_journal_entry_index, appended_at, event_type, event_json FROM sys_journal_events WHERE id = 'inv-a' AND event_type IN ('Paused', 'TransientError', 'Suspended') ORDER BY appended_at",
       ]
     `);
     expect(JSON.parse(text).journal.entries).toContainEqual(
@@ -142,6 +142,45 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
       }),
     );
     await expectSameAsFullFetch(text);
+  });
+
+  it('ignores tracing events before assigning indices and caching the journal', async () => {
+    const trace = (event_type: string) => ({ event_type, event_json: '{}' });
+    const server: Server = {
+      invocation: invocationRow(),
+      rows: [input(), run(1, 1), runDone(2, 1)],
+      events: [
+        trace('AttemptStarted'),
+        trace('SpanStarted'),
+        failure(5),
+        trace('ActionRecorded'),
+        { ...failure(6), event_type: 'Suspended' },
+        trace('SpanEnded'),
+        { ...failure(7), event_type: 'Paused' },
+        trace('AttemptEnded'),
+      ],
+    };
+
+    const { text } = await start(server);
+    const entries = JSON.parse(text).journal.entries;
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ type: 'Run', index: 1, completionIndex: 2 }),
+        expect.objectContaining({ type: 'Event: TransientError', index: 3 }),
+        expect.objectContaining({ type: 'Event: Suspended', index: 4 }),
+        expect.objectContaining({ type: 'Event: Paused', index: 5 }),
+        expect.objectContaining({ type: 'Suspended', index: 6 }),
+        expect.objectContaining({ type: 'Paused', index: 7 }),
+      ]),
+    );
+    expect(entries).not.toContainEqual(
+      expect.objectContaining({ event_type: expect.anything() }),
+    );
+
+    server.events.push(trace('UnknownEvent'));
+    const next = await poll();
+    expect(convertJournalV2).not.toHaveBeenCalled();
+    expect(JSON.parse(next.text).journal.entries).toEqual(entries);
   });
 
   it('reuses the converted entries when nothing changed', async () => {

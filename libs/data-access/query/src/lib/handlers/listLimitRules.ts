@@ -49,13 +49,22 @@ export async function listLimitRules(
   args: ListLimitRulesRequestBody = {},
 ) {
   const limit = limitPageSize(args.limit);
-  const patternFilter = args.rulePattern
-    ? `\n    WHERE pattern = ${quoteSqlString(args.rulePattern)}`
+  const direction = ruleSortDirection(args.sort);
+  if (args.after !== undefined && typeof args.after !== 'string') {
+    return new Response('Invalid rule cursor', { status: 400 });
+  }
+  const filters = [
+    args.rulePattern && `pattern = ${quoteSqlString(args.rulePattern)}`,
+    args.after !== undefined &&
+      `pattern ${direction === 'DESC' ? '<' : '>'} ${quoteSqlString(args.after)}`,
+  ].filter(Boolean);
+  const patternFilter = filters.length
+    ? `\n    WHERE ${filters.join(' AND ')}`
     : '';
   const { rows } = await this.query(
     `SELECT ${LIMIT_RULE_LIST_COLUMNS}
     FROM sys_rules${patternFilter}
-    ORDER BY pattern ${ruleSortDirection(args.sort)}
+    ORDER BY pattern ${direction}
     LIMIT ${limit + 1}`,
     'limits/rules-page',
   );
@@ -84,6 +93,7 @@ export async function listLimitRules(
       toLimitRuleWithStats(rule, countersByPattern.get(rule.pattern)),
     ),
     hasMore: page.hasMore,
+    ...(page.hasMore && { next: patterns.at(-1) }),
   };
 
   return Response.json(response);

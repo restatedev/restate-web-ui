@@ -79,13 +79,13 @@ describe('Workflow query handlers', () => {
 
     expect(response.status).toBe(200);
     expect(query.mock.calls.map(([sql]) => sql)).toEqual([
-      `SELECT id
+      `SELECT id, created_at
     FROM sys_invocation_status
     WHERE target_service_name = 'OrderWorkflow'
       AND target_service_ty = 'workflow'
       AND target_handler_name = 'run'
       AND target_service_key = 'Order''s'
-    ORDER BY created_at DESC NULLS LAST
+    ORDER BY created_at DESC NULLS LAST, id DESC
     LIMIT 51`,
     ]);
   });
@@ -112,14 +112,14 @@ describe('Workflow query handlers', () => {
 
     expect(response.status).toBe(200);
     expect(query.mock.calls.map(([sql]) => sql)).toEqual([
-      `SELECT id
+      `SELECT id, created_at
     FROM sys_invocation_status
     WHERE target_service_name = 'OrderWorkflow'
       AND target_service_ty = 'workflow'
       AND target_handler_name = 'run'
       AND target_service_key ILIKE '%Order''s%'
       AND scope = 'Tenant-A'
-    ORDER BY created_at DESC NULLS LAST
+    ORDER BY created_at DESC NULLS LAST, id DESC
     LIMIT 51`,
     ]);
   });
@@ -164,14 +164,14 @@ describe('Workflow query handlers', () => {
     expect(adminApi).toHaveBeenCalledWith('/services/OrderWorkflow');
     expect(query.mock.calls.map(([sql]) => sql)).toMatchInlineSnapshot(`
       [
-        "SELECT id
+        "SELECT id, created_at
           FROM sys_invocation_status
           WHERE target_service_name = 'OrderWorkflow'
             AND target_service_ty = 'workflow'
             AND target_handler_name = 'run'
             AND target_service_key IS NOT NULL
             AND (target_service_key LIKE '%order\\%\\_\\\\''%' OR scope LIKE '%order\\%\\_\\\\''%')
-          ORDER BY created_at DESC NULLS LAST
+          ORDER BY created_at DESC NULLS LAST, id DESC
           LIMIT 51",
         "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, last_failure_related_command_type, last_failure_related_command_index, last_failure_related_entry_index, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key
           FROM sys_invocation
@@ -204,6 +204,72 @@ describe('Workflow query handlers', () => {
         },
       ],
     });
+  });
+
+  it.each(['ASC', 'DESC'] as const)(
+    'advances across equal timestamps in %s order even if the boundary run disappears',
+    async (order) => {
+      const createdAt = '2026-07-29T10:00:00.000Z';
+      const candidates = Array.from({ length: 51 }, (_, index) => ({
+        id: `inv_${String(index).padStart(2, '0')}`,
+        created_at: createdAt,
+      }));
+      if (order === 'DESC') candidates.reverse();
+      const { context, query } = createContext((sql) =>
+        sql.includes('FROM sys_invocation_status') ? candidates : [],
+      );
+      const page = await listWorkflowRuns.call(context, 'OrderWorkflow', {
+        order,
+      });
+      const { next, rows } = await page.json();
+      expect(rows).toEqual([]);
+      expect(next).toEqual({ id: candidates[49]?.id, createdAt });
+      expect(query.mock.calls[1]?.[0]).not.toContain(candidates[50]?.id);
+      candidates.splice(0, 50);
+      query.mockClear();
+
+      const last = await listWorkflowRuns.call(context, 'OrderWorkflow', {
+        order,
+        after: next,
+      });
+      const compare = order === 'DESC' ? '<' : '>';
+      expect(query.mock.calls[0]?.[0]).toContain(
+        `AND (created_at ${compare} '${createdAt}' OR (created_at = '${createdAt}' AND id ${compare} '${next.id}') OR created_at IS NULL)
+    ORDER BY created_at ${order} NULLS LAST, id ${order}`,
+      );
+      expect(await last.json()).toEqual({
+        rows: [],
+        limit: 50,
+        truncated: false,
+      });
+    },
+  );
+
+  it('stays in the null timestamp tail and escapes cursor IDs', async () => {
+    const { context, query } = createContext(() => []);
+    await listWorkflowRuns.call(context, 'OrderWorkflow', {
+      after: { id: "inv_'42" },
+    });
+    expect(query.mock.calls[0]?.[0]).toContain(
+      "AND created_at IS NULL AND id < 'inv_''42'",
+    );
+  });
+
+  it('rejects malformed cursors and invalid sort orders before querying', async () => {
+    const { context, query } = createContext(() => []);
+    for (const body of [
+      { after: { id: '' } },
+      { after: { id: 'inv_42', createdAt: 'invalid' } },
+      { order: 'other' },
+    ]) {
+      const response = await listWorkflowRuns.call(
+        context,
+        'OrderWorkflow',
+        body as Parameters<typeof listWorkflowRuns>[1],
+      );
+      expect(response.status).toBe(400);
+    }
+    expect(query).not.toHaveBeenCalled();
   });
 
   it('uses direct key equality for a scoped run', async () => {
