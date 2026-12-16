@@ -223,7 +223,7 @@ export function ActorStatus({
 function ActorsHeader() {
   return (
     <ListPageHeader icon={IconName.TableProperties} title="Actors">
-      Open an Actor by key to inspect its database, activity, and inbox.
+      Browse your Actors and query the SQL database behind each key.
     </ListPageHeader>
   );
 }
