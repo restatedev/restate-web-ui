@@ -3,6 +3,8 @@ import {
   Chip,
   ChipGroup,
   ChipSegment,
+  ChipKeyText,
+  isShortChipKey,
   type ChipGroupDensity,
   type ChipGroupVariant,
 } from '@restate/ui-chip';
@@ -26,12 +28,28 @@ const targetStyles = tv({
     service: 'max-w-[18rem] pl-1.5 font-medium text-tertiary',
     workflowId: 'max-w-[28rem] font-mono text-[90%] text-muted',
     icon: 'h-3.5 w-3.5 shrink-0 text-subtle',
+    chevron: '-mr-1',
+    workflowIdChip: '',
+    container: '',
   },
   variants: {
+    isShortId: {
+      true: { workflowIdChip: 'shrink-0' },
+      false: {
+        workflowIdChip:
+          'min-w-31 shrink-[9999] @max-[15rem]/target:min-w-28 @max-[13rem]/target:min-w-23',
+      },
+    },
+    isFit: {
+      true: {
+        container: '@container/target w-full',
+      },
+      false: {},
+    },
     showService: {
       true: {},
       false: {
-        workflowId: 'pl-1.5 font-sans text-xs font-medium text-tertiary',
+        workflowId: 'pl-1.5 font-medium text-tertiary',
       },
     },
     hasLeadingScope: {
@@ -42,6 +60,22 @@ const targetStyles = tv({
     },
   },
   compoundVariants: [
+    {
+      isFit: true,
+      showService: true,
+      class: {
+        chevron: '@max-[15rem]/target:hidden',
+        icon: '@max-[13rem]/target:hidden',
+      },
+    },
+    {
+      isFit: true,
+      showService: false,
+      class: {
+        chevron: '@max-[10rem]/target:hidden',
+        icon: '@max-[8rem]/target:hidden',
+      },
+    },
     {
       showService: false,
       hasLeadingScope: true,
@@ -75,8 +109,10 @@ export function WorkflowRunTarget({
 }: WorkflowRunTargetProps) {
   const { service, id, scope } = identity;
   const hasVisibleScope = Boolean(scope);
-  const resolvedDensity =
-    density ?? (variant === 'header' ? 'default' : 'compact');
+  const isFit = density === 'fit';
+  const resolvedDensity = isFit
+    ? 'tight'
+    : (density ?? (variant === 'header' ? 'default' : 'compact'));
   const copyText = formatWorkflowRunIdentity(identity);
   const {
     serviceLink,
@@ -84,8 +120,13 @@ export function WorkflowRunTarget({
     service: serviceStyle,
     workflowId,
     icon,
+    chevron,
+    workflowIdChip,
+    container,
   } = targetStyles({
     showService,
+    isShortId: isShortChipKey(id),
+    isFit,
     hasLeadingScope: hasVisibleScope,
   });
   const serviceChip = (
@@ -106,6 +147,7 @@ export function WorkflowRunTarget({
     <TruncateWithTooltip
       tooltipContent={copyText}
       copyText={copyText}
+      containerClassName={container()}
       overflowVisible
     >
       <ChipGroup
@@ -136,19 +178,20 @@ export function WorkflowRunTarget({
           right="straight"
           size="lg"
           className={chip({ className })}
+          containerClassName={workflowIdChip()}
         >
           <ChipSegment
             tone={showService ? 'subtle' : 'raised'}
             className={workflowId()}
           >
             <Icon name={IconName.Workflow} className={icon()} />
-            <TruncateTooltipTrigger>{id || <>&nbsp;</>}</TruncateTooltipTrigger>
+            <ChipKeyText value={id} />
             {href && (
               <Icon
                 name={IconName.ChevronRight}
                 size="sm"
                 tone="subtle"
-                className="-mr-1"
+                className={chevron()}
               />
             )}
           </ChipSegment>

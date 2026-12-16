@@ -101,7 +101,7 @@ const columns: PanelTableColumn<ColumnId>[] = [
     id: 'key',
     name: 'Key',
     isRowHeader: true,
-    minWidth: 300,
+    minWidth: 240,
   },
   {
     id: 'status',
@@ -744,6 +744,7 @@ function Component() {
                             href={actorKeyHref(baseUrl, row.service, row.key)}
                             showService={!selected}
                             entityLabel="Actor"
+                            density="fit"
                           />
                         </Cell>
                       );

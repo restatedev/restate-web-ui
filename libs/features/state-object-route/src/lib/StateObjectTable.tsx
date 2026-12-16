@@ -558,11 +558,10 @@ function StateObjectIdentityTarget({
     };
     return (
       <WorkflowRunTarget
-        density="tight"
         identity={identity}
         href={workflowRunHref(baseUrl, identity)}
         showService={false}
-        containerClassName="max-w-full min-w-0"
+        density="fit"
       />
     );
   }
@@ -575,11 +574,10 @@ function StateObjectIdentityTarget({
     };
     return (
       <VirtualObjectInstanceTarget
-        density="tight"
         identity={identity}
         href={virtualObjectInstanceHref(baseUrl, identity)}
         showService={false}
-        containerClassName="max-w-full min-w-0"
+        density="fit"
       />
     );
   }

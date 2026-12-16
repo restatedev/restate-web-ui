@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Link } from '@restate/ui-link';
+import { TruncateMiddle, TruncateTooltipTrigger } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 
 type ChipEdge = 'straight' | 'angled';
@@ -429,5 +430,23 @@ export function ChipText({
     <span data-chip-text className={textStyles({ isFit, fade, className })}>
       {children}
     </span>
+  );
+}
+
+const SHORT_KEY_LENGTH = 13;
+const KEY_START = 4;
+const KEY_END = 5;
+
+export function isShortChipKey(value = '') {
+  return value.length <= SHORT_KEY_LENGTH;
+}
+
+export function ChipKeyText({ value }: { value?: string }) {
+  return isShortChipKey(value) ? (
+    <TruncateTooltipTrigger>{value || <>&nbsp;</>}</TruncateTooltipTrigger>
+  ) : (
+    <ChipText fade={false}>
+      <TruncateMiddle text={value ?? ''} start={KEY_START} end={KEY_END} />
+    </ChipText>
   );
 }

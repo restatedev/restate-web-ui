@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { Chip, ChipGroup, ChipSegment, ChipText } from './Chip';
+import { Chip, ChipGroup, ChipKeyText, ChipSegment, ChipText } from './Chip';
 
 describe('Chip', () => {
   it('should render segment content', () => {
@@ -264,5 +264,19 @@ describe('Chip', () => {
     expect(
       screen.getByRole('link', { name: 'object target' }).getAttribute('href'),
     ).toBe('/objects');
+  });
+
+  it('should keep both ends of a long key', () => {
+    const key = '7714f07a-5fce-46d5-979e-a6ba8b655411';
+    const { container } = render(<ChipKeyText value={key} />);
+
+    expect(container.textContent).toBe(key);
+    expect(screen.getByText('55411')).toBeTruthy();
+  });
+
+  it('should keep a short key in one piece', () => {
+    render(<ChipKeyText value="workflow-1352" />);
+
+    expect(screen.getByText('workflow-1352')).toBeTruthy();
   });
 });

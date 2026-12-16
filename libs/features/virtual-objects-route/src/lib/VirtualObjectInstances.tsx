@@ -604,7 +604,7 @@ export function VirtualObjectInstances({
                               searchParams,
                             )}
                             showService={false}
-                            density="tight"
+                            density="fit"
                           />
                         </Cell>
                       );

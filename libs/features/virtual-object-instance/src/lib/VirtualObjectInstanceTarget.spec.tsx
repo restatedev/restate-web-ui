@@ -66,4 +66,29 @@ describe('VirtualObjectInstanceTarget', () => {
     ).toBe('/objects/Counter/user-1');
     expect(container.querySelectorAll('.lucide-chevron-right')).toHaveLength(2);
   });
+
+  it('shrinks a long key before the service', () => {
+    const renderTarget = (key: string) => {
+      const { container } = render(
+        <MemoryRouter>
+          <VirtualObjectInstanceTarget
+            identity={{ service: 'Counter', key }}
+            density="fit"
+          />
+        </MemoryRouter>,
+      );
+      return Array.from(container.querySelectorAll('[data-chip]'), (chip) =>
+        chip.getAttribute('class'),
+      );
+    };
+
+    const [service, longKey] = renderTarget(
+      '7714f07a-5fce-46d5-979e-a6ba8b655411',
+    );
+    expect(longKey).toContain('shrink-[9999]');
+    expect(service).not.toContain('shrink');
+
+    const [, shortKey] = renderTarget('user-1');
+    expect(shortKey).toContain('shrink-0');
+  });
 });

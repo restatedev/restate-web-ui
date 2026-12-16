@@ -106,7 +106,7 @@ describe('ServiceTarget', () => {
     ).toContain('flex-[0_1_auto]');
     expect(
       screen.getByText('user-1').closest('[data-chip]')?.getAttribute('class'),
-    ).toContain('flex-[0_2_auto]');
+    ).toContain('flex-none');
     expect(
       screen
         .getByText('tenant-a')
