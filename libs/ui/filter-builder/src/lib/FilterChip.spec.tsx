@@ -1,7 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useMemo, useState } from 'react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import {
+  createMemoryRouter,
+  RouterProvider,
+  useSearchParams,
+} from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import {
   AddQueryTrigger,
@@ -11,7 +15,11 @@ import {
   type QueryClauseType,
   useQueryBuilder,
 } from '@restate/ui-query-builder';
-import { FilterChip, type FilterChipProps } from './FilterChip';
+import {
+  FilterChip,
+  ToolbarFilterChip,
+  type FilterChipProps,
+} from './FilterChip';
 
 const schema = {
   id: 'service',
@@ -143,6 +151,46 @@ describe('FilterChip light', () => {
     expect(screen.getByRole('textbox')).toBe(input);
     expect((input as HTMLInputElement).value).toBe('Checkoutx');
   });
+});
+
+it('discards an unfinished edit on Back without resubmitting the restored value', async () => {
+  const user = userEvent.setup();
+  const onUpdate = vi.fn();
+  const requestSubmit = vi.fn();
+  const form = document.createElement('form');
+  form.requestSubmit = requestSubmit;
+  function ServiceFilter() {
+    const [params] = useSearchParams();
+    return (
+      <ToolbarFilterChip
+        item={
+          new QueryClause(schema, {
+            operation: 'EQUALS',
+            value: params.get('service') ?? '',
+          })
+        }
+        formRef={{ current: form }}
+        onUpdate={onUpdate}
+      />
+    );
+  }
+  const router = createMemoryRouter(
+    [{ path: '/', element: <ServiceFilter /> }],
+    { initialEntries: ['/?service=Cart', '/?service=Checkout'] },
+  );
+  render(<RouterProvider router={router} />);
+  await user.click(screen.getByRole('button', { name: 'Edit Service filter' }));
+  const input = await screen.findByDisplayValue('Checkout');
+  await user.clear(input);
+  await user.type(input, 'draft-3');
+  await act(() => router.navigate(-1));
+  expect(screen.getByDisplayValue('Cart')).toBe(input);
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  await act(() => router.navigate(1));
+  expect(screen.getByText('Checkout')).toBeTruthy();
+  expect(onUpdate).not.toHaveBeenCalled();
+  expect(requestSubmit).not.toHaveBeenCalled();
 });
 
 const created = {

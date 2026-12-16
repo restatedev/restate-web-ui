@@ -25,6 +25,7 @@ import {
   ReactNode,
   RefObject,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -466,6 +467,13 @@ function EditFilterTrigger({
   const showHeader = operationTabs || !canChangeOperation;
   const [draft, setDraft] = useState<QueryClause<QueryClauseType>>();
   const draftRef = useRef(draft);
+  const appliedKey = JSON.stringify([applied.id, applied.value]);
+  useLayoutEffect(() => {
+    if (!draftRef.current) return;
+    draftRef.current = undefined;
+    setDraft(undefined);
+  }, [appliedKey]);
+
   const updateDraft = (next: typeof draft) => {
     draftRef.current = next;
     setDraft(next);
@@ -476,10 +484,9 @@ function EditFilterTrigger({
       ? new QueryClause(field, selection.value)
       : selection;
   const clause = withCurrentOptions(draft ?? applied);
-  const onUpdate =
-    operationTabs && applied.type !== 'DATE' && !applied.schema.loadOptions
-      ? updateDraft
-      : commit;
+  const usesDraft =
+    operationTabs && applied.type !== 'DATE' && !applied.schema.loadOptions;
+  const onUpdate = usesDraft ? updateDraft : commit;
   const selectedOperations = useMemo(
     () => (clause.value.operation ? [clause.value.operation] : []),
     [clause.value.operation],
@@ -506,6 +513,10 @@ function EditFilterTrigger({
   };
 
   const close = () => {
+    if (usesDraft && !isNew && !draftRef.current) {
+      setIsOpen(false);
+      return;
+    }
     const selection = withCurrentOptions(draftRef.current ?? applied);
     if (!selection.isValid) {
       finish('remove');
