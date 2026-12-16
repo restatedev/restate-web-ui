@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Cell } from '@restate/ui-table';
@@ -14,6 +15,7 @@ import { LimitPanelTable } from './LimitPanelTable';
 const intersect = new Map<Element, IntersectionObserverCallback>();
 const fetchNextPage = vi.fn();
 const sort = vi.fn();
+const client = new QueryClient();
 
 beforeEach(() => {
   vi.stubGlobal('scrollTo', vi.fn());
@@ -56,6 +58,8 @@ afterEach(() => {
 
 const firstPage = { rows: [{ id: 'vq_1' }, { id: 'vq_2' }], limit: 2 };
 const pagination = {
+  queryKey: ['queues'],
+  isPending: false,
   data: { hasMore: true },
   error: null,
   hasNextPage: true,
@@ -67,19 +71,21 @@ const pagination = {
 
 function view(changes: Partial<typeof pagination> = {}, pages = [firstPage]) {
   return (
-    <MemoryRouter>
-      <LimitPanelTable
-        aria-label="VQueues"
-        label="VQueues"
-        columns={[{ id: 'id', name: 'ID', isRowHeader: true }]}
-        pages={pages}
-        pagination={{ ...pagination, ...changes }}
-        rowHref={(row) => '/queues/' + row.id}
-        rowClassName=""
-        renderCell={(row) => <Cell>{row.id}</Cell>}
-        onSortForPagination={sort}
-      />
-    </MemoryRouter>
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <LimitPanelTable
+          aria-label="VQueues"
+          label="VQueues"
+          columns={[{ id: 'id', name: 'ID', isRowHeader: true }]}
+          pages={pages}
+          pagination={{ ...pagination, ...changes }}
+          rowHref={(row) => '/queues/' + row.id}
+          rowClassName=""
+          renderCell={(row) => <Cell>{row.id}</Cell>}
+          onSortForPagination={sort}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>
   );
 }
 

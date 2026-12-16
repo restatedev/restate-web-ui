@@ -28,6 +28,8 @@ type LimitPanelTableProps<T extends { id: string }, C extends string> = Pick<
     | ({ rows: T[]; limit: number; fetchedAt?: number } | undefined)[]
     | undefined;
   pagination: {
+    queryKey: readonly unknown[];
+    isPending: boolean;
     data?: { hasMore: boolean };
     error: Error | null;
     hasNextPage: boolean;
@@ -53,15 +55,18 @@ export function LimitPanelTable<T extends { id: string }, C extends string>({
   onSortForPagination,
   ...props
 }: LimitPanelTableProps<T, C>) {
-  const { tableItems, loadMoreState, loadNextPage } = useBatchTable({
-    pages,
-    hasNextPage: pagination.hasNextPage,
-    isFetching: pagination.isFetching || pagination.isFetchingNextPage,
-    isFetchingNextPage: pagination.isFetchingNextPage,
-    fetchNextPage: pagination.fetchNextPage,
-    isFetchNextPageError: !!pagination.nextPageError,
-    error: pagination.nextPageError,
-  });
+  const { tableItems, loadMoreState, loadNextPage, rowDataAttributes } =
+    useBatchTable({
+      pages,
+      queryKey: pagination.queryKey,
+      isPending: pagination.isPending,
+      hasNextPage: pagination.hasNextPage,
+      isFetching: pagination.isFetching || pagination.isFetchingNextPage,
+      isFetchingNextPage: pagination.isFetchingNextPage,
+      fetchNextPage: pagination.fetchNextPage,
+      isFetchNextPageError: !!pagination.nextPageError,
+      error: pagination.nextPageError ?? pagination.error,
+    });
   const disabledKeys = useMemo(
     () => tableItems.filter(isBatchBannerRow).map((row) => row.id),
     [tableItems],
@@ -78,6 +83,7 @@ export function LimitPanelTable<T extends { id: string }, C extends string>({
         isLoading={pagination.isFetching}
         error={pagination.error}
         numOfRows={numOfRows ?? Math.max(shown, 6)}
+        rowDataAttributes={rowDataAttributes}
         getRowHref={(id) => {
           const row = tableItems.find((item) => item.id === id);
           return row && !isBatchBannerRow(row) ? rowHref(row) : undefined;

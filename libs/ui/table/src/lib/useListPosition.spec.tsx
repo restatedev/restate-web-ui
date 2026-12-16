@@ -5,12 +5,9 @@ import {
   hashKey,
 } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Navigate, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import {
-  useInvocationListOrigin,
-  useInvocationListPosition,
-} from './useInvocationListPosition';
+import { useListOrigin, useListPosition } from './useListPosition';
 
 const list = '/invocations?sort_order=DESC';
 const key = ['list', { scope: 'acme', sort: 'desc' }];
@@ -23,14 +20,14 @@ beforeEach(() => {
   client = new QueryClient();
   vi.useFakeTimers();
   vi.stubGlobal('scrollBy', scrollBy);
-  vi.stubGlobal('CSS', { escape: (id: string) => id });
+  vi.stubGlobal('CSS', { escape: (id: string) => id.replaceAll('"', '\\"') });
   window.history.replaceState(null, '', list);
 });
 afterEach(() => {
   cleanup();
   window.history.replaceState(null, '', '/');
   document
-    .querySelectorAll('[data-invocation-list-id]')
+    .querySelectorAll('[data-list-position-id]')
     .forEach((row) => row.remove());
   client.clear();
   vi.useRealTimers();
@@ -43,20 +40,21 @@ function mount({
   source = list,
   items = ids,
   hasNextPage = false,
+  header = false,
+  failed = false,
 } = {}) {
   const tableItems = items.map((id) => ({ id }));
   const pages = tableItems.map((row) => ({ rows: [row] }));
   return renderHook(
     () => {
-      const { origin, pagesOnLeave } = useInvocationListOrigin();
-      useInvocationListPosition({
-        origin,
+      const { origin, pagesOnLeave } = useListOrigin();
+      useListPosition({
         queryKey,
         sampledOverride: false,
         tableItems,
         pages,
         waiting: false,
-        failed: false,
+        failed,
         hasNextPage,
         fetchNextPage,
       });
@@ -65,7 +63,12 @@ function mount({
     {
       wrapper: ({ children }: PropsWithChildren) => (
         <QueryClientProvider client={client}>
-          <MemoryRouter initialEntries={[source]}>{children}</MemoryRouter>
+          <MemoryRouter initialEntries={[header ? '/detail' : source]}>
+            <Routes>
+              <Route path="/detail" element={<Navigate to={source} />} />
+              <Route path="*" element={children} />
+            </Routes>
+          </MemoryRouter>
         </QueryClientProvider>
       ),
     },
@@ -74,7 +77,7 @@ function mount({
 
 function showRow(id: string, top: number) {
   const row = document.createElement('div');
-  row.setAttribute('data-invocation-list-id', id);
+  row.setAttribute('data-list-position-id', id);
   vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({
     top,
     height: 43,
@@ -102,6 +105,20 @@ it('bounds cached pages and returns to a moved ID at its previous viewport offse
   expect(result.current.origin?.sampledOverride).toBe(false);
   act(() => vi.advanceTimersByTime(40));
   expect(scrollBy).toHaveBeenCalledWith({ top: 43, behavior: 'instant' });
+});
+
+it('corrects a late offset change while the table settles', () => {
+  leaveList();
+  const row = showRow('five', 360);
+  vi.mocked(row.getBoundingClientRect)
+    .mockReturnValueOnce({ top: 360 } as DOMRect)
+    .mockReturnValueOnce({ top: 349 } as DOMRect);
+  mount();
+  act(() => vi.advanceTimersByTime(96));
+  expect(scrollBy).toHaveBeenCalledExactlyOnceWith({
+    top: -11,
+    behavior: 'instant',
+  });
 });
 
 it('requests missing pages up to the saved page', () => {
@@ -135,3 +152,53 @@ it.each(['scope', 'sort', 'scroll', 'expired'])(
     expect(fetchNextPage).not.toHaveBeenCalled();
   },
 );
+
+it.each([
+  [
+    '/workflows?service=acme.Cart&sort_order=ASC',
+    '/workflows/acme.Cart/cart.1?scope=eu',
+    '["cart.1","eu"]',
+  ],
+  ['/services/acme.Cart?tab=invocations', '/invocations/inv_1', 'inv_1'],
+  [
+    '/flow-control/rules?sort=pattern:ascending',
+    '/flow-control/counters?rule=eu',
+    'rule:eu',
+  ],
+  [
+    '/tenants/acme/invocations?service=acme.Cart',
+    '/tenants/acme/invocations/inv_1',
+    'inv_1',
+  ],
+])(
+  'returns from a detail or related list to the activated row in %s',
+  (source, destination, id) => {
+    const items = ['other', id];
+    window.history.replaceState(null, '', source);
+    const view = mount({ source, items });
+    const row = showRow(id, 260);
+    const link = document.createElement('span');
+    row.appendChild(link);
+    link.click();
+    window.history.replaceState(null, '', destination);
+    view.unmount();
+    row.remove();
+    window.history.replaceState(null, '', source);
+    showRow(id, 350);
+    mount({ source, items, header: true });
+    act(() => vi.advanceTimersByTime(40));
+    expect(scrollBy).toHaveBeenCalledWith({ top: 90, behavior: 'instant' });
+  },
+);
+
+it('checks the following batch when new rows pushed the anchor past a boundary', () => {
+  leaveList();
+  mount({ items: ['new', ...ids.slice(0, 4)], hasNextPage: true });
+  expect(fetchNextPage).toHaveBeenCalledWith({ cancelRefetch: false });
+});
+
+it('does not continue loading after an error on return', () => {
+  leaveList();
+  mount({ items: ids.slice(0, 2), hasNextPage: true, failed: true });
+  expect(fetchNextPage).not.toHaveBeenCalled();
+});

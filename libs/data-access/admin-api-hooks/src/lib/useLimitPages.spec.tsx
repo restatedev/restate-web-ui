@@ -1,7 +1,12 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
-import { useListLimitRules, useListUserLimits, useListVqueues } from './hooks';
+import {
+  useListLimitRules,
+  useListUserLimits,
+  useListVqueues,
+  useListWorkflowRuns,
+} from './hooks';
 
 const fetchPage = vi.hoisted(() => vi.fn());
 
@@ -168,5 +173,27 @@ it('stops automatic loading when the continuation cursor does not advance', asyn
   );
   expect(result.current.pages).toHaveLength(1);
 
+  expect(fetchPage).toHaveBeenCalledTimes(2);
+});
+
+it('keeps the previous workflow runs when a cursor repeats', async () => {
+  const next = { id: 'run-1', createdAt: '2026-12-01T10:00:00Z' };
+  const page = { rows: [{ id: 'run-1' }], limit: 1, truncated: true, next };
+  fetchPage.mockResolvedValueOnce(page).mockResolvedValueOnce({
+    rows: [],
+    next: { createdAt: next.createdAt, id: next.id },
+  });
+  const { result } = renderHook(
+    () => useListWorkflowRuns('acme.Order', { order: 'DESC' }),
+    { wrapper },
+  );
+  await waitFor(() => expect(result.current.hasNextPage).toBe(true));
+  await act(async () => {
+    await result.current.fetchNextPage();
+  });
+  await waitFor(() => expect(result.current.isFetchNextPageError).toBe(true));
+  expect(result.current.error?.message).toContain('same cursor');
+  expect(result.current.data?.pages).toHaveLength(1);
+  expect(result.current.data?.pages[0]).toMatchObject(page);
   expect(fetchPage).toHaveBeenCalledTimes(2);
 });

@@ -7,8 +7,9 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useHref, useLocation, useNavigationType } from 'react-router';
 
 const RETAINED_PAGES = 4;
+const RETAINED_LISTS = 20;
 const RETURN_WINDOW_MS = 5 * 60_000;
-const ROW_ATTRIBUTE = 'data-invocation-list-id';
+const ROW_ATTRIBUTE = 'data-list-position-id';
 
 interface Position {
   source: string;
@@ -24,14 +25,23 @@ interface Position {
   time: number;
 }
 
-const positions = new WeakMap<QueryClient, Position>();
+const positions = new WeakMap<QueryClient, Map<string, Position>>();
 
-export function useInvocationListOrigin() {
+function listPositions(client: QueryClient) {
+  let saved = positions.get(client);
+  if (!saved) {
+    saved = new Map<string, Position>();
+    positions.set(client, saved);
+  }
+  return saved;
+}
+
+export function useListOrigin() {
   const client = useQueryClient();
   const { pathname, search, key } = useLocation();
   const navigationType = useNavigationType();
   const [origin] = useState(() => {
-    const saved = positions.get(client);
+    const saved = positions.get(client)?.get(pathname);
     if (
       !saved ||
       Date.now() - saved.time > RETURN_WINDOW_MS ||
@@ -43,12 +53,12 @@ export function useInvocationListOrigin() {
   });
   const pagesOnLeave = useCallback(
     (query: string) => {
-      const position = positions.get(client);
+      const position = positions.get(client)?.get(pathname);
       return position?.query === query
         ? Math.min(position.pageCount, RETAINED_PAGES)
         : 1;
     },
-    [client],
+    [client, pathname],
   );
   return {
     origin: origin?.source === pathname + search ? origin : undefined,
@@ -64,8 +74,7 @@ function findRow(id: string) {
   );
 }
 
-export function useInvocationListPosition({
-  origin,
+export function useListPosition({
   queryKey,
   sampledOverride,
   tableItems,
@@ -75,7 +84,6 @@ export function useInvocationListPosition({
   hasNextPage,
   fetchNextPage,
 }: {
-  origin?: Position;
   queryKey: readonly unknown[];
   sampledOverride: boolean | null;
   tableItems: Row[];
@@ -89,27 +97,39 @@ export function useInvocationListPosition({
   const { pathname, search, key } = useLocation();
   const listPath = useHref(pathname);
   const query = hashKey(queryKey);
+  const { origin } = useListOrigin();
   const pending = useRef(origin);
+  const activated = useRef<string | undefined>(undefined);
 
   useLayoutEffect(() => {
-    positions.delete(client);
-    if (!origin) return;
-    const stop = () => {
+    positions.get(client)?.delete(pathname);
+    const capture = (event: Event) => {
       pending.current = undefined;
+      const row =
+        event.type !== 'wheel' && event.target instanceof Element
+          ? event.target.closest('[' + ROW_ATTRIBUTE + ']')
+          : undefined;
+      activated.current = row?.getAttribute(ROW_ATTRIBUTE) ?? undefined;
     };
-    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'click'];
     for (const event of events)
-      window.addEventListener(event, stop, { capture: true, passive: true });
+      window.addEventListener(event, capture, { capture: true, passive: true });
     return () => {
-      for (const event of events) window.removeEventListener(event, stop, true);
+      for (const event of events)
+        window.removeEventListener(event, capture, true);
     };
-  }, [client, origin]);
+  }, [client, pathname]);
 
   useLayoutEffect(
     () => () => {
       const destination = window.location.pathname;
-      if (!destination.startsWith(listPath + '/') || !pages?.length) return;
-      const id = destination.slice(listPath.length + 1);
+      if (destination === listPath || !pages?.length) return;
+      const id =
+        activated.current ??
+        (destination.startsWith(listPath + '/')
+          ? destination.slice(listPath.length + 1)
+          : undefined);
+      if (!id) return;
       const row = findRow(id);
       if (!row) return;
       const index = tableItems.findIndex((item) => item.id === id);
@@ -118,7 +138,10 @@ export function useInvocationListPosition({
       );
       if (index < 0 || page < 0) return;
       const { top, height } = row.getBoundingClientRect();
-      positions.set(client, {
+      const saved = listPositions(client);
+      if (saved.size >= RETAINED_LISTS)
+        saved.delete(saved.keys().next().value!);
+      saved.set(pathname, {
         source: pathname + search,
         historyKey: key,
         query,
@@ -147,13 +170,13 @@ export function useInvocationListPosition({
 
   useLayoutEffect(() => {
     const saved = pending.current;
-    if (!saved || waiting) return;
+    if (!saved || (waiting && !failed)) return;
     if (failed || saved.query !== query || saved.source !== pathname + search) {
       pending.current = undefined;
       return;
     }
     const index = tableItems.findIndex((item) => item.id === saved.id);
-    if (index < 0 && hasNextPage && (pages?.length ?? 0) < saved.pageCount) {
+    if (index < 0 && hasNextPage && (pages?.length ?? 0) <= saved.pageCount) {
       void fetchNextPage({ cancelRefetch: false });
       return;
     }
@@ -166,6 +189,7 @@ export function useInvocationListPosition({
     }
     let frame: number;
     let attempts = 0;
+    let stableFrames = 0;
     const restore = () => {
       if (!pending.current) return;
       if (
@@ -178,16 +202,21 @@ export function useInvocationListPosition({
       const row = findRow(item.id);
       if (row) {
         const shift = row.getBoundingClientRect().top - saved.top;
-        if (Math.abs(shift) > 0.5)
+        if (Math.abs(shift) > 0.5) {
+          stableFrames = 0;
           window.scrollBy({ top: shift, behavior: 'instant' });
-        pending.current = undefined;
-        return;
+        } else {
+          stableFrames++;
+        }
+      } else {
+        stableFrames = 0;
+        window.scrollTo({
+          top: saved.scrollY + (target - saved.index) * saved.height,
+          behavior: 'instant',
+        });
       }
-      window.scrollTo({
-        top: saved.scrollY + (target - saved.index) * saved.height,
-        behavior: 'instant',
-      });
-      if (++attempts < 8) frame = requestAnimationFrame(restore);
+      if (++attempts < 8 && stableFrames < 2)
+        frame = requestAnimationFrame(restore);
       else pending.current = undefined;
     };
     frame = requestAnimationFrame(restore);

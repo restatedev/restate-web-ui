@@ -11,6 +11,7 @@ import {
   Query,
   QueryClient,
   type QueryFunction,
+  hashKey,
   type QueryKey,
   skipToken,
   useInfiniteQuery,
@@ -475,6 +476,18 @@ interface LimitPageOptions {
   paginated?: boolean;
 }
 
+function checkPageCursor(after: unknown, next: unknown) {
+  if (
+    after !== undefined &&
+    next !== undefined &&
+    hashKey([after]) === hashKey([next])
+  ) {
+    throw new Error(
+      'The next page returned the same cursor. Refresh the list to start over.',
+    );
+  }
+}
+
 function useLimitPages<
   Cursor,
   Page extends { next?: Cursor; hasMore: boolean },
@@ -506,15 +519,7 @@ function useLimitPages<
         queryKey: current.queryKey,
         meta: current.meta,
       });
-      if (
-        pageParam !== undefined &&
-        data?.hasMore &&
-        JSON.stringify(data.next) === JSON.stringify(pageParam)
-      ) {
-        throw new Error(
-          'The next page returned the same cursor. Refresh the list to start over.',
-        );
-      }
+      if (data?.hasMore) checkPageCursor(pageParam, data.next);
       return (
         data && {
           ...data,
@@ -1884,6 +1889,7 @@ export function useListWorkflowRuns(
         queryKey: options.queryKey,
         meta: options.meta,
       } as Parameters<typeof options.queryFn>[0]);
+      checkPageCursor(pageParam, data?.next);
       return data && { ...data, fetchedAt: Date.now() };
     },
     initialPageParam: undefined as WorkflowRunCursor | undefined,

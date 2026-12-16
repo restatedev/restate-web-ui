@@ -101,7 +101,8 @@ export function InvocationsPanelTable({
     resultsNotice: notice,
     countsDisagree,
   } = invocationsTab;
-  const { tableItems, loadMoreState, loadNextPage } = useBatchTable(list);
+  const { tableItems, loadMoreState, loadNextPage, rowDataAttributes } =
+    useBatchTable(list);
   const error = list.isFetchNextPageError ? null : list.error;
   const disabledKeys = useMemo(
     () =>
@@ -137,6 +138,7 @@ export function InvocationsPanelTable({
         selectedKeys={selectedInvocationIds}
         onSelectionChange={(keys) => setSelectedIds(keys as Set<string>)}
         disabledKeys={disabledKeys}
+        rowDataAttributes={rowDataAttributes}
         getRowHref={(rowId) =>
           disabledKeys.has(String(rowId))
             ? undefined

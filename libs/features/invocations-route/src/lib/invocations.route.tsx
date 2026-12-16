@@ -1,8 +1,4 @@
 import { useInvocationSearchParams } from './useInvocationSearchParams';
-import {
-  useInvocationListOrigin,
-  useInvocationListPosition,
-} from './useInvocationListPosition';
 import { Button, SubmitButton } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import {
@@ -127,6 +123,7 @@ import {
   isBatchBannerRow,
   LoadMoreButton,
   useBatchTable,
+  useListOrigin,
 } from '@restate/ui-table';
 import { CountsDisagreeEmptyState } from './resultsNotice';
 import {
@@ -363,7 +360,7 @@ function Component() {
     () => getInvocationPreset(new URLSearchParams(searchString)),
     [searchString],
   );
-  const { origin, pagesOnLeave } = useInvocationListOrigin();
+  const { origin, pagesOnLeave } = useListOrigin();
   const [listSampledOverride, setListSampledOverride] = useState<
     boolean | null
   >(origin?.sampledOverride ?? null);
@@ -683,32 +680,21 @@ function Component() {
     () => 'hash' + (firstPage?.rows ?? []).map(({ id }) => id).join(''),
     [firstPage],
   );
-  const { tableItems, loadMoreState, loadNextPage } = useBatchTable({
-    ...list,
-    unavailableReason:
-      !data || data.rows.length < data.limit
-        ? undefined
-        : !listSort
-          ? 'Sort the list to load more'
-          : listSampled
-            ? 'Run a complete scan to load more'
-            : undefined,
-  });
-  useInvocationListPosition({
-    origin,
-    queryKey,
-    sampledOverride: listSampledOverride,
-    tableItems,
-    pages,
-    waiting:
-      isLoading ||
-      list.isPending ||
-      isFetchingAnyPage ||
-      isQueryNavigationPending,
-    failed: Boolean(listError) || isFetchNextPageError,
-    hasNextPage: list.hasNextPage,
-    fetchNextPage: list.fetchNextPage,
-  });
+  const { tableItems, loadMoreState, loadNextPage, rowDataAttributes } =
+    useBatchTable({
+      ...list,
+      sampledOverride: listSampledOverride,
+      isPending: isLoading || list.isPending || isQueryNavigationPending,
+      error: listError ?? error,
+      unavailableReason:
+        !data || data.rows.length < data.limit
+          ? undefined
+          : !listSort
+            ? 'Sort the list to load more'
+            : listSampled
+              ? 'Run a complete scan to load more'
+              : undefined,
+    });
   const entryRowIds = useMemo(
     () =>
       tableItems
@@ -790,7 +776,7 @@ function Component() {
         scan={listSampled ? 'partial' : 'complete'}
         onScanChange={(scan) => changeListMode(scan === 'partial')}
       />
-      <div className="flex items-center justify-end gap-[inherit] max-md:min-w-46 max-md:pointer-coarse:min-w-49">
+      <div className="flex items-center justify-end gap-[inherit] max-md:-mr-2 max-md:min-w-46 max-md:pointer-coarse:min-w-47">
         <InvocationBatchActions
           invocationIds={Array.from(selectedInvocationIds)}
           filters={listInvocationsParameters.filters ?? []}
@@ -820,7 +806,7 @@ function Component() {
           onSortChange={changeHeaderSort}
           columnWidthsStorageKey="invocations-user-col-widths"
           items={tableItems}
-          rowDataAttributes={(row) => ({ 'data-invocation-list-id': row.id })}
+          rowDataAttributes={rowDataAttributes}
           selectionMode="multiple"
           selectedKeys={selectedInvocationIds}
           disabledKeys={entryRowIds}

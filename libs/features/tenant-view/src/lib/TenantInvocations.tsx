@@ -193,7 +193,8 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
   );
   const { data, isPending, isFetching, refetch, dataUpdatedAt } = list;
   const error = list.isFetchNextPageError ? null : list.error;
-  const { tableItems, loadMoreState, loadNextPage } = useBatchTable(list);
+  const { tableItems, loadMoreState, loadNextPage, rowDataAttributes } =
+    useBatchTable(list);
   const summary = useSummaryInvocationsV2(
     {
       filters: filters.filter((filter) => filter.field !== 'status'),
@@ -331,6 +332,7 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
                 }
                 isLoading={isPending}
                 numOfRows={8}
+                rowDataAttributes={rowDataAttributes}
                 getRowHref={(id) => ({
                   pathname: `${baseUrl}/invocations/${encodeURIComponent(String(id))}`,
                   search: listSearch.toString(),

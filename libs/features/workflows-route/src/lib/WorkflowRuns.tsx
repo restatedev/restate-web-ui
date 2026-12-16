@@ -243,9 +243,15 @@ export function WorkflowRuns({
   );
   const {
     tableItems: items,
+    rowDataAttributes,
     loadMoreState,
     loadNextPage,
-  } = useBatchTable({ ...runs, pages });
+  } = useBatchTable({
+    ...runs,
+    pages,
+    isPending: isServicesPending || runs.isPending,
+    error: servicesError ?? runs.error,
+  });
   const disabledKeys = useMemo(
     () => items.filter(isBatchBannerRow).map(({ id }) => id),
     [items],
@@ -349,7 +355,7 @@ export function WorkflowRuns({
                       if (descriptor?.direction === 'ascending')
                         next.set('sort_order', 'ASC');
                       else next.delete('sort_order');
-                      setSearchParams(next);
+                      setSearchParams(next, { preventScrollReset: true });
                     }}
                     isLoading={isLoading}
                     numOfRows={Math.max(items.length, 6)}
@@ -359,6 +365,7 @@ export function WorkflowRuns({
                       isRunsFetching,
                       error,
                     ]}
+                    rowDataAttributes={rowDataAttributes}
                     getRowHref={(rowId) => {
                       const item = items.find(({ id }) => id === String(rowId));
                       if (item && !isBatchBannerRow(item)) {

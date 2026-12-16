@@ -2,6 +2,7 @@ import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Spinner } from '@restate/ui-loading';
 import { Cell } from './Row';
+import { useListPosition } from './useListPosition';
 import { RelativeDate } from '@restate/ui-tooltip';
 import { formatNumber } from '@restate/util-intl';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
@@ -49,7 +50,13 @@ export function useBatchTable<T extends { id: string }>({
   error,
   fetchNextPage,
   unavailableReason,
+  queryKey,
+  sampledOverride = null,
+  isPending,
 }: {
+  queryKey: readonly unknown[];
+  sampledOverride?: boolean | null;
+  isPending?: boolean;
   pages: (BatchPage<T> | undefined)[] | undefined;
   hasNextPage: boolean;
   isFetching: boolean;
@@ -92,7 +99,21 @@ export function useBatchTable<T extends { id: string }>({
     void fetchNextPage({ cancelRefetch: false });
   }, [fetchNextPage]);
 
-  return { tableItems, loadMoreState, loadNextPage };
+  useListPosition({
+    queryKey,
+    sampledOverride,
+    tableItems,
+    pages,
+    waiting: !!isPending || isFetching || isFetchingNextPage,
+    failed: !!error || isFetchNextPageError,
+    hasNextPage,
+    fetchNextPage,
+  });
+  return { tableItems, loadMoreState, loadNextPage, rowDataAttributes };
+}
+
+function rowDataAttributes(row: { id: string }) {
+  return { 'data-list-position-id': row.id };
 }
 
 export function withBatchBanners<T extends { id: string }>(
