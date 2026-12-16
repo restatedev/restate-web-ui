@@ -213,7 +213,7 @@ export function useInvocationsForm({
     );
   }, [isLoading, schema, leadingKey]);
 
-  const query = useFilterBuilder(initialClauses, isLoading);
+  const query = useFilterBuilder(initialClauses);
 
   const commitQuery = () => {
     const newSearchParams = writeFilterClauses(searchParams, query.items);

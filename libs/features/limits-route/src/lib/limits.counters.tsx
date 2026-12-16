@@ -124,7 +124,7 @@ function CountersComponent() {
     ],
     [committedCounterFilters, ruleFilterSchema, ruleSelection],
   );
-  const query = useFilterBuilder(committedFilters, rules.isLoading);
+  const query = useFilterBuilder(committedFilters);
   const formRef = useRef<HTMLFormElement | null>(null);
   const submitTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Removing a filter updates the list before this callback runs, but the

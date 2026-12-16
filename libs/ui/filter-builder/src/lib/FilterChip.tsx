@@ -475,25 +475,7 @@ function EditFilterTrigger({
     field.options && !field.loadOptions && field.options !== selection.options
       ? new QueryClause(field, selection.value)
       : selection;
-  const current = withCurrentOptions(draft ?? applied);
-  const clause = useMemo(() => {
-    if (current.type !== 'STRING_LIST' || !current.options?.length) {
-      return current;
-    }
-    const selected = new Set([
-      ...(Array.isArray(applied.value.value) ? applied.value.value : []),
-      ...(Array.isArray(current.value.value) ? current.value.value : []),
-    ]);
-    if (!selected.size) return current;
-    for (const { value } of current.options) selected.delete(value);
-    const missing = [...selected];
-    if (!missing.length) return current;
-    const options = [
-      ...missing.map((value) => ({ value, label: value })),
-      ...current.options,
-    ];
-    return new QueryClause({ ...current.schema, options }, current.value);
-  }, [applied.value.value, current]);
+  const clause = withCurrentOptions(draft ?? applied);
   const onUpdate =
     operationTabs && applied.type !== 'DATE' && !applied.schema.loadOptions
       ? updateDraft
@@ -725,6 +707,16 @@ function ValueSelector({
   }
   if (clause.type === 'STRING_LIST' && clause.options) {
     const options = clause.options;
+    const missing = new Set(
+      Array.isArray(clause.value.value) ? clause.value.value : [],
+    );
+    for (const { value } of options) missing.delete(value);
+    const visibleOptions: QueryClauseOption[] = missing.size
+      ? [
+          ...Array.from(missing, (value) => ({ value, label: value })),
+          ...options,
+        ]
+      : options;
     return (
       <DropdownMenu
         autoFocus
@@ -745,7 +737,7 @@ function ValueSelector({
         }}
         className="max-h-96"
       >
-        {options.map((option) => (
+        {visibleOptions.map((option) => (
           <DropdownItem value={option.value} key={option.value}>
             {renderOption ? (
               renderOption(option, clause)

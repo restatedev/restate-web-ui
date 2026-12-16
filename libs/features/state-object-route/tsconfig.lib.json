@@ -53,9 +53,6 @@
       "path": "../../ui/filter-builder/tsconfig.lib.json"
     },
     {
-      "path": "../../data-access/admin-api/tsconfig.lib.json"
-    },
-    {
       "path": "../../data-access/admin-api-spec/tsconfig.lib.json"
     },
     {

@@ -39,40 +39,23 @@ const QueryBuilderContext = createContext<{
 
 export function useQueryBuilder(
   initialClauses: QueryClause<QueryClauseType>[] = [],
-  isLoading?: boolean,
 ) {
   const selectedClauses = useListData<QueryClause<QueryClauseType>>({
     initialItems: initialClauses,
   });
 
-  const ref = useRef({
-    initialClauses,
-    selectedClauses,
-  });
-
-  useEffect(() => {
-    ref.current = {
-      initialClauses,
-      selectedClauses,
-    };
-  });
-
-  const initialClausesSignature = JSON.stringify(
+  const signature = JSON.stringify(
     initialClauses.map(({ id, value }) => [id, value]),
   );
-  const appliedSignature = useRef(initialClausesSignature);
-
+  const appliedSignature = useRef(signature);
   useEffect(() => {
-    if (!isLoading && appliedSignature.current !== initialClausesSignature) {
-      appliedSignature.current = initialClausesSignature;
-      ref.current.selectedClauses.remove(
-        ...ref.current.selectedClauses.items.map((item) => item.id),
-      );
-      ref.current.initialClauses.forEach((item, index) => {
-        ref.current.selectedClauses.insert(index, item);
-      });
-    }
-  }, [isLoading, initialClausesSignature]);
+    if (appliedSignature.current === signature) return;
+    appliedSignature.current = signature;
+    selectedClauses.remove(...selectedClauses.items.map(({ id }) => id));
+    initialClauses.forEach((item, index) =>
+      selectedClauses.insert(index, item),
+    );
+  }, [signature, initialClauses, selectedClauses]);
 
   return selectedClauses;
 }

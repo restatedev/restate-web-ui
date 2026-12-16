@@ -537,10 +537,7 @@ function Component() {
     [filterSchema, searchString],
   );
   const selectedPattern = selectedLimitRulePattern(committedFilters);
-  const filterQuery = useFilterBuilder(
-    committedFilters,
-    ruleOptionsQuery.isLoading,
-  );
+  const filterQuery = useFilterBuilder(committedFilters);
   const formRef = useRef<HTMLFormElement | null>(null);
   const submitTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Removing a filter updates the list before this callback runs, but the

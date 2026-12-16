@@ -264,6 +264,40 @@ describe('FilterChip list editor', () => {
     expect(screen.getByText('is not')).toBeTruthy();
   });
 
+  it.each(['button', 'shortcut'])(
+    'selects only available handlers with the select-all %s',
+    async (method) => {
+      const item = new QueryClause(selectedHandler.schema, {
+        operation: 'IN',
+        value: ['removed'],
+      });
+      const onSubmit = vi.fn();
+      const user = renderToolbar([item], { onSubmit });
+      await user.click(
+        screen.getByRole('button', { name: 'Edit Handler filter' }),
+      );
+      const editor = within(await screen.findByRole('dialog'));
+      expect(
+        editor.getByRole('menuitemcheckbox', {
+          name: 'removed',
+          checked: true,
+        }),
+      ).toBeTruthy();
+      if (method === 'button') {
+        await user.click(editor.getByRole('button', { name: 'Select all' }));
+      } else {
+        editor.getByRole('menuitemcheckbox', { name: 'pay' }).focus();
+        await user.keyboard('{Control>}a{/Control}');
+      }
+      expect(
+        editor.getAllByRole('menuitemcheckbox', { checked: true }),
+      ).toHaveLength(2);
+      expect(editor.queryByText('removed')).toBeNull();
+      await user.click(editor.getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('pay, refund'));
+    },
+  );
+
   it('applies every list value when using the select-all shortcut', async () => {
     const onSubmit = vi.fn();
     const user = renderToolbar([selectedHandler], { onSubmit });

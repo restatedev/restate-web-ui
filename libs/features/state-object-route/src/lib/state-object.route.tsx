@@ -1,5 +1,4 @@
 import type { FilterItem } from '@restate/data-access-admin-api-spec';
-import { useVersion } from '@restate/data-access-admin-api';
 import {
   isServiceStateQuery,
   useListVirtualObjectState,
@@ -193,7 +192,6 @@ function Component() {
     'FEATURE_STATE_STORAGE_BREAKDOWN',
   );
 
-  const { isSuccess: versionReady } = useVersion();
   const schema = useMemo(() => {
     const stringOps = [
       { value: 'EQUALS' as const, label: 'is' },
@@ -288,7 +286,7 @@ function Component() {
 
   const queryClient = useQueryClient();
 
-  const query = useFilterBuilder(getQuery(searchParams, schema), !versionReady);
+  const query = useFilterBuilder(getQuery(searchParams, schema));
   const formRef = useRef<HTMLFormElement | null>(null);
   const submitTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const submittingRef = useRef<string>(undefined);
