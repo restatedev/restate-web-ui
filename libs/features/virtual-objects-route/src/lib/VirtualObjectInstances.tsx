@@ -408,7 +408,7 @@ export function VirtualObjectInstances({
             <RailNavPicker
               groups={serviceGroups}
               selectedId={service}
-              aria-label="Virtual Object"
+              aria-label="Service"
             />
           )}
           <Form
@@ -474,16 +474,13 @@ export function VirtualObjectInstances({
       <ContentPanelBody>
         <RailLayout>
           {hasServiceNav && (
-            <Rail
-              aria-label="Virtual Objects"
-              resizeLabel="Resize Virtual Objects"
-            >
+            <Rail aria-label="Services" resizeLabel="Resize services">
               <RailNav
                 groups={serviceGroups}
                 selectedId={service}
                 isLoading={isServicesPending}
-                searchLabel="Find a Virtual Object"
-                emptyLabel={(query) => <>No Virtual Object matches “{query}”</>}
+                searchLabel="Find a service"
+                emptyLabel={(query) => <>No service matches “{query}”</>}
               />
             </Rail>
           )}

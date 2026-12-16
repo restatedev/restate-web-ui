@@ -233,7 +233,7 @@ export function WorkflowRuns({
             <RailNavPicker
               groups={serviceGroups}
               selectedId={service}
-              aria-label="Workflow"
+              aria-label="Service"
             />
           )}
           <Form
@@ -297,13 +297,13 @@ export function WorkflowRuns({
       <ContentPanelBody>
         <RailLayout>
           {hasServiceNav && (
-            <Rail aria-label="Workflows" resizeLabel="Resize Workflows">
+            <Rail aria-label="Services" resizeLabel="Resize services">
               <RailNav
                 groups={serviceGroups}
                 selectedId={service}
                 isLoading={isServicesPending}
-                searchLabel="Find a Workflow"
-                emptyLabel={(query) => <>No Workflow matches “{query}”</>}
+                searchLabel="Find a service"
+                emptyLabel={(query) => <>No service matches “{query}”</>}
               />
             </Rail>
           )}

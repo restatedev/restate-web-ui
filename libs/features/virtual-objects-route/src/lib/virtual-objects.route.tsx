@@ -69,7 +69,7 @@ function Component() {
     () => [
       {
         id: 'services',
-        title: 'Virtual Objects',
+        title: 'Services',
         items: services.map((service) => ({
           id: service,
           label: service,
