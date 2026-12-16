@@ -9,7 +9,6 @@ export {
   DeploymentProtocolRows,
   DeploymentSdkRow,
   RegisteredCaption,
-  useIsDeprecatedDeployment,
 } from './lib/ServiceCards';
 export { useInvocationsTab } from './lib/useInvocationsTab';
 export { InvocationsStatusSummary } from './lib/InvocationsStatusSummary';

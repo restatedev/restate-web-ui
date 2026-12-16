@@ -3,7 +3,7 @@ import {
   TERMINAL_INVOCATION_STATUSES,
   type Deployment,
 } from '@restate/data-access-admin-api-spec';
-import { MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION } from '@restate/features-deployment';
+import { isDeprecatedDeployment } from '@restate/features-deployment';
 import { SLA_THRESHOLDS, MIN_TRAFFIC_THRESHOLD } from './thresholds';
 
 export type IssueSeverity = 'high' | 'low';
@@ -78,10 +78,7 @@ export function getServiceIssues({
 }): ServiceIssue[] {
   const issues: ServiceIssue[] = [];
 
-  if (
-    deployment &&
-    deployment.max_protocol_version < MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION
-  ) {
+  if (isDeprecatedDeployment(deployment)) {
     issues.push({
       kind: 'deprecated-sdk',
       severity: 'low',
