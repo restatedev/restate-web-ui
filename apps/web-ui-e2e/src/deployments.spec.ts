@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('deployment row separators line up across cells of different heights', async ({
+test('deployments stay compact and separators align when a cell grows', async ({
   page,
 }) => {
   const uri = 'http://localhost:9080/';
@@ -42,7 +42,6 @@ test('deployment row separators line up across cells of different heights', asyn
   await expect(row).toBeVisible({ timeout: 30_000 });
   await expect(row).toHaveCSS('height', '43px');
 
-  // Exercise variable-height rows even when the endpoint fits on one line.
   await row.getByRole('rowheader').evaluate((cell) => {
     cell.style.minHeight = '60px';
   });
