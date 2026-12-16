@@ -558,6 +558,7 @@ function StateObjectIdentityTarget({
     };
     return (
       <WorkflowRunTarget
+        density="tight"
         identity={identity}
         href={workflowRunHref(baseUrl, identity)}
         showService={false}
@@ -574,6 +575,7 @@ function StateObjectIdentityTarget({
     };
     return (
       <VirtualObjectInstanceTarget
+        density="tight"
         identity={identity}
         href={virtualObjectInstanceHref(baseUrl, identity)}
         showService={false}

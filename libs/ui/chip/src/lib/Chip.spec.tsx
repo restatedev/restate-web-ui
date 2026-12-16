@@ -116,7 +116,9 @@ describe('Chip', () => {
       </>,
     );
     const chips = container.querySelectorAll('[data-chip]');
-    expect(chips[0]?.className).toContain('[--chip-height:1.25rem]');
+    expect(chips[0]?.className).toContain(
+      '[--chip-height:var(--chip-height-sm,1.25rem)]',
+    );
     expect(chips[0]?.className).toContain('[--chip-slope:5px]');
     expect(chips[1]?.className).toContain('[--chip-height:1.5rem]');
     expect(chips[1]?.className).toContain('[--chip-slope:6px]');
@@ -195,16 +197,19 @@ describe('Chip', () => {
     );
   });
 
-  it('should use the small chip height for tight groups', () => {
-    const { container } = render(
-      <ChipGroup density="tight">
-        <Chip>tight</Chip>
-      </ChipGroup>,
-    );
-    expect(container.querySelector('[data-chip-group]')?.className).toContain(
-      '[&_[data-chip]]:[--chip-height:1.25rem]',
-    );
-  });
+  it.each(['tight', 'fit'] as const)(
+    'uses the small chip height for %s groups',
+    (density) => {
+      const { container } = render(
+        <ChipGroup density={density}>
+          <Chip>tight</Chip>
+        </ChipGroup>,
+      );
+      expect(container.querySelector('[data-chip-group]')?.className).toContain(
+        '[&_[data-chip]]:[--chip-height:var(--chip-height-sm,1.25rem)]',
+      );
+    },
+  );
 
   it('keeps the flat bottom specific to header tabs', () => {
     const { container } = render(

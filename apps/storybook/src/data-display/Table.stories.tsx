@@ -218,7 +218,7 @@ function InvocationTarget({
         containerClassName="min-w-0 flex-auto"
         overflowVisible
       >
-        <ChipGroup density="compact" className="w-full">
+        <ChipGroup density="tight" className="w-full">
           <Chip
             left="straight"
             right="angled"
@@ -897,7 +897,7 @@ function StateObjectCell({
           <Button slot="chevron" variant="icon" className={chevron()}>
             <Icon name={IconName.ChevronRight} className="h-full w-full" />
           </Button>
-          <Chip left="straight" right="straight" size="lg" className={chip()}>
+          <Chip left="straight" right="straight" size="sm" className={chip()}>
             <ChipSegment tone="subtle" className={key()}>
               <Icon name={IconName.VirtualObject} className={keyIcon()} />
               <TruncateTooltipTrigger>{object.key}</TruncateTooltipTrigger>

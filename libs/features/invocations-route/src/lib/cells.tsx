@@ -42,7 +42,6 @@ import {
   InvocationTableCell,
   InvocationTableDate,
   isInvocationTableColumnKey,
-  useInvocationTableLook,
   type InvocationTableColumnKey,
 } from '@restate/features-invocation-ui';
 import { Target } from '@restate/features-service-target';
@@ -217,7 +216,6 @@ function InvokedBy({ invocation }: CellProps) {
 
 function withCell(Component: ComponentType<CellProps>, id: ColumnKey) {
   return function InvocationColumnCell({ isVisible, ...props }: CellProps) {
-    const isCompact = useInvocationTableLook() === 'compact';
     const key: keyof Invocation | undefined =
       id !== 'actions' && id !== 'transitioned_at'
         ? id !== 'deployment'
@@ -225,7 +223,7 @@ function withCell(Component: ComponentType<CellProps>, id: ColumnKey) {
           : 'pinned_deployment_id'
         : undefined;
     return (
-      <Cell align={isCompact ? 'middle' : 'top'}>
+      <Cell>
         {isVisible ? (
           <Component {...props} />
         ) : (
@@ -483,9 +481,8 @@ function JournalCell({ invocation }: CellProps) {
 }
 
 function ActionsCell({ invocation }: CellProps) {
-  const isCompact = useInvocationTableLook() === 'compact';
   return (
-    <Cell align={isCompact ? 'middle' : 'top'} overflow="visible">
+    <Cell overflow="visible">
       <Actions invocation={invocation} />
     </Cell>
   );

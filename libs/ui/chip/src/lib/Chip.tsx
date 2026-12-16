@@ -15,10 +15,11 @@ export type ChipGroupDensity = 'default' | 'compact' | 'tight' | 'fit';
 export type ChipSize = 'sm' | 'md' | 'lg';
 
 const SHAPED_BORDER = [
-  'h-(--chip-height) bg-(--chip-border-color) p-px',
+  'h-(--chip-height) p-px',
+  '[background:linear-gradient(var(--chip-border-color)_0_0),var(--chip-border-base,transparent)]',
   '[--chip-inner-radius:calc(var(--chip-radius)-1px)]',
   '[clip-path:var(--chip-clip)]',
-  '[box-shadow:inset_0_-1px_1px_--theme(--box-shadow-color-default/6%)]',
+  '[box-shadow:var(--chip-border-shadow,inset_0_-1px_1px_--theme(--box-shadow-color-default/6%))]',
 ];
 
 const SHAPED_SEAM = [
@@ -119,7 +120,8 @@ const styles = tv({
     },
     size: {
       sm: {
-        outer: '[--chip-height:1.25rem] [--chip-slope:5px]',
+        outer:
+          '[--chip-height:var(--chip-height-sm,1.25rem)] [--chip-slope:5px]',
       },
       md: {
         outer: '[--chip-height:1.5rem] [--chip-slope:6px]',
@@ -233,6 +235,11 @@ const textStyles = tv({
 
 export type ChipSegmentTone = 'inherit' | 'raised' | 'subtle' | 'muted';
 
+const SMALL_GROUP = [
+  '[&_[data-chip]]:[--chip-height:var(--chip-height-sm,1.25rem)] [&_[data-chip]]:[--chip-slope:5px]',
+  '[&>[data-chip]:not(:first-child)]:-ml-0.5 [&>a:not(:first-child)]:-ml-0.5',
+];
+
 const groupStyles = tv({
   base: 'inline-flex max-w-full min-w-0 gap-x-0 rounded-lg transition-none hover:brightness-100 pressed:brightness-100 [&_[data-chip-root]]:transition-none [&_[data-chip]]:transition-none',
   variants: {
@@ -247,20 +254,16 @@ const groupStyles = tv({
     },
     density: {
       default: '',
-      tight: [
-        '[&_[data-chip]]:[--chip-height:1.25rem] [&_[data-chip]]:[--chip-slope:5px]',
-        '[&>[data-chip]:not(:first-child)]:-ml-0.5 [&>a:not(:first-child)]:-ml-0.5',
-      ],
+      tight: SMALL_GROUP,
       compact: [
         '[&_[data-chip]]:[--chip-height:1.5rem] [&_[data-chip]]:[--chip-slope:5px]',
         '[&>[data-chip]:not(:first-child)]:-ml-0.5 [&>a:not(:first-child)]:-ml-0.5',
       ],
       fit: [
-        '@container/chips flex w-full',
-        '[&_[data-chip]]:[--chip-gap:8px] [&_[data-chip]]:[--chip-height:1.25rem] [&_[data-chip]]:[--chip-slope:5px]',
+        ...SMALL_GROUP,
+        '@container/chips flex w-full [&_[data-chip]]:[--chip-gap:8px]',
         '@max-[16rem]/chips:[&_[data-chip]]:[--chip-gap:7.5px]',
         '@max-[11rem]/chips:[&_[data-chip]]:[--chip-gap:7px] @max-[11rem]/chips:[&_[data-chip]]:[--chip-slope:3.5px]',
-        '[&>[data-chip]:not(:first-child)]:-ml-0.5 [&>a:not(:first-child)]:-ml-0.5',
       ],
     },
     isLink: {

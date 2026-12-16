@@ -37,6 +37,9 @@ describe('LimitKey', () => {
 
     expect(container.querySelectorAll('[data-chip]')).toHaveLength(1);
     expect(container.querySelectorAll('[data-chip-segment]')).toHaveLength(2);
+    expect(container.querySelector('[data-chip]')?.classList).toContain(
+      '[--chip-height:var(--chip-height-sm,1.25rem)]',
+    );
     expect(screen.queryByRole('button')).toBeNull();
   });
 

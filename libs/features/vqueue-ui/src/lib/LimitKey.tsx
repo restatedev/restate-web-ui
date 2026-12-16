@@ -23,6 +23,9 @@ const styles = tv({
       },
       table: {
         root: 'w-full',
+        icon: 'size-3',
+        segment: 'gap-0.5',
+        nestedSegment: 'px-1.5',
       },
     },
     hasNestedSegment: {
@@ -40,6 +43,16 @@ const styles = tv({
       },
     },
   },
+  compoundVariants: [
+    {
+      variant: 'table',
+      hasNestedSegment: true,
+      class: {
+        chip: '[&>[data-chip-segment]:last-child]:min-w-[min(2.75rem,40%)]',
+        segment: 'pr-1.5',
+      },
+    },
+  ],
   defaultVariants: {
     variant: 'default',
   },
@@ -83,6 +96,7 @@ export function LimitKey({
   const chipContent = (
     <Chip
       left={relationship === 'scope' ? 'angled' : 'straight'}
+      size={variant === 'table' ? 'sm' : 'md'}
       className={chip()}
     >
       <ChipSegment className={segment()}>

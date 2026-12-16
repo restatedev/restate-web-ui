@@ -24,6 +24,9 @@ describe('LimitCounterTarget', () => {
       .closest('[data-chip-segment]');
     const chevron = link.querySelector('.lucide-chevron-right');
 
+    expect(link.classList).toContain(
+      '[&_[data-chip]]:[--chip-height:var(--chip-height-sm,1.25rem)]',
+    );
     expect(chevron?.closest('[data-chip-segment]')).toBe(finalSegment);
     expect(chevron?.getAttribute('class')).not.toContain('group-hover');
   });

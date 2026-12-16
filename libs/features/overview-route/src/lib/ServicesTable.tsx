@@ -137,8 +137,7 @@ const tableStyles = tv({
     childRow: 'cursor-pointer bg-subtle/30 hover:bg-muted/80',
     identityCell: '[&&&]:overflow-visible',
     serviceIdentity: 'flex min-w-0 items-center gap-2',
-    serviceTarget:
-      'min-w-0 flex-[0_1_auto] [&_[data-chip-root]]:text-[0.8125rem] [&_[data-chip-segment-inner]>svg]:h-3.5 [&_[data-chip-segment-inner]>svg]:w-3.5',
+    serviceTarget: 'min-w-0 flex-[0_1_auto]',
     serviceType: 'ml-auto',
     chevron:
       'h-5 w-5 shrink-0 rounded-md p-0.5 text-subtle group-data-[expanded=true]/row:rotate-90',
@@ -330,7 +329,7 @@ function ServiceIdentity({
             ariaLabel: `Open service ${row.name}`,
           },
         }}
-        density="default"
+        density="tight"
         className={styles.serviceTarget()}
       />
       {isPublicService(row) ? (

@@ -126,7 +126,7 @@ function renderInboxCell(
 ) {
   if (column.id === 'actions') {
     return (
-      <Cell align="top" overflow="visible">
+      <Cell overflow="visible">
         {entry.kind === 'invocation' && (
           <Actions invocation={entry.invocation} />
         )}
