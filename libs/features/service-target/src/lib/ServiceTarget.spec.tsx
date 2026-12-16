@@ -21,6 +21,20 @@ describe('ServiceTarget', () => {
     serviceCatalog.clear();
   });
 
+  it('renders a long header key as one text, so selecting it copies it whole', () => {
+    const key = '7714f07a-5fce-46d5-979e-a6ba8b655411';
+    renderTarget(
+      <ServiceTarget
+        service="codegen"
+        serviceKey={key}
+        serviceType="VirtualObject"
+        variant="header"
+      />,
+    );
+
+    expect(screen.getByText(key)).toBeTruthy();
+  });
+
   it('separates a scoped Virtual Object identity from its handler link', () => {
     const { container } = renderTarget(
       <ServiceTarget

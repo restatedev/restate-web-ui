@@ -630,7 +630,10 @@ export function ServiceTargetContent({
             {...(flat && { 'data-target-icon': true })}
           />
         )}
-        <ChipKeyText value={serviceKey} />
+        <ChipKeyText
+          value={serviceKey}
+          cut={variant === 'header' ? 'end' : 'middle'}
+        />
         {identityChevronSegment === 'serviceKey' && (
           <TargetLinkChevron isMarked={flat} />
         )}

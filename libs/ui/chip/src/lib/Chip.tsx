@@ -441,8 +441,13 @@ export function isShortChipKey(value = '') {
   return value.length <= SHORT_KEY_LENGTH;
 }
 
-export function ChipKeyText({ value }: { value?: string }) {
-  return isShortChipKey(value) ? (
+export interface ChipKeyTextProps {
+  value?: string;
+  cut?: 'middle' | 'end';
+}
+
+export function ChipKeyText({ value, cut = 'middle' }: ChipKeyTextProps) {
+  return cut === 'end' || isShortChipKey(value) ? (
     <TruncateTooltipTrigger>{value || <>&nbsp;</>}</TruncateTooltipTrigger>
   ) : (
     <ChipText fade={false}>

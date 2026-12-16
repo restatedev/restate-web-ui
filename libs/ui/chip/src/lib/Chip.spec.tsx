@@ -274,6 +274,13 @@ describe('Chip', () => {
     expect(screen.getByText('55411')).toBeTruthy();
   });
 
+  it('should keep a long key in one piece when it is cut at the end', () => {
+    const key = '7714f07a-5fce-46d5-979e-a6ba8b655411';
+    render(<ChipKeyText value={key} cut="end" />);
+
+    expect(screen.getByText(key)).toBeTruthy();
+  });
+
   it('should keep a short key in one piece', () => {
     render(<ChipKeyText value="workflow-1352" />);
 

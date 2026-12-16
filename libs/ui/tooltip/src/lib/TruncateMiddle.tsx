@@ -1,10 +1,14 @@
 import { tv } from '@restate/util-styles';
+import { TruncateTooltipTrigger } from './TruncateWithTooltip';
+
+const ASCII_ONLY = /^[\x20-\x7e]*$/;
 
 const styles = tv({
   slots: {
     base: 'inline-flex h-lh max-w-[calc(round(down,100%,1ch)_+_0.5px)] flex-wrap overflow-hidden whitespace-nowrap',
     head: 'max-w-max grow basis-0 truncate',
     headText: 'whitespace-pre',
+    whole: 'block max-w-full min-w-0',
     tail: 'shrink-0 whitespace-pre',
   },
 });
@@ -22,10 +26,18 @@ export function TruncateMiddle({
   end = 5,
   className,
 }: TruncateMiddleProps) {
-  const { base, head, headText, tail } = styles();
+  const { base, head, headText, tail, whole } = styles();
 
   if (text.length <= start + end) {
     return <span className={className}>{text}</span>;
+  }
+
+  if (!ASCII_ONLY.test(text)) {
+    return (
+      <span className={whole({ className })}>
+        <TruncateTooltipTrigger>{text}</TruncateTooltipTrigger>
+      </span>
+    );
   }
 
   const tailIndex = text.length - end;
