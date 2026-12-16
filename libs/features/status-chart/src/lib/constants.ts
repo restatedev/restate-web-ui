@@ -165,7 +165,7 @@ export const STATUS_STYLE: Record<
   },
   idle: {
     fill: 'var(--background-color-emphasis)',
-    fillLight: 'var(--background-color-surface)',
+    fillLight: 'var(--background-color-strong)',
     fillDark: 'var(--background-color-strong)',
     stroke: 'var(--border-color-strong)',
     color: 'var(--background-color-neutral)',

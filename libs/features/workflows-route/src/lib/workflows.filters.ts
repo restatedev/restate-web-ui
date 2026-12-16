@@ -1,8 +1,11 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import {
+  KEY_FILTER_OPERATIONS,
   readStateFilters,
+  scopeFilterSchema,
   setStateFilters,
   stateFilterSchema,
+  toIdentityFilterItems,
   toStateFilterItems,
 } from '@restate/features-state-object-route';
 import {
@@ -18,20 +21,7 @@ type WorkflowRunFilterItem = components['schemas']['WorkflowRunFilterItem'];
 const workflowIdFilterSchema = {
   id: 'id',
   label: 'Workflow ID',
-  operations: [
-    { value: 'EQUALS', label: 'is' },
-    { value: 'CONTAINS', label: 'contains' },
-  ],
-  type: 'STRING',
-} satisfies QueryClauseSchema<'STRING'>;
-
-const scopeFilterSchema = {
-  id: 'scope',
-  label: 'Scope',
-  operations: [
-    { value: 'EQUALS', label: 'is' },
-    { value: 'CONTAINS', label: 'contains' },
-  ],
+  operations: KEY_FILTER_OPERATIONS,
   type: 'STRING',
 } satisfies QueryClauseSchema<'STRING'>;
 
@@ -80,22 +70,7 @@ export function writeWorkflowFilters(
 
 export function toWorkflowFilters(clauses: QueryClause<QueryClauseType>[]) {
   return {
-    filters: clauses.flatMap((clause) => {
-      const { operation, value } = clause.value;
-      return clause.type !== 'KEY_VALUE' &&
-        clause.isValid &&
-        clause.operations.some((candidate) => candidate.value === operation) &&
-        typeof value === 'string'
-        ? [
-            {
-              field: clause.id,
-              type: 'STRING',
-              operation,
-              value,
-            } as WorkflowRunFilterItem,
-          ]
-        : [];
-    }),
+    filters: toIdentityFilterItems<WorkflowRunFilterItem>(clauses),
     stateFilters: toStateFilterItems(clauses),
   };
 }

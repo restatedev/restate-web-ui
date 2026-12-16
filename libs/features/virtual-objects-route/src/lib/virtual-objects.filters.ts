@@ -1,9 +1,13 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import {
+  hasSupportedOperation,
+  KEY_FILTER_OPERATIONS,
   readStateFilters,
+  scopeFilterSchema,
   setStateFilters,
   stateFilterParam,
   stateFilterSchema,
+  toIdentityFilterItems,
   toStateFilterItems,
 } from '@restate/features-state-object-route';
 import {
@@ -26,20 +30,7 @@ const STATE_SECTION_PARAMS: Record<string, string> = {
 const keyFilterSchema = {
   id: 'key',
   label: 'Key',
-  operations: [
-    { value: 'EQUALS', label: 'is' },
-    { value: 'CONTAINS', label: 'contains' },
-  ],
-  type: 'STRING',
-} satisfies QueryClauseSchema<'STRING'>;
-
-const scopeFilterSchema = {
-  id: 'scope',
-  label: 'Scope',
-  operations: [
-    { value: 'EQUALS', label: 'is' },
-    { value: 'CONTAINS', label: 'contains' },
-  ],
+  operations: KEY_FILTER_OPERATIONS,
   type: 'STRING',
 } satisfies QueryClauseSchema<'STRING'>;
 
@@ -61,12 +52,6 @@ export function createVirtualObjectKeyFilter(input: string) {
         value,
       })
     : undefined;
-}
-
-function hasSupportedOperation(clause: QueryClause<QueryClauseType>) {
-  return clause.operations.some(
-    ({ value }) => value === clause.value.operation,
-  );
 }
 
 export function readVirtualObjectFilters(searchParams: URLSearchParams) {
@@ -100,22 +85,7 @@ export function toVirtualObjectFilters(
   clauses: QueryClause<QueryClauseType>[],
 ) {
   return {
-    filters: clauses.flatMap((clause) => {
-      const { operation, value } = clause.value;
-      return clause.type !== 'KEY_VALUE' &&
-        clause.isValid &&
-        hasSupportedOperation(clause) &&
-        typeof value === 'string'
-        ? [
-            {
-              field: clause.id,
-              type: 'STRING',
-              operation,
-              value,
-            } as VirtualObjectInstanceFilterItem,
-          ]
-        : [];
-    }),
+    filters: toIdentityFilterItems<VirtualObjectInstanceFilterItem>(clauses),
     stateFilters: toStateFilterItems(clauses),
   };
 }

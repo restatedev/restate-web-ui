@@ -1796,6 +1796,41 @@ export function useListVirtualObjectInstances(
   return { ...results, queryKey };
 }
 
+export function useFindVirtualObjects() {
+  const baseUrl = useAdminBaseUrl();
+  const queryClient = useQueryClient();
+
+  return useCallback(
+    async (
+      services: string[],
+      key: string,
+    ): Promise<components['schemas']['VirtualObjectIdentity'][]> => {
+      const body: components['schemas']['VirtualObjectInstancesPopulation'] = {
+        services,
+        filters: [
+          { field: 'key', type: 'STRING', operation: 'EQUALS', value: key },
+        ],
+      };
+      const [retained, pastRetention] = await Promise.all([
+        queryClient.fetchQuery(
+          adminApi('query', '/query/virtual-objects', 'post', {
+            baseUrl,
+            body,
+          }),
+        ),
+        queryClient.fetchQuery(
+          adminApi('query', '/query/virtual-objects/past-retention', 'post', {
+            baseUrl,
+            body,
+          }),
+        ),
+      ]);
+      return [...(retained?.rows ?? []), ...(pastRetention?.objects ?? [])];
+    },
+    [baseUrl, queryClient],
+  );
+}
+
 export function useSummarizeVirtualObjectInstances(
   body: components['schemas']['VirtualObjectInstancesPopulation'],
   options?: { enabled?: boolean },

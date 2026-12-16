@@ -11,10 +11,14 @@ export {
 export * from './lib/state-object.route';
 export {
   createStateFilter,
+  hasSupportedOperation,
+  KEY_FILTER_OPERATIONS,
   readStateFilters,
+  scopeFilterSchema,
   setStateFilters,
   stateFilterParam,
   stateFilterSchema,
+  toIdentityFilterItems,
   toStateFilterItems,
   withStateValueFilter,
 } from './lib/stateFilters';
@@ -29,6 +33,7 @@ export {
 } from './lib/StateRowActions';
 export {
   canExpandState,
+  expandedStateIds,
   StateRowKey,
   type StateRowKeyProps,
 } from './lib/StateRowKey';

@@ -4386,7 +4386,7 @@
       },
       "VirtualObjectInstanceFilterItem": {
         "type": "object",
-        "required": ["field", "type", "operation", "value"],
+        "required": ["field", "type", "operation"],
         "properties": {
           "field": {
             "type": "string",
@@ -4398,12 +4398,20 @@
           },
           "operation": {
             "type": "string",
-            "enum": ["EQUALS", "CONTAINS"]
+            "enum": [
+              "EQUALS",
+              "NOT_EQUALS",
+              "CONTAINS",
+              "NOT_CONTAINS",
+              "IS NULL",
+              "IS NOT NULL"
+            ]
           },
           "value": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 1024,
+            "description": "Required, except for IS NULL and IS NOT NULL."
           }
         }
       },
@@ -4645,7 +4653,7 @@
       },
       "WorkflowRunFilterItem": {
         "type": "object",
-        "required": ["field", "type", "operation", "value"],
+        "required": ["field", "type", "operation"],
         "properties": {
           "field": {
             "type": "string",
@@ -4657,12 +4665,20 @@
           },
           "operation": {
             "type": "string",
-            "enum": ["EQUALS", "CONTAINS"]
+            "enum": [
+              "EQUALS",
+              "NOT_EQUALS",
+              "CONTAINS",
+              "NOT_CONTAINS",
+              "IS NULL",
+              "IS NOT NULL"
+            ]
           },
           "value": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 1024,
+            "description": "Required, except for IS NULL and IS NOT NULL."
           }
         }
       },

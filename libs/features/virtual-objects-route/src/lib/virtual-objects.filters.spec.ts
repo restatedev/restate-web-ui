@@ -171,6 +171,33 @@ describe('Virtual Object filters', () => {
     expect(search.has('column')).toBe(false);
   });
 
+  it('keeps the filters of a State page link that exclude a key or look for a missing scope', () => {
+    const search = fromStateSectionSearch(
+      new URLSearchParams({
+        sysFilter_service_key: '{"operation":"NOT_CONTAINS","value":"test"}',
+        sysFilter_scope: '{"operation":"IS NULL"}',
+      }),
+    );
+
+    expect(
+      toVirtualObjectFilters(readVirtualObjectFilters(search)).filters,
+    ).toEqual([
+      {
+        field: 'key',
+        type: 'STRING',
+        operation: 'NOT_CONTAINS',
+        value: 'test',
+      },
+      { field: 'scope', type: 'STRING', operation: 'IS NULL' },
+    ]);
+  });
+
+  it('tells a state key apart from the status of the object', () => {
+    expect(
+      createStateFilter('status', { operation: 'EQUALS', value: 'open' }).label,
+    ).toBe('state.status');
+  });
+
   it('moves the key filter of a State page link to the Workflow ID', () => {
     const filter = '{"operation":"EQUALS","value":"order-1"}';
 

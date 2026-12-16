@@ -3246,8 +3246,15 @@ export interface components {
       /** @enum {string} */
       type: 'STRING';
       /** @enum {string} */
-      operation: 'EQUALS' | 'CONTAINS';
-      value: string;
+      operation:
+        | 'EQUALS'
+        | 'NOT_EQUALS'
+        | 'CONTAINS'
+        | 'NOT_CONTAINS'
+        | 'IS NULL'
+        | 'IS NOT NULL';
+      /** @description Required, except for IS NULL and IS NOT NULL. */
+      value?: string;
     };
     ListVirtualObjectInstancesRequest: components['schemas']['VirtualObjectInstancesPopulation'] & {
       status?: components['schemas']['VirtualObjectInstanceStatus'];
@@ -3350,8 +3357,15 @@ export interface components {
       /** @enum {string} */
       type: 'STRING';
       /** @enum {string} */
-      operation: 'EQUALS' | 'CONTAINS';
-      value: string;
+      operation:
+        | 'EQUALS'
+        | 'NOT_EQUALS'
+        | 'CONTAINS'
+        | 'NOT_CONTAINS'
+        | 'IS NULL'
+        | 'IS NOT NULL';
+      /** @description Required, except for IS NULL and IS NOT NULL. */
+      value?: string;
     };
     ListWorkflowRunsRequest: {
       /** @description Substring matched against the Workflow id and scope. */

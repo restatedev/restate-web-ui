@@ -1,4 +1,7 @@
-import { useServiceCatalog } from '@restate/data-access-admin-api-hooks';
+import {
+  useFindVirtualObjects,
+  useServiceCatalog,
+} from '@restate/data-access-admin-api-hooks';
 import { InvocationTableLookContext } from '@restate/features-invocation-ui';
 import {
   BatchBannerCell,
@@ -14,6 +17,7 @@ import {
 import { useRestateContext } from '@restate/features-restate-context';
 import {
   canExpandState,
+  expandedStateIds,
   StateEntryRows,
   StatePreviewContent,
   StateRowActions,
@@ -22,6 +26,7 @@ import {
 } from '@restate/features-state-object-route';
 import {
   virtualObjectInstanceHref,
+  type VirtualObjectInstanceIdentity,
   VirtualObjectInstanceTarget,
 } from '@restate/features-virtual-object-instance';
 import { Button } from '@restate/ui-button';
@@ -52,10 +57,11 @@ import { formatNumber } from '@restate/util-intl';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type Key, type SortDescriptor } from 'react-aria-components';
 import { Form, useNavigate, useSearchParams } from 'react-router';
 import {
+  useTracksObjectStatus,
   useVirtualObjectList,
   type VirtualObjectRow,
 } from './useVirtualObjectList';
@@ -81,6 +87,7 @@ import {
   readVirtualObjectSort,
   readVirtualObjectStatus,
   SERVICE_QUERY_PARAM,
+  toVirtualObjectSort,
   VIRTUAL_OBJECT_SORT_FIELDS,
   type VirtualObjectSort,
   withVirtualObjectSort,
@@ -93,7 +100,7 @@ type ColumnId =
   | 'state'
   | 'actions';
 
-const columns: PanelTableColumn<ColumnId>[] = [
+const COLUMNS: PanelTableColumn<ColumnId>[] = [
   {
     id: 'key',
     name: 'Key',
@@ -137,9 +144,17 @@ const columns: PanelTableColumn<ColumnId>[] = [
   },
 ];
 
-const columnsWithService = columns.map((column) =>
-  column.id === 'key' ? { ...column, defaultWidth: 244 } : column,
-);
+const COLUMNS_WITHOUT_STATUS = new Set<ColumnId>(['key', 'state', 'actions']);
+
+function getColumns(showsService: boolean, tracksStatus: boolean) {
+  return COLUMNS.filter(
+    ({ id }) => tracksStatus || COLUMNS_WITHOUT_STATUS.has(id),
+  ).map((column) =>
+    showsService && column.id === 'key'
+      ? { ...column, defaultWidth: 244 }
+      : column,
+  );
+}
 
 const SORT_ITEMS: SortMenuItem<VirtualObjectSort['field']>[] = [
   ...VIRTUAL_OBJECT_SORT_FIELDS,
@@ -148,7 +163,7 @@ const SORT_ITEMS: SortMenuItem<VirtualObjectSort['field']>[] = [
 const toolbarStyles = tv({
   slots: {
     root: 'flex w-full min-w-0 flex-wrap items-start justify-end gap-2',
-    form: 'min-w-0 flex-[1_1_16rem]',
+    form: 'min-w-0 flex-[1_1_10rem]',
     actions: 'flex shrink-0 items-center gap-2',
   },
 });
@@ -161,7 +176,7 @@ const tableStyles = tv({
     error: 'w-full',
     footer:
       'flex items-center justify-end gap-3 px-4 pt-3 pb-2 text-xs text-subtle',
-    idleError: 'flex items-center gap-2',
+    loadError: 'flex items-center gap-2',
     footerCount: 'font-medium text-tertiary',
   },
   variants: {
@@ -246,7 +261,10 @@ export function VirtualObjectInstances({
     [committedFilters],
   );
   const hasFilters = committedFilters.length > 0;
-  const status = readVirtualObjectStatus(searchParams);
+  const tracksStatus = useTracksObjectStatus();
+  const status = tracksStatus
+    ? readVirtualObjectStatus(searchParams)
+    : undefined;
   const isFiltered = hasFilters || status !== undefined;
   const sort = readVirtualObjectSort(searchParams);
   const sortDescriptor: SortDescriptor = {
@@ -264,9 +282,15 @@ export function VirtualObjectInstances({
     stateFilters,
     status,
     sort,
+    tracksStatus,
   });
   const { rows, states, counts, loadMore, refetch } = list;
-  const error = servicesError ?? list.error;
+  const error = servicesError ?? list.error ?? list.pastRetentionError;
+  const loadError = error
+    ? 'Couldn’t load all instances'
+    : list.countsError
+      ? 'Couldn’t load all counts'
+      : undefined;
 
   const statusGroups = useVirtualObjectStatusNav(list);
   const serviceGroups = useVirtualObjectServiceNav(services);
@@ -274,7 +298,7 @@ export function VirtualObjectInstances({
     !fixedService && (isServicesPending || services.length > 1);
 
   const rowHref = useCallback(
-    (row: VirtualObjectRow) =>
+    (row: VirtualObjectInstanceIdentity) =>
       getHrefWithQueryParams({
         href: virtualObjectInstanceHref(baseUrl, row),
         preserveQueryParams: PRESERVED_QUERY_PARAMS,
@@ -287,29 +311,53 @@ export function VirtualObjectInstances({
       applyFilters(withStateValueFilter(committedFilters, stateKey, value)),
     [applyFilters, committedFilters],
   );
+  const findObjects = useFindVirtualObjects();
+  const [isOpening, setIsOpening] = useState(false);
+  const openRequestRef = useRef(0);
+  useEffect(
+    () => () => {
+      openRequestRef.current += 1;
+    },
+    [],
+  );
   const openOrFilter = useCallback(
     (input: string) => {
-      const [match, ...others] = rows.filter(({ key }) => key === input.trim());
-      if (match && others.length === 0) {
-        navigate(rowHref(match));
-        return true;
-      }
       const clause = createVirtualObjectKeyFilter(input);
       if (!clause) return false;
-      applyFilters([
-        ...committedFilters.filter(({ id }) => id !== clause.id),
-        clause,
-      ]);
+      openRequestRef.current += 1;
+      const request = openRequestRef.current;
+      setIsOpening(true);
+      void findObjects(shownServices, input.trim())
+        .catch(() => [])
+        .then(([match, ...others]) => {
+          if (request !== openRequestRef.current) return;
+          setIsOpening(false);
+          if (match && others.length === 0) {
+            navigate(rowHref(match));
+          } else {
+            applyFilters([
+              ...committedFilters.filter(({ id }) => id !== clause.id),
+              clause,
+            ]);
+          }
+        });
       return true;
     },
-    [applyFilters, committedFilters, navigate, rowHref, rows],
+    [
+      applyFilters,
+      committedFilters,
+      findObjects,
+      navigate,
+      rowHref,
+      shownServices,
+    ],
   );
 
-  const [expandedKeys, setExpandedKeys] = useState<Set<Key>>(() => new Set());
-  const visibleExpandedKeys = useMemo(() => {
-    const ids = new Set<Key>(rows.map(({ id }) => id));
-    return new Set(Array.from(expandedKeys).filter((id) => ids.has(id)));
-  }, [expandedKeys, rows]);
+  const [openKeys, setOpenKeys] = useState<Set<Key>>(() => new Set());
+  const expandedKeys = useMemo(
+    () => expandedStateIds(openKeys, states),
+    [openKeys, states],
+  );
 
   const loadMoreState = useMemo<LoadMoreState | undefined>(
     () =>
@@ -334,6 +382,12 @@ export function VirtualObjectInstances({
   );
   const shownTotal = status ? counts?.byStatus[status] : counts?.total;
 
+  const columns = useMemo(
+    () => getColumns(showsService, tracksStatus),
+    [showsService, tracksStatus],
+  );
+  const columnSet = `virtual-objects${showsService ? '-all' : ''}${tracksStatus ? '' : '-without-status'}`;
+
   const toolbar = toolbarStyles();
   const s = tableStyles();
 
@@ -343,11 +397,13 @@ export function VirtualObjectInstances({
         <div className={toolbar.root()}>
           {!isRailVisible && (
             <>
-              <RailNavPicker
-                groups={statusGroups}
-                selectedId={status ?? ALL_STATUSES}
-                aria-label="Status"
-              />
+              {tracksStatus && (
+                <RailNavPicker
+                  groups={statusGroups}
+                  selectedId={status ?? ALL_STATUSES}
+                  aria-label="Status"
+                />
+              )}
               {hasServiceNav && (
                 <RailNavPicker
                   groups={serviceGroups}
@@ -382,16 +438,18 @@ export function VirtualObjectInstances({
             </FilterBuilder>
           </Form>
           <div className={toolbar.actions()}>
-            <SortMenu
-              variant="toolbar"
-              field={sort.field}
-              order={sort.order}
-              items={SORT_ITEMS}
-              onFieldChange={(field) => changeSort({ ...sort, field })}
-              onOrderChange={(order) => changeSort({ ...sort, order })}
-            />
+            {tracksStatus && (
+              <SortMenu
+                variant="toolbar"
+                field={sort.field}
+                order={sort.order}
+                items={SORT_ITEMS}
+                onFieldChange={(field) => changeSort({ ...sort, field })}
+                onOrderChange={(order) => changeSort({ ...sort, order })}
+              />
+            )}
             <RefreshButton
-              isFetching={list.isFetching}
+              isFetching={list.isFetching || isOpening}
               label="Refresh Virtual Objects"
               onClick={() => void refetch()}
             />
@@ -400,56 +458,45 @@ export function VirtualObjectInstances({
       </ContentPanelToolbar>
       <ContentPanelBody>
         <RailLayout>
-          <Rail aria-label="Filters" resizeLabel="Resize filters">
-            <RailNav
-              variant="filter"
-              groups={statusGroups}
-              selectedId={status ?? ALL_STATUSES}
-            />
-            {hasServiceNav && (
-              <RailNav
-                variant="filter"
-                groups={serviceGroups}
-                selectedId={requestedService}
-                isLoading={isServicesPending}
-                searchLabel="Find a service"
-                emptyLabel={(query) => <>No service matches “{query}”</>}
-              />
-            )}
-          </Rail>
+          {(tracksStatus || hasServiceNav) && (
+            <Rail aria-label="Filters" resizeLabel="Resize filters">
+              {tracksStatus && (
+                <RailNav
+                  variant="filter"
+                  groups={statusGroups}
+                  selectedId={status ?? ALL_STATUSES}
+                />
+              )}
+              {hasServiceNav && (
+                <RailNav
+                  variant="filter"
+                  groups={serviceGroups}
+                  selectedId={requestedService}
+                  isLoading={isServicesPending}
+                  searchLabel="Find a service"
+                  emptyLabel={(query) => <>No service matches “{query}”</>}
+                />
+              )}
+            </Rail>
+          )}
           <RailMain bottomSpace>
             <ContentPanelSection flush>
               <SnapshotTimeProvider lastSnapshot={list.dataUpdatedAt}>
                 <InvocationTableLookContext.Provider value="compact">
                   <PanelTable
-                    key={showsService ? 'all-services' : 'one-service'}
+                    key={columnSet}
                     aria-label="Virtual Objects"
-                    columns={showsService ? columnsWithService : columns}
-                    columnWidthsStorageKey={
-                      showsService
-                        ? 'virtual-objects-all-user-col-widths-v3'
-                        : 'virtual-objects-user-col-widths-v3'
-                    }
+                    columns={columns}
+                    columnWidthsStorageKey={`${columnSet}-user-col-widths-v3`}
                     sortDescriptor={sortDescriptor}
-                    onSortChange={(descriptor) => {
-                      const field = VIRTUAL_OBJECT_SORT_FIELDS.find(
-                        ({ id }) => id === descriptor?.column,
-                      )?.id;
-                      if (descriptor && field) {
-                        changeSort({
-                          field,
-                          order:
-                            descriptor.direction === 'ascending'
-                              ? 'ASC'
-                              : 'DESC',
-                        });
-                      }
-                    }}
+                    onSortChange={(descriptor) =>
+                      changeSort(toVirtualObjectSort(descriptor))
+                    }
                     items={tableItems}
                     disabledKeys={bannerIds}
                     treeColumn="key"
-                    expandedKeys={visibleExpandedKeys}
-                    onExpandedChange={(keys) => setExpandedKeys(new Set(keys))}
+                    expandedKeys={expandedKeys}
+                    onExpandedChange={(keys) => setOpenKeys(new Set(keys))}
                     renderChildRows={(row, tableColumns) => {
                       if (isBatchBannerRow(row)) return null;
                       const state = states.get(row.id);
@@ -462,7 +509,7 @@ export function VirtualObjectInstances({
                           scope={row.scope}
                           state={state}
                           columns={tableColumns}
-                          isExpanded={visibleExpandedKeys.has(row.id)}
+                          isExpanded={expandedKeys.has(row.id)}
                           onFilter={filterByValue}
                         />
                       );
@@ -476,10 +523,10 @@ export function VirtualObjectInstances({
                       searchString,
                       error,
                       isUnknownService,
-                      visibleExpandedKeys,
+                      expandedKeys,
                       states,
                     ]}
-                    rowDependencies={[visibleExpandedKeys, states]}
+                    rowDependencies={[expandedKeys, states]}
                     onRowAction={(rowId) => {
                       const row = rows.find(({ id }) => id === rowId);
                       if (row) navigate(rowHref(row));
@@ -559,7 +606,7 @@ export function VirtualObjectInstances({
                         case 'state':
                           return (
                             <Cell>
-                              {!visibleExpandedKeys.has(row.id) && (
+                              {!expandedKeys.has(row.id) && (
                                 <StatePreviewContent state={state} />
                               )}
                             </Cell>
@@ -602,9 +649,9 @@ export function VirtualObjectInstances({
                       onLoadMore={loadMore}
                     />
                   )}
-                  {list.pastRetentionError && (
-                    <span className={s.idleError()}>
-                      Couldn’t load all idle instances
+                  {loadError && (
+                    <span className={s.loadError()}>
+                      {loadError}
                       <Button
                         variant="secondary"
                         size="xs"

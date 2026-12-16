@@ -2,6 +2,7 @@ import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { tv } from '@restate/util-styles';
 import type { PropsWithChildren } from 'react';
+import type { Key } from 'react-aria-components';
 import type { StatePreviewResult } from './useStatePreviews';
 
 const styles = tv({
@@ -19,6 +20,15 @@ export function canExpandState(
   state: StatePreviewResult | undefined,
 ): state is StatePreviewResult {
   return state !== undefined && state.status !== 'empty';
+}
+
+export function expandedStateIds(
+  openIds: Iterable<Key>,
+  states: Map<string, StatePreviewResult>,
+) {
+  return new Set<Key>(
+    Array.from(openIds).filter((id) => canExpandState(states.get(String(id)))),
+  );
 }
 
 export type StateRowKeyProps = PropsWithChildren<{

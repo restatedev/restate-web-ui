@@ -1,5 +1,5 @@
 import { useListVirtualObjectStateEntries } from '@restate/data-access-admin-api-hooks';
-import type { RestateCodecOptions } from '@restate/features-codec';
+import { useResolvedCodecOptions } from '@restate/features-codec';
 import { useEditStateContext } from '@restate/features-edit-state';
 import { Button } from '@restate/ui-button';
 import { Spinner } from '@restate/ui-loading';
@@ -60,9 +60,12 @@ export function StateEntryRows({
     enabled: isExpanded,
     pageSize: STATE_ENTRIES_PAGE_SIZE,
   });
-  const codecOptions = useMemo<RestateCodecOptions>(
-    () => ({ service: { value: { name: service } } }),
-    [service],
+  const codecOptions = useResolvedCodecOptions(
+    useMemo(
+      () =>
+        isExpanded ? { service: { value: { name: service } } } : undefined,
+      [isExpanded, service],
+    ),
   );
   const object = useMemo(
     () => ({

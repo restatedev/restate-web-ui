@@ -73,6 +73,8 @@ const STATE_STATS_PATHS = new Set([
   '/query/workflows/{service}/runs/{workflowId}/stats',
 ]);
 
+const WORKFLOW_RUNS_PATH = '/query/workflows/{service}/runs';
+
 const OBJECT_LIST_PATHS = new Set([
   '/query/virtual-objects',
   '/query/virtual-objects/summary',
@@ -100,14 +102,14 @@ function pathParameters(
 
 export function isServiceStateQuery(
   query: Query | QueryCacheNotifyEvent['query'],
-  service: string,
+  service?: string,
 ): boolean {
   const path = query.meta?.['path'];
   return (
     typeof path === 'string' &&
     path.startsWith('/query/services/{name}/') &&
     path.includes('/state') &&
-    pathParameters(query)['name'] === service
+    (service === undefined || pathParameters(query)['name'] === service)
   );
 }
 
@@ -120,10 +122,11 @@ export function isStateQuery(
     return true;
   }
   const path = query.meta?.['path'];
+  const params = pathParameters(query);
+  if (path === WORKFLOW_RUNS_PATH) return params['service'] === service;
   if (typeof path !== 'string' || !STATE_STATS_PATHS.has(path)) {
     return false;
   }
-  const params = pathParameters(query);
   return (
     params['service'] === service &&
     (params['key'] ?? params['workflowId']) === key

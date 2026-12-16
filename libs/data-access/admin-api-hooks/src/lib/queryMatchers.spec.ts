@@ -51,6 +51,15 @@ describe('isStateQuery', () => {
     expect(isStateQuery(workflowStats, 'Checkout', 'order-2')).toBe(false);
   });
 
+  it('matches the runs of the service, which a state filter can narrow', async () => {
+    const runs = await cachedQuery('/query/workflows/{service}/runs', {
+      service: 'acme.Checkout',
+    });
+
+    expect(isStateQuery(runs, 'acme.Checkout', 'order-1')).toBe(true);
+    expect(isStateQuery(runs, 'acme.Cart', 'order-1')).toBe(false);
+  });
+
   it('limits the service-wide matcher to state queries', async () => {
     const entries = await cachedQuery(
       '/query/services/{name}/keys/{key}/state/entries',
@@ -63,6 +72,8 @@ describe('isStateQuery', () => {
 
     expect(isServiceStateQuery(entries, 'Counter')).toBe(true);
     expect(isServiceStateQuery(entries, 'CounterTwo')).toBe(false);
+    expect(isServiceStateQuery(entries)).toBe(true);
+    expect(isServiceStateQuery(objectStats)).toBe(false);
     expect(isServiceStateQuery(objectStats, 'Counter')).toBe(false);
   });
 

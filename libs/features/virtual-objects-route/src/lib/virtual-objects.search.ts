@@ -1,4 +1,5 @@
 import type { components } from '@restate/data-access-admin-api-spec';
+import type { SortDescriptor } from 'react-aria-components';
 
 export type VirtualObjectStatus =
   components['schemas']['VirtualObjectInstanceStatus'];
@@ -45,6 +46,22 @@ export function withVirtualObjectStatus(
   return next;
 }
 
+const DEFAULT_SORT: VirtualObjectSort = {
+  field: 'last_enqueued_at',
+  order: 'DESC',
+};
+
+export function toVirtualObjectSort(
+  descriptor: SortDescriptor | undefined,
+): VirtualObjectSort {
+  const field = VIRTUAL_OBJECT_SORT_FIELDS.find(
+    ({ id }) => id === descriptor?.column,
+  )?.id;
+  return descriptor && field
+    ? { field, order: descriptor.direction === 'ascending' ? 'ASC' : 'DESC' }
+    : DEFAULT_SORT;
+}
+
 export function readVirtualObjectSort(
   searchParams: URLSearchParams,
 ): VirtualObjectSort {
@@ -52,8 +69,11 @@ export function readVirtualObjectSort(
   return {
     field:
       VIRTUAL_OBJECT_SORT_FIELDS.find(({ id }) => id === field)?.id ??
-      'last_enqueued_at',
-    order: searchParams.get(SORT_ORDER_QUERY_PARAM) === 'ASC' ? 'ASC' : 'DESC',
+      DEFAULT_SORT.field,
+    order:
+      searchParams.get(SORT_ORDER_QUERY_PARAM) === 'ASC'
+        ? 'ASC'
+        : DEFAULT_SORT.order,
   };
 }
 

@@ -1,4 +1,7 @@
-import { useListWorkflowRuns } from '@restate/data-access-admin-api-hooks';
+import {
+  isServiceStateQuery,
+  useListWorkflowRuns,
+} from '@restate/data-access-admin-api-hooks';
 import type { components } from '@restate/data-access-admin-api-spec';
 import { Actions } from '@restate/features-invocation-route';
 import {
@@ -9,9 +12,11 @@ import {
   InvocationTableLookContext,
   Status,
 } from '@restate/features-invocation-ui';
+import { RefreshButton } from '@restate/features-invocations-route';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
   canExpandState,
+  expandedStateIds,
   StateEntryRows,
   stateObjectId,
   StatePreviewContent,
@@ -24,7 +29,6 @@ import {
   WorkflowRunTarget,
   type WorkflowRunIdentity,
 } from '@restate/features-workflow-run';
-import { Button } from '@restate/ui-button';
 import {
   ContentPanelBody,
   ContentPanelSection,
@@ -37,7 +41,7 @@ import {
   FilterBuilder,
   useFilterBuilder,
 } from '@restate/ui-filter-builder';
-import { Icon, IconName } from '@restate/ui-icons';
+import { IconName } from '@restate/ui-icons';
 import { getHrefWithQueryParams } from '@restate/ui-link';
 import {
   Rail,
@@ -49,10 +53,10 @@ import {
   useIsRailVisible,
 } from '@restate/ui-rail';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { Key } from 'react-aria-components';
 import { Form, useNavigate, useSearchParams } from 'react-router';
@@ -68,10 +72,6 @@ const toolbarStyles = tv({
   slots: {
     root: 'flex w-full min-w-0 flex-wrap items-start justify-end gap-2',
     form: 'min-w-0 flex-[1_1_10rem] max-sm:basis-32',
-    refreshIcon: 'h-3.5 w-3.5',
-  },
-  variants: {
-    isFetching: { true: { refreshIcon: 'animate-spin' } },
   },
 });
 
@@ -172,6 +172,7 @@ export function WorkflowRuns({
     serviceGroups.length > 0 && (isServicesPending || hasServices);
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { baseUrl } = useRestateContext();
   const searchString = searchParams.toString();
   const committedFilters = useMemo(
@@ -256,7 +257,11 @@ export function WorkflowRuns({
   const hasLimitKeys = items.some(({ runInvocation }) =>
     Boolean(runInvocation.limit_key),
   );
-  const [expandedKeys, setExpandedKeys] = useState<Set<Key>>(() => new Set());
+  const [openKeys, setOpenKeys] = useState<Set<Key>>(() => new Set());
+  const expandedKeys = useMemo(
+    () => expandedStateIds(openKeys, states),
+    [openKeys, states],
+  );
   const filterByValue = useCallback(
     (stateKey: string, value: string) =>
       setSearchParams(
@@ -271,7 +276,7 @@ export function WorkflowRuns({
   );
   const isLoading = isServicesPending || (Boolean(service) && isRunsFetching);
   const error = servicesError ?? runsError;
-  const toolbar = toolbarStyles({ isFetching: isRunsFetching });
+  const toolbar = toolbarStyles();
 
   return (
     <>
@@ -323,26 +328,17 @@ export function WorkflowRuns({
               />
             </FilterBuilder>
           </Form>
-          <Tooltip>
-            <TooltipTrigger>
-              <Button
-                type="button"
-                variant="icon"
-                aria-label={
-                  isRunsFetching ? 'Refreshing Workflows' : 'Refresh Workflows'
-                }
-                size="lg"
-                onClick={() => {
-                  void refetchRuns();
-                  refetchStates();
-                }}
-                disabled={!service || isRunsFetching}
-              >
-                <Icon name={IconName.Retry} className={toolbar.refreshIcon()} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent size="sm">Refresh Workflows</TooltipContent>
-          </Tooltip>
+          <RefreshButton
+            isFetching={isRunsFetching}
+            label="Refresh Workflows"
+            onClick={() => {
+              void refetchRuns();
+              refetchStates();
+              void queryClient.invalidateQueries({
+                predicate: (query) => isServiceStateQuery(query, service),
+              });
+            }}
+          />
         </div>
       </ContentPanelToolbar>
       <ContentPanelBody>
@@ -374,7 +370,7 @@ export function WorkflowRuns({
                     items={items}
                     treeColumn="identity"
                     expandedKeys={expandedKeys}
-                    onExpandedChange={(keys) => setExpandedKeys(new Set(keys))}
+                    onExpandedChange={(keys) => setOpenKeys(new Set(keys))}
                     renderChildRows={(item, tableColumns) => {
                       const state = states.get(item.id);
                       return canExpandState(state) ? (

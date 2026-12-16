@@ -1,5 +1,8 @@
 import { renderHook } from '@testing-library/react';
-import { useVirtualObjectList } from './useVirtualObjectList';
+import {
+  useTracksObjectStatus,
+  useVirtualObjectList,
+} from './useVirtualObjectList';
 
 const { queries } = vi.hoisted(() => ({
   queries: {
@@ -7,6 +10,8 @@ const { queries } = vi.hoisted(() => ({
     pastRetention: {} as Record<string, unknown>,
     count: {} as Record<string, unknown>,
     pastRetentionOptions: undefined as { enabled?: boolean } | undefined,
+    retainedOptions: undefined as { enabled?: boolean } | undefined,
+    summary: {} as Record<string, unknown>,
     features: {} as Record<string, boolean>,
   },
 }));
@@ -15,8 +20,15 @@ vi.mock('@restate/data-access-admin-api', () => ({
   useVersion: () => ({ data: { features: queries.features } }),
 }));
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
+  isServiceStateQuery: () => true,
   isVirtualObjectListQuery: () => true,
-  useListVirtualObjectInstances: () => queries.retained,
+  useListVirtualObjectInstances: (
+    _body: unknown,
+    options: { enabled?: boolean },
+  ) => {
+    queries.retainedOptions = options;
+    return queries.retained;
+  },
   useListPastRetentionObjects: (
     _body: unknown,
     options: { enabled?: boolean },
@@ -24,17 +36,7 @@ vi.mock('@restate/data-access-admin-api-hooks', () => ({
     queries.pastRetentionOptions = options;
     return queries.pastRetention;
   },
-  useSummarizeVirtualObjectInstances: () =>
-    loaded({
-      byStatus: {
-        running: 1,
-        'backing-off': 0,
-        paused: 0,
-        suspended: 0,
-        queued: 0,
-        idle: 1,
-      },
-    }),
+  useSummarizeVirtualObjectInstances: () => queries.summary,
   useCountPastRetentionObjects: () => queries.count,
 }));
 vi.mock('@restate/features-state-object-route', () => ({
@@ -74,6 +76,23 @@ const retainedPage = {
     { service: 'acme.Cart', key: 'b', status: 'idle', inbox: 0 },
   ],
 };
+const summary = (truncated: boolean) =>
+  loaded({
+    byStatus: {
+      running: 1,
+      'backing-off': 0,
+      paused: 0,
+      suspended: 0,
+      queued: 0,
+      idle: 1,
+    },
+    truncated,
+  });
+const notAsked = () => ({
+  ...loaded(undefined),
+  isSuccess: false,
+  isPending: true,
+});
 const pastRetentionPage = { objects: [{ service: 'acme.Cart', key: 'old' }] };
 
 function list(order: 'ASC' | 'DESC' = 'DESC', status?: 'running' | 'idle') {
@@ -84,6 +103,7 @@ function list(order: 'ASC' | 'DESC' = 'DESC', status?: 'running' | 'idle') {
       stateFilters: [],
       status,
       sort: { field: 'last_enqueued_at', order },
+      tracksStatus: useTracksObjectStatus(),
     }),
   ).result.current;
 }
@@ -95,6 +115,7 @@ describe('useVirtualObjectList', () => {
     queries.retained = loaded({ pages: [retainedPage] });
     queries.pastRetention = loaded({ pages: [pastRetentionPage] });
     queries.count = loaded({ total: 5 });
+    queries.summary = summary(false);
     queries.features = {};
   });
 
@@ -156,10 +177,34 @@ describe('useVirtualObjectList', () => {
     expect(result.isPartial('running')).toBe(false);
   });
 
-  it('does not call objects idle on a server without VQueues', () => {
-    queries.features = { vqueues: false };
+  it('keeps the error when only objects past retention could load', () => {
+    queries.retained = failed();
+    const result = list('ASC');
 
-    expect(keys(list())).toEqual(['a', 'b']);
-    expect(queries.pastRetentionOptions).toEqual({ enabled: false });
+    expect(keys(result)).toEqual(['old']);
+    expect(result.error).toEqual(new Error('Out of memory'));
+  });
+
+  it('says that the count of backing off instances is a lower bound', () => {
+    queries.summary = summary(true);
+    const result = list();
+
+    expect(result.isPartial('backing-off')).toBe(true);
+    expect(result.isPartial('queued')).toBe(false);
+    expect(result.isPartial()).toBe(false);
+  });
+
+  it('lists the objects with state, without a status, on a server without VQueues', () => {
+    queries.features = { vqueues: false };
+    queries.retained = notAsked();
+    queries.summary = notAsked();
+    const result = list();
+
+    expect(queries.retainedOptions).toEqual({ enabled: false });
+    expect(queries.pastRetentionOptions).toEqual({ enabled: true });
+    expect(keys(result)).toEqual(['old']);
+    expect(result.rows[0]).not.toHaveProperty('status');
+    expect(result.counts?.total).toBe(5);
+    expect(result.isIdleCountPending).toBe(false);
   });
 });

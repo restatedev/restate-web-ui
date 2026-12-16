@@ -37,7 +37,7 @@ export function VirtualObjectStatusContent({ row }: { row: VirtualObjectRow }) {
   const s = styles();
   return (
     <span className={s.status()}>
-      <StatusBadge status={row.status} />
+      {row.status && <StatusBadge status={row.status} />}
       {row.handler && <span className={s.handler()}>{row.handler}()</span>}
     </span>
   );

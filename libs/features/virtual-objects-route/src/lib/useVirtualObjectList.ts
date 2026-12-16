@@ -1,5 +1,6 @@
 import { useVersion } from '@restate/data-access-admin-api';
 import {
+  isServiceStateQuery,
   isVirtualObjectListQuery,
   useCountPastRetentionObjects,
   useListPastRetentionObjects,
@@ -22,8 +23,12 @@ import type { toVirtualObjectFilters } from './virtual-objects.filters';
 
 type VirtualObjectInstance = components['schemas']['VirtualObjectInstance'];
 
-export interface VirtualObjectRow extends VirtualObjectInstance {
+export interface VirtualObjectRow extends Omit<
+  VirtualObjectInstance,
+  'status'
+> {
   id: string;
+  status?: VirtualObjectStatus;
   isPastRetention: boolean;
 }
 
@@ -34,6 +39,9 @@ export interface VirtualObjectCounts {
 
 const PAGE_SIZE = 250;
 const NO_PAGES: VirtualObjectRow[][] = [];
+const NO_COUNTS = Object.fromEntries(
+  VIRTUAL_OBJECT_STATUSES.map((name) => [name, 0]),
+) as Record<VirtualObjectStatus, number>;
 
 function uniqueRows(rows: VirtualObjectRow[]) {
   return Array.from(new Map(rows.map((row) => [row.id, row])).values());
@@ -47,30 +55,35 @@ function toPages(rows: VirtualObjectRow[]) {
   }));
 }
 
+export function useTracksObjectStatus() {
+  const { data: version } = useVersion();
+  return version?.features?.['vqueues'] !== false;
+}
+
 export function useVirtualObjectList({
   services,
   filters,
   stateFilters,
   status,
   sort,
+  tracksStatus = true,
 }: ReturnType<typeof toVirtualObjectFilters> & {
   services: string[];
   status?: VirtualObjectStatus;
   sort: VirtualObjectSort;
+  tracksStatus?: boolean;
 }) {
   const enabled = services.length > 0;
   const population = { services, filters, stateFilters };
-  const { data: version } = useVersion();
-  const hasVqueues = version?.features?.['vqueues'] !== false;
-  const hasPastRetention =
-    hasVqueues && (status === undefined || status === 'idle');
+  const hasPastRetention = status === undefined || status === 'idle';
   const isPastRetentionFirst = hasPastRetention && sort.order === 'ASC';
 
   const retained = useListVirtualObjectInstances(
     { ...population, ...(status ? { status } : {}), sort },
-    { enabled },
+    { enabled: enabled && tracksStatus },
   );
-  const isRetainedComplete = retained.isSuccess && !retained.hasNextPage;
+  const isRetainedComplete =
+    !tracksStatus || (retained.isSuccess && !retained.hasNextPage);
   const pastRetention = useListPastRetentionObjects(population, {
     enabled:
       enabled &&
@@ -80,12 +93,15 @@ export function useVirtualObjectList({
   const isPastRetentionComplete =
     pastRetention.isError ||
     (pastRetention.isSuccess && !pastRetention.hasNextPage);
-  const summary = useSummarizeVirtualObjectInstances(population, { enabled });
+  const summary = useSummarizeVirtualObjectInstances(population, {
+    enabled: enabled && tracksStatus,
+  });
   const pastRetentionCount = useCountPastRetentionObjects(population, {
-    enabled: enabled && hasVqueues,
+    enabled,
   });
 
-  const showsRetained = !isPastRetentionFirst || isPastRetentionComplete;
+  const showsRetained =
+    tracksStatus && (!isPastRetentionFirst || isPastRetentionComplete);
   const retainedPages = useMemo(
     () =>
       showsRetained
@@ -108,13 +124,13 @@ export function useVirtualObjectList({
             (page?.objects ?? []).map<VirtualObjectRow>((object) => ({
               ...object,
               id: stateObjectId(object),
-              status: 'idle',
+              ...(tracksStatus ? { status: 'idle' as const } : {}),
               inbox: 0,
               isPastRetention: true,
             })),
           )
         : NO_PAGES,
-    [pastRetention.data, showsPastRetention],
+    [pastRetention.data, showsPastRetention, tracksStatus],
   );
   const { rows, pages } = useMemo(() => {
     const retainedRows = uniqueRows(retainedPages.flat());
@@ -135,17 +151,12 @@ export function useVirtualObjectList({
     ),
   );
 
-  const retainedCounts = summary.data?.byStatus;
+  const retainedCounts = tracksStatus
+    ? summary.data?.byStatus
+    : pastRetentionCount.data && NO_COUNTS;
   const numPastRetention = pastRetentionCount.data?.total ?? 0;
   const counts = useMemo<VirtualObjectCounts | undefined>(() => {
-    if (!enabled) {
-      return {
-        total: 0,
-        byStatus: Object.fromEntries(
-          VIRTUAL_OBJECT_STATUSES.map((name) => [name, 0]),
-        ) as Record<VirtualObjectStatus, number>,
-      };
-    }
+    if (!enabled) return { total: 0, byStatus: NO_COUNTS };
     if (!retainedCounts) return undefined;
     const byStatus = {
       ...retainedCounts,
@@ -157,16 +168,22 @@ export function useVirtualObjectList({
     };
   }, [enabled, numPastRetention, retainedCounts]);
   const isIdlePartial = pastRetentionCount.isError;
+  const isBackingOffPartial = summary.data?.truncated === true;
   const isPartial = useCallback(
     (name?: VirtualObjectStatus) =>
-      isIdlePartial && (name === undefined || name === 'idle'),
-    [isIdlePartial],
+      name === 'backing-off'
+        ? isBackingOffPartial
+        : isIdlePartial && (name === undefined || name === 'idle'),
+    [isBackingOffPartial, isIdlePartial],
   );
 
   const queryClient = useQueryClient();
   const refetch = useCallback(
     () =>
-      queryClient.invalidateQueries({ predicate: isVirtualObjectListQuery }),
+      queryClient.invalidateQueries({
+        predicate: (query) =>
+          isVirtualObjectListQuery(query) || isServiceStateQuery(query),
+      }),
     [queryClient],
   );
   const next =
@@ -186,10 +203,10 @@ export function useVirtualObjectList({
     pages,
     states,
     counts,
-    isCountsPending: enabled && summary.isPending,
+    isCountsPending: enabled && tracksStatus && summary.isPending,
     isIdleCountPending:
       enabled &&
-      (summary.isPending || (hasVqueues && pastRetentionCount.isPending)),
+      ((tracksStatus && summary.isPending) || pastRetentionCount.isPending),
     isPartial,
     isPending:
       enabled &&
@@ -203,7 +220,7 @@ export function useVirtualObjectList({
       pastRetentionCount.isFetching ||
       areStatesFetching,
     error: retained.data ? null : retained.error,
-    countsError: summary.error,
+    countsError: summary.error ?? pastRetentionCount.error,
     pastRetentionError: showsPastRetention ? pastRetention.error : null,
     dataUpdatedAt: Math.max(
       retained.dataUpdatedAt,

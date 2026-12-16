@@ -1,6 +1,7 @@
 import {
   type RestateCodecOptions,
   StaticCodecOptionsProvider,
+  useResolvedCodecOptions,
 } from '@restate/features-codec';
 import { DecodedValue } from '@restate/features-invocation-route';
 import { Skeleton } from '@restate/ui-loading';
@@ -25,22 +26,22 @@ const styles = tv({
 });
 
 function StateEntryValue({
-  service,
   serviceKey,
   entry,
+  serviceCodecOptions,
 }: {
-  service: string;
   serviceKey: string;
   entry: StateEntry;
+  serviceCodecOptions?: RestateCodecOptions;
 }) {
   const s = styles();
   const codecOptions = useMemo<RestateCodecOptions>(
     () => ({
-      service: { value: { name: service } },
+      ...serviceCodecOptions,
       key: serviceKey,
       command: { type: 'GetState', name: entry.name },
     }),
-    [entry.name, service, serviceKey],
+    [entry.name, serviceCodecOptions, serviceKey],
   );
   if (entry.value === undefined) {
     return <span className={s.size()}>{formatBytes(entry.size)}</span>;
@@ -58,6 +59,14 @@ export interface StatePreviewContentProps {
 
 export function StatePreviewContent({ state }: StatePreviewContentProps) {
   const s = styles();
+  const service =
+    state?.status === 'loaded' ? state.preview.service : undefined;
+  const serviceCodecOptions = useResolvedCodecOptions(
+    useMemo(
+      () => (service ? { service: { value: { name: service } } } : undefined),
+      [service],
+    ),
+  );
   if (!state || state.status === 'loading') {
     return <Skeleton shape="block" className={s.loading()} />;
   }
@@ -72,7 +81,7 @@ export function StatePreviewContent({ state }: StatePreviewContentProps) {
       </span>
     );
   }
-  const { service, key, entries, numKeys, size } = state.preview;
+  const { key, entries, numKeys, size } = state.preview;
   const hidden = numKeys - entries.length;
   return (
     <HoverTooltip
@@ -83,7 +92,11 @@ export function StatePreviewContent({ state }: StatePreviewContentProps) {
         {entries.map((entry) => (
           <span key={entry.name} className={s.pair()}>
             <span className={s.name()}>{entry.name}</span>
-            <StateEntryValue service={service} serviceKey={key} entry={entry} />
+            <StateEntryValue
+              serviceKey={key}
+              entry={entry}
+              serviceCodecOptions={serviceCodecOptions}
+            />
           </span>
         ))}
         {hidden > 0 && (
