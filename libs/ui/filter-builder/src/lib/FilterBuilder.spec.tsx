@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useRef } from 'react';
 import { createMemoryRouter, Form, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -47,6 +48,7 @@ function renderToolbar(
 ) {
   function Toolbar() {
     const query = useFilterBuilder(clauses);
+    const formRef = useRef<HTMLFormElement>(null);
 
     const toolbar = (
       <FilterBuilder
@@ -60,6 +62,9 @@ function renderToolbar(
           title="Filters"
           placeholder="Filter…"
           maxVisibleChips={5}
+          onItemRemove={() => {
+            setTimeout(() => formRef.current?.requestSubmit(), 0);
+          }}
           isItemHidden={hiddenId ? (id) => id === hiddenId : undefined}
           onClear={onClear}
         />
@@ -68,6 +73,7 @@ function renderToolbar(
     if (!onSubmit) return toolbar;
     return (
       <Form
+        ref={formRef}
         onSubmit={(event) => {
           event.preventDefault();
           onSubmit(query.items[0]?.valueLabel);
@@ -135,18 +141,34 @@ describe('FilterChip list editor', () => {
     expect(editor.getByRole('button', { name: 'Select all' })).toBeTruthy();
   });
 
-  it('keeps the field, operators and bulk selection together for lists', async () => {
-    const item = new QueryClause(
-      {
-        ...handlers,
-        operations: [
-          { value: 'IN', label: 'is' },
-          { value: 'NOT_IN', label: 'is not' },
-        ],
-      },
-      { operation: 'IN', value: ['pay'] },
+  const selectedHandler = new QueryClause(
+    {
+      ...handlers,
+      operations: [
+        { value: 'IN', label: 'is' },
+        { value: 'NOT_IN', label: 'is not' },
+      ],
+    },
+    { operation: 'IN', value: ['pay'] },
+  );
+
+  it('applies the last list option selected with Enter when the menu closes', async () => {
+    const onSubmit = vi.fn();
+    const user = renderToolbar([selectedHandler], { onSubmit });
+    await user.click(
+      screen.getByRole('button', { name: 'Edit Handler filter' }),
     );
-    const user = renderToolbar([item]);
+    const editor = within(await screen.findByRole('dialog'));
+    await user.click(editor.getByRole('radio', { name: 'is not' }));
+    editor.getByRole('menuitemcheckbox', { name: 'refund' }).focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('pay, refund'));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('is not')).toBeTruthy();
+  });
+
+  it('keeps the field, operators and bulk selection together for lists', async () => {
+    const user = renderToolbar([selectedHandler]);
     expect(screen.getByText('is')).toBeTruthy();
     await user.click(
       screen.getByRole('button', { name: 'Edit Handler filter' }),
@@ -165,6 +187,31 @@ describe('FilterChip list editor', () => {
 const clearAll = { name: 'Clear all filters' };
 
 describe('AddFilterTrigger toolbar', () => {
+  it.each(['chip', 'Remove', 'empty value'])(
+    'submits once when removing a filter via %s',
+    async (action) => {
+      const onSubmit = vi.fn();
+      const user = renderToolbar([service], { onSubmit });
+      if (action === 'chip') {
+        await user.click(
+          screen.getByRole('button', { name: 'Remove Service filter' }),
+        );
+      } else {
+        await user.click(
+          screen.getByRole('button', { name: 'Edit Service filter' }),
+        );
+        if (action === 'empty value') {
+          await user.clear(await screen.findByDisplayValue('Checkout'));
+          await user.click(screen.getByRole('button', { name: 'Done' }));
+        } else {
+          await user.click(screen.getByRole('button', { name: 'Remove' }));
+        }
+      }
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(undefined));
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it.each(['Done', 'Enter'])(
     'submits the new value once on %s',
     async (action) => {
@@ -265,7 +312,7 @@ describe('AddFilterTrigger toolbar', () => {
       operations: [
         { value: 'IS NULL', label: 'is null' },
         { value: 'IS NOT NULL', label: 'is not null' },
-        { value: 'EQUALS', label: 'is' },
+        { value: 'EQUALS', label: 'is', description: 'Match the entire scope' },
         { value: 'CONTAINS', label: 'contains' },
         { value: 'NOT_CONTAINS', label: 'does not contain' },
       ],

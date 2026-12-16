@@ -6,25 +6,14 @@ import {
   type QueryClauseType,
   queryClauseOperationRequiresValue,
 } from '@restate/ui-query-builder';
+import { RadioGrid } from '@restate/ui-radio-group';
 import { SegmentedControl } from '@restate/ui-tabs';
 import { HintTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 import { useState } from 'react';
-import { Radio, RadioGroup } from 'react-aria-components';
 
-const styles = tv({
-  slots: {
-    compact: 'flex min-w-0 items-center gap-1',
-    more: 'shrink-0 rounded-lg text-muted hover:bg-tint hover:text-primary',
-    tabs: 'max-w-full shrink flex-wrap [&>button]:whitespace-nowrap',
-    list: 'grid w-full grid-cols-[0.9fr_1.1fr] gap-x-1 gap-y-0.5 rounded-xl border border-default bg-surface p-[3px]',
-    option:
-      'group flex min-h-7 cursor-default items-center gap-1.5 rounded-lg px-1.5 py-1 text-0.5xs text-secondary outline-focus select-none hover:bg-muted focus-visible:outline-2 pointer-coarse:min-h-9 selected:bg-accent-subtle selected:font-medium selected:text-accent-strong',
-    check: 'invisible group-selected:visible',
-  },
-  variants: {
-    unpaired: { true: { option: 'first:col-span-2' } },
-  },
+const compactStyles = tv({
+  base: 'flex min-w-0 items-center gap-1',
 });
 
 interface FilterOperationPickerProps {
@@ -38,9 +27,14 @@ export function FilterOperationPicker({
   value,
   onChange,
 }: FilterOperationPickerProps) {
-  const { operations } = applied;
+  const operations = applied.operations.map(
+    ({ value, label, description }) => ({
+      value,
+      label,
+      hint: description,
+    }),
+  );
   const label = `${applied.schema.label} operator`;
-  const s = styles({ unpaired: operations.length % 2 !== 0 });
 
   const primary = operations.filter(
     (op) => op.value === 'EQUALS' || op.value === 'CONTAINS',
@@ -54,16 +48,12 @@ export function FilterOperationPicker({
   if (operations.length <= 3 || (canExpand && !expanded)) {
     const visible = canExpand ? primary : operations;
     return (
-      <div className={s.compact()}>
+      <div className={compactStyles()}>
         <SegmentedControl
-          className={s.tabs()}
+          wrap
           label={label}
           value={value}
-          options={visible.map((operation) => ({
-            value: operation.value,
-            label: operation.label,
-            hint: operation.description,
-          }))}
+          options={visible}
           onChange={onChange}
         />
         {canExpand && (
@@ -72,7 +62,6 @@ export function FilterOperationPicker({
               type="button"
               variant="icon"
               size="sm"
-              className={s.more()}
               aria-label="More operators"
               onClick={() => setExpanded(true)}
             >
@@ -90,31 +79,12 @@ export function FilterOperationPicker({
       Number(queryClauseOperationRequiresValue(a.value)),
   );
   return (
-    <RadioGroup
-      aria-label={label}
-      className={s.list()}
+    <RadioGrid
+      label={label}
       value={value}
-      onChange={(next) => {
-        const operation = operations.find((op) => op.value === next);
-        if (operation) onChange(operation.value);
-      }}
-    >
-      {ordered.map((operation) => (
-        <HintTooltip
-          key={operation.value}
-          hint={operation.description}
-          placement="bottom"
-        >
-          <Radio
-            value={operation.value}
-            autoFocus={expanded && value === operation.value}
-            className={s.option()}
-          >
-            <Icon name={IconName.Check} size="sm" className={s.check()} />
-            <span>{operation.label}</span>
-          </Radio>
-        </HintTooltip>
-      ))}
-    </RadioGroup>
+      autoFocus={expanded}
+      options={ordered}
+      onChange={onChange}
+    />
   );
 }

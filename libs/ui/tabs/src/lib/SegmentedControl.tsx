@@ -14,6 +14,7 @@ const groupStyles = tv({
       sm: 'inline-flex shrink-0 items-center gap-0.5 rounded-[0.5625rem] bg-tint-subtle p-[3px] shadow-[inset_0_0_0_0.5px_--theme(--box-shadow-color-default/10%),inset_0_1px_2px_0_--theme(--box-shadow-color-default/6%)]',
       md: 'relative flex max-w-full gap-0 rounded-xl border-[0.5px] border-tint-subtle bg-tint-subtle shadow-[inset_0_1px_0_0_--theme(--box-shadow-color-default/3%)]',
     },
+    wrap: { true: 'max-w-full shrink flex-wrap' },
     hasDescriptions: { true: 'max-w-full shrink flex-wrap items-stretch' },
   },
   defaultVariants: { size: 'sm' },
@@ -30,6 +31,7 @@ const itemStyles = tv({
       true: 'text-primary',
       false: '',
     },
+    wrap: { true: 'whitespace-nowrap' },
     hasDescription: {
       true: 'flex flex-col items-start px-2.5 py-1 text-left',
     },
@@ -76,6 +78,7 @@ export interface SegmentedControlProps<T extends string> {
   value: T | null;
   onChange: (value: T) => void;
   size?: SegmentedControlSize;
+  wrap?: boolean;
   className?: string;
 }
 
@@ -85,6 +88,7 @@ export function SegmentedControl<T extends string>({
   value,
   onChange,
   size,
+  wrap,
   className,
 }: SegmentedControlProps<T>) {
   const id = useId();
@@ -104,7 +108,7 @@ export function SegmentedControl<T extends string>({
       disallowEmptySelection
       selectedKeys={value ? [value] : []}
       onSelectionChange={onSelectionChange}
-      className={groupStyles({ size, hasDescriptions, className })}
+      className={groupStyles({ size, wrap, hasDescriptions, className })}
     >
       {options.map((option) => {
         const descriptionId = `${id}-${option.value}`;
@@ -118,6 +122,7 @@ export function SegmentedControl<T extends string>({
                 itemStyles({
                   size,
                   isSelected,
+                  wrap,
                   hasDescription: Boolean(option.description),
                 })
               }

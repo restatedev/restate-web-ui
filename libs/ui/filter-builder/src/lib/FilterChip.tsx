@@ -27,6 +27,7 @@ import {
   RefObject,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { useFocusRing } from 'react-aria';
@@ -218,10 +219,9 @@ export function FilterChip({
 }: FilterChipProps) {
   const isNew = useNewQueryId() === item.id;
   const finishNew = useFinishNewQuery();
-  const submit = () => setTimeout(() => formRef?.current?.requestSubmit(), 0);
   const close = () => {
     finishNew();
-    submit();
+    setTimeout(() => formRef?.current?.requestSubmit(), 0);
   };
 
   const valueContent = renderValue
@@ -278,10 +278,7 @@ export function FilterChip({
             variant="icon"
             aria-label={`Remove ${item.label} filter`}
             className={s.remove()}
-            onClick={() => {
-              onRemove();
-              submit();
-            }}
+            onClick={onRemove}
           >
             <Icon name={IconName.X} size="xs" />
           </Button>
@@ -377,10 +374,7 @@ export function FilterChip({
                 variant="icon"
                 aria-label={`Remove ${item.label} filter`}
                 className="h-full w-full rounded-[inherit] rounded-l-none py-0 pr-1 pl-2 text-subtle shadow-none hover:bg-danger-subtle hover:text-danger pressed:bg-danger-muted"
-                onClick={() => {
-                  onRemove();
-                  submit();
-                }}
+                onClick={onRemove}
               >
                 <Icon name={IconName.X} size="xs" />
               </Button>
@@ -438,10 +432,7 @@ export function FilterChip({
           variant="icon"
           aria-label={`Remove ${item.label} filter`}
           className="min-h-[1.625rem] self-stretch rounded-l-none rounded-r-lg px-1 py-0 text-inverse-muted hover:bg-inverse-tint hover:text-inverse pressed:bg-inverse-tint-strong"
-          onClick={() => {
-            onRemove();
-            submit();
-          }}
+          onClick={onRemove}
         >
           <Icon name={IconName.X} size="sm" />
         </Button>
@@ -479,6 +470,11 @@ function EditFilterTrigger({
   const operationTabs = operationPicker === 'tabs';
   const showHeader = operationTabs || !canChangeOperation;
   const [draft, setDraft] = useState<QueryClause<QueryClauseType>>();
+  const draftRef = useRef(draft);
+  const updateDraft = (next: typeof draft) => {
+    draftRef.current = next;
+    setDraft(next);
+  };
   const selection = draft ?? applied;
   const field = useQuerySchema().find(({ id }) => id === selection.id);
   const clause = useMemo(() => {
@@ -494,7 +490,7 @@ function EditFilterTrigger({
   }, [field, selection]);
   const onUpdate =
     operationTabs && applied.type !== 'DATE' && !applied.schema.loadOptions
-      ? setDraft
+      ? updateDraft
       : commit;
   const selectedOperations = useMemo(
     () => (clause.value.operation ? [clause.value.operation] : []),
@@ -511,20 +507,28 @@ function EditFilterTrigger({
     }
   }, [isNew]);
 
-  const finish = () => {
-    setDraft(undefined);
-    onClose?.();
+  const finish = (action: 'apply' | 'remove' = 'apply') => {
+    updateDraft(undefined);
     setIsOpen(false);
+    if (action === 'remove' && onRemove) {
+      onRemove();
+    } else {
+      onClose?.();
+    }
   };
 
   const close = () => {
+    const current = draftRef.current ?? clause;
     const isEmptyAnySelection =
-      clause.type === 'STRING_LIST' &&
-      (clause.value.operation === 'IN' || clause.value.operation === 'NOT_IN');
-    if (!clause.isValid && (isNew || !isEmptyAnySelection)) {
-      onRemove?.();
-    } else if (draft) {
-      commit?.(draft);
+      current.type === 'STRING_LIST' &&
+      (current.value.operation === 'IN' ||
+        current.value.operation === 'NOT_IN');
+    if (!current.isValid && (isNew || !isEmptyAnySelection)) {
+      finish('remove');
+      return;
+    }
+    if (draftRef.current) {
+      commit?.(current);
     }
     finish();
   };
@@ -676,10 +680,7 @@ function EditFilterTrigger({
               <Button
                 variant="destructive"
                 className="border-transparent bg-transparent bg-none px-4 py-1 text-danger-strong shadow-none drop-shadow-none hover:bg-linear-to-b hover:text-inverse hover:drop-shadow-xs pressed:bg-linear-to-b pressed:text-inverse pressed:drop-shadow-xs"
-                onClick={() => {
-                  onRemove();
-                  finish();
-                }}
+                onClick={() => finish('remove')}
               >
                 Remove
               </Button>
