@@ -29,21 +29,11 @@ export function ScanMenu({ scan, onScanChange }: ScanMenuProps) {
           aria-label={isPartial ? 'Scan, partial scan' : undefined}
           className="max-md:mr-auto"
         >
-          <div className="relative">
-            <Icon
-              name={IconName.ScanSearch}
-              size="sm"
-              className="aspect-square opacity-70"
-            />
-            {isPartial && (
-              <StatusDot
-                intent="warning"
-                size="xs"
-                className="absolute -top-1 -right-1"
-              />
-            )}
+          <div className="-ml-1 size-1.75">
+            {isPartial && <StatusDot intent="warning" size="xs" />}
           </div>
-          <span className="max-[26rem]:sr-only">Scan</span>
+          Scan
+          <Icon name={IconName.ChevronsUpDown} size="sm" tone="dimmed" />
         </Button>
       </DropdownTrigger>
       <DropdownPopover>

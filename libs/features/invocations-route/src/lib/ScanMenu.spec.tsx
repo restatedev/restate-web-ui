@@ -34,6 +34,8 @@ describe('ScanMenu', () => {
   it('ticks Complete and shows no dot in a complete scan', async () => {
     renderMenu('complete');
     const button = screen.getByRole('button', { name: 'Scan' });
+    expect(button.textContent).toBe('Scan');
+    expect(button.querySelectorAll('svg')).toHaveLength(1);
     expect(button.querySelector('[aria-hidden="true"] > svg')).toBeNull();
 
     await userEvent.click(button);
