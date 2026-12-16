@@ -93,6 +93,9 @@
       "path": "../../libs/data-access/admin-api-hooks/tsconfig.lib.json"
     },
     {
+      "path": "../../libs/data-access/query/tsconfig.lib.json"
+    },
+    {
       "path": "../../libs/features/register-deployment/tsconfig.lib.json"
     },
     {

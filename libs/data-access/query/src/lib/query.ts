@@ -18,6 +18,8 @@ import {
   createQueryContext,
   listInvocationsV2,
   type ListInvocationsV2Args,
+  triageInvocationsV2,
+  type TriageRequest,
   summaryInvocationsV2,
   type SummaryInvocationsV2Args,
   inboxInvocationsBreakdownV2,
@@ -67,6 +69,7 @@ import { getFeatures } from './getFeatures.js';
 
 type BoundHandlers = {
   listInvocationsV2: (args: ListInvocationsV2Args) => Promise<Response>;
+  triageInvocationsV2: (args: TriageRequest) => Promise<Response>;
   summaryInvocationsV2: (args: SummaryInvocationsV2Args) => Promise<Response>;
   inboxInvocationsBreakdownV2: (
     args: InboxInvocationsBreakdownV2Args,
@@ -189,6 +192,7 @@ type BoundHandlers = {
 function bindHandlers(context: QueryContext): BoundHandlers {
   return {
     listInvocationsV2: listInvocationsV2.bind(context),
+    triageInvocationsV2: triageInvocationsV2.bind(context),
     summaryInvocationsV2: summaryInvocationsV2.bind(context),
     inboxInvocationsBreakdownV2: inboxInvocationsBreakdownV2.bind(context),
     finishedInvocationsBreakdownV2:
@@ -329,6 +333,7 @@ export const routes = createRoutes('/query', {
   },
   invocationsV2: {
     list: { method: 'POST', pattern: '/v2/invocations' },
+    triage: { method: 'POST', pattern: '/v2/invocations/triage' },
     summary: { method: 'POST', pattern: '/v2/invocations/summary' },
     inbox: {
       method: 'POST',
@@ -504,6 +509,10 @@ router.map(routes.invocationsV2, {
       const { listInvocationsV2 } = ctx.get(handlersKey);
       const body = (await ctx.request.json()) as ListInvocationsV2Args;
       return listInvocationsV2(body);
+    },
+    async triage(ctx) {
+      const { triageInvocationsV2 } = ctx.get(handlersKey);
+      return triageInvocationsV2((await ctx.request.json()) as TriageRequest);
     },
     async summary(ctx) {
       const { summaryInvocationsV2 } = ctx.get(handlersKey);

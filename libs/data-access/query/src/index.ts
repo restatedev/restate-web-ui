@@ -19,6 +19,7 @@ export {
   STATS_TABLES_QUERY_ENGINE_FEATURE,
   UI_FEATURE_SERVER_FEATURES,
   UI_FEATURES_HEADER,
+  readsInvocationEntryIndexes,
   usesStatsTables,
   VQUEUE_TARGET_COLUMNS_FEATURE,
   withUiFeatures,

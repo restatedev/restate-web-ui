@@ -1,44 +1,36 @@
 import { useRef, useCallback, useState, useEffect } from 'react';
-import type { ReactNode } from 'react';
-import { SearchField, Input as AriaInput, Label } from 'react-aria-components';
+import { useSearchParams } from 'react-router';
 import { Icon, IconName } from '@restate/ui-icons';
 import { tv } from '@restate/util-styles';
-import { Link } from '@restate/ui-link';
 import { RestateServer } from '@restate/ui-restate-server';
 import { useRestateContext } from '@restate/features-restate-context';
 import { PruneDrainedDeploymentsDialog } from '@restate/features-prune-deployments';
 import { useIsMutating } from '@tanstack/react-query';
-import { useFocusShortcut, FocusShortcutKey } from '@restate/ui-keyboard';
-import { formatNumber } from '@restate/util-intl';
 import { IssuesBannerStack } from '@restate/ui-issue-banner';
 import { Popover, PopoverContent, PopoverTrigger } from '@restate/ui-popover';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
 import { ErrorBanner } from '@restate/ui-error';
 import { Button } from '@restate/ui-button';
 import {
-  StatusArcEcharts,
   StatusLegend,
   BreakdownMode,
   ChartContextValue,
-  type ArcSegment,
 } from '@restate/features-status-chart';
 import { useWaveAnimation } from '@restate/ui-wave-animation';
-import { OVERVIEW_WAVE_TARGET } from './overviewWave';
-import { Ellipsis, Spinner, Skeleton } from '@restate/ui-loading';
+import { Ellipsis, Spinner } from '@restate/ui-loading';
 import {
-  ContentPanel,
   ContentPanelBody,
   ContentPanelSection,
-  ContentPanelToolbar,
 } from '@restate/ui-content-panel';
+import { OverviewPanel } from './OverviewPanel';
+import { useFlowConnectors, FlowConnectors, HeroGauge } from './OverviewGauges';
+import { Triage, InvestigateLink } from './triage/Triage';
+import { OVERVIEW_WAVE_TARGET } from './overviewWave';
 import { OverviewProvider, useOverviewContext } from './OverviewContext';
 import { ErrorPopoverPill } from './ErrorPopoverPill';
 import { useRestateServerStatus } from './useRestateServerStatus';
 import { NoDeploymentPlaceholder } from './NoDeploymentPlaceholder';
 import { EngineCore } from './EngineCluster';
 import { OVERVIEW_MODE_PARAM } from './overviewMode';
-import { DeploymentActions } from './DeploymentActions';
-import { ServicesGroupBy } from './ServicesGroupBy';
 import { ServicesTable } from './ServicesTable';
 import { DeploymentsTable } from './DeploymentsTable';
 import { CompletionTimeRangeToggle } from './TimeRangeToggle';
@@ -46,15 +38,6 @@ import { useCompletionChart } from './useCompletionChart';
 import { useInFlightChart } from './useInFlightChart';
 
 const LINE_COUNT = 7;
-
-const refreshIconStyles = tv({
-  base: 'h-3.5 w-3.5',
-  variants: {
-    isRefreshing: {
-      true: 'animate-spin',
-    },
-  },
-});
 
 function usePerspectiveLines(
   svgRef: React.RefObject<SVGSVGElement | null>,
@@ -201,128 +184,6 @@ function PerspectiveLines({
   );
 }
 
-function useFlowConnectors(
-  containerRef: React.RefObject<HTMLDivElement | null>,
-  gaugeRef: React.RefObject<HTMLDivElement | null>,
-  serverRef: React.RefObject<HTMLDivElement | null>,
-  logsRef: React.RefObject<HTMLDivElement | null>,
-  enabled: boolean,
-) {
-  const [data, setData] = useState<{
-    segments: { x: number; y: number; dx: number }[];
-    viewBox: string;
-  }>({ segments: [], viewBox: '0 0 1 1' });
-
-  useEffect(() => {
-    if (!enabled) return;
-    const container = containerRef.current;
-    const server = serverRef.current;
-    if (!container || !server) return;
-
-    const update = () => {
-      const cRect = container.getBoundingClientRect();
-      const w = cRect.width;
-      const h = cRect.height;
-      if (w === 0 || h === 0) return;
-
-      const sRect = server.getBoundingClientRect();
-      const serverLeft = sRect.left - cRect.left;
-      const serverRight = sRect.right - cRect.left;
-      const serverY = sRect.top - cRect.top + sRect.height / 2;
-
-      const segments: { x: number; y: number; dx: number }[] = [];
-
-      const gauge = gaugeRef.current;
-      if (gauge) {
-        const gRect = gauge.getBoundingClientRect();
-        const x = gRect.right - cRect.left - 12;
-        segments.push({ x: serverLeft, y: serverY, dx: x - serverLeft });
-      }
-
-      const logs = logsRef.current;
-      if (logs) {
-        const lRect = logs.getBoundingClientRect();
-        const x = lRect.left - cRect.left + 6;
-        segments.push({ x: serverRight, y: serverY, dx: x - serverRight });
-      }
-
-      setData({ segments, viewBox: `0 0 ${w} ${h}` });
-    };
-
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [containerRef, gaugeRef, serverRef, logsRef, enabled]);
-
-  return data;
-}
-
-const FLOW_PARTICLES = 5;
-const FLOW_DURATION = 3600;
-
-function FlowConnectors({
-  segments,
-  viewBox,
-}: {
-  segments: { x: number; y: number; dx: number }[];
-  viewBox: string;
-}) {
-  const svgRef = useRef<SVGSVGElement>(null);
-
-  useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    const particles = svg.querySelectorAll<SVGCircleElement>('[data-particle]');
-    const animations = Array.from(particles).map((circle) => {
-      const dx = Number(circle.dataset.dx);
-      const index = Number(circle.dataset.index);
-      return circle.animate(
-        [
-          { transform: 'translateX(0px)', opacity: 0 },
-          { opacity: 0.32, offset: 0.2 },
-          { opacity: 0.32, offset: 0.7 },
-          { transform: `translateX(${dx}px)`, opacity: 0 },
-        ],
-        {
-          duration: FLOW_DURATION,
-          delay: (index * FLOW_DURATION) / FLOW_PARTICLES,
-          iterations: Infinity,
-          easing: 'linear',
-        },
-      );
-    });
-    return () => animations.forEach((animation) => animation.cancel());
-  }, [segments]);
-
-  if (segments.length === 0) return null;
-
-  return (
-    <svg
-      ref={svgRef}
-      className="pointer-events-none absolute inset-x-0 top-0 z-[24] hidden h-full w-full @min-[64rem]/hero:block"
-      viewBox={viewBox}
-      fill="none"
-    >
-      {segments.map((segment, segmentIndex) =>
-        Array.from({ length: FLOW_PARTICLES }).map((_, i) => (
-          <circle
-            key={`${segmentIndex}-${i}`}
-            data-particle=""
-            data-dx={segment.dx}
-            data-index={i}
-            cx={segment.x}
-            cy={segment.y}
-            opacity="0"
-            r={i % 2 === 0 ? 1.8 : 1.2}
-            className="fill-accent-vivid/85"
-          />
-        )),
-      )}
-    </svg>
-  );
-}
-
 const emptyServerStyles = tv({
   base: 'flex w-full flex-auto flex-col items-center justify-center overflow-hidden rounded-xl border bg-inset pt-24 pb-8 shadow-[inset_0_1px_2px_0px_var(--box-shadow-color-inset)] ring-1 ring-surface/80 @tall:pt-10 @tall:pb-40',
   variants: {
@@ -333,111 +194,9 @@ const emptyServerStyles = tv({
   },
 });
 
-function TabCount({
-  count,
-  isLoading,
-}: {
-  count: number;
-  isLoading?: boolean;
-}) {
-  if (isLoading) {
-    return <Skeleton className="ml-1 h-3 w-5" />;
-  }
-  return (
-    <span className="ml-1 rounded bg-muted px-1 py-px text-2xs font-medium text-muted tabular-nums">
-      {formatNumber(count, true)}
-    </span>
-  );
-}
-
-const gaugeStyles = tv({
-  base: 'relative -mb-7 aspect-square w-36 shrink-0 overflow-visible @min-[22rem]/hero:w-44 @min-[40rem]/hero:w-[11.25rem] @min-[64rem]/hero:-mb-9 @min-[64rem]/hero:w-[13.2rem]',
-});
-
-const gaugeLabelStyles = tv({
-  base: 'text-xs text-muted',
-  variants: {
-    textOnly: {
-      true: 'text-sm font-medium text-subtle',
-      false: 'mt-1',
-    },
-  },
-});
-
 const summaryStackStyles = tv({
   base: 'relative z-40 col-span-3 col-start-1 row-start-3 mt-1 flex flex-col items-center @min-[64rem]/hero:col-span-1 @min-[64rem]/hero:col-start-3 @min-[64rem]/hero:mt-2',
 });
-
-function HeroGauge({
-  segments,
-  count,
-  valueLabel,
-  label,
-  sublabel,
-  href,
-  isLoading,
-  isError,
-  textOnly,
-  valueFormat,
-  eyebrow,
-  className,
-  ref,
-}: {
-  segments: ArcSegment[];
-  count: number;
-  valueLabel?: string;
-  label: ReactNode;
-  sublabel?: string;
-  href: string;
-  isLoading?: boolean;
-  isError?: boolean;
-  textOnly?: boolean;
-  valueFormat?: 'count' | 'approximate-percentage';
-  eyebrow?: ReactNode;
-  className?: string;
-  ref?: React.Ref<HTMLDivElement>;
-}) {
-  return (
-    <div ref={ref} className={gaugeStyles({ class: className })}>
-      <StatusArcEcharts
-        segments={segments}
-        isLoading={isLoading}
-        valueFormat={valueFormat}
-      />
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pb-4">
-        {eyebrow && (
-          <div className="pointer-events-auto -mb-0.5 flex min-h-4 items-center justify-center">
-            {eyebrow}
-          </div>
-        )}
-        {isLoading ? (
-          <Skeleton shape="block" className="block h-7 w-14 sm:h-8" />
-        ) : isError ? (
-          <span className="text-xl font-semibold text-faint">–</span>
-        ) : (
-          <Link
-            href={href}
-            variant="icon"
-            preserveQueryParams={false}
-            className="pointer-events-auto relative flex flex-col items-center gap-0 rounded-xl px-2 py-1 leading-none hover:bg-tint-subtle"
-          >
-            {!textOnly && (
-              <span className="text-2xl font-semibold text-primary tabular-nums">
-                {valueLabel ?? formatNumber(count, true)}
-              </span>
-            )}
-            <span className={gaugeLabelStyles({ textOnly })}>{label}</span>
-            {sublabel && (
-              <span className="absolute top-full left-1/2 mt-0 hidden -translate-x-1/2 text-2xs whitespace-nowrap text-subtle tabular-nums @min-[40rem]/hero:block">
-                {sublabel}
-              </span>
-            )}
-          </Link>
-        )}
-      </div>
-    </div>
-  );
-}
 
 function OverviewContent() {
   const {
@@ -500,8 +259,6 @@ function OverviewContent() {
     issueSeverity: overallIssueSeverity,
   });
 
-  const filterRef = useFocusShortcut<HTMLInputElement>();
-
   const { triggerWave } = useWaveAnimation();
   const serverRef = useRef<HTMLDivElement>(null);
   const gaugeRef = useRef<HTMLDivElement>(null);
@@ -528,8 +285,6 @@ function OverviewContent() {
     isSummaryLoading ||
     completionChart.isSummaryBreakdownLoading ||
     (!isSummaryError && totalCount > 0);
-  const searchPlaceholder =
-    mode === 'services' ? 'Search services…' : 'Search deployments…';
   const summaryErrorIndicator = summaryError ? (
     <Popover>
       <PopoverTrigger>
@@ -628,6 +383,7 @@ function OverviewContent() {
             error={isError ? error : null}
             isRefreshing={isDeploymentsFetching}
           />
+          <InvestigateLink />
           {GettingStarted && <GettingStarted className="hidden @tall:block" />}
         </RestateServer>
       </div>
@@ -775,107 +531,17 @@ function OverviewContent() {
       </div>
 
       <div ref={setPanelEl} aria-hidden className="h-0 w-full shrink-0" />
-      <ContentPanel
-        className="z-20 w-full"
-        tabs={{
-          queryParam: OVERVIEW_MODE_PARAM,
-          defaultId: 'services',
-          items: [
-            {
-              id: 'services',
-              label: (
-                <div className="flex items-center gap-2">
-                  <Icon name={IconName.Box} size="sm" />
-                  Services
-                  <TabCount
-                    count={servicesCount}
-                    isLoading={isDeploymentsFetching || isServicesPending}
-                  />
-                </div>
-              ),
-            },
-            {
-              id: 'deployments',
-              label: (
-                <div className="flex items-center gap-2">
-                  <Icon name={IconName.Http} size="sm" />
-                  Deployments
-                  <TabCount
-                    count={deploymentsCount}
-                    isLoading={isDeploymentsFetching}
-                  />
-                </div>
-              ),
-            },
-          ],
-        }}
+      <OverviewPanel
+        mode={mode}
+        servicesCount={servicesCount}
+        deploymentsCount={deploymentsCount}
+        isDeploymentsFetching={isDeploymentsFetching}
+        isServicesPending={isServicesPending}
+        isOverviewRefreshing={isOverviewRefreshing}
+        triggerManualRefresh={triggerManualRefresh}
+        filter={filter}
+        setFilter={setFilter}
       >
-        <ContentPanelToolbar variant="search" className="min-w-0">
-          <SearchField
-            aria-label={
-              mode === 'services'
-                ? 'Search services and handlers'
-                : 'Search deployments'
-            }
-            value={filter}
-            onChange={setFilter}
-            enterKeyHint="search"
-            className="group flex min-h-6.5 max-w-[38ch] min-w-0 flex-[1_1_38ch] items-center rounded-lg border border-default bg-surface/70 text-primary shadow-xs hover:bg-surface has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus"
-          >
-            <Label className="sr-only">{searchPlaceholder}</Label>
-            <Icon
-              name={IconName.Search}
-              size="md"
-              tone="subtle"
-              className="ml-1.5"
-            />
-            <AriaInput
-              ref={filterRef}
-              placeholder={searchPlaceholder}
-              className="h-6 min-h-6 w-full min-w-0 border-0 bg-transparent py-0.5 pr-1 pl-1 text-sm text-current shadow-none outline-none placeholder:text-subtle focus:border-0 focus:ring-0 focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
-            />
-            {filter ? (
-              <Button
-                type="button"
-                variant="icon"
-                aria-label="Clear search"
-                size="xs"
-                className="mr-0.5 text-subtle shadow-none hover:bg-muted hover:text-tertiary pressed:bg-emphasis"
-                onClick={() => setFilter('')}
-              >
-                <Icon name={IconName.X} size="sm" />
-              </Button>
-            ) : (
-              <FocusShortcutKey variant="light" className="mr-1 shrink-0" />
-            )}
-          </SearchField>
-          {mode === 'services' && <ServicesGroupBy />}
-          <DeploymentActions />
-          <Tooltip>
-            <TooltipTrigger>
-              <Button
-                type="button"
-                variant="icon"
-                aria-label={
-                  isOverviewRefreshing
-                    ? 'Refreshing overview'
-                    : 'Refresh overview'
-                }
-                size="sm"
-                onClick={triggerManualRefresh}
-                disabled={isOverviewRefreshing}
-              >
-                <Icon
-                  name={IconName.Retry}
-                  className={refreshIconStyles({
-                    isRefreshing: isOverviewRefreshing,
-                  })}
-                />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent size="sm">Refresh overview</TooltipContent>
-          </Tooltip>
-        </ContentPanelToolbar>
         <ContentPanelBody className="pb-20">
           <ContentPanelSection flush>
             {isError && !isDeploymentsFetching && error && (
@@ -884,12 +550,14 @@ function OverviewContent() {
             {mode === 'services' ? <ServicesTable /> : <DeploymentsTable />}
           </ContentPanelSection>
         </ContentPanelBody>
-      </ContentPanel>
+      </OverviewPanel>
     </div>
   );
 }
 
 function Component() {
+  const [params] = useSearchParams();
+  if (params.get(OVERVIEW_MODE_PARAM) === 'triage') return <Triage />;
   return (
     <OverviewProvider>
       <OverviewContent />

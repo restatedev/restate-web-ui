@@ -253,6 +253,46 @@
         }
       }
     },
+    "/query/v2/invocations/triage": {
+      "post": {
+        "tags": ["query-invocations"],
+        "summary": "Inspect current invocation signals and bounded samples",
+        "operationId": "triage_invocations_v2",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TriageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One independent Overview check",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/query/v2/invocations/summary": {
       "post": {
         "tags": ["query-invocations"],
@@ -4799,6 +4839,235 @@
           "next": {
             "$ref": "#/components/schemas/InvocationListCursorV2",
             "description": "Present when more rows may follow in the requested sort; send it as `after` to load them."
+          }
+        }
+      },
+      "TriageRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": ["check"],
+            "properties": {
+              "check": {
+                "type": "string",
+                "enum": ["services", "deployments", "recent"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["check", "blockers"],
+            "properties": {
+              "check": {
+                "type": "string",
+                "enum": ["inbox"]
+              },
+              "blockers": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["check", "service", "handler", "status"],
+            "properties": {
+              "check": {
+                "type": "string",
+                "enum": ["examples"]
+              },
+              "service": {
+                "type": "string"
+              },
+              "handler": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": ["paused", "backing-off"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["check", "ids"],
+            "properties": {
+              "check": {
+                "type": "string",
+                "enum": ["watch"]
+              },
+              "ids": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 50
+              }
+            }
+          }
+        ]
+      },
+      "TriageStat": {
+        "type": "object",
+        "required": ["service_name", "stage", "status", "num_entries"],
+        "properties": {
+          "service_name": {
+            "type": "string"
+          },
+          "handler": {
+            "type": "string"
+          },
+          "deployment_id": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "num_entries": {
+            "type": "integer"
+          }
+        }
+      },
+      "TriageEntry": {
+        "type": "object",
+        "required": ["entry_id", "canonical_id", "status", "transitioned_at"],
+        "properties": {
+          "dueAt": { "type": "string" },
+          "entry_id": {
+            "type": "string"
+          },
+          "canonical_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "transitioned_at": {
+            "type": "string"
+          },
+          "deployment": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "target_service_key": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "TriageQueue": {
+        "type": "object",
+        "required": ["id", "service", "due", "future"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "due": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TriageEntry"
+            }
+          },
+          "future": {
+            "type": "integer"
+          },
+          "head": {
+            "type": "string"
+          },
+          "blockedOn": {
+            "type": "string"
+          },
+          "holder": {
+            "$ref": "#/components/schemas/TriageEntry"
+          },
+          "acquiredAt": {
+            "type": "string"
+          }
+        }
+      },
+      "TriageResult": {
+        "type": "object",
+        "required": [
+          "entry_id",
+          "target_service_name",
+          "target_handler_name",
+          "status",
+          "transitioned_at"
+        ],
+        "properties": {
+          "deployment": { "type": "string" },
+          "entry_id": {
+            "type": "string"
+          },
+          "target_service_name": {
+            "type": "string"
+          },
+          "target_handler_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "transitioned_at": {
+            "type": "string"
+          }
+        }
+      },
+      "TriageResponse": {
+        "type": "object",
+        "required": ["partial"],
+        "properties": {
+          "partial": {
+            "type": "boolean"
+          },
+          "stats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TriageStat"
+            }
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TriageEntry"
+            }
+          },
+          "queues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TriageQueue"
+            }
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TriageResult"
+            }
+          },
+          "end": {
+            "type": "string"
+          },
+          "blockersUnavailable": {
+            "type": "boolean"
+          },
+          "reasonsUnavailable": {
+            "type": "boolean"
           }
         }
       },
