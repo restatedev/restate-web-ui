@@ -5,7 +5,13 @@ import {
   structuredStringFilterClause,
   type StructuredStringFilter,
 } from './structuredStringFilters.js';
-import { parseStateFilters, stateFilterClause } from './stateFilters.js';
+import {
+  hasRowsFrom,
+  LISTED_ROW,
+  parseStateFilters,
+  stateFilterBit,
+} from './stateFilters.js';
+import { columnAs, vqueueEntriesTable } from './vqueue.js';
 import { usesVqueueTargetColumns } from '../uiFeatures.js';
 
 export type VirtualObjectIdentity =
@@ -13,6 +19,7 @@ export type VirtualObjectIdentity =
 export type VirtualObjectInstancesPopulation =
   components['schemas']['VirtualObjectInstancesPopulation'];
 
+type VirtualObjectStatus = components['schemas']['VirtualObjectInstanceStatus'];
 type PopulationFilter = StructuredStringFilter<'key' | 'scope'>;
 
 export interface VirtualObjectPopulation {
@@ -21,7 +28,13 @@ export interface VirtualObjectPopulation {
   stateConditions: string[];
 }
 
-const MAX_BACKING_OFF_VQUEUES = 10_000;
+export interface WaitingLockHolders {
+  backingOffVqueueIds: string[];
+  otherVqueueIds: string[];
+  truncated: boolean;
+}
+
+const MAX_WAITING_LOCK_HOLDERS = 10_000;
 
 export function quotedList(values: Iterable<string>) {
   return Array.from(new Set(values), quoteSqlString).join(', ');
@@ -40,14 +53,14 @@ export function virtualObjectIdentityId({
 }
 
 export function identityFromLockName(row: {
-  service_name?: unknown;
   lock_name?: unknown;
   scope?: unknown;
 }): VirtualObjectIdentity {
-  const service = String(row.service_name);
+  const lockName = String(row.lock_name);
+  const separator = lockName.indexOf('/');
   return {
-    service,
-    key: String(row.lock_name).slice(service.length + 1),
+    service: lockName.slice(0, separator),
+    key: lockName.slice(separator + 1),
     ...(row.scope != null ? { scope: String(row.scope) } : {}),
   };
 }
@@ -101,7 +114,8 @@ export function lockNamesCondition(objects: VirtualObjectIdentity[]) {
 }
 
 export function stateObjectsCondition(objects: VirtualObjectIdentity[]) {
-  return anyOf(
+  const scopes = Array.from(groupByScope(objects).keys());
+  const exactObjects = anyOf(
     Array.from(groupByScope(objects), ([scope, group]) => {
       const keysByService = new Map<string, string[]>();
       for (const { service, key } of group) {
@@ -112,68 +126,199 @@ export function stateObjectsCondition(objects: VirtualObjectIdentity[]) {
       return Array.from(
         keysByService,
         ([service, keys]) =>
-          `(service_name = ${quoteSqlString(service)} AND ${scopeCondition(scope)} AND service_key IN (${quotedList(keys)}))`,
+          `(service_name = ${quoteSqlString(service)}${scopes.length > 1 ? ` AND ${scopeCondition(scope)}` : ''} AND service_key IN (${quotedList(keys)}))`,
       );
     }).flat(),
   );
+  return `${anyOf(scopes.map(scopeCondition))}
+          AND service_key IN (${quotedList(objects.map(({ key }) => key))})
+          AND ${exactObjects}`;
 }
 
-function populationClause({
-  services,
-  filters,
+export const STATUS_BY_RANK: VirtualObjectStatus[] = [
+  'idle',
+  'queued',
+  'suspended',
+  'paused',
+  'backing-off',
+  'running',
+];
+
+function vqueueRows(
+  { services, filters }: VirtualObjectPopulation,
+  columns: string[],
+  condition = '',
+) {
+  return `SELECT ${['lock_name', 'scope', ...columns].join(', ')}
+      FROM sys_vqueue_meta
+      WHERE service_name IN (${quotedList(services)})
+        AND lock_name IS NOT NULL
+        AND num_inbox + num_running + num_suspended + num_paused + num_finished > 0${condition}${structuredStringFilterClause(
+          filters,
+          {
+            key: "SUBSTR(lock_name, STRPOS(lock_name, '/') + 1)",
+            scope: 'scope',
+          },
+        )}`;
+}
+
+function stateSources({
   stateConditions,
-}: VirtualObjectPopulation) {
-  return `service_name IN (${quotedList(services)})
-      AND lock_name IS NOT NULL${structuredStringFilterClause(filters, {
-        key: "SUBSTR(lock_name, STRPOS(lock_name, '/') + 1)",
-        scope: 'scope',
-      })}${stateFilterClause(stateConditions, {
-        services,
-        object: { lockName: 'sys_vqueue_meta.lock_name' },
-        scope: 'sys_vqueue_meta.scope',
-      })}`;
+}: Pick<VirtualObjectPopulation, 'stateConditions'>) {
+  return stateConditions.length ? stateConditions : [undefined];
 }
 
-export async function getBackingOffVqueueIds(
+function stateRows(
+  { services, filters, stateConditions }: VirtualObjectPopulation,
+  columns: string[],
+  condition = '',
+) {
+  return stateSources({ stateConditions }).map(
+    (stateCondition, index) => `SELECT ${[
+      "concat(service_name, '/', service_key) AS lock_name",
+      'scope',
+      ...columns,
+      `${stateFilterBit(index)} AS source`,
+    ].join(', ')}
+      FROM state
+      WHERE service_name IN (${quotedList(services)})${stateCondition ? `\n        AND ${stateCondition}` : ''}${condition}${structuredStringFilterClause(
+        filters,
+        { key: 'service_key', scope: 'scope' },
+      )}`,
+  );
+}
+
+export async function getWaitingLockHolders(
   context: QueryContext,
   { services }: VirtualObjectPopulation,
-) {
+): Promise<WaitingLockHolders> {
+  const entries = vqueueEntriesTable(context.features);
   const serviceClause = usesVqueueTargetColumns(context)
     ? `\n      AND target_service_name IN (${quotedList(services)})`
     : '';
   const { rows } = await context.query(
-    `SELECT id
-    FROM sys_vqueues
+    `SELECT ${columnAs(entries.queueId, 'id')}, status
+    FROM ${entries.table}
     WHERE stage = 'inbox'
-      AND status = 'backing-off'
       AND has_lock = true${serviceClause}
-    LIMIT ${MAX_BACKING_OFF_VQUEUES}`,
-    'virtual-objects/backing-off-vqueues',
+    LIMIT ${MAX_WAITING_LOCK_HOLDERS}`,
+    'virtual-objects/waiting-lock-holders',
   );
-  return rows.map(({ id }) => String(id));
+  const idsWhere = (isBackingOff: boolean) =>
+    rows
+      .filter(({ status }) => (status === 'backing-off') === isBackingOff)
+      .map(({ id }) => String(id));
+  return {
+    backingOffVqueueIds: idsWhere(true),
+    otherVqueueIds: idsWhere(false),
+    truncated: rows.length >= MAX_WAITING_LOCK_HOLDERS,
+  };
+}
+
+function holdsLockInInbox(vqueueIds: string[]) {
+  return `num_inbox > 0 AND id IN (${quotedList(vqueueIds)})`;
+}
+
+function statusRankColumn({ backingOffVqueueIds }: WaitingLockHolders) {
+  const conditions: [string, VirtualObjectStatus][] = [
+    ['num_running > 0', 'running'],
+    ...(backingOffVqueueIds.length
+      ? [
+          [holdsLockInInbox(backingOffVqueueIds), 'backing-off'] satisfies [
+            string,
+            VirtualObjectStatus,
+          ],
+        ]
+      : []),
+    ['num_paused > 0', 'paused'],
+    ['num_suspended > 0', 'suspended'],
+    ['num_inbox > 0', 'queued'],
+  ];
+  return `CASE ${conditions
+    .map(
+      ([condition, status]) =>
+        `WHEN ${condition} THEN ${STATUS_BY_RANK.indexOf(status)}`,
+    )
+    .join(' ')} ELSE ${STATUS_BY_RANK.indexOf('idle')} END AS status_rank`;
+}
+
+function inboxColumn({
+  backingOffVqueueIds,
+  otherVqueueIds,
+}: WaitingLockHolders) {
+  const vqueueIds = [...backingOffVqueueIds, ...otherVqueueIds];
+  return vqueueIds.length
+    ? `num_inbox - CASE WHEN ${holdsLockInInbox(vqueueIds)} THEN 1 ELSE 0 END AS inbox`
+    : 'num_inbox AS inbox';
+}
+
+function groupByObject(rows: string[], having = '') {
+  return `SELECT
+        lock_name,
+        scope,
+        MAX(status_rank) AS status_rank,
+        SUM(inbox) AS inbox,
+        MAX(last_enqueued_at) AS last_enqueued_at
+      FROM (
+      ${rows.join('\n      UNION ALL\n      ')}
+      )
+      GROUP BY lock_name, scope${having ? `\n      HAVING ${having}` : ''}`;
 }
 
 export function instancesWithStatusQuery(
   population: VirtualObjectPopulation,
-  backingOffVqueueIds: string[],
+  waitingLockHolders: WaitingLockHolders,
 ) {
-  const backingOff = backingOffVqueueIds.length
-    ? `SUM(CASE WHEN id IN (${quotedList(backingOffVqueueIds)}) THEN 1 ELSE 0 END)`
-    : '';
-  return `SELECT
-      service_name,
-      lock_name,
-      scope,
-      CASE
-        WHEN SUM(num_running) > 0 THEN 'running'${backingOff ? `\n        WHEN ${backingOff} > 0 THEN 'backing-off'` : ''}
-        WHEN SUM(num_paused) > 0 THEN 'paused'
-        WHEN SUM(num_suspended) > 0 THEN 'suspended'
-        WHEN SUM(num_inbox) > 0 THEN 'queued'
-        ELSE 'idle'
-      END AS status,
-      SUM(num_inbox)${backingOff ? ` - ${backingOff}` : ''} AS inbox,
-      MAX(last_enqueued_at) AS last_enqueued_at
-    FROM sys_vqueue_meta
-    WHERE ${populationClause(population)}
-    GROUP BY service_name, lock_name, scope`;
+  const { stateConditions } = population;
+  const columns = [
+    statusRankColumn(waitingLockHolders),
+    inboxColumn(waitingLockHolders),
+    'last_enqueued_at',
+  ];
+  return stateConditions.length
+    ? groupByObject(
+        [
+          vqueueRows(population, [...columns, `${LISTED_ROW} AS source`]),
+          ...stateRows(population, [
+            'NULL AS status_rank',
+            '0 AS inbox',
+            'NULL AS last_enqueued_at',
+          ]),
+        ],
+        hasRowsFrom([
+          LISTED_ROW,
+          ...stateConditions.map((_, index) => stateFilterBit(index)),
+        ]),
+      )
+    : `${vqueueRows(population, columns, '\n        AND scope IS NULL')}
+      UNION ALL
+      ${groupByObject([vqueueRows(population, columns, '\n        AND scope IS NOT NULL')])}`;
+}
+
+export function pastRetentionObjectsQuery(
+  population: VirtualObjectPopulation,
+  cursor?: VirtualObjectIdentity,
+) {
+  const after = (lockName: string) => {
+    if (!cursor) return '';
+    const last = quoteSqlString(lockNameOf(cursor));
+    const afterScope =
+      cursor.scope === undefined
+        ? 'scope IS NOT NULL'
+        : `scope > ${quoteSqlString(cursor.scope)}`;
+    return `\n        AND (${lockName} > ${last} OR (${lockName} = ${last} AND ${afterScope}))`;
+  };
+  return `SELECT lock_name, scope
+    FROM (
+      ${[
+        vqueueRows(population, [`${LISTED_ROW} AS source`], after('lock_name')),
+        ...stateRows(
+          population,
+          [],
+          after("concat(service_name, '/', service_key)"),
+        ),
+      ].join('\n      UNION ALL\n      ')}
+    )
+    GROUP BY lock_name, scope
+    HAVING ${hasRowsFrom(stateSources(population).map((_, index) => stateFilterBit(index)))}`;
 }

@@ -898,7 +898,7 @@ export interface paths {
     put?: never;
     /**
      * List virtual object instances
-     * @description Lists the Virtual Object instances of the given services that have a VQueue, one row per instance, with the status of the instance and its inbox size. A VQueue stays until the last finished invocation of the instance expires. Instances that only have state are listed by `/query/state/objects`.
+     * @description Lists the Virtual Object instances of the given services that have a VQueue, one row per instance, with the status of the instance and its inbox size. A VQueue stays until the last finished invocation of the instance expires. Instances that only have state are listed by `/query/virtual-objects/past-retention`.
      */
     post: operations['list_virtual_object_instances'];
     delete?: never;
@@ -938,7 +938,7 @@ export interface paths {
     put?: never;
     /**
      * List objects past retention
-     * @description Lists one page of the objects that have state but no VQueue, because Restate retains none of their invocations. They come in the order of their service, key and scope.
+     * @description Lists one page of the objects that have state but no VQueue, because Restate retains none of their exclusive invocations. Invocations of shared handlers don't belong to the VQueue of an object, so they don't count. The objects come in the order of their service, key and scope.
      */
     post: operations['list_past_retention_objects'];
     delete?: never;
@@ -3267,7 +3267,7 @@ export interface components {
       scope?: string;
     };
     /**
-     * @description Status of the invocation that holds the object lock. `queued` when invocations wait and nothing holds the lock, `idle` when the object has no unfinished invocations.
+     * @description Status of the invocation that holds the object lock. `queued` when invocations wait and nothing holds the lock, `idle` when the object has no unfinished exclusive invocations. Invocations of shared handlers don't hold the lock, so they don't change the status.
      * @enum {string}
      */
     VirtualObjectInstanceStatus:
@@ -3303,6 +3303,8 @@ export interface components {
       nextCursor?: components['schemas']['VirtualObjectInstancesCursor'];
     };
     VirtualObjectInstancesSummaryResponse: {
+      /** @description More than 10,000 lock holders wait in an inbox. The instances beyond that count as `queued`, even when they are backing off. */
+      truncated: boolean;
       byStatus: {
         running: number;
         'backing-off': number;

@@ -10,19 +10,33 @@ function createContext(rows: Record<string, unknown>[] = []) {
   return { context: { query } as unknown as QueryContext, query };
 }
 
-const WITHOUT_VQUEUE = `AND NOT EXISTS (
-        SELECT 1
-        FROM sys_vqueue_meta
-        WHERE sys_vqueue_meta.service_name IN ('acme.Cart', 'Orders')
-          AND sys_vqueue_meta.lock_name = concat(state.service_name, '/', state.service_key)
-          AND (sys_vqueue_meta.scope IS NOT DISTINCT FROM state.scope)
-      )`;
+const pastRetention = (
+  stateConditions: string[] = [''],
+  filters: { lock?: string; state?: string } = {},
+) => `SELECT lock_name, scope
+    FROM (
+      SELECT lock_name, scope, 1 AS source
+      FROM sys_vqueue_meta
+      WHERE service_name IN ('acme.Cart', 'Orders')
+        AND lock_name IS NOT NULL
+        AND num_inbox + num_running + num_suspended + num_paused + num_finished > 0${filters.lock ?? ''}
+      ${stateConditions
+        .map(
+          (condition, index) => `UNION ALL
+      SELECT concat(service_name, '/', service_key) AS lock_name, scope, ${2 ** (index + 1)} AS source
+      FROM state
+      WHERE service_name IN ('acme.Cart', 'Orders')${condition}${filters.state ?? ''}`,
+        )
+        .join('\n      ')}
+    )
+    GROUP BY lock_name, scope
+    HAVING BIT_OR(source) = ${stateConditions.length === 2 ? 6 : 2}`;
 
 describe('listPastRetentionObjects', () => {
   it('lists the objects that have state but no VQueue', async () => {
     const { context, query } = createContext([
-      { service_name: 'acme.Cart', service_key: 'a/b', scope: null },
-      { service_name: 'acme.Cart', service_key: 'a/b', scope: 'eu' },
+      { lock_name: 'acme.Cart/a/b', scope: null },
+      { lock_name: 'acme.Cart/a/b', scope: 'eu' },
     ]);
 
     const response = await listPastRetentionObjects.call(context, {
@@ -33,12 +47,11 @@ describe('listPastRetentionObjects', () => {
     });
 
     expect(query.mock.calls.map(([sql]) => sql)).toEqual([
-      `SELECT DISTINCT service_name, service_key, scope
-    FROM state
-    WHERE service_name IN ('acme.Cart', 'Orders')
-      AND service_key ILIKE '%a%'
-      ${WITHOUT_VQUEUE}
-    ORDER BY service_name ASC, service_key ASC, scope ASC NULLS FIRST
+      `${pastRetention([''], {
+        lock: "\n      AND SUBSTR(lock_name, STRPOS(lock_name, '/') + 1) ILIKE '%a%'",
+        state: "\n      AND service_key ILIKE '%a%'",
+      })}
+    ORDER BY lock_name ASC, scope ASC NULLS FIRST
     LIMIT 251`,
     ]);
     expect(await response.json()).toEqual({
@@ -70,25 +83,14 @@ describe('listPastRetentionObjects', () => {
       ],
     });
 
-    const matchingState = (condition: string) => `AND EXISTS (
-        SELECT 1
-        FROM state AS matching_state
-        WHERE matching_state.service_name IN ('acme.Cart', 'Orders')
-          AND matching_state.service_name = state.service_name
-          AND matching_state.service_key = state.service_key
-          AND (matching_state.scope IS NOT DISTINCT FROM state.scope)
-          AND ${condition}
-      )`;
     expect(query.mock.calls.map(([sql]) => sql)).toEqual([
-      `SELECT DISTINCT service_name, service_key, scope
-    FROM state
-    WHERE service_name IN ('acme.Cart', 'Orders')
-      ${WITHOUT_VQUEUE}
-      ${matchingState(`matching_state.key = 'status'
-          AND matching_state.value_utf8 NOT IN ('open', '"open"')`)}
-      ${matchingState(`matching_state.key = 'note'
-          AND matching_state.value_utf8 NOT ILIKE '%50\\%%'`)}
-    ORDER BY service_name ASC, service_key ASC, scope ASC NULLS FIRST
+      `${pastRetention([
+        `
+        AND key = 'status' AND (value_utf8 NOT IN ('open', '"open"') OR value_utf8 IS NULL)`,
+        `
+        AND key = 'note' AND (value_utf8 NOT ILIKE '%50\\%%' OR value_utf8 IS NULL)`,
+      ])}
+    ORDER BY lock_name ASC, scope ASC NULLS FIRST
     LIMIT 251`,
     ]);
   });
@@ -104,15 +106,20 @@ describe('listPastRetentionObjects', () => {
       cursor,
     });
 
-    expect(query.mock.calls[0]?.[0]).toContain(
-      `AND (service_name > 'Cart' OR (service_name = 'Cart' AND (service_key > 'o''1' OR (service_key = 'o''1' AND ${afterScope}))))`,
-    );
+    const sql = query.mock.calls[0]?.[0];
+    for (const lockName of [
+      'lock_name',
+      "concat(service_name, '/', service_key)",
+    ]) {
+      expect(sql).toContain(
+        `AND (${lockName} > 'Cart/o''1' OR (${lockName} = 'Cart/o''1' AND ${afterScope}))`,
+      );
+    }
   });
 
   it('returns a cursor only when there is a next page', async () => {
     const rows = Array.from({ length: 251 }, (_, index) => ({
-      service_name: 'Cart',
-      service_key: String(index),
+      lock_name: `Cart/${index}`,
       scope: null,
     }));
     const list = async (found: typeof rows) =>
@@ -158,10 +165,7 @@ describe('countPastRetentionObjects', () => {
     expect(query.mock.calls.map(([sql]) => sql)).toEqual([
       `SELECT COUNT(*) AS total
     FROM (
-    SELECT DISTINCT service_name, service_key, scope
-    FROM state
-    WHERE service_name IN ('acme.Cart', 'Orders')
-      ${WITHOUT_VQUEUE}
+    ${pastRetention()}
     )`,
     ]);
     expect(await response.json()).toEqual({ total: 20_000 });

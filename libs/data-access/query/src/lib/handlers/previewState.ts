@@ -20,8 +20,14 @@ export async function previewState(
   if (objects.length === 0) {
     return Response.json({ objects: [], truncated: false });
   }
-  const { rows } = await this.query(
-    `SELECT service_name, service_key, scope, key, value_length, value, num_keys, total_length
+  const groups = [
+    objects.filter(({ scope }) => scope === undefined),
+    objects.filter(({ scope }) => scope !== undefined),
+  ].filter((group) => group.length > 0);
+  const results = await Promise.all(
+    groups.map((group) =>
+      this.query(
+        `SELECT service_name, service_key, scope, key, value_length, value, num_keys, total_length
     FROM (
       SELECT
         *,
@@ -32,13 +38,16 @@ export async function previewState(
         SELECT service_name, service_key, scope, key, value_length,
           CASE WHEN value_length <= ${PREVIEW_VALUE_SIZE_LIMIT} THEN value END AS value
         FROM state
-        WHERE ${stateObjectsCondition(objects)}
+        WHERE ${stateObjectsCondition(group)}
         LIMIT ${PREVIEW_ENTRIES_LIMIT}
       )
     )
     WHERE position <= ${PREVIEW_KEYS}`,
-    'state/previews',
+        'state/previews',
+      ),
+    ),
   );
+  const rows = results.flatMap((result) => result.rows);
 
   const previews = new Map<string, StatePreview>();
   for (const row of rows) {

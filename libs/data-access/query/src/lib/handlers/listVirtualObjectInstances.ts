@@ -1,13 +1,14 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import { quoteSqlString, type QueryContext } from './shared.js';
 import {
-  getBackingOffVqueueIds,
+  getWaitingLockHolders,
   identityFromLockName,
   instancesWithStatusQuery,
   lockNameOf,
   lockNamesCondition,
   parseVirtualObjectPopulation,
   quotedList,
+  STATUS_BY_RANK,
   virtualObjectIdentityId,
 } from './virtualObjectInstances.js';
 
@@ -65,21 +66,13 @@ async function getLockHolderHandlers(
       String(target_handler_name),
     ]),
   );
-  const serviceByLockName = new Map(
-    busyInstances.map((instance) => [lockNameOf(instance), instance.service]),
-  );
   return new Map(
     locks.flatMap((lock) => {
       const handler = handlerById.get(String(lock.acquired_by));
       return handler
         ? [
             [
-              virtualObjectIdentityId(
-                identityFromLockName({
-                  ...lock,
-                  service_name: serviceByLockName.get(String(lock.lock_name)),
-                }),
-              ),
+              virtualObjectIdentityId(identityFromLockName(lock)),
               handler,
             ] as const,
           ]
@@ -106,15 +99,17 @@ export async function listVirtualObjectInstances(
     return Response.json({ rows: [] });
   }
 
-  const backingOffVqueueIds = await getBackingOffVqueueIds(this, population);
+  const waitingLockHolders = await getWaitingLockHolders(this, population);
   const conditions = [
-    ...(args.status ? [`status = ${quoteSqlString(args.status)}`] : []),
+    ...(args.status
+      ? [`status_rank = ${STATUS_BY_RANK.indexOf(args.status)}`]
+      : []),
     ...(args.cursor ? [cursorCondition(sort, args.cursor)] : []),
   ];
   const { rows: page } = await this.query(
     `SELECT *
     FROM (
-    ${instancesWithStatusQuery(population, backingOffVqueueIds)}
+    ${instancesWithStatusQuery(population, waitingLockHolders)}
     )${conditions.length ? `\n    WHERE ${conditions.join('\n      AND ')}` : ''}
     ORDER BY ${sort.field} ${sort.order === 'ASC' ? 'ASC' : 'DESC'} NULLS LAST, lock_name ASC, scope ASC NULLS FIRST
     LIMIT ${PAGE_SIZE + 1}`,
@@ -125,7 +120,7 @@ export async function listVirtualObjectInstances(
     .slice(0, PAGE_SIZE)
     .map<VirtualObjectInstance>((row) => ({
       ...identityFromLockName(row),
-      status: row.status,
+      status: STATUS_BY_RANK[Number(row.status_rank)] ?? 'idle',
       inbox: Number(row.inbox),
       ...(row.last_enqueued_at != null
         ? { lastEnqueuedAt: String(row.last_enqueued_at) }

@@ -15,7 +15,12 @@ import {
   parseStructuredStringFilters,
   structuredStringFilterClause,
 } from './structuredStringFilters.js';
-import { parseStateFilters, stateFilterClause } from './stateFilters.js';
+import {
+  hasRowsFrom,
+  LISTED_ROW,
+  parseStateFilters,
+  stateFilterBit,
+} from './stateFilters.js';
 
 const WORKFLOW_RUN_LIMIT = 50;
 const WORKFLOW_RUN_QUERY_LIMIT = WORKFLOW_RUN_LIMIT + 1;
@@ -168,20 +173,35 @@ export async function listWorkflowRuns(
   if (stateFilterError) {
     return new Response(stateFilterError, { status: 400 });
   }
-  const stateClause = stateFilterClause(stateConditions, {
-    services: [service],
-    object: {
-      service: 'sys_invocation_status.target_service_name',
-      key: 'sys_invocation_status.target_service_key',
-    },
-    scope: 'sys_invocation_status.scope',
-  });
-  const { rows: candidateRows } = await this.query(
-    `SELECT id
+  const runs = (columns: string) => `SELECT ${columns}
     FROM sys_invocation_status
     WHERE target_service_name = ${quoteSqlString(service)}
       AND target_service_ty = 'workflow'
-      AND target_handler_name = ${quoteSqlString(handlers.run)}${nonNullIdClause}${searchClause}${filterClause}${stateClause}
+      AND target_handler_name = ${quoteSqlString(handlers.run)}${nonNullIdClause}${searchClause}${filterClause}`;
+  const stateKeys = stateConditions.map(
+    (
+      condition,
+      index,
+    ) => `SELECT service_key AS target_service_key, scope, NULL AS id, NULL AS created_at, ${stateFilterBit(index)} AS source
+    FROM state
+    WHERE service_name = ${quoteSqlString(service)}
+      AND ${condition}`,
+  );
+  const candidates = stateKeys.length
+    ? `SELECT MAX(id) AS id, MAX(created_at) AS created_at
+    FROM (
+    ${[
+      runs(
+        `target_service_key, scope, id, created_at, ${LISTED_ROW} AS source`,
+      ),
+      ...stateKeys,
+    ].join('\n    UNION ALL\n    ')}
+    )
+    GROUP BY target_service_key, scope
+    HAVING ${hasRowsFrom([LISTED_ROW, ...stateConditions.map((_, index) => stateFilterBit(index))])}`
+    : runs('id');
+  const { rows: candidateRows } = await this.query(
+    `${candidates}
     ORDER BY created_at DESC NULLS LAST
     LIMIT ${WORKFLOW_RUN_QUERY_LIMIT}`,
     'workflows/runs-page',

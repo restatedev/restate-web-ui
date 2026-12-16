@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { listVirtualObjectInstances } from './listVirtualObjectInstances.js';
 import type { QueryContext } from './shared.js';
 import { summarizeVirtualObjectInstances } from './summarizeVirtualObjectInstances.js';
-import { VQUEUE_TARGET_COLUMNS_FEATURE } from '../uiFeatures.js';
+import {
+  QUERY_ENGINE_V2_DEFAULT_FEATURE,
+  VQUEUE_TARGET_COLUMNS_FEATURE,
+} from '../uiFeatures.js';
 
 function createContext(
   rowsById: Partial<Record<string, Record<string, unknown>[]>>,
@@ -14,6 +17,43 @@ function createContext(
   return { context: { query, features } as unknown as QueryContext, query };
 }
 
+const vqueueRows = ({
+  services,
+  rank,
+  inbox = 'num_inbox AS inbox',
+  columns = '',
+  conditions,
+}: {
+  services: string;
+  rank: string;
+  inbox?: string;
+  columns?: string;
+  conditions: string;
+}) => `SELECT lock_name, scope, ${rank} AS status_rank, ${inbox}, last_enqueued_at${columns}
+      FROM sys_vqueue_meta
+      WHERE service_name IN (${services})
+        AND lock_name IS NOT NULL
+        AND num_inbox + num_running + num_suspended + num_paused + num_finished > 0${conditions}`;
+
+const grouped = (rows: string) => `SELECT
+        lock_name,
+        scope,
+        MAX(status_rank) AS status_rank,
+        SUM(inbox) AS inbox,
+        MAX(last_enqueued_at) AS last_enqueued_at
+      FROM (
+      ${rows}
+      )
+      GROUP BY lock_name, scope`;
+
+const RANK =
+  'CASE WHEN num_running > 0 THEN 5 WHEN num_paused > 0 THEN 3 WHEN num_suspended > 0 THEN 2 WHEN num_inbox > 0 THEN 1 ELSE 0 END';
+
+const unfiltered = (rows: Parameters<typeof vqueueRows>[0]) =>
+  `${vqueueRows({ ...rows, conditions: '\n        AND scope IS NULL' })}
+      UNION ALL
+      ${grouped(vqueueRows({ ...rows, conditions: '\n        AND scope IS NOT NULL' }))}`;
+
 const sqlOf = (query: ReturnType<typeof createContext>['query']) =>
   Object.fromEntries(query.mock.calls.map(([sql, id]) => [id, sql]));
 
@@ -22,10 +62,9 @@ function instanceRow(
   row: Record<string, unknown> = {},
 ): Record<string, unknown> {
   return {
-    service_name: lockName.split('/')[0],
     lock_name: lockName,
     scope: null,
-    status: 'idle',
+    status_rank: 0,
     inbox: 0,
     last_enqueued_at: '2026-12-16T10:00:00.000Z',
     ...row,
@@ -35,10 +74,13 @@ function instanceRow(
 describe('listVirtualObjectInstances', () => {
   it('lists one row per instance with its status, inbox and handler', async () => {
     const { context, query } = createContext({
-      'virtual-objects/backing-off-vqueues': [{ id: 'vq_1' }, { id: 'vq_2' }],
+      'virtual-objects/waiting-lock-holders': [
+        { id: 'vq_1', status: 'backing-off' },
+        { id: 'vq_2', status: 'ready' },
+      ],
       'virtual-objects/instances': [
-        instanceRow('acme.Cart/a/b', { status: 'backing-off', inbox: 2 }),
-        instanceRow('acme.Cart/a/b', { scope: 'eu', status: 'running' }),
+        instanceRow('acme.Cart/a/b', { status_rank: 4, inbox: 2 }),
+        instanceRow('acme.Cart/a/b', { scope: 'eu', status_rank: '5' }),
         instanceRow('Orders/1', { last_enqueued_at: null }),
       ],
       'virtual-objects/lock-holders': [
@@ -56,36 +98,24 @@ describe('listVirtualObjectInstances', () => {
 
     expect(query.mock.calls).toEqual([
       [
-        `SELECT id
+        `SELECT id, status
     FROM sys_vqueues
     WHERE stage = 'inbox'
-      AND status = 'backing-off'
       AND has_lock = true
       AND target_service_name IN ('acme.Cart', 'Orders')
     LIMIT 10000`,
-        'virtual-objects/backing-off-vqueues',
+        'virtual-objects/waiting-lock-holders',
       ],
       [
         `SELECT *
     FROM (
-    SELECT
-      service_name,
-      lock_name,
-      scope,
-      CASE
-        WHEN SUM(num_running) > 0 THEN 'running'
-        WHEN SUM(CASE WHEN id IN ('vq_1', 'vq_2') THEN 1 ELSE 0 END) > 0 THEN 'backing-off'
-        WHEN SUM(num_paused) > 0 THEN 'paused'
-        WHEN SUM(num_suspended) > 0 THEN 'suspended'
-        WHEN SUM(num_inbox) > 0 THEN 'queued'
-        ELSE 'idle'
-      END AS status,
-      SUM(num_inbox) - SUM(CASE WHEN id IN ('vq_1', 'vq_2') THEN 1 ELSE 0 END) AS inbox,
-      MAX(last_enqueued_at) AS last_enqueued_at
-    FROM sys_vqueue_meta
-    WHERE service_name IN ('acme.Cart', 'Orders')
-      AND lock_name IS NOT NULL
-    GROUP BY service_name, lock_name, scope
+    ${unfiltered({
+      services: "'acme.Cart', 'Orders'",
+      rank: "CASE WHEN num_running > 0 THEN 5 WHEN num_inbox > 0 AND id IN ('vq_1') THEN 4 WHEN num_paused > 0 THEN 3 WHEN num_suspended > 0 THEN 2 WHEN num_inbox > 0 THEN 1 ELSE 0 END",
+      inbox:
+        "num_inbox - CASE WHEN num_inbox > 0 AND id IN ('vq_1', 'vq_2') THEN 1 ELSE 0 END AS inbox",
+      conditions: '',
+    })}
     )
     ORDER BY last_enqueued_at DESC NULLS LAST, lock_name ASC, scope ASC NULLS FIRST
     LIMIT 251`,
@@ -151,36 +181,24 @@ describe('listVirtualObjectInstances', () => {
 
     expect(sqlOf(query)['virtual-objects/instances']).toBe(`SELECT *
     FROM (
-    SELECT
-      service_name,
-      lock_name,
-      scope,
-      CASE
-        WHEN SUM(num_running) > 0 THEN 'running'
-        WHEN SUM(num_paused) > 0 THEN 'paused'
-        WHEN SUM(num_suspended) > 0 THEN 'suspended'
-        WHEN SUM(num_inbox) > 0 THEN 'queued'
-        ELSE 'idle'
-      END AS status,
-      SUM(num_inbox) AS inbox,
-      MAX(last_enqueued_at) AS last_enqueued_at
-    FROM sys_vqueue_meta
-    WHERE service_name IN ('Bob''s')
-      AND lock_name IS NOT NULL
+    ${grouped(`${vqueueRows({
+      services: "'Bob''s'",
+      rank: RANK,
+      columns: ', 1 AS source',
+      conditions: `
       AND SUBSTR(lock_name, STRPOS(lock_name, '/') + 1) ILIKE '%50\\%%'
-      AND scope = 'eu'
-      AND EXISTS (
-        SELECT 1
-        FROM state AS matching_state
-        WHERE matching_state.service_name IN ('Bob''s')
-          AND concat(matching_state.service_name, '/', matching_state.service_key) = sys_vqueue_meta.lock_name
-          AND (matching_state.scope IS NOT DISTINCT FROM sys_vqueue_meta.scope)
-          AND matching_state.key = 'it''s'
-          AND matching_state.value_utf8 IN ('open', '"open"')
-      )
-    GROUP BY service_name, lock_name, scope
+      AND scope = 'eu'`,
+    })}
+      UNION ALL
+      SELECT concat(service_name, '/', service_key) AS lock_name, scope, NULL AS status_rank, 0 AS inbox, NULL AS last_enqueued_at, 2 AS source
+      FROM state
+      WHERE service_name IN ('Bob''s')
+        AND key = 'it''s' AND value_utf8 IN ('open', '"open"')
+      AND service_key ILIKE '%50\\%%'
+      AND scope = 'eu'`)}
+      HAVING BIT_OR(source) = 3
     )
-    WHERE status = 'queued'
+    WHERE status_rank = 1
     ORDER BY inbox DESC NULLS LAST, lock_name ASC, scope ASC NULLS FIRST
     LIMIT 251`);
   });
@@ -248,17 +266,31 @@ describe('listVirtualObjectInstances', () => {
     expect(last.nextCursor).toBeUndefined();
   });
 
-  it('reads the backing off queues of all services when the server has no target columns', async () => {
+  it('reads the waiting lock holders of all services when the server has no target columns', async () => {
     const { context, query } = createContext({}, new Set());
 
     await listVirtualObjectInstances.call(context, { services: ['Cart'] });
 
-    expect(sqlOf(query)['virtual-objects/backing-off-vqueues']).toBe(`SELECT id
+    expect(sqlOf(query)['virtual-objects/waiting-lock-holders'])
+      .toBe(`SELECT id, status
     FROM sys_vqueues
     WHERE stage = 'inbox'
-      AND status = 'backing-off'
       AND has_lock = true
     LIMIT 10000`);
+  });
+
+  it('reads the waiting lock holders from the entries table on the V2 engine', async () => {
+    const { context, query } = createContext(
+      {},
+      new Set([QUERY_ENGINE_V2_DEFAULT_FEATURE]),
+    );
+
+    await listVirtualObjectInstances.call(context, { services: ['Cart'] });
+
+    expect(sqlOf(query)['virtual-objects/waiting-lock-holders']).toContain(
+      `SELECT vqueue_id AS id, status
+    FROM sys_vqueue_entry_status`,
+    );
   });
 
   it('sends no query without services', async () => {
@@ -303,10 +335,9 @@ describe('listVirtualObjectInstances', () => {
 describe('summarizeVirtualObjectInstances', () => {
   it('counts instances by status', async () => {
     const { context, query } = createContext({
-      'virtual-objects/backing-off-vqueues': [{ id: 'vq_1' }],
       'virtual-objects/instances-by-status': [
-        { status: 'backing-off', num_instances: 1 },
-        { status: 'idle', num_instances: 12 },
+        { status_rank: 3, num_instances: 1 },
+        { status_rank: '0', num_instances: 12 },
       ],
     });
 
@@ -315,37 +346,36 @@ describe('summarizeVirtualObjectInstances', () => {
     });
 
     expect(sqlOf(query)['virtual-objects/instances-by-status'])
-      .toBe(`SELECT status, COUNT(*) AS num_instances
+      .toBe(`SELECT status_rank, COUNT(*) AS num_instances
     FROM (
-    SELECT
-      service_name,
-      lock_name,
-      scope,
-      CASE
-        WHEN SUM(num_running) > 0 THEN 'running'
-        WHEN SUM(CASE WHEN id IN ('vq_1') THEN 1 ELSE 0 END) > 0 THEN 'backing-off'
-        WHEN SUM(num_paused) > 0 THEN 'paused'
-        WHEN SUM(num_suspended) > 0 THEN 'suspended'
-        WHEN SUM(num_inbox) > 0 THEN 'queued'
-        ELSE 'idle'
-      END AS status,
-      SUM(num_inbox) - SUM(CASE WHEN id IN ('vq_1') THEN 1 ELSE 0 END) AS inbox,
-      MAX(last_enqueued_at) AS last_enqueued_at
-    FROM sys_vqueue_meta
-    WHERE service_name IN ('Cart')
-      AND lock_name IS NOT NULL
-    GROUP BY service_name, lock_name, scope
+    ${unfiltered({ services: "'Cart'", rank: RANK, conditions: '' })}
     )
-    GROUP BY status`);
+    GROUP BY status_rank`);
     expect(await response.json()).toEqual({
       byStatus: {
         running: 0,
-        'backing-off': 1,
-        paused: 0,
+        'backing-off': 0,
+        paused: 1,
         suspended: 0,
         queued: 0,
         idle: 12,
       },
+      truncated: false,
     });
+  });
+
+  it('says when more lock holders wait than it can read', async () => {
+    const { context } = createContext({
+      'virtual-objects/waiting-lock-holders': Array.from(
+        { length: 10_000 },
+        (_, index) => ({ id: `vq_${index}`, status: 'backing-off' }),
+      ),
+    });
+
+    const response = await summarizeVirtualObjectInstances.call(context, {
+      services: ['Cart'],
+    });
+
+    expect((await response.json()).truncated).toBe(true);
   });
 });

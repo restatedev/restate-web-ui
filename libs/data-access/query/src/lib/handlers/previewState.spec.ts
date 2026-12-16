@@ -3,12 +3,14 @@ import { previewState } from './previewState.js';
 import type { QueryContext } from './shared.js';
 
 function createContext(rows: Record<string, unknown>[]) {
-  const query = vi.fn(async (_sql: string) => ({ rows }));
+  const query = vi.fn(async (sql: string) => ({
+    rows: sql.includes('scope IS NULL') ? rows : [],
+  }));
   return { context: { query } as unknown as QueryContext, query };
 }
 
 describe('previewState', () => {
-  it('previews objects of several services with one query', async () => {
+  it('previews objects of several services, scoped ones in a query of their own', async () => {
     const { context, query } = createContext([
       {
         service_name: 'acme.Cart',
@@ -38,11 +40,13 @@ describe('previewState', () => {
         { service: 'acme.Cart', key: '2' },
         { service: 'Orders', key: '1' },
         { service: 'Orders', key: '1', scope: 'eu' },
+        { service: 'Orders', key: '2', scope: 'us' },
       ],
     });
 
-    expect(query.mock.calls.map(([sql]) => sql)).toEqual([
-      `SELECT service_name, service_key, scope, key, value_length, value, num_keys, total_length
+    const previewsWhere = (
+      condition: string,
+    ) => `SELECT service_name, service_key, scope, key, value_length, value, num_keys, total_length
     FROM (
       SELECT
         *,
@@ -53,11 +57,18 @@ describe('previewState', () => {
         SELECT service_name, service_key, scope, key, value_length,
           CASE WHEN value_length <= 2048 THEN value END AS value
         FROM state
-        WHERE ((service_name = 'acme.Cart' AND scope IS NULL AND service_key IN ('1', '2')) OR (service_name = 'Orders' AND scope IS NULL AND service_key IN ('1')) OR (service_name = 'Orders' AND scope = 'eu' AND service_key IN ('1')))
+        WHERE ${condition}
         LIMIT 50000
       )
     )
-    WHERE position <= 4`,
+    WHERE position <= 4`;
+    expect(query.mock.calls.map(([sql]) => sql)).toEqual([
+      previewsWhere(`scope IS NULL
+          AND service_key IN ('1', '2')
+          AND ((service_name = 'acme.Cart' AND service_key IN ('1', '2')) OR (service_name = 'Orders' AND service_key IN ('1')))`),
+      previewsWhere(`(scope = 'eu' OR scope = 'us')
+          AND service_key IN ('1', '2')
+          AND ((service_name = 'Orders' AND scope = 'eu' AND service_key IN ('1')) OR (service_name = 'Orders' AND scope = 'us' AND service_key IN ('2')))`),
     ]);
     expect(await response.json()).toEqual({
       objects: [

@@ -1,9 +1,10 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import type { QueryContext } from './shared.js';
 import {
-  getBackingOffVqueueIds,
+  getWaitingLockHolders,
   instancesWithStatusQuery,
   parseVirtualObjectPopulation,
+  STATUS_BY_RANK,
   type VirtualObjectInstancesPopulation,
 } from './virtualObjectInstances.js';
 
@@ -27,19 +28,21 @@ export async function summarizeVirtualObjectInstances(
     idle: 0,
   };
   if (population.services.length === 0) {
-    return Response.json({ byStatus });
+    return Response.json({ byStatus, truncated: false });
   }
 
+  const waitingLockHolders = await getWaitingLockHolders(this, population);
   const { rows } = await this.query(
-    `SELECT status, COUNT(*) AS num_instances
+    `SELECT status_rank, COUNT(*) AS num_instances
     FROM (
-    ${instancesWithStatusQuery(population, await getBackingOffVqueueIds(this, population))}
+    ${instancesWithStatusQuery(population, waitingLockHolders)}
     )
-    GROUP BY status`,
+    GROUP BY status_rank`,
     'virtual-objects/instances-by-status',
   );
-  for (const { status, num_instances } of rows) {
-    byStatus[status as keyof Counts] = Number(num_instances);
+  for (const { status_rank, num_instances } of rows) {
+    const status = STATUS_BY_RANK[Number(status_rank)];
+    if (status) byStatus[status] = Number(num_instances);
   }
-  return Response.json({ byStatus });
+  return Response.json({ byStatus, truncated: waitingLockHolders.truncated });
 }

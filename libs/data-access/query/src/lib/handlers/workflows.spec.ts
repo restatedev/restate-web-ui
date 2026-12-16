@@ -140,22 +140,22 @@ describe('Workflow query handlers', () => {
 
     expect(response.status).toBe(200);
     expect(query.mock.calls.map(([sql]) => sql)).toEqual([
-      `SELECT id
+      `SELECT MAX(id) AS id, MAX(created_at) AS created_at
+    FROM (
+    SELECT target_service_key, scope, id, created_at, 1 AS source
     FROM sys_invocation_status
     WHERE target_service_name = 'OrderWorkflow'
       AND target_service_ty = 'workflow'
       AND target_handler_name = 'run'
       AND target_service_key IS NOT NULL
-      AND EXISTS (
-        SELECT 1
-        FROM state AS matching_state
-        WHERE matching_state.service_name IN ('OrderWorkflow')
-          AND matching_state.service_name = sys_invocation_status.target_service_name
-          AND matching_state.service_key = sys_invocation_status.target_service_key
-          AND (matching_state.scope IS NOT DISTINCT FROM sys_invocation_status.scope)
-          AND matching_state.key = 'step'
-          AND matching_state.value_utf8 ILIKE '%done%'
-      )
+    UNION ALL
+    SELECT service_key AS target_service_key, scope, NULL AS id, NULL AS created_at, 2 AS source
+    FROM state
+    WHERE service_name = 'OrderWorkflow'
+      AND key = 'step' AND value_utf8 ILIKE '%done%'
+    )
+    GROUP BY target_service_key, scope
+    HAVING BIT_OR(source) = 3
     ORDER BY created_at DESC NULLS LAST
     LIMIT 51`,
     ]);
