@@ -56,6 +56,9 @@ const contentStyles = tv({
 const tooltipContentStyles = tv({
   base: 'flex items-start gap-4 whitespace-pre-wrap **:text-xs **:text-inverse-secondary',
 });
+const TRUNCATE_TOOLTIP_OPEN_DELAY = 900;
+const TRUNCATE_TOOLTIP_CLOSE_DELAY = 250;
+
 export function TruncateWithTooltip({
   children,
   copyText: copyTextProp,
@@ -67,8 +70,8 @@ export function TruncateWithTooltip({
   containerClassName,
   alwaysShow,
   overflowVisible,
-  delay,
-  closeDelay,
+  delay = TRUNCATE_TOOLTIP_OPEN_DELAY,
+  closeDelay = TRUNCATE_TOOLTIP_CLOSE_DELAY,
 }: PropsWithChildren<{
   copyText?: string;
   triggerRef?: RefObject<HTMLElement | null>;

@@ -165,6 +165,24 @@ describe('DateTooltip', () => {
 });
 
 describe('TruncateWithTooltip', () => {
+  it('waits 900 ms, so passing over a row of IDs opens nothing', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <TruncateWithTooltip alwaysShow tooltipContent="Full value">
+          Short
+        </TruncateWithTooltip>,
+      );
+      fireEvent.mouseEnter(screen.getByText('Short').parentElement!);
+      act(() => vi.advanceTimersByTime(899));
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.getByRole('tooltip').textContent).toContain('Full value');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('can open, dismiss and reopen a lazily mounted tooltip', async () => {
     const user = userEvent.setup();
     render(
