@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryRouter, Form, RouterProvider } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import {
   AddFilterTrigger,
@@ -8,7 +8,13 @@ import {
   QueryClause,
   useFilterBuilder,
 } from './FilterBuilder';
-import { FilterChip } from './FilterChip';
+
+if (!HTMLElement.prototype.getAnimations) {
+  Object.defineProperty(HTMLElement.prototype, 'getAnimations', {
+    value: () => [],
+    configurable: true,
+  });
+}
 
 function clause(id: string, label: string, value: string) {
   return new QueryClause(
@@ -27,15 +33,22 @@ const handler = clause('handler', 'Handler', 'pay');
 const rule = clause('rule', 'Rule', 'Default');
 
 function renderToolbar(
-  clauses: QueryClause<'STRING'>[],
-  { hiddenId, onClear }: { hiddenId?: string; onClear?: () => void } = {},
+  clauses: QueryClause<'STRING' | 'STRING_LIST'>[],
+  {
+    hiddenId,
+    onClear,
+    onSubmit,
+  }: {
+    hiddenId?: string;
+    onClear?: () => void;
+    onSubmit?: (value: string | undefined) => void;
+  } = {},
+  schema = clauses.map((item) => item.schema),
 ) {
-  const schema = clauses.map((item) => item.schema);
-
   function Toolbar() {
     const query = useFilterBuilder(clauses);
 
-    return (
+    const toolbar = (
       <FilterBuilder
         query={query}
         schema={schema}
@@ -49,16 +62,19 @@ function renderToolbar(
           maxVisibleChips={5}
           isItemHidden={hiddenId ? (id) => id === hiddenId : undefined}
           onClear={onClear}
-        >
-          {(props) => (
-            <FilterChip
-              {...props}
-              appearance="light"
-              showRemove={props.item.id !== rule.id}
-            />
-          )}
-        </AddFilterTrigger>
+        />
       </FilterBuilder>
+    );
+    if (!onSubmit) return toolbar;
+    return (
+      <Form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit(query.items[0]?.valueLabel);
+        }}
+      >
+        {toolbar}
+      </Form>
     );
   }
 
@@ -67,9 +83,225 @@ function renderToolbar(
   return userEvent.setup();
 }
 
+describe('FilterChip list editor', () => {
+  const handlers = {
+    id: 'handler',
+    type: 'STRING_LIST' as const,
+    label: 'Handler',
+    options: [
+      { value: 'pay', label: 'pay' },
+      { value: 'refund', label: 'refund' },
+    ],
+  };
+
+  it.each(['is', 'is any of'])(
+    'only omits a literal is for a fixed list operator (%s)',
+    async (label) => {
+      const item = new QueryClause(
+        { ...handlers, operations: [{ value: 'IN', label }] },
+        { operation: 'IN', value: ['pay'] },
+      );
+      const user = renderToolbar([item]);
+      expect(Boolean(screen.queryByText(label))).toBe(label !== 'is');
+      await user.click(
+        screen.getByRole('button', { name: 'Edit Handler filter' }),
+      );
+      const editor = within(await screen.findByRole('dialog'));
+      expect(
+        editor.getByRole('heading', {
+          name: label === 'is' ? 'Handler' : 'Handler is any of',
+        }),
+      ).toBeTruthy();
+      expect(editor.getByRole('button', { name: 'Select all' })).toBeTruthy();
+    },
+  );
+
+  it('uses the loaded handler options when the URL filter was created before the catalog arrived', async () => {
+    const field = {
+      ...handlers,
+      operations: [{ value: 'IN' as const, label: 'is' }],
+    };
+    const initial = new QueryClause(
+      { ...field, options: [] },
+      { operation: 'IN', value: ['pay'] },
+    );
+    const user = renderToolbar([initial], {}, [field]);
+    await user.click(
+      screen.getByRole('button', { name: 'Edit Handler filter' }),
+    );
+    const editor = within(await screen.findByRole('dialog'));
+    expect(editor.getByText('pay')).toBeTruthy();
+    expect(editor.getByText('refund')).toBeTruthy();
+    expect(editor.getByRole('button', { name: 'Select all' })).toBeTruthy();
+  });
+
+  it('keeps the field, operators and bulk selection together for lists', async () => {
+    const item = new QueryClause(
+      {
+        ...handlers,
+        operations: [
+          { value: 'IN', label: 'is' },
+          { value: 'NOT_IN', label: 'is not' },
+        ],
+      },
+      { operation: 'IN', value: ['pay'] },
+    );
+    const user = renderToolbar([item]);
+    expect(screen.getByText('is')).toBeTruthy();
+    await user.click(
+      screen.getByRole('button', { name: 'Edit Handler filter' }),
+    );
+    const editor = within(await screen.findByRole('dialog'));
+    expect(editor.getByRole('heading', { name: 'Handler' })).toBeTruthy();
+    await user.click(editor.getByRole('radio', { name: 'is not' }));
+    await user.click(editor.getByRole('button', { name: 'Select all' }));
+    expect(editor.getByRole('button', { name: 'Deselect all' })).toBeTruthy();
+    await user.click(editor.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('is not')).toBeTruthy();
+    expect(screen.getByText('pay, refund')).toBeTruthy();
+  });
+});
+
 const clearAll = { name: 'Clear all filters' };
 
 describe('AddFilterTrigger toolbar', () => {
+  it.each(['Done', 'Enter'])(
+    'submits the new value once on %s',
+    async (action) => {
+      const onSubmit = vi.fn();
+      const user = renderToolbar([service], { onSubmit });
+      await user.click(
+        screen.getByRole('button', { name: 'Edit Service filter' }),
+      );
+      const input = await screen.findByDisplayValue('Checkout');
+      await user.clear(input);
+      await user.type(input, 'acme.Cart');
+      if (action === 'Enter') await user.keyboard('{Enter}');
+      else await user.click(screen.getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('acme.Cart'));
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('lets the user switch the operator without losing the key', async () => {
+    const key = new QueryClause(
+      {
+        id: 'key',
+        label: 'Key',
+        type: 'STRING',
+        operations: [
+          { value: 'EQUALS', label: 'is' },
+          { value: 'CONTAINS', label: 'contains' },
+        ],
+      },
+      { operation: 'EQUALS', value: 'case.100' },
+    );
+    const user = renderToolbar([key]);
+    await user.click(screen.getByRole('button', { name: 'Edit Key filter' }));
+    await user.click(await screen.findByRole('radio', { name: 'contains' }));
+    expect(screen.getByDisplayValue('case.100')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('contains')).toBeTruthy();
+    expect(screen.getByText('case.100')).toBeTruthy();
+  });
+
+  it('keeps the applied chip stable while editing and reveals a saved exclusion on reopen', async () => {
+    const key = new QueryClause(
+      {
+        id: 'key',
+        label: 'Object key',
+        type: 'STRING',
+        operations: [
+          { value: 'EQUALS', label: 'is' },
+          { value: 'NOT_EQUALS', label: 'is not' },
+          { value: 'CONTAINS', label: 'contains' },
+          { value: 'NOT_CONTAINS', label: 'does not contain' },
+        ],
+      },
+      { operation: 'EQUALS', value: 'customer-4' },
+    );
+    const user = renderToolbar([key]);
+    const edit = screen.getByRole('button', { name: 'Edit Object key filter' });
+    const chip = screen.getByText('customer-4').closest('[data-chip]')!;
+    const original = chip.textContent;
+    await user.click(edit);
+    await user.click(await screen.findByRole('radio', { name: 'contains' }));
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+    expect(chip.textContent).toBe(original);
+    const input = screen.getByRole('textbox');
+    await user.clear(input);
+    await user.type(input, 'acme.customer-4');
+    await user.click(screen.getByRole('button', { name: 'More operators' }));
+    await user.click(screen.getByRole('radio', { name: 'does not contain' }));
+    expect(chip.isConnected).toBe(true);
+    expect(chip.textContent).toBe(original);
+    expect(screen.getByDisplayValue('acme.customer-4')).toBe(input);
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(chip.textContent).toContain('does not contain');
+    expect(chip.textContent).toContain('acme.customer-4');
+    await user.click(edit);
+    expect(
+      await screen.findByRole('radio', {
+        name: 'does not contain',
+        checked: true,
+      }),
+    ).toBeTruthy();
+    await user.click(screen.getByRole('radio', { name: 'is' }));
+    await user.click(screen.getByRole('textbox'));
+    await user.keyboard('{Enter}');
+    expect(chip.textContent).not.toContain('does not contain');
+    await user.click(edit);
+    expect(
+      await screen.findByRole('button', { name: 'More operators' }),
+    ).toBeTruthy();
+    expect(screen.getAllByRole('radio')).toHaveLength(2);
+  });
+
+  it('groups null checks after comparisons without changing the default Scope operator', async () => {
+    const scope = new QueryClause({
+      id: 'scope',
+      label: 'Scope',
+      type: 'STRING',
+      operations: [
+        { value: 'IS NULL', label: 'is null' },
+        { value: 'IS NOT NULL', label: 'is not null' },
+        { value: 'EQUALS', label: 'is' },
+        { value: 'CONTAINS', label: 'contains' },
+        { value: 'NOT_CONTAINS', label: 'does not contain' },
+      ],
+    });
+    const user = renderToolbar([scope]);
+    await user.click(screen.getByRole('button', { name: 'Edit Scope filter' }));
+    const group = await screen.findByRole('radiogroup', {
+      name: 'Scope operator',
+    });
+    expect(
+      within(group)
+        .getAllByRole('radio')
+        .map((option) => (option as HTMLInputElement).value),
+    ).toEqual(['EQUALS', 'CONTAINS', 'NOT_CONTAINS', 'IS NULL', 'IS NOT NULL']);
+    expect(
+      screen.getByRole('radio', { name: 'is null', checked: true }),
+    ).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await user.click(screen.getByRole('radio', { name: 'contains' }));
+    await user.type(await screen.findByRole('textbox'), 'eu.west');
+    await user.click(screen.getByRole('radio', { name: 'does not contain' }));
+    expect(screen.getByDisplayValue('eu.west')).toBeTruthy();
+    await user.click(screen.getByRole('radio', { name: 'is not null' }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await user.keyboard('{ArrowRight}');
+    await screen.findByRole('textbox');
+    expect(document.activeElement).toBe(
+      screen.getByRole('radio', { name: 'is', checked: true }),
+    );
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('textbox'));
+    await user.click(screen.getByRole('radio', { name: 'is not null' }));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('is not null')).toBeTruthy();
+  });
+
   it('clears multiple filters with one action', async () => {
     const onClear = vi.fn();
     const user = renderToolbar([service, handler], { onClear });

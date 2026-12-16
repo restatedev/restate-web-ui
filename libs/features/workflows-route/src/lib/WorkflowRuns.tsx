@@ -26,9 +26,6 @@ import { ErrorBanner } from '@restate/ui-error';
 import {
   AddFilterTrigger,
   FilterBuilder,
-  FilterChip,
-  QueryClause,
-  QueryClauseType,
   useFilterBuilder,
 } from '@restate/ui-filter-builder';
 import { Icon, IconName } from '@restate/ui-icons';
@@ -202,17 +199,6 @@ export function WorkflowRuns({
     },
     [baseUrl, navigate, openScope, searchParams, service],
   );
-  const renderFilterOption = useCallback(
-    (item: QueryClause<QueryClauseType>) => (
-      <div className="flex items-baseline gap-2">
-        <span>{item.label}</span>
-        <span className="font-mono text-xs opacity-60">
-          {item.operations.map((operation) => operation.label).join(' / ')}
-        </span>
-      </div>
-    ),
-    [],
-  );
   const {
     data,
     dataUpdatedAt,
@@ -286,17 +272,7 @@ export function WorkflowRuns({
                         )
                     : undefined
                 }
-                renderOption={renderFilterOption}
-              >
-                {(props) => (
-                  <FilterChip
-                    {...props}
-                    appearance="light"
-                    showRemove
-                    popoverPlacement="bottom"
-                  />
-                )}
-              </AddFilterTrigger>
+              />
             </FilterBuilder>
           </Form>
           <Tooltip>

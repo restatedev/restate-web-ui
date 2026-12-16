@@ -31,7 +31,7 @@ import { EmptyState } from '@restate/ui-empty-state';
 import {
   AddFilterTrigger,
   FilterBuilder,
-  FilterChip,
+  ToolbarFilterChip,
   QueryClause,
   QueryClauseOption,
   QueryClauseType,
@@ -641,11 +641,8 @@ function Component() {
             }
           >
             {(props) => (
-              <FilterChip
+              <ToolbarFilterChip
                 {...props}
-                appearance="light"
-                showRemove
-                popoverPlacement="bottom"
                 valueClassName="max-w-56"
                 popoverClassName="w-[32rem] max-w-[calc(100vw-2rem)]"
                 renderValue={renderRuleValue}

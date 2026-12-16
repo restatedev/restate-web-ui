@@ -57,7 +57,7 @@ import { ErrorBanner } from '@restate/ui-error';
 import {
   AddFilterTrigger,
   FilterBuilder,
-  FilterChip,
+  ToolbarFilterChip,
   type FilterChipProps,
   FILTER_QUERY_PREFIX,
 } from '@restate/ui-filter-builder';
@@ -1214,15 +1214,10 @@ function InlineFilterChip(
 ) {
   const value = chipValue(props.item);
   return (
-    <FilterChip
+    <ToolbarFilterChip
       {...props}
-      appearance="segments"
-      emptyValueLabel="…"
       renderValue={value ? () => value : undefined}
       valueClassName={value ? 'font-medium text-primary' : undefined}
-      showRemove
-      popoverPlacement="bottom"
-      operationPicker="tabs"
     />
   );
 }

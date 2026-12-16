@@ -21,7 +21,6 @@ import { ErrorBanner } from '@restate/ui-error';
 import {
   AddFilterTrigger,
   FilterBuilder,
-  FilterChip,
   type QueryClause,
   type QueryClauseSchema,
   type QueryClauseType,
@@ -745,27 +744,7 @@ function Component() {
                         filters.remove(...filters.items.map((item) => item.id))
                     : undefined
                 }
-                renderOption={(item) => (
-                  <div className="flex items-baseline gap-2">
-                    <span>{item.label}</span>
-                    <span className="font-mono text-xs opacity-60">
-                      {item.operations
-                        .map((operation) => operation.label)
-                        .join(' / ')}
-                    </span>
-                  </div>
-                )}
-              >
-                {(props) => (
-                  <FilterChip
-                    {...props}
-                    appearance="light"
-                    showRemove
-                    popoverPlacement="bottom"
-                    valueClassName="max-w-56"
-                  />
-                )}
-              </AddFilterTrigger>
+              />
             </FilterBuilder>
           </div>
           <Tooltip>

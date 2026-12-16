@@ -207,7 +207,16 @@ export function AddQueryTrigger({
       selectedList={query}
       label={title}
       items={items}
-      children={children}
+      children={
+        children && canRemoveItem
+          ? (props) =>
+              children(
+                canRemoveItem(props.item.id)
+                  ? props
+                  : { ...props, onRemove: undefined },
+              )
+          : children
+      }
       placeholder={placeholder}
       className={className}
       MenuTrigger={MenuTrigger}

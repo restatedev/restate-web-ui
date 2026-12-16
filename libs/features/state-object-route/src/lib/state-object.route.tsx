@@ -17,7 +17,6 @@ import { ErrorBanner } from '@restate/ui-error';
 import {
   AddFilterTrigger,
   FilterBuilder,
-  FilterChip,
   QueryClause,
   type QueryClauseSchema,
   type QueryClauseType,
@@ -319,17 +318,6 @@ function Component() {
     },
     [query, schema, scheduleSubmit],
   );
-  const renderFilterOption = useCallback(
-    (item: QueryClause<QueryClauseType>) => (
-      <div className="flex min-w-0 items-baseline gap-2">
-        <span className="shrink-0">{item.label}</span>
-        <span className="min-w-0 truncate font-mono text-xs opacity-60">
-          {item.operations.map((operation) => operation.label).join(' / ')}
-        </span>
-      </div>
-    ),
-    [],
-  );
   const refetchState = useCallback(
     () =>
       queryClient.resetQueries({
@@ -468,17 +456,7 @@ function Component() {
                             )
                         : undefined
                     }
-                    renderOption={renderFilterOption}
-                  >
-                    {(props) => (
-                      <FilterChip
-                        {...props}
-                        appearance="light"
-                        showRemove
-                        popoverPlacement="bottom"
-                      />
-                    )}
-                  </AddFilterTrigger>
+                  />
                 </FilterBuilder>
               </Form>
               <Tooltip>

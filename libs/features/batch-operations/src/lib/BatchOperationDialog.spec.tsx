@@ -1,4 +1,11 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   focusManager,
@@ -118,6 +125,48 @@ function renderDialog(state: BatchState, queryClient: QueryClient) {
 }
 
 describe('BatchOperationDialog', () => {
+  it('omits fixed is without hiding operators missing from the schema', async () => {
+    const state = killState();
+    state.params = {
+      filters: [
+        {
+          field: 'status',
+          type: 'STRING_LIST',
+          operation: 'IN',
+          value: ['ready'],
+        },
+        {
+          field: 'target_service_name',
+          type: 'STRING_LIST',
+          operation: 'NOT_IN',
+          value: ['acme.Cart'],
+        },
+      ],
+      schema: [
+        {
+          id: 'status',
+          type: 'STRING_LIST',
+          label: 'Status',
+          operations: [{ value: 'IN', label: 'is' }],
+        },
+        {
+          id: 'target_service_name',
+          type: 'STRING_LIST',
+          label: 'Service',
+          operations: [{ value: 'IN', label: 'is' }],
+        },
+      ],
+    };
+    renderDialog(state, new QueryClient());
+    const status = within((await screen.findByText('Status')).parentElement!);
+    expect(status.getByText('ready')).toBeTruthy();
+    expect(status.queryByText('is')).toBeNull();
+    const service = within(screen.getByText('Service').parentElement!);
+    expect(service.getByText('is')).toBeTruthy();
+    expect(service.getByText('not')).toBeTruthy();
+    expect(service.getByText('acme.Cart')).toBeTruthy();
+  });
+
   it('keeps the confirmed count while the operation runs', async () => {
     const user = userEvent.setup();
     const queryClient = new QueryClient();

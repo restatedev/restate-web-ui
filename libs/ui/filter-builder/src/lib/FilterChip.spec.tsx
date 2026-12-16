@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useMemo, useState } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
@@ -65,11 +65,17 @@ function renderBuilder() {
 }
 
 describe('FilterChip light', () => {
-  it('renders the clause as field, operation and value segments', () => {
+  it('shows only the field and value for a single is operation', () => {
     renderChip({ onRemove: vi.fn() });
 
     expect(screen.getByText('Service')).toBeTruthy();
-    expect(screen.getByText('is')).toBeTruthy();
+    expect(screen.queryByText('is')).toBeNull();
+    expect(
+      screen
+        .getByText('Service')
+        .closest('[data-chip]')
+        ?.querySelectorAll('[data-chip-segment]'),
+    ).toHaveLength(2);
     expect(screen.getByText('Checkout')).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Edit Service filter' }),
@@ -106,6 +112,9 @@ describe('FilterChip light', () => {
     );
 
     expect(await screen.findByRole('textbox')).toBeTruthy();
+    const editor = within(screen.getByRole('dialog'));
+    expect(editor.getByRole('heading', { name: 'Service' })).toBeTruthy();
+    expect(editor.queryByText('is')).toBeNull();
   });
 
   it('removes the filter without opening the editor', async () => {

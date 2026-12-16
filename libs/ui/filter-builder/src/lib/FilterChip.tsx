@@ -10,7 +10,6 @@ import {
 } from '@restate/ui-dropdown';
 import { FormFieldInput, FormFieldNumberInput } from '@restate/ui-form-field';
 import { Icon, IconName } from '@restate/ui-icons';
-import { SegmentedControl } from '@restate/ui-tabs';
 import {
   QueryClause,
   QueryClauseOperationId,
@@ -19,6 +18,7 @@ import {
   queryClauseOperationRequiresValue,
   useFinishNewQuery,
   useNewQueryId,
+  useQuerySchema,
 } from '@restate/ui-query-builder';
 import { tv } from '@restate/util-styles';
 import {
@@ -29,8 +29,10 @@ import {
   useMemo,
   useState,
 } from 'react';
+import { useFocusRing } from 'react-aria';
 import { Form } from 'react-router';
 import { DateFilterEditor } from './DateFilterEditor';
+import { FilterOperationPicker } from './FilterOperationPicker';
 
 const darkChipStyles = tv({
   base: 'contents',
@@ -97,18 +99,26 @@ const lightOperationStyles = tv({
 });
 
 const chipPopoverStyles = tv({
-  base: 'min-w-xs!',
+  base: 'max-w-[calc(100vw-2rem)] min-w-[min(20rem,calc(100vw-2rem))]!',
+  variants: { hasManyOperations: { true: 'w-80' } },
+});
+
+const operationFieldStyles = tv({
+  base: 'min-w-0 pl-1 text-xs font-semibold wrap-anywhere text-secondary',
 });
 
 const operationHeaderStyles = tv({
-  base: 'flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1 pt-1 pb-1.5',
+  base: 'flex min-h-10.5 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-1.5 pt-1.5 pb-2',
+  variants: {
+    multiple: { true: 'flex-nowrap [&>div]:shrink-0' },
+  },
 });
 
 const selectAllStyles = tv({
   base: 'text-xs',
   variants: {
     isInHeader: {
-      true: 'px-2',
+      true: 'min-w-22 shrink-0 px-2',
       false: 'mr-2 ml-auto',
     },
   },
@@ -164,6 +174,28 @@ export interface FilterChipProps {
     option: QueryClauseOption,
     item: QueryClause<QueryClauseType>,
   ) => ReactNode;
+}
+
+export function ToolbarFilterChip(
+  props: Omit<
+    FilterChipProps,
+    | 'appearance'
+    | 'operationPicker'
+    | 'popoverPlacement'
+    | 'showRemove'
+    | 'emptyValueLabel'
+  >,
+) {
+  return (
+    <FilterChip
+      {...props}
+      appearance="segments"
+      emptyValueLabel="…"
+      showRemove
+      popoverPlacement="bottom"
+      operationPicker="tabs"
+    />
+  );
 }
 
 export function FilterChip({
@@ -292,12 +324,14 @@ export function FilterChip({
               />
             }
           >
-            <ChipSegment className="gap-1 bg-accent-subtle px-1.5">
-              <Icon
-                name={IconName.ListFilter}
-                size="xs"
-                className="text-accent"
-              />
+            <ChipSegment className="gap-1 bg-accent-subtle px-2">
+              {appearance === 'light' && (
+                <Icon
+                  name={IconName.ListFilter}
+                  size="xs"
+                  className="text-accent"
+                />
+              )}
               <span className="truncate font-medium text-accent-strong">
                 {item.label}
               </span>
@@ -419,8 +453,8 @@ export function FilterChip({
 function EditFilterTrigger({
   children,
   onRemove,
-  onUpdate,
-  clause,
+  onUpdate: commit,
+  clause: applied,
   isNew,
   onClose,
   popoverPlacement,
@@ -441,11 +475,35 @@ function EditFilterTrigger({
     item: QueryClause<QueryClauseType>,
   ) => ReactNode;
 }>) {
+  const canChangeOperation = applied.operations.length > 1;
+  const operationTabs = operationPicker === 'tabs';
+  const showHeader = operationTabs || !canChangeOperation;
+  const [draft, setDraft] = useState<QueryClause<QueryClauseType>>();
+  const selection = draft ?? applied;
+  const field = useQuerySchema().find(({ id }) => id === selection.id);
+  const clause = useMemo(() => {
+    if (
+      selection.type === 'STRING_LIST' &&
+      field?.options &&
+      !field.loadOptions &&
+      field.options !== selection.options
+    ) {
+      return new QueryClause(field, selection.value);
+    }
+    return selection;
+  }, [field, selection]);
+  const onUpdate =
+    operationTabs && applied.type !== 'DATE' && !applied.schema.loadOptions
+      ? setDraft
+      : commit;
   const selectedOperations = useMemo(
     () => (clause.value.operation ? [clause.value.operation] : []),
     [clause.value.operation],
   );
   const [isOpen, setIsOpen] = useState(false);
+  const { focusProps, isFocusVisible: operatorHasKeyboardFocus } = useFocusRing(
+    { within: true },
+  );
 
   useEffect(() => {
     if (isNew) {
@@ -454,6 +512,7 @@ function EditFilterTrigger({
   }, [isNew]);
 
   const finish = () => {
+    setDraft(undefined);
     onClose?.();
     setIsOpen(false);
   };
@@ -464,11 +523,12 @@ function EditFilterTrigger({
       (clause.value.operation === 'IN' || clause.value.operation === 'NOT_IN');
     if (!clause.isValid && (isNew || !isEmptyAnySelection)) {
       onRemove?.();
+    } else if (draft) {
+      commit?.(draft);
     }
     finish();
   };
 
-  const canChangeOperation = clause.operations.length > 1;
   const changeOperation = (operation: QueryClauseOperationId) => {
     const requiresValue = queryClauseOperationRequiresValue(operation);
     const newClause = new QueryClause(clause.schema, {
@@ -478,16 +538,17 @@ function EditFilterTrigger({
       }),
       fieldValue: clause.value.fieldValue,
     });
-    Promise.resolve(newClause.schema.loadOptions?.()).then(() =>
-      onUpdate?.(newClause),
-    );
+    if (newClause.schema.loadOptions) {
+      newClause.schema.loadOptions().then(() => onUpdate?.(newClause));
+    } else {
+      onUpdate?.(newClause);
+    }
   };
-  const operationTabs = operationPicker === 'tabs' && canChangeOperation;
   const selectAll = clause.type === 'STRING_LIST' &&
     Number(clause.options?.length) > 1 && (
       <Button
         variant="icon"
-        className={selectAllStyles({ isInHeader: operationTabs })}
+        className={selectAllStyles({ isInHeader: showHeader })}
         onClick={() => {
           const value = clause.isAllSelected
             ? []
@@ -503,13 +564,6 @@ function EditFilterTrigger({
         {clause.isAllSelected ? 'Deselect all' : 'Select all'}
       </Button>
     );
-  const title = canChangeOperation ? (
-    clause.label
-  ) : (
-    <>
-      {clause.label} <span className="font-mono">{clause.operationLabel}</span>
-    </>
-  );
 
   return (
     <Dropdown
@@ -525,11 +579,15 @@ function EditFilterTrigger({
       <DropdownTrigger>{children}</DropdownTrigger>
       <DropdownPopover
         placement={popoverPlacement}
-        className={chipPopoverStyles({ className: popoverClassName })}
+        className={chipPopoverStyles({
+          hasManyOperations: operationTabs && clause.operations.length > 3,
+          className: popoverClassName,
+        })}
       >
         <Form
           onSubmit={(event) => {
             event.preventDefault();
+            event.stopPropagation();
             close();
           }}
           onKeyDown={(event) => {
@@ -546,54 +604,66 @@ function EditFilterTrigger({
             />
           ) : (
             <>
-              {operationTabs ? (
-                <div className={operationHeaderStyles()}>
-                  <SegmentedControl
-                    label={`${clause.label} operator`}
-                    value={clause.value.operation ?? null}
-                    options={clause.operations.map((operation) => ({
-                      value: operation.value,
-                      label: operation.label,
-                      hint: operation.description,
-                    }))}
-                    onChange={changeOperation}
-                  />
+              {showHeader ? (
+                <div
+                  {...focusProps}
+                  className={operationHeaderStyles({
+                    multiple: clause.type === 'STRING_LIST',
+                  })}
+                >
+                  <h3 className={operationFieldStyles()}>
+                    {canChangeOperation ? clause.schema.label : clause.label}
+                    {!canChangeOperation && clause.operationLabel && (
+                      <>
+                        {' '}
+                        <span className="font-mono">
+                          {clause.operationLabel}
+                        </span>
+                      </>
+                    )}
+                  </h3>
+                  {canChangeOperation && (
+                    <FilterOperationPicker
+                      applied={applied}
+                      value={clause.value.operation ?? null}
+                      onChange={changeOperation}
+                    />
+                  )}
                   {selectAll}
                 </div>
               ) : (
-                <DropdownSection title={title}>
-                  {canChangeOperation && (
-                    <DropdownMenu
-                      selectable
-                      multiple
-                      selectedItems={selectedOperations}
-                      autoFocus={false}
-                      onSelect={(operations) => {
-                        if (operations instanceof Set && operations.size > 0) {
-                          changeOperation(
-                            Array.from(operations).at(
-                              -1,
-                            ) as QueryClauseOperationId,
-                          );
-                        }
-                      }}
-                    >
-                      {clause.operations.map((operation) => (
-                        <DropdownItem
-                          value={operation.value}
-                          key={operation.value}
-                        >
-                          {operation.label}
-                          {operation.description}
-                        </DropdownItem>
-                      ))}
-                    </DropdownMenu>
-                  )}
+                <DropdownSection title={clause.label}>
+                  <DropdownMenu
+                    selectable
+                    multiple
+                    selectedItems={selectedOperations}
+                    autoFocus={false}
+                    onSelect={(operations) => {
+                      if (operations instanceof Set && operations.size > 0) {
+                        changeOperation(
+                          Array.from(operations).at(
+                            -1,
+                          ) as QueryClauseOperationId,
+                        );
+                      }
+                    }}
+                  >
+                    {clause.operations.map((operation) => (
+                      <DropdownItem
+                        value={operation.value}
+                        key={operation.value}
+                      >
+                        {operation.label}
+                        {operation.description}
+                      </DropdownItem>
+                    ))}
+                  </DropdownMenu>
                 </DropdownSection>
               )}
-              {!operationTabs && selectAll}
+              {!showHeader && selectAll}
               <DropdownSection>
                 <ValueSelector
+                  autoFocus={!operatorHasKeyboardFocus}
                   clause={clause}
                   onUpdate={onUpdate}
                   renderOption={renderOption}
@@ -627,10 +697,12 @@ function EditFilterTrigger({
 }
 
 function ValueSelector({
+  autoFocus,
   clause,
   onUpdate,
   renderOption,
 }: {
+  autoFocus: boolean;
   clause: QueryClause<QueryClauseType>;
   onUpdate?: (item: QueryClause<QueryClauseType>) => void;
   renderOption?: (
@@ -707,10 +779,10 @@ function ValueSelector({
     }
     return (
       <FormFieldInput
-        autoFocus
+        autoFocus={autoFocus}
         label={clause.label}
         placeholder={clause.label}
-        value={clause.value.value as string}
+        value={String(clause.value.value ?? '')}
         onChange={(value) => {
           onUpdate?.(
             new QueryClause(clause.schema, { ...clause.value, value }),

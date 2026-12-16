@@ -15,7 +15,7 @@ import { EmptyState } from '@restate/ui-empty-state';
 import {
   AddFilterTrigger,
   FilterBuilder,
-  FilterChip,
+  ToolbarFilterChip,
   QueryClause,
   QueryClauseOption,
   QueryClauseSchema,
@@ -201,17 +201,6 @@ function CountersComponent() {
     },
     [ruleOptions],
   );
-  const renderFilterOption = useCallback(
-    (item: QueryClause<QueryClauseType>) => (
-      <div className="flex items-baseline gap-2">
-        <span>{item.label}</span>
-        <span className="font-mono text-xs opacity-60">
-          {item.operations.map((operation) => operation.label).join(' / ')}
-        </span>
-      </div>
-    ),
-    [],
-  );
   const hasFilters = filters.length > 0;
   const hasFilteredResults = hasFilters || ruleSelection !== ALL_LIMIT_COUNTERS;
   const emptyTitle = hasFilters
@@ -277,17 +266,12 @@ function CountersComponent() {
                   }
                 : undefined
             }
-            renderOption={renderFilterOption}
           >
             {(props) => {
               const isRule = props.item.id === LIMIT_COUNTER_RULE_QUERY_PARAM;
               return (
-                <FilterChip
+                <ToolbarFilterChip
                   {...props}
-                  onRemove={isRule ? undefined : props.onRemove}
-                  appearance="light"
-                  showRemove={!isRule}
-                  popoverPlacement="bottom"
                   valueClassName={isRule ? 'max-w-56' : undefined}
                   popoverClassName={
                     isRule ? 'w-[32rem] max-w-[calc(100vw-2rem)]' : undefined

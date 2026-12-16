@@ -9,6 +9,7 @@ import {
 } from '@restate/ui-query-builder';
 import { tv } from '@restate/util-styles';
 import { ClearFiltersButton } from './ClearFiltersButton';
+import { ToolbarFilterChip } from './FilterChip';
 
 export {
   QueryClause,
@@ -51,8 +52,7 @@ const toolbarStyles = tv({
       true: {},
       false: {
         popover: 'bg-surface/95 p-1',
-        option:
-          'gap-2 px-2.5 py-1.5 highlighted:bg-accent-subtle highlighted:text-accent-strong',
+        option: 'px-2.5 py-1',
       },
     },
   },
@@ -96,7 +96,9 @@ export function AddFilterTrigger({
       tagGroupClassName={tagGroup({ className: props.tagGroupClassName })}
       popoverClassName={popover({ className: props.popoverClassName })}
       optionClassName={option({ className: props.optionClassName })}
-    />
+    >
+      {props.children ?? ((chip) => <ToolbarFilterChip {...chip} />)}
+    </AddQueryTrigger>
   );
 }
 

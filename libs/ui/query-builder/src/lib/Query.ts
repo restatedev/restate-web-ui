@@ -124,8 +124,18 @@ export class QueryClause<T extends QueryClauseType> {
     return this.schema.group;
   }
 
+  get hasImplicitOperation() {
+    const [only] = this.operations;
+    return (
+      this.type === 'DATE' ||
+      (this.operations.length === 1 &&
+        only?.label === 'is' &&
+        only.value === this.value.operation)
+    );
+  }
+
   get operationLabel() {
-    if (this.type === 'DATE') {
+    if (this.hasImplicitOperation) {
       return undefined;
     }
     return this.schema.operations.find(
