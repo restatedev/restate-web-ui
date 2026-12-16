@@ -1,5 +1,11 @@
 import type { components } from '@restate/data-access-admin-api-spec';
-import type { InfiniteData, Query } from '@tanstack/react-query';
+import {
+  hashKey,
+  useQueryClient,
+  type InfiniteData,
+  type Query,
+} from '@tanstack/react-query';
+import { useCallback, useEffect } from 'react';
 
 export type InvocationListPage =
   components['schemas']['ListInvocationsV2Response'];
@@ -36,11 +42,31 @@ export function mergeInvocationListPages(
   };
 }
 
-export function showFirstPageOnly(query: Query | undefined) {
-  const data = query?.state.data as InvocationListPages | undefined;
-  if (!query || !data || data.pages.length < 2) return;
+export function keepFirstPages(query: Query | undefined, count: number) {
+  const data = query?.state.data as InfiniteData<unknown> | undefined;
+  if (!query || !data || data.pages.length <= count) return;
   query.setData(
-    { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) },
+    {
+      pages: data.pages.slice(0, count),
+      pageParams: data.pageParams.slice(0, count),
+    },
     { updatedAt: query.state.dataUpdatedAt, manual: true },
   );
+}
+
+export function useFirstPageRefetch<T>(
+  queryKey: readonly unknown[],
+  refetch: () => Promise<T>,
+  pagesOnLeave?: (query: string) => number,
+) {
+  const queryClient = useQueryClient();
+  const queryKeyHash = hashKey(queryKey);
+  useEffect(() => {
+    const query = queryClient.getQueryCache().get(queryKeyHash);
+    return () => keepFirstPages(query, pagesOnLeave?.(queryKeyHash) ?? 1);
+  }, [queryClient, queryKeyHash, pagesOnLeave]);
+  return useCallback(() => {
+    keepFirstPages(queryClient.getQueryCache().get(queryKeyHash), 1);
+    return refetch();
+  }, [queryClient, queryKeyHash, refetch]);
 }

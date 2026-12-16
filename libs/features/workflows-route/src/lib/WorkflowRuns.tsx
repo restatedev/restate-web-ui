@@ -3,11 +3,8 @@ import type { components } from '@restate/data-access-admin-api-spec';
 import { Actions } from '@restate/features-invocation-route';
 import {
   INVOCATION_TABLE_COLUMN_CONFIG,
-  InvocationId,
   InvocationTableCell,
-  InvocationTableDate,
   InvocationTableLookContext,
-  Status,
 } from '@restate/features-invocation-ui';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
@@ -39,7 +36,15 @@ import {
   type RailNavGroup,
   useIsRailVisible,
 } from '@restate/ui-rail';
-import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
+import {
+  BatchBannerCell,
+  Cell,
+  isBatchBannerRow,
+  LoadMoreButton,
+  PanelTable,
+  type PanelTableColumn,
+  useBatchTable,
+} from '@restate/ui-table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
@@ -56,7 +61,6 @@ import { workflowIdentityFromOpenDraft } from './workflows.open';
 
 const toolbarStyles = tv({
   slots: {
-    root: 'flex w-full min-w-0 flex-wrap items-start justify-end gap-2',
     form: 'min-w-0 flex-[1_1_10rem] max-sm:basis-32',
     refreshIcon: 'h-3.5 w-3.5',
   },
@@ -86,11 +90,17 @@ const COLUMNS = [
     isRowHeader: true,
     minWidth: 200,
   },
-  { id: 'status', name: 'Status', defaultWidth: 205, minWidth: 180 },
   {
+    ...INVOCATION_TABLE_COLUMN_CONFIG.status,
+    id: 'status',
+    defaultWidth: 205,
+    minWidth: 180,
+  },
+  {
+    ...INVOCATION_TABLE_COLUMN_CONFIG.created_at,
     id: 'createdAt',
-    name: 'Created',
-    defaultWidth: 96,
+    allowsSorting: true,
+    preferredSortDirection: 'descending',
     minWidth: 80,
     maxWidth: 160,
   },
@@ -102,7 +112,7 @@ const COLUMNS = [
   },
   {
     id: 'invocation',
-    name: 'Invocation',
+    name: INVOCATION_TABLE_COLUMN_CONFIG.id.name,
     defaultWidth: 152,
     minWidth: 120,
   },
@@ -184,6 +194,12 @@ export function WorkflowRuns({
     [committedFilters],
   );
   const hasFilters = filters.length > 0;
+  const clearFilters = hasFilters
+    ? () =>
+        setSearchParams(writeWorkflowFilters(searchParams, []), {
+          preventScrollReset: true,
+        })
+    : undefined;
   const openScope = filters.find(
     ({ field, operation }) => field === 'scope' && operation === 'EQUALS',
   )?.value;
@@ -199,100 +215,103 @@ export function WorkflowRuns({
     },
     [baseUrl, navigate, openScope, searchParams, service],
   );
+  const order = searchParams.get('sort_order') === 'ASC' ? 'ASC' : 'DESC';
+  const runs = useListWorkflowRuns(service, {
+    ...(hasFilters && { filters }),
+    order,
+  });
   const {
     data,
     dataUpdatedAt,
-    error: runsError,
     isFetching: isRunsFetching,
     refetch: refetchRuns,
-  } = useListWorkflowRuns(service, filters.length > 0 ? { filters } : {}, {
-    enabled: Boolean(service),
-    refetchOnMount: true,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    staleTime: 0,
-  });
-  const items = useMemo<WorkflowRunRow[]>(
+  } = runs;
+  const pages = useMemo(
     () =>
-      (data?.rows ?? []).map((row) => ({
-        ...row,
-        id: JSON.stringify([row.id, row.scope]),
-        workflowId: row.id,
-      })),
-    [data?.rows],
+      data?.pages.map(
+        (page) =>
+          page && {
+            ...page,
+            rows: page.rows.map((row): WorkflowRunRow => ({
+              ...row,
+              id: JSON.stringify([row.id, row.scope]),
+              workflowId: row.id,
+            })),
+          },
+      ),
+    [data?.pages],
   );
-  const isLoading = isServicesPending || (Boolean(service) && isRunsFetching);
-  const error = servicesError ?? runsError;
+  const {
+    tableItems: items,
+    loadMoreState,
+    loadNextPage,
+  } = useBatchTable({ ...runs, pages });
+  const disabledKeys = useMemo(
+    () => items.filter(isBatchBannerRow).map(({ id }) => id),
+    [items],
+  );
+  const shown = items.length - disabledKeys.length;
+  const isLoading =
+    isServicesPending ||
+    (Boolean(service) && isRunsFetching && !runs.isFetchingNextPage);
+  const error =
+    servicesError ?? (runs.isFetchNextPageError ? null : runs.error);
   const toolbar = toolbarStyles({ isFetching: isRunsFetching });
 
   return (
     <>
-      <ContentPanelToolbar variant="search">
-        <div className={toolbar.root()}>
-          {hasServiceNav && !isRailVisible && (
-            <RailNavPicker
-              groups={serviceGroups}
-              selectedId={service}
-              aria-label="Workflow"
-            />
-          )}
-          <Form
-            ref={formRef}
-            className={toolbar.form()}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const next = writeWorkflowFilters(
-                searchParams,
-                filterQuery.items,
-              );
-              setSearchParams(next, { preventScrollReset: true });
-            }}
+      <ContentPanelToolbar variant="search" wrap>
+        {hasServiceNav && !isRailVisible && (
+          <RailNavPicker
+            groups={serviceGroups}
+            selectedId={service}
+            aria-label="Workflow"
+          />
+        )}
+        <Form
+          ref={formRef}
+          className={toolbar.form()}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const next = writeWorkflowFilters(searchParams, filterQuery.items);
+            setSearchParams(next, { preventScrollReset: true });
+          }}
+        >
+          <FilterBuilder
+            query={filterQuery}
+            schema={WORKFLOW_FILTER_SCHEMA}
+            multiple
           >
-            <FilterBuilder
-              query={filterQuery}
-              schema={WORKFLOW_FILTER_SCHEMA}
-              multiple
+            <AddFilterTrigger
+              variant="toolbar"
+              align="start"
+              placeholder="Filter, or open by workflow ID…"
+              title="Workflow filters"
+              disabled={!service}
+              onInputSubmit={openRun}
+              inputSubmitLabel={() => 'Open run'}
+              onItemRemove={scheduleSubmit}
+              onClear={clearFilters}
+            />
+          </FilterBuilder>
+        </Form>
+        <Tooltip>
+          <TooltipTrigger>
+            <Button
+              type="button"
+              variant="icon"
+              aria-label={
+                isRunsFetching ? 'Refreshing Workflows' : 'Refresh Workflows'
+              }
+              size="lg"
+              onClick={() => void refetchRuns()}
+              disabled={!service || isRunsFetching}
             >
-              <AddFilterTrigger
-                variant="toolbar"
-                align="start"
-                placeholder="Filter, or open by workflow ID…"
-                title="Workflow filters"
-                disabled={!service}
-                onInputSubmit={openRun}
-                onItemRemove={scheduleSubmit}
-                onClear={
-                  hasFilters
-                    ? () =>
-                        setSearchParams(
-                          writeWorkflowFilters(searchParams, []),
-                          {
-                            preventScrollReset: true,
-                          },
-                        )
-                    : undefined
-                }
-              />
-            </FilterBuilder>
-          </Form>
-          <Tooltip>
-            <TooltipTrigger>
-              <Button
-                type="button"
-                variant="icon"
-                aria-label={
-                  isRunsFetching ? 'Refreshing Workflows' : 'Refresh Workflows'
-                }
-                size="lg"
-                onClick={() => void refetchRuns()}
-                disabled={!service || isRunsFetching}
-              >
-                <Icon name={IconName.Retry} className={toolbar.refreshIcon()} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent size="sm">Refresh Workflows</TooltipContent>
-          </Tooltip>
-        </div>
+              <Icon name={IconName.Retry} className={toolbar.refreshIcon()} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent size="sm">Refresh Workflows</TooltipContent>
+        </Tooltip>
       </ContentPanelToolbar>
       <ContentPanelBody>
         <RailLayout>
@@ -314,8 +333,24 @@ export function WorkflowRuns({
                   <PanelTable
                     aria-label="Workflow runs"
                     columns={COLUMNS}
+                    allowColumnSelection
                     columnWidthsStorageKey="workflow-runs-user-col-widths-v2"
                     items={items}
+                    disabledKeys={disabledKeys}
+                    rowClassName={(row) =>
+                      isBatchBannerRow(row) ? 'cursor-default' : ''
+                    }
+                    sortDescriptor={{
+                      column: 'createdAt',
+                      direction: order === 'ASC' ? 'ascending' : 'descending',
+                    }}
+                    onSortChange={(descriptor) => {
+                      const next = new URLSearchParams(searchParams);
+                      if (descriptor?.direction === 'ascending')
+                        next.set('sort_order', 'ASC');
+                      else next.delete('sort_order');
+                      setSearchParams(next);
+                    }}
                     isLoading={isLoading}
                     numOfRows={Math.max(items.length, 6)}
                     bodyDependencies={[
@@ -324,15 +359,13 @@ export function WorkflowRuns({
                       isRunsFetching,
                       error,
                     ]}
-                    onRowAction={(rowId) => {
+                    getRowHref={(rowId) => {
                       const item = items.find(({ id }) => id === String(rowId));
-                      if (item) {
-                        navigate(
-                          workflowRunRouteHref(
-                            baseUrl,
-                            workflowIdentity(service, item),
-                            searchParams,
-                          ),
+                      if (item && !isBatchBannerRow(item)) {
+                        return workflowRunRouteHref(
+                          baseUrl,
+                          workflowIdentity(service, item),
+                          searchParams,
                         );
                       }
                     }}
@@ -353,6 +386,7 @@ export function WorkflowRuns({
                         />
                       ) : (
                         <EmptyState
+                          onClearFilters={clearFilters}
                           icon={
                             hasFilters ? IconName.Search : IconName.Workflow
                           }
@@ -370,40 +404,26 @@ export function WorkflowRuns({
                       )
                     }
                     renderCell={(item, column) => {
+                      if (isBatchBannerRow(item)) {
+                        return (
+                          <BatchBannerCell
+                            banner={item.batchBanner}
+                            hasContent={!!column.isRowHeader}
+                            onLoadMore={loadNextPage}
+                          />
+                        );
+                      }
                       const invocation = item.runInvocation;
-                      if (column.id === 'status') {
-                        return (
-                          <Cell>
-                            <Status invocation={invocation} />
-                          </Cell>
-                        );
-                      }
-                      if (column.id === 'createdAt') {
-                        return (
-                          <Cell>
-                            <InvocationTableDate
-                              value={invocation.created_at}
-                              tooltipTitle="Run created at"
-                            />
-                          </Cell>
-                        );
-                      }
-                      if (column.id === 'invocation') {
-                        return (
-                          <Cell overflow="visible">
-                            <InvocationId
-                              id={invocation.id}
-                              truncateInMiddle
-                              popover={false}
-                            />
-                          </Cell>
-                        );
-                      }
-                      if (column.id === 'limit_key') {
+                      if (column.id !== 'identity' && column.id !== 'actions') {
+                        const field =
+                          column.id === 'invocation'
+                            ? 'id'
+                            : column.id === 'createdAt'
+                              ? 'created_at'
+                              : column.id;
                         return (
                           <InvocationTableCell
-                            column={column.id}
-                            className="align-middle"
+                            column={field}
                             row={invocation}
                             invocation={invocation}
                           />
@@ -436,22 +456,20 @@ export function WorkflowRuns({
                 </InvocationTableLookContext.Provider>
               </SnapshotTimeProvider>
               {data && (
-                <div className="flex justify-end px-4 pt-3 pb-2 text-xs text-subtle">
-                  {data.truncated ? (
-                    <span>
-                      Showing the{' '}
-                      <span className="font-medium text-tertiary">
-                        {data.rows.length}
-                      </span>{' '}
-                      most recent runs; more exist.
-                    </span>
-                  ) : (
-                    <span>
-                      <span className="font-medium text-tertiary">
-                        {data.rows.length}
-                      </span>{' '}
-                      {data.rows.length === 1 ? 'run' : 'runs'}
-                    </span>
+                <div
+                  role="status"
+                  className="flex items-center justify-end gap-3 px-4 pt-3 pb-2 text-xs text-subtle"
+                >
+                  <span>
+                    <span className="font-medium text-tertiary">{shown}</span>{' '}
+                    {shown === 1 ? 'run' : 'runs'}
+                    {runs.hasNextPage && ' loaded'}
+                  </span>
+                  {loadMoreState && (
+                    <LoadMoreButton
+                      state={loadMoreState}
+                      onLoadMore={loadNextPage}
+                    />
                   )}
                 </div>
               )}

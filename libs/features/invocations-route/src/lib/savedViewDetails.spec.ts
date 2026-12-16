@@ -46,7 +46,7 @@ describe('describeSavedViewValue', () => {
         values: ['Created at, ascending'],
         emptyText: 'Default',
       },
-      { label: 'Columns', values: ['Id, Status'], emptyText: 'Default' },
+      { label: 'Columns', values: ['Invocation, Status'], emptyText: 'Default' },
       { label: 'Scan', values: ['Partial'], emptyText: 'Default' },
     ]);
   });

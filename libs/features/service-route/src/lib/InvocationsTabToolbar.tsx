@@ -1,23 +1,19 @@
 import { InvocationBatchActions } from '@restate/features-batch-operations';
-import { RefreshButton, Sort } from '@restate/features-invocations-route';
-import { ContentPanelToolbar } from '@restate/ui-content-panel';
+import { ViewInInvocationsLink } from '@restate/features-invocation-ui';
+import { ContentPanelToolbar, RefreshButton } from '@restate/ui-content-panel';
 import type { useInvocationsTab } from './useInvocationsTab';
-import { ViewInInvocationsLink } from './ViewInInvocationsLink';
 
 export function InvocationsTabToolbar({
   invocationsTab,
 }: {
   invocationsTab: ReturnType<typeof useInvocationsTab>;
 }) {
-  const { list, summary } = invocationsTab;
+  const { list, summary, isRefreshing } = invocationsTab;
   return (
-    <ContentPanelToolbar className="justify-end gap-1 px-1 pb-1">
-      <ViewInInvocationsLink href={invocationsTab.invocationsPageHref} />
-      <Sort
-        variant="toolbar"
-        sortParams={invocationsTab.sortParams}
-        setSortParams={invocationsTab.setSortParams}
-        filterFields={invocationsTab.filters.map(({ field }) => field)}
+    <ContentPanelToolbar variant="actions">
+      <ViewInInvocationsLink
+        href={invocationsTab.invocationsPageHref}
+        className="max-md:hidden"
       />
       <InvocationBatchActions
         filters={invocationsTab.filters}
@@ -27,8 +23,9 @@ export function InvocationsTabToolbar({
         totalCountLabel={invocationsTab.totalLabel}
       />
       <RefreshButton
-        isFetching={list.isFetching || summary.isFetching}
+        isFetching={isRefreshing || summary.isFetching}
         label="Refresh invocations"
+        busyLabel="Refreshing invocations"
         onClick={() => void list.refetch()}
       />
     </ContentPanelToolbar>

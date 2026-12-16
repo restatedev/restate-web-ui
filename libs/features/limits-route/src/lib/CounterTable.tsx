@@ -1,4 +1,9 @@
-import type { UserLimitRow } from '@restate/data-access-admin-api-hooks';
+import { LimitPanelTable } from './LimitPanelTable';
+import { LIMIT_LIST_QUERY_SIZE } from './limits.constants';
+import type {
+  useListUserLimits,
+  UserLimitRow,
+} from '@restate/data-access-admin-api-hooks';
 import {
   createLimitRuleHref,
   LimitCounterTarget,
@@ -12,7 +17,7 @@ import {
 import { Badge } from '@restate/ui-badge';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
-import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
+import { Cell, type PanelTableColumn } from '@restate/ui-table';
 import { HoverTooltip, InlineTooltip } from '@restate/ui-tooltip';
 import {
   formatNumber,
@@ -21,7 +26,6 @@ import {
 import { tv } from '@restate/util-styles';
 import { useMemo, type ReactNode } from 'react';
 import type { SortDescriptor } from 'react-aria-components';
-import { useNavigate } from 'react-router';
 import {
   limitRulesForPatternHref,
   type LimitCounterIdentity,
@@ -50,12 +54,14 @@ const RULE_COUNTER_COLUMNS: PanelTableColumn<CounterColumn>[] = [
     id: 'counter',
     name: 'Limit counter',
     isRowHeader: true,
+    allowsSorting: true,
     defaultWidth: '3fr',
     minWidth: 220,
   },
   {
     id: 'usage',
     name: 'Usage',
+    numeric: true,
     allowsSorting: true,
     preferredSortDirection: 'descending',
     defaultWidth: '2fr',
@@ -65,6 +71,8 @@ const RULE_COUNTER_COLUMNS: PanelTableColumn<CounterColumn>[] = [
   {
     id: 'waiting',
     name: <WaitingQueuesExplainer />,
+    numeric: true,
+    menuLabel: 'Waiting',
     allowsSorting: true,
     preferredSortDirection: 'descending',
     defaultWidth: '1fr',
@@ -78,12 +86,14 @@ const ALL_COUNTER_COLUMNS: PanelTableColumn<CounterColumn>[] = [
     id: 'counter',
     name: 'Limit counter',
     isRowHeader: true,
+    allowsSorting: true,
     defaultWidth: '3fr',
     minWidth: 220,
   },
   {
     id: 'usage',
     name: 'Usage',
+    numeric: true,
     allowsSorting: true,
     preferredSortDirection: 'descending',
     defaultWidth: '2fr',
@@ -93,6 +103,7 @@ const ALL_COUNTER_COLUMNS: PanelTableColumn<CounterColumn>[] = [
   {
     id: 'limit',
     name: 'Limit',
+    numeric: true,
     defaultWidth: '2fr',
     minWidth: 140,
     maxWidth: 160,
@@ -100,6 +111,8 @@ const ALL_COUNTER_COLUMNS: PanelTableColumn<CounterColumn>[] = [
   {
     id: 'waiting',
     name: <WaitingQueuesExplainer />,
+    numeric: true,
+    menuLabel: 'Waiting',
     allowsSorting: true,
     preferredSortDirection: 'descending',
     defaultWidth: '1fr',
@@ -116,13 +129,14 @@ const ALL_COUNTER_COLUMNS: PanelTableColumn<CounterColumn>[] = [
   {
     id: 'level',
     name: <RuleLevelExplainer />,
+    menuLabel: 'Level',
     width: RULE_LEVEL_COLUMN_WIDTH,
   },
 ];
 
 const capacityStyles = tv({
   slots: {
-    root: 'flex w-full max-w-52 items-center gap-2 pr-2',
+    root: 'ml-auto flex w-full max-w-52 items-center gap-2',
     track:
       'flex h-3 min-w-0 flex-1 overflow-hidden rounded-lg border border-default bg-muted p-0.5',
     fill: 'h-full rounded-full outline-1 transition-[width]',
@@ -217,7 +231,8 @@ function CapacityCell({
   row: UserLimitRow;
   showLimit: boolean;
 }) {
-  const usage = row.usage ?? 0;
+  const usage = row.usage;
+  if (usage == null) return <span className="text-subtle">—</span>;
   const limit = row.concurrency_limit;
   const ratio = getCounterUsageRatio(row);
   const percentage = Math.min((ratio ?? 0) * 100, 100);
@@ -267,20 +282,21 @@ function CapacityCell({
 }
 
 function WaitingQueuesCell({ value }: { value?: number | null }) {
-  const count = value ?? 0;
-  if (count === 0) {
+  if (value == null || value === 0) {
     return (
-      <span className="text-xs font-medium text-faint tabular-nums">0</span>
+      <span className="inline-block border border-transparent px-1.5 text-xs font-medium text-faint tabular-nums">
+        {value ?? '—'}
+      </span>
     );
   }
   return (
     <Badge
       intent="warning"
       size="sm"
-      className="min-w-7 justify-center font-semibold tabular-nums"
-      aria-label={`${formatNumber(count)} waiting VQueues`}
+      className="font-semibold tabular-nums"
+      aria-label={`${formatNumber(value)} waiting VQueues`}
     >
-      {formatNumber(count)}
+      {formatNumber(value)}
     </Badge>
   );
 }
@@ -315,19 +331,19 @@ function renderCounterCell(
       );
     case 'limit':
       return (
-        <Cell>
+        <Cell numeric>
           <LimitValue value={row.concurrency_limit} />
         </Cell>
       );
     case 'usage':
       return (
-        <Cell>
+        <Cell numeric>
           <CapacityCell row={row} showLimit={variant === 'rule'} />
         </Cell>
       );
     case 'waiting':
       return (
-        <Cell>
+        <Cell numeric>
           <WaitingQueuesCell value={row.num_waiters} />
         </Cell>
       );
@@ -364,11 +380,9 @@ function renderCounterCell(
 
 export interface CounterTableProps {
   ariaLabel: string;
-  counters: UserLimitRow[];
+  counters: ReturnType<typeof useListUserLimits>;
   baseUrl: string;
   variant?: 'rule' | 'all';
-  isLoading?: boolean;
-  error?: Error | null;
   numOfRows?: number;
   toolbar?: ReactNode;
   caption?: ReactNode;
@@ -383,8 +397,6 @@ export function CounterTable({
   counters,
   baseUrl,
   variant = 'rule',
-  isLoading,
-  error,
   numOfRows,
   toolbar,
   caption,
@@ -393,36 +405,39 @@ export function CounterTable({
   sortDescriptor,
   onSortChange,
 }: CounterTableProps) {
-  const navigate = useNavigate();
   const columns =
     variant === 'all' ? ALL_COUNTER_COLUMNS : RULE_COUNTER_COLUMNS;
-  const rows = useMemo(
-    () => toCounterRows(counters, baseUrl),
-    [baseUrl, counters],
+  const pages = useMemo(
+    () =>
+      counters.pages?.map(
+        (page) =>
+          page && {
+            limit: LIMIT_LIST_QUERY_SIZE,
+            fetchedAt: page.fetchedAt,
+            rows: toCounterRows(page.limits, baseUrl),
+          },
+      ),
+    [baseUrl, counters.pages],
   );
-  const bodyKey = `${isLoading ? 'loading' : 'ready'}:${rows
-    .map((row) => row.id)
-    .join(':')}`;
 
   return (
-    <PanelTable
+    <LimitPanelTable
       aria-label={ariaLabel}
-      bodyKey={bodyKey}
+      label="limit counters"
       columns={columns}
+      pages={pages}
+      pagination={counters}
+      onSortForPagination={
+        sortDescriptor?.column === 'counter'
+          ? undefined
+          : () => onSortChange({ column: 'counter', direction: 'ascending' })
+      }
       columnWidthsStorageKey="counters-user-col-widths"
-      items={rows}
-      isLoading={isLoading}
-      error={error}
-      numOfRows={numOfRows ?? Math.max(rows.length, 6)}
+      numOfRows={numOfRows}
       sortDescriptor={sortDescriptor}
       onSortChange={onSortChange}
-      bodyDependencies={[...(dependencies ?? []), error]}
-      onRowAction={(key) => {
-        const row = rows.find((candidate) => candidate.id === String(key));
-        if (row?.counterHref) {
-          navigate(row.counterHref);
-        }
-      }}
+      bodyDependencies={[...(dependencies ?? []), counters.error]}
+      rowHref={(row) => row.counterHref}
       rowClassName={rowStyles()}
       toolbar={toolbar}
       caption={caption}

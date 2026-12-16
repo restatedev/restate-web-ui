@@ -277,3 +277,32 @@ export function toServiceAndHandlerStatusInvocationsHref(
   );
   return `${baseUrl}/invocations?${params.toString()}`;
 }
+
+export function keyInvocationsHref(
+  baseUrl: string,
+  identity: { service: string; key: string; scope?: string },
+) {
+  const params = toFilterParams([
+    {
+      field: 'target_service_name',
+      type: 'STRING_LIST',
+      operation: 'IN',
+      value: [identity.service],
+    },
+    {
+      field: 'target_service_key',
+      type: 'STRING',
+      operation: 'EQUALS',
+      value: identity.key,
+    },
+  ]);
+  params.set(
+    'filter_scope',
+    JSON.stringify(
+      identity.scope === undefined
+        ? { operation: 'IS NULL' }
+        : { operation: 'EQUALS', value: identity.scope },
+    ),
+  );
+  return baseUrl + '/invocations?' + params;
+}

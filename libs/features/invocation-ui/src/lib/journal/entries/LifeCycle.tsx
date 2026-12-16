@@ -16,6 +16,11 @@ import { EntryCodecProvider } from './EntryCodecProvider';
 import { AwaitingOn } from './AwaitingOn';
 import { InvocationId } from '../../InvocationId';
 import {
+  getInvocationCodeErrorKind,
+  getJournalErrorKind,
+  type LastErrorKind,
+} from '../../lastErrorKind';
+import {
   useGetInvocationJournalWithInvocationV2,
   useListSubscriptions,
 } from '@restate/data-access-admin-api-hooks';
@@ -80,6 +85,7 @@ export function LifeCycle({
           <LifeCycleFailure
             invocation={invocation}
             commandIndex={entry.relatedCommandIndex}
+            kind={getJournalErrorKind(entry)}
             title="Paused after"
             restateCode={String(
               entry.relatedRestateErrorCode ||
@@ -143,6 +149,7 @@ export function LifeCycle({
           <LifeCycleFailure
             invocation={invocation}
             commandIndex={invocation?.last_failure_related_command_index}
+            kind={invocation && getInvocationCodeErrorKind(invocation)}
             title="Last failure"
             restateCode={invocation?.last_failure_error_code}
             message={retryFailure}
@@ -180,6 +187,7 @@ const lifeCycleFailureStyles = tv({
 function LifeCycleFailure({
   invocation,
   commandIndex,
+  kind,
   title,
   restateCode,
   stacktrace,
@@ -188,6 +196,7 @@ function LifeCycleFailure({
 }: {
   invocation?: Invocation;
   commandIndex?: number;
+  kind?: LastErrorKind;
   title: string;
   restateCode?: string;
   stacktrace?: string;
@@ -246,6 +255,9 @@ function LifeCycleFailure({
       )}
       <Failure
         title={title}
+        invocationId={invocation?.id}
+        commandIndex={parentCommand?.commandIndex}
+        kind={kind}
         restate_code={restateCode}
         stacktrace={stacktrace}
         message={message}

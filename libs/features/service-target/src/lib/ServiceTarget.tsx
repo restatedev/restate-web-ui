@@ -152,6 +152,7 @@ export interface ServiceTargetLink {
 
 export type ServiceTargetLinks =
   | 'auto'
+  | 'service'
   | false
   | Partial<Record<ServiceTargetSegment, ServiceTargetLink | false>>;
 
@@ -226,12 +227,9 @@ function resolveSegmentLink({
   automaticLink?: ServiceTargetLink;
   fallbackAriaLabel: string;
 }): ServiceTargetLink | undefined {
-  const link =
-    links === undefined || links === 'auto'
-      ? automaticLink
-      : links === false
-        ? undefined
-        : links[segment] || undefined;
+  if (links === false || (links === 'service' && segment !== 'service'))
+    return undefined;
+  const link = typeof links === 'object' ? links[segment] : automaticLink;
   return link
     ? {
         ...link,
@@ -332,15 +330,6 @@ export function ServiceTargetContent({
         serviceType: resolvedServiceType,
       })
     : undefined;
-  const identityHref = hasServiceKey
-    ? (entity?.href ?? (!hasVisibleHandler ? handlerHref : undefined))
-    : handlerHref;
-  const identityLabel =
-    entity?.ariaLabel ??
-    (handler ? `Open ${service} / ${handler} handler` : undefined);
-  const automaticIdentityLink = identityHref
-    ? { href: identityHref, ariaLabel: identityLabel }
-    : undefined;
   const automaticHandlerLink = handlerHref
     ? {
         href: handlerHref,
@@ -355,13 +344,13 @@ export function ServiceTargetContent({
   const serviceLink = resolveSegmentLink({
     links,
     segment: 'service',
-    automaticLink: automaticIdentityLink,
+    automaticLink: { href: serviceHref(baseUrl, { service }) },
     fallbackAriaLabel: `Open service ${service}`,
   });
   const serviceKeyLink = resolveSegmentLink({
     links,
     segment: 'serviceKey',
-    automaticLink: automaticIdentityLink,
+    automaticLink: entity,
     fallbackAriaLabel: `Open service key ${serviceKey}`,
   });
   const handlerLink = resolveSegmentLink({
@@ -427,7 +416,12 @@ export function ServiceTargetContent({
                   ) : isShortKey && !hasVisibleHandler ? (
                     serviceKey
                   ) : (
-                    <TruncateMiddle text={serviceKey} start={3} end={3} />
+                    <TruncateMiddle
+                      monospace={false}
+                      text={serviceKey}
+                      start={3}
+                      end={3}
+                    />
                   )}
                 </ChipText>
               ),

@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { Skeleton } from '@restate/ui-loading';
 import {
+  HiddenRailSelection,
   matchesRailSearch,
   RailCheckRow,
   RailCount,
@@ -157,7 +158,20 @@ export const ServiceList = memo(function ServiceList({
       className={s.root({ className })}
       aria-busy={isRefreshing || undefined}
     >
-      {search && <RailSearchField search={search} label="Find a service" />}
+      {search && (
+        <>
+          <RailSearchField search={search} label="Find a service" />
+          <HiddenRailSelection
+            search={search}
+            count={
+              search.query && selectedIds
+                ? selectedIds.size -
+                  visible.filter(({ id }) => selectedIds.has(id)).length
+                : 0
+            }
+          />
+        </>
+      )}
       <div className={s.list()} {...listProps}>
         {visible.map(serviceRow)}
         {isLoading &&

@@ -282,7 +282,7 @@ function shouldIncludeEntry(
   // Group entries are produced by the API (futureEntries.ts) but not
   // rendered in the timeline; their children appear in chronological order
   // at the top level.
-  if (entry.category === 'group') {
+  if (!entry.category || !entry.type || entry.category === 'group') {
     return false;
   }
   // Raw completion events are internal — results land on the command via

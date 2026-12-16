@@ -1,3 +1,4 @@
+import { RuleOptionsNotice } from './RuleOptionsNotice';
 import {
   type LimitRuleWithStats,
   useDeleteLimitRule,
@@ -24,6 +25,7 @@ import {
   ContentPanelBody,
   ContentPanelSection,
   ContentPanelToolbar,
+  RefreshButton,
 } from '@restate/ui-content-panel';
 import { ConfirmationDialog } from '@restate/ui-dialog';
 import { DropdownItem } from '@restate/ui-dropdown';
@@ -42,24 +44,22 @@ import {
 import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
 import { SplitButton } from '@restate/ui-split-button';
-import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
-import {
-  InlineTooltip,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-  TruncateWithTooltip,
-} from '@restate/ui-tooltip';
+import { Cell, useTableSort, type PanelTableColumn } from '@restate/ui-table';
+import { InlineTooltip, TruncateWithTooltip } from '@restate/ui-tooltip';
 import { formatNumber } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
-import { type QueryKey, useQueryClient } from '@tanstack/react-query';
+import {
+  type InfiniteData,
+  type QueryKey,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Form, useNavigate, useSearchParams } from 'react-router';
-import { type SortDescriptor } from 'react-aria-components';
+import { Form, useSearchParams } from 'react-router';
+
 import { limitCountersForRuleHref } from './navigation';
 import { LIMIT_LIST_QUERY_SIZE } from './limits.constants';
-import { LimitListTruncation } from './LimitListTruncation';
-import { FlowControlHeader, flowControlTabs } from './FlowControlPage';
+import { LimitPanelTable } from './LimitPanelTable';
+import { FlowControlHeader, useFlowControlTabs } from './FlowControlPage';
 import {
   LimitRuleFilterOption,
   LimitRuleFilterValue,
@@ -67,6 +67,7 @@ import {
 } from './LimitRuleFilterValue';
 import {
   limitRuleFilterSchema,
+  exactRulePattern,
   selectedLimitRulePattern,
 } from './limits.ruleFilters';
 
@@ -97,6 +98,7 @@ const RULE_COLUMNS: PanelTableColumn<RuleColumn>[] = [
   {
     id: 'level',
     name: <RuleLevelExplainer />,
+    menuLabel: 'Level',
     width: RULE_LEVEL_COLUMN_WIDTH,
   },
   {
@@ -109,6 +111,7 @@ const RULE_COLUMNS: PanelTableColumn<RuleColumn>[] = [
   {
     id: 'counters',
     name: <CounterSummaryExplainer />,
+    menuLabel: 'Backlogged / total',
     defaultWidth: '3fr',
     minWidth: 140,
     maxWidth: 250,
@@ -151,15 +154,6 @@ const counterValueStyles = tv({
     hasWaiters: {
       true: 'text-pending-strong',
       false: 'text-faint',
-    },
-  },
-});
-
-const refreshIconStyles = tv({
-  base: 'h-3.5 w-3.5',
-  variants: {
-    isFetching: {
-      true: 'animate-spin',
     },
   },
 });
@@ -432,10 +426,13 @@ export function DeleteRuleDialog({
   );
 }
 
-type LimitRulesQueryData = {
-  rules: LimitRuleWithStats[];
-  hasMore: boolean;
-} | null;
+type LimitRulesQueryData = InfiniteData<
+  | {
+      rules: LimitRuleWithStats[];
+      hasMore: boolean;
+    }
+  | undefined
+>;
 
 function setRuleDisabled(
   data: LimitRulesQueryData | undefined,
@@ -445,8 +442,14 @@ function setRuleDisabled(
   if (!data) return data;
   return {
     ...data,
-    rules: data.rules.map((rule) =>
-      rule.pattern === pattern ? { ...rule, disabled } : rule,
+    pages: data.pages.map(
+      (page) =>
+        page && {
+          ...page,
+          rules: page.rules.map((rule) =>
+            rule.pattern === pattern ? { ...rule, disabled } : rule,
+          ),
+        },
     ),
   };
 }
@@ -516,6 +519,11 @@ function ToggleRuleDialog({
   );
 }
 
+const TABLE_SORT = {
+  columns: ['pattern'],
+  initial: { column: 'pattern', direction: 'ascending' },
+} as const;
+
 const RULE_OPTIONS_REQUEST = {
   sort: { field: 'pattern' as const, order: 'ASC' as const },
   limit: LIMIT_LIST_QUERY_SIZE,
@@ -523,8 +531,8 @@ const RULE_OPTIONS_REQUEST = {
 
 function Component() {
   const { baseUrl } = useRestateContext();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const tabs = useFlowControlTabs(baseUrl, 'rules');
   const searchString = searchParams.toString();
   const ruleOptionsQuery = useListLimitRules(RULE_OPTIONS_REQUEST);
   const ruleOptions = ruleOptionsQuery.data?.rules ?? [];
@@ -537,6 +545,12 @@ function Component() {
     [filterSchema, searchString],
   );
   const selectedPattern = selectedLimitRulePattern(committedFilters);
+  const clearFilters = selectedPattern
+    ? () =>
+        setSearchParams(writeFilterClauses(searchParams, []), {
+          preventScrollReset: true,
+        })
+    : undefined;
   const filterQuery = useFilterBuilder(committedFilters);
   const formRef = useRef<HTMLFormElement | null>(null);
   const submitTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -551,12 +565,7 @@ function Component() {
       0,
     );
   }, []);
-  const [sortDescriptor, setSortDescriptor] = useState<
-    SortDescriptor | undefined
-  >({
-    column: 'pattern',
-    direction: 'ascending',
-  });
+  const [sortDescriptor, setSortDescriptor] = useTableSort(TABLE_SORT);
   const ruleRequest = useMemo(
     () => ({
       ...(sortDescriptor && {
@@ -570,7 +579,7 @@ function Component() {
     }),
     [selectedPattern, sortDescriptor],
   );
-  const rules = useListLimitRules(ruleRequest);
+  const rules = useListLimitRules(ruleRequest, { paginated: true });
   const [editingRule, setEditingRule] = useState<EditableLimitRule | null>(
     null,
   );
@@ -581,19 +590,23 @@ function Component() {
     null,
   );
 
-  const rows = useMemo<RuleRow[]>(() => {
-    return (rules.data?.rules ?? []).map((rule) => {
-      return {
-        ...rule,
-        id: rule.pattern,
-        href: limitCountersForRuleHref(baseUrl, rule.pattern),
-        level: getRuleLevel(rule.pattern),
-      };
-    });
-  }, [baseUrl, rules.data?.rules]);
-  const ruleTableBodyKey = `${rules.isFetching ? 'loading' : 'ready'}:${rows
-    .map((row) => row.id)
-    .join(':')}`;
+  const pages = useMemo(
+    () =>
+      rules.pages?.map(
+        (page) =>
+          page && {
+            limit: LIMIT_LIST_QUERY_SIZE,
+            fetchedAt: page.fetchedAt,
+            rows: page.rules.map((rule): RuleRow => ({
+              ...rule,
+              id: `rule:${rule.pattern}`,
+              href: limitCountersForRuleHref(baseUrl, rule.pattern),
+              level: getRuleLevel(rule.pattern),
+            })),
+          },
+      ),
+    [baseUrl, rules.pages],
+  );
 
   const error = rules.error;
   const renderRuleValue = useCallback((item: QueryClause<QueryClauseType>) => {
@@ -610,7 +623,16 @@ function Component() {
     },
     [ruleOptions],
   );
-  const isFetching = rules.isFetching || ruleOptionsQuery.isFetching;
+  const isFetching =
+    rules.isFetching || rules.isFetchingNextPage || ruleOptionsQuery.isFetching;
+  const hasMoreOptions = Boolean(ruleOptionsQuery.data?.hasMore);
+  const applyPattern = (input: string) => {
+    const pattern = input.trim();
+    if (!pattern) return false;
+    const next = writeFilterClauses(searchParams, [exactRulePattern(pattern)]);
+    setSearchParams(next, { preventScrollReset: true });
+    return true;
+  };
   const pageToolbar = (
     <>
       <Form
@@ -637,15 +659,10 @@ function Component() {
                     : 'No rules to filter'
             }
             title="Rule filters"
+            onInputSubmit={hasMoreOptions ? applyPattern : undefined}
+            inputSubmitLabel={() => 'Match pattern'}
             onItemRemove={scheduleSubmit}
-            onClear={
-              selectedPattern
-                ? () =>
-                    setSearchParams(writeFilterClauses(searchParams, []), {
-                      preventScrollReset: true,
-                    })
-                : undefined
-            }
+            onClear={clearFilters}
           >
             {(props) => (
               <ToolbarFilterChip
@@ -678,55 +695,41 @@ function Component() {
         <Icon name={IconName.Plus} size="sm" />
         New rule
       </Button>
-      <Tooltip>
-        <TooltipTrigger>
-          <Button
-            type="button"
-            variant="icon"
-            aria-label={isFetching ? 'Refreshing rules' : 'Refresh rules'}
-            size="lg"
-            onClick={() => {
-              void rules.refetch();
-              void ruleOptionsQuery.refetch();
-            }}
-            disabled={isFetching}
-          >
-            <Icon
-              name={IconName.Retry}
-              className={refreshIconStyles({
-                isFetching,
-              })}
-            />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent size="sm">Refresh rules</TooltipContent>
-      </Tooltip>
+      <RefreshButton
+        isFetching={isFetching}
+        label="Refresh rules"
+        busyLabel="Refreshing rules"
+        onClick={() => {
+          void rules.refetch();
+          void ruleOptionsQuery.refetch();
+        }}
+      />
     </>
   );
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <FlowControlHeader />
-      <ContentPanel tabs={flowControlTabs(baseUrl, 'rules')}>
+      <ContentPanel tabs={tabs}>
         <ContentPanelToolbar variant="search" className="max-sm:flex-wrap">
           {pageToolbar}
         </ContentPanelToolbar>
         <ContentPanelBody bottomSpace>
           <ContentPanelSection flush>
-            <PanelTable
+            {hasMoreOptions && <RuleOptionsNotice count={ruleOptions.length} />}
+            <LimitPanelTable
               aria-label="Limit rules"
-              bodyKey={ruleTableBodyKey}
+              label="rules"
+              pagination={rules}
+              pages={pages}
               columns={RULE_COLUMNS}
               columnWidthsStorageKey="limit-rules-user-col-widths"
-              items={rows}
-              isLoading={rules.isFetching}
-              error={error as Error | null}
-              numOfRows={Math.max(rows.length, 6)}
               bodyDependencies={[error, rules.isFetching]}
               sortDescriptor={sortDescriptor}
               onSortChange={setSortDescriptor}
               emptyPlaceholder={
                 <EmptyState
+                  onClearFilters={clearFilters}
                   icon={IconName.Filters}
                   title={
                     selectedPattern ? 'No matching rules' : 'No limit rules'
@@ -747,19 +750,9 @@ function Component() {
                   setDeletingRule,
                 )
               }
-              onRowAction={(key) => {
-                const row = rows.find((item) => item.id === String(key));
-                if (row) navigate(row.href);
-              }}
+              rowHref={(row) => row.href}
               rowClassName="transition-none [content-visibility:auto]"
             />
-            {!rules.isFetching && (
-              <LimitListTruncation
-                hasMore={Boolean(rules.data?.hasMore)}
-                totalItems={rows.length}
-                label="rules"
-              />
-            )}
           </ContentPanelSection>
         </ContentPanelBody>
       </ContentPanel>

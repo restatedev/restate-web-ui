@@ -1,10 +1,10 @@
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Spinner } from '@restate/ui-loading';
-import { Cell } from '@restate/ui-table';
+import { Cell } from './Row';
 import { RelativeDate } from '@restate/ui-tooltip';
 import { formatNumber } from '@restate/util-intl';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 export type LoadMoreState =
   | {
@@ -38,35 +38,87 @@ export function isBatchBannerRow<T extends object>(
   return 'batchBanner' in row;
 }
 
+type BatchPage<T> = { rows: T[]; limit: number; fetchedAt?: number };
+
+export function useBatchTable<T extends { id: string }>({
+  pages,
+  hasNextPage,
+  isFetching,
+  isFetchingNextPage,
+  isFetchNextPageError,
+  error,
+  fetchNextPage,
+  unavailableReason,
+}: {
+  pages: (BatchPage<T> | undefined)[] | undefined;
+  hasNextPage: boolean;
+  isFetching: boolean;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  error: Error | null;
+  fetchNextPage: (options: { cancelRefetch: false }) => Promise<unknown>;
+  unavailableReason?: string;
+}) {
+  const last = pages?.at(-1);
+  const isPaused = !!last && last.rows.length < last.limit;
+  const loadMoreState = useMemo<LoadMoreState | undefined>(
+    () =>
+      hasNextPage
+        ? {
+            isAvailable: true,
+            isLoading: isFetchingNextPage,
+            isBusy: isFetching,
+            isPaused,
+            error: isFetchNextPageError ? error : null,
+          }
+        : unavailableReason
+          ? { isAvailable: false, reason: unavailableReason }
+          : undefined,
+    [
+      hasNextPage,
+      isFetchingNextPage,
+      isFetching,
+      isPaused,
+      isFetchNextPageError,
+      error,
+      unavailableReason,
+    ],
+  );
+  const tableItems = useMemo(
+    () => withBatchBanners(pages, loadMoreState),
+    [pages, loadMoreState],
+  );
+  const loadNextPage = useCallback(() => {
+    void fetchNextPage({ cancelRefetch: false });
+  }, [fetchNextPage]);
+
+  return { tableItems, loadMoreState, loadNextPage };
+}
+
 export function withBatchBanners<T extends { id: string }>(
-  pages:
-    | ({ rows: T[]; limit: number; fetchedAt?: number } | undefined)[]
-    | undefined,
+  pages: (BatchPage<T> | undefined)[] | undefined,
   state: LoadMoreState | undefined,
 ) {
   const items: (T | BatchBannerRow)[] = [];
   const shownIds = new Set<string>();
   const loadedPages = (pages ?? []).filter((page) => page !== undefined);
   loadedPages.forEach((page, index) => {
-    const rows =
-      index === 0
-        ? page.rows
-        : page.rows.filter((row) => !shownIds.has(row.id));
-    if (index > 0 && rows.length > 0) {
-      items.push({
-        id: `__batch_${index}__`,
-        batchBanner: {
-          kind: 'loaded',
-          first: shownIds.size + 1,
-          last: shownIds.size + rows.length,
-          loadedAt: page.fetchedAt,
-        },
-      });
-    }
-    for (const row of rows) {
+    const banner = {
+      kind: 'loaded' as const,
+      first: shownIds.size + 1,
+      last: shownIds.size,
+      loadedAt: page.fetchedAt,
+    };
+    for (const row of page.rows) {
+      const previous = shownIds.size;
       shownIds.add(row.id);
+      if (shownIds.size === previous) continue;
+      if (index > 0 && shownIds.size === banner.first) {
+        items.push({ id: `__batch_${index}__`, batchBanner: banner });
+      }
       items.push(row);
     }
+    banner.last = shownIds.size;
   });
   const shown = shownIds.size;
   const pageSize = loadedPages[0]?.limit ?? 250;

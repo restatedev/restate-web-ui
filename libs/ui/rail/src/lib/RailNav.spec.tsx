@@ -50,6 +50,21 @@ describe('RailNav', () => {
     expect(screen.getByRole('button', { name: 'Find a service' })).toBeTruthy();
   });
 
+  it('keeps the active selection discoverable through search', async () => {
+    const user = userEvent.setup();
+    renderNav([groupOf(10)], 'Service5');
+    await user.click(screen.getByRole('button', { name: 'Find a service' }));
+    await user.type(screen.getByRole('searchbox'), 'Service2');
+    await user.click(
+      screen.getByRole('button', { name: /1 selected outside search/ }),
+    );
+    expect(
+      screen
+        .getByRole('link', { name: 'Service5' })
+        .getAttribute('aria-current'),
+    ).toBe('page');
+  });
+
   it('filters the list by the search text', async () => {
     const user = userEvent.setup();
     renderNav([groupOf(12)]);

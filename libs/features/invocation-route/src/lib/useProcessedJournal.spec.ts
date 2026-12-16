@@ -68,6 +68,19 @@ function rows(data: Data, rootId = 'inv_root') {
 }
 
 describe('useProcessedJournal', () => {
+  it('skips raw events without a row renderer before measuring the virtual list', () => {
+    const data = {
+      inv_root: invocation('inv_root', [
+        lifecycle(0, 'Created'),
+        command(1, 0, 'Input'),
+        { index: 2, entry_type: 'Event: SpanStarted' } as JournalEntryV2,
+        { index: 3, entry_type: 'Event: AttemptEnded' } as JournalEntryV2,
+        command(4, 1, 'Run'),
+      ]),
+    } as unknown as Data;
+    expect(rows(data)).toEqual(['0 inv_root Created', '0 inv_root Run']);
+  });
+
   it('nests a sent invocation under its send without repeating who invoked it', () => {
     const data = {
       inv_root: invocation('inv_root', [

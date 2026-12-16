@@ -1,5 +1,21 @@
 export type LastErrorKind = 'journal-mismatch' | 'handler';
 
+export function getJournalErrorKind(
+  error: {
+    relatedRestateErrorCode?: string | null;
+    relatedCommandIndex?: number | null;
+    relatedCommandType?: string | null;
+    error?: { restateCode?: string | null } | null;
+  },
+  parentIndex?: number,
+) {
+  return getLastErrorKind({
+    errorCode: error.relatedRestateErrorCode ?? error.error?.restateCode,
+    relatedCommandIndex: error.relatedCommandIndex ?? parentIndex,
+    relatedCommandType: error.relatedCommandType,
+  });
+}
+
 export function getLastErrorKind({
   errorCode,
   relatedCommandIndex,

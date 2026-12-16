@@ -9,6 +9,7 @@ import { focusRing } from '@restate/ui-focus';
 import { PressEvents } from 'react-aria';
 
 export interface ButtonProps {
+  'aria-busy'?: boolean;
   onClick?: (
     event: Omit<PressEvent, 'target'> & { target: HTMLButtonElement },
   ) => void;
@@ -149,6 +150,13 @@ export const Button = forwardRef<
     <RACButton
       {...props}
       ref={ref}
+      render={
+        props['aria-busy'] === undefined
+          ? undefined
+          : (buttonProps) => (
+              <button {...buttonProps} aria-busy={props['aria-busy']} />
+            )
+      }
       isDisabled={disabled}
       onPress={onClick as PressEvents['onPress']}
       className={composeRenderProps(props.className, (className, renderProps) =>

@@ -1,15 +1,17 @@
+import { RuleOptionsNotice } from './RuleOptionsNotice';
+import { useTableSort } from '@restate/ui-table';
 import {
   useListLimitRules,
   useListUserLimits,
 } from '@restate/data-access-admin-api-hooks';
 import type { components } from '@restate/data-access-admin-api-spec';
 import { useRestateContext } from '@restate/features-restate-context';
-import { Button } from '@restate/ui-button';
 import {
   ContentPanel,
   ContentPanelBody,
   ContentPanelSection,
   ContentPanelToolbar,
+  RefreshButton,
 } from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
 import {
@@ -24,20 +26,17 @@ import {
   useFilterBuilder,
   writeFilterClauses,
 } from '@restate/ui-filter-builder';
-import { Icon, IconName } from '@restate/ui-icons';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
-import { tv } from '@restate/util-styles';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { type SortDescriptor } from 'react-aria-components';
+import { IconName } from '@restate/ui-icons';
+import { useCallback, useMemo, useRef } from 'react';
+
 import { Form, useSearchParams } from 'react-router';
 import { CounterTable } from './CounterTable';
-import { FlowControlHeader, flowControlTabs } from './FlowControlPage';
+import { FlowControlHeader, useFlowControlTabs } from './FlowControlPage';
 import { LIMIT_LIST_QUERY_SIZE } from './limits.constants';
 import {
   LIMIT_COUNTER_FILTER_SCHEMA,
   toLimitCounterFilters,
 } from './limits.counterFilters';
-import { LimitListTruncation } from './LimitListTruncation';
 import {
   LimitRuleFilterOption,
   LimitRuleFilterValue,
@@ -52,23 +51,24 @@ import {
   selectedLimitCounterRule,
 } from './navigation';
 
-const refreshIconStyles = tv({
-  base: 'h-3.5 w-3.5',
-  variants: { isFetching: { true: 'animate-spin' } },
-});
+const TABLE_SORT = {
+  columns: ['usage', 'pattern', 'waiting', 'counter'],
+  initial: { column: 'waiting', direction: 'descending' },
+} as const;
 
 const RULE_OPTIONS_REQUEST = {
   sort: { field: 'pattern' as const, order: 'ASC' as const },
   limit: LIMIT_LIST_QUERY_SIZE,
 };
 
-type CounterSortField = 'usage' | 'pattern' | 'waiting';
+type CounterSortField = 'counter' | 'usage' | 'pattern' | 'waiting';
 type ListLimitCountersRequestBody =
   components['schemas']['ListLimitCountersRequestBody'];
 
 function CountersComponent() {
   const { baseUrl } = useRestateContext();
   const [searchParams, setSearchParams] = useSearchParams();
+  const tabs = useFlowControlTabs(baseUrl, 'counters');
   const searchString = searchParams.toString();
   const ruleSelection = parseLimitCounterRuleSelection(
     searchParams.get(LIMIT_COUNTER_RULE_QUERY_PARAM),
@@ -138,12 +138,7 @@ function CountersComponent() {
       0,
     );
   }, []);
-  const [sortDescriptor, setSortDescriptor] = useState<
-    SortDescriptor | undefined
-  >({
-    column: 'waiting',
-    direction: 'descending' as const,
-  });
+  const [sortDescriptor, setSortDescriptor] = useTableSort(TABLE_SORT);
   const filters = useMemo(
     () => toLimitCounterFilters(committedCounterFilters),
     [committedCounterFilters],
@@ -169,8 +164,7 @@ function CountersComponent() {
     }),
     [commonRequest, ruleSelection, selectedRule],
   );
-  const counters = useListUserLimits(counterRequest);
-  const allCounters = counters.data?.limits ?? [];
+  const counters = useListUserLimits(counterRequest, { paginated: true });
   const renderRuleValue = useCallback((item: QueryClause<QueryClauseType>) => {
     const value =
       typeof item.value.value === 'string'
@@ -204,6 +198,13 @@ function CountersComponent() {
   );
   const hasFilters = filters.length > 0;
   const hasFilteredResults = hasFilters || ruleSelection !== ALL_LIMIT_COUNTERS;
+  const clearFilters = hasFilteredResults
+    ? () => {
+        const next = writeFilterClauses(searchParams, []);
+        next.set(LIMIT_COUNTER_RULE_QUERY_PARAM, ALL_LIMIT_COUNTERS);
+        setSearchParams(next, { preventScrollReset: true });
+      }
+    : undefined;
   const emptyTitle = hasFilters
     ? 'No matching limit counters'
     : selectedRule
@@ -218,12 +219,25 @@ function CountersComponent() {
       : ruleSelection === ANY_RULE_LIMIT_COUNTERS
         ? 'No active limit counters currently match a configured rule.'
         : 'Limit counters appear while matching invocations are active.';
-  const isFetching = counters.isFetching || rules.isFetching;
+  const isFetching =
+    counters.isFetching || counters.isFetchingNextPage || rules.isFetching;
+  const hasMoreOptions = Boolean(rules.data?.hasMore);
+  const applyPattern = (input: string) => {
+    const pattern = input.trim();
+    if (!pattern) return false;
+    const next = new URLSearchParams(searchParams);
+    next.set(
+      LIMIT_COUNTER_RULE_QUERY_PARAM,
+      limitCounterRuleSelection(pattern),
+    );
+    setSearchParams(next, { preventScrollReset: true });
+    return true;
+  };
   const pageToolbar = (
     <>
       <Form
         ref={formRef}
-        className="min-w-0 flex-auto max-sm:basis-full"
+        className="min-w-0 flex-auto"
         onSubmit={(event) => {
           event.preventDefault();
           const ruleFilter = query.getItem(LIMIT_COUNTER_RULE_QUERY_PARAM);
@@ -254,19 +268,11 @@ function CountersComponent() {
             variant="toolbar"
             placeholder="Filter limit counters…"
             title="Limit counter filters"
+            onInputSubmit={hasMoreOptions ? applyPattern : undefined}
+            inputSubmitLabel={() => 'Match pattern'}
             onItemRemove={scheduleSubmit}
-            onClear={
-              hasFilteredResults
-                ? () => {
-                    const next = writeFilterClauses(searchParams, []);
-                    next.set(
-                      LIMIT_COUNTER_RULE_QUERY_PARAM,
-                      ALL_LIMIT_COUNTERS,
-                    );
-                    setSearchParams(next, { preventScrollReset: true });
-                  }
-                : undefined
-            }
+            onClear={clearFilters}
+            clearLabel="Clear filters and include counters without rules"
           >
             {(props) => {
               const isRule = props.item.id === LIMIT_COUNTER_RULE_QUERY_PARAM;
@@ -285,70 +291,46 @@ function CountersComponent() {
           </AddFilterTrigger>
         </FilterBuilder>
       </Form>
-      <Tooltip>
-        <TooltipTrigger>
-          <Button
-            type="button"
-            variant="icon"
-            aria-label={
-              isFetching
-                ? 'Refreshing limit counters'
-                : 'Refresh limit counters'
-            }
-            size="lg"
-            onClick={() => {
-              void counters.refetch();
-              void rules.refetch();
-            }}
-            disabled={isFetching}
-          >
-            <Icon
-              name={IconName.Retry}
-              className={refreshIconStyles({
-                isFetching,
-              })}
-            />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent size="sm">Refresh limit counters</TooltipContent>
-      </Tooltip>
+      <RefreshButton
+        isFetching={isFetching}
+        label="Refresh limit counters"
+        busyLabel="Refreshing limit counters"
+        onClick={() => {
+          void counters.refetch();
+          void rules.refetch();
+        }}
+      />
     </>
   );
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <FlowControlHeader />
-      <ContentPanel tabs={flowControlTabs(baseUrl, 'counters')}>
-        <ContentPanelToolbar variant="search" className="max-sm:flex-wrap">
+      <ContentPanel tabs={tabs}>
+        <ContentPanelToolbar variant="search">
           {pageToolbar}
         </ContentPanelToolbar>
         <ContentPanelBody bottomSpace>
           <ContentPanelSection flush>
+            {hasMoreOptions && <RuleOptionsNotice count={ruleOptions.length} />}
             <CounterTable
               ariaLabel="Limit counters"
-              counters={allCounters}
+              counters={counters}
               baseUrl={baseUrl}
               variant="all"
-              isLoading={counters.isFetching}
-              error={counters.error as Error | null}
               dependencies={[searchString, ruleSelection, counters.isFetching]}
               sortDescriptor={sortDescriptor}
               onSortChange={setSortDescriptor}
               emptyPlaceholder={
                 <EmptyState
+                  onClearFilters={clearFilters}
+                  clearLabel="Show all counters"
                   icon={hasFilters ? IconName.Search : IconName.Gauge}
                   title={emptyTitle}
                   description={emptyDescription}
                 />
               }
             />
-            {!counters.isFetching && (
-              <LimitListTruncation
-                hasMore={Boolean(counters.data?.hasMore)}
-                totalItems={allCounters.length}
-                label="limit counters"
-              />
-            )}
           </ContentPanelSection>
         </ContentPanelBody>
       </ContentPanel>

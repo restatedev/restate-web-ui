@@ -35,12 +35,18 @@ describe('getRetryLimit', () => {
   it('counts the failed attempts against the limit and says what happens after', () => {
     const limit = getRetryLimit(10, policy);
     expect(limit && formatRetryLimit(limit)).toBe(
-      '10 of 70 attempts failed · then pauses',
+      '10 of 70 attempts failed · 60 attempts left · then pauses',
     );
     const kill = getRetryLimit(10, { ...policy, onMaxAttempts: 'Kill' });
     expect(kill && formatRetryLimit(kill)).toBe(
-      '10 of 70 attempts failed · then gets killed',
+      '10 of 70 attempts failed · 60 attempts left · then gets killed',
     );
+  });
+
+  it('never shows negative attempts after a policy change', () => {
+    expect(getRetryLimit(71, policy)?.remaining).toBe(0);
+    const limit = getRetryLimit(69, policy);
+    expect(limit && formatRetryLimit(limit)).toContain('1 attempt left');
   });
 
   it('says no limit when the policy has none', () => {

@@ -1,19 +1,21 @@
+import { useTableSort } from '@restate/ui-table';
 import {
   createContext,
-  type Dispatch,
   type ReactNode,
-  type SetStateAction,
   use,
   useCallback,
   useMemo,
-  useRef,
-  useState,
   useTransition,
+  useState,
 } from 'react';
 import type { SortDescriptor } from 'react-aria-components';
 import { useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { isOverviewRefreshQuery } from '@restate/data-access-admin-api';
+import { usesStatsTables } from '@restate/data-access-query';
+import {
+  useFeatures,
+  isOverviewRefreshQuery,
+} from '@restate/data-access-admin-api';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
   HANDLER_QUERY_PARAM,
@@ -41,23 +43,37 @@ const PRESERVE_PARAMS = [
 type OverviewContextValue = ReturnType<typeof useOverviewData> & {
   baseUrl: string;
   filter: string;
-  setFilter: Dispatch<SetStateAction<string>>;
+  setFilter: (value: string) => void;
   linkParams: URLSearchParams;
   resolvedServiceSortDescriptor: SortDescriptor;
   resolvedDeploymentSortDescriptor: SortDescriptor;
-  setServiceSortDescriptor: Dispatch<SetStateAction<SortDescriptor | null>>;
-  setDeploymentSortDescriptor: Dispatch<SetStateAction<SortDescriptor | null>>;
+  setServiceSortDescriptor: (value: SortDescriptor | null) => void;
+  setDeploymentSortDescriptor: (value: SortDescriptor | null) => void;
   mode: OverviewMode;
   triggerManualRefresh: () => void;
 };
 
 const OverviewContext = createContext<OverviewContextValue>(null as never);
-const DEFAUTL_SORT = {
+const DEFAULT_SORT = {
   column: 'created_at',
   direction: 'descending',
 } as const;
+const SERVICE_SORT = {
+  param: 'serviceSort',
+  columns: ['name', 'health', 'invocations', 'created_at'],
+};
+const DEPLOYMENT_SORT = {
+  param: 'deploymentSort',
+  columns: ['deployment', 'status', 'invocations', 'created_at'],
+};
+
+const DEPLOYMENT_SORT_WITHOUT_STATS = {
+  ...DEPLOYMENT_SORT,
+  columns: DEPLOYMENT_SORT.columns.filter((id) => id !== 'invocations'),
+};
+
 export function OverviewProvider({ children }: { children: ReactNode }) {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const mode = getOverviewMode(searchParams.get(OVERVIEW_MODE_PARAM));
   const overviewData = useOverviewData({
     deploymentStatusEnabled: mode === 'deployments',
@@ -78,23 +94,34 @@ export function OverviewProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
   const isSummaryLoading = overviewData.isSummaryLoading || isManualRefreshing;
 
-  const initialSortRef = useRef<SortDescriptor | null>(null);
-  if (
-    !initialSortRef.current &&
-    !overviewData.isSummaryLoading &&
-    !overviewData.isSummaryError
-  ) {
-    initialSortRef.current = {
-      column: 'created_at',
-      direction: 'descending',
-    };
-  }
-
   const [serviceSortDescriptor, setServiceSortDescriptor] =
-    useState<SortDescriptor | null>(null);
-  const [deploymentSortDescriptor, setDeploymentSortDescriptor] =
-    useState<SortDescriptor | null>(null);
-  const [filter, setFilter] = useState('');
+    useTableSort(SERVICE_SORT);
+  const hasStats = usesStatsTables({ features: useFeatures() });
+  const [deploymentSortDescriptor, setDeploymentSortDescriptor] = useTableSort(
+    hasStats ? DEPLOYMENT_SORT : DEPLOYMENT_SORT_WITHOUT_STATS,
+  );
+  const currentSearch = searchParams.get('search') ?? '';
+  const [filter, setDraft] = useState(currentSearch);
+  const [previousSearch, setPreviousSearch] = useState(currentSearch);
+  if (currentSearch !== previousSearch) {
+    setPreviousSearch(currentSearch);
+    setDraft(currentSearch);
+  }
+  const setFilter = useCallback(
+    (value: string) => {
+      setDraft(value);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (value) next.set('search', value);
+          else next.delete('search');
+          return next;
+        },
+        { replace: true, preventScrollReset: true, flushSync: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   const appliedFilters = overviewData.appliedFilters;
   const linkParams = useMemo(() => {
@@ -109,10 +136,9 @@ export function OverviewProvider({ children }: { children: ReactNode }) {
     return next;
   }, [appliedFilters, searchParams]);
 
-  const resolvedServiceSortDescriptor =
-    serviceSortDescriptor ?? initialSortRef.current ?? DEFAUTL_SORT;
+  const resolvedServiceSortDescriptor = serviceSortDescriptor ?? DEFAULT_SORT;
   const resolvedDeploymentSortDescriptor =
-    deploymentSortDescriptor ?? DEFAUTL_SORT;
+    deploymentSortDescriptor ?? DEFAULT_SORT;
 
   const value = useMemo(
     () => ({
@@ -134,6 +160,9 @@ export function OverviewProvider({ children }: { children: ReactNode }) {
       isSummaryLoading,
       baseUrl,
       filter,
+      setFilter,
+      setServiceSortDescriptor,
+      setDeploymentSortDescriptor,
       linkParams,
       resolvedServiceSortDescriptor,
       resolvedDeploymentSortDescriptor,

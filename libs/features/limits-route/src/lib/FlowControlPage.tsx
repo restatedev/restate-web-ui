@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { useLocation } from 'react-router';
 import type { ContentPanelTabs } from '@restate/ui-content-panel';
 import { Icon, IconName } from '@restate/ui-icons';
 import { ListPageHeader } from '@restate/ui-layout';
@@ -5,10 +7,32 @@ import { Link } from '@restate/ui-link';
 
 export type FlowControlTabId = 'rules' | 'counters' | 'vqueues';
 
-export function flowControlTabs(
+const tabSearches = new Map<string, string>();
+
+export function rememberTabSearch(search: string) {
+  const result = new URLSearchParams();
+  for (const [key, value] of new URLSearchParams(search)) {
+    if (key.startsWith('filter_') || key === 'sort' || key === 'rule')
+      result.append(key, value);
+  }
+  return result.size ? '?' + result.toString() : '';
+}
+
+export function useFlowControlTabs(
   baseUrl: string,
   selectedId: FlowControlTabId,
 ): ContentPanelTabs {
+  const { search } = useLocation();
+  const path = (id: FlowControlTabId) => `${baseUrl}/flow-control/${id}`;
+  const current = path(selectedId);
+  useEffect(() => {
+    tabSearches.set(current, rememberTabSearch(search));
+  }, [current, search]);
+  const href = (id: FlowControlTabId) =>
+    path(id) +
+    (selectedId === id
+      ? rememberTabSearch(search)
+      : (tabSearches.get(path(id)) ?? ''));
   return {
     selectedId,
     items: [
@@ -20,7 +44,7 @@ export function flowControlTabs(
             Rules
           </>
         ),
-        href: `${baseUrl}/flow-control/rules`,
+        href: href('rules'),
       },
       {
         id: 'counters',
@@ -30,7 +54,7 @@ export function flowControlTabs(
             Limit counters
           </>
         ),
-        href: `${baseUrl}/flow-control/counters`,
+        href: href('counters'),
       },
       {
         id: 'vqueues',
@@ -40,7 +64,7 @@ export function flowControlTabs(
             VQueues
           </>
         ),
-        href: `${baseUrl}/flow-control/vqueues`,
+        href: href('vqueues'),
       },
     ],
   };

@@ -39,6 +39,23 @@ describe('TruncateMiddle', () => {
     ).toBe('min(5ch, 100%)');
   });
 
+  it('uses the available pixels for proportional keys and preserves graphemes', () => {
+    const { container } = render(
+      <TruncateMiddle
+        text="customer-👩‍💻é1"
+        start={3}
+        end={3}
+        monospace={false}
+      />,
+    );
+    expect(container.firstElementChild?.classList.contains('max-w-full')).toBe(
+      true,
+    );
+    expect(container.firstElementChild?.lastElementChild?.textContent).toBe(
+      '👩‍💻é1',
+    );
+  });
+
   it('renders short text as is', () => {
     const { container } = render(<TruncateMiddle text="inv_12345678" />);
 

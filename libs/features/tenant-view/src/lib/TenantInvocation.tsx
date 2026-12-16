@@ -42,8 +42,8 @@ export function TenantInvocation({
           key={`${scope}:${invocationId}`}
           invocationId={invocationId}
         />
+        <InvocationActions />
       </BreadcrumbsProvider>
-      <InvocationActions />
     </ServiceTargetProvider>
   );
 }
@@ -68,6 +68,7 @@ function TenantInvocationContent({ invocationId }: { invocationId: string }) {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
         <h1 className="sr-only">Invocation {invocationId}</h1>
         <InvocationStatusHeader
+          mobileSticky="trail"
           actions={
             <Actions
               invocation={data}

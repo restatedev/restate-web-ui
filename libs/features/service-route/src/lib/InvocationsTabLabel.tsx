@@ -11,7 +11,7 @@ export function InvocationsTabLabel({
   isLoading: boolean;
 }) {
   return (
-    <span className="flex items-center gap-1.5">
+    <span className="flex items-center gap-1.5 max-md:max-h-5 max-md:flex-wrap max-md:overflow-hidden">
       Invocations
       <TabCountBadge badge={badge} isLoading={isLoading} />
     </span>

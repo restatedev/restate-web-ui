@@ -15,6 +15,7 @@ export {
   type RailNavProps,
 } from './lib/RailNav';
 export {
+  HiddenRailSelection,
   matchesRailSearch,
   RAIL_SEARCH_FROM,
   RailSearchButton,

@@ -1,11 +1,9 @@
 import { useInvocationSearchParams } from './useInvocationSearchParams';
-import { Button, SubmitButton } from '@restate/ui-button';
-import { PanelTable, PanelTableColumn } from '@restate/ui-table';
 import {
-  DropdownItem,
-  DropdownMenu,
-  DropdownSection,
-} from '@restate/ui-dropdown';
+  useInvocationListOrigin,
+  useInvocationListPosition,
+} from './useInvocationListPosition';
+import { Button, SubmitButton } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import {
   COLUMN_QUERY_PREFIX,
@@ -66,7 +64,6 @@ import {
   Form,
   redirect,
   ShouldRevalidateFunctionArgs,
-  useHref,
   useNavigate,
   useNavigation,
 } from 'react-router';
@@ -93,6 +90,8 @@ import {
 } from '@restate/util-panel';
 import {
   deriveSortFromUrl,
+  invocationHeaderSort,
+  invocationSortFromHeader,
   getDefaultSort,
   getFormUrlSignature,
   isNoSort,
@@ -116,19 +115,19 @@ import {
   isInvocationListSnapshotComplete,
   resolveInvocationPopulationCount,
 } from './invocationSummaryMatchCount';
-import { RefreshButton } from './RefreshButton';
+import { RefreshButton } from '@restate/ui-content-panel';
 import { NewInvocationsPill } from './NewInvocationsPill';
 import { NO_NEW_INVOCATIONS } from './newInvocationCounts';
 import { useNewInvocationsPoller } from './useNewInvocationsPoller';
-import { ViewMenu } from './ViewMenu';
+import { ScanMenu } from './ScanMenu';
 import {
+  PanelTable,
+  PanelTableColumn,
   BatchBannerCell,
-  type BatchBannerRow,
   isBatchBannerRow,
   LoadMoreButton,
-  type LoadMoreState,
-  withBatchBanners,
-} from './BatchBanner';
+  useBatchTable,
+} from '@restate/ui-table';
 import { CountsDisagreeEmptyState } from './resultsNotice';
 import {
   INVOCATION_TABLE_COLUMN_CONFIG,
@@ -136,13 +135,13 @@ import {
   isVqueueEntry,
   VqueueEntryCell,
 } from '@restate/features-invocation-ui';
+import { INVOCATION_SUMMARY_STAGES } from '@restate/data-access-admin-api-spec';
 import { hasStatusFilter, renameLegacyStatusFilterParam } from './statusFilter';
 import { showInfoNotification } from '@restate/ui-notification';
 import { groupFilterFields } from './rail/filterGroups';
 import {
   parseServiceIds,
   parseStatuses,
-  statusesInStages,
   withoutFiltersHref,
 } from './rail/model';
 import { RailInfoButton, useIsRailVisible } from '@restate/ui-rail';
@@ -158,12 +157,12 @@ import {
 
 const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   id: INVOCATION_TABLE_COLUMN_CONFIG.id.defaultWidth,
-  vqueue_id: INVOCATION_TABLE_COLUMN_CONFIG.id.defaultWidth,
+  vqueue_id: INVOCATION_TABLE_COLUMN_CONFIG.vqueue_id.defaultWidth,
   limit_key: INVOCATION_TABLE_COLUMN_CONFIG.limit_key.defaultWidth,
   created_at: INVOCATION_TABLE_COLUMN_CONFIG.created_at.defaultWidth,
-  modified_at: 200,
+  modified_at: INVOCATION_TABLE_COLUMN_CONFIG.modified_at.defaultWidth,
   transitioned_at: 112,
-  duration: 110,
+  duration: INVOCATION_TABLE_COLUMN_CONFIG.duration.defaultWidth,
   scheduled_at: 110,
   scheduled_start_at: 110,
   running_at: 110,
@@ -175,7 +174,6 @@ const COMPACT_COLUMN_WIDTH: Partial<
   Record<ColumnKey, PanelTableColumn<ColumnKey>['defaultWidth']>
 > = {
   id: 152,
-  modified_at: 100,
   duration: 72,
   target: '3fr',
   status: '2fr',
@@ -186,7 +184,6 @@ const COMPACT_MIN_COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   status: 205,
 };
 const SUMMARY_MAX_AGE_MS = 30_000;
-const SUMMARY_STAGES = ['inbox', 'running', 'suspended', 'paused', 'finished'];
 const MIN_COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   status: INVOCATION_TABLE_COLUMN_CONFIG.status.minWidth,
   target: INVOCATION_TABLE_COLUMN_CONFIG.target.minWidth,
@@ -343,12 +340,7 @@ function Component() {
   const queryClient = useQueryClient();
   const { saveLastQuery } = useInvocationsLastQuery();
   const { setRecent } = useInvocationsRecent();
-  const {
-    selectedColumns,
-    setSelectedColumns,
-    sortedColumnsList,
-    availableColumnNames,
-  } = useColumns();
+  const { selectedColumns, sortedColumnsList, columnSelection } = useColumns();
   const submitRef = useSubmitShortcut();
   const refocusFilterRef = useRef(false);
   const { schema, subscriptions, isLoading, listInvocationsParameters } =
@@ -371,9 +363,10 @@ function Component() {
     () => getInvocationPreset(new URLSearchParams(searchString)),
     [searchString],
   );
+  const { origin, pagesOnLeave } = useInvocationListOrigin();
   const [listSampledOverride, setListSampledOverride] = useState<
     boolean | null
-  >(null);
+  >(origin?.sampledOverride ?? null);
   const urlScan = searchParams.get(SCAN_QUERY_PARAM);
   const listSampled =
     (urlScan === 'partial' ? true : urlScan === 'complete' ? false : null) ??
@@ -381,6 +374,12 @@ function Component() {
     invocationsListOptions.listSampledDefaultByPreset[listPreset] ??
     listSampledDefault;
 
+  const summary = useInvocationSummary({
+    filters: listInvocationsParameters.filters,
+    countMode: 'estimate',
+    breakdownSampleSize,
+    enabled: !isLoading,
+  });
   const {
     data: summaryData,
     byStage,
@@ -395,17 +394,12 @@ function Component() {
     isBreakdownLoading,
     isBreakdownError,
     queryDurationMs: summaryQueryDurationMs,
-  } = useInvocationSummary({
-    filters: listInvocationsParameters.filters,
-    countMode: 'estimate',
-    breakdownSampleSize,
-    enabled: !isLoading,
-  });
+  } = summary;
   const lastListFetchKey = useRef<string | undefined>(undefined);
   const [listFetchStartedAt, setListFetchStartedAt] = useState(0);
   const [listRefreshCount, setListRefreshCount] = useState(0);
   const hasSummaryError =
-    isSummaryQueryError || SUMMARY_STAGES.some(isBreakdownError);
+    isSummaryQueryError || INVOCATION_SUMMARY_STAGES.some(isBreakdownError);
   const refreshSummaryOnRefetch = useCallback(
     (queryKey: readonly unknown[]) => {
       const key = JSON.stringify(queryKey);
@@ -422,20 +416,26 @@ function Component() {
     },
     [hasSummaryError, refreshSummary, summaryUpdatedAt],
   );
-  const pendingStatuses = statusesInStages(
-    SUMMARY_STAGES.filter(isBreakdownLoading),
-  );
-  const unavailableStatuses = statusesInStages(
-    isSummaryQueryError && !summaryData
-      ? SUMMARY_STAGES
-      : SUMMARY_STAGES.filter(isBreakdownError),
-  );
   const isStageSummaryLoading =
     (isLoading || isStageSummaryQueryLoading) && !healthError;
   const isSummaryError = isSummaryQueryError || Boolean(healthError);
   const { data: deploymentsData } = useListDeployments();
   const hasActiveFilters = Array.from(searchParams.keys()).some((key) =>
     key.startsWith(FILTER_QUERY_PREFIX),
+  );
+  const list = useListInvocationsV2(
+    {
+      ...listInvocationsParameters,
+      mode: listSampled ? { type: 'sampled', sampleSize } : { type: 'exact' },
+    },
+    {
+      refetchOnReconnect: false,
+      staleTime: origin ? SUMMARY_MAX_AGE_MS : 0,
+      refetchOnWindowFocus: false,
+      pagesOnLeave,
+      onFetchStart: refreshSummaryOnRefetch,
+      enabled: !isLoading,
+    },
   );
   const {
     dataUpdatedAt,
@@ -447,23 +447,9 @@ function Component() {
     isFetching: isFetchingAnyPage,
     isFetchingNextPage,
     isFetchNextPageError,
-    hasNextPage,
-    fetchNextPage,
     queryKey,
     refetch,
-  } = useListInvocationsV2(
-    {
-      ...listInvocationsParameters,
-      mode: listSampled ? { type: 'sampled', sampleSize } : { type: 'exact' },
-    },
-    {
-      refetchOnReconnect: false,
-      staleTime: 0,
-      refetchOnWindowFocus: false,
-      onFetchStart: refreshSummaryOnRefetch,
-      enabled: !isLoading,
-    },
-  );
+  } = list;
   const isFetching = isFetchingAnyPage && !isFetchingNextPage;
   const pageError = isFetchNextPageError ? null : error;
   const listError = pageError ?? healthError;
@@ -529,7 +515,7 @@ function Component() {
     summaryData !== undefined &&
     !isSummaryFetching &&
     !hasSummaryError &&
-    !SUMMARY_STAGES.some(isBreakdownLoading);
+    !INVOCATION_SUMMARY_STAGES.some(isBreakdownLoading);
   const newInvocations = useNewInvocationsPoller({
     filters: listInvocationsParameters.filters,
     breakdownSampleSize,
@@ -568,9 +554,6 @@ function Component() {
   const actionsTotalDisplay = `${totalAccuracy === 'estimate' ? '~' : ''}${formatNumber(effectiveTotal, true)}${totalAccuracy === 'lower-bound' ? '+' : ''}`;
   const offerCompleteScan =
     listSampled && (Boolean(data?.isPartial) || effectiveTotal > 0);
-  const displayedStageCountsArePartial = Boolean(
-    summaryData?.stageCountsArePartial,
-  );
   const countsDisagree = doInvocationCountsDisagree({
     isSettled:
       !isFetching &&
@@ -675,14 +658,7 @@ function Component() {
     canSortByLastTransition,
     getDefaultSort(transitionSort),
   );
-  const headerSortDescriptor: SortDescriptor | undefined =
-    listSortSelection.field === SORT_NONE
-      ? undefined
-      : {
-          column: listSortSelection.field,
-          direction:
-            listSortSelection.order === 'ASC' ? 'ascending' : 'descending',
-        };
+  const headerSortDescriptor = invocationHeaderSort(listSortSelection);
   const changeSort = (sort: SortSelection) => {
     const next = new URLSearchParams(searchParams);
     if (sort.field === SORT_NONE) {
@@ -696,17 +672,7 @@ function Component() {
     setSearchParams(next, { preventScrollReset: true });
   };
   const changeHeaderSort = (descriptor: SortDescriptor | undefined) =>
-    changeSort(
-      descriptor
-        ? {
-            field:
-              descriptor.column === 'transitioned_at'
-                ? 'transitioned_at'
-                : 'created_at',
-            order: descriptor.direction === 'ascending' ? 'ASC' : 'DESC',
-          }
-        : { field: SORT_NONE, order: 'DESC' },
-    );
+    changeSort(invocationSortFromHeader(descriptor));
   const {
     selectedIds: selectedInvocationIds,
     setSelectedIds: setSelectedInvocationIds,
@@ -717,45 +683,32 @@ function Component() {
     () => 'hash' + (firstPage?.rows ?? []).map(({ id }) => id).join(''),
     [firstPage],
   );
-  const hasListSort = Boolean(listSort);
-  const lastPage = pages?.at(-1);
-  const isLastBatchShort =
-    lastPage !== undefined && lastPage.rows.length < lastPage.limit;
-  const loadMoreState = useMemo<LoadMoreState | undefined>(
-    () =>
-      hasNextPage
-        ? {
-            isAvailable: true,
-            isLoading: isFetchingNextPage,
-            isBusy: isFetchingAnyPage,
-            isPaused: isLastBatchShort,
-            error: isFetchNextPageError ? error : null,
-          }
-        : !data || data.rows.length < data.limit
-          ? undefined
-          : !hasListSort
-            ? { isAvailable: false, reason: 'Sort the list to load more' }
-            : listSampled
-              ? {
-                  isAvailable: false,
-                  reason: 'Run a complete scan to load more',
-                }
-              : undefined,
-    [
-      hasNextPage,
-      isFetchingNextPage,
-      isFetchingAnyPage,
-      isLastBatchShort,
-      isFetchNextPageError,
-      error,
-      data,
-      hasListSort,
-      listSampled,
-    ],
-  );
-  const tableItems = useMemo<
-    (NonNullable<typeof listRows>[number] | BatchBannerRow)[]
-  >(() => withBatchBanners(pages, loadMoreState), [pages, loadMoreState]);
+  const { tableItems, loadMoreState, loadNextPage } = useBatchTable({
+    ...list,
+    unavailableReason:
+      !data || data.rows.length < data.limit
+        ? undefined
+        : !listSort
+          ? 'Sort the list to load more'
+          : listSampled
+            ? 'Run a complete scan to load more'
+            : undefined,
+  });
+  useInvocationListPosition({
+    origin,
+    queryKey,
+    sampledOverride: listSampledOverride,
+    tableItems,
+    pages,
+    waiting:
+      isLoading ||
+      list.isPending ||
+      isFetchingAnyPage ||
+      isQueryNavigationPending,
+    failed: Boolean(listError) || isFetchNextPageError,
+    hasNextPage: list.hasNextPage,
+    fetchNextPage: list.fetchNextPage,
+  });
   const entryRowIds = useMemo(
     () =>
       tableItems
@@ -765,10 +718,6 @@ function Component() {
   );
   const firstInvocation = listRows?.find((row) => !isVqueueEntry(row));
   const firstColumnId = sortedColumnsList[0]?.id;
-  const loadNextPage = useCallback(() => {
-    void fetchNextPage({ cancelRefetch: false });
-  }, [fetchNextPage]);
-
   const panelColumns = useMemo<PanelTableColumn<ColumnKey>[]>(
     () =>
       sortedColumnsList.map((col) =>
@@ -801,30 +750,6 @@ function Component() {
     [sortedColumnsList, canSortByLastTransition],
   );
 
-  const navigate = useNavigate();
-  const basePath = useHref('/');
-  const isModifierPressed = useRef(false);
-
-  useEffect(() => {
-    const isMac = navigator.platform.toUpperCase().includes('MAC');
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (isMac ? e.metaKey : e.ctrlKey) {
-        isModifierPressed.current = true;
-      }
-    };
-    const handleKeyUp = (e: KeyboardEvent) => {
-      if (isMac ? !e.metaKey : !e.ctrlKey) {
-        isModifierPressed.current = false;
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-    };
-  }, []);
-
   useEffect(() => {
     const restorableSearchParams = stripTransientQueryParams(searchParams);
     saveLastQuery(restorableSearchParams);
@@ -847,24 +772,6 @@ function Component() {
         }}
       />
     ) : undefined;
-  const columnsSection = (
-    <DropdownSection title="Columns">
-      <DropdownMenu
-        multiple
-        selectable
-        selectedItems={selectedColumns}
-        onSelect={setSelectedColumns}
-      >
-        {Object.entries(availableColumnNames)
-          .filter(([key]) => key !== 'actions')
-          .map(([key, name]) => (
-            <DropdownItem key={key} value={key}>
-              {name}
-            </DropdownItem>
-          ))}
-      </DropdownMenu>
-    </DropdownSection>
-  );
   const toolbarControls = (
     <>
       <Sort
@@ -879,25 +786,25 @@ function Component() {
           ({ field }) => field,
         )}
       />
-      <ViewMenu
+      <ScanMenu
         scan={listSampled ? 'partial' : 'complete'}
         onScanChange={(scan) => changeListMode(scan === 'partial')}
-      >
-        {columnsSection}
-      </ViewMenu>
-      {/* Share the batch menu with tenant view while preserving the main list's counts and filter schema. */}
-      <InvocationBatchActions
-        invocationIds={Array.from(selectedInvocationIds)}
-        filters={listInvocationsParameters.filters ?? []}
-        schema={schema}
-        totalCount={effectiveTotal}
-        totalCountLabel={actionsTotalDisplay}
       />
-      <RefreshButton
-        isFetching={isFetching || isSummaryFetching}
-        label="Refresh invocations"
-        onClick={() => void refreshList()}
-      />
+      <div className="flex items-center justify-end gap-[inherit] max-md:min-w-46 max-md:pointer-coarse:min-w-49">
+        <InvocationBatchActions
+          invocationIds={Array.from(selectedInvocationIds)}
+          filters={listInvocationsParameters.filters ?? []}
+          schema={schema}
+          totalCount={effectiveTotal}
+          totalCountLabel={actionsTotalDisplay}
+        />
+        <RefreshButton
+          isFetching={isFetching || isSummaryFetching}
+          label="Refresh invocations"
+          busyLabel="Refreshing invocations"
+          onClick={() => void refreshList()}
+        />
+      </div>
     </>
   );
   const tableElement = (
@@ -908,29 +815,21 @@ function Component() {
           bodyHeadingHeight={36}
           caption={tableCaption}
           columns={panelColumns}
+          columnSelection={columnSelection}
           sortDescriptor={headerSortDescriptor}
           onSortChange={changeHeaderSort}
           columnWidthsStorageKey="invocations-user-col-widths"
           items={tableItems}
+          rowDataAttributes={(row) => ({ 'data-invocation-list-id': row.id })}
           selectionMode="multiple"
           selectedKeys={selectedInvocationIds}
           disabledKeys={entryRowIds}
           onSelectionChange={(keys) =>
             setSelectedInvocationIds(keys as Set<string>)
           }
-          onRowAction={(key) => {
-            const { pathname, search } = invocationRouteLocation(
-              baseUrl,
-              String(key),
-              searchParams,
-            );
-            if (isModifierPressed.current) {
-              const fullPath = `${basePath}${pathname}`.replace('//', '/');
-              window.open(`${fullPath}${search ? `?${search}` : ''}`, '_blank');
-            } else {
-              navigate({ pathname, search });
-            }
-          }}
+          getRowHref={(key) =>
+            invocationRouteLocation(baseUrl, String(key), searchParams)
+          }
           bodyKey={hash}
           bodyDependencies={[selectedColumns, listError]}
           isLoading={
@@ -1100,16 +999,9 @@ function Component() {
           }
           onboarding={onboardingElement}
           services={serviceTabs}
-          byStage={byStage}
-          byStatus={byStatus}
-          pendingStatuses={pendingStatuses}
-          unavailableStatuses={unavailableStatuses}
-          countsError={
-            isSummaryQueryError ? (summaryData ? 'refresh' : 'load') : undefined
-          }
+          summary={summary}
           isSummaryLoading={isStageSummaryLoading}
           isSummaryFetching={isSummaryFetching || isQueryNavigationPending}
-          countsArePartial={displayedStageCountsArePartial}
           searchParams={searchParams}
           listResets={listResets}
           baseUrl={baseUrl}
@@ -1224,7 +1116,7 @@ function InlineFilterChip(
 
 const inlineFilterStyles = tv({
   slots: {
-    form: 'relative flex min-w-0 flex-[1_1_9rem] items-start max-[22rem]:-ml-(--sidebar-toggle-gap) max-[22rem]:basis-full',
+    form: 'relative flex min-w-0 flex-[1_1_9rem] items-start max-[23rem]:basis-full',
   },
 });
 
@@ -1248,6 +1140,9 @@ function InlineFilterInput({
       onClear={onClear}
       onItemRemove={onItemRemove}
       isItemHidden={isItemHidden}
+      inputSubmitLabel={(value) =>
+        INVOCATION_ID_PATTERN.test(value) ? 'Open invocation' : undefined
+      }
       onInputSubmit={(value) => {
         const id = value.trim();
         if (!INVOCATION_ID_PATTERN.test(id)) return false;
@@ -1371,7 +1266,7 @@ function Footnote({
   const isTruncated = visibleCount > 0 && visibleCount < totalCount;
   const partialScanHint = data?.isPartial
     ? data.mode === 'sampled'
-      ? 'Switch to Complete in View to see every matching invocation'
+      ? 'Choose Complete in the Scan menu to see every matching invocation'
       : 'Some matching invocations may be missing'
     : undefined;
 

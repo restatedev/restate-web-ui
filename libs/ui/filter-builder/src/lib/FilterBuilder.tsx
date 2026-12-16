@@ -34,6 +34,7 @@ export type AddFilterTriggerProps = Omit<
 > & {
   variant?: AddFilterTriggerVariant;
   onClear?: () => void;
+  clearLabel?: string;
   align?: 'start' | 'end';
 };
 
@@ -61,6 +62,7 @@ const toolbarStyles = tv({
 export function AddFilterTrigger({
   variant = 'default',
   onClear,
+  clearLabel,
   align = 'end',
   ...props
 }: AddFilterTriggerProps) {
@@ -81,12 +83,14 @@ export function AddFilterTrigger({
           <ClearFiltersButton
             onClear={onClear}
             label={
-              props.isItemHidden ? 'Clear filters in this field' : undefined
+              clearLabel ??
+              (props.isItemHidden ? 'Clear filters in this field' : undefined)
             }
           />
         ) : undefined
       }
       maxVisibleChips="auto"
+      compactPlaceholder={props.disabled ? undefined : 'Filter…'}
       chipOverflowStrategy="fit"
       showSectionTitle={false}
       popoverPlacement="bottom start"

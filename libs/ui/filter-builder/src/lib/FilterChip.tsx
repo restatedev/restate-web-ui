@@ -595,6 +595,19 @@ function EditFilterTrigger({
             close();
           }}
           onKeyDown={(event) => {
+            if (
+              event.key === 'Escape' &&
+              usesDraft &&
+              !event.defaultPrevented &&
+              !event.nativeEvent.isComposing
+            ) {
+              event.preventDefault();
+              event.stopPropagation();
+              updateDraft(undefined);
+              setIsOpen(false);
+              if (isNew) onRemove?.();
+              return;
+            }
             if (event.key === 'Backspace') {
               event.stopPropagation();
             }

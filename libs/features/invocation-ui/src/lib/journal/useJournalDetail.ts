@@ -113,11 +113,17 @@ export function useJournalDetail({
       if (ordered.length > 0) {
         lastSelectionRef.current = ordered;
       }
-      setSearchParams((old) => {
-        old.delete(DETAIL_QUERY_PARAM);
-        ordered.forEach((category) => old.append(DETAIL_QUERY_PARAM, category));
-        return old;
-      });
+      setSearchParams(
+        (old) => {
+          const next = new URLSearchParams(old);
+          next.delete(DETAIL_QUERY_PARAM);
+          ordered.forEach((category) =>
+            next.append(DETAIL_QUERY_PARAM, category),
+          );
+          return next;
+        },
+        { preventScrollReset: true },
+      );
     },
     [setSearchParams, availableCategories],
   );

@@ -45,7 +45,10 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
     mutate: hooks.batchCancel,
     reset: hooks.resetBatch,
   }),
-  useListInvocationsV2: hooks.list,
+  useListInvocationsV2: (...args: unknown[]) => {
+    const list = hooks.list(...args);
+    return { pages: list.data ? [list.data] : undefined, ...list };
+  },
   useSummaryInvocationsV2: hooks.summary,
   useGetPausedError: () => ({}),
   useGetTransientError: () => ({}),
@@ -175,6 +178,18 @@ describe('TenantInvocations', () => {
     await user.type(input, 'Checkout');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(input.isConnected).toBe(false));
+    expect(hooks.list.mock.lastCall?.[0].filters).toContainEqual(
+      expect.objectContaining({
+        field: 'target_service_name',
+        value: 'Greeter',
+      }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Edit Service filter' }),
+    );
+    const edited = await screen.findByRole('textbox');
+    await user.clear(edited);
+    await user.type(edited, 'Checkout{Enter}');
     await waitFor(() =>
       expect(hooks.list.mock.lastCall?.[0].filters).toContainEqual({
         field: 'target_service_name',
@@ -190,6 +205,60 @@ describe('TenantInvocations', () => {
       value: 'acme',
     });
   });
+  it('moves away from the pagination trigger before refreshing a multi-page snapshot', async () => {
+    const scrollTo = vi
+      .spyOn(window, 'scrollTo')
+      .mockImplementation(() => undefined);
+    const refetch = vi.fn();
+    const rows = [invocation, { ...invocation, id: 'inv-next' }];
+    hooks.summary.mockReturnValue({ refetch: vi.fn() });
+    hooks.list.mockReturnValue({
+      data: { rows, limit: 2 },
+      pages: rows.map((row) => ({ rows: [row], limit: 1 })),
+      dataUpdatedAt: Date.now(),
+      refetch,
+    });
+    renderInvocations('/tenants/acme/invocations');
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Refresh invocations' }),
+    );
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])(
+    'continues a short batch under the same tenant filters (retry=%s)',
+    async (retry) => {
+      const user = userEvent.setup();
+      const fetchNextPage = vi.fn();
+      hooks.summary.mockReturnValue({});
+      hooks.list.mockReturnValue({
+        data: { rows: [invocation], limit: 50 },
+        dataUpdatedAt: Date.now(),
+        fetchNextPage,
+        hasNextPage: true,
+        isFetchNextPageError: retry,
+        error: retry ? new Error('Try later') : null,
+      });
+      renderInvocations(
+        '/tenants/acme/invocations?service=Greeter&status=running',
+      );
+      expect(
+        await screen.findByRole('link', { name: 'inv-acme' }),
+      ).toBeTruthy();
+      expect(screen.queryByText(/Narrow your filters/)).toBeNull();
+      await user.click(
+        screen.getByRole('button', { name: retry ? 'Try again' : 'Load more' }),
+      );
+      expect(fetchNextPage).toHaveBeenCalledWith({ cancelRefetch: false });
+      expect(hooks.list.mock.lastCall?.[0].filters).toMatchObject([
+        { field: 'scope', value: 'acme' },
+        { field: 'target_service_name', value: 'Greeter' },
+        { field: 'status', value: ['running'] },
+      ]);
+    },
+  );
+
   it('does not reapply a discarded Service when Status is set during loading', async () => {
     const user = userEvent.setup();
     hooks.summary.mockReturnValue({ refetch: vi.fn() });

@@ -88,12 +88,14 @@ export function QueryBuilder({
 
 export function AddQueryTrigger({
   placeholder,
+  compactPlaceholder,
   title,
   children,
   className,
   MenuTrigger,
   prefix,
   onInputSubmit,
+  inputSubmitLabel,
   onItemRemove,
   isItemHidden,
   renderOption,
@@ -111,6 +113,7 @@ export function AddQueryTrigger({
   chipOverflowStrategy,
 }: {
   placeholder: string;
+  compactPlaceholder?: string;
   title: string;
   children?: (props: {
     item: QueryClause<QueryClauseType>;
@@ -122,6 +125,7 @@ export function AddQueryTrigger({
   prefix?: ReactNode;
   MenuTrigger?: ComponentType<unknown>;
   onInputSubmit?: (value: string) => boolean;
+  inputSubmitLabel?: (value: string) => string | undefined;
   onItemRemove?: (key: Key) => void;
   isItemHidden?: (key: Key) => boolean;
   renderOption?: (item: QueryClause<QueryClauseType>) => ReactNode;
@@ -171,9 +175,9 @@ export function AddQueryTrigger({
   const onRemove = useCallback(
     (key: Key) => {
       setNewId?.(undefined);
-      onItemRemove?.(key);
+      if (key !== newId) onItemRemove?.(key);
     },
-    [onItemRemove, setNewId],
+    [newId, onItemRemove, setNewId],
   );
 
   if (!query) {
@@ -211,6 +215,7 @@ export function AddQueryTrigger({
         })
       }
       placeholder={placeholder}
+      compactPlaceholder={compactPlaceholder}
       className={className}
       MenuTrigger={MenuTrigger}
       ref={inputRef}
@@ -221,6 +226,7 @@ export function AddQueryTrigger({
       isItemHidden={isItemHidden}
       multiple={multiple}
       onInputSubmit={onInputSubmit}
+      inputSubmitLabel={inputSubmitLabel}
       renderOption={renderOption}
       disabled={disabled}
       inputClassName={inputClassName}

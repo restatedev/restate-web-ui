@@ -18,6 +18,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useTransition,
 } from 'react';
 import {
   useHref,
@@ -30,7 +31,12 @@ import { getDuration, SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { Link } from '@restate/ui-link';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Button } from '@restate/ui-button';
-import { HoverTooltip } from '@restate/ui-tooltip';
+import {
+  HoverTooltip,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@restate/ui-tooltip';
 import { useRestateContext } from '@restate/features-restate-context';
 import { ErrorBanner } from '@restate/ui-error';
 import { ServiceCatalogProvider } from '@restate/features-service-target';
@@ -82,6 +88,7 @@ import {
   ContentPanelHeader,
   ContentPanelSection,
   ContentPanelToolbar,
+  RefreshButton,
 } from '@restate/ui-content-panel';
 import {
   CombinedJournalEntry,
@@ -339,6 +346,26 @@ function scrollAfterJournalLayout(
   };
 }
 
+function JournalRefreshButton({
+  refetch,
+}: {
+  refetch: () => Promise<unknown>;
+}) {
+  const [isFetching, startTransition] = useTransition();
+  return (
+    <RefreshButton
+      label="Refresh journal"
+      busyLabel="Refreshing journal"
+      isFetching={isFetching}
+      onClick={() =>
+        startTransition(async () => {
+          await refetch();
+        })
+      }
+    />
+  );
+}
+
 export function JournalV2({
   invocationId,
   className,
@@ -573,7 +600,17 @@ export function JournalV2({
   );
   const rootEntries = journalAndInvocationData?.journal?.entries;
   const rootCommandCount = countCommands(rootEntries) ?? 0;
-  const journalEndRef = useRef<HTMLDivElement>(null);
+  const hasJournalRows = useMemo(
+    () =>
+      entriesWithoutInput.some(
+        ({ entry }) =>
+          entry &&
+          (entry.category !== 'event' ||
+            (entry.type !== 'Created' && entry.type !== 'Pending')),
+      ),
+    [entriesWithoutInput],
+  );
+  const journalRef = useRef<HTMLDivElement>(null);
   const entriesListRef = useRef<HTMLDivElement>(null);
   const [entriesListCallbackRef, scrollMargin] =
     useWindowScrollMargin(entriesListRef);
@@ -993,7 +1030,7 @@ export function JournalV2({
               }
             >
               {withTimeline && (
-                <ContentPanelToolbar className="relative max-md:flex-wrap">
+                <ContentPanelToolbar variant="split" className="relative">
                   <JournalProblemsBar
                     isProblemsOnly={journalProblems.isProblemsOnly}
                     onModeChange={journalProblems.setProblemsOnly}
@@ -1009,7 +1046,7 @@ export function JournalV2({
                     onPrevious={goToPreviousProblem}
                     onNext={goToNextProblem}
                   />
-                  <div className="z-10 ml-auto flex flex-row items-center justify-end gap-1 self-end rounded-lg bg-linear-to-l from-canvas via-canvas to-canvas/5 md:pl-10">
+                  <div className="z-10 ml-auto flex flex-row items-center justify-end gap-1 self-end rounded-lg bg-linear-to-l from-canvas via-canvas to-canvas/5 max-md:pb-1 md:pl-10">
                     <JournalDetailToggle
                       availableCategories={journalDetail.availableCategories}
                       selectedCategories={journalDetail.selectedCategories}
@@ -1033,27 +1070,22 @@ export function JournalV2({
                       setIsLive={setIsLive}
                     />
                     {areAllInvocationsCompleted && (
-                      <HoverTooltip content="Refresh">
-                        <Button
-                          aria-label="Refresh"
-                          variant="icon"
-                          onClick={refetch}
-                        >
-                          <Icon name={IconName.Retry} size="md" />
-                        </Button>
-                      </HoverTooltip>
+                      <JournalRefreshButton refetch={refetch} />
                     )}
                     {showIntrospection && (
-                      <HoverTooltip content="Introspect">
-                        <Link
-                          variant="icon"
-                          aria-label="Introspect"
-                          href={`${baseUrl}/introspection?query=SELECT id, index, appended_at, entry_type, name, entry_lite_json AS metadata FROM sys_journal WHERE id = '${journalAndInvocationData?.id}'`}
-                          target="_blank"
-                        >
-                          <Icon name={IconName.ScanSearch} size="md" />
-                        </Link>
-                      </HoverTooltip>
+                      <Tooltip>
+                        <TooltipTrigger>
+                          <Link
+                            variant="icon"
+                            aria-label="Introspect"
+                            href={`${baseUrl}/introspection?query=SELECT id, index, appended_at, entry_type, name, entry_lite_json AS metadata FROM sys_journal WHERE id = '${journalAndInvocationData?.id}'`}
+                            target="_blank"
+                          >
+                            <Icon name={IconName.ScanSearch} size="md" />
+                          </Link>
+                        </TooltipTrigger>
+                        <TooltipContent size="sm">Introspect</TooltipContent>
+                      </Tooltip>
                     )}
                   </div>
                 </ContentPanelToolbar>
@@ -1123,7 +1155,7 @@ export function JournalV2({
               )}
               {withTimeline ? (
                 <div
-                  ref={journalEndRef}
+                  ref={journalRef}
                   className="relative flex min-h-0 flex-1 flex-col"
                 >
                   {isJournalEmpty ? (
@@ -1257,12 +1289,14 @@ export function JournalV2({
                   )}
                   <div data-last-failure-fallback aria-hidden className="h-0" />
                   <JournalFollow
-                    journalRef={journalEndRef}
+                    journalRef={journalRef}
+                    entriesRef={entriesListRef}
                     onFollowingChange={setIsFollowing}
                     isEnabled={
                       isLive &&
                       !areAllInvocationsCompleted &&
                       !isJournalEmpty &&
+                      hasJournalRows &&
                       !journalProblems.isProblemsOnly &&
                       !journalProblems.findText.trim()
                     }

@@ -1,128 +1,89 @@
 import { describe, expect, it } from 'vitest';
-import {
-  deriveSortFromUrl,
-  SORT_NONE,
-  type SortSelection,
-} from '@restate/features-invocations-route';
+import { SORT_NONE } from '@restate/features-invocations-route';
 import {
   getInvocationsPageParams,
-  getInvocationsTabDefaultSort,
+  getInvocationsTabSort,
   writeInvocationsTabSort,
 } from './useInvocationsTab';
 
-const NO_SORT: SortSelection = { field: SORT_NONE, order: 'DESC' };
-const TRANSITION: SortSelection = { field: 'transitioned_at', order: 'DESC' };
-const CREATED: SortSelection = { field: 'created_at', order: 'DESC' };
-const STATUS = `filter_status=${encodeURIComponent(
-  JSON.stringify({ operation: 'IN', value: ['failed'] }),
-)}`;
-
-function pick(
-  search: string,
-  defaultSort: SortSelection,
-  change: (current: SortSelection) => SortSelection,
-) {
-  const current = deriveSortFromUrl(
-    new URLSearchParams(search),
-    true,
-    defaultSort,
-  );
-  const next = writeInvocationsTabSort(
-    new URLSearchParams(search),
-    change(current),
-    defaultSort,
-  );
-  return {
-    url: [next.get('sort_field'), next.get('sort_order')],
-    shown: deriveSortFromUrl(next, true, defaultSort),
-  };
-}
+const created = { field: 'created_at', order: 'DESC' } as const;
 
 describe('invocations tab sort', () => {
-  it('keeps No sorting when the transition sort is the default', () => {
-    expect(
-      pick(STATUS, TRANSITION, (current) => ({ ...current, field: SORT_NONE })),
-    ).toEqual({ url: [SORT_NONE, null], shown: NO_SORT });
-  });
-
-  it('flips the default transition sort to ascending', () => {
-    expect(
-      pick(STATUS, TRANSITION, (current) => ({ ...current, order: 'ASC' })),
-    ).toEqual({
-      url: ['transitioned_at', 'ASC'],
-      shown: { field: 'transitioned_at', order: 'ASC' },
-    });
-  });
-
-  it('keeps No sorting when created_at is the default', () => {
-    expect(
-      pick(STATUS, CREATED, (current) => ({ ...current, field: SORT_NONE })),
-    ).toEqual({ url: [SORT_NONE, null], shown: NO_SORT });
-  });
-
-  it('leaves No sorting out of the URL when it is the default', () => {
-    expect(
-      pick('', NO_SORT, (current) => ({ ...current, field: SORT_NONE })),
-    ).toEqual({ url: [null, null], shown: NO_SORT });
-  });
-
-  it('writes a picked sort when nothing is sorted by default', () => {
-    expect(
-      pick('', NO_SORT, (current) => ({ ...current, field: 'created_at' })),
-    ).toEqual({
-      url: ['created_at', 'DESC'],
-      shown: { field: 'created_at', order: 'DESC' },
-    });
-  });
-});
-
-describe('invocations tab default sort', () => {
-  it('sorts by created_at once a status is picked where V2 reads the entry indexes', () => {
-    expect(getInvocationsTabDefaultSort('stage-index', true, true)).toEqual(
-      CREATED,
-    );
-    expect(getInvocationsTabDefaultSort('stage-index', false, false)).toEqual(
-      NO_SORT,
-    );
-  });
-
-  it('sorts nothing where every sort is a full scan', () => {
-    for (const transitionSort of ['stage-columns', undefined] as const) {
-      for (const hasStatus of [true, false]) {
+  it('starts newest first even on servers that support transition sorting', () => {
+    for (const canSort of [true, false]) {
+      for (const search of [
+        '',
+        'sort_field=none',
+        'sort_field=created_at&sort_order=invalid',
+      ]) {
         expect(
-          getInvocationsTabDefaultSort(transitionSort, hasStatus, hasStatus),
-        ).toEqual(NO_SORT);
+          getInvocationsTabSort(new URLSearchParams(search), canSort),
+        ).toEqual(created);
       }
     }
   });
 
-  it('keeps the legacy index default where its filters allow it', () => {
-    expect(getInvocationsTabDefaultSort('entry-tables', true, false)).toEqual(
-      TRANSITION,
+  it('restores a supported transition sort and falls back when filters invalidate it', () => {
+    const params = new URLSearchParams(
+      'sort_field=transitioned_at&sort_order=ASC',
     );
-    expect(getInvocationsTabDefaultSort('entry-tables', false, false)).toEqual(
-      NO_SORT,
+    expect(getInvocationsTabSort(params, true)).toEqual({
+      field: 'transitioned_at',
+      order: 'ASC',
+    });
+    expect(getInvocationsTabSort(params, false)).toEqual(created);
+  });
+
+  it('preserves the tab, handler and filters when switching direction and resetting the header', () => {
+    const params = new URLSearchParams(
+      'tab=invocations&handler=run&filter_status=running',
     );
+    const asc = writeInvocationsTabSort(params, {
+      field: 'created_at',
+      order: 'ASC',
+    });
+    expect(getInvocationsTabSort(asc, false)).toEqual({
+      ...created,
+      order: 'ASC',
+    });
+    const reset = writeInvocationsTabSort(asc, {
+      field: SORT_NONE,
+      order: 'DESC',
+    });
+    expect(getInvocationsTabSort(reset, false)).toEqual(created);
+    expect(reset.get('sort_field')).toBe('created_at');
+    for (const [key, value] of params) expect(reset.get(key)).toBe(value);
+    expect(params.has('sort_field')).toBe(false);
   });
 });
 
 describe('invocations page link', () => {
-  it('carries No sorting when the tab is unsorted', () => {
-    const params = getInvocationsPageParams([], undefined);
-    expect([params.get('sort_field'), params.get('sort_order')]).toEqual([
-      SORT_NONE,
-      null,
-    ]);
-  });
-
-  it('carries the tab sort', () => {
-    const params = getInvocationsPageParams([], {
-      field: 'created_at',
-      order: 'DESC',
-    });
+  it.each([
+    'deployment',
+    'target_service_name',
+    'target_handler_name',
+  ] as const)('carries the %s, status and order', (field) => {
+    const params = getInvocationsPageParams(
+      [
+        { field, type: 'STRING_LIST', operation: 'IN', value: ['value/a'] },
+        {
+          field: 'status',
+          type: 'STRING_LIST',
+          operation: 'NOT_IN',
+          value: ['running'],
+        },
+      ],
+      { ...created, order: 'ASC' },
+    );
+    expect(params.get('filter_' + field)).toBe(
+      JSON.stringify({ operation: 'IN', value: ['value/a'] }),
+    );
+    expect(params.get('filter_status')).toBe(
+      JSON.stringify({ operation: 'NOT_IN', value: ['running'] }),
+    );
     expect([params.get('sort_field'), params.get('sort_order')]).toEqual([
       'created_at',
-      'DESC',
+      'ASC',
     ]);
   });
 });

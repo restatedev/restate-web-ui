@@ -28,12 +28,8 @@ function writePersistedCollapsed(collapsed: boolean) {
   window.localStorage.setItem(STORAGE_KEY, String(collapsed));
 }
 
-function computeCollapsed(): boolean {
-  if (window.matchMedia(FORCE_COLLAPSED_QUERY).matches) return true;
-  return readPersistedCollapsed();
-}
-
 interface SidebarContextValue {
+  isDrawer: boolean;
   isCollapsed: boolean | undefined;
   toggle: () => void;
   closeDrawer: () => void;
@@ -43,6 +39,7 @@ interface SidebarContextValue {
 const noop = () => {};
 
 const SidebarContext = createContext<SidebarContextValue>({
+  isDrawer: false,
   isCollapsed: undefined,
   toggle: noop,
   closeDrawer: noop,
@@ -53,29 +50,30 @@ export function useSidebar(): SidebarContextValue {
 }
 
 export function SidebarProvider({ children }: PropsWithChildren) {
+  const [isDrawer, setIsDrawer] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState<boolean | undefined>(
     undefined,
   );
 
   useEffect(() => {
-    setIsCollapsed(computeCollapsed());
-
     const mql = window.matchMedia(FORCE_COLLAPSED_QUERY);
+    const drawer = window.matchMedia(DRAWER_QUERY);
     const onResize = () => {
-      if (mql.matches) {
-        setIsCollapsed(true);
-        writePersistedCollapsed(true);
-      }
+      setIsDrawer(drawer.matches);
+      setIsCollapsed(mql.matches || readPersistedCollapsed());
     };
+    onResize();
     const onStorage = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY && !mql.matches) {
         setIsCollapsed(readPersistedCollapsed());
       }
     };
     mql.addEventListener('change', onResize);
+    drawer.addEventListener('change', onResize);
     window.addEventListener('storage', onStorage);
     return () => {
       mql.removeEventListener('change', onResize);
+      drawer.removeEventListener('change', onResize);
       window.removeEventListener('storage', onStorage);
     };
   }, []);
@@ -83,21 +81,19 @@ export function SidebarProvider({ children }: PropsWithChildren) {
   const toggle = useCallback(() => {
     setIsCollapsed((c) => {
       const next = !c;
-      writePersistedCollapsed(next);
+      if (!isDrawer) writePersistedCollapsed(next);
       return next;
     });
-  }, []);
+  }, [isDrawer]);
 
   const closeDrawer = useCallback(() => {
-    if (!window.matchMedia(DRAWER_QUERY).matches) {
-      return;
-    }
-    setIsCollapsed(true);
-    writePersistedCollapsed(true);
-  }, []);
+    if (isDrawer) setIsCollapsed(true);
+  }, [isDrawer]);
 
   return (
-    <SidebarContext.Provider value={{ isCollapsed, toggle, closeDrawer }}>
+    <SidebarContext.Provider
+      value={{ isDrawer, isCollapsed, toggle, closeDrawer }}
+    >
       {children}
     </SidebarContext.Provider>
   );
@@ -137,7 +133,7 @@ const sidebarStyles = tv({
       'pointer-events-none absolute inset-x-0 top-0 z-20 flex min-h-16 items-stretch gap-1 px-4.5 pt-3 [&>*]:pointer-events-auto',
     headerCard: 'flex min-w-0 flex-1 items-start gap-2 py-1',
     collapseButton:
-      'absolute top-[var(--sidebar-collapse-top,0.875rem)] right-4.5 z-10 group-data-[collapsed=true]/sidebar:hidden max-md:group-not-data-[collapsed=false]/sidebar:hidden @max-[12rem]/sidebar:hidden',
+      'absolute top-[var(--sidebar-collapse-top,0.875rem)] right-4.5 z-10 group-data-[collapsed=true]/sidebar:hidden max-md:top-1.5 max-md:right-2 max-md:group-not-data-[collapsed=false]/sidebar:hidden @max-[12rem]/sidebar:hidden',
     // flex-[1_0_auto]: grow to fill when the list is short; never shrink below
     // content height, so a long list overflows and the rail scrolls. Top/bottom
     // padding clears the header/footer overlays (measured heights);
@@ -150,13 +146,26 @@ const sidebarStyles = tv({
     footerSlot:
       'pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col px-3 pt-1 pb-3 [&>*]:pointer-events-auto',
     scrim: 'fixed inset-0 z-48 bg-backdrop md:hidden',
+    closeControl: 'max-md:size-11',
     expandButton:
-      'fixed top-4 left-3 z-50 flex h-9 w-9 items-center justify-center rounded-full border bg-surface p-0 text-muted shadow-xs transition-[opacity,visibility] delay-200 duration-150 peer-has-[[data-variant=hidden]]:hidden peer-data-[collapsed=false]:invisible peer-data-[collapsed=false]:opacity-0 peer-data-[collapsed=false]:transition-none hover:bg-subtle hover:text-secondary md:left-[4.25rem] md:h-6 md:w-6 md:-translate-x-1/2 xl:peer-not-data-[collapsed=true]:invisible xl:peer-not-data-[collapsed=true]:opacity-0 xl:peer-not-data-[collapsed=true]:transition-none',
+      'z-50 flex items-center justify-center p-0 transition-[opacity,visibility] delay-200 duration-150 peer-has-[[data-variant=hidden]]:hidden peer-data-[collapsed=false]:invisible peer-data-[collapsed=false]:opacity-0 peer-data-[collapsed=false]:transition-none xl:peer-not-data-[collapsed=true]:invisible xl:peer-not-data-[collapsed=true]:opacity-0 xl:peer-not-data-[collapsed=true]:transition-none',
+  },
+  variants: {
+    isDrawer: {
+      true: {
+        expandButton:
+          'absolute top-3 left-3 size-11 text-secondary group-has-[[data-header-trail]_nav]/shell:fixed group-has-[[data-page-toolbar]]/shell:fixed before:absolute before:inset-1.25 before:-z-10 before:rounded-[0.625rem] before:border before:border-tint before:bg-raised before:shadow-xs hover:bg-transparent hover:before:wash-tint pressed:bg-transparent pressed:before:wash-tint-strong',
+      },
+      false: {
+        expandButton:
+          'fixed top-4 left-[4.25rem] size-6 -translate-x-1/2 rounded-full border bg-surface text-muted shadow-xs hover:bg-subtle hover:text-secondary max-md:hidden',
+      },
+    },
   },
 });
 
 function moveFocusOnceShown(
-  from: HTMLElement | null,
+  from: Element | null,
   to: RefObject<HTMLElement | null>,
 ) {
   const deadline = performance.now() + 1000;
@@ -174,11 +183,23 @@ function moveFocusOnceShown(
 }
 
 export function Sidebar() {
-  const { isCollapsed, toggle, closeDrawer } = useSidebar();
-  const s = sidebarStyles();
+  const { isDrawer, isCollapsed, toggle, closeDrawer } = useSidebar();
+  const collapseLabel = isDrawer ? 'Close navigation' : 'Collapse sidebar';
+  const s = sidebarStyles({ isDrawer });
 
   const collapseButtonRef = useRef<HTMLButtonElement>(null);
   const expandButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isDrawer || isCollapsed !== false) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      closeDrawer();
+      moveFocusOnceShown(document.activeElement, expandButtonRef);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isDrawer, isCollapsed, closeDrawer]);
+
   const toggleFrom = (
     pointerType: string,
     from: RefObject<HTMLButtonElement | null>,
@@ -223,6 +244,7 @@ export function Sidebar() {
     <>
       <aside
         ref={asideRef}
+        inert={isDrawer && isCollapsed}
         data-collapsed={
           isCollapsed === undefined ? undefined : String(isCollapsed)
         }
@@ -239,13 +261,14 @@ export function Sidebar() {
               className={s.headerCard()}
             />
             <HoverTooltip
-              content="Collapse sidebar"
+              content={collapseLabel}
               placement="bottom"
               hideAfterPress
               className={s.collapseButton()}
             >
               <Button
                 ref={collapseButtonRef}
+                className={s.closeControl()}
                 variant="icon"
                 size="md"
                 onClick={(event) =>
@@ -255,9 +278,13 @@ export function Sidebar() {
                     expandButtonRef,
                   )
                 }
-                aria-label="Collapse sidebar"
+                aria-label={collapseLabel}
               >
-                <Icon name={IconName.SidebarPanel} size="lg" tone="muted" />
+                <Icon
+                  name={isDrawer ? IconName.X : IconName.SidebarPanel}
+                  size="lg"
+                  tone="muted"
+                />
               </Button>
             </HoverTooltip>
           </div>
@@ -282,17 +309,18 @@ export function Sidebar() {
       )}
       <Button
         ref={expandButtonRef}
-        variant="secondary"
+        variant={isDrawer ? 'icon' : 'secondary'}
         onClick={(event) =>
           toggleFrom(event.pointerType, expandButtonRef, collapseButtonRef)
         }
         className={s.expandButton()}
-        aria-label="Expand sidebar"
+        aria-label={isDrawer ? 'Open navigation' : 'Expand sidebar'}
+        aria-controls={ZONE_IDS[LayoutZone.SideBar]}
+        aria-expanded={isCollapsed === false}
       >
         <Icon
-          name={IconName.ChevronRight}
-          size="lg"
-          className="md:h-3.5 md:w-3.5"
+          name={isDrawer ? IconName.SidebarPanel : IconName.ChevronRight}
+          size={isDrawer ? 'lg' : 'sm'}
         />
       </Button>
     </>

@@ -93,7 +93,7 @@ describe('VQueueDurationsCard', () => {
     });
     fireEvent.mouseEnter(blockBar.parentElement!);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(251);
+      await vi.advanceTimersByTimeAsync(500);
     });
 
     const tooltipText = screen.getByRole('tooltip').textContent;
