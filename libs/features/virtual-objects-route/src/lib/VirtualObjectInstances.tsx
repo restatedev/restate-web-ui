@@ -104,22 +104,22 @@ const columns: PanelTableColumn<ColumnId>[] = [
   {
     id: 'status',
     name: 'Status',
-    defaultWidth: 184,
+    defaultWidth: 172,
     minWidth: 120,
   },
   {
     id: 'inbox',
     name: 'Inbox',
-    defaultWidth: 76,
-    minWidth: 72,
+    defaultWidth: 68,
+    minWidth: 64,
     allowsSorting: true,
     preferredSortDirection: 'descending',
   },
   {
     id: 'last_enqueued_at',
     name: 'Last activity',
-    defaultWidth: 124,
-    minWidth: 116,
+    defaultWidth: 112,
+    minWidth: 108,
     allowsSorting: true,
     preferredSortDirection: 'descending',
   },
@@ -127,18 +127,18 @@ const columns: PanelTableColumn<ColumnId>[] = [
     id: 'state',
     name: 'State',
     defaultWidth: '1fr',
-    minWidth: 200,
+    minWidth: 112,
   },
   {
     id: 'actions',
     name: 'Actions',
     hideLabel: true,
-    width: 56,
+    width: 40,
   },
 ];
 
 const columnsWithService = columns.map((column) =>
-  column.id === 'key' ? { ...column, defaultWidth: 264 } : column,
+  column.id === 'key' ? { ...column, defaultWidth: 244 } : column,
 );
 
 const SORT_ITEMS: SortMenuItem<VirtualObjectSort['field']>[] = [

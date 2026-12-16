@@ -95,18 +95,18 @@ const COLUMNS = [
     id: 'identity',
     name: 'Workflow run',
     isRowHeader: true,
-    defaultWidth: 264,
-    minWidth: 200,
+    defaultWidth: 232,
+    minWidth: 180,
   },
-  { id: 'status', name: 'Status', defaultWidth: 205, minWidth: 180 },
+  { id: 'status', name: 'Status', defaultWidth: 236, minWidth: 180 },
   {
     id: 'createdAt',
     name: 'Created',
-    defaultWidth: 96,
+    defaultWidth: 88,
     minWidth: 80,
     maxWidth: 160,
   },
-  { id: 'state', name: 'State', defaultWidth: '1fr', minWidth: 160 },
+  { id: 'state', name: 'State', defaultWidth: '1fr', minWidth: 130 },
   {
     ...INVOCATION_TABLE_COLUMN_CONFIG.limit_key,
     id: 'limit_key' as const,
@@ -116,7 +116,7 @@ const COLUMNS = [
   {
     id: 'invocation',
     name: 'Invocation',
-    defaultWidth: 152,
+    defaultWidth: 140,
     minWidth: 120,
   },
   {
