@@ -38,10 +38,7 @@ import { Badge } from '@restate/ui-badge';
 import { ChipGroup } from '@restate/ui-chip';
 import { Cell, type PanelTableColumn } from '@restate/ui-table';
 import { TableDate } from '@restate/ui-tooltip';
-import {
-  formatCompactISODuration,
-  formatNumber,
-} from '@restate/util-intl';
+import { formatCompactISODuration, formatNumber } from '@restate/util-intl';
 import { serviceHref } from '@restate/util-panel';
 import { tv } from '@restate/util-styles';
 import { useMemo, useState, type ReactNode } from 'react';
