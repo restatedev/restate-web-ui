@@ -91,6 +91,25 @@ describe('HoverTooltip', () => {
     expect(anchor.style.top).toBe('21px');
   });
 
+  it('waits 500 ms, then hands over to the next one at once', () => {
+    vi.useFakeTimers();
+    render(
+      <>
+        <HoverTooltip content="First detail">First</HoverTooltip>
+        <HoverTooltip content="Second detail">Second</HoverTooltip>
+      </>,
+    );
+    fireEvent.mouseEnter(screen.getByText('First'));
+    act(() => vi.advanceTimersByTime(499));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByRole('tooltip').textContent).toContain('First detail');
+
+    fireEvent.mouseLeave(screen.getByText('First'));
+    fireEvent.mouseEnter(screen.getByText('Second'));
+    expect(screen.getByRole('tooltip').textContent).toContain('Second detail');
+  });
+
   it('skips tooltip handoff and layout reads while scrolling', () => {
     vi.useFakeTimers();
     vi.setSystemTime(1000);
@@ -119,7 +138,7 @@ describe('HoverTooltip', () => {
     fireEvent.wheel(trigger, { deltaY: 70 });
     fireEvent.mouseEnter(trigger);
     fireEvent.mouseMove(trigger, { clientX: 31, clientY: 42 });
-    act(() => vi.advanceTimersByTime(300));
+    act(() => vi.advanceTimersByTime(600));
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(measure).not.toHaveBeenCalled();
 

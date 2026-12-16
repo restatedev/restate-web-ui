@@ -1,13 +1,16 @@
 import { RefObject, useEffect } from 'react';
 
+const HOVER_OPEN_DELAY = 500;
+const HOVER_CLOSE_DELAY = 250;
+
 export function useTooltipWithHover({
   shouldDisplayTooltip,
   open,
   close,
   triggerRef,
   contentRef,
-  delay = 250,
-  closeDelay = delay,
+  delay = HOVER_OPEN_DELAY,
+  closeDelay = HOVER_CLOSE_DELAY,
 }: {
   shouldDisplayTooltip?: VoidFunction;
   open: VoidFunction;
