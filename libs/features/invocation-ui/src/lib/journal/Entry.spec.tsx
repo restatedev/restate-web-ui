@@ -130,6 +130,13 @@ it('keeps command links and updates their status as a retry recovers', () => {
   expect(
     getByRole('link', { name: '0', description: 'Recovered after an error' }),
   ).toBe(line);
+  rerender(row('unrecovered'));
+  expect(
+    getByRole('link', {
+      name: '0',
+      description: "Didn't recover from an error",
+    }),
+  ).toBe(line);
   rerender(row());
   expect(getByRole('link', { name: '0', description: '' })).toBe(line);
 });

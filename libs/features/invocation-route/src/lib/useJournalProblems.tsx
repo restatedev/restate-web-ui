@@ -29,6 +29,7 @@ import {
   getPausedCommands,
   getProblemStats,
   getRecoveredRows,
+  getRetriedTone,
   insertRetryRows,
   SHOW_PARAM,
   SHOW_PROBLEMS,
@@ -216,7 +217,9 @@ export function useJournalProblems({
   const invocationTone: ProblemTone | undefined = hasInputProblem
     ? isInputRecovered
       ? 'neutral'
-      : 'warning'
+      : completedInvocationIds.has(invocationId)
+        ? 'unrecovered'
+        : 'warning'
     : undefined;
   const invocationProblemRow = useMemo(() => {
     if (!ownFailureEntry) {
@@ -327,7 +330,7 @@ export function useJournalProblems({
       getRecoveredRows(
         problems.kindByRow,
         rows,
-        journalProblems?.inheritedRetryRows,
+        journalProblems?.childRetryRows,
       ),
     [problems, rows, journalProblems],
   );
@@ -339,17 +342,20 @@ export function useJournalProblems({
     const tones = new Map<string, ProblemTone>();
     problems.kindByRow.forEach((kind, index) => {
       const key = getProblemRowKey(rows[index]);
-      if (key) {
-        tones.set(
-          key,
-          kind === 'children'
-            ? problems.failedChildRows.has(index)
-              ? 'danger'
-              : 'warning'
-            : recoveredRows.has(index)
-              ? 'neutral'
-              : getProblemTone(kind, undefined, NO_STATUSES),
-        );
+      const tone =
+        kind === 'children'
+          ? problems.failedChildRows.has(index)
+            ? 'danger'
+            : 'warning'
+          : kind === 'retried'
+            ? getRetriedTone(
+                rows[index],
+                recoveredRows.has(index),
+                completedInvocationIds,
+              )
+            : getProblemTone(kind, undefined, NO_STATUSES);
+      if (key && tone) {
+        tones.set(key, tone);
       }
     });
     const invocationRowKey =
@@ -368,6 +374,7 @@ export function useJournalProblems({
     problems,
     rows,
     recoveredRows,
+    completedInvocationIds,
     invocationProblemRow,
     invocationTone,
     nestedFailureRowKeys,
@@ -398,6 +405,7 @@ export function useJournalProblems({
       rows,
       childStatuses,
       recoveredRows,
+      completedInvocationIds,
     );
     if (isInputRecovered) {
       stats.recovered += 1;
@@ -412,6 +420,7 @@ export function useJournalProblems({
     rows,
     childStatuses,
     recoveredRows,
+    completedInvocationIds,
     hasInputProblem,
     isInputRecovered,
     inputEntry,
