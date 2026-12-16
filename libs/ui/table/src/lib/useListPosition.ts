@@ -74,6 +74,13 @@ function findRow(id: string) {
   );
 }
 
+function readAnchor(row?: Element | null) {
+  const id = row?.getAttribute(ROW_ATTRIBUTE);
+  if (!row || !id) return;
+  const { top, height } = row.getBoundingClientRect();
+  return { id, top, height, scrollY: window.scrollY };
+}
+
 export function useListPosition({
   queryKey,
   sampledOverride,
@@ -99,17 +106,20 @@ export function useListPosition({
   const query = hashKey(queryKey);
   const { origin } = useListOrigin();
   const pending = useRef(origin);
-  const activated = useRef<string | undefined>(undefined);
+  const activated = useRef<ReturnType<typeof readAnchor>>(undefined);
 
   useLayoutEffect(() => {
     positions.get(client)?.delete(pathname);
     const capture = (event: Event) => {
       pending.current = undefined;
-      const row =
-        event.type !== 'wheel' && event.target instanceof Element
-          ? event.target.closest('[' + ROW_ATTRIBUTE + ']')
+      const activates =
+        event.type === 'click' ||
+        event.type === 'pointerdown' ||
+        (event instanceof KeyboardEvent && event.key === 'Enter');
+      activated.current =
+        activates && event.target instanceof Element
+          ? readAnchor(event.target.closest('[' + ROW_ATTRIBUTE + ']'))
           : undefined;
-      activated.current = row?.getAttribute(ROW_ATTRIBUTE) ?? undefined;
     };
     const events = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'click'];
     for (const event of events)
@@ -124,20 +134,18 @@ export function useListPosition({
     () => () => {
       const destination = window.location.pathname;
       if (destination === listPath || !pages?.length) return;
-      const id =
+      const anchor =
         activated.current ??
         (destination.startsWith(listPath + '/')
-          ? destination.slice(listPath.length + 1)
+          ? readAnchor(findRow(destination.slice(listPath.length + 1)))
           : undefined);
-      if (!id) return;
-      const row = findRow(id);
-      if (!row) return;
+      if (!anchor) return;
+      const { id } = anchor;
       const index = tableItems.findIndex((item) => item.id === id);
       const page = pages.findIndex((batch) =>
         batch?.rows.some((item) => item.id === id),
       );
       if (index < 0 || page < 0) return;
-      const { top, height } = row.getBoundingClientRect();
       const saved = listPositions(client);
       if (saved.size >= RETAINED_LISTS)
         saved.delete(saved.keys().next().value!);
@@ -146,11 +154,8 @@ export function useListPosition({
         historyKey: key,
         query,
         sampledOverride,
-        id,
+        ...anchor,
         index,
-        top,
-        height,
-        scrollY: window.scrollY,
         pageCount: page + 1,
         time: Date.now(),
       });

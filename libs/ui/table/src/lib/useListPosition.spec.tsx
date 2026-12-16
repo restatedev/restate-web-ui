@@ -180,6 +180,10 @@ it.each([
     const link = document.createElement('span');
     row.appendChild(link);
     link.click();
+    vi.mocked(row.getBoundingClientRect).mockReturnValue({
+      top: 249,
+      height: 43,
+    } as DOMRect);
     window.history.replaceState(null, '', destination);
     view.unmount();
     row.remove();
