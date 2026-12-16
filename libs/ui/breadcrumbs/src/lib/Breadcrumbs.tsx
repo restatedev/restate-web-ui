@@ -22,8 +22,7 @@ const styles = tv({
     icon: 'size-3 shrink-0 text-subtle',
     label: 'min-w-0 truncate',
     tab: 'group/tab flex min-w-0 rounded-[0.625rem] no-underline focus-visible:outline-offset-0 md:rounded-b-none',
-    tabRoot:
-      'bg-subtle group-hover/tab:bg-surface group-hover/tab:text-primary group-active/tab:bg-tint',
+    tabRoot: '',
     tabSegment: 'px-2.5 pb-0.5 max-md:px-2 max-md:pb-0',
     arrow: 'size-3.5 shrink-0 text-accent',
     section: 'whitespace-nowrap',
@@ -33,12 +32,16 @@ const styles = tv({
       'flex min-w-0 items-center gap-1.5 pb-0.5 text-2xs font-normal text-muted max-md:gap-1 max-md:pb-0 [&_[data-crumb-label]]:font-mono [&>button]:size-5 max-md:[&>button]:size-6.5',
   },
   variants: {
-    isList: {
-      true: { tab: 'shrink-0', tabRoot: 'text-xs font-medium text-secondary' },
+    isBack: {
+      true: {
+        tab: 'shrink-0',
+        tabRoot:
+          'bg-accent-subtle text-xs font-medium text-accent-strong ring-accent-muted group-hover/tab:bg-accent-muted group-active/tab:bg-accent-emphasis',
+      },
       false: {
         tab: 'max-w-xs min-w-18',
         tabRoot:
-          'min-w-18 text-2xs font-normal text-tertiary [&_[data-crumb-label]]:font-mono',
+          'min-w-18 bg-subtle text-2xs font-normal text-tertiary group-hover/tab:bg-surface group-hover/tab:text-primary group-active/tab:bg-tint [&_[data-crumb-label]]:font-mono',
         tabSegment: 'justify-center gap-1.5',
       },
     },
@@ -74,12 +77,16 @@ function PageCrumb({ crumb }: BreadcrumbComponentProps) {
 
 function BreadcrumbLink({
   crumb,
+  isBack = false,
   preserveQueryParams,
   children,
 }: PropsWithChildren<
-  BreadcrumbComponentProps & { preserveQueryParams?: string[] }
+  BreadcrumbComponentProps & {
+    isBack?: boolean;
+    preserveQueryParams?: string[];
+  }
 >) {
-  const s = styles({ isList: crumb.kind === 'list' });
+  const s = styles({ isBack });
   return (
     <Link
       href={crumb.href}
@@ -140,7 +147,11 @@ export function Breadcrumbs({
   const s = styles({ hasAncestors: ancestors.length > 0 });
   return (
     <nav aria-label="Breadcrumb" className={s.nav({ className })}>
-      <BreadcrumbLink crumb={list} preserveQueryParams={preserveQueryParams}>
+      <BreadcrumbLink
+        isBack
+        crumb={list}
+        preserveQueryParams={preserveQueryParams}
+      >
         <span
           className="flex h-full items-center justify-center"
           title={`Back to ${list.label}`}
