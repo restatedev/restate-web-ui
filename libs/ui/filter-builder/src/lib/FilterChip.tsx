@@ -712,6 +712,7 @@ function ValueSelector({
   ) => ReactNode;
 }) {
   if (clause.type === 'STRING_LIST' && clause.options) {
+    const options = clause.options;
     return (
       <DropdownMenu
         autoFocus
@@ -719,16 +720,20 @@ function ValueSelector({
         multiple
         selectedItems={clause.value.value as string[]}
         onSelect={(values) => {
+          const value =
+            values === 'all'
+              ? options.map((option) => option.value)
+              : Array.from(values, String);
           onUpdate?.(
             new QueryClause(
-              { ...clause.schema, options: clause.options },
-              { ...clause.value, value: Array.from(values as Set<string>) },
+              { ...clause.schema, options },
+              { ...clause.value, value },
             ),
           );
         }}
         className="max-h-96"
       >
-        {clause.options.map((option) => (
+        {options.map((option) => (
           <DropdownItem value={option.value} key={option.value}>
             {renderOption ? (
               renderOption(option, clause)
@@ -836,10 +841,17 @@ function ValueSelector({
         autoFocus
         label={clause.label}
         placeholder={clause.label}
-        value={clause.value.value as number}
+        value={
+          typeof clause.value.value === 'number'
+            ? clause.value.value
+            : Number.NaN
+        }
         onChange={(value) => {
           onUpdate?.(
-            new QueryClause(clause.schema, { ...clause.value, value }),
+            new QueryClause(clause.schema, {
+              ...clause.value,
+              value: Number.isFinite(value) ? value : undefined,
+            }),
           );
         }}
         className="m-1 [&_label]:hidden"

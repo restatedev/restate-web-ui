@@ -34,7 +34,7 @@ const handler = clause('handler', 'Handler', 'pay');
 const rule = clause('rule', 'Rule', 'Default');
 
 function renderToolbar(
-  clauses: QueryClause<'STRING' | 'STRING_LIST'>[],
+  clauses: QueryClause<'STRING' | 'STRING_LIST' | 'NUMBER'>[],
   {
     hiddenId,
     onClear,
@@ -167,6 +167,19 @@ describe('FilterChip list editor', () => {
     expect(screen.getByText('is not')).toBeTruthy();
   });
 
+  it('applies every list value when using the select-all shortcut', async () => {
+    const onSubmit = vi.fn();
+    const user = renderToolbar([selectedHandler], { onSubmit });
+    await user.click(
+      screen.getByRole('button', { name: 'Edit Handler filter' }),
+    );
+    const editor = within(await screen.findByRole('dialog'));
+    editor.getByRole('menuitemcheckbox', { name: 'pay' }).focus();
+    await user.keyboard('{Control>}a{/Control}');
+    await user.click(editor.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('pay, refund'));
+  });
+
   it('keeps the field, operators and bulk selection together for lists', async () => {
     const user = renderToolbar([selectedHandler]);
     expect(screen.getByText('is')).toBeTruthy();
@@ -208,6 +221,35 @@ describe('AddFilterTrigger toolbar', () => {
         }
       }
       await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(undefined));
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    { input: '', expected: undefined },
+    { input: '0', expected: '0' },
+  ])(
+    'submits the correct filter for numeric input "$input"',
+    async ({ input, expected }) => {
+      const backoffs = new QueryClause(
+        {
+          id: 'num_errors',
+          label: 'Backoffs',
+          type: 'NUMBER',
+          operations: [{ value: 'GREATER_THAN', label: 'more than' }],
+        },
+        { operation: 'GREATER_THAN', value: 5 },
+      );
+      const onSubmit = vi.fn();
+      const user = renderToolbar([backoffs], { onSubmit });
+      await user.click(
+        screen.getByRole('button', { name: 'Edit Backoffs filter' }),
+      );
+      const field = await screen.findByDisplayValue('5');
+      await user.clear(field);
+      if (input) await user.type(field, input);
+      await user.click(screen.getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expected));
       expect(onSubmit).toHaveBeenCalledTimes(1);
     },
   );
