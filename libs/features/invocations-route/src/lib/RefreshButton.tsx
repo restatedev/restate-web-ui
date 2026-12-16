@@ -16,10 +16,12 @@ const iconStyles = tv({
 export function RefreshButton({
   isFetching,
   label,
+  disabled = false,
   onClick,
 }: {
   isFetching: boolean;
   label: string;
+  disabled?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -31,7 +33,7 @@ export function RefreshButton({
           aria-label={label}
           size="lg"
           onClick={onClick}
-          disabled={isFetching}
+          disabled={disabled || isFetching}
         >
           <Icon name={IconName.Retry} className={iconStyles({ isFetching })} />
         </Button>

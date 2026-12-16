@@ -42,7 +42,7 @@ import {
   FilterBuilder,
   useFilterBuilder,
 } from '@restate/ui-filter-builder';
-import { Icon, IconName } from '@restate/ui-icons';
+import { IconName } from '@restate/ui-icons';
 import { getHrefWithQueryParams } from '@restate/ui-link';
 import {
   Rail,
@@ -317,8 +317,9 @@ export function VirtualObjectInstances({
   useEffect(
     () => () => {
       openRequestRef.current += 1;
+      setIsOpening(false);
     },
-    [],
+    [fixedService, searchString],
   );
   const openOrFilter = useCallback(
     (input: string) => {

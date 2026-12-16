@@ -1812,18 +1812,25 @@ export function useFindVirtualObjects() {
         ],
       };
       const [retained, pastRetention] = await Promise.all([
-        queryClient.fetchQuery(
-          adminApi('query', '/query/virtual-objects', 'post', {
+        queryClient.fetchQuery({
+          ...adminApi('query', '/query/virtual-objects', 'post', {
             baseUrl,
             body,
           }),
-        ),
-        queryClient.fetchQuery(
-          adminApi('query', '/query/virtual-objects/past-retention', 'post', {
-            baseUrl,
-            body,
-          }),
-        ),
+          staleTime: 0,
+        }),
+        queryClient.fetchQuery({
+          ...adminApi(
+            'query',
+            '/query/virtual-objects/past-retention',
+            'post',
+            {
+              baseUrl,
+              body,
+            },
+          ),
+          staleTime: 0,
+        }),
       ]);
       return [...(retained?.rows ?? []), ...(pastRetention?.objects ?? [])];
     },

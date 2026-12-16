@@ -218,6 +218,7 @@ export function WorkflowRuns({
     dataUpdatedAt,
     error: runsError,
     isFetching: isRunsFetching,
+    isPending: isRunsPending,
     refetch: refetchRuns,
   } = useListWorkflowRuns(
     service,
@@ -274,7 +275,7 @@ export function WorkflowRuns({
       ),
     [committedFilters, setSearchParams],
   );
-  const isLoading = isServicesPending || (Boolean(service) && isRunsFetching);
+  const isLoading = isServicesPending || (Boolean(service) && isRunsPending);
   const error = servicesError ?? runsError;
   const toolbar = toolbarStyles();
 
@@ -331,6 +332,7 @@ export function WorkflowRuns({
           <RefreshButton
             isFetching={isRunsFetching}
             label="Refresh Workflows"
+            disabled={!service}
             onClick={() => {
               void refetchRuns();
               refetchStates();
@@ -391,7 +393,7 @@ export function WorkflowRuns({
                     bodyDependencies={[
                       service,
                       searchString,
-                      isRunsFetching,
+                      isRunsPending,
                       error,
                       expandedKeys,
                       states,
