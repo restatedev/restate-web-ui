@@ -62,6 +62,11 @@ export function Table({ className, ...props }: PropsWithChildren<TableProps>) {
 const columnGroupStyles = tv({
   extend: focusRing,
   base: 'flex h-5 flex-1 items-center gap-1 overflow-hidden',
+  variants: {
+    numeric: {
+      true: 'justify-end pr-2',
+    },
+  },
 });
 
 const sortArrowStyles = tv({
@@ -85,8 +90,12 @@ const resizerStyles = tv({
 });
 
 const columnStyles = tv({
-  base: 'py-2 pl-2 text-start text-sm font-semibold text-secondary last:pr-2 focus-within:z-20 [&:hover]:z-20 [&:not(:last-child)_.resizer]:translate-x-[10px]',
+  base: 'py-2 text-sm font-semibold text-secondary focus-within:z-20 [&:hover]:z-20 [&:not(:last-child)_.resizer]:translate-x-[10px]',
   variants: {
+    numeric: {
+      true: 'text-right',
+      false: 'pl-2 text-start last:pr-2',
+    },
     allowsSorting: {
       true: 'cursor-pointer',
       false: 'cursor-default',
@@ -106,18 +115,27 @@ interface ColumnProps extends Pick<
 > {
   className?: string;
   allowsResizing?: boolean;
+  numeric?: boolean;
 }
 
 const ColumnLabel = memo(function ColumnLabel({
   children,
+  numeric,
   allowsSorting,
   sortDirection,
 }: PropsWithChildren<{
+  numeric: boolean;
   allowsSorting?: boolean;
   sortDirection?: 'ascending' | 'descending';
 }>) {
   return (
-    <Group role="presentation" tabIndex={-1} className={columnGroupStyles}>
+    <Group
+      role="presentation"
+      tabIndex={-1}
+      className={({ isFocusVisible }) =>
+        columnGroupStyles({ isFocusVisible, numeric })
+      }
+    >
       <TruncateWithTooltip hideCopy>{children}</TruncateWithTooltip>
       {allowsSorting && (
         <span
@@ -145,6 +163,7 @@ const ColumnLabel = memo(function ColumnLabel({
 export function Column({
   className,
   allowsResizing = true,
+  numeric = false,
   ...props
 }: PropsWithChildren<ColumnProps>) {
   return (
@@ -152,7 +171,7 @@ export function Column({
       minWidth={0}
       {...props}
       className={({ allowsSorting }) =>
-        columnStyles({ allowsSorting, className })
+        columnStyles({ allowsSorting, numeric, className })
       }
     >
       {composeRenderProps(
@@ -160,6 +179,7 @@ export function Column({
         (children, { allowsSorting, sortDirection }) => (
           <div className="relative flex items-center">
             <ColumnLabel
+              numeric={numeric}
               allowsSorting={allowsSorting}
               sortDirection={sortDirection}
             >

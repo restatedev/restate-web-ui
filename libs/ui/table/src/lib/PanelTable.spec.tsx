@@ -131,13 +131,13 @@ describe('PanelTable', () => {
     expect(screen.getByRole('button', { name: 'Go to instance' })).toBeTruthy();
   });
 
-  it('only aligns values in cells marked numeric', () => {
+  it('right-aligns numeric headers and values while keeping IDs left-aligned', () => {
     render(
       <PanelTable
         aria-label="Orders"
         columns={[
           { id: 'id', name: 'ID', isRowHeader: true },
-          { id: 'count', name: 'Count' },
+          { id: 'count', name: 'Count', numeric: true },
         ]}
         items={[{ id: '123', count: 42 }]}
         renderCell={(row, column) =>
@@ -149,6 +149,14 @@ describe('PanelTable', () => {
         }
       />,
     );
+
+    const headers = within(
+      screen.getByRole('grid', { name: 'Orders columns' }),
+    );
+    const countHeader = headers.getByRole('columnheader', { name: 'Count' });
+    const idHeader = headers.getByRole('columnheader', { name: /^ID\b/ });
+    expect(countHeader.querySelector('.justify-end')).toBeTruthy();
+    expect(idHeader.querySelector('.justify-end')).toBeNull();
 
     const count = screen.getByText('42');
     expect(count.classList.contains('text-right')).toBe(true);

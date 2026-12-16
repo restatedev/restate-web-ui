@@ -359,7 +359,7 @@ axe on every story and on the main pages (November 2026) still reports these. Th
 
 ## Do's and Don'ts
 
-- Use `<Cell numeric>` for plain quantities such as counts, sizes and elapsed times. Set `numeric: true` on the corresponding `PanelTableColumn` so loading and scroll placeholders share the value's right edge. If a badge or flex container fills the cell, align its contents to that edge. Preserve units, precision and the sorting rule.
+- Use `<Cell numeric>` for plain quantities such as counts, sizes and elapsed times. Set `numeric: true` on the corresponding `PanelTableColumn` so the header, loading placeholders and scroll placeholders share the value's right edge. Keep sort arrows to the right of the label. If a badge or flex container fills the cell, align its contents to that edge. Preserve units, precision and the sorting rule.
 - Keep identifiers, keys and timestamps in their existing reading order. Preserve ID typography, truncation and the original link affordance. Keep the row's standard hover and keyboard focus states. Avoid an extra stripe at the start of the row.
 
 - Do reuse the component that a shipped page uses for the same job. A component that sits in `libs/ui` with no page using it isn't proof that it fits.

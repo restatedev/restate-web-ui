@@ -484,6 +484,7 @@ export function PanelTable<
           key={col.id}
           id={columnKey(col.id)}
           isRowHeader={col.isRowHeader}
+          numeric={col.numeric}
           allowsSorting={
             variant === 'stickyHeader' &&
             Boolean(onSortChange) &&
