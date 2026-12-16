@@ -33,7 +33,7 @@ test('deployment row separators line up across cells of different heights', asyn
   await page.route('**/services', (route) =>
     route.fulfill({ json: { services: [] } }),
   );
-  await page.route('**/query?*', (route) =>
+  await page.route(/\/query(\?|$)/, (route) =>
     route.fulfill({ json: { rows: [] } }),
   );
 
