@@ -8,7 +8,7 @@ type StateKeySizes = Map<string, { size: number; count: number }>;
 
 export type StatePreviewResult =
   | { status: 'loading' | 'error' | 'unknown' | 'empty' }
-  | { status: 'loaded'; preview: StatePreview };
+  | { status: 'loaded'; preview: StatePreview; isPartial?: boolean };
 
 export function stateObjectId({ service, key, scope }: VirtualObjectIdentity) {
   return JSON.stringify([service, key, scope]);
@@ -74,6 +74,7 @@ export function useStatePreviews(pages: VirtualObjectIdentity[][]) {
         results.set(stateObjectId(preview), {
           status: 'loaded',
           preview: withSmallKeysFirst(preview, keySizes.get(preview.service)),
+          isPartial: pageData?.truncated,
         });
       }
     });

@@ -21,6 +21,7 @@ import { STATUS_QUERY_PARAM } from './virtual-objects.search';
 
 type VirtualObjectInstanceFilterItem =
   components['schemas']['VirtualObjectInstanceFilterItem'];
+type VirtualObjectIdentity = components['schemas']['VirtualObjectIdentity'];
 
 const STATE_SECTION_PARAMS: Record<string, string> = {
   sysFilter_service_key: 'filter_key',
@@ -88,6 +89,37 @@ export function toVirtualObjectFilters(
     filters: toIdentityFilterItems<VirtualObjectInstanceFilterItem>(clauses),
     stateFilters: toStateFilterItems(clauses),
   };
+}
+
+function getFilterValue(
+  filters: VirtualObjectInstanceFilterItem[],
+  field: VirtualObjectInstanceFilterItem['field'],
+  operations: VirtualObjectInstanceFilterItem['operation'][],
+) {
+  return filters.find(
+    (filter) => filter.field === field && operations.includes(filter.operation),
+  )?.value;
+}
+
+export function preferFilteredScope(
+  objects: VirtualObjectIdentity[],
+  filters: VirtualObjectInstanceFilterItem[],
+) {
+  const scope = getFilterValue(filters, 'scope', ['EQUALS']);
+  const inScope = objects.filter((object) => object.scope === scope);
+  return scope && inScope.length > 0 ? inScope : objects;
+}
+
+export function getFilteredObject(
+  services: string[],
+  filters: VirtualObjectInstanceFilterItem[],
+): VirtualObjectIdentity | undefined {
+  const [service, ...others] = services;
+  const key = getFilterValue(filters, 'key', ['EQUALS', 'CONTAINS']);
+  const scope = getFilterValue(filters, 'scope', ['EQUALS']);
+  return service && others.length === 0 && key
+    ? { service, key, ...(scope ? { scope } : {}) }
+    : undefined;
 }
 
 export function fromStateSectionSearch(

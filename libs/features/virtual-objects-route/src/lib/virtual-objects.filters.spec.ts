@@ -3,6 +3,8 @@ import { QueryClause } from '@restate/ui-filter-builder';
 import {
   createVirtualObjectKeyFilter,
   fromStateSectionSearch,
+  getFilteredObject,
+  preferFilteredScope,
   readVirtualObjectFilters,
   toVirtualObjectFilters,
   VIRTUAL_OBJECT_FILTER_SCHEMA,
@@ -31,6 +33,41 @@ describe('Virtual Object filters', () => {
       ],
       stateFilters: [],
     });
+  });
+
+  it('names the object to open when a service has no match for the key', () => {
+    const key = createVirtualObjectKeyFilter('cart.1');
+    const clauses = key ? [key] : [];
+    const { filters } = toVirtualObjectFilters(clauses);
+    const scoped = toVirtualObjectFilters([...clauses, scopeFilter('eu')]);
+
+    expect(getFilteredObject(['acme.Cart'], filters)).toEqual({
+      service: 'acme.Cart',
+      key: 'cart.1',
+    });
+    expect(getFilteredObject(['acme.Cart'], scoped.filters)).toEqual({
+      service: 'acme.Cart',
+      key: 'cart.1',
+      scope: 'eu',
+    });
+    expect(
+      getFilteredObject(['acme.Cart', 'acme.Chat'], filters),
+    ).toBeUndefined();
+    expect(getFilteredObject(['acme.Cart'], [])).toBeUndefined();
+  });
+
+  it('prefers the filtered scope when a key exists in several', () => {
+    const unscoped = { service: 'acme.Cart', key: 'sam' };
+    const eu = { ...unscoped, scope: 'eu' };
+    const us = { ...unscoped, scope: 'us' };
+    const { filters } = toVirtualObjectFilters([scopeFilter('eu')]);
+
+    expect(preferFilteredScope([unscoped, eu, us], filters)).toEqual([eu]);
+    expect(preferFilteredScope([unscoped, us], filters)).toEqual([
+      unscoped,
+      us,
+    ]);
+    expect(preferFilteredScope([unscoped, eu], [])).toEqual([unscoped, eu]);
   });
 
   it('maps a scope equality clause', () => {

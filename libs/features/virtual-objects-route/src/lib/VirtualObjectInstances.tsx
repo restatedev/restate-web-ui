@@ -43,7 +43,7 @@ import {
   useFilterBuilder,
 } from '@restate/ui-filter-builder';
 import { IconName } from '@restate/ui-icons';
-import { getHrefWithQueryParams } from '@restate/ui-link';
+import { getHrefWithQueryParams, Link } from '@restate/ui-link';
 import {
   Rail,
   RailLayout,
@@ -78,6 +78,8 @@ import {
 } from './VirtualObjectCells';
 import {
   createVirtualObjectKeyFilter,
+  getFilteredObject,
+  preferFilteredScope,
   readVirtualObjectFilters,
   toVirtualObjectFilters,
   VIRTUAL_OBJECT_FILTER_SCHEMA,
@@ -174,6 +176,8 @@ const tableStyles = tv({
     inbox: 'text-xs font-medium text-tertiary tabular-nums',
     none: 'text-subtle',
     error: 'w-full',
+    openObject: 'max-w-full',
+    openObjectLabel: 'block max-w-full truncate',
     footer:
       'flex items-center justify-end gap-3 px-4 pt-3 pb-2 text-xs text-subtle',
     loadError: 'flex items-center gap-2',
@@ -330,9 +334,10 @@ export function VirtualObjectInstances({
       setIsOpening(true);
       void findObjects(shownServices, input.trim())
         .catch(() => [])
-        .then(([match, ...others]) => {
+        .then((matches) => {
           if (request !== openRequestRef.current) return;
           setIsOpening(false);
+          const [match, ...others] = preferFilteredScope(matches, filters);
           if (match && others.length === 0) {
             navigate(rowHref(match));
           } else {
@@ -347,6 +352,7 @@ export function VirtualObjectInstances({
     [
       applyFilters,
       committedFilters,
+      filters,
       findObjects,
       navigate,
       rowHref,
@@ -381,6 +387,7 @@ export function VirtualObjectInstances({
     () => tableItems.filter(isBatchBannerRow).map(({ id }) => id),
     [tableItems],
   );
+  const filteredObject = getFilteredObject(shownServices, filters);
   const shownTotal = status ? counts?.byStatus[status] : counts?.total;
 
   const columns = useMemo(
@@ -552,7 +559,19 @@ export function VirtualObjectInstances({
                           icon={IconName.Search}
                           title="No Virtual Objects match this filter"
                           description="Try adjusting the active filters."
-                        />
+                        >
+                          {filteredObject && (
+                            <Link
+                              variant="secondary-button"
+                              href={rowHref(filteredObject)}
+                              className={s.openObject()}
+                            >
+                              <span className={s.openObjectLabel()}>
+                                Open “{filteredObject.key}”
+                              </span>
+                            </Link>
+                          )}
+                        </EmptyState>
                       ) : services.length > 0 ? (
                         <EmptyState
                           icon={IconName.VirtualObject}

@@ -83,10 +83,11 @@ export function StatePreviewContent({ state }: StatePreviewContentProps) {
   }
   const { key, entries, numKeys, size } = state.preview;
   const hidden = numKeys - entries.length;
+  const total = `${formatNumber(numKeys)} ${numKeys === 1 ? 'key' : 'keys'}, ${formatBytes(size)}`;
   return (
     <HoverTooltip
       className={s.tooltip()}
-      content={`${formatNumber(numKeys)} ${numKeys === 1 ? 'key' : 'keys'}, ${formatBytes(size)}`}
+      content={state.isPartial ? `At least ${total}` : total}
     >
       <span className={s.root()}>
         {entries.map((entry) => (
@@ -100,7 +101,10 @@ export function StatePreviewContent({ state }: StatePreviewContentProps) {
           </span>
         ))}
         {hidden > 0 && (
-          <span className={s.more()}>+{formatNumber(hidden)}</span>
+          <span className={s.more()}>
+            +{formatNumber(hidden)}
+            {state.isPartial && ' or more'}
+          </span>
         )}
       </span>
     </HoverTooltip>
