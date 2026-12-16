@@ -164,7 +164,7 @@ function Component() {
 
   const isFailed = !!journalAndInvocationData?.completion_failure;
 
-  const { OnboardingGuide } = useRestateContext();
+  const { OnboardingGuide, baseUrl } = useRestateContext();
   const { data: services } = useListServices();
   const isActor =
     isActorService(

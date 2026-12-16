@@ -98,8 +98,13 @@ export const actorsCrumb: CrumbFragment = {
 export const actorKeyCrumb: CrumbFragment = {
   kind: 'detail',
   resource: 'actors',
-  label: (params) => `${params['service'] ?? ''} / ${params['key'] ?? ''}`,
+  label: (params) =>
+    formatVirtualObjectInstanceIdentity({
+      service: params['service'] ?? '',
+      key: params['key'] ?? '',
+    }),
   icon: IconName.TableProperties,
+  Content: IdentifierCrumbContent,
 };
 
 export const virtualObjectInstanceCrumb: CrumbFragment = {

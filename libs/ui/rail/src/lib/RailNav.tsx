@@ -25,7 +25,7 @@ import {
   RailSearchField,
   useRailSearch,
 } from './RailSearch';
-import { RailSection } from './RailSection';
+import { RailSection, type RailSectionProps } from './RailSection';
 
 export interface RailNavItem {
   id: string;
@@ -120,6 +120,7 @@ function RailNavLink({
 }
 
 export interface RailNavProps {
+  variant?: RailSectionProps['variant'];
   groups: RailNavGroup[];
   selectedId?: string;
   isLoading?: boolean;
@@ -129,6 +130,7 @@ export interface RailNavProps {
 }
 
 export function RailNav({
+  variant,
   groups,
   selectedId,
   isLoading,
@@ -158,7 +160,7 @@ export function RailNav({
   if (isLoading && shownGroups.length === 0) {
     const title = groups[0]?.title ?? '';
     return (
-      <RailSection title={title}>
+      <RailSection variant={variant} title={title}>
         <div aria-hidden className={s.list()}>
           {LOADING_WIDTHS.map((width) => (
             <span key={width} className={s.loadingRow()}>
@@ -185,6 +187,7 @@ export function RailNav({
         return (
           <RailSection
             key={group.id}
+            variant={variant}
             title={group.title}
             summary={group.summary}
             action={

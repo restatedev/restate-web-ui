@@ -19,13 +19,13 @@ import {
   isBatchBannerRow,
   LoadMoreButton,
   type LoadMoreState,
+  RefreshButton,
   SortMenu,
   type SortMenuItem,
   withBatchBanners,
 } from '@restate/features-invocations-route';
 import { VirtualObjectInstanceTarget } from '@restate/features-virtual-object-instance';
 import { Badge } from '@restate/ui-badge';
-import { Button } from '@restate/ui-button';
 import {
   ContentPanel,
   ContentPanelBody,
@@ -35,7 +35,6 @@ import {
 import { EmptyState } from '@restate/ui-empty-state';
 import {
   AddFilterTrigger,
-  ClearFiltersButton,
   FilterBuilder,
   FilterChip,
   type QueryClause,
@@ -43,7 +42,7 @@ import {
   useFilterBuilder,
 } from '@restate/ui-filter-builder';
 import { ErrorBanner } from '@restate/ui-error';
-import { Icon, IconName } from '@restate/ui-icons';
+import { IconName } from '@restate/ui-icons';
 import { ListPageHeader } from '@restate/ui-layout';
 import {
   Rail,
@@ -57,7 +56,6 @@ import {
   useIsRailVisible,
 } from '@restate/ui-rail';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
 import { formatBytes, formatNumber } from '@restate/util-intl';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
@@ -128,6 +126,7 @@ const columns: PanelTableColumn<ColumnId>[] = [
   {
     id: 'size',
     name: 'Database',
+    numeric: true,
     defaultWidth: 108,
     minWidth: 96,
   },
@@ -170,13 +169,10 @@ const ACTIVITY_LABELS: Record<ActorActivity, string> = {
 
 const toolbarStyles = tv({
   slots: {
-    root: 'flex w-full min-w-0 flex-wrap items-end justify-end gap-2',
-    form: 'min-w-0 flex-[1_1_16rem]',
-    actions: 'flex shrink-0 items-end gap-2',
-    refreshIcon: 'h-3.5 w-3.5',
-  },
-  variants: {
-    isFetching: { true: { refreshIcon: 'animate-spin' } },
+    root: 'flex w-full min-w-0 flex-wrap items-start justify-end gap-2',
+    pickers: 'flex min-w-0 gap-2 max-[28rem]:w-full',
+    form: 'min-w-0 flex-[1_1_10rem] max-sm:basis-32',
+    actions: 'flex shrink-0 items-center gap-1',
   },
 });
 
@@ -227,9 +223,7 @@ export function ActorStatus({
 function ActorsHeader() {
   return (
     <ListPageHeader icon={IconName.TableProperties} title="Actors">
-      Each key of an Actor keeps its own SQLite database. An invocation runs in
-      attempts: every attempt starts the handler from its first line and picks
-      up from what the database already holds.
+      Open an Actor by key to inspect its database, activity, and inbox.
     </ListPageHeader>
   );
 }
@@ -488,7 +482,7 @@ function Component() {
     [now, pathname, searchParams, services],
   );
   const error = servicesError ?? keys.error;
-  const toolbar = toolbarStyles({ isFetching: keys.isFetching });
+  const toolbar = toolbarStyles();
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -497,7 +491,7 @@ function Component() {
         <ContentPanelToolbar variant="search">
           <div className={toolbar.root()}>
             {!isRailVisible && (
-              <>
+              <div className={toolbar.pickers()}>
                 <RailNavPicker
                   groups={nowGroups}
                   selectedId={now}
@@ -508,7 +502,7 @@ function Component() {
                   selectedId={selected}
                   aria-label="Actor"
                 />
-              </>
+              </div>
             )}
             <Form
               ref={formRef}
@@ -528,10 +522,20 @@ function Component() {
               >
                 <AddFilterTrigger
                   variant="toolbar"
+                  align="start"
                   placeholder="Filter keys, or paste part of one…"
                   title="Key filters"
                   onInputSubmit={applyKeyFilter}
                   onItemRemove={scheduleSubmit}
+                  onClear={
+                    hasFilters
+                      ? () =>
+                          setSearchParams(
+                            writeVirtualObjectFilters(searchParams, []),
+                            { preventScrollReset: true },
+                          )
+                      : undefined
+                  }
                   renderOption={renderFilterOption}
                 >
                   {(props) => (
@@ -546,18 +550,6 @@ function Component() {
               </FilterBuilder>
             </Form>
             <div className={toolbar.actions()}>
-              {hasFilters && (
-                <ClearFiltersButton
-                  onClear={() =>
-                    setSearchParams(
-                      writeVirtualObjectFilters(searchParams, []),
-                      {
-                        preventScrollReset: true,
-                      },
-                    )
-                  }
-                />
-              )}
               <SortMenu
                 variant="toolbar"
                 field={sort.column}
@@ -571,32 +563,20 @@ function Component() {
                   })
                 }
               />
-              <Tooltip>
-                <TooltipTrigger>
-                  <Button
-                    type="button"
-                    variant="icon"
-                    size="sm"
-                    aria-label="Refresh Actors"
-                    onClick={() => void keys.refetch()}
-                    disabled={keys.isFetching}
-                  >
-                    <Icon
-                      name={IconName.Retry}
-                      className={toolbar.refreshIcon()}
-                    />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent size="sm">Refresh Actors</TooltipContent>
-              </Tooltip>
+              <RefreshButton
+                isFetching={keys.isFetching}
+                label="Refresh Actors"
+                onClick={() => void keys.refetch()}
+              />
             </div>
           </div>
         </ContentPanelToolbar>
         <ContentPanelBody>
           <RailLayout>
             <Rail aria-label="Actors" resizeLabel="Resize Actors">
-              <RailNav groups={nowGroups} selectedId={now} />
+              <RailNav variant="filter" groups={nowGroups} selectedId={now} />
               <RailNav
+                variant="filter"
                 groups={groups}
                 selectedId={selected}
                 isLoading={isServicesPending}
@@ -726,8 +706,8 @@ function Component() {
                       }
                       if (column.id === 'size') {
                         return (
-                          <Cell>
-                            <span className="text-xs text-tertiary tabular-nums">
+                          <Cell numeric>
+                            <span className="text-xs text-tertiary">
                               {row.size !== undefined
                                 ? formatBytes(row.size, 'B', {
                                     isRounded: true,

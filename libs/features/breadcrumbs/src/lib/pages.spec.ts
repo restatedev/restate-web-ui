@@ -67,6 +67,13 @@ describe('breadcrumb pages', () => {
     },
   );
 
+  it('puts Actors above an Actor key', () => {
+    expect(labels('/actors/acme.Feed/user%2F1')).toEqual([
+      { label: 'Actors', href: '/actors' },
+      { label: 'acme.Feed / user/1', href: '/actors/acme.Feed/user%2F1' },
+    ]);
+  });
+
   it('keeps the VQueue list above a VQueue details page', () => {
     expect(labels('/flow-control/vqueues/vq_orders')).toEqual([
       { label: 'VQueues', href: '/flow-control/vqueues' },
