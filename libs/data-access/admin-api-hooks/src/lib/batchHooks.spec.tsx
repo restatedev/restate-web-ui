@@ -149,32 +149,47 @@ describe('batch invocation controls', () => {
     ]);
   });
 
-  it.each(['close', 'unmount'] as const)(
-    'stops after the in-flight page on %s',
-    async (action) => {
-      const secondPage = Promise.withResolvers<BatchInvocationsResponse>();
-      mutationFn
-        .mockResolvedValueOnce(firstPage)
-        .mockReturnValueOnce(secondPage.promise);
-      const { result, unmount, onSuccess, onError, onProgress } = setup();
+  it('stops after the in-flight page on close', async () => {
+    const secondPage = Promise.withResolvers<BatchInvocationsResponse>();
+    mutationFn
+      .mockResolvedValueOnce(firstPage)
+      .mockReturnValueOnce(secondPage.promise);
+    const { result, onSuccess, onError, onProgress } = setup();
 
-      await act(async () => result.current.mutate(args));
-      expect(mutationFn).toHaveBeenCalledTimes(2);
-      if (action === 'close') {
-        act(() => result.current.pause(args.id));
-        act(() => result.current.cancel(args.id));
-      } else {
-        unmount();
-      }
-      expect(mutationFn.mock.calls[1]?.[0].signal.aborted).toBe(true);
-      await act(async () => secondPage.resolve(firstPage));
+    await act(async () => result.current.mutate(args));
+    expect(mutationFn).toHaveBeenCalledTimes(2);
+    act(() => result.current.pause(args.id));
+    act(() => result.current.cancel(args.id));
+    expect(mutationFn.mock.calls[1]?.[0].signal.aborted).toBe(true);
+    await act(async () => secondPage.resolve(firstPage));
 
-      expect(mutationFn).toHaveBeenCalledTimes(2);
-      expect(onProgress).toHaveBeenCalledTimes(1);
-      expect(onSuccess).not.toHaveBeenCalled();
-      expect(isCancelledError(onError.mock.calls[0]?.[0])).toBe(true);
-    },
-  );
+    expect(mutationFn).toHaveBeenCalledTimes(2);
+    expect(onProgress).toHaveBeenCalledTimes(1);
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(isCancelledError(onError.mock.calls[0]?.[0])).toBe(true);
+  });
+
+  it('finishes a running batch in the background after unmount', async () => {
+    const secondPage = Promise.withResolvers<BatchInvocationsResponse>();
+    mutationFn
+      .mockResolvedValueOnce(firstPage)
+      .mockReturnValueOnce(secondPage.promise);
+    const { result, unmount, onSuccess, onError, onProgress } = setup();
+
+    await act(async () => result.current.mutate(args));
+    unmount();
+    expect(mutationFn.mock.calls[1]?.[0].signal.aborted).toBe(false);
+    await act(async () => secondPage.resolve(firstPage));
+
+    await vi.waitFor(() => expect(onSuccess).toHaveBeenCalledOnce());
+    expect(mutationFn).toHaveBeenCalledTimes(3);
+    expect(onProgress).toHaveBeenCalledTimes(3);
+    expect(onSuccess.mock.calls[0]?.[0]).toMatchObject({
+      successful: 5,
+      hasMore: false,
+    });
+    expect(onError).not.toHaveBeenCalled();
+  });
 
   it('aborts a pending selection before it can dispatch a write', async () => {
     const gate = Promise.withResolvers<void>();

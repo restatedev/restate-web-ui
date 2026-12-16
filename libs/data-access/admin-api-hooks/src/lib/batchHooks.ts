@@ -48,31 +48,30 @@ function useBatchMutationFn<Body extends BatchInvocationsRequestBody>(
   >,
   onProgress?: (response: BatchInvocationsResponse) => void,
 ) {
-  const runs = useRef<Map<string, BatchRun> | null>(null);
+  const runs = useRef(new Map<string, BatchRun>());
   const [paused, setPaused] = useState<string[]>([]);
 
   useEffect(() => {
-    const active = new Map<string, BatchRun>();
-    runs.current = active;
+    const active = runs.current;
     return () => {
-      runs.current = null;
-      for (const run of active.values()) {
+      for (const [id, run] of active) {
+        if (!run.pause) continue;
+        active.delete(id);
         run.controller.abort();
-        run.pause?.resolve();
+        run.pause.resolve();
       }
-      active.clear();
     };
   }, []);
 
   function pause(id: string) {
-    const run = runs.current?.get(id);
+    const run = runs.current.get(id);
     if (!run || run.pause) return;
     run.pause = Promise.withResolvers<void>();
     setPaused((ids) => [...ids, id]);
   }
 
   function resume(id: string) {
-    const run = runs.current?.get(id);
+    const run = runs.current.get(id);
     if (!run?.pause) return;
     run.pause.resolve();
     delete run.pause;
@@ -80,20 +79,19 @@ function useBatchMutationFn<Body extends BatchInvocationsRequestBody>(
   }
 
   function cancel(id: string) {
-    runs.current?.get(id)?.controller.abort();
+    runs.current.get(id)?.controller.abort();
     resume(id);
-    runs.current?.delete(id);
+    runs.current.delete(id);
   }
 
   const mutationFn: MutationFunction<
     BatchInvocationsResponse,
     { id: string; body?: Body }
   > = async ({ id, body }, context) => {
-    if (!runs.current) throw new CancelledError();
     cancel(id);
     const run: BatchRun = { controller: new AbortController() };
     runs.current.set(id, run);
-    const isActive = () => runs.current?.get(id) === run;
+    const isActive = () => runs.current.get(id) === run;
 
     try {
       if (!body) throw new Error('Missing batch request');
@@ -145,7 +143,7 @@ function useBatchMutationFn<Body extends BatchInvocationsRequestBody>(
     } finally {
       if (isActive()) {
         resume(id);
-        runs.current?.delete(id);
+        runs.current.delete(id);
       }
     }
   };
