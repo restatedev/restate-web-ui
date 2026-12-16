@@ -4,7 +4,6 @@ const styles = tv({
   slots: {
     base: 'inline-flex h-lh max-w-[calc(round(down,100%,1ch)_+_0.5px)] flex-wrap overflow-hidden whitespace-nowrap',
     head: 'max-w-max grow basis-0 truncate',
-    // `pre` keeps a space where the text splits, which `nowrap` collapses.
     headText: 'whitespace-pre',
     tail: 'shrink-0 whitespace-pre',
   },
