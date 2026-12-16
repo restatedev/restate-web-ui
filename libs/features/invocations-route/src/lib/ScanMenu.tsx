@@ -27,11 +27,15 @@ export function ScanMenu({ scan, onScanChange }: ScanMenuProps) {
           variant="ghost"
           size="lg"
           aria-label={isPartial ? 'Scan, partial scan' : undefined}
-          className="max-md:mr-auto"
+          className="relative max-md:mr-auto"
         >
-          <div className="-ml-1 size-1.75">
-            {isPartial && <StatusDot intent="warning" size="xs" />}
-          </div>
+          {isPartial && (
+            <StatusDot
+              intent="warning"
+              size="xs"
+              className="pointer-events-none absolute -left-0.75"
+            />
+          )}
           Scan
           <Icon name={IconName.ChevronsUpDown} size="sm" tone="dimmed" />
         </Button>
