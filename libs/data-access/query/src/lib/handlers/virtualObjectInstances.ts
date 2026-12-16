@@ -5,6 +5,7 @@ import {
   structuredStringFilterClause,
   type StructuredStringFilter,
 } from './structuredStringFilters.js';
+import { parseStateFilters, stateFilterClause } from './stateFilters.js';
 import { usesVqueueTargetColumns } from '../uiFeatures.js';
 
 export type VirtualObjectIdentity =
@@ -17,7 +18,7 @@ type PopulationFilter = StructuredStringFilter<'key' | 'scope'>;
 export interface VirtualObjectPopulation {
   services: string[];
   filters: PopulationFilter[];
-  objects?: VirtualObjectIdentity[];
+  stateConditions: string[];
 }
 
 const MAX_BACKING_OFF_VQUEUES = 10_000;
@@ -58,9 +59,12 @@ export function parseVirtualObjectPopulation(
     'key',
     'scope',
   ]);
+  const { stateConditions, error: stateError } = parseStateFilters(
+    args.stateFilters,
+  );
   return {
-    population: { services: args.services, filters, objects: args.objects },
-    error,
+    population: { services: args.services, filters, stateConditions },
+    error: error ?? stateError,
   };
 }
 
@@ -86,30 +90,13 @@ function anyOf(conditions: string[]) {
     : `(${conditions.join(' OR ')})`;
 }
 
-function perScopeCondition(
-  objects: VirtualObjectIdentity[],
-  condition: (objects: VirtualObjectIdentity[]) => string,
-) {
+export function lockNamesCondition(objects: VirtualObjectIdentity[]) {
   return anyOf(
     Array.from(
       groupByScope(objects),
-      ([scope, group]) => `(${scopeCondition(scope)} AND ${condition(group)})`,
+      ([scope, group]) =>
+        `(${scopeCondition(scope)} AND lock_name IN (${quotedList(group.map(lockNameOf))}))`,
     ),
-  );
-}
-
-export function lockNamesCondition(objects: VirtualObjectIdentity[]) {
-  return perScopeCondition(
-    objects,
-    (group) => `lock_name IN (${quotedList(group.map(lockNameOf))})`,
-  );
-}
-
-export function targetKeysCondition(objects: VirtualObjectIdentity[]) {
-  return perScopeCondition(
-    objects,
-    (group) =>
-      `target_service_key IN (${quotedList(group.map(({ key }) => key))})`,
   );
 }
 
@@ -131,18 +118,20 @@ export function stateObjectsCondition(objects: VirtualObjectIdentity[]) {
   );
 }
 
-export function populationClause(population: VirtualObjectPopulation) {
-  const objects = population.objects
-    ? `\n      AND ${lockNamesCondition(population.objects)}`
-    : '';
-  return `service_name IN (${quotedList(population.services)})
-      AND lock_name IS NOT NULL${objects}${structuredStringFilterClause(
-        population.filters,
-        {
-          key: "SUBSTR(lock_name, STRPOS(lock_name, '/') + 1)",
-          scope: 'scope',
-        },
-      )}`;
+function populationClause({
+  services,
+  filters,
+  stateConditions,
+}: VirtualObjectPopulation) {
+  return `service_name IN (${quotedList(services)})
+      AND lock_name IS NOT NULL${structuredStringFilterClause(filters, {
+        key: "SUBSTR(lock_name, STRPOS(lock_name, '/') + 1)",
+        scope: 'scope',
+      })}${stateFilterClause(stateConditions, {
+        services,
+        object: { lockName: 'sys_vqueue_meta.lock_name' },
+        scope: 'sys_vqueue_meta.scope',
+      })}`;
 }
 
 export async function getBackingOffVqueueIds(

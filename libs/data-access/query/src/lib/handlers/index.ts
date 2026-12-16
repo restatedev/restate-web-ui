@@ -23,9 +23,10 @@ export { getInvocationJournalV2 } from './getInvocationJournalV2.js';
 export { getState } from './getState.js';
 export { queryState } from './queryState.js';
 export {
-  listObjectsWithState,
-  type ListObjectsWithStateArgs,
-} from './listObjectsWithState.js';
+  countPastRetentionObjects,
+  listPastRetentionObjects,
+  type ListPastRetentionObjectsArgs,
+} from './pastRetentionObjects.js';
 export { previewState } from './previewState.js';
 export { summarizeVirtualObjectInstances } from './summarizeVirtualObjectInstances.js';
 export type { VirtualObjectInstancesPopulation } from './virtualObjectInstances.js';

@@ -390,13 +390,6 @@ export const QUERY_DEFINITIONS = {
       'SELECT DISTINCT service_key, scope FROM state WHERE <filters> LIMIT 301',
     tables: ['state'],
   },
-  'state/objects-of-services': {
-    description:
-      'Find objects with state across services, optionally only those whose values match state filters, for the Virtual Objects and Workflows lists.',
-    shape:
-      'SELECT DISTINCT service_name, service_key, scope FROM state WHERE service_name IN (…) [AND <filters>] [AND key = ? AND <value_utf8 filter>] [INTERSECT SELECT …] LIMIT 1001',
-    tables: ['state'],
-  },
   'state/preview': {
     description:
       'Fetch a bounded preview of small state values for the visible page of state objects.',
@@ -450,15 +443,15 @@ export const QUERY_DEFINITIONS = {
     description:
       'List one page of virtual object instances with their status and inbox size from VQueue metadata (Virtual Objects list).',
     shape:
-      'SELECT * FROM (SELECT service_name, lock_name, scope, CASE <status from SUM(num_*)> AS status, SUM(num_inbox) AS inbox, MAX(last_enqueued_at) FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL [AND <scope and lock_name list>] [AND <filters>] GROUP BY service_name, lock_name, scope) [WHERE [status = ?] [AND <cursor>]] ORDER BY last_enqueued_at|inbox ASC|DESC NULLS LAST, lock_name, scope LIMIT 251',
-    tables: ['sys_vqueue_meta'],
+      'SELECT * FROM (SELECT service_name, lock_name, scope, CASE <status from SUM(num_*)> AS status, SUM(num_inbox) AS inbox, MAX(last_enqueued_at) FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL [AND <filters>] [AND EXISTS (SELECT 1 FROM state WHERE service_name IN (…) AND <same object> AND key = ? AND <value_utf8 filter>)] GROUP BY service_name, lock_name, scope) [WHERE [status = ?] [AND <cursor>]] ORDER BY last_enqueued_at|inbox ASC|DESC NULLS LAST, lock_name, scope LIMIT 251',
+    tables: ['sys_vqueue_meta', 'state'],
   },
   'virtual-objects/instances-by-status': {
     description:
       'Count virtual object instances by status from VQueue metadata for the Virtual Objects list.',
     shape:
-      'SELECT status, COUNT(*) FROM (SELECT service_name, lock_name, scope, CASE <status from SUM(num_*)> AS status, … FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL [AND <scope and lock_name list>] [AND <filters>] GROUP BY service_name, lock_name, scope) GROUP BY status',
-    tables: ['sys_vqueue_meta'],
+      'SELECT status, COUNT(*) FROM (SELECT service_name, lock_name, scope, CASE <status from SUM(num_*)> AS status, … FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL [AND <filters>] [AND EXISTS (SELECT 1 FROM state WHERE service_name IN (…) AND <same object> AND key = ? AND <value_utf8 filter>)] GROUP BY service_name, lock_name, scope) GROUP BY status',
+    tables: ['sys_vqueue_meta', 'state'],
   },
   'virtual-objects/inbox-count': {
     description:
@@ -488,12 +481,19 @@ export const QUERY_DEFINITIONS = {
       'SELECT lock_name, scope, acquired_by FROM sys_locks WHERE acquired_by IS NOT NULL AND <scope and lock_name list>',
     tables: ['sys_locks'],
   },
-  'virtual-objects/objects-with-vqueue': {
+  'virtual-objects/past-retention': {
     description:
-      'Check which objects with state have a VQueue, so the Virtual Objects list can add the ones that have only state.',
+      'List one page of the objects that have state but no VQueue, because none of their invocations is retained (Virtual Objects list).',
     shape:
-      'SELECT DISTINCT service_name, lock_name, scope FROM sys_vqueue_meta WHERE service_name IN (…) AND <scope and lock_name list>',
-    tables: ['sys_vqueue_meta'],
+      "SELECT DISTINCT service_name, service_key, scope FROM state WHERE service_name IN (…) [AND <filters>] [AND <cursor>] AND NOT EXISTS (SELECT 1 FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name = concat(service_name, '/', service_key) AND <same scope>) [AND EXISTS (SELECT 1 FROM state WHERE service_name IN (…) AND <same object> AND key = ? AND <value_utf8 filter>)] ORDER BY service_name, service_key, scope LIMIT 251",
+    tables: ['state', 'sys_vqueue_meta'],
+  },
+  'virtual-objects/past-retention-count': {
+    description:
+      'Count the objects that have state but no VQueue, to complete the number of idle objects in the Virtual Objects list.',
+    shape:
+      "SELECT COUNT(*) FROM (SELECT DISTINCT service_name, service_key, scope FROM state WHERE service_name IN (…) [AND <filters>] AND NOT EXISTS (SELECT 1 FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name = concat(service_name, '/', service_key) AND <same scope>) [AND EXISTS (SELECT 1 FROM state WHERE service_name IN (…) AND <same object> AND key = ? AND <value_utf8 filter>)])",
+    tables: ['state', 'sys_vqueue_meta'],
   },
   'virtual-objects/recent-invocation-ids': {
     description:
@@ -663,8 +663,8 @@ export const QUERY_DEFINITIONS = {
     description:
       'Select the most recent workflow-run invocation ids matching search and filters for the Workflow runs table.',
     shape:
-      "SELECT id FROM sys_invocation_status WHERE target_service_name = ? AND target_service_ty = 'workflow' AND target_handler_name = ? [AND <search LIKE>] [AND <filters>] [AND <scope and key list>] ORDER BY created_at DESC NULLS LAST LIMIT 51",
-    tables: ['sys_invocation_status'],
+      "SELECT id FROM sys_invocation_status WHERE target_service_name = ? AND target_service_ty = 'workflow' AND target_handler_name = ? [AND <search LIKE>] [AND <filters>] [AND EXISTS (SELECT 1 FROM state WHERE service_name IN (…) AND <same object> AND key = ? AND <value_utf8 filter>)] ORDER BY created_at DESC NULLS LAST LIMIT 51",
+    tables: ['sys_invocation_status', 'state'],
   },
 } as const satisfies Record<string, QueryDefinition>;
 

@@ -125,56 +125,6 @@ describe('Workflow query handlers', () => {
   });
 
   it('narrows the runs to those whose state matches', async () => {
-    const { context, query } = createContext((sql) =>
-      sql.includes('FROM state')
-        ? [
-            { service_name: 'OrderWorkflow', service_key: 'a', scope: null },
-            { service_name: 'OrderWorkflow', service_key: 'b', scope: 'eu' },
-          ]
-        : [],
-    );
-
-    const response = await listWorkflowRuns.call(context, 'OrderWorkflow', {
-      filters: [
-        {
-          field: 'id',
-          type: 'STRING',
-          operation: 'CONTAINS',
-          value: 'order',
-        },
-      ],
-      stateFilters: [
-        {
-          field: 'step',
-          type: 'STRING',
-          operation: 'EQUALS',
-          value: 'done',
-        },
-      ],
-    });
-
-    expect(response.status).toBe(200);
-    expect(query.mock.calls.map(([sql]) => sql)).toEqual([
-      `SELECT DISTINCT service_name, service_key, scope
-    FROM state
-    WHERE service_name IN ('OrderWorkflow')
-      AND service_key ILIKE '%order%'
-      AND key = 'step'
-      AND value_utf8 IN ('done', '"done"')
-    LIMIT 1001`,
-      `SELECT id
-    FROM sys_invocation_status
-    WHERE target_service_name = 'OrderWorkflow'
-      AND target_service_ty = 'workflow'
-      AND target_handler_name = 'run'
-      AND target_service_key ILIKE '%order%'
-      AND ((scope IS NULL AND target_service_key IN ('a')) OR (scope = 'eu' AND target_service_key IN ('b')))
-    ORDER BY created_at DESC NULLS LAST
-    LIMIT 51`,
-    ]);
-  });
-
-  it('does not read the runs when no state matches', async () => {
     const { context, query } = createContext(() => []);
 
     const response = await listWorkflowRuns.call(context, 'OrderWorkflow', {
@@ -182,18 +132,46 @@ describe('Workflow query handlers', () => {
         {
           field: 'step',
           type: 'STRING',
-          operation: 'EQUALS',
+          operation: 'CONTAINS',
           value: 'done',
         },
       ],
     });
 
-    expect(await response.json()).toEqual({
-      rows: [],
-      limit: 50,
-      truncated: false,
+    expect(response.status).toBe(200);
+    expect(query.mock.calls.map(([sql]) => sql)).toEqual([
+      `SELECT id
+    FROM sys_invocation_status
+    WHERE target_service_name = 'OrderWorkflow'
+      AND target_service_ty = 'workflow'
+      AND target_handler_name = 'run'
+      AND target_service_key IS NOT NULL
+      AND EXISTS (
+        SELECT 1
+        FROM state AS matching_state
+        WHERE matching_state.service_name IN ('OrderWorkflow')
+          AND matching_state.service_name = sys_invocation_status.target_service_name
+          AND matching_state.service_key = sys_invocation_status.target_service_key
+          AND (matching_state.scope IS NOT DISTINCT FROM sys_invocation_status.scope)
+          AND matching_state.key = 'step'
+          AND matching_state.value_utf8 ILIKE '%done%'
+      )
+    ORDER BY created_at DESC NULLS LAST
+    LIMIT 51`,
+    ]);
+  });
+
+  it('rejects an unsupported state filter', async () => {
+    const { context, query } = createContext(() => []);
+
+    const response = await listWorkflowRuns.call(context, 'OrderWorkflow', {
+      stateFilters: [
+        { field: 'step', type: 'NUMBER', operation: 'GREATER_THAN', value: 1 },
+      ],
     });
-    expect(query).toHaveBeenCalledTimes(1);
+
+    expect(response.status).toBe(400);
+    expect(query).not.toHaveBeenCalled();
   });
 
   it('lists only Workflow handler runs and overlays VQueue status', async () => {

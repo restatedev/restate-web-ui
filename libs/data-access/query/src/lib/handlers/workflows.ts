@@ -15,8 +15,7 @@ import {
   parseStructuredStringFilters,
   structuredStringFilterClause,
 } from './structuredStringFilters.js';
-import { findObjectsWithState } from './listObjectsWithState.js';
-import { targetKeysCondition } from './virtualObjectInstances.js';
+import { parseStateFilters, stateFilterClause } from './stateFilters.js';
 
 const WORKFLOW_RUN_LIMIT = 50;
 const WORKFLOW_RUN_QUERY_LIMIT = WORKFLOW_RUN_LIMIT + 1;
@@ -163,30 +162,20 @@ export async function listWorkflowRuns(
     id: 'target_service_key',
     scope: 'scope',
   });
-  const withState = args.stateFilters?.length
-    ? await findObjectsWithState(
-        this,
-        [service],
-        parsedFilters.filters.map((filter) => ({
-          ...filter,
-          field: filter.field === 'id' ? 'key' : filter.field,
-        })),
-        args.stateFilters,
-      )
-    : undefined;
-  if (withState && 'error' in withState) {
-    return new Response(withState.error, { status: 400 });
+  const { stateConditions, error: stateFilterError } = parseStateFilters(
+    args.stateFilters,
+  );
+  if (stateFilterError) {
+    return new Response(stateFilterError, { status: 400 });
   }
-  if (withState?.objects.length === 0) {
-    return Response.json({
-      rows: [],
-      limit: WORKFLOW_RUN_LIMIT,
-      truncated: false,
-    } satisfies ListWorkflowRunsResponse);
-  }
-  const stateClause = withState
-    ? `\n      AND ${targetKeysCondition(withState.objects)}`
-    : '';
+  const stateClause = stateFilterClause(stateConditions, {
+    services: [service],
+    object: {
+      service: 'sys_invocation_status.target_service_name',
+      key: 'sys_invocation_status.target_service_key',
+    },
+    scope: 'sys_invocation_status.scope',
+  });
   const { rows: candidateRows } = await this.query(
     `SELECT id
     FROM sys_invocation_status
@@ -197,8 +186,7 @@ export async function listWorkflowRuns(
     LIMIT ${WORKFLOW_RUN_QUERY_LIMIT}`,
     'workflows/runs-page',
   );
-  const truncated =
-    candidateRows.length > WORKFLOW_RUN_LIMIT || Boolean(withState?.truncated);
+  const truncated = candidateRows.length > WORKFLOW_RUN_LIMIT;
   const ids = candidateRows
     .slice(0, WORKFLOW_RUN_LIMIT)
     .map((row) => String(row['id']));

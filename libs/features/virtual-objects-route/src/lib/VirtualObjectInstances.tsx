@@ -602,9 +602,9 @@ export function VirtualObjectInstances({
                       onLoadMore={loadMore}
                     />
                   )}
-                  {list.idleError && (
+                  {list.pastRetentionError && (
                     <span className={s.idleError()}>
-                      Couldn’t load idle instances
+                      Couldn’t load all idle instances
                       <Button
                         variant="secondary"
                         size="xs"

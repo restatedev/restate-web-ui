@@ -927,6 +927,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/query/virtual-objects/past-retention': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * List objects past retention
+     * @description Lists one page of the objects that have state but no VQueue, because Restate retains none of their invocations. They come in the order of their service, key and scope.
+     */
+    post: operations['list_past_retention_objects'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/query/virtual-objects/past-retention/count': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Count objects past retention
+     * @description Counts the objects that `/query/virtual-objects/past-retention` lists for the same population.
+     */
+    post: operations['count_past_retention_objects'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/query/workflows/{service}/runs': {
     parameters: {
       query?: never;
@@ -1301,26 +1341,6 @@ export interface paths {
     get: operations['get_state_storage_size'];
     put?: never;
     post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/query/state/objects': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * List objects with state
-     * @description Returns up to 1,000 objects of the given services that have state, in no particular order, and says which of them have a VQueue. With state filters, returns only the objects whose values match all of them.
-     */
-    post: operations['list_objects_with_state'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3237,8 +3257,8 @@ export interface components {
     VirtualObjectInstancesPopulation: {
       services: string[];
       filters?: components['schemas']['VirtualObjectInstanceFilterItem'][];
-      /** @description Restricts the instances to these objects, for example to the ones that match a state filter. */
-      objects?: components['schemas']['VirtualObjectIdentity'][];
+      /** @description The field is the state key. A text value also matches the same JSON string. Every filter must match. */
+      stateFilters?: components['schemas']['FilterItem'][];
     };
     VirtualObjectIdentity: {
       service: string;
@@ -3292,18 +3312,15 @@ export interface components {
         idle: number;
       };
     };
-    ListObjectsWithStateRequest: {
-      services: string[];
-      filters?: components['schemas']['VirtualObjectInstanceFilterItem'][];
-      /** @description The field is the state key. A text value also matches the same JSON string. */
-      stateFilters?: components['schemas']['FilterItem'][];
+    ListPastRetentionObjectsRequest: components['schemas']['VirtualObjectInstancesPopulation'] & {
+      cursor?: components['schemas']['VirtualObjectIdentity'];
     };
-    ObjectWithState: components['schemas']['VirtualObjectIdentity'] & {
-      hasVqueue: boolean;
+    ListPastRetentionObjectsResponse: {
+      objects: components['schemas']['VirtualObjectIdentity'][];
+      nextCursor?: components['schemas']['VirtualObjectIdentity'];
     };
-    ListObjectsWithStateResponse: {
-      objects: components['schemas']['ObjectWithState'][];
-      truncated: boolean;
+    CountPastRetentionObjectsResponse: {
+      total: number;
     };
     PreviewStateRequest: {
       objects: components['schemas']['VirtualObjectIdentity'][];
@@ -7741,6 +7758,86 @@ export interface operations {
       };
     };
   };
+  list_past_retention_objects: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ListPastRetentionObjectsRequest'];
+      };
+    };
+    responses: {
+      /** @description List objects past retention */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListPastRetentionObjectsResponse'];
+        };
+      };
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  count_past_retention_objects: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['VirtualObjectInstancesPopulation'];
+      };
+    };
+    responses: {
+      /** @description Count objects past retention */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CountPastRetentionObjectsResponse'];
+        };
+      };
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
   list_workflow_runs: {
     parameters: {
       query?: never;
@@ -9002,46 +9099,6 @@ export interface operations {
         };
       };
       503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-    };
-  };
-  list_objects_with_state: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ListObjectsWithStateRequest'];
-      };
-    };
-    responses: {
-      /** @description List objects with state */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ListObjectsWithStateResponse'];
-        };
-      };
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-      500: {
         headers: {
           [name: string]: unknown;
         };

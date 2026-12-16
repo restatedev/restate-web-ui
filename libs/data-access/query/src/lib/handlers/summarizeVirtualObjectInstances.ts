@@ -26,7 +26,7 @@ export async function summarizeVirtualObjectInstances(
     queued: 0,
     idle: 0,
   };
-  if (population.services.length === 0 || population.objects?.length === 0) {
+  if (population.services.length === 0) {
     return Response.json({ byStatus });
   }
 

@@ -102,7 +102,7 @@ export async function listVirtualObjectInstances(
       status: 400,
     });
   }
-  if (population.services.length === 0 || population.objects?.length === 0) {
+  if (population.services.length === 0) {
     return Response.json({ rows: [] });
   }
 

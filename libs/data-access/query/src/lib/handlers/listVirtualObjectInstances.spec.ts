@@ -128,7 +128,7 @@ describe('listVirtualObjectInstances', () => {
     });
   });
 
-  it('filters by status, key, scope and given objects', async () => {
+  it('filters by status, key, scope and state value', async () => {
     const { context, query } = createContext({});
 
     await listVirtualObjectInstances.call(context, {
@@ -137,7 +137,14 @@ describe('listVirtualObjectInstances', () => {
         { field: 'key', type: 'STRING', operation: 'CONTAINS', value: '50%' },
         { field: 'scope', type: 'STRING', operation: 'EQUALS', value: 'eu' },
       ],
-      objects: [{ service: "Bob's", key: '1' }],
+      stateFilters: [
+        {
+          field: "it's",
+          type: 'STRING',
+          operation: 'EQUALS',
+          value: 'open',
+        },
+      ],
       status: 'queued',
       sort: { field: 'inbox', order: 'DESC' },
     });
@@ -160,9 +167,17 @@ describe('listVirtualObjectInstances', () => {
     FROM sys_vqueue_meta
     WHERE service_name IN ('Bob''s')
       AND lock_name IS NOT NULL
-      AND (scope IS NULL AND lock_name IN ('Bob''s/1'))
       AND SUBSTR(lock_name, STRPOS(lock_name, '/') + 1) ILIKE '%50\\%%'
       AND scope = 'eu'
+      AND EXISTS (
+        SELECT 1
+        FROM state AS matching_state
+        WHERE matching_state.service_name IN ('Bob''s')
+          AND concat(matching_state.service_name, '/', matching_state.service_key) = sys_vqueue_meta.lock_name
+          AND (matching_state.scope IS NOT DISTINCT FROM sys_vqueue_meta.scope)
+          AND matching_state.key = 'it''s'
+          AND matching_state.value_utf8 IN ('open', '"open"')
+      )
     GROUP BY service_name, lock_name, scope
     )
     WHERE status = 'queued'
@@ -246,16 +261,15 @@ describe('listVirtualObjectInstances', () => {
     LIMIT 10000`);
   });
 
-  it.each([{ services: [] }, { services: ['Cart'], objects: [] }])(
-    'sends no query for %o',
-    async (args) => {
-      const { context, query } = createContext({});
-      const response = await listVirtualObjectInstances.call(context, args);
+  it('sends no query without services', async () => {
+    const { context, query } = createContext({});
+    const response = await listVirtualObjectInstances.call(context, {
+      services: [],
+    });
 
-      expect(await response.json()).toEqual({ rows: [] });
-      expect(query).not.toHaveBeenCalled();
-    },
-  );
+    expect(await response.json()).toEqual({ rows: [] });
+    expect(query).not.toHaveBeenCalled();
+  });
 
   it('rejects an unsupported filter or sort', async () => {
     const { context } = createContext({});

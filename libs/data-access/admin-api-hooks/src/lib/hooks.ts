@@ -1813,15 +1813,51 @@ export function useSummarizeVirtualObjectInstances(
   });
 }
 
-export function useListObjectsWithState(
-  body: components['schemas']['ListObjectsWithStateRequest'],
+export function useListPastRetentionObjects(
+  body: components['schemas']['VirtualObjectInstancesPopulation'],
+  options?: { enabled?: boolean },
+) {
+  const apiEnabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+  const path = '/query/virtual-objects/past-retention';
+
+  return useInfiniteQuery({
+    queryKey: [path, { baseUrl, body }],
+    meta: { path, method: 'post', isAdmin: true },
+    queryFn: ({ pageParam, signal }) => {
+      const { queryFn, queryKey } = adminApi('query', path, 'post', {
+        baseUrl,
+        body: { ...body, ...(pageParam ? { cursor: pageParam } : {}) },
+      });
+      return queryFn({
+        signal,
+        queryKey,
+        meta: undefined,
+      } as Parameters<typeof queryFn>[0]);
+    },
+    initialPageParam: undefined as
+      | components['schemas']['VirtualObjectIdentity']
+      | undefined,
+    getNextPageParam: (lastPage) => lastPage?.nextCursor,
+    ...LIST_QUERY_OPTIONS,
+    enabled: options?.enabled !== false && apiEnabled,
+  });
+}
+
+export function useCountPastRetentionObjects(
+  body: components['schemas']['VirtualObjectInstancesPopulation'],
   options?: { enabled?: boolean },
 ) {
   const apiEnabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
 
   return useQuery({
-    ...adminApi('query', '/query/state/objects', 'post', { baseUrl, body }),
+    ...adminApi(
+      'query',
+      '/query/virtual-objects/past-retention/count',
+      'post',
+      { baseUrl, body },
+    ),
     ...LIST_QUERY_OPTIONS,
     enabled: options?.enabled !== false && apiEnabled,
   });

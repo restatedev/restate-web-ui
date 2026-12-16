@@ -59,6 +59,9 @@
       "path": "../status-chart/tsconfig.lib.json"
     },
     {
+      "path": "../../data-access/admin-api/tsconfig.lib.json"
+    },
+    {
       "path": "../../ui/copy/tsconfig.lib.json"
     },
     {
@@ -119,6 +122,9 @@
       "path": "../batch-operations/tsconfig.lib.json"
     },
     {
+      "path": "../../ui/loading/tsconfig.lib.json"
+    },
+    {
       "path": "../../util/intl/tsconfig.lib.json"
     },
     {
@@ -128,16 +134,13 @@
       "path": "../virtual-object-instance/tsconfig.lib.json"
     },
     {
+      "path": "../state-object-route/tsconfig.lib.json"
+    },
+    {
       "path": "../../util/styles/tsconfig.lib.json"
     },
     {
       "path": "../../ui/tooltip/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/loading/tsconfig.lib.json"
-    },
-    {
-      "path": "../state-object-route/tsconfig.lib.json"
     },
     {
       "path": "../invocation-ui/tsconfig.lib.json"

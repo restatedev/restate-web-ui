@@ -1389,6 +1389,108 @@
         }
       }
     },
+    "/query/virtual-objects/past-retention": {
+      "post": {
+        "tags": ["query-virtual-objects"],
+        "summary": "List objects past retention",
+        "description": "Lists one page of the objects that have state but no VQueue, because Restate retains none of their invocations. They come in the order of their service, key and scope.",
+        "operationId": "list_past_retention_objects",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListPastRetentionObjectsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "List objects past retention",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListPastRetentionObjectsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/query/virtual-objects/past-retention/count": {
+      "post": {
+        "tags": ["query-virtual-objects"],
+        "summary": "Count objects past retention",
+        "description": "Counts the objects that `/query/virtual-objects/past-retention` lists for the same population.",
+        "operationId": "count_past_retention_objects",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VirtualObjectInstancesPopulation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Count objects past retention",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountPastRetentionObjectsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/query/workflows/{service}/runs": {
       "post": {
         "tags": ["query-workflows"],
@@ -3204,57 +3306,6 @@
         }
       }
     },
-    "/query/state/objects": {
-      "post": {
-        "tags": ["query-state"],
-        "summary": "List objects with state",
-        "description": "Returns up to 1,000 objects of the given services that have state, in no particular order, and says which of them have a VQueue. With state filters, returns only the objects whose values match all of them.",
-        "operationId": "list_objects_with_state",
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ListObjectsWithStateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "List objects with state",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListObjectsWithStateResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/query/state/previews": {
       "post": {
         "tags": ["query-state"],
@@ -4391,10 +4442,10 @@
               "$ref": "#/components/schemas/VirtualObjectInstanceFilterItem"
             }
           },
-          "objects": {
+          "stateFilters": {
             "type": "array",
-            "description": "Restricts the instances to these objects, for example to the ones that match a state filter.",
-            "items": { "$ref": "#/components/schemas/VirtualObjectIdentity" }
+            "description": "The field is the state key. A text value also matches the same JSON string. Every filter must match.",
+            "items": { "$ref": "#/components/schemas/FilterItem" }
           }
         }
       },
@@ -4506,48 +4557,33 @@
           }
         }
       },
-      "ListObjectsWithStateRequest": {
-        "type": "object",
-        "required": ["services"],
-        "properties": {
-          "services": {
-            "type": "array",
-            "items": { "type": "string" }
-          },
-          "filters": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/VirtualObjectInstanceFilterItem"
-            }
-          },
-          "stateFilters": {
-            "type": "array",
-            "description": "The field is the state key. A text value also matches the same JSON string.",
-            "items": { "$ref": "#/components/schemas/FilterItem" }
-          }
-        }
-      },
-      "ObjectWithState": {
+      "ListPastRetentionObjectsRequest": {
         "allOf": [
-          { "$ref": "#/components/schemas/VirtualObjectIdentity" },
+          { "$ref": "#/components/schemas/VirtualObjectInstancesPopulation" },
           {
             "type": "object",
-            "required": ["hasVqueue"],
             "properties": {
-              "hasVqueue": { "type": "boolean" }
+              "cursor": { "$ref": "#/components/schemas/VirtualObjectIdentity" }
             }
           }
         ]
       },
-      "ListObjectsWithStateResponse": {
+      "ListPastRetentionObjectsResponse": {
         "type": "object",
-        "required": ["objects", "truncated"],
+        "required": ["objects"],
         "properties": {
           "objects": {
             "type": "array",
-            "items": { "$ref": "#/components/schemas/ObjectWithState" }
+            "items": { "$ref": "#/components/schemas/VirtualObjectIdentity" }
           },
-          "truncated": { "type": "boolean" }
+          "nextCursor": { "$ref": "#/components/schemas/VirtualObjectIdentity" }
+        }
+      },
+      "CountPastRetentionObjectsResponse": {
+        "type": "object",
+        "required": ["total"],
+        "properties": {
+          "total": { "type": "integer", "minimum": 0 }
         }
       },
       "PreviewStateRequest": {
