@@ -195,6 +195,33 @@ it.each([
   },
 );
 
+it('restores a service row opened through its portalled status popover', () => {
+  const source = '/services/acme.Cart?tab=invocations';
+  window.history.replaceState(null, '', source);
+  const view = mount({ source });
+  const row = showRow('five', 260);
+  const trigger = document.createElement('button');
+  trigger.id = 'status';
+  row.appendChild(trigger);
+  const popover = document.createElement('div');
+  popover.dataset.trigger = 'DialogTrigger';
+  popover.setAttribute('aria-labelledby', trigger.id);
+  const link = document.createElement('a');
+  popover.appendChild(link);
+  document.body.appendChild(popover);
+  trigger.click();
+  link.click();
+  popover.remove();
+  window.history.replaceState(null, '', '/invocations/five#command-3');
+  view.unmount();
+  row.remove();
+  window.history.replaceState(null, '', source);
+  showRow('five', 350);
+  mount({ source });
+  act(() => vi.advanceTimersByTime(40));
+  expect(scrollBy).toHaveBeenCalledWith({ top: 90, behavior: 'instant' });
+});
+
 it('checks the following batch when new rows pushed the anchor past a boundary', () => {
   leaveList();
   mount({ items: ['new', ...ids.slice(0, 4)], hasNextPage: true });

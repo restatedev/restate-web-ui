@@ -74,6 +74,18 @@ function findRow(id: string) {
   );
 }
 
+function getTriggerRow(target: Element) {
+  const selector = '[' + ROW_ATTRIBUTE + ']';
+  const row = target.closest(selector);
+  if (row) return row;
+  const triggerId = target
+    .closest('[data-trigger][aria-labelledby]')
+    ?.getAttribute('aria-labelledby');
+  return triggerId
+    ? document.getElementById(triggerId)?.closest(selector)
+    : null;
+}
+
 function readAnchor(row?: Element | null) {
   const id = row?.getAttribute(ROW_ATTRIBUTE);
   if (!row || !id) return;
@@ -118,7 +130,7 @@ export function useListPosition({
         (event instanceof KeyboardEvent && event.key === 'Enter');
       activated.current =
         activates && event.target instanceof Element
-          ? readAnchor(event.target.closest('[' + ROW_ATTRIBUTE + ']'))
+          ? readAnchor(getTriggerRow(event.target))
           : undefined;
     };
     const events = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'click'];
