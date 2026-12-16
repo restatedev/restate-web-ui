@@ -336,11 +336,11 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
                   isVqueueEntry(row) ? (
                     <VqueueEntryCell entry={row} column={column.id} />
                   ) : column.id === 'actions' ? (
-                    <Cell align="top" overflow="visible">
+                    <Cell overflow="visible">
                       <Actions invocation={row} />
                     </Cell>
                   ) : column.id === 'modified_at' ? (
-                    <Cell align="top">
+                    <Cell>
                       <InvocationTableDate
                         value={row.modified_at}
                         tooltipTitle="Modified at"

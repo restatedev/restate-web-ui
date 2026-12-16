@@ -32,6 +32,7 @@ const styles = tv({
       default: {},
       table: {
         root: 'w-full',
+        label: 'h-3.5 min-w-3.5 justify-center px-0.5',
       },
     },
     hasCopy: {
@@ -88,8 +89,8 @@ export function Scope({
   segmentClassName,
   presentation = 'chip',
   relationship,
-  labelVariant = 'full',
   variant = 'default',
+  labelVariant = variant === 'table' ? 'compact' : 'full',
   showCopy = false,
   showLabel = true,
   showChevron = false,
@@ -141,7 +142,7 @@ export function Scope({
     <Chip
       left={left}
       right={relationship ? 'angled' : 'straight'}
-      size="lg"
+      size={variant === 'table' ? 'sm' : 'lg'}
       className={chip({ className })}
       href={href}
       aria-label={ariaLabel}

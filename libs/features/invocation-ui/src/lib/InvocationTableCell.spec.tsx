@@ -10,6 +10,30 @@ import { MemoryRouter } from 'react-router';
 import { InvocationTableCell } from './InvocationTableCell';
 
 describe('InvocationTableCell', () => {
+  it('centers handlers alongside the invocation ID in detail panels', () => {
+    const row = { id: 'inv_table', target_handler_name: 'busy' };
+    render(
+      <MemoryRouter>
+        <Table aria-label="Invocations">
+          <TableHeader>
+            <Column isRowHeader>Invocation</Column>
+            <Column>Handler</Column>
+          </TableHeader>
+          <TableBody>
+            <Row>
+              <InvocationTableCell column="id" row={row} />
+              <InvocationTableCell column="target_handler_name" row={row} />
+            </Row>
+          </TableBody>
+        </Table>
+      </MemoryRouter>,
+    );
+
+    const handler = screen.getByText('busy').closest('[role="gridcell"]');
+    expect(handler?.classList).toContain('align-middle');
+    expect(screen.getByRole('rowheader').classList).toContain('align-middle');
+  });
+
   it('renders a VQueue as a direct link', () => {
     render(
       <MemoryRouter>

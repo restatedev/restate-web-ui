@@ -131,6 +131,29 @@ describe('PanelTable', () => {
     expect(screen.getByRole('button', { name: 'Go to instance' })).toBeTruthy();
   });
 
+  it('scopes the height and border of table chips to data cells', () => {
+    render(
+      <PanelTable
+        aria-label="Items"
+        columns={[{ id: 'name', name: 'Name', isRowHeader: true }]}
+        items={[{ id: 'one', name: 'One' }]}
+        toolbar={<button type="button">Filter items</button>}
+        renderCell={(row) => <Cell>{row.name}</Cell>}
+      />,
+    );
+
+    const cell = screen.getByText('One');
+    const toolbar = screen.getByRole('toolbar');
+    for (const style of [
+      '[--chip-height-sm:1.375rem]',
+      '[--chip-border-base:var(--background-color-raised)]',
+      '[--chip-border-shadow:none]',
+    ]) {
+      expect(cell.classList).toContain(style);
+      expect(toolbar.classList).not.toContain(style);
+    }
+  });
+
   it('right-aligns numeric headers and values while keeping IDs left-aligned', () => {
     render(
       <PanelTable

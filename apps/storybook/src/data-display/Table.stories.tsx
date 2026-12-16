@@ -218,7 +218,7 @@ function InvocationTarget({
         containerClassName="min-w-0 flex-auto"
         overflowVisible
       >
-        <ChipGroup density="compact" className="w-full">
+        <ChipGroup density="tight" className="w-full">
           <Chip
             left="straight"
             right="angled"
@@ -641,7 +641,7 @@ function DeploymentServices({ services }: { services: string[] }) {
 const deploymentTableStyles = tv({
   slots: {
     row: 'cursor-pointer [content-visibility:auto]',
-    identity: 'flex min-w-0 items-center gap-1.5 py-0.5',
+    identity: 'flex min-w-0 items-center gap-1.5',
     endpoint:
       'relative -m-1 flex min-w-0 flex-[0_1_auto] flex-row items-center gap-0.5 border border-transparent p-1 text-0.5xs font-medium text-tertiary',
     icon: 'mr-1.5 h-6 w-6 shrink-0 rounded-md border bg-surface shadow-xs',
@@ -897,7 +897,7 @@ function StateObjectCell({
           <Button slot="chevron" variant="icon" className={chevron()}>
             <Icon name={IconName.ChevronRight} className="h-full w-full" />
           </Button>
-          <Chip left="straight" right="straight" size="lg" className={chip()}>
+          <Chip left="straight" right="straight" size="sm" className={chip()}>
             <ChipSegment tone="subtle" className={key()}>
               <Icon name={IconName.VirtualObject} className={keyIcon()} />
               <TruncateTooltipTrigger>{object.key}</TruncateTooltipTrigger>

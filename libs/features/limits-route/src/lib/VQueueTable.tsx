@@ -16,7 +16,10 @@ import {
   STATUS_STYLE,
   type StatusBarEntry,
 } from '@restate/features-status-chart';
-import { ServiceTarget } from '@restate/features-service-target';
+import {
+  getServiceTargetEntityLink,
+  ServiceTarget,
+} from '@restate/features-service-target';
 import { InvocationId, VQueueEntryId } from '@restate/features-invocation-ui';
 import {
   BlockedStatus,
@@ -90,14 +93,14 @@ const COLUMNS: PanelTableColumn<VQueueColumn>[] = [
     id: 'scope',
     name: 'Scope / limit key',
     allowsSorting: true,
-    defaultWidth: '3fr',
-    minWidth: 230,
+    defaultWidth: '2.5fr',
+    minWidth: 190,
   },
   {
     id: 'head',
     name: 'Head entry',
-    defaultWidth: '3fr',
-    minWidth: 220,
+    defaultWidth: '3.5fr',
+    minWidth: 260,
   },
   {
     id: 'stages',
@@ -426,7 +429,9 @@ function HeadState({ row, baseUrl }: { row: VQueueMetaRow; baseUrl: string }) {
     );
   }
   if (scheduler.status === 'scheduled') {
-    return <ScheduledStatus scheduledAt={scheduler.scheduledAt} />;
+    return (
+      <ScheduledStatus scheduledAt={scheduler.scheduledAt} density="fit" />
+    );
   }
   return <ReadyStatus />;
 }
@@ -435,9 +440,9 @@ function HeadEntry({ row, baseUrl }: { row: VQueueMetaRow; baseUrl: string }) {
   const scheduler = row.scheduler;
   if (!scheduler) return null;
   return (
-    <div className="flex w-full min-w-0 items-center gap-2">
+    <div className="flex w-full min-w-0 items-center gap-2 pr-1">
       {scheduler.headEntryId && (
-        <div className="w-[45%] min-w-0 shrink-0">
+        <div className="flex min-w-0 flex-1">
           <VQueueEntryId
             id={scheduler.headEntryId}
             size="md"
@@ -445,7 +450,7 @@ function HeadEntry({ row, baseUrl }: { row: VQueueMetaRow; baseUrl: string }) {
           />
         </div>
       )}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-[min(10rem,65%)] basis-[55%]">
         <HeadState row={row} baseUrl={baseUrl} />
       </div>
     </div>
@@ -501,28 +506,27 @@ function renderCell(
       );
     case 'serviceLock': {
       const identity = lockIdentity(row);
+      const service = identity?.service ?? row.service_name;
       return (
         <Cell className="min-w-0">
-          {identity ? (
-            <VirtualObjectInstanceTarget
-              identity={identity}
-              serviceHref={serviceHref(baseUrl, { service: identity.service })}
-              href={virtualObjectInstanceHref(baseUrl, {
-                ...identity,
-                ...(row.scope ? { scope: row.scope } : {}),
-              })}
-              containerClassName="w-full min-w-0 overflow-hidden"
-            />
-          ) : row.service_name ? (
+          {service ? (
             <ServiceTarget
-              service={row.service_name}
+              service={service}
+              serviceKey={identity?.key}
+              serviceType={identity ? 'VirtualObject' : undefined}
+              density="fit"
               links={{
-                service: {
-                  href: serviceHref(baseUrl, { service: row.service_name }),
-                  ariaLabel: `Open service ${row.service_name}`,
-                },
+                service: { href: serviceHref(baseUrl, { service }) },
+                serviceKey: identity
+                  ? getServiceTargetEntityLink({
+                      baseUrl,
+                      service,
+                      serviceKey: identity.key,
+                      serviceType: 'VirtualObject',
+                      scope: row.scope ?? undefined,
+                    })
+                  : undefined,
               }}
-              className="w-full"
             />
           ) : (
             <span className="text-faint">Unknown</span>
@@ -534,16 +538,17 @@ function renderCell(
       return (
         <Cell className="min-w-0">
           {row.scope || row.limit_key ? (
-            <ChipGroup density="compact" className="min-w-0">
+            <ChipGroup density="tight" className="w-full min-w-0">
               <Scope
                 value={row.scope ?? undefined}
+                variant="table"
+                containerClassName="w-fit shrink-0 data-[scope-relationship]:max-w-[45%]"
                 relationship={row.limit_key ? 'target' : undefined}
-                labelVariant="compact"
               />
               <LimitKey
                 value={row.limit_key ?? undefined}
+                variant="table"
                 relationship={row.scope ? 'scope' : undefined}
-                showCopy={false}
               />
             </ChipGroup>
           ) : (

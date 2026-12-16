@@ -111,6 +111,11 @@ describe('Scope', () => {
     expect(
       container.querySelector('[data-scope]')?.getAttribute('class'),
     ).toContain('w-full');
+    expect(container.querySelector('[data-chip]')?.classList).toContain(
+      '[--chip-height:var(--chip-height-sm,1.25rem)]',
+    );
+    expect(screen.getByText('S').getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByText('Scope').classList).toContain('sr-only');
     expect(screen.queryByRole('button')).toBeNull();
     expect(
       container.querySelector('[data-chip-segment-inner]')?.classList,

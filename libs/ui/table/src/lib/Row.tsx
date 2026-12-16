@@ -112,7 +112,10 @@ export function Row<T extends { id?: string }>({
 
 const cellStyles = tv({
   extend: focusRing,
-  base: 'content-center truncate border-b py-2 pl-2 align-middle text-xs font-medium text-tertiary -outline-offset-2 [--selected-border:var(--border-color-accent)] group-selected/row:border-[--selected-border] focus-visible:outline-2 [&.align-baseline]:content-start [&.align-bottom]:content-end [&.align-top]:content-start',
+  base: [
+    'content-center truncate border-b py-2 pl-2 align-middle text-xs font-medium text-tertiary -outline-offset-2 [--selected-border:var(--border-color-accent)] group-selected/row:border-[--selected-border] focus-visible:outline-2 [&.align-baseline]:content-start [&.align-bottom]:content-end [&.align-top]:content-start',
+    '[--chip-border-base:var(--background-color-raised)] [--chip-border-shadow:none] [--chip-height-sm:1.375rem]',
+  ],
   variants: {
     align: {
       middle: '',

@@ -1,16 +1,13 @@
-import {
-  ChipGroup,
-  type ChipGroupDensity,
-  type ChipGroupVariant,
-} from '@restate/ui-chip';
+import { ChipGroup, type ChipGroupDensity } from '@restate/ui-chip';
 import { IconName } from '@restate/ui-icons';
 import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 import { LimitKey } from './LimitKey';
+import { limitTargetChips, type LimitTargetVariant } from './limitTarget';
 import { Scope } from './Scope';
 
 export type LimitRuleLevel = 'scope' | 'level1' | 'level2';
-export type LimitRuleTargetVariant = ChipGroupVariant | 'table';
+export type LimitRuleTargetVariant = LimitTargetVariant;
 
 const styles = tv({
   slots: {
@@ -66,9 +63,7 @@ export function LimitRuleTarget({
 
   const limitKey = [level1, level2].filter(Boolean).join('/');
   const level = getLimitRuleLevel(pattern);
-  const resolvedDensity =
-    density ?? (variant === 'header' ? 'default' : 'compact');
-  const chipVariant = variant === 'header' ? 'header' : 'default';
+  const chips = limitTargetChips[variant];
   const resolvedShowIcon = showIcon ?? variant !== 'header';
   const resolvedShowChevron =
     showChevron ?? (variant === 'table' && Boolean(href));
@@ -81,8 +76,8 @@ export function LimitRuleTarget({
       data-limit-rule-level={level}
     >
       <ChipGroup
-        variant={chipVariant}
-        density={resolvedDensity}
+        variant={chips.variant}
+        density={density ?? chips.density}
         href={href}
         aria-label={`Limit rule ${pattern}`}
         className={identity()}
@@ -100,7 +95,7 @@ export function LimitRuleTarget({
             relationship="scope"
             showCopy={false}
             showChevron={resolvedShowChevron}
-            showTooltip={showTooltip}
+            showTooltip={false}
           />
         )}
       </ChipGroup>

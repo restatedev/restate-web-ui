@@ -188,7 +188,7 @@ function renderCell(
     case 'status':
       if (stage === 'finished' && invocation) {
         return (
-          <Cell align="top">
+          <Cell>
             <Status invocation={invocation} timeline={false} />
           </Cell>
         );
@@ -223,7 +223,7 @@ function renderCell(
     }
     case 'actions':
       return (
-        <Cell align="top" overflow="visible">
+        <Cell overflow="visible">
           {entry.kind === 'invocation' && (
             <Actions invocation={entry.invocation} />
           )}

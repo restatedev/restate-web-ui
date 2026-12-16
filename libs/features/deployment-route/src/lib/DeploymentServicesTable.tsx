@@ -84,7 +84,7 @@ export function DeploymentServicesTable({
                       ariaLabel: `Open service ${row.service.name}`,
                     },
                   }}
-                  density="default"
+                  density="tight"
                   className="min-w-0 flex-[0_1_auto]"
                 />
                 {row.service.ty && (

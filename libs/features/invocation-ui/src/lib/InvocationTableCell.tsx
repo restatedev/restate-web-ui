@@ -82,10 +82,6 @@ const invocationTableCellStyles = tv({
       true: 'pr-2',
       false: '',
     },
-    isCompact: {
-      true: '',
-      false: 'align-top',
-    },
   },
 });
 
@@ -159,30 +155,33 @@ export function InvocationHandler({
   if (!handler) return null;
 
   return (
-    <span className="inline-flex max-w-full rounded-lg shadow-xs">
-      <TruncateWithTooltip tooltipContent={handler} copyText={handler}>
-        <Chip
-          href={
-            service ? serviceHref(baseUrl, { service, handler }) : undefined
-          }
-          aria-label={service ? `Open ${service}/${handler}` : undefined}
-          className="max-w-full bg-raised text-tertiary italic shadow-none"
-        >
-          <ChipSegment className="max-w-[18rem] px-1.5">
-            <Icon
-              name={IconName.Function}
-              size="md"
-              tone="subtle"
-              className="-mr-0.5"
-            />
-            <TruncateTooltipTrigger>{handler}</TruncateTooltipTrigger>
-            {service && (
-              <Icon name={IconName.ChevronRight} size="sm" tone="subtle" />
-            )}
-          </ChipSegment>
-        </Chip>
-      </TruncateWithTooltip>
-    </span>
+    <TruncateWithTooltip
+      tooltipContent={handler}
+      copyText={handler}
+      containerClassName="w-fit"
+      overflowVisible
+    >
+      <Chip
+        size="sm"
+        containerClassName="align-middle"
+        href={service ? serviceHref(baseUrl, { service, handler }) : undefined}
+        aria-label={service ? `Open ${service}/${handler}` : undefined}
+        className="max-w-full bg-raised text-tertiary italic shadow-none"
+      >
+        <ChipSegment className="max-w-[18rem] px-1.5">
+          <Icon
+            name={IconName.Function}
+            size="md"
+            tone="subtle"
+            className="-mr-0.5"
+          />
+          <TruncateTooltipTrigger>{handler}</TruncateTooltipTrigger>
+          {service && (
+            <Icon name={IconName.ChevronRight} size="sm" tone="subtle" />
+          )}
+        </ChipSegment>
+      </Chip>
+    </TruncateWithTooltip>
   );
 }
 
@@ -288,12 +287,10 @@ export function InvocationTableCell({
   className?: string;
 }) {
   const value = row[column];
-  const isCompact = useInvocationTableLook() === 'compact';
   return (
     <Cell
       className={invocationTableCellStyles({
         isTarget: column === 'target',
-        isCompact,
         className,
       })}
     >

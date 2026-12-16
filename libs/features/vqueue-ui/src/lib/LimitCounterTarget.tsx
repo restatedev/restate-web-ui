@@ -1,12 +1,9 @@
-import {
-  ChipGroup,
-  type ChipGroupDensity,
-  type ChipGroupVariant,
-} from '@restate/ui-chip';
+import { ChipGroup, type ChipGroupDensity } from '@restate/ui-chip';
 import { IconName } from '@restate/ui-icons';
 import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 import { LimitKey } from './LimitKey';
+import { limitTargetChips, type LimitTargetVariant } from './limitTarget';
 import { Scope } from './Scope';
 
 const styles = tv({
@@ -41,7 +38,7 @@ export interface LimitCounterTargetProps {
   l2?: string;
   href?: string;
   className?: string;
-  variant?: ChipGroupVariant | 'table';
+  variant?: LimitTargetVariant;
   density?: ChipGroupDensity;
   showIcon?: boolean;
   showChevron?: boolean;
@@ -64,9 +61,7 @@ export function LimitCounterTarget({
 }: LimitCounterTargetProps) {
   const limitKey = [l1, l2].filter(Boolean).join('/');
   const identity = [scope, limitKey].filter(Boolean).join('/');
-  const resolvedDensity =
-    density ?? (variant === 'header' ? 'default' : 'compact');
-  const chipVariant = variant === 'header' ? 'header' : 'default';
+  const chips = limitTargetChips[variant];
   const resolvedShowIcon = showIcon ?? variant !== 'header';
   const atCapacity = usage != null && limit != null && usage >= limit;
   const resolvedShowChevron = showChevron ?? Boolean(href);
@@ -79,8 +74,8 @@ export function LimitCounterTarget({
   const target = (
     <span className={root({ className })} data-limit-counter={identity}>
       <ChipGroup
-        variant={chipVariant}
-        density={resolvedDensity}
+        variant={chips.variant}
+        density={density ?? chips.density}
         href={href}
         aria-label={`Limit counter ${identity}`}
         className={identityStyles({
@@ -99,6 +94,7 @@ export function LimitCounterTarget({
             value={limitKey}
             relationship="scope"
             showCopy={false}
+            showTooltip={false}
             showChevron={resolvedShowChevron}
           />
         )}
