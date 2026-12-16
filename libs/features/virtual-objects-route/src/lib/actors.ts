@@ -116,6 +116,7 @@ type LiveRow = {
   stage?: string;
   status?: string;
 };
+type LockRow = Pick<QueueRow, 'service_name' | 'lock_name'>;
 type SizeRow = { service_name: string; service_key: string; size: number };
 type OutcomeRow = {
   service: string;
@@ -126,7 +127,7 @@ type OutcomeRow = {
 };
 type Cursor = { at?: string; lockName: string };
 
-const LIVE_STAGES = `stage IN ('inbox', 'running', 'suspended', 'paused')`;
+const LOCK_HOLDER_STAGES = `stage IN ('running', 'suspended', 'paused')`;
 const SORT_SQL_COLUMNS: Record<
   ActorSortColumn,
   'last_enqueued_at' | 'created_at'
@@ -145,12 +146,14 @@ const ACTIVITY_PREDICATES: Record<ActorActivity, string> = {
   idle: `${IS_IDLE_OF_LOCKS} AND num_inbox = 0`,
 };
 const MAX_RETRYING = 10_000;
+const STORED_KEYS_LIMIT = 1_000;
+const STORED_ROW_BUDGET = 100_000;
 
 function rowId(service: string, key: string) {
   return JSON.stringify([service, key]);
 }
 
-function keyOf(row: { lock_name: string; service_name: string }) {
+function keyOf(row: LockRow) {
   return row.lock_name.slice(row.service_name.length + 1);
 }
 
@@ -241,7 +244,37 @@ function pageQuery({
   return `SELECT id, service_name, lock_name, num_inbox, num_running, num_suspended, num_paused, num_finished, last_enqueued_at, created_at FROM sys_vqueue_meta WHERE ${where.join(' AND ')} ORDER BY ${orderBy(sort)} LIMIT ${ACTOR_PAGE_SIZE + 1}`;
 }
 
-function byService(rows: QueueRow[]) {
+function storedKeysQueries(
+  services: ServiceMetadata[],
+  keyFilters: ActorKeyFilter[],
+) {
+  if (!services.length) {
+    return ['', ''];
+  }
+  const names = services.map((service) => quoteSqlString(service.name));
+  const exact = keyFilters.filter(({ operation }) => operation === 'EQUALS');
+  const partial = keyFilters.filter(({ operation }) => operation !== 'EQUALS');
+  const read = (filters: ActorKeyFilter[]) =>
+    `SELECT service_name, concat(service_name, '/', service_key) AS lock_name FROM sys_object_state WHERE ${[
+      `service_name IN (${names.join(', ')})`,
+      'scope IS NULL',
+      ...filters.map(({ value }) => `service_key = ${quoteSqlString(value)}`),
+    ].join(' AND ')} LIMIT ${STORED_ROW_BUDGET}`;
+  const bounded = read(exact);
+  const source = partial.length
+    ? `SELECT * FROM (${bounded}) UNION ALL SELECT * FROM (${read([...exact, ...partial])})`
+    : bounded;
+  const where = [
+    `stored.lock_name NOT IN (SELECT lock_name FROM sys_vqueue_meta WHERE ${baseWhere(services, exact).join(' AND ')})`,
+    ...partial.map((filter) => keyCondition(services, filter)),
+  ];
+  return [
+    `SELECT service_name, lock_name FROM (${source}) AS stored WHERE ${where.join(' AND ')} GROUP BY service_name, lock_name LIMIT ${STORED_KEYS_LIMIT + 1}`,
+    `SELECT count(*) AS total FROM (${bounded})`,
+  ];
+}
+
+function byService(rows: LockRow[]) {
   const keys = new Map<string, string[]>();
   for (const row of rows) {
     keys.set(row.service_name, [
@@ -255,7 +288,7 @@ function byService(rows: QueueRow[]) {
   }));
 }
 
-const DETAILS_PER_PAGE = 3;
+const DETAILS_PER_PAGE = 4;
 const OUTCOME_ROW_BUDGET = 20_000;
 
 function outcomeRows(rows: QueueRow[]) {
@@ -268,17 +301,13 @@ function outcomeRows(rows: QueueRow[]) {
         Number(row.num_suspended) +
         Number(row.num_paused) ===
       0;
-    if (!isIdle || finished > budget) return false;
+    if (!isIdle || !finished || finished > budget) return false;
     budget -= finished;
     return true;
   });
 }
 
-function keysClause(
-  rows: QueueRow[],
-  serviceColumn: string,
-  keyColumn: string,
-) {
+function keysClause(rows: LockRow[], serviceColumn: string, keyColumn: string) {
   const allKeys = [...new Set(rows.map(keyOf))].map(quoteSqlString).join(', ');
   return `scope IS NULL AND ${keyColumn} IN (${allKeys}) AND (${byService(rows)
     .map(
@@ -288,14 +317,30 @@ function keysClause(
     .join(' OR ')})`;
 }
 
-function pageDetailQueries(rows: QueueRow[]) {
+function queueIdList(rows: QueueRow[]) {
+  return rows.map((row) => quoteSqlString(row.id)).join(', ');
+}
+
+function sizeQuery(rows: LockRow[]) {
+  return rows.length
+    ? `SELECT service_name, service_key, sum(value_length) AS size FROM sys_object_state WHERE ${keysClause(rows, 'service_name', 'service_key')} GROUP BY service_name, service_key`
+    : '';
+}
+
+function pageDetailQueries(rows: QueueRow[], retrying: Set<string>) {
   if (!rows.length) {
-    return ['', '', ''];
+    return ['', '', '', ''];
   }
   const idleRows = outcomeRows(rows);
+  const queuedRows = rows.filter(
+    (row) => activityOf(row, retrying) === 'queued',
+  );
   return [
-    `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, stage, status FROM sys_vqueues WHERE ${LIVE_STAGES} AND id IN (${rows.map((row) => quoteSqlString(row.id)).join(', ')})`,
-    `SELECT service_name, service_key, sum(value_length) AS size FROM sys_object_state WHERE ${keysClause(rows, 'service_name', 'service_key')} GROUP BY service_name, service_key`,
+    `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, stage, status FROM sys_vqueues WHERE ${LOCK_HOLDER_STAGES} AND id IN (${queueIdList(rows)})`,
+    queuedRows.length
+      ? `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, stage, status FROM sys_vqueues WHERE stage = 'inbox' AND id IN (${queueIdList(queuedRows)}) GROUP BY target_service_name, target_service_key, target_handler_name, stage, status ORDER BY min(run_at), min(sequence_number)`
+      : '',
+    sizeQuery(rows),
     idleRows.length
       ? `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, completion_result AS result, max(created_at) AS at FROM sys_invocation_status WHERE ${keysClause(idleRows, 'target_service_name', 'target_service_key')} AND completion_result IS NOT NULL GROUP BY target_service_name, target_service_key, target_handler_name, completion_result`
       : '',
@@ -304,6 +349,15 @@ function pageDetailQueries(rows: QueueRow[]) {
 
 function rowsOf<T>(result?: { data?: { rows?: unknown } }) {
   return (Array.isArray(result?.data?.rows) ? result.data.rows : []) as T[];
+}
+
+function sizesById(result?: { data?: { rows?: unknown } }) {
+  return new Map(
+    rowsOf<SizeRow>(result).map((row) => [
+      rowId(row.service_name, row.service_key),
+      Number(row.size),
+    ]),
+  );
 }
 
 function activityOf(queue: QueueRow, retrying: Set<string>) {
@@ -357,26 +411,38 @@ export function useActorKeys({
   const countsQuery = names.length
     ? `SELECT count(*) AS total, sum(CASE WHEN ${ACTIVITY_PREDICATES.running} THEN 1 ELSE 0 END) AS running, sum(CASE WHEN ${ACTIVITY_PREDICATES.paused} THEN 1 ELSE 0 END) AS paused, sum(CASE WHEN ${ACTIVITY_PREDICATES.suspended} THEN 1 ELSE 0 END) AS waiting, sum(CASE WHEN ${ACTIVITY_PREDICATES.queued} THEN 1 ELSE 0 END) AS inbox FROM sys_vqueue_meta WHERE ${baseWhere(services, keyFilters).join(' AND ')}`
     : '';
-  const [retryingResult, countsResult] = useSqlQueries(
-    [retryingQuery, countsQuery],
-    options,
+  const [storedKeysQuery, storedRowsQuery] = storedKeysQueries(
+    services,
+    keyFilters,
   );
-  const retrying = useMemo(() => {
+  const [retryingResult, countsResult, storedKeysResult, storedRowsResult] =
+    useSqlQueries(
+      [
+        retryingQuery,
+        countsQuery,
+        storedKeysQuery ?? '',
+        storedRowsQuery ?? '',
+      ],
+      options,
+    );
+  const retryingHandlers = useMemo(() => {
     const viewsByService = new Map(
       services.map((service) => [service.name, getViewNames(service)]),
     );
-    return Array.from(
-      new Set(
-        rowsOf<LiveRow>(retryingResult)
-          .filter(
-            (entry) =>
-              !viewsByService.get(entry.service)?.has(entry.handler) &&
-              matchesKeyFilters(entry.key, keyFilters),
-          )
-          .map((entry) => `${entry.service}/${entry.key}`),
-      ),
-    ).sort();
+    return new Map(
+      rowsOf<LiveRow>(retryingResult)
+        .filter(
+          (entry) =>
+            !viewsByService.get(entry.service)?.has(entry.handler) &&
+            matchesKeyFilters(entry.key, keyFilters),
+        )
+        .map((entry) => [`${entry.service}/${entry.key}`, entry.handler]),
+    );
   }, [keyFilters, retryingResult, services]);
+  const retrying = useMemo(
+    () => Array.from(retryingHandlers.keys()).sort(),
+    [retryingHandlers],
+  );
 
   const filterSignature = JSON.stringify([
     names,
@@ -385,12 +451,18 @@ export function useActorKeys({
     sort,
     retrying,
   ]);
-  const [paging, setPaging] = useState<{
+  const firstPaging = {
+    signature: filterSignature,
+    cursors: [undefined],
+    storedPages: 1,
+  };
+  const [storedPaging, setPaging] = useState<{
     signature: string;
     cursors: (Cursor | undefined)[];
-  }>({ signature: filterSignature, cursors: [undefined] });
-  const cursors =
-    paging.signature === filterSignature ? paging.cursors : [undefined];
+    storedPages: number;
+  }>(firstPaging);
+  const { cursors, storedPages } =
+    storedPaging.signature === filterSignature ? storedPaging : firstPaging;
   const isRetryingReady =
     !retryingQuery || retryingResult?.isSuccess || retryingResult?.isError;
   const pageQueries = isRetryingReady
@@ -406,17 +478,48 @@ export function useActorKeys({
       ),
     [pageResults],
   );
-  const detailQueries = useMemo(
-    () => pages.flatMap(pageDetailQueries),
-    [pages],
-  );
+  const detailQueries = useMemo(() => {
+    const retryingSet = new Set(retrying);
+    return pages.flatMap((page) => pageDetailQueries(page, retryingSet));
+  }, [pages, retrying]);
   const detailResults = useSqlQueries(detailQueries, options);
   const lastPage = pageResults.at(-1);
   const isLastPageFailed = pageResults.length > 1 && Boolean(lastPage?.isError);
-  const hasMore =
+  const hasMoreQueues =
     (pageResults.length > 1 && Boolean(lastPage?.isPending)) ||
     isLastPageFailed ||
     rowsOf<QueueRow>(lastPage).length > ACTOR_PAGE_SIZE;
+
+  const storedKeys = useMemo(
+    () =>
+      rowsOf<LockRow>(storedKeysResult)
+        .slice(0, STORED_KEYS_LIMIT)
+        .sort((a, b) => a.lock_name.localeCompare(b.lock_name)),
+    [storedKeysResult],
+  );
+  const isStoredShown =
+    (now === undefined || now === 'idle') &&
+    !hasMoreQueues &&
+    Boolean(lastPage?.isSuccess);
+  const storedKeyPages = useMemo(
+    () =>
+      isStoredShown
+        ? Array.from({ length: storedPages }, (_, index) =>
+            storedKeys.slice(
+              index * ACTOR_PAGE_SIZE,
+              (index + 1) * ACTOR_PAGE_SIZE,
+            ),
+          ).filter((page) => page.length > 0)
+        : [],
+    [isStoredShown, storedKeys, storedPages],
+  );
+  const storedSizeQueries = useMemo(
+    () => storedKeyPages.map(sizeQuery),
+    [storedKeyPages],
+  );
+  const storedSizeResults = useSqlQueries(storedSizeQueries, options);
+  const hasMoreStored =
+    isStoredShown && storedKeys.length > storedPages * ACTOR_PAGE_SIZE;
 
   const keyPages = useMemo(() => {
     const viewsByService = new Map(
@@ -424,19 +527,17 @@ export function useActorKeys({
     );
     const retryingSet = new Set(retrying);
     const byId = new Map<string, ActorKeyRow>();
-    return pages.map((queues, index) => {
+    const queuePages = pages.map((queues, index) => {
       const pageRows: ActorKeyRow[] = [];
-      const [live, size, outcomes] = detailResults.slice(
+      const [holders, queued, size, outcomes] = detailResults.slice(
         index * DETAILS_PER_PAGE,
         (index + 1) * DETAILS_PER_PAGE,
       );
-      const liveRows = rowsOf<LiveRow>(live);
-      const sizes = new Map(
-        rowsOf<SizeRow>(size).map((row) => [
-          rowId(row.service_name, row.service_key),
-          Number(row.size),
-        ]),
-      );
+      const liveRows = [
+        ...rowsOf<LiveRow>(holders),
+        ...rowsOf<LiveRow>(queued),
+      ];
+      const sizes = sizesById(size);
       const latest = new Map<string, OutcomeRow>();
       for (const outcome of rowsOf<OutcomeRow>(outcomes)) {
         if (viewsByService.get(outcome.service)?.has(outcome.handler)) {
@@ -456,14 +557,14 @@ export function useActorKeys({
         }
         const activity = activityOf(queue, retryingSet);
         const stage = STAGE_OF_ACTIVITY[activity];
-        const active = liveRows.find(
-          (entry) =>
-            entry.service === queue.service_name &&
-            entry.key === key &&
-            (activity === 'backing-off'
-              ? entry.status === 'backing-off'
-              : entry.stage === stage),
-        );
+        const active = stage
+          ? liveRows.find(
+              (entry) =>
+                entry.service === queue.service_name &&
+                entry.key === key &&
+                entry.stage === stage,
+            )
+          : undefined;
         const row: ActorKeyRow = {
           id,
           service: queue.service_name,
@@ -477,7 +578,8 @@ export function useActorKeys({
           lastAt: queue.last_enqueued_at ?? undefined,
           createdAt: queue.created_at ?? undefined,
           activity,
-          activeHandler: active?.handler,
+          activeHandler:
+            active?.handler ?? retryingHandlers.get(queue.lock_name),
           callStatus:
             activity === 'idle'
               ? undefined
@@ -496,7 +598,50 @@ export function useActorKeys({
         fetchedAt: pageResults[index]?.dataUpdatedAt,
       };
     });
-  }, [detailResults, pageResults, pages, retrying, services]);
+    const [firstStored = [], ...otherStored] = storedKeyPages.map(
+      (locks, index) => {
+        const sizes = sizesById(storedSizeResults[index]);
+        return locks.flatMap((lock): ActorKeyRow[] => {
+          const key = keyOf(lock);
+          const id = rowId(lock.service_name, key);
+          return byId.has(id)
+            ? []
+            : [
+                {
+                  id,
+                  service: lock.service_name,
+                  key,
+                  calls: 0,
+                  activity: 'idle',
+                  size: sizes.get(id),
+                },
+              ];
+        });
+      },
+    );
+    return [
+      ...queuePages.map((page, index) =>
+        index === queuePages.length - 1
+          ? { ...page, rows: [...page.rows, ...firstStored] }
+          : page,
+      ),
+      ...otherStored.map((rows) => ({
+        rows,
+        limit: ACTOR_PAGE_SIZE,
+        fetchedAt: storedKeysResult?.dataUpdatedAt,
+      })),
+    ];
+  }, [
+    detailResults,
+    pageResults,
+    pages,
+    retrying,
+    retryingHandlers,
+    services,
+    storedKeyPages,
+    storedKeysResult?.dataUpdatedAt,
+    storedSizeResults,
+  ]);
   const rows = useMemo(() => keyPages.flatMap((page) => page.rows), [keyPages]);
 
   const counts = useMemo(() => {
@@ -504,7 +649,7 @@ export function useActorKeys({
     if (!row) {
       return undefined;
     }
-    const total = Number(row.total);
+    const total = Number(row.total) + storedKeys.length;
     const running = Number(row.running ?? 0);
     const paused = Number(row.paused ?? 0);
     const waiting = Number(row.waiting ?? 0);
@@ -519,13 +664,21 @@ export function useActorKeys({
       idle: Math.max(total - running - paused - waiting - inbox, 0),
     };
     return { total, byActivity: value };
-  }, [countsResult, retrying.length]);
+  }, [countsResult, retrying.length, storedKeys.length]);
 
   const loadMore = () => {
     if (isLastPageFailed) {
       if (!lastPage?.isFetching) {
         lastPage?.refetch();
       }
+      return;
+    }
+    if (hasMoreStored) {
+      setPaging({
+        signature: filterSignature,
+        cursors,
+        storedPages: storedPages + 1,
+      });
       return;
     }
     const last = pages.at(-1)?.at(-1);
@@ -545,40 +698,68 @@ export function useActorKeys({
           lockName: last.lock_name,
         },
       ],
+      storedPages,
     });
   };
 
-  const all = [retryingResult, countsResult, ...pageResults, ...detailResults];
+  const storedError =
+    storedKeysResult?.error ?? storedRowsResult?.error ?? null;
+  const isStoredPending =
+    Boolean(storedKeysQuery) &&
+    Boolean(storedKeysResult?.isPending || storedRowsResult?.isPending);
+  const isStoredPartial =
+    Boolean(storedError) ||
+    rowsOf<LockRow>(storedKeysResult).length > STORED_KEYS_LIMIT ||
+    Number(rowsOf<{ total: number }>(storedRowsResult)[0]?.total ?? 0) >=
+      STORED_ROW_BUDGET;
+  const all = [
+    retryingResult,
+    countsResult,
+    storedKeysResult,
+    storedRowsResult,
+    ...pageResults,
+    ...detailResults,
+    ...storedSizeResults,
+  ];
   const firstPage = pageResults[0];
+  const isWaitingForStored = isStoredShown && !rows.length;
   return {
     rows,
     pages: keyPages,
     counts,
-    hasMore,
+    hasMore: hasMoreQueues || hasMoreStored,
+    isIdlePartial: isStoredPartial,
+    isIdlePending: isStoredPending,
+    idleError: storedError,
     loadMore,
     isLoadingMore: pageResults.length > 1 && Boolean(lastPage?.isPending),
     isFetchingPage: pageResults.some((result) => result.isFetching),
     loadMoreError: isLastPageFailed ? (lastPage?.error ?? null) : null,
     isPending:
       Boolean(names.length) &&
-      (!isRetryingReady || Boolean(firstPage?.isPending && pageQueries[0])),
+      (!isRetryingReady ||
+        Boolean(firstPage?.isPending && pageQueries[0]) ||
+        (isWaitingForStored && isStoredPending)),
     isCountsPending: Boolean(countsQuery) && Boolean(countsResult?.isPending),
     isFetching: all.some((result) => result?.isFetching),
     error:
       retryingResult?.error ??
       countsResult?.error ??
       pageResults.find((result) => result.error)?.error ??
-      null,
+      (isWaitingForStored ? storedError : null),
     dataUpdatedAt: Math.max(
       0,
       ...all.map((result) => result?.dataUpdatedAt ?? 0),
     ),
     refetch: () => {
-      setPaging({ signature: filterSignature, cursors: [undefined] });
+      setPaging(firstPaging);
       return Promise.all(
         [
           { result: retryingResult, query: retryingQuery },
           { result: countsResult, query: countsQuery },
+          { result: storedKeysResult, query: storedKeysQuery },
+          { result: storedRowsResult, query: storedRowsQuery },
+          { result: storedSizeResults[0], query: storedSizeQueries[0] },
           { result: firstPage, query: pageQueries[0] },
           ...detailResults
             .slice(0, DETAILS_PER_PAGE)

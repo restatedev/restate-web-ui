@@ -187,6 +187,10 @@ const ACTIVITY_STYLES: Record<ActorActivity, string> = {
   idle: 'idle',
 };
 
+function formatCount(value: number, isPartial: boolean) {
+  return `${formatNumber(value)}${isPartial ? '+' : ''}`;
+}
+
 function countTone(activity: ActorActivity, value: number): RailCountTone {
   if (!value) {
     return 'empty';
@@ -331,19 +335,34 @@ function Component() {
   });
   const rows = keys.rows;
   const total = keys.counts?.total ?? 0;
-  const loadMoreState = useMemo<LoadMoreState | undefined>(
-    () =>
-      keys.hasMore
-        ? {
-            isAvailable: true,
-            isLoading: keys.isLoadingMore,
-            isBusy: keys.isFetchingPage,
-            isPaused: false,
-            error: keys.loadMoreError,
-          }
-        : undefined,
-    [keys.hasMore, keys.isFetchingPage, keys.isLoadingMore, keys.loadMoreError],
-  );
+  const isIdleListed = now === ANY_ACTIVITY || now === 'idle';
+  const missingIdleKeys =
+    !isIdleListed || keys.isIdlePending || !keys.isIdlePartial
+      ? undefined
+      : keys.idleError
+        ? 'Couldn’t load the other idle keys'
+        : 'Some idle keys may be missing. Filter by key to find them';
+  const loadMoreState = useMemo<LoadMoreState | undefined>(() => {
+    if (keys.hasMore) {
+      return {
+        isAvailable: true,
+        isLoading: keys.isLoadingMore,
+        isBusy: keys.isFetchingPage,
+        isPaused: false,
+        error: keys.loadMoreError,
+      };
+    }
+    return missingIdleKeys && rows.length > 0
+      ? { isAvailable: false, reason: missingIdleKeys }
+      : undefined;
+  }, [
+    keys.hasMore,
+    keys.isFetchingPage,
+    keys.isLoadingMore,
+    keys.loadMoreError,
+    missingIdleKeys,
+    rows.length,
+  ]);
   const tableItems = useMemo<(ActorKeyRow | BatchBannerRow)[]>(
     () => withBatchBanners(keys.pages, loadMoreState),
     [keys.pages, loadMoreState],
@@ -362,14 +381,17 @@ function Component() {
         href: listHref(pathname, searchParams, selected, ANY_ACTIVITY),
         count: (
           <RailCount
-            value={formatNumber(total)}
+            value={formatCount(total, keys.isIdlePartial)}
             tone="neutral"
-            isLoading={keys.isCountsPending}
+            isLoading={keys.isCountsPending || keys.isIdlePending}
           />
         ),
       },
       ...ACTIVITY_ORDER.map((activity) => {
         const value = keys.counts?.byActivity[activity] ?? 0;
+        const isIdle = activity === 'idle';
+        const isPending =
+          keys.isCountsPending || (isIdle && keys.isIdlePending);
         return {
           id: activity,
           label: ACTIVITY_LABELS[activity],
@@ -377,14 +399,14 @@ function Component() {
           leading: (
             <StatusBullet
               name={ACTIVITY_STYLES[activity]}
-              isEmpty={!keys.isCountsPending && value === 0}
+              isEmpty={!isPending && value === 0}
             />
           ),
           count: (
             <RailCount
-              value={formatNumber(value)}
+              value={formatCount(value, isIdle && keys.isIdlePartial)}
               tone={countTone(activity, value)}
-              isLoading={keys.isCountsPending}
+              isLoading={isPending}
             />
           ),
         };
@@ -393,6 +415,8 @@ function Component() {
     [
       keys.counts,
       keys.isCountsPending,
+      keys.isIdlePartial,
+      keys.isIdlePending,
       pathname,
       searchParams,
       selected,
@@ -721,10 +745,11 @@ function Component() {
                       </span>{' '}
                       of{' '}
                       <span className="font-medium text-tertiary">
-                        {formatNumber(
+                        {formatCount(
                           now === ANY_ACTIVITY
                             ? total
                             : (keys.counts.byActivity[now] ?? 0),
+                          isIdleListed && keys.isIdlePartial,
                         )}
                       </span>{' '}
                       {total === 1 ? 'key' : 'keys'}
