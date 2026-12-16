@@ -48,6 +48,7 @@ export function VQueueEntryId({
         id={id}
         className={className}
         size={size}
+        density="fit"
         truncateInMiddle
         popover={false}
       />

@@ -90,14 +90,14 @@ const COLUMNS: PanelTableColumn<VQueueColumn>[] = [
     id: 'scope',
     name: 'Scope / limit key',
     allowsSorting: true,
-    defaultWidth: '3fr',
-    minWidth: 230,
+    defaultWidth: '2.5fr',
+    minWidth: 190,
   },
   {
     id: 'head',
     name: 'Head entry',
-    defaultWidth: '3fr',
-    minWidth: 220,
+    defaultWidth: '3.5fr',
+    minWidth: 260,
   },
   {
     id: 'stages',
@@ -426,7 +426,9 @@ function HeadState({ row, baseUrl }: { row: VQueueMetaRow; baseUrl: string }) {
     );
   }
   if (scheduler.status === 'scheduled') {
-    return <ScheduledStatus scheduledAt={scheduler.scheduledAt} />;
+    return (
+      <ScheduledStatus scheduledAt={scheduler.scheduledAt} density="fit" />
+    );
   }
   return <ReadyStatus />;
 }
@@ -435,9 +437,9 @@ function HeadEntry({ row, baseUrl }: { row: VQueueMetaRow; baseUrl: string }) {
   const scheduler = row.scheduler;
   if (!scheduler) return null;
   return (
-    <div className="flex w-full min-w-0 items-center gap-2">
+    <div className="flex w-full min-w-0 items-center gap-2 pr-1">
       {scheduler.headEntryId && (
-        <div className="w-[45%] min-w-0 shrink-0">
+        <div className="flex min-w-0 flex-1">
           <VQueueEntryId
             id={scheduler.headEntryId}
             size="md"
@@ -445,7 +447,7 @@ function HeadEntry({ row, baseUrl }: { row: VQueueMetaRow; baseUrl: string }) {
           />
         </div>
       )}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-40 basis-[55%]">
         <HeadState row={row} baseUrl={baseUrl} />
       </div>
     </div>

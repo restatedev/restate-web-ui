@@ -118,7 +118,7 @@ const COLUMNS: PanelTableColumn<DeploymentColumn>[] = [
 const deploymentTableStyles = tv({
   slots: {
     row: 'cursor-pointer [content-visibility:auto]',
-    identity: 'flex min-w-0 items-center gap-1.5 py-0.5',
+    identity: 'flex min-w-0 items-center gap-1.5',
     deployment:
       'min-w-0 flex-[0_1_auto] text-[0.8125rem] font-medium text-tertiary [&_div:has(>svg)]:h-6 [&_div:has(>svg)]:w-6',
     deploymentId:

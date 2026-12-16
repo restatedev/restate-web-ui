@@ -40,6 +40,13 @@ test('deployment row separators line up across cells of different heights', asyn
   await page.goto('/ui/overview?view=deployments');
   const row = page.getByRole('row').filter({ hasText: uri });
   await expect(row).toBeVisible({ timeout: 30_000 });
+  await expect(row).toHaveCSS('height', '43px');
+
+  // Exercise variable-height rows even when the endpoint fits on one line.
+  await row.getByRole('rowheader').evaluate((cell) => {
+    cell.style.minHeight = '60px';
+  });
+  await expect(row).toHaveCSS('height', '60px');
   const bottoms = await row
     .locator('[role=rowheader], [role=gridcell]')
     .evaluateAll((cells) =>

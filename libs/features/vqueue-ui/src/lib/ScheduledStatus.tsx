@@ -13,15 +13,26 @@ const styles = tv({
       'max-w-full truncate border-none bg-transparent py-0 text-2xs font-normal text-subtle',
     value: 'font-medium text-muted',
   },
+  variants: {
+    density: {
+      default: {},
+      fit: {
+        root: 'flex-nowrap items-center gap-1.5',
+        timing: 'px-0',
+      },
+    },
+  },
 });
 
 export interface ScheduledStatusProps {
   scheduledAt?: string;
+  density?: 'default' | 'fit';
   className?: string;
 }
 
 export function ScheduledStatus({
   scheduledAt,
+  density,
   className,
 }: ScheduledStatusProps) {
   const durationSinceLastSnapshot = useDurationSinceLastSnapshot();
@@ -31,7 +42,7 @@ export function ScheduledStatus({
       ? durationSinceLastSnapshot(date)
       : undefined;
   const duration = timing ? formatDurations(timing) : undefined;
-  const { root, status, timing: timingStyle, value } = styles();
+  const { root, status, timing: timingStyle, value } = styles({ density });
 
   return (
     <div className={root({ className })}>
