@@ -290,8 +290,8 @@ function errorResponse(status: number, message: string, code?: string) {
 }
 
 // Service names, keys, workflow IDs and scopes can contain dots, so capture them
-// with `*param`. `:param` stops at a dot: the request matches no route and fails
-// with 501. Keep `:param` for IDs and indexes that never contain dots.
+// with `*param`. `:param` stops at a dot: the request fails with 501 or matches
+// another route. Keep `:param` for IDs and indexes that never contain dots.
 export const routes = createRoutes('/query', {
   invocations: {
     statuses: { method: 'POST', pattern: '/invocations/statuses' },

@@ -59,7 +59,7 @@ Example: `pnpm nx g @nx/react:lib libs/ui/badge --importPath=@restate/ui-badge` 
 - **Components**: React 19, React Aria Components for UI primitives. Before building or changing UI, read the root `DESIGN.md`: which `@restate/ui-*` component does which job, the prop naming rules, and the rule that `className` only places a component. New components take `ref` as a plain prop; existing `forwardRef` components stay until you touch them
 - **Types**: Define props interfaces explicitly, use `PropsWithChildren` when needed
 - **Testing**: Vitest + Testing Library, test files use `.spec.tsx` suffix (`.spec.ts` in JS libs)
-- **Names with dots**: service names, object keys, workflow IDs and scopes can contain dots. When you write or review code that takes one (a route, a link, a query), check it with a name like `acme.Cart`. In-browser query routes (`libs/data-access/query/src/lib/query.ts`) capture them with `*param`, because `:param` stops at a dot and the request fails with 501; `query.spec.ts` checks every route for this
+- **Names with dots**: service names, object keys, workflow IDs and scopes can contain dots. When you write or review code that takes one (a route, a link, a query), check it with a name like `acme.Cart`. In-browser query routes (`libs/data-access/query/src/lib/query.ts`) capture them with `*param`, because `:param` stops at a dot and the request fails with 501 or matches another route; `query.spec.ts` checks every route for this
 - **Comments**: NEVER add comments unless explicitly requested by the user
 - **Code reuse**: Avoid duplication. When creating similar hooks or components, look for opportunities to reuse existing logic (e.g., if two hooks fetch from the same endpoint, use one hook and access the full response data).
 
