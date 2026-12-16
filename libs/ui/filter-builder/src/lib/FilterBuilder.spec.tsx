@@ -141,6 +141,51 @@ describe('FilterChip list editor', () => {
     expect(editor.getByRole('button', { name: 'Select all' })).toBeTruthy();
   });
 
+  it('uses the current single-select options even when the applied rule came from an older catalog', async () => {
+    const options = [{ value: 'any', label: 'any' }];
+    const initial = new QueryClause(
+      { ...rule.schema, options },
+      { operation: 'EQUALS', value: 'any' },
+    );
+    const field = {
+      ...rule.schema,
+      options: [...options, { value: 'acme.Cart', label: 'acme.Cart' }],
+    };
+    const user = renderToolbar([initial], {}, [field]);
+    await user.click(screen.getByRole('button', { name: 'Edit Rule filter' }));
+    await user.click(await screen.findByText('acme.Cart'));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('acme.Cart')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Edit Rule filter' }));
+    expect(
+      within(await screen.findByRole('dialog')).getByText('any'),
+    ).toBeTruthy();
+  });
+
+  it.each(['STRING', 'STRING_LIST'] as const)(
+    'keeps a stale %s filter removable when the catalog is empty',
+    async (type) => {
+      const item = new QueryClause(
+        { ...service.schema, type, options: [] },
+        {
+          operation: 'EQUALS',
+          value: type === 'STRING' ? 'missing' : ['missing'],
+        },
+      );
+      const user = renderToolbar([item]);
+      await user.click(
+        screen.getByRole('button', { name: 'Edit Service filter' }),
+      );
+      const editor = within(await screen.findByRole('dialog'));
+      expect(editor.getByText('No options available')).toBeTruthy();
+      expect(editor.queryByRole('menu')).toBeNull();
+      await user.click(editor.getByRole('button', { name: 'Remove' }));
+      expect(
+        screen.queryByRole('button', { name: 'Edit Service filter' }),
+      ).toBeNull();
+    },
+  );
+
   const selectedHandler = new QueryClause(
     {
       ...handlers,

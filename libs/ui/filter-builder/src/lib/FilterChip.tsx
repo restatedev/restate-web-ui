@@ -475,19 +475,12 @@ function EditFilterTrigger({
     draftRef.current = next;
     setDraft(next);
   };
-  const selection = draft ?? applied;
-  const field = useQuerySchema().find(({ id }) => id === selection.id);
-  const clause = useMemo(() => {
-    if (
-      selection.type === 'STRING_LIST' &&
-      field?.options &&
-      !field.loadOptions &&
-      field.options !== selection.options
-    ) {
-      return new QueryClause(field, selection.value);
-    }
-    return selection;
-  }, [field, selection]);
+  const field = useQuerySchema().find(({ id }) => id === applied.id);
+  const withCurrentOptions = (selection: QueryClause<QueryClauseType>) =>
+    field?.options && !field.loadOptions && field.options !== selection.options
+      ? new QueryClause(field, selection.value)
+      : selection;
+  const clause = withCurrentOptions(draft ?? applied);
   const onUpdate =
     operationTabs && applied.type !== 'DATE' && !applied.schema.loadOptions
       ? updateDraft
@@ -518,7 +511,9 @@ function EditFilterTrigger({
   };
 
   const close = () => {
-    const current = draftRef.current ?? clause;
+    const current = draftRef.current
+      ? withCurrentOptions(draftRef.current)
+      : clause;
     const isEmptyAnySelection =
       current.type === 'STRING_LIST' &&
       (current.value.operation === 'IN' ||
@@ -711,6 +706,16 @@ function ValueSelector({
     item: QueryClause<QueryClauseType>,
   ) => ReactNode;
 }) {
+  if (
+    clause.options?.length === 0 &&
+    queryClauseOperationRequiresValue(clause.value.operation)
+  ) {
+    return (
+      <p role="status" className="px-3 py-2 text-0.5xs text-muted">
+        No options available
+      </p>
+    );
+  }
   if (clause.type === 'STRING_LIST' && clause.options) {
     const options = clause.options;
     return (

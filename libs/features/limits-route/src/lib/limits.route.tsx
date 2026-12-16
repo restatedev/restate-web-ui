@@ -63,6 +63,7 @@ import { FlowControlHeader, flowControlTabs } from './FlowControlPage';
 import {
   LimitRuleFilterOption,
   LimitRuleFilterValue,
+  limitRulePopoverClassName,
 } from './LimitRuleFilterValue';
 import {
   limitRuleFilterSchema,
@@ -628,7 +629,16 @@ function Component() {
         <FilterBuilder query={filterQuery} schema={[filterSchema]} multiple>
           <AddFilterTrigger
             variant="toolbar"
-            placeholder="Filter rules…"
+            disabled={ruleOptions.length === 0}
+            placeholder={
+              ruleOptions.length > 0
+                ? 'Filter rules…'
+                : ruleOptionsQuery.isLoading
+                  ? 'Loading rules…'
+                  : ruleOptionsQuery.isError
+                    ? 'Rules unavailable'
+                    : 'No rules to filter'
+            }
             title="Rule filters"
             onItemRemove={scheduleSubmit}
             onClear={
@@ -644,7 +654,7 @@ function Component() {
               <ToolbarFilterChip
                 {...props}
                 valueClassName="max-w-56"
-                popoverClassName="w-[32rem] max-w-[calc(100vw-2rem)]"
+                popoverClassName={limitRulePopoverClassName}
                 renderValue={renderRuleValue}
                 renderOption={renderRuleOption}
               />

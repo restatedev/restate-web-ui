@@ -41,6 +41,7 @@ import { LimitListTruncation } from './LimitListTruncation';
 import {
   LimitRuleFilterOption,
   LimitRuleFilterValue,
+  limitRulePopoverClassName,
 } from './LimitRuleFilterValue';
 import {
   ALL_LIMIT_COUNTERS,
@@ -274,7 +275,7 @@ function CountersComponent() {
                   {...props}
                   valueClassName={isRule ? 'max-w-56' : undefined}
                   popoverClassName={
-                    isRule ? 'w-[32rem] max-w-[calc(100vw-2rem)]' : undefined
+                    isRule ? limitRulePopoverClassName : undefined
                   }
                   renderValue={isRule ? renderRuleValue : undefined}
                   renderOption={isRule ? renderRuleOption : undefined}
