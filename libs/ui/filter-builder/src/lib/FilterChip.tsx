@@ -31,7 +31,7 @@ import {
   useState,
 } from 'react';
 import { useFocusRing } from 'react-aria';
-import { Form } from 'react-router';
+import { Form, useLocation, useNavigationType } from 'react-router';
 import { DateFilterEditor } from './DateFilterEditor';
 import { FilterOperationPicker } from './FilterOperationPicker';
 
@@ -467,12 +467,17 @@ function EditFilterTrigger({
   const showHeader = operationTabs || !canChangeOperation;
   const [draft, setDraft] = useState<QueryClause<QueryClauseType>>();
   const draftRef = useRef(draft);
+  const { key: locationKey } = useLocation();
+  const navigationType = useNavigationType();
   const appliedKey = JSON.stringify([applied.id, applied.value]);
+  const previousAppliedKey = useRef(appliedKey);
   useLayoutEffect(() => {
-    if (!draftRef.current) return;
+    const changed = previousAppliedKey.current !== appliedKey;
+    previousAppliedKey.current = appliedKey;
+    if (!draftRef.current || (!changed && navigationType !== 'POP')) return;
     draftRef.current = undefined;
     setDraft(undefined);
-  }, [appliedKey]);
+  }, [appliedKey, locationKey, navigationType]);
 
   const updateDraft = (next: typeof draft) => {
     draftRef.current = next;

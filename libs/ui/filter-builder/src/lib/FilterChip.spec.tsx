@@ -153,45 +153,63 @@ describe('FilterChip light', () => {
   });
 });
 
-it('discards an unfinished edit on Back without resubmitting the restored value', async () => {
-  const user = userEvent.setup();
-  const onUpdate = vi.fn();
-  const requestSubmit = vi.fn();
-  const form = document.createElement('form');
-  form.requestSubmit = requestSubmit;
-  function ServiceFilter() {
-    const [params] = useSearchParams();
-    return (
-      <ToolbarFilterChip
-        item={
-          new QueryClause(schema, {
-            operation: 'EQUALS',
-            value: params.get('service') ?? '',
-          })
-        }
-        formRef={{ current: form }}
-        onUpdate={onUpdate}
-      />
+it.each([
+  { changed: 'service', restored: 'Cart', scope: 'us' },
+  { changed: 'scope', restored: 'Checkout', scope: 'eu' },
+])(
+  'discards an unfinished edit on Back when $changed changes without resubmitting',
+  async ({ restored, scope }) => {
+    const user = userEvent.setup();
+    const onUpdate = vi.fn();
+    const requestSubmit = vi.fn();
+    const form = document.createElement('form');
+    form.requestSubmit = requestSubmit;
+    function ServiceFilter() {
+      const [params] = useSearchParams();
+      return (
+        <ToolbarFilterChip
+          item={
+            new QueryClause(schema, {
+              operation: 'EQUALS',
+              value: params.get('service') ?? '',
+            })
+          }
+          formRef={{ current: form }}
+          onUpdate={onUpdate}
+        />
+      );
+    }
+    const router = createMemoryRouter(
+      [{ path: '/', element: <ServiceFilter /> }],
+      {
+        initialEntries: [
+          `/?service=${restored}&scope=${scope}`,
+          '/?service=Checkout&scope=us',
+        ],
+      },
     );
-  }
-  const router = createMemoryRouter(
-    [{ path: '/', element: <ServiceFilter /> }],
-    { initialEntries: ['/?service=Cart', '/?service=Checkout'] },
-  );
-  render(<RouterProvider router={router} />);
-  await user.click(screen.getByRole('button', { name: 'Edit Service filter' }));
-  const input = await screen.findByDisplayValue('Checkout');
-  await user.clear(input);
-  await user.type(input, 'draft-3');
-  await act(() => router.navigate(-1));
-  expect(screen.getByDisplayValue('Cart')).toBe(input);
-  await user.keyboard('{Escape}');
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  await act(() => router.navigate(1));
-  expect(screen.getByText('Checkout')).toBeTruthy();
-  expect(onUpdate).not.toHaveBeenCalled();
-  expect(requestSubmit).not.toHaveBeenCalled();
-});
+    render(<RouterProvider router={router} />);
+    await user.click(
+      screen.getByRole('button', { name: 'Edit Service filter' }),
+    );
+    const input = await screen.findByDisplayValue('Checkout');
+    await user.clear(input);
+    await user.type(input, 'draft-3');
+    await act(() =>
+      router.navigate(router.state.location.search, { replace: true }),
+    );
+    expect(screen.getByDisplayValue('draft-3')).toBe(input);
+    await act(() => router.navigate(-1));
+    expect(screen.getByDisplayValue(restored)).toBe(input);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await act(() => router.navigate(1));
+    expect(router.state.location.search).toBe('?service=Checkout&scope=us');
+    expect(screen.getByText('Checkout')).toBeTruthy();
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(requestSubmit).not.toHaveBeenCalled();
+  },
+);
 
 const created = {
   id: 'created_at',
