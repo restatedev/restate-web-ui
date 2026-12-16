@@ -350,7 +350,9 @@ describe('ServiceTarget', () => {
     expect(chips[2]?.getAttribute('class')).toContain(
       '@max-[12rem]/chips:hidden',
     );
-    expect(chips[2]?.getAttribute('class')).toContain('min-w-19');
+    expect(chips[2]?.getAttribute('class')).toContain(
+      'min-w-[min(4.75rem,50%)]',
+    );
     expect(chips[2]?.getAttribute('class')).toContain('flex-[0_10_auto]');
     expect(chips[3]?.getAttribute('class')).toContain('flex-[0_1_auto]');
     expect(
@@ -404,7 +406,9 @@ describe('ServiceTarget', () => {
     expect(key?.textContent).toBe('cap');
     expect(key?.getAttribute('class')).toContain('flex-none');
     expect(key?.getAttribute('class')).toContain('@max-[12rem]/chips:hidden');
-    expect(key?.getAttribute('class')).not.toContain('min-w-19');
+    expect(key?.getAttribute('class')).not.toContain(
+      'min-w-[min(4.75rem,50%)]',
+    );
   });
 
   it('keeps the key visible in narrow fit targets without a handler', () => {

@@ -97,7 +97,7 @@ const fitStyles = tv({
     },
     isShortKey: {
       true: { keyChip: 'flex-none' },
-      false: { keyChip: 'min-w-19 flex-[0_10_auto]' },
+      false: { keyChip: 'min-w-[min(4.75rem,50%)] flex-[0_10_auto]' },
     },
   },
 });

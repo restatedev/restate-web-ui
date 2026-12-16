@@ -11,8 +11,8 @@ export interface VQueueEntryIdProps {
 
 const styles = tv({
   slots: {
-    root: 'relative inline-flex w-fit max-w-full min-w-0 items-center font-mono text-tertiary',
-    icon: 'mr-1.5 shrink-0 rounded-lg border bg-surface',
+    root: '@container/id relative inline-flex w-full min-w-0 items-center font-mono text-tertiary',
+    icon: 'mr-1.5 shrink-0 rounded-lg border bg-surface @max-[7rem]/id:hidden',
     text: 'min-w-0 truncate',
   },
   variants: {
@@ -24,7 +24,7 @@ const styles = tv({
       },
       md: {
         root: 'text-2xs',
-        icon: 'h-6 w-6 shadow-xs',
+        icon: 'h-6 w-6 shadow-xs @max-[10rem]/id:mr-1 @max-[10rem]/id:size-5 @max-[10rem]/id:rounded-md',
         text: 'text-2xs',
       },
       default: {
@@ -75,7 +75,7 @@ export function VQueueEntryId({
         alwaysShow={id.length > 14}
         containerClassName={entryStyles.text()}
       >
-        <TruncateMiddle text={id} />
+        <TruncateMiddle text={id} start={6} />
       </TruncateWithTooltip>
     </span>
   );
