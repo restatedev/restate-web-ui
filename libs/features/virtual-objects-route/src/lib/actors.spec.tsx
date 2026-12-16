@@ -188,10 +188,15 @@ describe('useActorKeys, Actors without a queue', () => {
   });
 
   it('finds a whole key typed into a partial filter beyond the read limit', () => {
-    render({ keyFilters: [{ operation: 'CONTAINS', value: 'idle.1' }] });
+    render({
+      keyFilters: [
+        { operation: 'CONTAINS', value: 'idle.1' },
+        { operation: 'CONTAINS', value: 'idle' },
+      ],
+    });
 
     expect(server.queries).toContain(
-      `SELECT service_name, lock_name FROM (SELECT * FROM (${STORED} LIMIT 100000) UNION ALL SELECT * FROM (${STORED} AND service_key = 'idle.1' LIMIT 100000)) AS stored WHERE ${WITH_QUEUE} AND SUBSTR(lock_name, STRPOS(lock_name, '/') + 1) ILIKE '%idle.1%' GROUP BY service_name, lock_name LIMIT 1001`,
+      `SELECT service_name, lock_name FROM (SELECT * FROM (${STORED} LIMIT 100000) UNION ALL SELECT * FROM (${STORED} AND service_key IN ('idle.1', 'idle') LIMIT 100000)) AS stored WHERE ${WITH_QUEUE} AND SUBSTR(lock_name, STRPOS(lock_name, '/') + 1) ILIKE '%idle.1%' AND SUBSTR(lock_name, STRPOS(lock_name, '/') + 1) ILIKE '%idle%' GROUP BY service_name, lock_name LIMIT 1001`,
     );
   });
 
@@ -284,7 +289,7 @@ describe('useActorKeys, who holds the key', () => {
       'SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, stage, status FROM sys_vqueues';
     expect(reads).toEqual([
       `${COLUMNS} WHERE stage IN ('running', 'suspended', 'paused') AND id IN ('vq_busy', 'vq_retrying', 'vq_later', 'vq_between-attempts')`,
-      `${COLUMNS} WHERE stage = 'inbox' AND id IN ('vq_later') GROUP BY target_service_name, target_service_key, target_handler_name, stage, status ORDER BY min(run_at), min(sequence_number)`,
+      `${COLUMNS} WHERE stage = 'inbox' AND id IN ('vq_later') GROUP BY target_service_name, target_service_key, target_handler_name, stage, status ORDER BY bool_or(has_lock) DESC, min(run_at), min(sequence_number)`,
     ]);
   });
 });

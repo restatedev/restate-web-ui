@@ -254,15 +254,19 @@ function storedKeysQueries(
   const names = services.map((service) => quoteSqlString(service.name));
   const exact = keyFilters.filter(({ operation }) => operation === 'EQUALS');
   const partial = keyFilters.filter(({ operation }) => operation !== 'EQUALS');
-  const read = (filters: ActorKeyFilter[]) =>
+  const read = (conditions: string[]) =>
     `SELECT service_name, concat(service_name, '/', service_key) AS lock_name FROM sys_object_state WHERE ${[
       `service_name IN (${names.join(', ')})`,
       'scope IS NULL',
-      ...filters.map(({ value }) => `service_key = ${quoteSqlString(value)}`),
+      ...conditions,
     ].join(' AND ')} LIMIT ${STORED_ROW_BUDGET}`;
-  const bounded = read(exact);
+  const exactKeys = exact.map(
+    ({ value }) => `service_key = ${quoteSqlString(value)}`,
+  );
+  const typedKeys = partial.map(({ value }) => quoteSqlString(value));
+  const bounded = read(exactKeys);
   const source = partial.length
-    ? `SELECT * FROM (${bounded}) UNION ALL SELECT * FROM (${read([...exact, ...partial])})`
+    ? `SELECT * FROM (${bounded}) UNION ALL SELECT * FROM (${read([...exactKeys, `service_key IN (${typedKeys.join(', ')})`])})`
     : bounded;
   const where = [
     `stored.lock_name NOT IN (SELECT lock_name FROM sys_vqueue_meta WHERE ${baseWhere(services, exact).join(' AND ')})`,
@@ -338,7 +342,7 @@ function pageDetailQueries(rows: QueueRow[], retrying: Set<string>) {
   return [
     `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, stage, status FROM sys_vqueues WHERE ${LOCK_HOLDER_STAGES} AND id IN (${queueIdList(rows)})`,
     queuedRows.length
-      ? `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, stage, status FROM sys_vqueues WHERE stage = 'inbox' AND id IN (${queueIdList(queuedRows)}) GROUP BY target_service_name, target_service_key, target_handler_name, stage, status ORDER BY min(run_at), min(sequence_number)`
+      ? `SELECT target_service_name AS service, target_service_key AS key, target_handler_name AS handler, stage, status FROM sys_vqueues WHERE stage = 'inbox' AND id IN (${queueIdList(queuedRows)}) GROUP BY target_service_name, target_service_key, target_handler_name, stage, status ORDER BY bool_or(has_lock) DESC, min(run_at), min(sequence_number)`
       : '',
     sizeQuery(rows),
     idleRows.length

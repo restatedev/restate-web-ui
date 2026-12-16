@@ -191,6 +191,33 @@ function formatCount(value: number, isPartial: boolean) {
   return `${formatNumber(value)}${isPartial ? '+' : ''}`;
 }
 
+function getEmptyText({
+  hasServices,
+  isFiltered,
+  missingIdleKeys,
+}: {
+  hasServices: boolean;
+  isFiltered: boolean;
+  missingIdleKeys?: string;
+}) {
+  if (!hasServices) {
+    return {
+      title: 'No Actors registered',
+      description: 'Register a deployment built with @restatedev/actors.',
+    };
+  }
+  if (isFiltered || missingIdleKeys) {
+    return {
+      title: isFiltered ? 'No keys match these filters' : 'No keys found',
+      description: missingIdleKeys && `${missingIdleKeys}.`,
+    };
+  }
+  return {
+    title: 'No keys yet',
+    description: 'A key appears here after its first invocation.',
+  };
+}
+
 function countTone(activity: ActorActivity, value: number): RailCountTone {
   if (!value) {
     return 'empty';
@@ -341,7 +368,7 @@ function Component() {
       ? undefined
       : keys.idleError
         ? 'Couldn’t load the other idle keys'
-        : 'Some idle keys may be missing. Filter by key to find them';
+        : 'Some idle keys may be missing. Filter by the whole key to find one';
   const loadMoreState = useMemo<LoadMoreState | undefined>(() => {
     if (keys.hasMore) {
       return {
@@ -474,11 +501,11 @@ function Component() {
     () => [
       {
         id: 'services',
-        title: 'Actors',
+        title: 'Services',
         items: [
           {
             id: ALL,
-            label: 'All keys',
+            label: 'All services',
             href: listHref(pathname, searchParams, ALL, now),
           },
           ...services.map((service) => ({
@@ -510,7 +537,7 @@ function Component() {
                 <RailNavPicker
                   groups={groups}
                   selectedId={selected}
-                  aria-label="Actor"
+                  aria-label="Service"
                 />
               </div>
             )}
@@ -573,15 +600,15 @@ function Component() {
         </ContentPanelToolbar>
         <ContentPanelBody>
           <RailLayout>
-            <Rail aria-label="Actors" resizeLabel="Resize Actors">
+            <Rail aria-label="Services" resizeLabel="Resize services">
               <RailNav variant="filter" groups={nowGroups} selectedId={now} />
               <RailNav
                 variant="filter"
                 groups={groups}
                 selectedId={selected}
                 isLoading={isServicesPending}
-                searchLabel="Find an Actor"
-                emptyLabel={(query) => <>No Actor matches “{query}”</>}
+                searchLabel="Find a service"
+                emptyLabel={(query) => <>No service matches “{query}”</>}
               />
             </Rail>
             <RailMain bottomSpace>
@@ -616,6 +643,7 @@ function Component() {
                       keyFilters,
                       now,
                       sortDescriptor,
+                      missingIdleKeys,
                     ]}
                     onRowAction={(rowId) => {
                       const row = rows.find(({ id }) => id === rowId);
@@ -635,16 +663,11 @@ function Component() {
                       ) : (
                         <EmptyState
                           icon={IconName.TableProperties}
-                          title={
-                            services.length
-                              ? 'No keys yet'
-                              : 'No Actors registered'
-                          }
-                          description={
-                            services.length
-                              ? 'A key appears here after its first invocation.'
-                              : 'Register a deployment built with @restatedev/actors.'
-                          }
+                          {...getEmptyText({
+                            hasServices: services.length > 0,
+                            isFiltered: hasFilters || now !== ANY_ACTIVITY,
+                            missingIdleKeys,
+                          })}
                         />
                       )
                     }
