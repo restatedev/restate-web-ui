@@ -46,9 +46,9 @@ function CommitMarker({
   }
   const description = `Wrote to the database: ${describeCommits(inside, after)}.`;
   return (
-    <HoverTooltip content={description}>
+    <HoverTooltip content={description} className="flex shrink-0">
       <span
-        className="inline-flex shrink-0 items-center gap-0.5 text-2xs text-subtle tabular-nums"
+        className="inline-flex items-center gap-0.5 text-2xs text-subtle tabular-nums"
         role="img"
         aria-label={description}
       >
