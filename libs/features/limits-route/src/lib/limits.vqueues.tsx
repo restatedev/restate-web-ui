@@ -12,9 +12,6 @@ import { EmptyState } from '@restate/ui-empty-state';
 import {
   AddFilterTrigger,
   FilterBuilder,
-  FilterChip,
-  QueryClause,
-  QueryClauseType,
   readFilterClauses,
   useFilterBuilder,
   writeFilterClauses,
@@ -126,17 +123,6 @@ function VQueuesComponent() {
     [query, scheduleSubmit],
   );
 
-  const renderFilterOption = useCallback(
-    (item: QueryClause<QueryClauseType>) => (
-      <div className="flex items-baseline gap-2">
-        <span>{item.label}</span>
-        <span className="font-mono text-xs opacity-60">
-          {item.operations.map((operation) => operation.label).join(' / ')}
-        </span>
-      </div>
-    ),
-    [],
-  );
   const pageToolbar = (
     <>
       <Form
@@ -164,17 +150,7 @@ function VQueuesComponent() {
                     })
                 : undefined
             }
-            renderOption={renderFilterOption}
-          >
-            {(props) => (
-              <FilterChip
-                {...props}
-                appearance="light"
-                showRemove
-                popoverPlacement="bottom"
-              />
-            )}
-          </AddFilterTrigger>
+          />
         </FilterBuilder>
       </Form>
       <Tooltip>

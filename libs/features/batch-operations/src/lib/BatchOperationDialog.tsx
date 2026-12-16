@@ -169,13 +169,10 @@ function Filters({
               fieldValue: filter.field,
             })
           : undefined;
-        const operationLabel =
-          queryClause?.type === 'DATE'
-            ? ''
-            : (queryClause?.operationLabel ??
-              friendlyOperationLabel(
-                filter.operation as QueryClauseOperationId,
-              ));
+        const operationLabel = queryClause?.hasImplicitOperation
+          ? ''
+          : (queryClause?.operationLabel ??
+            friendlyOperationLabel(filter.operation as QueryClauseOperationId));
 
         return (
           <div

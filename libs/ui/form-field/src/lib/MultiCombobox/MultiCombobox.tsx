@@ -344,7 +344,7 @@ export function FormFieldMultiCombobox<
 
       const item = availableItems.find((item) => item.id === id);
 
-      if (!item) {
+      if (!item || item.disabled) {
         return;
       }
 
@@ -416,15 +416,21 @@ export function FormFieldMultiCombobox<
           e.preventDefault();
           return;
         }
-        const id = (namedItem ?? availableItems.at(0))?.id;
+        const candidate =
+          namedItem ??
+          availableItems.find(
+            (item) =>
+              !item.disabled &&
+              (!item.allowCustomValue || availableItems.length === 1),
+          );
         const optionsCount =
           listBoxRef.current?.querySelectorAll('[role=option]').length;
 
         // TODO: revisit items with allowCustomValues
         // They always appear as an option and break validation
-        if (id !== undefined && !focusedOption && Number(optionsCount) > 0) {
-          onSelectionChange(id as Key);
+        if (!focusedOption && Number(optionsCount) > 0) {
           e.preventDefault();
+          if (candidate) onSelectionChange(candidate.id);
         }
       }
     },

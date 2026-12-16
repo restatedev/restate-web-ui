@@ -15,7 +15,7 @@ import { EmptyState } from '@restate/ui-empty-state';
 import {
   AddFilterTrigger,
   FilterBuilder,
-  FilterChip,
+  ToolbarFilterChip,
   QueryClause,
   QueryClauseOption,
   QueryClauseSchema,
@@ -41,6 +41,7 @@ import { LimitListTruncation } from './LimitListTruncation';
 import {
   LimitRuleFilterOption,
   LimitRuleFilterValue,
+  limitRulePopoverClassName,
 } from './LimitRuleFilterValue';
 import {
   ALL_LIMIT_COUNTERS,
@@ -123,7 +124,7 @@ function CountersComponent() {
     ],
     [committedCounterFilters, ruleFilterSchema, ruleSelection],
   );
-  const query = useFilterBuilder(committedFilters, rules.isLoading);
+  const query = useFilterBuilder(committedFilters);
   const formRef = useRef<HTMLFormElement | null>(null);
   const submitTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Removing a filter updates the list before this callback runs, but the
@@ -201,17 +202,6 @@ function CountersComponent() {
     },
     [ruleOptions],
   );
-  const renderFilterOption = useCallback(
-    (item: QueryClause<QueryClauseType>) => (
-      <div className="flex items-baseline gap-2">
-        <span>{item.label}</span>
-        <span className="font-mono text-xs opacity-60">
-          {item.operations.map((operation) => operation.label).join(' / ')}
-        </span>
-      </div>
-    ),
-    [],
-  );
   const hasFilters = filters.length > 0;
   const hasFilteredResults = hasFilters || ruleSelection !== ALL_LIMIT_COUNTERS;
   const emptyTitle = hasFilters
@@ -277,20 +267,15 @@ function CountersComponent() {
                   }
                 : undefined
             }
-            renderOption={renderFilterOption}
           >
             {(props) => {
               const isRule = props.item.id === LIMIT_COUNTER_RULE_QUERY_PARAM;
               return (
-                <FilterChip
+                <ToolbarFilterChip
                   {...props}
-                  onRemove={isRule ? undefined : props.onRemove}
-                  appearance="light"
-                  showRemove={!isRule}
-                  popoverPlacement="bottom"
                   valueClassName={isRule ? 'max-w-56' : undefined}
                   popoverClassName={
-                    isRule ? 'w-[32rem] max-w-[calc(100vw-2rem)]' : undefined
+                    isRule ? limitRulePopoverClassName : undefined
                   }
                   renderValue={isRule ? renderRuleValue : undefined}
                   renderOption={isRule ? renderRuleOption : undefined}

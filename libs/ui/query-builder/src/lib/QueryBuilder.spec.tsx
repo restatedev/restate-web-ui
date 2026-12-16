@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { AddQueryTrigger, QueryBuilder, useQueryBuilder } from './QueryBuilder';
@@ -91,6 +91,72 @@ function LockedHarness() {
     </QueryBuilder>
   );
 }
+
+describe('useQueryBuilder', () => {
+  it('keeps a new clause when the same URL filters gain options', () => {
+    const { result, rerender } = renderHook(
+      (loaded) =>
+        useQueryBuilder([
+          new QueryClause(
+            { ...KEPT, options: loaded ? [{ value: 'x', label: 'X' }] : [] },
+            { operation: 'EQUALS', value: 'x' },
+          ),
+        ]),
+      { initialProps: false },
+    );
+    const draft = new QueryClause(customSchema('pending'));
+    act(() => result.current.append(draft));
+    rerender(true);
+    expect(result.current.items).toHaveLength(2);
+    expect(result.current.getItem(draft.id)).toBe(draft);
+  });
+
+  it('restores the original rule when cleared before the options arrive', () => {
+    const { result, rerender } = renderHook(
+      ({ value, loaded }) =>
+        useQueryBuilder([
+          new QueryClause(
+            {
+              ...KEPT,
+              options: loaded ? [{ value: 'all', label: 'Any or none' }] : [],
+            },
+            { operation: 'EQUALS', value },
+          ),
+        ]),
+      { initialProps: { value: 'all', loaded: false } },
+    );
+    act(() =>
+      result.current.update(
+        KEPT.id,
+        new QueryClause(KEPT, { operation: 'EQUALS', value: 'any' }),
+      ),
+    );
+    rerender({ value: 'any', loaded: false });
+    rerender({ value: 'all', loaded: false });
+    expect(result.current.items[0]?.value.value).toBe('all');
+    rerender({ value: 'all', loaded: true });
+    expect(result.current.items[0]?.value.value).toBe('all');
+  });
+
+  it('restores a different State key with the same operator and value', () => {
+    const { result, rerender } = renderHook(
+      (fieldValue) =>
+        useQueryBuilder([
+          new QueryClause(
+            { ...KEPT, type: 'KEY_VALUE' },
+            {
+              operation: 'EQUALS',
+              value: 'started',
+              fieldValue,
+            },
+          ),
+        ]),
+      { initialProps: 'mode.name' },
+    );
+    rerender('phase.name');
+    expect(result.current.items[0]?.fieldValue).toBe('phase.name');
+  });
+});
 
 describe('AddQueryTrigger', () => {
   it('uses the latest schema from a stable add handler', async () => {

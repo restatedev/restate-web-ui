@@ -190,6 +190,34 @@ describe('TenantInvocations', () => {
       value: 'acme',
     });
   });
+  it('does not reapply a discarded Service when Status is set during loading', async () => {
+    const user = userEvent.setup();
+    hooks.summary.mockReturnValue({ refetch: vi.fn() });
+    hooks.list.mockReturnValue({ isLoading: true, refetch: vi.fn() });
+    renderInvocations('/tenants/acme/invocations');
+
+    await user.click(
+      screen.getByRole('button', { name: 'Edit Service filter' }),
+    );
+    await user.type(await screen.findByRole('textbox'), 'acme.Cart');
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(screen.queryByText('acme.Cart')).toBeNull();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Edit Status filter' }),
+    );
+    await user.click(
+      await screen.findByRole('menuitemcheckbox', { name: 'Running' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() =>
+      expect(hooks.list.mock.lastCall?.[0].filters).toMatchObject([
+        { field: 'scope', value: 'acme' },
+        { field: 'status', value: ['running'] },
+      ]),
+    );
+  });
+
   it('cancels an invocation after confirmation', async () => {
     const user = userEvent.setup();
     hooks.summary.mockReturnValue({ refetch: vi.fn() });

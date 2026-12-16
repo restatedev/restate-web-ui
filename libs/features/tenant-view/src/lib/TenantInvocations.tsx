@@ -33,7 +33,7 @@ import {
 import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
 import {
-  FilterChip,
+  ToolbarFilterChip,
   QueryClause,
   type QueryClauseSchema,
 } from '@restate/ui-filter-builder';
@@ -47,7 +47,7 @@ import {
 } from '@restate/features-status-chart';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
 type Column =
@@ -381,62 +381,33 @@ interface TenantFiltersProps {
 }
 
 function TenantFilters({ service, status, onApply }: TenantFiltersProps) {
-  const formRef = useRef<HTMLFormElement>(null);
-  const [serviceClause, setServiceClause] = useState(
-    () =>
-      new QueryClause(serviceSchema, { operation: 'EQUALS', value: service }),
-  );
-  const [statusClause, setStatusClause] = useState(
-    () => new QueryClause(statusSchema, { operation: 'IN', value: status }),
-  );
   return (
-    <form
-      ref={formRef}
-      className="mr-auto flex min-w-0 flex-wrap items-center gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onApply(
-          String(serviceClause.value.value ?? ''),
-          statusClause.value.value ?? [],
-        );
-      }}
-    >
-      <FilterChip
-        item={serviceClause}
-        appearance="light"
+    <div className="mr-auto flex min-w-0 flex-wrap items-center gap-2">
+      <ToolbarFilterChip
+        item={
+          new QueryClause(serviceSchema, {
+            operation: 'EQUALS',
+            value: service,
+          })
+        }
         emptyValueLabel="Any"
         valueClassName="max-w-52"
-        popoverPlacement="bottom"
-        formRef={formRef}
-        onUpdate={(clause) =>
-          setServiceClause(
-            new QueryClause(serviceSchema, {
-              operation: 'EQUALS',
-              value: String(clause.value.value ?? ''),
-            }),
-          )
-        }
+        onUpdate={({ value }) => onApply(String(value.value ?? ''), status)}
         showRemove={Boolean(service)}
-        onRemove={() => onApply('', status)}
+        onRemove={() => {
+          if (service) onApply('', status);
+        }}
       />
-      <FilterChip
-        item={statusClause}
-        appearance="light"
-        popoverPlacement="bottom"
-        formRef={formRef}
-        onUpdate={(clause) =>
-          setStatusClause(
-            new QueryClause(statusSchema, {
-              operation: 'IN',
-              value: Array.isArray(clause.value.value)
-                ? clause.value.value
-                : [],
-            }),
-          )
+      <ToolbarFilterChip
+        item={new QueryClause(statusSchema, { operation: 'IN', value: status })}
+        onUpdate={({ value }) =>
+          onApply(service, Array.isArray(value.value) ? value.value : [])
         }
         showRemove={status.length > 0}
-        onRemove={() => onApply(service, [])}
+        onRemove={() => {
+          if (status.length) onApply(service, []);
+        }}
       />
-    </form>
+    </div>
   );
 }

@@ -29,7 +29,7 @@ export function useSchema() {
       { value: 'IS NOT NULL' as const, label: 'is not null' },
       { value: 'EQUALS' as const, label: 'is' },
       { value: 'CONTAINS' as const, label: 'contains' },
-      { value: 'NOT_CONTAINS' as const, label: 'not contains' },
+      { value: 'NOT_CONTAINS' as const, label: 'does not contain' },
     ];
     return [
       {

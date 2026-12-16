@@ -31,7 +31,7 @@ import { EmptyState } from '@restate/ui-empty-state';
 import {
   AddFilterTrigger,
   FilterBuilder,
-  FilterChip,
+  ToolbarFilterChip,
   QueryClause,
   QueryClauseOption,
   QueryClauseType,
@@ -63,6 +63,7 @@ import { FlowControlHeader, flowControlTabs } from './FlowControlPage';
 import {
   LimitRuleFilterOption,
   LimitRuleFilterValue,
+  limitRulePopoverClassName,
 } from './LimitRuleFilterValue';
 import {
   limitRuleFilterSchema,
@@ -536,10 +537,7 @@ function Component() {
     [filterSchema, searchString],
   );
   const selectedPattern = selectedLimitRulePattern(committedFilters);
-  const filterQuery = useFilterBuilder(
-    committedFilters,
-    ruleOptionsQuery.isLoading,
-  );
+  const filterQuery = useFilterBuilder(committedFilters);
   const formRef = useRef<HTMLFormElement | null>(null);
   const submitTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   // Removing a filter updates the list before this callback runs, but the
@@ -628,7 +626,16 @@ function Component() {
         <FilterBuilder query={filterQuery} schema={[filterSchema]} multiple>
           <AddFilterTrigger
             variant="toolbar"
-            placeholder="Filter rules…"
+            disabled={ruleOptions.length === 0}
+            placeholder={
+              ruleOptions.length > 0
+                ? 'Filter rules…'
+                : ruleOptionsQuery.isLoading
+                  ? 'Loading rules…'
+                  : ruleOptionsQuery.isError
+                    ? 'Rules unavailable'
+                    : 'No rules to filter'
+            }
             title="Rule filters"
             onItemRemove={scheduleSubmit}
             onClear={
@@ -641,13 +648,10 @@ function Component() {
             }
           >
             {(props) => (
-              <FilterChip
+              <ToolbarFilterChip
                 {...props}
-                appearance="light"
-                showRemove
-                popoverPlacement="bottom"
                 valueClassName="max-w-56"
-                popoverClassName="w-[32rem] max-w-[calc(100vw-2rem)]"
+                popoverClassName={limitRulePopoverClassName}
                 renderValue={renderRuleValue}
                 renderOption={renderRuleOption}
               />

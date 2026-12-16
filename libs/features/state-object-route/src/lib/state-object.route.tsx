@@ -1,5 +1,4 @@
 import type { FilterItem } from '@restate/data-access-admin-api-spec';
-import { useVersion } from '@restate/data-access-admin-api';
 import {
   isServiceStateQuery,
   useListVirtualObjectState,
@@ -17,7 +16,6 @@ import { ErrorBanner } from '@restate/ui-error';
 import {
   AddFilterTrigger,
   FilterBuilder,
-  FilterChip,
   QueryClause,
   type QueryClauseSchema,
   type QueryClauseType,
@@ -194,7 +192,6 @@ function Component() {
     'FEATURE_STATE_STORAGE_BREAKDOWN',
   );
 
-  const { isSuccess: versionReady } = useVersion();
   const schema = useMemo(() => {
     const stringOps = [
       { value: 'EQUALS' as const, label: 'is' },
@@ -289,7 +286,7 @@ function Component() {
 
   const queryClient = useQueryClient();
 
-  const query = useFilterBuilder(getQuery(searchParams, schema), !versionReady);
+  const query = useFilterBuilder(getQuery(searchParams, schema));
   const formRef = useRef<HTMLFormElement | null>(null);
   const submitTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const submittingRef = useRef<string>(undefined);
@@ -318,17 +315,6 @@ function Component() {
       return true;
     },
     [query, schema, scheduleSubmit],
-  );
-  const renderFilterOption = useCallback(
-    (item: QueryClause<QueryClauseType>) => (
-      <div className="flex min-w-0 items-baseline gap-2">
-        <span className="shrink-0">{item.label}</span>
-        <span className="min-w-0 truncate font-mono text-xs opacity-60">
-          {item.operations.map((operation) => operation.label).join(' / ')}
-        </span>
-      </div>
-    ),
-    [],
   );
   const refetchState = useCallback(
     () =>
@@ -468,17 +454,7 @@ function Component() {
                             )
                         : undefined
                     }
-                    renderOption={renderFilterOption}
-                  >
-                    {(props) => (
-                      <FilterChip
-                        {...props}
-                        appearance="light"
-                        showRemove
-                        popoverPlacement="bottom"
-                      />
-                    )}
-                  </AddFilterTrigger>
+                  />
                 </FilterBuilder>
               </Form>
               <Tooltip>

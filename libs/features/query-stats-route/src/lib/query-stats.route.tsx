@@ -21,7 +21,6 @@ import { ErrorBanner } from '@restate/ui-error';
 import {
   AddFilterTrigger,
   FilterBuilder,
-  FilterChip,
   type QueryClause,
   type QueryClauseSchema,
   type QueryClauseType,
@@ -693,6 +692,9 @@ function Component() {
     ];
   }, [stats]);
   const filters = useFilterBuilder();
+  const hasFilterOptions = filterSchema.some(
+    (field) => field.options.length > 0,
+  );
   const [sortDescriptor, setSortDescriptor] = useState<
     SortDescriptor | undefined
   >({ column: 'max', direction: 'descending' });
@@ -737,7 +739,10 @@ function Component() {
             <FilterBuilder query={filters} schema={filterSchema} multiple>
               <AddFilterTrigger
                 variant="toolbar"
-                placeholder="Filter queries…"
+                disabled={!hasFilterOptions}
+                placeholder={
+                  hasFilterOptions ? 'Filter queries…' : 'No queries to filter'
+                }
                 title="Query filters"
                 onClear={
                   filters.items.length
@@ -745,27 +750,7 @@ function Component() {
                         filters.remove(...filters.items.map((item) => item.id))
                     : undefined
                 }
-                renderOption={(item) => (
-                  <div className="flex items-baseline gap-2">
-                    <span>{item.label}</span>
-                    <span className="font-mono text-xs opacity-60">
-                      {item.operations
-                        .map((operation) => operation.label)
-                        .join(' / ')}
-                    </span>
-                  </div>
-                )}
-              >
-                {(props) => (
-                  <FilterChip
-                    {...props}
-                    appearance="light"
-                    showRemove
-                    popoverPlacement="bottom"
-                    valueClassName="max-w-56"
-                  />
-                )}
-              </AddFilterTrigger>
+              />
             </FilterBuilder>
           </div>
           <Tooltip>

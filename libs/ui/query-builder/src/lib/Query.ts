@@ -124,8 +124,18 @@ export class QueryClause<T extends QueryClauseType> {
     return this.schema.group;
   }
 
+  get hasImplicitOperation() {
+    const [only] = this.operations;
+    return (
+      this.type === 'DATE' ||
+      (this.operations.length === 1 &&
+        only?.label === 'is' &&
+        only.value === this.value.operation)
+    );
+  }
+
   get operationLabel() {
-    if (this.type === 'DATE') {
+    if (this.hasImplicitOperation) {
       return undefined;
     }
     return this.schema.operations.find(
@@ -182,17 +192,15 @@ export class QueryClause<T extends QueryClauseType> {
   }
 
   get isAllSelected() {
-    if (this.type === 'STRING_LIST') {
-      return Boolean(
-        this.options &&
-        this.options.length > 1 &&
-        this.options?.every(
-          ({ value }) =>
-            Array.isArray(this.value.value) && this.value.value.includes(value),
-        ),
-      );
-    }
-    return false;
+    const selected = this.value.value;
+    return Boolean(
+      this.type === 'STRING_LIST' &&
+      this.options &&
+      this.options.length > 1 &&
+      Array.isArray(selected) &&
+      selected.length === this.options.length &&
+      this.options.every(({ value }) => selected.includes(value)),
+    );
   }
 
   get isNothingSelected() {

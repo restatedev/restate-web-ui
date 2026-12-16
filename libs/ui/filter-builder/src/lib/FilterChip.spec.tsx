@@ -1,7 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useMemo, useState } from 'react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import {
+  createMemoryRouter,
+  RouterProvider,
+  useSearchParams,
+} from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import {
   AddQueryTrigger,
@@ -11,7 +15,11 @@ import {
   type QueryClauseType,
   useQueryBuilder,
 } from '@restate/ui-query-builder';
-import { FilterChip, type FilterChipProps } from './FilterChip';
+import {
+  FilterChip,
+  ToolbarFilterChip,
+  type FilterChipProps,
+} from './FilterChip';
 
 const schema = {
   id: 'service',
@@ -65,11 +73,17 @@ function renderBuilder() {
 }
 
 describe('FilterChip light', () => {
-  it('renders the clause as field, operation and value segments', () => {
+  it('shows only the field and value for a single is operation', () => {
     renderChip({ onRemove: vi.fn() });
 
     expect(screen.getByText('Service')).toBeTruthy();
-    expect(screen.getByText('is')).toBeTruthy();
+    expect(screen.queryByText('is')).toBeNull();
+    expect(
+      screen
+        .getByText('Service')
+        .closest('[data-chip]')
+        ?.querySelectorAll('[data-chip-segment]'),
+    ).toHaveLength(2);
     expect(screen.getByText('Checkout')).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Edit Service filter' }),
@@ -106,6 +120,9 @@ describe('FilterChip light', () => {
     );
 
     expect(await screen.findByRole('textbox')).toBeTruthy();
+    const editor = within(screen.getByRole('dialog'));
+    expect(editor.getByRole('heading', { name: 'Service' })).toBeTruthy();
+    expect(editor.queryByText('is')).toBeNull();
   });
 
   it('removes the filter without opening the editor', async () => {
@@ -135,6 +152,64 @@ describe('FilterChip light', () => {
     expect((input as HTMLInputElement).value).toBe('Checkoutx');
   });
 });
+
+it.each([
+  { changed: 'service', restored: 'Cart', scope: 'us' },
+  { changed: 'scope', restored: 'Checkout', scope: 'eu' },
+])(
+  'discards an unfinished edit on Back when $changed changes without resubmitting',
+  async ({ restored, scope }) => {
+    const user = userEvent.setup();
+    const onUpdate = vi.fn();
+    const requestSubmit = vi.fn();
+    const form = document.createElement('form');
+    form.requestSubmit = requestSubmit;
+    function ServiceFilter() {
+      const [params] = useSearchParams();
+      return (
+        <ToolbarFilterChip
+          item={
+            new QueryClause(schema, {
+              operation: 'EQUALS',
+              value: params.get('service') ?? '',
+            })
+          }
+          formRef={{ current: form }}
+          onUpdate={onUpdate}
+        />
+      );
+    }
+    const router = createMemoryRouter(
+      [{ path: '/', element: <ServiceFilter /> }],
+      {
+        initialEntries: [
+          `/?service=${restored}&scope=${scope}`,
+          '/?service=Checkout&scope=us',
+        ],
+      },
+    );
+    render(<RouterProvider router={router} />);
+    await user.click(
+      screen.getByRole('button', { name: 'Edit Service filter' }),
+    );
+    const input = await screen.findByDisplayValue('Checkout');
+    await user.clear(input);
+    await user.type(input, 'draft-3');
+    await act(() =>
+      router.navigate(router.state.location.search, { replace: true }),
+    );
+    expect(screen.getByDisplayValue('draft-3')).toBe(input);
+    await act(() => router.navigate(-1));
+    expect(screen.getByDisplayValue(restored)).toBe(input);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await act(() => router.navigate(1));
+    expect(router.state.location.search).toBe('?service=Checkout&scope=us');
+    expect(screen.getByText('Checkout')).toBeTruthy();
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(requestSubmit).not.toHaveBeenCalled();
+  },
+);
 
 const created = {
   id: 'created_at',

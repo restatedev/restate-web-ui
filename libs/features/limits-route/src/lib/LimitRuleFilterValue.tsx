@@ -1,6 +1,9 @@
 import type { LimitRuleWithStats } from '@restate/data-access-admin-api-hooks';
 import { LimitRuleTarget, LimitValue } from '@restate/features-vqueue-ui';
 
+export const limitRulePopoverClassName =
+  'min-w-[min(21rem,calc(100vw-2rem))]! max-w-[min(32rem,calc(100vw-2rem))]!';
+
 export function LimitRuleFilterValue({ pattern }: { pattern: string }) {
   return (
     <LimitRuleTarget
