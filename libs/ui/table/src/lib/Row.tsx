@@ -81,6 +81,7 @@ export function Row<T extends { id?: string }>({
       ref={ref}
       id={id}
       {...otherProps}
+      {...{ hasChildRows: otherProps.hasChildItems }}
       {...dataAttributes}
       className={rowStyles({ className })}
     >

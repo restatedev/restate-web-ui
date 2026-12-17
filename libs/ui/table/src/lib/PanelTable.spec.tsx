@@ -2191,6 +2191,35 @@ describe('PanelTable windowed', () => {
     expect(rowOf('Parent 27').hasAttribute('data-expanded')).toBe(false);
   });
 
+  it('builds child rows only for expanded rows and still says which can expand', () => {
+    const onExpandedChange = vi.fn();
+    const builtFor = new Set<string>();
+    render(
+      renderTree(new Set(['parent-1']), {
+        onExpandedChange,
+        canExpandRow: (row) => row.id !== 'parent-2',
+        renderChildRows: (row, columns) => {
+          builtFor.add(row.id);
+          return (
+            <Row id={`${row.id}-child`} columns={columns} hasLeadingCell>
+              {(col) => <Cell key={col.id}>{row.name} child</Cell>}
+            </Row>
+          );
+        },
+      }),
+    );
+
+    expect([...builtFor]).toEqual(['parent-1']);
+    expect(rowOf('Parent 1').getAttribute('aria-expanded')).toBe('true');
+    expect(rowOf('Parent 2').hasAttribute('aria-expanded')).toBe(false);
+    expect(rowOf('Parent 3').getAttribute('aria-expanded')).toBe('false');
+
+    act(() => rowOf('Parent 3').focus());
+    fireEvent.keyDown(rowOf('Parent 3'), { key: 'ArrowRight' });
+
+    expect(onExpandedChange).toHaveBeenCalledTimes(1);
+  });
+
   it('expands a static tree row from its chevron', () => {
     const onExpandedChange = vi.fn();
     render(

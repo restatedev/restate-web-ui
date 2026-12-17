@@ -77,10 +77,9 @@ test('Workflows says when no run has the picked status', async ({ page }) => {
   await expect(
     page.getByText('No Workflow runs found', { exact: true }),
   ).toBeVisible({ timeout: 15000 });
-  await page
-    .getByRole('navigation', { name: 'Status' })
-    .getByRole('link', { name: 'Running' })
-    .click();
+  const statuses = page.getByRole('navigation', { name: 'Status' });
+  await statuses.getByRole('button', { name: 'Expand Not completed' }).click();
+  await statuses.getByRole('link', { name: 'Running' }).click();
   await expect(page).toHaveURL(/filter_status=running/);
   await expect(
     page.getByText('No runs with status “Running”', { exact: true }),
