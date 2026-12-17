@@ -125,6 +125,34 @@ describe('FilterChip light', () => {
     expect(editor.queryByText('is')).toBeNull();
   });
 
+  it('discards an edited or empty toolbar value on Escape without submitting', async () => {
+    const user = userEvent.setup();
+    const onUpdate = vi.fn(),
+      onRemove = vi.fn();
+    const form = document.createElement('form');
+    form.requestSubmit = vi.fn();
+    renderChip({
+      operationPicker: 'tabs',
+      onUpdate,
+      onRemove,
+      formRef: { current: form },
+    });
+    for (const text of ['Other', '']) {
+      await user.click(
+        screen.getByRole('button', { name: 'Edit Service filter' }),
+      );
+      const input = await screen.findByDisplayValue('Checkout');
+      await user.clear(input);
+      if (text) await user.type(input, text);
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.getByText('Checkout')).toBeTruthy();
+    }
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(onRemove).not.toHaveBeenCalled();
+    expect(form.requestSubmit).not.toHaveBeenCalled();
+  });
+
   it('removes the filter without opening the editor', async () => {
     const user = userEvent.setup();
     const onRemove = vi.fn();

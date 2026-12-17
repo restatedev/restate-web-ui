@@ -19,6 +19,53 @@ function querySql(query: ReturnType<typeof vi.fn>) {
 }
 
 describe('listUserLimits', () => {
+  it.each(['ASC', 'DESC'] as const)(
+    'continues in %s counter order across nullable key levels',
+    async (order) => {
+      const query = vi
+        .fn()
+        .mockResolvedValueOnce({
+          rows: [counter, { ...counter, l2: 'fast', level: '2' }],
+        })
+        .mockResolvedValueOnce({ rows: [] });
+      const context = { query } as unknown as QueryContext;
+      const sort = { field: 'counter', order } as const;
+      const first = await listUserLimits.call(context, { sort, limit: 1 });
+      const { next } = await first.json();
+      expect(next).toEqual({
+        scope: 'tenant',
+        l1: 'checkout',
+        l2: null,
+        level: '1',
+      });
+      const response = await listUserLimits.call(context, {
+        sort,
+        after: next,
+        rulePattern: "tenant's/*",
+        limit: 1,
+      });
+      const op = order === 'ASC' ? '>' : '<';
+      expect(querySql(query)[1])
+        .toContain(`WHERE rule_pattern = 'tenant''s/*' AND ((scope ${op} 'tenant') OR (scope = 'tenant' AND l1 ${op} 'checkout') OR (scope = 'tenant' AND l1 = 'checkout' AND l2 IS NOT NULL) OR (scope = 'tenant' AND l1 = 'checkout' AND l2 IS NULL AND level ${op} '1'))
+    ORDER BY scope ${order} NULLS FIRST, l1 ${order} NULLS FIRST, l2 ${order} NULLS FIRST, level ${order} NULLS FIRST
+    LIMIT 2`);
+      expect(await response.json()).toEqual({ limits: [], hasMore: false });
+    },
+  );
+
+  it('does not continue on a mutable counter ordering', async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [counter, counter] });
+    const context = { query } as unknown as QueryContext;
+    const first = await listUserLimits.call(context, { limit: 1 });
+    expect(await first.json()).toEqual({ limits: [counter], hasMore: true });
+    const more = await listUserLimits.call(context, {
+      after: counter,
+      sort: { field: 'waiting', order: 'ASC' },
+    });
+    expect(more.status).toBe(400);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
   it('bounds the global counter list', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [counter] });
     const context = { query } as unknown as QueryContext;

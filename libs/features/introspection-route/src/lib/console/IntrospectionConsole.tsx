@@ -276,7 +276,7 @@ function Console({
   return (
     <div className={s.page()}>
       <ContentPanel>
-        <ContentPanelToolbar>
+        <ContentPanelToolbar isPageHeader>
           <ResultsBar
             run={run}
             isEdited={isEdited}

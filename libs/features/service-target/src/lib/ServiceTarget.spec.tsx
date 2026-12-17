@@ -36,14 +36,16 @@ describe('ServiceTarget', () => {
     expect(screen.getByText('SCOPE')).toBeTruthy();
     expect(screen.getByText('tenant-a')).toBeTruthy();
     expect(screen.queryByText('/')).toBeNull();
-    const identityLinks = screen.getAllByRole('link', {
+    expect(
+      screen
+        .getByRole('link', { name: 'Open service Counter' })
+        .getAttribute('href'),
+    ).toBe('/services/Counter');
+    const identityLink = screen.getByRole('link', {
       name: 'Open Virtual Object instance Counter / user-1',
     });
-    expect(identityLinks).toHaveLength(2);
-    identityLinks.forEach((link) =>
-      expect(link.getAttribute('href')).toBe(
-        '/virtual-objects/Counter/user-1?scope=tenant-a',
-      ),
+    expect(identityLink.getAttribute('href')).toBe(
+      '/virtual-objects/Counter/user-1?scope=tenant-a',
     );
     expect(
       screen
@@ -158,12 +160,16 @@ describe('ServiceTarget', () => {
       />,
     );
 
-    const handlerLinks = screen.getAllByRole('link', {
+    expect(
+      screen
+        .getByRole('link', { name: 'Open service Greeter' })
+        .getAttribute('href'),
+    ).toBe('/services/Greeter');
+    const handlerLink = screen.getByRole('link', {
       name: 'Open Greeter / greet handler',
     });
-    expect(handlerLinks).toHaveLength(2);
-    handlerLinks.forEach((link) =>
-      expect(link.getAttribute('href')).toBe('/services/Greeter?handler=greet'),
+    expect(handlerLink.getAttribute('href')).toBe(
+      '/services/Greeter?handler=greet',
     );
     expect(container.querySelectorAll('[data-chip-group]')).toHaveLength(1);
     expect(
@@ -243,6 +249,23 @@ describe('ServiceTarget', () => {
     );
 
     expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('only links the service on its object or workflow detail page', () => {
+    renderTarget(
+      <ServiceTarget
+        service="acme.Cart"
+        serviceKey="customer.1"
+        scope="east.1"
+        serviceType="VirtualObject"
+        links="service"
+        variant="header"
+      />,
+    );
+    expect(screen.getByRole('link').getAttribute('href')).toBe(
+      '/services/acme.Cart',
+    );
+    expect(screen.getByText('customer.1').closest('a')).toBeNull();
   });
 
   it('links a Workflow identity and preserves an empty scope in its URL', () => {

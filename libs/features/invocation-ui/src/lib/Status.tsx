@@ -1,6 +1,7 @@
 import {
-  Invocation,
-  InvocationComputedStatus2,
+  getInvocationStatusLabel,
+  type Invocation,
+  type InvocationComputedStatus2,
 } from '@restate/data-access-admin-api-spec';
 import {
   useGetPausedError,
@@ -26,11 +27,13 @@ import { type PropsWithChildren, type ReactNode, useState } from 'react';
 import { StatusDetails } from './StatusDetails';
 import {
   getInvocationCodeErrorKind,
-  getLastErrorKind,
+  getJournalErrorKind,
   LAST_ERROR_KIND_COPY,
   type LastErrorKind,
 } from './lastErrorKind';
-import { useRetryLimit } from './retryLimit';
+import { FailureLink } from './FailureLink';
+import { LastErrorKindNote } from './LastErrorKindNote';
+import { formatRetryLimit, useRetryLimit } from './retryLimit';
 
 export function getRestateError(invocation?: Invocation) {
   if (!invocation) {
@@ -191,21 +194,6 @@ function StatusSecondary({
   );
 }
 
-const STATUS_LABEL: Record<InvocationComputedStatus2, string> = {
-  new: 'New',
-  scheduled: 'Scheduled',
-  ready: 'Ready',
-  yielded: 'Yielded',
-  running: 'Running',
-  suspended: 'Suspended',
-  succeeded: 'Succeeded',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-  killed: 'Killed',
-  'backing-off': 'Backing off',
-  paused: 'Paused',
-};
-
 export type StatusDensity = 'default' | 'fit';
 
 const labelTriggerStyles = tv({
@@ -237,6 +225,7 @@ export function InvocationStatusBadge({
   details?: ReactNode;
 }>) {
   const variant = getBadgeVariant(status, isRetrying);
+  const label = getInvocationStatusLabel(status) ?? status;
   const isCompact = useInvocationTableLook() === 'compact';
   const isInFitStatus = useStatusFit();
   const isFit = density ? density === 'fit' : isInFitStatus;
@@ -258,11 +247,11 @@ export function InvocationStatusBadge({
     >
       {details ? (
         <HoverTooltip className={labelTriggerStyles()} content={details}>
-          {STATUS_LABEL[status]}
+          {label}
         </HoverTooltip>
       ) : (
         <Ellipsis visible={status === 'running' && !isCompact && !isFit}>
-          {STATUS_LABEL[status]}
+          {label}
         </Ellipsis>
       )}
       {children}
@@ -344,7 +333,7 @@ export function Status({
                   retryLimitFor={retryLimitFor}
                   renderPopover={(isOpen) => (
                     <TransientLastError
-                      invocationId={invocation.id}
+                      invocation={invocation}
                       isOpen={isOpen}
                       error={error}
                       popoverTitle={lastFailureTitle}
@@ -354,6 +343,8 @@ export function Status({
                 />
               ) : (
                 <LastError
+                  invocation={invocation}
+                  commandIndex={invocation.last_failure_related_command_index}
                   isRetrying={isRetrying}
                   isFailed={status === 'failed'}
                   error={error}
@@ -374,7 +365,7 @@ export function Status({
                 kind={codeErrorKind}
                 renderPopover={(isOpen) => (
                   <PausedLastError
-                    invocationId={invocation.id}
+                    invocation={invocation}
                     isOpen={isOpen}
                     kind={codeErrorKind}
                   />
@@ -416,20 +407,6 @@ export function Status({
   );
 }
 
-function getLoadedErrorKind(error: {
-  relatedRestateErrorCode?: string | null;
-  relatedCommandIndex?: number | null;
-  relatedCommandType?: string | null;
-}) {
-  return (
-    getLastErrorKind({
-      errorCode: error.relatedRestateErrorCode,
-      relatedCommandIndex: error.relatedCommandIndex,
-      relatedCommandType: error.relatedCommandType,
-    }) ?? null
-  );
-}
-
 export function getNextRetryText(invocation: Invocation, now: number) {
   if (!invocation.next_retry_at) return undefined;
   const nextRetryIn = new Date(invocation.next_retry_at).getTime() - now;
@@ -439,11 +416,11 @@ export function getNextRetryText(invocation: Invocation, now: number) {
 }
 
 function PausedLastError({
-  invocationId,
+  invocation,
   isOpen,
   kind,
 }: {
-  invocationId: string;
+  invocation: Invocation;
   isOpen: boolean;
   kind?: LastErrorKind;
 }) {
@@ -451,7 +428,7 @@ function PausedLastError({
     data,
     error: queryError,
     isPending,
-  } = useGetPausedError(invocationId, {
+  } = useGetPausedError(invocation.id, {
     enabled: isOpen,
     staleTime: 0,
     refetchOnMount: true,
@@ -468,6 +445,8 @@ function PausedLastError({
 
   return (
     <LastErrorContent
+      invocation={invocation}
+      commandIndex={data?.relatedCommandIndex}
       isRetrying
       isFailed={false}
       error={error}
@@ -481,19 +460,19 @@ function PausedLastError({
       }
       popoverTitle={isManualPause ? 'Paused manually' : 'Paused after'}
       kind={kind}
-      popoverKind={data ? getLoadedErrorKind(data) : undefined}
+      popoverKind={data ? (getJournalErrorKind(data) ?? null) : undefined}
     />
   );
 }
 
 function TransientLastError({
-  invocationId,
+  invocation,
   isOpen,
   error: fallbackError,
   popoverTitle,
   kind,
 }: {
-  invocationId: string;
+  invocation: Invocation;
   isOpen: boolean;
   error?: RestateError;
   popoverTitle?: string;
@@ -503,7 +482,7 @@ function TransientLastError({
     data,
     error: queryError,
     isPending,
-  } = useGetTransientError(invocationId, {
+  } = useGetTransientError(invocation.id, {
     enabled: isOpen,
     staleTime: 0,
     refetchOnMount: true,
@@ -519,6 +498,8 @@ function TransientLastError({
 
   return (
     <LastErrorContent
+      invocation={invocation}
+      commandIndex={data?.relatedCommandIndex}
       isRetrying
       isFailed={false}
       error={error}
@@ -528,9 +509,14 @@ function TransientLastError({
       emptyMessage="No transient error was recorded."
       popoverTitle={popoverTitle}
       kind={kind}
-      popoverKind={data ? getLoadedErrorKind(data) : undefined}
+      popoverKind={data ? (getJournalErrorKind(data) ?? null) : undefined}
     />
   );
+}
+
+function RetryLimitDetails({ invocation }: { invocation: Invocation }) {
+  const limit = useRetryLimit(invocation);
+  return limit && <span>{formatRetryLimit(limit)}</span>;
 }
 
 function RetryLimitLabel({
@@ -640,6 +626,8 @@ const chevronStyles = tv({
 
 const ERROR_CODE_REGEXP = /^\[(?<restate_code>\d+)\]/;
 interface LastErrorContentProps {
+  invocation?: Invocation;
+  commandIndex?: number;
   isRetrying: boolean;
   isFailed: boolean;
   error?: RestateError;
@@ -782,6 +770,8 @@ export function LastError({
 }
 
 function LastErrorContent({
+  invocation,
+  commandIndex,
   isRetrying,
   isFailed,
   error,
@@ -793,7 +783,12 @@ function LastErrorContent({
   kind,
   popoverKind,
 }: LastErrorContentProps) {
-  const titleKind = popoverKind === undefined ? kind : popoverKind;
+  const titleKind =
+    isLoading || queryError
+      ? undefined
+      : popoverKind === undefined
+        ? kind
+        : popoverKind;
   const titleKindLabel = titleKind
     ? LAST_ERROR_KIND_COPY[titleKind].label
     : undefined;
@@ -830,11 +825,24 @@ function LastErrorContent({
           <ErrorBanner
             error={error}
             className={errorBanner()}
-            isTransient={isRetrying}
-          />
+            isTransient={isRetrying && !titleKind}
+          >
+            {titleKind && <LastErrorKindNote kind={titleKind} />}
+          </ErrorBanner>
         ) : (
           <div className={errorBanner({ className: 'p-4 text-xs' })}>
             {emptyMessage ?? 'No error was recorded.'}
+          </div>
+        )}
+        {invocation && !isLoading && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs empty:hidden">
+            {invocation.status === 'backing-off' && (
+              <RetryLimitDetails invocation={invocation} />
+            )}
+            <FailureLink
+              invocationId={invocation.id}
+              commandIndex={queryError ? undefined : commandIndex}
+            />
           </div>
         )}
       </DropdownSection>

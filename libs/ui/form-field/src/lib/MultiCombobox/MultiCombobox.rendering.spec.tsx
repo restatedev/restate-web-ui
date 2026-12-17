@@ -69,6 +69,7 @@ function HiddenTagHarness() {
       items={[]}
       selectedList={selectedList}
       isItemHidden={(key) => key === 'alpha'}
+      canRemoveItem={(key) => key !== 'gamma'}
       maxVisibleTags={1}
       tagOverflowStrategy="partial"
     >
@@ -172,6 +173,16 @@ function InputSubmitHarness({
 }
 
 describe('FormFieldMultiCombobox tag rendering', () => {
+  it('removes the last editable tag in this field, skipping a required selection', async () => {
+    render(<HiddenTagHarness />);
+    const input = screen.getByRole('combobox');
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    expect(screen.queryByText('Beta')).toBeNull();
+    expect(screen.getByText('Gamma')).toBeTruthy();
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    expect(screen.getByText('Gamma')).toBeTruthy();
+  });
+
   it('leaves hidden items out of the tags and the overflow count', () => {
     render(<HiddenTagHarness />);
 

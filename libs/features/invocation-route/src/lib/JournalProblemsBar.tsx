@@ -35,18 +35,18 @@ export interface JournalProblemsBarProps {
 
 const modeStyles = tv({
   slots: {
-    base: 'mr-auto flex min-w-0 items-center gap-2 self-end max-md:flex-wrap',
+    base: 'mr-auto flex min-w-0 items-center gap-2 self-end max-md:w-full max-md:gap-1.5',
     group:
       'inline-flex shrink-0 items-stretch rounded-xl border-[0.5px] border-tint-subtle bg-tint-subtle shadow-[inset_0_1px_0px_0px_--theme(--box-shadow-color-default/3%)]',
     divider: 'my-1.5 border-l border-tint',
     arrow:
       'flex items-center rounded-xl border border-transparent px-1.5 py-1 text-tertiary shadow-none hover:text-primary disabled:text-faint disabled:hover:bg-transparent',
     field:
-      'group flex max-w-[28ch] min-w-[10ch] flex-[1_1_28ch] items-center rounded-xl border-[0.5px] border-tint-subtle bg-tint-subtle text-primary shadow-[inset_0_1px_0px_0px_--theme(--box-shadow-color-default/3%)] has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus',
+      'group flex max-w-[28ch] min-w-[10ch] flex-[1_1_28ch] items-center rounded-xl border-[0.5px] border-tint-subtle bg-tint-subtle text-primary shadow-[inset_0_1px_0px_0px_--theme(--box-shadow-color-default/3%)] has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus max-md:max-w-none max-md:min-w-0',
     searchIcon: 'ml-2 h-3.5 w-3.5 shrink-0 text-muted',
     input:
       'h-6.5 min-h-6.5 w-full min-w-0 border-0 bg-transparent py-0.5 pr-1 pl-1.5 text-xs text-current shadow-none outline-none placeholder:text-muted focus:border-0 focus:ring-0 focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden',
-    shortcut: 'mr-1.5 shrink-0 px-1 text-2xs leading-4',
+    shortcut: 'mr-1.5 shrink-0 px-1 text-2xs leading-4 max-md:hidden',
     matches: 'mr-1 shrink-0 text-2xs text-muted tabular-nums',
     clear:
       'mr-0.5 flex h-5 w-5 shrink-0 rounded-md p-0 text-subtle shadow-none hover:bg-muted hover:text-tertiary pressed:bg-emphasis',
@@ -89,7 +89,7 @@ export const JournalProblemsBar = memo(function JournalProblemsBar({
   onNext,
 }: JournalProblemsBarProps) {
   const inputRef = useFocusShortcut<HTMLInputElement>();
-  const [ref, maxWidth] = useWidthBeforeTimeline();
+  const [ref, maxWidth, compact] = useWidthBeforeTimeline();
   const {
     base,
     group,
@@ -114,7 +114,7 @@ export const JournalProblemsBar = memo(function JournalProblemsBar({
       <Icon name={IconName.Search} className={searchIcon()} />
       <AriaInput
         ref={inputRef}
-        placeholder="Find text or type…"
+        placeholder={compact ? 'Find…' : 'Find text or type…'}
         className={input()}
       />
       {find ? (
@@ -145,7 +145,10 @@ export const JournalProblemsBar = memo(function JournalProblemsBar({
       <div className={group()}>
         <Button
           variant="icon"
-          className={modeSegmentStyles({ isSelected: !isProblemsOnly })}
+          className={modeSegmentStyles({
+            isSelected: !isProblemsOnly,
+            className: 'max-md:hidden',
+          })}
           onClick={() => onModeChange(false)}
           aria-pressed={!isProblemsOnly}
         >
@@ -164,7 +167,7 @@ export const JournalProblemsBar = memo(function JournalProblemsBar({
           <Button
             variant="icon"
             className={modeSegmentStyles({ isSelected: isProblemsOnly })}
-            onClick={() => onModeChange(true)}
+            onClick={() => onModeChange(!compact || !isProblemsOnly)}
             aria-pressed={isProblemsOnly}
           >
             Problems
@@ -324,6 +327,7 @@ const TIMELINE_GAP_PX = 12;
 function useWidthBeforeTimeline() {
   const ref = useRef<HTMLDivElement>(null);
   const [maxWidth, setMaxWidth] = useState<number>();
+  const [compact, setCompact] = useState(false);
   useEffect(() => {
     const element = ref.current;
     const timeline = document.querySelector<HTMLElement>(
@@ -334,6 +338,7 @@ function useWidthBeforeTimeline() {
     }
     const update = () => {
       const timelineRect = timeline.getBoundingClientRect();
+      setCompact(timelineRect.width === 0);
       setMaxWidth(
         timelineRect.width === 0
           ? undefined
@@ -353,7 +358,7 @@ function useWidthBeforeTimeline() {
     observer.observe(document.documentElement);
     return () => observer.disconnect();
   }, []);
-  return [ref, maxWidth] as const;
+  return [ref, maxWidth, compact] as const;
 }
 
 function ProblemStepButtons({

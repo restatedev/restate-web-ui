@@ -148,7 +148,6 @@ const stateRouteStyles = tv({
 
 const toolbarStyles = tv({
   slots: {
-    root: 'flex w-full min-w-0 flex-wrap items-start justify-end gap-2',
     form: 'min-w-0 flex-[1_1_10rem] max-sm:basis-32',
     refreshIcon: 'h-3.5 w-3.5',
     loadingNote: 'px-4 pt-3 text-xs text-subtle',
@@ -328,6 +327,13 @@ function Component() {
   const setEditState = useEditStateContext();
   const stateError = error || listObjects.error;
   const hasActiveFilters = hasStateFilters(searchParams);
+  const clearFilters = hasActiveFilters
+    ? () =>
+        setSearchParams(
+          new URLSearchParams(getStateServiceSearch(searchParams)),
+          { preventScrollReset: true },
+        )
+    : undefined;
   const serviceCodecOptions = useMemo(
     () =>
       serviceType
@@ -384,97 +390,84 @@ function Component() {
           </div>
         )}
         <ContentPanel>
-          <ContentPanelToolbar variant="search">
-            <div className={s.root()}>
-              {!isRailVisible && (
-                <RailNavPicker
-                  groups={serviceGroups}
-                  selectedId={serviceName}
-                  aria-label="Service"
-                  onSelect={rememberStateService}
-                />
-              )}
-              <Form
-                ref={formRef}
-                action={`/query/services/${serviceName}/state`}
-                method="POST"
-                className={s.form()}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const newSearchParams = new URLSearchParams(
-                    getStateServiceSearch(searchParams),
-                  );
-                  query.items
-                    .filter((clause) => clause.isValid)
-                    .forEach((item) => {
-                      newSearchParams.set(urlKeyForClause(item), String(item));
-                    });
-                  const submission = sortedSearch(newSearchParams);
-                  if (
-                    submission === sortedSearch(searchParams) ||
-                    submittingRef.current === submission
-                  ) {
-                    return;
-                  }
-                  submittingRef.current = submission;
-                  setTimeout(() => {
-                    submittingRef.current = undefined;
-                  }, 0);
-                  setSearchParams(newSearchParams, {
-                    preventScrollReset: true,
+          <ContentPanelToolbar variant="search" wrap>
+            {!isRailVisible && (
+              <RailNavPicker
+                groups={serviceGroups}
+                selectedId={serviceName}
+                aria-label="Service"
+                onSelect={rememberStateService}
+              />
+            )}
+            <Form
+              ref={formRef}
+              action={`/query/services/${serviceName}/state`}
+              method="POST"
+              className={s.form()}
+              onSubmit={(event) => {
+                event.preventDefault();
+                const newSearchParams = new URLSearchParams(
+                  getStateServiceSearch(searchParams),
+                );
+                query.items
+                  .filter((clause) => clause.isValid)
+                  .forEach((item) => {
+                    newSearchParams.set(urlKeyForClause(item), String(item));
                   });
-                }}
+                const submission = sortedSearch(newSearchParams);
+                if (
+                  submission === sortedSearch(searchParams) ||
+                  submittingRef.current === submission
+                ) {
+                  return;
+                }
+                submittingRef.current = submission;
+                setTimeout(() => {
+                  submittingRef.current = undefined;
+                }, 0);
+                setSearchParams(newSearchParams, {
+                  preventScrollReset: true,
+                });
+              }}
+            >
+              <FilterBuilder
+                query={query}
+                schema={schema}
+                multiple
+                key={
+                  schema
+                    .map((clause) => clause.id)
+                    .sort()
+                    .join('') + serviceName
+                }
               >
-                <FilterBuilder
-                  query={query}
-                  schema={schema}
-                  multiple
-                  key={
-                    schema
-                      .map((clause) => clause.id)
-                      .sort()
-                      .join('') + serviceName
-                  }
+                <AddFilterTrigger
+                  variant="toolbar"
+                  align="start"
+                  placeholder="Filter state…"
+                  title="State filters"
+                  onInputSubmit={applyObjectKeyFilter}
+                  inputSubmitLabel={() => 'Key contains'}
+                  onItemRemove={scheduleSubmit}
+                  onClear={clearFilters}
+                />
+              </FilterBuilder>
+            </Form>
+            <Tooltip>
+              <TooltipTrigger>
+                <Button
+                  type="button"
+                  variant="icon"
+                  aria-label={isFetching ? 'Refreshing state' : 'Refresh state'}
+                  size="lg"
+                  onClick={() => void refetchState()}
+                  disabled={!isValid || isFetching}
                 >
-                  <AddFilterTrigger
-                    variant="toolbar"
-                    align="start"
-                    placeholder="Filter state…"
-                    title="State filters"
-                    onInputSubmit={applyObjectKeyFilter}
-                    onItemRemove={scheduleSubmit}
-                    onClear={
-                      hasActiveFilters
-                        ? () =>
-                            setSearchParams(
-                              new URLSearchParams(
-                                getStateServiceSearch(searchParams),
-                              ),
-                              { preventScrollReset: true },
-                            )
-                        : undefined
-                    }
-                  />
-                </FilterBuilder>
-              </Form>
-              <Tooltip>
-                <TooltipTrigger>
-                  <Button
-                    type="button"
-                    variant="icon"
-                    aria-label={
-                      isFetching ? 'Refreshing state' : 'Refresh state'
-                    }
-                    size="lg"
-                    onClick={() => void refetchState()}
-                    disabled={!isValid || isFetching}
-                  >
-                    <Icon name={IconName.Retry} className={s.refreshIcon()} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent size="sm">Refresh state</TooltipContent>
-              </Tooltip>
-            </div>
+                  <Icon name={IconName.Retry} className={s.refreshIcon()} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent size="sm">Refresh state</TooltipContent>
+            </Tooltip>
           </ContentPanelToolbar>
           <ContentPanelBody>
             <RailLayout>
@@ -492,81 +485,83 @@ function Component() {
               )}
               <RailMain bottomSpace>
                 <ContentPanelSection flush>
-                  {stateError ? (
-                    <div className="px-4 py-20">
-                      <EmptyState
-                        icon={IconName.TriangleAlert}
-                        intent="danger"
-                        title="Couldn’t load state"
-                      >
-                        <ErrorBanner error={stateError} className="w-full" />
-                      </EmptyState>
-                    </div>
-                  ) : stateObjects.length > 0 || isStateLoading ? (
-                    <StateObjectTable
-                      key={serviceName}
-                      items={stateObjects}
-                      codecOptions={resolvedServiceCodecOptions}
-                      serviceName={serviceName}
-                      serviceType={serviceType}
-                      isLoading={isStateLoading && stateObjects.length === 0}
-                      isLoadingPreviews={isLoadingPreviews}
-                      numOfRows={sortedItems.length || 5}
-                      onEditObject={(row) =>
-                        setEditState({
-                          isEditing: true,
-                          isDeleting: false,
-                          objectKey: row.key,
-                          service: serviceName,
-                          resolveCodecMetadata: Boolean(serviceType),
-                          scope: row.scope,
-                        })
-                      }
-                      onDeleteObject={(row) =>
-                        setEditState({
-                          isEditing: true,
-                          isDeleting: true,
-                          objectKey: row.key,
-                          service: serviceName,
-                          resolveCodecMetadata: Boolean(serviceType),
-                          scope: row.scope,
-                        })
-                      }
-                      onEditValue={(row, stateKey) =>
-                        setEditState({
-                          isEditing: true,
-                          isDeleting: false,
-                          key: stateKey,
-                          objectKey: row.key,
-                          service: serviceName,
-                          resolveCodecMetadata: Boolean(serviceType),
-                          scope: row.scope,
-                        })
-                      }
-                    />
-                  ) : (
-                    <div className="px-4 py-20">
-                      <EmptyState
-                        icon={IconName.Database}
-                        title="No state found"
-                        description={
-                          hasActiveFilters
-                            ? 'No state matches the current filters. Try adjusting or clearing them.'
-                            : isWorkflow
-                              ? 'State stored by this Workflow will appear here.'
-                              : serviceType === 'virtual_object'
-                                ? 'State stored by this Virtual Object will appear here.'
-                                : 'State stored by this service will appear here.'
-                        }
-                      />
-                    </div>
-                  )}
+                  <StateObjectTable
+                    key={serviceName}
+                    items={stateObjects}
+                    codecOptions={resolvedServiceCodecOptions}
+                    serviceName={serviceName}
+                    serviceType={serviceType}
+                    isLoading={
+                      !stateError && isStateLoading && stateObjects.length === 0
+                    }
+                    emptyPlaceholder={
+                      stateError ? (
+                        <EmptyState
+                          icon={IconName.TriangleAlert}
+                          intent="danger"
+                          title="Couldn’t load state"
+                        >
+                          <ErrorBanner error={stateError} className="w-full" />
+                        </EmptyState>
+                      ) : (
+                        <EmptyState
+                          onClearFilters={clearFilters}
+                          icon={IconName.Database}
+                          title="No state found"
+                          description={
+                            hasActiveFilters
+                              ? 'No state matches the current filters. Try adjusting or clearing them.'
+                              : isWorkflow
+                                ? 'State stored by this Workflow will appear here.'
+                                : serviceType === 'virtual_object'
+                                  ? 'State stored by this Virtual Object will appear here.'
+                                  : 'State stored by this service will appear here.'
+                          }
+                        />
+                      )
+                    }
+                    isLoadingPreviews={isLoadingPreviews}
+                    numOfRows={sortedItems.length || 5}
+                    onEditObject={(row) =>
+                      setEditState({
+                        isEditing: true,
+                        isDeleting: false,
+                        objectKey: row.key,
+                        service: serviceName,
+                        resolveCodecMetadata: Boolean(serviceType),
+                        scope: row.scope,
+                      })
+                    }
+                    onDeleteObject={(row) =>
+                      setEditState({
+                        isEditing: true,
+                        isDeleting: true,
+                        objectKey: row.key,
+                        service: serviceName,
+                        resolveCodecMetadata: Boolean(serviceType),
+                        scope: row.scope,
+                      })
+                    }
+                    onEditValue={(row, stateKey) =>
+                      setEditState({
+                        isEditing: true,
+                        isDeleting: false,
+                        key: stateKey,
+                        objectKey: row.key,
+                        service: serviceName,
+                        resolveCodecMetadata: Boolean(serviceType),
+                        scope: row.scope,
+                      })
+                    }
+                  />
                   {isFetching && !serviceKeysData && !stateError && (
                     <p className={s.loadingNote()}>
                       Services without state take longer to check.
                     </p>
                   )}
-                  <Footnote data={serviceKeysData} key={dataUpdate} />
+                  {serviceKeysData && stateObjects.length > 0 && (
+                    <Footnote data={serviceKeysData} key={dataUpdate} />
+                  )}
                 </ContentPanelSection>
               </RailMain>
             </RailLayout>
@@ -580,49 +575,29 @@ function Component() {
 function Footnote({
   data,
 }: {
-  data?: ReturnType<typeof useQueryVirtualObjectState>['data'];
+  data: NonNullable<ReturnType<typeof useQueryVirtualObjectState>['data']>;
 }) {
   const [now, setNow] = useState(() => Date.now());
   const durationSinceLastSnapshot = useDurationSinceLastSnapshot();
 
   useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | null = null;
-    setNow(Date.now());
-
-    if (data) {
-      interval = setInterval(() => {
-        setNow(Date.now());
-      }, 30_000);
-    }
-
-    return () => {
-      if (interval) {
-        clearInterval(interval);
-      }
-    };
-  }, [data]);
+    const interval = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(interval);
+  }, []);
 
   const duration = formatDurations(durationSinceLastSnapshot(now));
-  const count = data?.items.length ?? 0;
+  const count = data.items.length;
 
   return (
     <div className="flex w-full flex-row-reverse flex-wrap items-center gap-2 pt-3 pr-4 pb-2 pl-2 text-center text-xs text-subtle">
-      {data && (
-        <div className="ml-auto">
-          {count > 0 ? (
-            <>
-              <span className="font-medium text-muted">
-                {count}
-                {data.truncated ? '+' : ''}
-              </span>{' '}
-              instances
-            </>
-          ) : (
-            'No instances found'
-          )}{' '}
-          as of <span className="font-medium text-muted">{duration} ago</span>
-        </div>
-      )}
+      <div className="ml-auto">
+        <span className="font-medium text-muted">
+          {count}
+          {data.truncated ? '+' : ''}
+        </span>{' '}
+        {count === 1 && !data.truncated ? 'instance' : 'instances'} as of{' '}
+        <span className="font-medium text-muted">{duration} ago</span>
+      </div>
     </div>
   );
 }

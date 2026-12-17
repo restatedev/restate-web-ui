@@ -3,6 +3,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -30,6 +31,7 @@ import {
   DropdownTrigger,
 } from '@restate/ui-dropdown';
 import { Button } from '@restate/ui-button';
+import type { LinkRouterOptions } from '@restate/ui-link';
 import { Icon, IconName } from '@restate/ui-icons';
 import { useScrollEdges } from '@restate/util-scroll-edges';
 
@@ -41,7 +43,7 @@ export interface ContentPanelTab {
   menuLabel?: ReactNode;
   disabled?: boolean;
   href?: string;
-  routerOptions?: ComponentPropsWithoutRef<typeof AriaTab>['routerOptions'];
+  routerOptions?: LinkRouterOptions;
 }
 
 export interface ContentPanelTabs {
@@ -58,7 +60,7 @@ export interface ContentPanelTabs {
 }
 
 export function isTabStateParam(key: string) {
-  return key.startsWith('filter_') || key.startsWith('sort');
+  return key.startsWith('filter_') || key.startsWith('sort') || key === 'scan';
 }
 
 const TAB_STATE_STORAGE_PREFIX = 'restate:content-panel-tab-state';
@@ -120,13 +122,13 @@ const styles = tv({
     body: 'relative flex min-h-0 flex-1 flex-col',
     sectionRoot: 'relative flex flex-col',
     sectionFade:
-      'pointer-events-none sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)-var(--cp-toolbar-tuck,0px))] z-10 -mb-8 h-8 bg-linear-to-b from-subtle to-transparent backdrop-blur-lg backdrop-saturate-150 supports-[-moz-appearance:none]:backdrop-filter-none',
+      'pointer-events-none sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)-var(--cp-toolbar-tuck,0px))] z-10 -mb-8 h-8 bg-linear-to-b from-subtle from-[0.5rem] to-transparent backdrop-blur-lg backdrop-saturate-150 supports-[-moz-appearance:none]:backdrop-filter-none',
     sectionContent: 'flex-1 pt-[var(--cp-section-pt,0px)]',
     tabsWrapper:
-      'relative flex min-h-16 w-full items-end gap-3 bg-canvas px-3 [padding-top:calc(var(--cp-toolbar-tuck,0px)+0.5rem)] max-md:flex-wrap-reverse max-md:items-start max-md:gap-y-2',
+      'relative flex min-h-16 w-full items-end gap-3 bg-canvas px-3 [padding-top:calc(var(--cp-toolbar-tuck,0px)+0.5rem)] max-md:flex-wrap-reverse max-md:items-start max-md:gap-y-2 max-md:has-[[data-cp-toolbar=split]]:grid max-md:has-[[data-cp-toolbar=split]]:grid-cols-[auto_minmax(0,1fr)] max-md:has-[[data-cp-toolbar=split]]:items-end max-md:has-[[data-cp-toolbar=split]]:gap-1.5',
     tabList: 'relative flex h-full max-w-full items-end gap-1 px-1',
     tabsToolbarSlot:
-      'flex flex-1 items-end justify-end self-stretch pb-0 has-[form]:min-w-0',
+      'flex flex-1 items-end justify-end self-stretch pb-0 has-[form]:min-w-0 max-md:has-[[data-cp-toolbar=split]]:contents',
   },
   variants: {
     variant: {
@@ -137,11 +139,19 @@ const styles = tv({
         tabsToolbarSlot: '@max-[52rem]/search-toolbar:basis-full',
       },
       details: {
-        root: '-mt-[calc(var(--cp-toolbar-tuck,0px)-1rem)] [--sidebar-toggle-gap:0px]',
+        root: '-mt-[calc(var(--cp-toolbar-tuck,0px)-1rem)]',
       },
     },
     flush: {
       true: { sectionContent: 'pt-0' },
+    },
+    tabbedDetail: {
+      true: {
+        root: 'min-h-dvh',
+        tabsToolbarSlot: 'min-h-9.5 pointer-coarse:min-h-12',
+        tabsWrapper:
+          '@container/detail-tabs max-md:gap-x-1 max-md:has-[[data-cp-toolbar=actions]]:flex-nowrap max-md:has-[[data-cp-toolbar=actions]]:items-end',
+      },
     },
     bottomSpace: {
       true: { body: 'pb-32' },
@@ -163,10 +173,14 @@ const tabStyles = tv({
 const toolbarContentStyles = tv({
   base: 'flex min-h-9 w-full items-end justify-end gap-1.5 pr-1 pb-1 pl-2',
   variants: {
+    isPageHeader: { true: 'ml-[var(--sidebar-toggle-gap,0px)]' },
+    wrap: { true: 'flex-wrap' },
     variant: {
       default: '',
-      search:
-        'min-w-0 items-start gap-2 pb-3 pl-[calc(0.25rem+var(--sidebar-toggle-gap,0px))]',
+      actions: 'gap-1 px-1',
+      split:
+        'max-md:contents max-md:[&>:first-child]:col-span-2 max-md:[&>:first-child]:row-start-1',
+      search: 'min-w-0 items-start gap-2 pb-3 pl-1',
     },
   },
 });
@@ -207,7 +221,10 @@ export function ContentPanel({
     tabsWrapper,
     tabList,
     tabsToolbarSlot,
-  } = styles({ variant });
+  } = styles({
+    variant,
+    tabbedDetail: variant === 'details' && (tabs?.items.length ?? 0) > 1,
+  });
   const rootRef = useRef<HTMLDivElement>(null);
   const stickyAreaRef = useRef<HTMLDivElement>(null);
   const tabsWrapperRef = useRef<HTMLDivElement>(null);
@@ -278,6 +295,7 @@ export function ContentPanel({
           {hasTabs ? (
             <Tabs
               ref={tabsWrapperRef}
+              panelRef={variant === 'details' ? rootRef : undefined}
               tabs={tabs.items}
               maxVisible={tabs.maxVisible}
               defaultTab={tabs.defaultId}
@@ -308,6 +326,7 @@ export function ContentPanel({
 }
 
 interface TabsProps {
+  panelRef?: React.RefObject<HTMLDivElement | null>;
   ref?: React.Ref<HTMLDivElement>;
   tabs: ContentPanelTab[];
   maxVisible?: number;
@@ -323,6 +342,7 @@ interface TabsProps {
 
 function Tabs({
   ref,
+  panelRef,
   tabs,
   maxVisible,
   defaultTab,
@@ -350,6 +370,21 @@ function Tabs({
     : requestedTab && selectableTab
       ? requestedTab
       : fallbackTab;
+
+  const previousTab = useRef(selectedTab);
+  useLayoutEffect(() => {
+    const previous = previousTab.current;
+    previousTab.current = selectedTab;
+    if (
+      !panelRef?.current ||
+      previous === selectedTab ||
+      !queryParam ||
+      isControlled
+    )
+      return;
+    const top = panelRef.current.getBoundingClientRect().top;
+    if (top < 0) window.scrollBy({ top, behavior: 'instant' });
+  }, [selectedTab, panelRef, queryParam, isControlled]);
 
   const isStateful = Boolean(stateParams && queryParam && !isControlled);
   const searchString = searchParams.toString();
@@ -420,6 +455,11 @@ function Tabs({
     ],
   );
 
+  const routerOptionsFor = (tab: ContentPanelTab) =>
+    tab.href
+      ? tab.routerOptions
+      : { preventScrollReset: true, ...tab.routerOptions };
+
   const selectTab = useCallback(
     (next: string) => {
       if (tabs.some((tab) => tab.id === next && tab.href)) return;
@@ -427,7 +467,9 @@ function Tabs({
       if (isControlled) {
         onSelect?.(next);
       } else if (queryParam) {
-        setSearchParams((old) => paramsForTab(old, next));
+        setSearchParams((old) => paramsForTab(old, next), {
+          preventScrollReset: true,
+        });
         onSelect?.(next);
       } else {
         onSelect?.(next);
@@ -559,7 +601,7 @@ function Tabs({
                 key={tab.id}
                 id={tab.id}
                 href={tab.href ?? hrefFor(tab.id)}
-                routerOptions={tab.routerOptions}
+                routerOptions={routerOptionsFor(tab)}
                 isDisabled={tab.disabled}
                 className={composeRenderProps('', (className, renderProps) =>
                   tabStyles({ ...renderProps, className }),
@@ -622,7 +664,7 @@ function Tabs({
                   <DropdownItem
                     key={tab.id}
                     href={href}
-                    routerOptions={tab.routerOptions}
+                    routerOptions={routerOptionsFor(tab)}
                     isDisabled={tab.disabled}
                   >
                     {tab.menuLabel ?? tab.label}
@@ -688,7 +730,7 @@ function MobileTabsDropdown({
     </span>
   );
   return (
-    <div className="relative -mb-px flex max-w-full min-w-0 flex-none self-start md:hidden">
+    <div className="relative -mb-px flex max-w-full min-w-0 flex-initial md:hidden">
       {items.length === 1 ? (
         <div className={mobileTabStyles({ interactive: false })}>{label}</div>
       ) : (
@@ -802,16 +844,24 @@ function ContentPanelSlotElement({
   return <div ref={setSlotElement} data-cp-slot={slot} className={className} />;
 }
 
-export type ContentPanelToolbarVariant = 'default' | 'search';
+export type ContentPanelToolbarVariant =
+  | 'default'
+  | 'search'
+  | 'split'
+  | 'actions';
 
 export interface ContentPanelToolbarProps extends ComponentPropsWithoutRef<'div'> {
   variant?: ContentPanelToolbarVariant;
+  isPageHeader?: boolean;
+  wrap?: boolean;
 }
 
 export function ContentPanelToolbar({
   children,
   className,
   variant,
+  wrap,
+  isPageHeader,
   ...props
 }: PropsWithChildren<ContentPanelToolbarProps>) {
   const ctx = use(ContentPanelContext);
@@ -821,7 +871,13 @@ export function ContentPanelToolbar({
     <div
       {...props}
       data-cp-toolbar={variant}
-      className={toolbarContentStyles({ variant, className })}
+      data-page-toolbar={isPageHeader || undefined}
+      className={toolbarContentStyles({
+        variant,
+        wrap,
+        isPageHeader,
+        className,
+      })}
     >
       {children}
     </div>

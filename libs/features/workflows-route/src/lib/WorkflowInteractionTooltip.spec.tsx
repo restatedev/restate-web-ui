@@ -25,16 +25,12 @@ describe('WorkflowInteractionTooltip', () => {
 
     fireEvent.mouseEnter(indicator.parentElement!);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(251);
+      await vi.advanceTimersByTimeAsync(500);
     });
 
     expect(screen.getByRole('tooltip').textContent).toContain(
-      'Interactions are invocations of handlers other than the run handler. They are commonly used to query or signal a Workflow while its execution is running or retained.',
+      'Interactions are calls to Workflow handlers other than run, such as a status check or a signal.',
     );
-    const learnMore = screen.getByRole('link', { name: 'Learn more' });
-    expect(learnMore.getAttribute('href')).toBe(
-      'https://docs.restate.dev/tour/workflows#workflow-patterns',
-    );
-    expect(learnMore.getAttribute('target')).toBe('_blank');
+    expect(screen.queryByRole('link')).toBeNull();
   });
 });

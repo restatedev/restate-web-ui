@@ -3008,6 +3008,7 @@ export interface components {
     };
     /** @description Configured limit rules from the sys_rules table with concrete counter summaries from sys_user_limits. */
     ListLimitRulesResponse: {
+      next?: string;
       rules: components['schemas']['LimitRuleWithStats'][];
       hasMore: boolean;
     };
@@ -3026,8 +3027,15 @@ export interface components {
       /** @description Concrete counters governed by this rule that currently have waiting VQueues. */
       num_counters_with_waiters: number;
     };
+    LimitCounterCursor: {
+      scope: string | null;
+      l1: string | null;
+      l2: string | null;
+      level: string | null;
+    };
     /** @description Effective limit rows and usage from the sys_user_limits table. */
     ListUserLimitsResponse: {
+      next?: components['schemas']['LimitCounterCursor'];
       limits: components['schemas']['UserLimitRow'][];
       hasMore: boolean;
     };
@@ -3044,6 +3052,7 @@ export interface components {
     };
     /** @description Bounded VQueue metadata enriched with the current sys_scheduler snapshot when available. */
     ListVQueuesResponse: {
+      next?: string;
       vqueues: components['schemas']['VQueueMetaRow'][];
       hasMore: boolean;
     };
@@ -3215,6 +3224,10 @@ export interface components {
       value: string;
     };
     ListWorkflowRunsRequest: {
+      /** @enum {string} */
+      order?: 'ASC' | 'DESC';
+      /** @description The previous page's `next`. */
+      after?: components['schemas']['InvocationListCursorV2'];
       /** @description Substring matched against the Workflow id and scope. */
       search?: string;
       filters?: components['schemas']['WorkflowRunFilterItem'][];
@@ -3227,9 +3240,11 @@ export interface components {
       runInvocation: components['schemas']['InvocationV2'];
     };
     ListWorkflowRunsResponse: {
-      /** @description Workflow runs ordered newest first. */
+      /** @description Workflow runs ordered by creation time. */
       rows: components['schemas']['WorkflowRunSummary'][];
       limit: number;
+      /** @description Present when more runs follow; send it as `after` to load them. */
+      next?: components['schemas']['InvocationListCursorV2'];
       /** @description True when more matching Workflow runs exist than the bounded response contains. */
       truncated: boolean;
     };
@@ -3593,7 +3608,7 @@ export interface components {
     };
     LimitCounterSort: {
       /** @enum {string} */
-      field: 'usage' | 'pattern' | 'waiting';
+      field: 'counter' | 'usage' | 'pattern' | 'waiting';
       /** @enum {string} */
       order: 'ASC' | 'DESC';
     };
@@ -3668,12 +3683,14 @@ export interface components {
       value: string;
     };
     ListLimitRulesRequestBody: {
+      after?: string;
       /** @description Return only the rule with this exact pattern. */
       rulePattern?: string;
       limit?: number;
       sort?: components['schemas']['LimitRuleSort'];
     };
     ListLimitCountersRequestBody: {
+      after?: components['schemas']['LimitCounterCursor'];
       /** @description Include runtime counters without a matching rule. Defaults to false. */
       includeUnlimited?: boolean;
       /** @description Return only counters governed by this exact rule pattern. */
@@ -3685,6 +3702,7 @@ export interface components {
       limit?: number;
     };
     ListVQueuesRequestBody: {
+      after?: string;
       /** @description Structured VQueue filters combined with AND. Supported fields are id, service, serviceKey, scope, limitKey, l1, l2, and lockName. String comparisons are case-insensitive. id, service, serviceKey, l1, and l2 support exact equality; scope and limitKey support exact equality and literal substring matching. Exact service and serviceKey filters are combined into an exact lockName lookup. */
       filters?: components['schemas']['VQueueFilterItem'][];
       sort?: components['schemas']['VQueueSort'];

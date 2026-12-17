@@ -138,7 +138,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Load an invocation’s journal events (errors, pauses, lifecycle) for the journal timeline.',
     shape:
-      'SELECT <event columns> FROM sys_journal_events WHERE id = ? ORDER BY appended_at',
+      "SELECT <event columns> FROM sys_journal_events WHERE id = ? AND event_type IN ('Paused', 'TransientError', 'Suspended') ORDER BY appended_at",
     tables: ['sys_journal_events'],
   },
   'invocations/paused-error': {
@@ -345,7 +345,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'List limit counters (filtered, sorted, paginated) for the Flow Control Counters table.',
     shape:
-      'SELECT <counter columns> FROM sys_user_limits [WHERE rule_pattern = ? | rule_pattern IS NOT NULL | <filters> | <search ILIKE>] ORDER BY <multi-key sort> LIMIT ≤1001',
+      'SELECT <counter columns> FROM sys_user_limits [WHERE rule_pattern = ? | rule_pattern IS NOT NULL | <filters> | <search ILIKE> | <counter cursor>] ORDER BY <multi-key sort> LIMIT ≤1001',
     tables: ['sys_user_limits'],
   },
   'limits/rules-counter-stats': {
@@ -359,7 +359,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'List limit rules (sorted, paginated) for the Flow Control Rules table.',
     shape:
-      'SELECT <rule columns> FROM sys_rules [WHERE pattern = ?] ORDER BY pattern ASC|DESC LIMIT ≤1001',
+      'SELECT <rule columns> FROM sys_rules [WHERE pattern = ? | <pattern cursor>] ORDER BY pattern ASC|DESC LIMIT ≤1001',
     tables: ['sys_rules'],
   },
   'state/entries-page': {
@@ -576,7 +576,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'List VQueues matching the current filters and sort for the VQueues table.',
     shape:
-      'SELECT <meta columns> FROM sys_vqueue_meta [WHERE <filters>] [ORDER BY <multi-key sort> NULLS LAST] LIMIT ≤251',
+      'SELECT <meta columns> FROM sys_vqueue_meta [WHERE <filters> | <id cursor>] [ORDER BY <multi-key sort> NULLS LAST] LIMIT ≤251',
     tables: ['sys_vqueue_meta'],
   },
   'vqueues/metadata-by-ids': {
@@ -661,9 +661,9 @@ export const QUERY_DEFINITIONS = {
   },
   'workflows/runs-page': {
     description:
-      'Select the most recent workflow-run invocation ids matching search and filters for the Workflow runs table.',
+      'Select a page of workflow-run invocation ids matching search and filters for the Workflow runs table.',
     shape:
-      "SELECT id FROM sys_invocation_status WHERE target_service_name = ? AND target_service_ty = 'workflow' AND target_handler_name = ? [AND <search LIKE>] [AND <filters>] ORDER BY created_at DESC NULLS LAST LIMIT 51",
+      "SELECT id, created_at FROM sys_invocation_status WHERE target_service_name = ? AND target_service_ty = 'workflow' AND target_handler_name = ? [AND <search LIKE>] [AND <filters>] [AND created_at <= ? AND id NOT IN (…)] ORDER BY created_at <order> NULLS LAST LIMIT <251 or 51>",
     tables: ['sys_invocation_status'],
   },
 } as const satisfies Record<string, QueryDefinition>;

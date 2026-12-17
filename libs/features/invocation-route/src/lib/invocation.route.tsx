@@ -8,6 +8,7 @@ import {
   useFailureRelatedCommandIndex,
   LastErrorKindNote,
   getInvocationCodeErrorKind,
+  getJournalErrorKind,
 } from '@restate/features-invocation-ui';
 import { InvocationDeploymentCard } from './InvocationDeploymentCard';
 import { InvocationChainCard } from './InvocationChainCard';
@@ -25,7 +26,8 @@ import { ServiceTarget } from '@restate/features-service-target';
 import { tv } from '@restate/util-styles';
 import { Copy } from '@restate/ui-copy';
 import { useEffect, useMemo, useRef } from 'react';
-import { Breadcrumbs, useBreadcrumbs } from '@restate/ui-breadcrumbs';
+import { Breadcrumbs } from '@restate/ui-breadcrumbs';
+import { useInvocationOrigin } from './useInvocationOrigin';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { ContentPanel, ContentPanelBody } from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
@@ -128,9 +130,13 @@ function Component() {
   );
   const isHeldUp =
     isPaused || journalAndInvocationData?.status === 'backing-off';
-  const codeErrorKind = journalAndInvocationData
-    ? getInvocationCodeErrorKind(journalAndInvocationData)
-    : undefined;
+  const invocationError = getRestateError(journalAndInvocationData);
+  const codeErrorKind =
+    !invocationError && pausedErrorData
+      ? getJournalErrorKind(pausedErrorData)
+      : journalAndInvocationData
+        ? getInvocationCodeErrorKind(journalAndInvocationData)
+        : undefined;
   const hasOwnFailureRow = useMemo(
     () =>
       isHeldUp &&
@@ -148,7 +154,7 @@ function Component() {
       ? LAST_FAILURE_HASH
       : undefined;
 
-  const lastError = getRestateError(journalAndInvocationData) ?? pausedError;
+  const lastError = invocationError ?? pausedError;
   const shouldShowFailure =
     Boolean(lastError) &&
     !['killed', 'cancelled'].includes(String(journalAndInvocationData?.status));
@@ -166,6 +172,7 @@ function Component() {
       <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
         <h1 className="sr-only">Invocation {id}</h1>
         <InvocationStatusHeader
+          mobileSticky="trail"
           actions={
             <Actions
               invocation={journalAndInvocationData}
@@ -338,14 +345,7 @@ function Component() {
 export const invocation = { Component };
 
 function InvocationUnavailable({ id, error }: { id?: string; error: Error }) {
-  const { baseUrl } = useRestateContext();
-  const [origin] = useBreadcrumbs();
-  const list = origin?.kind === 'list' ? origin : undefined;
-  const fromAnotherList = list && list.resource !== 'invocations';
-  const backHref =
-    list && (fromAnotherList || list.href !== list.pathname)
-      ? list.href
-      : `${baseUrl}/invocations?restore=1`;
+  const origin = useInvocationOrigin();
   const code = error instanceof RestateError ? error.restate_code : undefined;
   const isNotFound = code === UI_ERROR_CODES.invocationNotFound;
   const entry = code ? ERROR_CODES[code] : undefined;
@@ -375,13 +375,13 @@ function InvocationUnavailable({ id, error }: { id?: string; error: Error }) {
       )}
       {!isNotFound && <ErrorBanner error={error} className="w-full" />}
       <Link
-        href={backHref}
+        href={origin.href}
         preserveQueryParams={PRESERVED_QUERY_PARAMS}
         variant="button"
         className="inline-flex items-center gap-1.5"
       >
         <Icon name={IconName.ArrowLeft} size="md" />
-        Back to {fromAnotherList ? list.label : 'invocations'}
+        Back to {origin.label}
       </Link>
     </EmptyState>
   );

@@ -68,6 +68,19 @@ function rows(data: Data, rootId = 'inv_root') {
 }
 
 describe('useProcessedJournal', () => {
+  it('skips raw events without a row renderer before measuring the virtual list', () => {
+    const data = {
+      inv_root: invocation('inv_root', [
+        lifecycle(0, 'Created'),
+        command(1, 0, 'Input'),
+        { index: 2, entry_type: 'Event: SpanStarted' } as JournalEntryV2,
+        { index: 3, entry_type: 'Event: AttemptEnded' } as JournalEntryV2,
+        command(4, 1, 'Run'),
+      ]),
+    } as unknown as Data;
+    expect(rows(data)).toEqual(['0 inv_root Created', '0 inv_root Run']);
+  });
+
   it('nests a sent invocation under its send without repeating who invoked it', () => {
     const data = {
       inv_root: invocation('inv_root', [
@@ -173,6 +186,41 @@ describe('useProcessedJournal', () => {
     } as unknown as Data;
 
     expect(rows(data)).toEqual(['0 inv_root Call', '1 inv_child Pending']);
+  });
+
+  it('reveals only the linked command and its ancestors in a compact journal', () => {
+    const data = {
+      inv_root: invocation('inv_root', [
+        { ...command(0, 1, 'Call', 'inv_child'), name: 'internal' },
+        { ...command(1, 2, 'Run'), name: 'internal' },
+      ]),
+      inv_child: invocation('inv_child', [
+        { ...command(0, 1, 'Run'), name: 'internal' },
+        { ...command(1, 2, 'Run'), name: 'internal' },
+      ]),
+    } as unknown as Data;
+    const matcher = { names: new Set(['internal']) };
+    const hidden = new Map([
+      ['inv_root', matcher],
+      ['inv_child', matcher],
+    ]);
+    const { result, rerender } = renderHook(
+      (path: number[] | undefined) =>
+        useProcessedJournal('inv_root', data, COMPACT, hidden, path),
+      { initialProps: [2] as number[] | undefined },
+    );
+    expect(result.current.entriesWithoutInput).toMatchObject([
+      { invocationId: 'inv_root', entry: { commandIndex: 2 } },
+    ]);
+    expect(result.current.hiddenEntriesCount).toBe(3);
+    rerender([1, 2]);
+    expect(result.current.entriesWithoutInput).toMatchObject([
+      { invocationId: 'inv_root', entry: { commandIndex: 1 } },
+      { invocationId: 'inv_child', entry: { commandIndex: 2 } },
+    ]);
+    expect(result.current.hiddenEntriesCount).toBe(2);
+    rerender(undefined);
+    expect(result.current.entriesWithoutInput).toEqual([]);
   });
 
   it('records the calls each nested row sits under', () => {

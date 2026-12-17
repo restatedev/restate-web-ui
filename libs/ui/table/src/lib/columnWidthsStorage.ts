@@ -36,3 +36,29 @@ export function saveColumnWidths(storageKey: string, widths: ColumnWidths) {
   );
   return next;
 }
+
+export function resetColumnWidths(storageKey: string) {
+  withStorage((storage) => storage.removeItem(storageKey), undefined);
+}
+
+export function readHiddenColumns(storageKey: string): Set<string> {
+  const parsed: unknown = withStorage(
+    (storage) => JSON.parse(storage.getItem(storageKey + ':hidden') ?? '[]'),
+    null,
+  );
+  return new Set(
+    Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === 'string')
+      : [],
+  );
+}
+
+export function saveHiddenColumns(storageKey: string, hidden: Set<string>) {
+  withStorage(
+    (storage) =>
+      hidden.size
+        ? storage.setItem(storageKey + ':hidden', JSON.stringify([...hidden]))
+        : storage.removeItem(storageKey + ':hidden'),
+    undefined,
+  );
+}

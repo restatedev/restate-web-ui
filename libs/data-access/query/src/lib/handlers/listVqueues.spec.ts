@@ -188,6 +188,59 @@ describe('listVqueues', () => {
     });
   });
 
+  it.each(['ASC', 'DESC'] as const)(
+    'continues by VQueue ID in %s order without changing filters',
+    async (order) => {
+      const query = vi
+        .fn()
+        .mockResolvedValueOnce({
+          rows: [vqueue, { ...vqueue, id: 'vq_other' }],
+        })
+        .mockResolvedValue({ rows: [] });
+      const context = { query, features: new Set() } as unknown as QueryContext;
+      const sort = { field: 'id', order } as const;
+      const first = await listVqueues.call(context, { sort, limit: 1 });
+      const { next } = await first.json();
+      expect(next).toBe(vqueue.id);
+      await listVqueues.call(context, { sort, after: next, limit: 1 });
+      await listVqueues.call(context, {
+        sort,
+        after: next,
+        filters: [
+          {
+            field: 'scope',
+            type: 'STRING',
+            operation: 'EQUALS',
+            value: 'tenant',
+          },
+        ],
+        limit: 1,
+      });
+      const op = order === 'ASC' ? '>' : '<';
+      expect(querySql(query)[2]).toContain(`WHERE id ${op} 'vq_checkout'
+    ORDER BY id ${order}`);
+      expect(querySql(query)[3]).toContain(`AND id ${op} 'vq_checkout'
+    ORDER BY id ${order}`);
+      expect(querySql(query)[3]).toContain('LIMIT 2');
+    },
+  );
+
+  it('rejects continuation for landing and volatile queue orders', async () => {
+    const query = vi.fn();
+    const context = { query, features: new Set() } as unknown as QueryContext;
+    for (const sort of [
+      undefined,
+      { field: 'unfinished', order: 'DESC' } as const,
+    ]) {
+      const response = await listVqueues.call(context, {
+        after: vqueue.id,
+        sort,
+      });
+      expect(response.status).toBe(400);
+    }
+    expect(query).not.toHaveBeenCalled();
+  });
+
   it('filters VQueue IDs by exact identity', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
     const context = { query, features: new Set() } as unknown as QueryContext;

@@ -77,14 +77,15 @@ const STATS_COLUMNS: PanelTableColumn<StatsColumn>[] = [
     minWidth: 280,
   },
   { id: 'pages', name: 'Pages', defaultWidth: '2fr', minWidth: 160 },
-  { id: 'engine', name: 'Engine', width: 80 },
+  { id: 'engine', name: 'Engine', defaultWidth: 80, minWidth: 80 },
   {
     id: 'count',
     name: 'Count',
     numeric: true,
     allowsSorting: true,
     preferredSortDirection: 'descending',
-    width: 80,
+    defaultWidth: 80,
+    minWidth: 80,
   },
   {
     id: 'p50',
@@ -92,7 +93,8 @@ const STATS_COLUMNS: PanelTableColumn<StatsColumn>[] = [
     numeric: true,
     allowsSorting: true,
     preferredSortDirection: 'descending',
-    width: 80,
+    defaultWidth: 80,
+    minWidth: 80,
   },
   {
     id: 'p90',
@@ -100,7 +102,8 @@ const STATS_COLUMNS: PanelTableColumn<StatsColumn>[] = [
     numeric: true,
     allowsSorting: true,
     preferredSortDirection: 'descending',
-    width: 80,
+    defaultWidth: 80,
+    minWidth: 80,
   },
   {
     id: 'max',
@@ -108,7 +111,8 @@ const STATS_COLUMNS: PanelTableColumn<StatsColumn>[] = [
     numeric: true,
     allowsSorting: true,
     preferredSortDirection: 'descending',
-    width: 100,
+    defaultWidth: 100,
+    minWidth: 100,
   },
   {
     id: 'timeouts',
@@ -116,14 +120,16 @@ const STATS_COLUMNS: PanelTableColumn<StatsColumn>[] = [
     numeric: true,
     allowsSorting: true,
     preferredSortDirection: 'descending',
-    width: 90,
+    defaultWidth: 90,
+    minWidth: 90,
   },
   {
     id: 'lastExecuted',
     name: 'Last run',
     allowsSorting: true,
     preferredSortDirection: 'descending',
-    width: 100,
+    defaultWidth: 100,
+    minWidth: 100,
   },
   { id: 'actions', name: 'Actions', hideLabel: true, width: 40 },
 ];
@@ -734,7 +740,7 @@ function Component() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <ContentPanel>
-        <ContentPanelToolbar variant="search">
+        <ContentPanelToolbar variant="search" isPageHeader>
           <div className="min-w-0 flex-auto">
             <FilterBuilder query={filters} schema={filterSchema} multiple>
               <AddFilterTrigger
@@ -794,6 +800,7 @@ function Component() {
             <PanelTable
               aria-label="Query stats"
               columns={STATS_COLUMNS}
+              allowColumnSelection
               columnWidthsStorageKey="query-stats-user-col-widths"
               items={rows}
               numOfRows={Math.max(rows.length, 6)}

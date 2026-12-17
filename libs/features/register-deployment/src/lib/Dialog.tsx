@@ -135,17 +135,22 @@ function RegisterDeploymentFooter({
 }
 
 const triggerStyles = tv({
-  base: 'flex items-center gap-2 px-3 disabled:cursor-progress',
+  base: 'disabled:cursor-progress',
+  variants: {
+    toolbar: { false: 'flex items-center gap-2 px-3' },
+  },
 });
 
 export function TriggerRegisterDeploymentDialog({
   children = 'Register deployment',
   variant = 'secondary-button',
+  size,
   className,
   endpoint = 'true',
   icon = IconName.Plus,
 }: PropsWithChildren<{
   variant?: ComponentProps<typeof Link>['variant'];
+  size?: ComponentProps<typeof Link>['size'];
   className?: string;
   endpoint?: string;
   icon?: IconName;
@@ -154,11 +159,12 @@ export function TriggerRegisterDeploymentDialog({
   return (
     <Link
       variant={variant}
-      className={triggerStyles({ className })}
+      size={size}
+      className={triggerStyles({ toolbar: size === 'lg', className })}
       href={`?${REGISTER_DEPLOYMENT_QUERY}=${endpoint}`}
       disabled={status === 'PENDING'}
     >
-      <Icon name={icon} size="md" />
+      <Icon name={icon} size={size === 'lg' ? 'sm' : 'md'} />
       {children}
     </Link>
   );

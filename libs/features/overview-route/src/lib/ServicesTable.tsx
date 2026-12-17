@@ -35,7 +35,7 @@ import {
   type PanelTableColumn,
   Row,
 } from '@restate/ui-table';
-import { HoverTooltip, RelativeDate } from '@restate/ui-tooltip';
+import { HoverTooltip, TableDate } from '@restate/ui-tooltip';
 import { toServiceAndHandlerInvocationsHref } from '@restate/util-invocation-links';
 import { useOnboarding } from '@restate/util-feature-flag';
 import { serviceHref } from '@restate/util-panel';
@@ -48,7 +48,6 @@ import {
   type SortDescriptor,
 } from 'react-aria-components';
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
 import { useOverviewContext } from './OverviewContext';
 import { sortServices, type OverviewService } from './sortServices';
 import {
@@ -572,7 +571,6 @@ export function ServicesTable() {
   } = useOverviewContext();
   const { OnboardingGuide } = useRestateContext();
   const isOnboarding = useOnboarding();
-  const navigate = useNavigate();
   const notCompletedInvocationCounts = useMemo(
     () =>
       new Map(
@@ -798,7 +796,7 @@ export function ServicesTable() {
       return (
         <Cell>
           {deployedAt ? (
-            <RelativeDate date={deployedAt} title="Deployed at" />
+            <TableDate value={deployedAt} tooltipTitle="Deployed at" />
           ) : null}
         </Cell>
       );
@@ -820,6 +818,7 @@ export function ServicesTable() {
     <PanelTable<OverviewTableRow, ServiceColumn>
       aria-label="Services and handlers"
       columns={COLUMNS}
+      allowColumnSelection
       columnWidthsStorageKey="services-user-col-widths"
       items={items}
       isLoading={
@@ -856,26 +855,21 @@ export function ServicesTable() {
       onSortChange={(descriptor) =>
         setServiceSortDescriptor(descriptor ?? null)
       }
-      onRowAction={(rowId) => {
+      getRowHref={(rowId) => {
         const key = String(rowId);
-        if (groupRows.some(({ id }) => id === key)) {
-          toggleGroup(key);
-          return;
-        }
         const service = serviceRows.get(key);
-        if (service) {
-          navigate(serviceHref(baseUrl, { service: service.name }));
-          return;
-        }
+        if (service) return serviceHref(baseUrl, { service: service.name });
         const handler = handlerRows.get(key);
         if (handler) {
-          navigate(
-            serviceHref(baseUrl, {
-              service: handler.service.name,
-              handler: handler.handler.name,
-            }),
-          );
+          return serviceHref(baseUrl, {
+            service: handler.service.name,
+            handler: handler.handler.name,
+          });
         }
+      }}
+      onRowAction={(rowId) => {
+        const key = String(rowId);
+        if (groupRows.some(({ id }) => id === key)) toggleGroup(key);
       }}
       rowClassName={(row) =>
         isServiceGroupRow(row) ? styles.groupRow() : styles.row()

@@ -127,3 +127,23 @@ export function matchesRailSearch(name: string, query: string) {
   const needle = query.trim().toLowerCase();
   return !needle || name.toLowerCase().includes(needle);
 }
+
+export function HiddenRailSelection({
+  search,
+  count,
+}: {
+  search: RailSearch;
+  count: number;
+}) {
+  if (!search.query || !count) return null;
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      onClick={() => search.setQuery('')}
+    >
+      {count} selected outside search · Show
+    </Button>
+  );
+}

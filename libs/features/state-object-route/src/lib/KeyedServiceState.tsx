@@ -48,12 +48,11 @@ export function KeyedServiceState({
 
   return (
     <>
-      <ContentPanelToolbar>
+      <ContentPanelToolbar variant="actions">
         <SplitButton
           mini={false}
           variant="secondary"
-          className="self-end text-0.5xs"
-          splitClassName="rounded-r-lg px-1.5 py-0.5"
+          size="lg"
           menus={
             <>
               <DropdownItem value="edit">Edit state…</DropdownItem>
@@ -69,7 +68,7 @@ export function KeyedServiceState({
         >
           <Button
             variant="secondary"
-            className="relative left-px flex items-center gap-1.5 rounded-l-lg rounded-r-none p-0.5 px-2 text-0.5xs"
+            size="lg"
             onClick={() => openStateDialog(false)}
           >
             <Icon name={IconName.Pencil} size="xs" />

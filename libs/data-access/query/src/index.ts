@@ -23,6 +23,7 @@ export {
   usesStatsTables,
   VQUEUE_TARGET_COLUMNS_FEATURE,
   withUiFeatures,
+  readsInvocationEntryIndexes,
 } from './lib/uiFeatures.js';
 export {
   QUERY_CLIENT,

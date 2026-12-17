@@ -16,7 +16,7 @@ import { useRestateContext } from '@restate/features-restate-context';
 import { StateStatsCard } from '@restate/features-state-object-route';
 import { Breadcrumbs } from '@restate/ui-breadcrumbs';
 import { EmptyState } from '@restate/ui-empty-state';
-import { ErrorBanner } from '@restate/ui-error';
+import { ErrorBanner, QueryErrorNotice } from '@restate/ui-error';
 import { Header } from '@restate/ui-header';
 import { IconName } from '@restate/ui-icons';
 import { RestateError } from '@restate/util-errors';
@@ -74,6 +74,8 @@ function Component() {
     dataUpdatedAt: inboxDataUpdatedAt,
     error: inboxError,
     isPending: isInboxPending,
+    isFetching: isInboxFetching,
+    refetch: refreshInbox,
   } = useGetVirtualObjectInbox(service, key, scope, {
     enabled: Boolean(service) && Boolean(key) && tab === 'exclusive',
     refetchOnMount: true,
@@ -86,28 +88,31 @@ function Component() {
     dataUpdatedAt: invocationsDataUpdatedAt,
     error: invocationsError,
     isPending: areInvocationsPending,
+    isFetching: areInvocationsFetching,
+    refetch: refreshInvocations,
   } = useGetVirtualObjectInvocations(service, key, scope, {
     enabled: Boolean(service) && Boolean(key) && tab === 'recent',
     refetchOnMount: true,
     refetchOnWindowFocus: false,
     staleTime: 0,
   });
-  const { data: lockData, dataUpdatedAt: lockDataUpdatedAt } =
-    useGetVirtualObjectLock(service, key, scope, {
-      enabled: Boolean(service) && Boolean(key),
-      refetchOnMount: true,
-      refetchOnWindowFocus: false,
-      retry: retrySnapshotChanged,
-      staleTime: 0,
-    });
-  const { data: statsData } = useGetVirtualObjectStats(service, key, scope, {
+  const lock = useGetVirtualObjectLock(service, key, scope, {
+    enabled: Boolean(service) && Boolean(key),
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
+    retry: retrySnapshotChanged,
+    staleTime: 0,
+  });
+  const stats = useGetVirtualObjectStats(service, key, scope, {
     enabled: Boolean(service) && Boolean(key),
     refetchOnMount: true,
     refetchOnWindowFocus: false,
     staleTime: 0,
   });
+  const lockData = lock.data;
+  const statsData = stats.data;
   return (
-    <SnapshotTimeProvider lastSnapshot={lockDataUpdatedAt}>
+    <SnapshotTimeProvider lastSnapshot={lock.dataUpdatedAt}>
       <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
         <h1 className="sr-only">
           Virtual Object {formatVirtualObjectInstanceIdentity(identity)}
@@ -118,11 +123,26 @@ function Component() {
             service={service}
             serviceKey={key}
             serviceType="VirtualObject"
+            links="service"
             showHandler={false}
             variant="header"
             className="min-w-0"
           />
         </Header>
+        {isVirtualObject && (
+          <>
+            <QueryErrorNotice
+              label="lock details"
+              query={lock}
+              className="mx-5 mt-2 max-md:mx-4"
+            />
+            <QueryErrorNotice
+              label="Virtual Object statistics"
+              query={stats}
+              className="mx-5 mt-2 max-md:mx-4"
+            />
+          </>
+        )}
         {(lockData?.lockHolder || statsData) && (
           <CardGrid
             distribution={
@@ -182,6 +202,14 @@ function Component() {
             invocationsDataUpdatedAt={invocationsDataUpdatedAt}
             invocationsError={invocationsError}
             areInvocationsPending={areInvocationsPending}
+            isFetching={
+              tab === 'exclusive' ? isInboxFetching : areInvocationsFetching
+            }
+            onRefresh={
+              tab === 'exclusive'
+                ? () => void refreshInbox()
+                : () => void refreshInvocations()
+            }
           />
         )}
       </div>

@@ -1,8 +1,10 @@
 import {
   INVOCATION_STATUS_DEFINITIONS,
+  normalizeInvocationStatus,
   TERMINAL_INVOCATION_STATUSES,
 } from '@restate/data-access-admin-api-spec';
 import { STATUS_ORDER } from '@restate/features-status-chart';
+import type { StatusFilter } from '../statusFilter';
 import { formatNumber } from '@restate/util-intl';
 
 export type PopulationEntry = {
@@ -22,7 +24,8 @@ function parseListFilter(raw: string | null): ListFilter | undefined {
     const parsed = JSON.parse(raw) as Partial<ListFilter>;
     if (
       (parsed.operation === 'IN' || parsed.operation === 'NOT_IN') &&
-      Array.isArray(parsed.value)
+      Array.isArray(parsed.value) &&
+      parsed.value.every((value) => typeof value === 'string')
     ) {
       return { operation: parsed.operation, value: parsed.value };
     }
@@ -36,8 +39,19 @@ export function formatCount(count: number) {
   return formatNumber(count, true);
 }
 
-export function parseStatuses(value: string | null) {
+export function parseStatusFilter(value: string | null): StatusFilter {
   const parsed = parseListFilter(value);
+  if (!parsed?.value.length) return undefined;
+  return {
+    field: 'status',
+    type: 'STRING_LIST',
+    operation: parsed.operation,
+    value: [...new Set(parsed.value.map(normalizeInvocationStatus))],
+  };
+}
+
+export function parseStatuses(value: string | null) {
+  const parsed = parseStatusFilter(value);
   if (!parsed) return undefined;
   if (parsed.operation === 'IN') return new Set(parsed.value);
   const excluded = new Set(parsed.value);

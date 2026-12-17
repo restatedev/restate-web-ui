@@ -307,7 +307,7 @@ export function ViewportSelector({
       {/* Selection box - for panning */}
       <div className="absolute inset-x-2 inset-y-0" />
       <Tooltip
-        delay={isDragging ? 0 : 250}
+        delay={isDragging ? 0 : undefined}
         isOpen={isTooltipOpen}
         onOpenChange={(open) => setIsHovering(open)}
       >

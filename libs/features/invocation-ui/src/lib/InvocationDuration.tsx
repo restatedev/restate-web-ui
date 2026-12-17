@@ -1,18 +1,15 @@
 import type { Invocation } from '@restate/data-access-admin-api-spec';
 import { Badge } from '@restate/ui-badge';
-import { HoverTooltip } from '@restate/ui-tooltip';
-import { Ellipsis } from '@restate/ui-loading';
+import { HoverTooltip, TableDurationValue } from '@restate/ui-tooltip';
 import {
   durationToMilliseconds,
   formatDateTime,
   formatDurations,
   formatRange,
-  formatRoundedDuration,
   normaliseDuration,
   parseISODuration,
 } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
-import { useInvocationTableLook } from './InvocationTableLook';
 
 const durationTextStyles = tv({
   base: 'w-full truncate',
@@ -25,24 +22,18 @@ export interface InvocationDurationProps {
   invocation: Pick<Invocation, 'duration' | 'created_at' | 'completed_at'>;
 }
 
-// Extracted from the main invocation table for reuse by tenant view.
 export function InvocationDuration({ invocation }: InvocationDurationProps) {
-  const look = useInvocationTableLook();
   if (!invocation.duration) {
     return null;
   }
   const durationObject = normaliseDuration(
     parseISODuration(invocation.duration),
   );
-  const isCompact = look === 'compact';
-  const shown = isCompact
-    ? formatRoundedDuration(durationToMilliseconds(durationObject))
-    : formatDurations(durationObject);
   const isCompleted = Boolean(invocation.completed_at);
   return (
     <Badge
       borderless
-      className="w-full justify-end bg-transparent pl-0 text-end tabular-nums"
+      className="@container/time w-full justify-end bg-transparent pl-0 text-end tabular-nums"
     >
       <HoverTooltip
         className="mx-[-0.1em] max-w-full truncate rounded-xs px-[0.1em] underline decoration-subtle decoration-dashed decoration-from-font underline-offset-[0.2em] hover:bg-tint"
@@ -52,10 +43,13 @@ export function InvocationDuration({ invocation }: InvocationDurationProps) {
       >
         <span
           className={durationTextStyles({
-            isOngoing: isCompact && !isCompleted,
+            isOngoing: !isCompleted,
           })}
         >
-          {shown} {!isCompleted && !isCompact && <Ellipsis />}
+          <TableDurationValue
+            milliseconds={durationToMilliseconds(durationObject)}
+            detailed={formatDurations(durationObject)}
+          />
         </span>
       </HoverTooltip>
     </Badge>
@@ -79,9 +73,7 @@ function DurationDetails({ invocation, duration }: DurationDetailsProps) {
           {completedAt ? (
             formatRange(createdAt, completedAt)
           ) : (
-            <span>
-              {formatDateTime(createdAt, 'system')} – <Ellipsis>now</Ellipsis>
-            </span>
+            <span>{formatDateTime(createdAt, 'system')} – now</span>
           )}
         </div>
         <div className="inline font-semibold">

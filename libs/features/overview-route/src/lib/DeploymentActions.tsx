@@ -16,8 +16,7 @@ export function DeploymentActions() {
     <SplitButton
       mini={false}
       variant="primary"
-      className="min-h-8.5 shrink-0 text-0.5xs pointer-coarse:min-h-11"
-      splitClassName="w-7 rounded-r-lg px-1 py-0.5 pointer-coarse:w-11"
+      size="lg"
       onSelect={(key) => {
         if (key === PRUNE_DRAINED_DEPLOYMENTS_QUERY) {
           setSearchParams(
@@ -43,10 +42,7 @@ export function DeploymentActions() {
         </>
       }
     >
-      <TriggerRegisterDeploymentDialog
-        variant="button"
-        className="-mr-px shrink-0 justify-center rounded-l-lg rounded-r-none py-0.5 pr-2 pl-1.5 [&_svg]:h-3.5 [&_svg]:w-3.5"
-      >
+      <TriggerRegisterDeploymentDialog variant="button" size="lg">
         Deployment
       </TriggerRegisterDeploymentDialog>
     </SplitButton>

@@ -15,6 +15,7 @@ export type HeaderIconProps =
 export type HeaderProps = PropsWithChildren<
   {
     intent?: Intent;
+    mobileSticky?: 'header' | 'trail';
     className?: string;
     iconClassName?: string;
     trail?: ReactNode;
@@ -38,6 +39,14 @@ const headerStyles = tv({
     actions: 'ml-auto flex shrink-0 items-center max-md:order-2',
   },
   variants: {
+    mobileSticky: {
+      header: {},
+      trail: {
+        root: 'max-md:contents',
+        trailRow: 'max-md:sticky max-md:top-0 max-md:z-[45] max-md:mt-0',
+        surfaceRow: 'max-md:pb-2',
+      },
+    },
     hasLabel: {
       true: {
         content: 'max-md:[&>:first-child]:max-w-[calc(100%-1.625rem)]',
@@ -71,10 +80,13 @@ function publishHeaderHeight(header: HTMLElement | null) {
   if (!header || !parent || typeof ResizeObserver === 'undefined') {
     return;
   }
+  const trail = header.querySelector<HTMLElement>('[data-header-trail]');
   const observer = new ResizeObserver(() => {
-    parent.style.setProperty('--header-height', `${header.offsetHeight}px`);
+    const height = header.offsetHeight || trail?.offsetHeight || 0;
+    parent.style.setProperty('--header-height', `${height}px`);
   });
   observer.observe(header);
+  if (trail) observer.observe(trail);
   return () => {
     observer.disconnect();
     parent.style.removeProperty('--header-height');
@@ -83,6 +95,7 @@ function publishHeaderHeight(header: HTMLElement | null) {
 
 export function Header({
   intent = 'neutral',
+  mobileSticky = 'header',
   icon,
   iconLabel,
   iconClassName,
@@ -91,7 +104,11 @@ export function Header({
   actions,
   children,
 }: HeaderProps) {
-  const styles = headerStyles({ intent, hasLabel: Boolean(icon) });
+  const styles = headerStyles({
+    intent,
+    mobileSticky,
+    hasLabel: Boolean(icon),
+  });
   return (
     <header
       data-detail-header

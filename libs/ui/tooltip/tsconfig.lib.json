@@ -37,6 +37,9 @@
   "include": ["src/**/*.js", "src/**/*.jsx", "src/**/*.ts", "src/**/*.tsx"],
   "references": [
     {
+      "path": "../badge/tsconfig.lib.json"
+    },
+    {
       "path": "../../util/snapshot-time/tsconfig.lib.json"
     },
     {

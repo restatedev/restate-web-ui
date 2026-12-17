@@ -8,7 +8,7 @@ import {
   convertInvocationV2,
   type TransientError,
 } from '../convertInvocation.js';
-import { convertJournalV2 } from '../convertJournalV2.js';
+import { convertJournalV2, JOURNAL_EVENT_TYPES } from '../convertJournalV2.js';
 import {
   createFutureEntries,
   createFutureEntriesRegistry,
@@ -45,6 +45,10 @@ import {
 type InvocationJournalV2Response =
   operations['get_invocation_journal_v2']['responses']['200']['content']['application/json'];
 type InvocationV2 = ReturnType<typeof convertInvocationV2>;
+
+const journalEventTypesSql = [...JOURNAL_EVENT_TYPES]
+  .map(quoteSqlString)
+  .join(', ');
 
 function sortJournalEntries(entries: JournalEntryV2[]) {
   const timestampCache = new Map<JournalEntryV2, number>();
@@ -266,7 +270,7 @@ export async function getInvocationJournalV2(
         'invocations/journal-entries',
       ),
       this.query(
-        `SELECT after_journal_entry_index, appended_at, event_type, event_json from sys_journal_events WHERE id = ${invocationIdSql} ORDER BY appended_at`,
+        `SELECT after_journal_entry_index, appended_at, event_type, event_json FROM sys_journal_events WHERE id = ${invocationIdSql} AND event_type IN (${journalEventTypesSql}) ORDER BY appended_at`,
         'invocations/journal-events',
       ),
       this.query(focusEntryQuery(invocationId), 'vqueues/focus-entry'),
@@ -274,7 +278,9 @@ export async function getInvocationJournalV2(
 
   const rawInvocation = invocationQuery.rows.at(0);
   let journalRows = journalQuery.rows as JournalRawEntry[];
-  let eventRows = eventsQuery.rows as JournalEventRow[];
+  let eventRows = (eventsQuery.rows as JournalEventRow[]).filter(
+    (row) => row.event_type && JOURNAL_EVENT_TYPES.has(row.event_type),
+  );
   if (cached && rawInvocation) {
     if (isSameJournalEvents(cached.events, eventRows)) {
       eventRows = cached.events;

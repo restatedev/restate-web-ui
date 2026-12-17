@@ -10,9 +10,11 @@ import { useSearchParams, type NavigateOptions } from 'react-router';
 import { tv, type Intent } from '@restate/util-styles';
 import { buttonStyles, type ButtonSize } from '@restate/ui-button';
 
+export type LinkRouterOptions = NavigateOptions;
+
 declare module 'react-aria-components' {
   interface RouterConfig {
-    routerOptions: NavigateOptions;
+    routerOptions: LinkRouterOptions;
   }
 }
 
@@ -39,6 +41,7 @@ interface LinkProps
   variant?:
     | 'primary'
     | 'secondary'
+    | 'toolbar'
     | 'button'
     | 'secondary-button'
     | 'destructive-button'
@@ -58,6 +61,8 @@ const styles = tv({
       primary: 'text-accent decoration-accent/60 hover:decoration-accent',
       secondary:
         'text-secondary decoration-secondary/50 hover:decoration-secondary',
+      toolbar:
+        'inline-flex h-(--toolbar-control-height) shrink-0 items-center gap-1 rounded-lg px-2 text-0.5xs font-medium whitespace-nowrap text-muted no-underline transition-colors hover:bg-tint-subtle hover:text-secondary focus-visible:bg-tint-subtle focus-visible:text-secondary pressed:bg-tint',
       icon: 'flex items-center justify-center border-0 p-1 text-tertiary no-underline shadow-none hover:bg-tint disabled:bg-transparent pressed:bg-tint-strong',
     },
     intent: {

@@ -3,26 +3,22 @@ import {
   adminApi,
   useAdminBaseUrl,
   useAPIStatus,
+  useIsMetaLoaded,
   useQueryHandlerFeatures,
   type HookQueryOptions,
 } from '@restate/data-access-admin-api';
 import {
   canSummarizeInvocationsFromStats,
   getInvocationTransitionSort,
+  readsInvocationEntryIndexes,
   type InvocationTransitionSort,
 } from '@restate/data-access-query';
-import {
-  hashKey,
-  useInfiniteQuery,
-  useQueries,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
+import { useCallback, useMemo, useState } from 'react';
 import { alignInvocationSummaryBreakdowns } from './invocationSummaryBreakdowns';
 import {
   mergeInvocationListPages,
-  showFirstPageOnly,
+  useFirstPageRefetch,
   type InvocationListCursor,
 } from './invocationListPages';
 
@@ -37,6 +33,7 @@ type ListInvocationsV2Options = {
   refetchOnWindowFocus?: boolean | 'always';
   refetchOnReconnect?: boolean | 'always';
   retry?: boolean | number;
+  pagesOnLeave?: (query: string) => number;
   onFetchStart?: (queryKey: readonly unknown[]) => void;
 };
 
@@ -65,8 +62,7 @@ export function useListInvocationsV2(
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
-  const queryClient = useQueryClient();
-  const { onFetchStart, ...useQueryOptions } = options ?? {};
+  const { onFetchStart, pagesOnLeave, ...useQueryOptions } = options ?? {};
   const { queryKey, meta, refetchOnMount } = adminApi(
     'query',
     '/query/v2/invocations',
@@ -93,16 +89,12 @@ export function useListInvocationsV2(
   const pages = result.data;
   const data = useMemo(() => pages && mergeInvocationListPages(pages), [pages]);
   const firstPage = pages?.pages[0];
-  const queryKeyHash = hashKey(queryKey);
-  useEffect(() => {
-    const query = queryClient.getQueryCache().get(queryKeyHash);
-    return () => showFirstPageOnly(query);
-  }, [queryClient, queryKeyHash]);
-  const { refetch } = result;
-  const refetchFirstPage = useCallback(() => {
-    showFirstPageOnly(queryClient.getQueryCache().get(queryKeyHash));
-    return refetch();
-  }, [queryClient, queryKeyHash, refetch]);
+  const refetchFirstPage = useFirstPageRefetch(
+    queryKey,
+    result.refetch,
+    pagesOnLeave,
+    useQueryOptions.staleTime,
+  );
 
   return {
     ...result,
@@ -268,6 +260,13 @@ export function useCanSummarizeInvocationsFromStats({
 
 export function useInvocationTransitionSort(): InvocationTransitionSort {
   return getInvocationTransitionSort({ features: useQueryHandlerFeatures() });
+}
+
+export function useHasInvocationEntryIndexes(): boolean | undefined {
+  const features = useQueryHandlerFeatures();
+  return useIsMetaLoaded()
+    ? readsInvocationEntryIndexes({ features })
+    : undefined;
 }
 
 export function useProgressiveInvocationSummaryV2(

@@ -23,10 +23,18 @@ function CurrentCopy({ crumb }: BreadcrumbComponentProps) {
   );
 }
 
-function IdentifierCrumbContent({ crumb }: BreadcrumbComponentProps) {
+function IdentifierCrumbContent({
+  crumb,
+  rotate,
+}: BreadcrumbComponentProps & { rotate?: boolean }) {
   return (
     <>
-      <Icon name={crumb.icon} size="xs" tone="subtle" className="shrink-0" />
+      <Icon
+        name={crumb.icon}
+        size="xs"
+        tone="subtle"
+        className={rotate ? 'shrink-0 rotate-90' : 'shrink-0'}
+      />
       <span
         data-crumb-label
         className="flex min-w-0 items-center font-mono [word-spacing:-0.5ch]"
@@ -47,15 +55,7 @@ function DeploymentCrumbContent({ crumb }: BreadcrumbComponentProps) {
 }
 
 function VQueueCrumbContent({ crumb }: BreadcrumbComponentProps) {
-  return (
-    <>
-      <Icon name={crumb.icon} size="xs" tone="subtle" className="rotate-90" />
-      <span data-crumb-label className="min-w-0 truncate">
-        {crumb.label}
-      </span>
-      <CurrentCopy crumb={crumb} />
-    </>
-  );
+  return <IdentifierCrumbContent crumb={crumb} rotate />;
 }
 
 export const overviewCrumb: CrumbFragment = {

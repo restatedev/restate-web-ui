@@ -7,9 +7,14 @@ import {
 import { useRestateContext } from '@restate/features-restate-context';
 import { EmptyState } from '@restate/ui-empty-state';
 import { IconName } from '@restate/ui-icons';
-import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
+import {
+  Cell,
+  PanelTable,
+  TruncatedListNotice,
+  type PanelTableColumn,
+} from '@restate/ui-table';
 import { getSearchParams } from '@restate/util-panel';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation } from 'react-router';
 
 type Invocation = components['schemas']['InvocationV2'];
 type ColumnId = InvocationTableColumnKey;
@@ -18,7 +23,7 @@ export const WORKFLOW_INTERACTION_COLUMNS = [
   {
     ...INVOCATION_TABLE_COLUMN_CONFIG.id,
     id: 'id',
-    name: 'Invocation',
+
     isRowHeader: true,
     minWidth: 250,
   },
@@ -36,7 +41,6 @@ export function WorkflowInvocationsTable({
   isPending,
   error,
   truncated,
-  limit,
   emptyTitle,
   emptyDescription,
 }: {
@@ -45,30 +49,27 @@ export function WorkflowInvocationsTable({
   isPending: boolean;
   error: Error | null;
   truncated?: boolean;
-  limit?: number;
   emptyTitle: string;
   emptyDescription: string;
 }) {
   const { baseUrl } = useRestateContext();
   const location = useLocation();
-  const navigate = useNavigate();
 
   return (
     <>
       <PanelTable
         aria-label={ariaLabel}
         columns={WORKFLOW_INTERACTION_COLUMNS}
+        allowColumnSelection
         columnWidthsStorageKey="workflow-invocations-user-col-widths"
         items={rows}
         isLoading={isPending}
         error={error}
         numOfRows={6}
         bodyDependencies={[rows, error, WORKFLOW_INTERACTION_COLUMNS]}
-        onRowAction={(rowId) => {
-          navigate(
-            `${baseUrl}/invocations/${String(rowId)}${getSearchParams(location.search)}`,
-          );
-        }}
+        getRowHref={(rowId) =>
+          `${baseUrl}/invocations/${String(rowId)}${getSearchParams(location.search)}`
+        }
         rowClassName="cursor-pointer [content-visibility:auto]"
         emptyPlaceholder={
           <EmptyState
@@ -81,12 +82,7 @@ export function WorkflowInvocationsTable({
           column.id in INVOCATION_TABLE_COLUMN_CONFIG ? (
             <InvocationTableCell
               column={column.id}
-              row={{
-                ...invocation,
-                vqueue_id: invocation.vqueue?.vqueue_id ?? invocation.vqueue_id,
-                stage: invocation.vqueue?.stage,
-                status: invocation.vqueue?.status ?? invocation.status,
-              }}
+              row={invocation}
               invocation={invocation}
             />
           ) : (
@@ -95,9 +91,7 @@ export function WorkflowInvocationsTable({
         }
       />
       {truncated && (
-        <div className="px-4 pt-3 text-xs text-muted">
-          Showing the {limit} most recent interactions.
-        </div>
+        <TruncatedListNotice count={rows.length} label={'Interactions'} />
       )}
     </>
   );

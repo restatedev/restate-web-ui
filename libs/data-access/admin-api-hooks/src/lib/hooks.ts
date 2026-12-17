@@ -10,6 +10,9 @@ import {
   MutationOptions,
   Query,
   QueryClient,
+  type QueryFunction,
+  hashKey,
+  type QueryKey,
   skipToken,
   useInfiniteQuery,
   useMutation,
@@ -44,6 +47,10 @@ import {
   isInvocationNotFound,
   walkInvocationAncestors,
 } from './invocationAncestors';
+import {
+  useFirstPageRefetch,
+  type InvocationListCursor,
+} from './invocationListPages';
 import { useAPIStatus } from '@restate/data-access-admin-api';
 import { useRestateContext } from '@restate/features-restate-context';
 import { base64ToUint8Array } from '@restate/util-binary';
@@ -469,81 +476,158 @@ export function useGetStateStorageSize(
 
 interface LimitPageOptions {
   enabled?: boolean;
+  paginated?: boolean;
+}
+
+function checkPageCursor(after: unknown, next: unknown) {
+  if (
+    after !== undefined &&
+    next !== undefined &&
+    hashKey([after]) === hashKey([next])
+  ) {
+    throw new Error(
+      'The next page returned the same cursor. Refresh the list to start over.',
+    );
+  }
+}
+
+function useLimitPages<
+  Cursor,
+  Page extends { next?: Cursor; hasMore: boolean },
+>(
+  page: (
+    baseUrl: string,
+    after?: Cursor,
+  ) => {
+    queryKey: QueryKey;
+    queryFn: QueryFunction<Page | undefined>;
+    meta: Record<string, unknown>;
+  },
+  options?: LimitPageOptions,
+) {
+  const enabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+  const first = page(baseUrl);
+  const paginated = options?.paginated === true;
+  const queryKey = [...first.queryKey, { paginated }];
+  const result = useInfiniteQuery({
+    queryKey,
+    meta: first.meta,
+    queryFn: async ({ pageParam, signal, client }) => {
+      const current =
+        pageParam === undefined ? first : page(baseUrl, pageParam as Cursor);
+      const data = await current.queryFn({
+        signal,
+        client,
+        queryKey: current.queryKey,
+        meta: current.meta,
+      });
+      if (data?.hasMore) checkPageCursor(pageParam, data.next);
+      return (
+        data && {
+          ...data,
+          ...(pageParam !== undefined && { fetchedAt: Date.now() }),
+        }
+      );
+    },
+    initialPageParam: undefined as Cursor | undefined,
+    getNextPageParam: (lastPage) =>
+      paginated && lastPage?.hasMore ? lastPage.next : undefined,
+    enabled: options?.enabled !== false && enabled,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    refetchOnMount: 'always',
+  });
+  const refetch = useFirstPageRefetch(queryKey, result.refetch);
+  return {
+    ...result,
+    queryKey,
+    refetch,
+    isFetching: result.isFetching && !result.isFetchingNextPage,
+    error: result.isFetchNextPageError ? null : result.error,
+    nextPageError: result.isFetchNextPageError ? result.error : null,
+    pages: result.data?.pages,
+  };
+}
+
+function mergeLimitPages<
+  Key extends string,
+  Page extends Record<Key, unknown[]>,
+>(
+  pages: (Page | undefined)[] | undefined,
+  field: Key,
+  id: (item: Page[Key][number]) => string,
+): Page | undefined {
+  const last = pages?.at(-1);
+  if (!pages || !last || pages.length === 1) return last;
+  const rows = new Map<string, Page[Key][number]>();
+  for (const page of pages) {
+    for (const row of page?.[field] ?? []) {
+      rows.set(id(row), row);
+    }
+  }
+  return { ...last, [field]: Array.from(rows.values()) };
 }
 
 export function useListLimitRules(
   body: components['schemas']['ListLimitRulesRequestBody'],
   options?: LimitPageOptions,
 ) {
-  const enabled = useAPIStatus();
-  const baseUrl = useAdminBaseUrl();
-  const queryOptions = adminApi('query', '/query/limits/rules', 'post', {
-    baseUrl,
-    body,
-  });
-
-  const results = useQuery({
-    ...queryOptions,
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnMount: 'always',
-    enabled: options?.enabled !== false && enabled,
-  });
-
-  return {
-    ...results,
-    queryKey: queryOptions.queryKey,
-  };
+  const list = useLimitPages(
+    (baseUrl, after?: string) =>
+      adminApi('query', '/query/limits/rules', 'post', {
+        baseUrl,
+        body: after === undefined ? body : { ...body, after },
+      }),
+    options,
+  );
+  const data = useMemo(
+    () => mergeLimitPages(list.pages, 'rules', (rule) => rule.pattern),
+    [list.pages],
+  );
+  return { ...list, data };
 }
 
 export function useListUserLimits(
   body: components['schemas']['ListLimitCountersRequestBody'],
   options?: LimitPageOptions,
 ) {
-  const enabled = useAPIStatus();
-  const baseUrl = useAdminBaseUrl();
-  const queryOptions = adminApi('query', '/query/limits/user-limits', 'post', {
-    baseUrl,
-    body,
-  });
-
-  const results = useQuery({
-    ...queryOptions,
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnMount: 'always',
-    enabled: options?.enabled !== false && enabled,
-  });
-
-  return {
-    ...results,
-    queryKey: queryOptions.queryKey,
-  };
+  const list = useLimitPages(
+    (baseUrl, after?: components['schemas']['LimitCounterCursor']) =>
+      adminApi('query', '/query/limits/user-limits', 'post', {
+        baseUrl,
+        body: after === undefined ? body : { ...body, after },
+      }),
+    options,
+  );
+  const data = useMemo(
+    () =>
+      mergeLimitPages(list.pages, 'limits', (counter) =>
+        JSON.stringify([counter.scope, counter.l1, counter.l2, counter.level]),
+      ),
+    [list.pages],
+  );
+  return { ...list, data };
 }
 
 export function useListVqueues(
   body: components['schemas']['ListVQueuesRequestBody'],
   options?: LimitPageOptions,
 ) {
-  const enabled = useAPIStatus();
-  const baseUrl = useAdminBaseUrl();
-  const queryOptions = adminApi('query', '/query/limits/vqueues', 'post', {
-    baseUrl,
-    body,
-  });
-
-  const results = useQuery({
-    ...queryOptions,
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnMount: 'always',
-    enabled: options?.enabled !== false && enabled,
-  });
-
-  return {
-    ...results,
-    queryKey: queryOptions.queryKey,
-  };
+  const list = useLimitPages(
+    (baseUrl, after?: string) =>
+      adminApi('query', '/query/limits/vqueues', 'post', {
+        baseUrl,
+        body: after === undefined ? body : { ...body, after },
+      }),
+    options,
+  );
+  const data = useMemo(
+    () => mergeLimitPages(list.pages, 'vqueues', (queue) => queue.id),
+    [list.pages],
+  );
+  return { ...list, data };
 }
 
 export function useCreateLimitRule(
@@ -1784,33 +1868,46 @@ export function useListVirtualObjectInstances(
 
 export function useListWorkflowRuns(
   serviceName: string,
-  body: components['schemas']['ListWorkflowRunsRequest'],
-  options?: HookQueryOptions<'/query/workflows/{service}/runs', 'post'>,
+  body: Omit<components['schemas']['ListWorkflowRunsRequest'], 'after'>,
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
-  const queryOptions = adminApi(
-    'query',
-    '/query/workflows/{service}/runs',
-    'post',
-    {
+  const page = (after?: InvocationListCursor) =>
+    adminApi('query', '/query/workflows/{service}/runs', 'post', {
       baseUrl,
       resolvedPath: `/query/workflows/${encodeURIComponent(serviceName)}/runs`,
       parameters: { path: { service: serviceName } },
-      body,
+      body: after ? { ...body, after } : body,
+    });
+  const { queryKey, meta } = page();
+  const result = useInfiniteQuery({
+    queryKey,
+    meta,
+    queryFn: async ({ pageParam, signal }) => {
+      const options = page(pageParam);
+      const data = await options.queryFn({
+        signal,
+        queryKey: options.queryKey,
+        meta: options.meta,
+      } as Parameters<typeof options.queryFn>[0]);
+      checkPageCursor(pageParam, data?.next);
+      return data && { ...data, fetchedAt: Date.now() };
     },
-  );
-
-  const results = useQuery({
-    ...queryOptions,
-    ...options,
-    enabled: Boolean(serviceName) && options?.enabled !== false && enabled,
+    initialPageParam: undefined as InvocationListCursor | undefined,
+    getNextPageParam: (lastPage) => lastPage?.next,
+    enabled: Boolean(serviceName) && enabled,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    staleTime: 0,
+    retry: false,
   });
-
+  const refetch = useFirstPageRefetch(queryKey, result.refetch);
   return {
-    ...results,
-    queryKey: queryOptions.queryKey,
-    isPending: results.isPending || !enabled,
+    ...result,
+    queryKey,
+    refetch,
+    isPending: result.isPending || !enabled,
   };
 }
 

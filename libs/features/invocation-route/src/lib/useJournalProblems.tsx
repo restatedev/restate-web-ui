@@ -316,7 +316,7 @@ export function useJournalProblems({
           }
           return next;
         },
-        { replace: true },
+        { replace: true, preventScrollReset: true },
       );
     },
     [isProblemsOnly, setSearchParams],

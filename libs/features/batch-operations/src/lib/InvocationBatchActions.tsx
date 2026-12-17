@@ -1,19 +1,17 @@
 import type { FilterItem } from '@restate/data-access-admin-api-spec';
+import { BatchActionsTrigger } from './BatchActionsTrigger';
 import { useBatchOperations } from './BatchOperationsProvider';
 import type {
   QueryClauseSchema,
   QueryClauseType,
 } from '@restate/ui-query-builder';
 import { formatPlurals } from '@restate/util-intl';
-import { Badge } from '@restate/ui-badge';
-import { Button } from '@restate/ui-button';
 import {
   Dropdown,
   DropdownItem,
   DropdownMenu,
   DropdownPopover,
   DropdownSection,
-  DropdownTrigger,
 } from '@restate/ui-dropdown';
 import { Icon, IconName } from '@restate/ui-icons';
 
@@ -86,25 +84,10 @@ export function InvocationBatchActions({
 
   return (
     <Dropdown>
-      <DropdownTrigger>
-        <Button
-          variant={invocationIds.length > 0 ? 'primary' : 'ghost'}
-          size="lg"
-        >
-          Actions
-          {Boolean(invocationIds.length || totalCount) && (
-            <Badge
-              size="xs"
-              intent={invocationIds.length > 0 ? 'neutral' : 'info'}
-            >
-              {invocationIds.length > 0
-                ? invocationIds.length
-                : totalCountLabel}
-            </Badge>
-          )}
-          <Icon name={IconName.ChevronsUpDown} size="sm" tone="dimmed" />
-        </Button>
-      </DropdownTrigger>
+      <BatchActionsTrigger
+        selectedCount={invocationIds.length}
+        countLabel={totalCount ? totalCountLabel : undefined}
+      />
       <DropdownPopover>
         <DropdownSection
           title={

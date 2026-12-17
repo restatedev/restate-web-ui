@@ -151,3 +151,11 @@ const JOURNAL_ENTRY_CONVERT_MAP: Partial<
   CancelInvocation: undefined,
   GetCallInvocationId: undefined,
 };
+
+export const JOURNAL_EVENT_TYPES: ReadonlySet<string> = new Set(
+  Object.entries(JOURNAL_ENTRY_CONVERT_MAP).flatMap(([type, convert]) =>
+    typeof convert === 'function' && type.startsWith('Event: ')
+      ? [type.slice('Event: '.length)]
+      : [],
+  ),
+);

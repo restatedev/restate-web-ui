@@ -25,7 +25,9 @@ import {
 const styles = tv({
   slots: {
     container:
-      'inline-flex items-stretch rounded-xl border-[0.5px] border-tint-subtle bg-tint-subtle shadow-[inset_0_1px_0px_0px_--theme(--box-shadow-color-default/3%)]',
+      'hidden items-stretch rounded-xl border-[0.5px] border-tint-subtle bg-tint-subtle shadow-[inset_0_1px_0px_0px_--theme(--box-shadow-color-default/3%)] md:inline-flex',
+    mobile:
+      'flex min-h-8 max-w-full items-center gap-1 px-2 whitespace-nowrap md:hidden',
     compact:
       'rounded-xl border border-transparent px-2.5 py-1 font-sans text-xs text-tertiary shadow-none',
     pill: 'flex items-stretch rounded-xl border border-transparent',
@@ -70,66 +72,105 @@ export function JournalDetailToggle({
   const isDetailed = !isCompact;
   const isPartial =
     isDetailed && selectedCategories.length < availableCategories.length;
-  const { container, compact, pill, body, chevron, count } = styles({
+  const { container, mobile, compact, pill, body, chevron, count } = styles({
     isCompact,
     isDetailed,
   });
 
+  const categories = (
+    <DropdownSection title="Show in detailed view">
+      <DropdownMenu
+        multiple
+        selectable
+        selectedItems={selectedCategories}
+        onSelect={onChange}
+        shouldCloseOnSelect={false}
+        aria-label="Detailed view categories"
+      >
+        {availableCategories.map((category) => (
+          <DropdownItem key={category} value={category}>
+            <div className="flex flex-col gap-0.5 whitespace-normal">
+              <span>{DETAIL_CATEGORY_LABELS[category]}</span>
+              <span className="text-xs font-normal opacity-70">
+                {DETAIL_CATEGORY_DESCRIPTIONS[category]}
+              </span>
+            </div>
+          </DropdownItem>
+        ))}
+      </DropdownMenu>
+    </DropdownSection>
+  );
   return (
-    <div className={container()}>
-      <HoverTooltip content="Actions only" placement="top" className="block">
-        <Button variant="icon" onClick={onCompact} className={compact()}>
-          Compact
-        </Button>
-      </HoverTooltip>
-      <div className={pill()}>
-        <HoverTooltip
-          content="Show all extra detail"
-          placement="top"
-          className="block"
-        >
-          <Button variant="icon" onClick={onDetailed} className={body()}>
-            Detailed
+    <>
+      <Dropdown>
+        <DropdownTrigger>
+          <Button
+            variant="secondary"
+            size="xs"
+            className={mobile()}
+            aria-label={
+              isCompact ? 'Journal view, Compact' : 'Journal view, Detailed'
+            }
+          >
+            {isCompact ? 'Compact' : 'Detailed'}
             {isPartial && (
               <span className={count()}>{selectedCategories.length}</span>
             )}
+            <Icon name={IconName.ChevronsUpDown} size="xs" />
+          </Button>
+        </DropdownTrigger>
+        <DropdownPopover placement="bottom right">
+          <DropdownSection>
+            <DropdownMenu
+              aria-label="Journal view"
+              selectable
+              selectedItems={[isCompact ? 'compact' : 'detailed']}
+              onSelect={(key) =>
+                key === 'compact' ? onCompact() : onDetailed()
+              }
+            >
+              <DropdownItem value="compact">Compact</DropdownItem>
+              <DropdownItem value="detailed">Detailed</DropdownItem>
+            </DropdownMenu>
+          </DropdownSection>
+          {categories}
+        </DropdownPopover>
+      </Dropdown>
+      <div className={container()}>
+        <HoverTooltip content="Actions only" placement="top" className="block">
+          <Button variant="icon" onClick={onCompact} className={compact()}>
+            Compact
           </Button>
         </HoverTooltip>
-        <Dropdown>
-          <DropdownTrigger>
-            <Button
-              variant="icon"
-              className={chevron()}
-              aria-label="Choose what the detailed view shows"
-            >
-              <Icon name={IconName.ChevronsUpDown} size="xs" />
+        <div className={pill()}>
+          <HoverTooltip
+            content="Show all extra detail"
+            placement="top"
+            className="block"
+          >
+            <Button variant="icon" onClick={onDetailed} className={body()}>
+              Detailed
+              {isPartial && (
+                <span className={count()}>{selectedCategories.length}</span>
+              )}
             </Button>
-          </DropdownTrigger>
-          <DropdownPopover placement="bottom right">
-            <DropdownSection title="Show in detailed view">
-              <DropdownMenu
-                multiple
-                selectable
-                selectedItems={selectedCategories}
-                onSelect={onChange}
-                shouldCloseOnSelect={false}
-                aria-label="Detailed view categories"
+          </HoverTooltip>
+          <Dropdown>
+            <DropdownTrigger>
+              <Button
+                variant="icon"
+                className={chevron()}
+                aria-label="Choose what the detailed view shows"
               >
-                {availableCategories.map((category) => (
-                  <DropdownItem key={category} value={category}>
-                    <div className="flex flex-col gap-0.5 whitespace-normal">
-                      <span>{DETAIL_CATEGORY_LABELS[category]}</span>
-                      <span className="text-xs font-normal opacity-70">
-                        {DETAIL_CATEGORY_DESCRIPTIONS[category]}
-                      </span>
-                    </div>
-                  </DropdownItem>
-                ))}
-              </DropdownMenu>
-            </DropdownSection>
-          </DropdownPopover>
-        </Dropdown>
+                <Icon name={IconName.ChevronsUpDown} size="xs" />
+              </Button>
+            </DropdownTrigger>
+            <DropdownPopover placement="bottom right">
+              {categories}
+            </DropdownPopover>
+          </Dropdown>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
