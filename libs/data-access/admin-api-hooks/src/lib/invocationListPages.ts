@@ -45,6 +45,7 @@ export function mergeInvocationListPages(
 export function keepFirstPages(query: Query | undefined, count: number) {
   const data = query?.state.data as InfiniteData<unknown> | undefined;
   if (!query || !data || data.pages.length <= count) return;
+  const { isInvalidated } = query.state;
   query.setData(
     {
       pages: data.pages.slice(0, count),
@@ -52,6 +53,7 @@ export function keepFirstPages(query: Query | undefined, count: number) {
     },
     { updatedAt: query.state.dataUpdatedAt, manual: true },
   );
+  if (isInvalidated) query.invalidate();
 }
 
 export function useFirstPageRefetch<T>(

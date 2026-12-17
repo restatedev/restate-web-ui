@@ -125,11 +125,12 @@ describe('useHasInvocationEntryIndexes', () => {
 
 describe('useListInvocationsV2', () => {
   it.each([
-    ['fresh', 60_000, 2, 0],
-    ['stale', 0, 1, 1],
+    ['fresh', 60_000, false, 2, 0],
+    ['stale', 0, false, 1, 1],
+    ['changed', 60_000, true, 1, 1],
   ])(
     'returns to a %s list without re-reading every kept page',
-    async (_age, staleTime, pageCount, requests) => {
+    async (_age, staleTime, isInvalidated, pageCount, requests) => {
       const client = new QueryClient();
       client.setQueryData(metaQueryKey(''), { version: '1.8.1', features: {} });
       summaryApi.request.mockReset().mockImplementation(async (_path, body) => {
@@ -163,6 +164,7 @@ describe('useListInvocationsV2', () => {
       });
       await waitFor(() => expect(list.result.current.pages).toHaveLength(2));
       list.unmount();
+      if (isInvalidated) await client.invalidateQueries();
       summaryApi.request.mockClear();
 
       const { result } = mount();
