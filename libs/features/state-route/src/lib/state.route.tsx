@@ -67,25 +67,29 @@ function Component() {
     );
   }
 
-  return (
-    <EmptyState
-      icon={IconName.Database}
-      title="No state found"
-      description={
-        <>
-          <Link
-            href="https://docs.restate.dev/foundations/services#virtual-object"
-            variant="secondary"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Learn more
-          </Link>{' '}
-          how you can use State in Restate.
-        </>
-      }
-    />
-  );
+  if (!defaultService) {
+    return (
+      <EmptyState
+        icon={IconName.Database}
+        title="No state found"
+        description={
+          <>
+            <Link
+              href="https://docs.restate.dev/foundations/services#virtual-object"
+              variant="secondary"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Learn more
+            </Link>{' '}
+            how you can use State in Restate.
+          </>
+        }
+      />
+    );
+  }
+
+  return null;
 }
 
 export const state = { Component };

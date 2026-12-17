@@ -953,26 +953,29 @@ function PanelTableView<
       )}
       <div className="contents" inert={isHeld}>
         {caption}
-        <ScrollEdgeFades
-          scrollElement={scrollEdgesElement}
-          contentKey={columnWidths}
+      </div>
+      <ScrollEdgeFades
+        scrollElement={scrollEdgesElement}
+        contentKey={columnWidths}
+      >
+        <div
+          ref={setDataTableScrollEl}
+          data-panel-table-body-scroll
+          inert={isHeld}
+          onClickCapture={captureModifier}
+          onPointerDownCapture={captureModifier}
+          onKeyDownCapture={captureModifier}
+          style={bodyHeadingStyle}
+          className={dataTableScroll({ className: bodyContainerClassName })}
         >
-          <div
-            ref={setDataTableScrollEl}
-            data-panel-table-body-scroll
-            onClickCapture={captureModifier}
-            onPointerDownCapture={captureModifier}
-            onKeyDownCapture={captureModifier}
-            style={bodyHeadingStyle}
-            className={dataTableScroll({ className: bodyContainerClassName })}
-          >
-            {isVirtualized ? (
-              body
-            ) : (
-              <ResizableTableContainer>{body}</ResizableTableContainer>
-            )}
-          </div>
-        </ScrollEdgeFades>
+          {isVirtualized ? (
+            body
+          ) : (
+            <ResizableTableContainer>{body}</ResizableTableContainer>
+          )}
+        </div>
+      </ScrollEdgeFades>
+      <div className="contents" inert={isHeld}>
         {!(isLoading && areLoadingRowsHidden) && footer}
       </div>
     </>
