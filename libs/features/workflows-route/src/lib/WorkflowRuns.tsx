@@ -221,7 +221,8 @@ export function WorkflowRuns({
       })),
     [data?.rows],
   );
-  const isLoading = isServicesPending || (Boolean(service) && isRunsFetching);
+  const isLoading =
+    isServicesPending || (Boolean(service) && isRunsFetching && !data);
   const error = servicesError ?? runsError;
   const toolbar = toolbarStyles({ isFetching: isRunsFetching });
 
@@ -432,29 +433,31 @@ export function WorkflowRuns({
                         </Cell>
                       );
                     }}
+                    footer={
+                      data && (
+                        <div className="flex justify-end px-4 pt-3 pb-2 text-xs text-subtle">
+                          {data.truncated ? (
+                            <span>
+                              Showing the{' '}
+                              <span className="font-medium text-tertiary">
+                                {data.rows.length}
+                              </span>{' '}
+                              most recent runs; more exist.
+                            </span>
+                          ) : (
+                            <span>
+                              <span className="font-medium text-tertiary">
+                                {data.rows.length}
+                              </span>{' '}
+                              {data.rows.length === 1 ? 'run' : 'runs'}
+                            </span>
+                          )}
+                        </div>
+                      )
+                    }
                   />
                 </InvocationTableLookContext.Provider>
               </SnapshotTimeProvider>
-              {data && (
-                <div className="flex justify-end px-4 pt-3 pb-2 text-xs text-subtle">
-                  {data.truncated ? (
-                    <span>
-                      Showing the{' '}
-                      <span className="font-medium text-tertiary">
-                        {data.rows.length}
-                      </span>{' '}
-                      most recent runs; more exist.
-                    </span>
-                  ) : (
-                    <span>
-                      <span className="font-medium text-tertiary">
-                        {data.rows.length}
-                      </span>{' '}
-                      {data.rows.length === 1 ? 'run' : 'runs'}
-                    </span>
-                  )}
-                </div>
-              )}
             </ContentPanelSection>
           </RailMain>
         </RailLayout>

@@ -318,7 +318,7 @@ function Component() {
   );
   const refetchState = useCallback(
     () =>
-      queryClient.resetQueries({
+      queryClient.invalidateQueries({
         predicate: (query) => isServiceStateQuery(query, serviceName),
       }),
     [queryClient, serviceName],
@@ -339,8 +339,12 @@ function Component() {
   );
   const resolvedServiceCodecOptions =
     useResolvedCodecOptions(serviceCodecOptions);
-  const isStateLoading =
-    isFetching || (listObjects.isFetching && sortedItems.length !== 0);
+  const isLoading =
+    isValidating ||
+    (isFetching && !serviceKeysData) ||
+    (listObjects.isFetching &&
+      sortedItems.length > 0 &&
+      stateObjects.length === 0);
   const serviceGroups = useMemo<RailNavGroup[]>(() => {
     const item = (service: string) => ({
       id: service,
@@ -492,81 +496,90 @@ function Component() {
               )}
               <RailMain bottomSpace>
                 <ContentPanelSection flush>
-                  {stateError ? (
-                    <div className="px-4 py-20">
-                      <EmptyState
-                        icon={IconName.TriangleAlert}
-                        intent="danger"
-                        title="Couldn’t load state"
-                      >
-                        <ErrorBanner error={stateError} className="w-full" />
-                      </EmptyState>
-                    </div>
-                  ) : stateObjects.length > 0 || isStateLoading ? (
-                    <StateObjectTable
-                      key={serviceName}
-                      items={stateObjects}
-                      codecOptions={resolvedServiceCodecOptions}
-                      serviceName={serviceName}
-                      serviceType={serviceType}
-                      isLoading={isStateLoading && stateObjects.length === 0}
-                      isLoadingPreviews={isLoadingPreviews}
-                      numOfRows={sortedItems.length || 5}
-                      onEditObject={(row) =>
-                        setEditState({
-                          isEditing: true,
-                          isDeleting: false,
-                          objectKey: row.key,
-                          service: serviceName,
-                          resolveCodecMetadata: Boolean(serviceType),
-                          scope: row.scope,
-                        })
-                      }
-                      onDeleteObject={(row) =>
-                        setEditState({
-                          isEditing: true,
-                          isDeleting: true,
-                          objectKey: row.key,
-                          service: serviceName,
-                          resolveCodecMetadata: Boolean(serviceType),
-                          scope: row.scope,
-                        })
-                      }
-                      onEditValue={(row, stateKey) =>
-                        setEditState({
-                          isEditing: true,
-                          isDeleting: false,
-                          key: stateKey,
-                          objectKey: row.key,
-                          service: serviceName,
-                          resolveCodecMetadata: Boolean(serviceType),
-                          scope: row.scope,
-                        })
-                      }
-                    />
-                  ) : (
-                    <div className="px-4 py-20">
-                      <EmptyState
-                        icon={IconName.Database}
-                        title="No state found"
-                        description={
-                          hasActiveFilters
-                            ? 'No state matches the current filters. Try adjusting or clearing them.'
-                            : isWorkflow
-                              ? 'State stored by this Workflow will appear here.'
-                              : serviceType === 'virtual_object'
-                                ? 'State stored by this Virtual Object will appear here.'
-                                : 'State stored by this service will appear here.'
-                        }
-                      />
-                    </div>
-                  )}
-                  {isFetching && !serviceKeysData && !stateError && (
-                    <p className={s.loadingNote()}>
-                      Services without state take longer to check.
-                    </p>
-                  )}
-                  <Footnote data={serviceKeysData} key={dataUpdate} />
+                  <StateObjectTable
+                    items={stateObjects}
+                    codecOptions={resolvedServiceCodecOptions}
+                    serviceName={serviceName}
+                    serviceType={serviceType}
+                    isLoading={isLoading}
+                    isLoadingPreviews={isLoadingPreviews}
+                    numOfRows={sortedItems.length || 5}
+                    emptyPlaceholder={
+                      stateError ? (
+                        <div className="px-4 py-20">
+                          <EmptyState
+                            icon={IconName.TriangleAlert}
+                            intent="danger"
+                            title="Couldn’t load state"
+                          >
+                            <ErrorBanner
+                              error={stateError}
+                              className="w-full"
+                            />
+                          </EmptyState>
+                        </div>
+                      ) : (
+                        <div className="px-4 py-20">
+                          <EmptyState
+                            icon={IconName.Database}
+                            title="No state found"
+                            description={
+                              hasActiveFilters
+                                ? 'No state matches the current filters. Try adjusting or clearing them.'
+                                : isWorkflow
+                                  ? 'State stored by this Workflow will appear here.'
+                                  : serviceType === 'virtual_object'
+                                    ? 'State stored by this Virtual Object will appear here.'
+                                    : 'State stored by this service will appear here.'
+                            }
+                          />
+                        </div>
+                      )
+                    }
+                    footer={
+                      serviceKeysData ? (
+                        <Footnote data={serviceKeysData} key={dataUpdate} />
+                      ) : (
+                        isFetching &&
+                        !stateError && (
+                          <p className={s.loadingNote()}>
+                            Services without state take longer to check.
+                          </p>
+                        )
+                      )
+                    }
+                    onEditObject={(row) =>
+                      setEditState({
+                        isEditing: true,
+                        isDeleting: false,
+                        objectKey: row.key,
+                        service: serviceName,
+                        resolveCodecMetadata: Boolean(serviceType),
+                        scope: row.scope,
+                      })
+                    }
+                    onDeleteObject={(row) =>
+                      setEditState({
+                        isEditing: true,
+                        isDeleting: true,
+                        objectKey: row.key,
+                        service: serviceName,
+                        resolveCodecMetadata: Boolean(serviceType),
+                        scope: row.scope,
+                      })
+                    }
+                    onEditValue={(row, stateKey) =>
+                      setEditState({
+                        isEditing: true,
+                        isDeleting: false,
+                        key: stateKey,
+                        objectKey: row.key,
+                        service: serviceName,
+                        resolveCodecMetadata: Boolean(serviceType),
+                        scope: row.scope,
+                      })
+                    }
+                  />
                 </ContentPanelSection>
               </RailMain>
             </RailLayout>

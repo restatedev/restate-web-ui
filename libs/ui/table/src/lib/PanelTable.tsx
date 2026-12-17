@@ -25,6 +25,11 @@ import type {
   Key,
   SortDescriptor,
 } from 'react-aria-components';
+import { useHeldWhileLoading } from '@restate/ui-loading';
+import {
+  SnapshotTimeProvider,
+  useSnapshotTime,
+} from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
 import { Cell, Row, spacerCellStyles, type RowDataAttributes } from './Row';
 import { Column, TableHeader, TableBody } from './Table';
@@ -88,6 +93,7 @@ export interface PanelTableProps<
   columns: PanelTableColumn<TColId>[];
   items: T[];
   isLoading?: boolean;
+  isPartial?: boolean;
   error?: Error | null;
   numOfRows?: number;
   emptyPlaceholder?: ReactNode;
@@ -109,6 +115,7 @@ export interface PanelTableProps<
   bodyHeadingHeight?: number;
   bodyContainerClassName?: string;
   caption?: ReactNode;
+  footer?: ReactNode;
 }
 
 const SELECTION_WIDTH = 36;
@@ -178,6 +185,35 @@ const styles = tv({
 export function PanelTable<
   T extends { id: string },
   TColId extends string = string,
+>(props: PanelTableProps<T, TColId>) {
+  const isWaiting = Boolean(props.isLoading || props.isPartial);
+  const snapshotTime = useSnapshotTime();
+  const { value, isHeld, isSlow } = useHeldWhileLoading(
+    { props, snapshotTime },
+    isWaiting,
+  );
+  const contentProps = isHeld
+    ? {
+        ...value.props,
+        sortDescriptor: props.sortDescriptor,
+        onSortChange: props.onSortChange,
+        selectedKeys: props.selectedKeys,
+        onSelectionChange: undefined,
+        toolbar: props.toolbar,
+        caption: props.caption,
+      }
+    : { ...props, isLoading: props.isLoading || (isWaiting && !isSlow) };
+
+  return (
+    <SnapshotTimeProvider lastSnapshot={value.snapshotTime}>
+      <PanelTableContent {...contentProps} areLoadingRowsHidden={!isSlow} />
+    </SnapshotTimeProvider>
+  );
+}
+
+function PanelTableContent<
+  T extends { id: string },
+  TColId extends string = string,
 >({
   columns,
   items,
@@ -201,6 +237,8 @@ export function PanelTable<
   defaultExpandedKeys,
   onExpandedChange,
   isLoading,
+  isPartial: _isPartial,
+  areLoadingRowsHidden,
   error,
   numOfRows,
   emptyPlaceholder,
@@ -214,8 +252,11 @@ export function PanelTable<
   bodyHeadingHeight = 36,
   bodyContainerClassName,
   caption,
+  footer,
   ...ariaProps
-}: PanelTableProps<T, TColId>) {
+}: PanelTableProps<T, TColId> & {
+  areLoadingRowsHidden?: boolean;
+}) {
   const ariaLabel = ariaProps['aria-label'];
   const isVirtualized = virtualized && items.length > 0;
   const {
@@ -603,6 +644,7 @@ export function PanelTable<
         numOfRows={numOfRows}
         emptyPlaceholder={emptyPlaceholder}
         hasLoadingLeadingCell
+        areLoadingRowsHidden={areLoadingRowsHidden}
       >
         {renderBodyRow}
       </TableBody>
@@ -730,6 +772,7 @@ export function PanelTable<
           )}
         </div>
       </ScrollEdgeFades>
+      {!(isLoading && areLoadingRowsHidden) && footer}
     </>
   );
 }

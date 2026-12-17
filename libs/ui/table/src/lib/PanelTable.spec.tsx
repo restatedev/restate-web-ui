@@ -2373,3 +2373,141 @@ describe('PanelTable column windowing', () => {
     expect(renderedColumns()).not.toContain(cellText(15));
   });
 });
+
+describe('PanelTable while loading', () => {
+  const columns: PanelTableColumn[] = [
+    { id: 'name', name: 'Name', isRowHeader: true },
+  ];
+
+  beforeAll(() => {
+    globalThis.ResizeObserver = ResizeObserverMock;
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+
+  afterEach(() => {
+    act(() => vi.runOnlyPendingTimers());
+    vi.useRealTimers();
+  });
+
+  function table(
+    names: string[],
+    props: Partial<PanelTableProps<{ id: string }>> = {},
+  ) {
+    return (
+      <PanelTable
+        aria-label="Items"
+        columns={columns}
+        items={names.map((id) => ({ id }))}
+        virtualized={false}
+        emptyPlaceholder={<p>Nothing here</p>}
+        renderCell={(row) => <Cell>{row.id}</Cell>}
+        {...props}
+      />
+    );
+  }
+
+  const skeletons = (container: HTMLElement) =>
+    [...container.querySelectorAll('.animate-pulse')].filter(
+      (element) => !element.closest('.invisible'),
+    );
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  it('goes from the old rows to the new ones without skeletons when the load is fast', () => {
+    const { container, rerender } = render(table(['orders']));
+
+    rerender(table([], { isLoading: true }));
+    wait(299);
+    expect(screen.getByText('orders')).toBeTruthy();
+    expect(skeletons(container)).toHaveLength(0);
+
+    rerender(table(['carts']));
+    expect(screen.getByText('carts')).toBeTruthy();
+    expect(screen.queryByText('orders')).toBeNull();
+  });
+
+  it('keeps the old footer with the old rows and hides it while the body is blank', () => {
+    const { rerender, unmount } = render(
+      table(['orders'], { footer: '1 instance' }),
+    );
+    rerender(table([], { isLoading: true, footer: 'Takes a while' }));
+    expect(screen.getByText('1 instance')).toBeTruthy();
+    wait(300);
+    expect(screen.queryByText('1 instance')).toBeNull();
+    expect(screen.getByText('Takes a while')).toBeTruthy();
+    unmount();
+
+    render(table([], { isLoading: true, footer: 'Takes a while' }));
+    expect(screen.queryByText('Takes a while')).toBeNull();
+  });
+
+  it('keeps the empty state between two empty lists', () => {
+    const { rerender } = render(table([]));
+    const empty = screen.getByText('Nothing here');
+
+    rerender(table([], { isLoading: true }));
+    expect(screen.getByText('Nothing here')).toBe(empty);
+    rerender(table([]));
+    expect(screen.getByText('Nothing here')).toBe(empty);
+  });
+
+  it('shows skeletons once the load takes 300 ms and starts over on the next load', () => {
+    const { container, rerender } = render(table(['orders']));
+
+    rerender(table([], { isLoading: true }));
+    wait(300);
+    expect(screen.queryByText('orders')).toBeNull();
+    expect(skeletons(container).length).toBeGreaterThan(0);
+
+    rerender(table(['carts']));
+    rerender(table([], { isLoading: true }));
+    expect(screen.getByText('carts')).toBeTruthy();
+    expect(skeletons(container)).toHaveLength(0);
+  });
+
+  it('leaves the body blank at first when there is nothing to keep', () => {
+    const { container } = render(table([], { isLoading: true }));
+
+    expect(screen.queryByText('Nothing here')).toBeNull();
+    expect(skeletons(container)).toHaveLength(0);
+    wait(300);
+    expect(skeletons(container).length).toBeGreaterThan(0);
+  });
+
+  it('keeps the old rows while the new ones are partial, then shows them as they are', () => {
+    const { rerender } = render(table(['orders']));
+
+    rerender(table(['carts'], { isPartial: true }));
+    expect(screen.getByText('orders')).toBeTruthy();
+    wait(300);
+    expect(screen.getByText('carts')).toBeTruthy();
+  });
+
+  it('runs the old row action and ignores selection on rows it keeps', () => {
+    const openOrders = vi.fn();
+    const openCarts = vi.fn();
+    const onSelectionChange = vi.fn();
+    const selection = {
+      selectionMode: 'multiple' as const,
+      selectedKeys: new Set<string>(),
+      onSelectionChange,
+    };
+    const { rerender } = render(
+      table(['orders'], { ...selection, onRowAction: openOrders }),
+    );
+
+    rerender(
+      table([], { ...selection, onRowAction: openCarts, isLoading: true }),
+    );
+    fireEvent.click(screen.getByText('orders'));
+    expect(openOrders).toHaveBeenCalledWith('orders');
+    expect(openCarts).not.toHaveBeenCalled();
+
+    for (const checkbox of screen.getAllByRole('checkbox')) {
+      fireEvent.click(checkbox);
+    }
+    expect(onSelectionChange).not.toHaveBeenCalled();
+  });
+});

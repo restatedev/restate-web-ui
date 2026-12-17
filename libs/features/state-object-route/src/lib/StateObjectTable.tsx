@@ -186,6 +186,8 @@ export function StateObjectTable({
   isLoading,
   isLoadingPreviews,
   numOfRows,
+  emptyPlaceholder,
+  footer,
   onEditObject,
   onDeleteObject,
   onEditValue,
@@ -197,6 +199,8 @@ export function StateObjectTable({
   isLoading?: boolean;
   isLoadingPreviews?: boolean;
   numOfRows: number;
+  emptyPlaceholder?: ReactNode;
+  footer?: ReactNode;
   onEditObject: (row: StateObjectRecord) => void;
   onDeleteObject: (row: StateObjectRecord) => void;
   onEditValue: (row: StateObjectRecord, stateKey: string) => void;
@@ -234,6 +238,11 @@ export function StateObjectTable({
     [serviceType],
   );
   const [expandedKeys, setExpandedKeys] = useState<Set<Key>>(() => new Set());
+  const [expandedService, setExpandedService] = useState(serviceName);
+  if (expandedService !== serviceName) {
+    setExpandedService(serviceName);
+    setExpandedKeys(new Set());
+  }
   const itemIds = useMemo(
     () => new Set<Key>(items.map((item) => item.id)),
     [items],
@@ -268,7 +277,10 @@ export function StateObjectTable({
       columnWidthsStorageKey="state-objects-user-col-widths-v2"
       items={items}
       isLoading={isLoading}
+      isPartial={isLoadingPreviews}
       numOfRows={numOfRows}
+      emptyPlaceholder={emptyPlaceholder}
+      footer={footer}
       treeColumn="object_key"
       expandedKeys={visibleExpandedKeys}
       onExpandedChange={(nextExpandedKeys) => {
