@@ -294,7 +294,7 @@ it('samples by default without entry indexes and reads everything after choosing
   panel();
   expect(list.mock.lastCall?.[0]).toMatchObject({
     sort: { field: 'created_at', order: 'DESC' },
-    mode: { type: 'sampled' },
+    mode: { type: 'sampled', sampleSize: 1_000_000 },
   });
   expect(screen.getByText(/Choose Complete in the Scan menu/)).toBeTruthy();
   expect(screen.getByText('Run a complete scan to load more')).toBeTruthy();

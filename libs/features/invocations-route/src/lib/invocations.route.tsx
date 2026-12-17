@@ -65,6 +65,7 @@ import {
 } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  useHasInvocationEntryIndexes,
   useInvocationTransitionSort,
   useListDeployments,
   useListInvocationsV2,
@@ -371,6 +372,10 @@ function Component() {
     invocationsListOptions.listSampledDefaultByPreset[listPreset] ??
     listSampledDefault;
 
+  const hasEntryIndexes = useHasInvocationEntryIndexes();
+  const showsScanMenu =
+    hasEntryIndexes === false || listSampled || listSampledOverride !== null;
+
   const summary = useInvocationSummary({
     filters: listInvocationsParameters.filters,
     countMode: 'estimate',
@@ -464,13 +469,14 @@ function Component() {
     (sampled: boolean) => {
       if (sampled === listSampled) {
         void refreshList();
-      } else if (urlScan) {
+        return;
+      }
+      setListSampledOverride(sampled);
+      if (urlScan) {
         setSearchParams((prev) => {
           prev.set(SCAN_QUERY_PARAM, sampled ? 'partial' : 'complete');
           return prev;
         });
-      } else {
-        setListSampledOverride(sampled);
       }
     },
     [listSampled, refreshList, urlScan, setSearchParams],
@@ -772,10 +778,12 @@ function Component() {
           ({ field }) => field,
         )}
       />
-      <ScanMenu
-        scan={listSampled ? 'partial' : 'complete'}
-        onScanChange={(scan) => changeListMode(scan === 'partial')}
-      />
+      {showsScanMenu && (
+        <ScanMenu
+          scan={listSampled ? 'partial' : 'complete'}
+          onScanChange={(scan) => changeListMode(scan === 'partial')}
+        />
+      )}
       <div className="flex items-center justify-end gap-[inherit] max-md:-mr-2 max-md:min-w-46 max-md:pointer-coarse:min-w-47">
         <InvocationBatchActions
           invocationIds={Array.from(selectedInvocationIds)}

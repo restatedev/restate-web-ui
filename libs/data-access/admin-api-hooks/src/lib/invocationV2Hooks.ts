@@ -3,6 +3,7 @@ import {
   adminApi,
   useAdminBaseUrl,
   useAPIStatus,
+  useIsMetaLoaded,
   useQueryHandlerFeatures,
   type HookQueryOptions,
 } from '@restate/data-access-admin-api';
@@ -261,8 +262,11 @@ export function useInvocationTransitionSort(): InvocationTransitionSort {
   return getInvocationTransitionSort({ features: useQueryHandlerFeatures() });
 }
 
-export function useHasInvocationEntryIndexes(): boolean {
-  return readsInvocationEntryIndexes({ features: useQueryHandlerFeatures() });
+export function useHasInvocationEntryIndexes(): boolean | undefined {
+  const features = useQueryHandlerFeatures();
+  return useIsMetaLoaded()
+    ? readsInvocationEntryIndexes({ features })
+    : undefined;
 }
 
 export function useProgressiveInvocationSummaryV2(

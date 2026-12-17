@@ -109,6 +109,18 @@ describe('useHasInvocationEntryIndexes', () => {
     await waitFor(() => expect(result.current).toBe(expected));
     cleanup();
   });
+
+  it('is unknown until the server version is loaded', () => {
+    const { result } = renderHook(() => useHasInvocationEntryIndexes(), {
+      wrapper: ({ children }: PropsWithChildren) => (
+        <QueryClientProvider client={new QueryClient()}>
+          <FeatureFlags>{children}</FeatureFlags>
+        </QueryClientProvider>
+      ),
+    });
+    expect(result.current).toBeUndefined();
+    cleanup();
+  });
 });
 
 describe('useListInvocationsV2', () => {

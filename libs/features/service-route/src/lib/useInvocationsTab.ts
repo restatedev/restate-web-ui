@@ -58,9 +58,9 @@ export function writeInvocationsTabSort(
 
 export function getInvocationsTabScan(
   params: URLSearchParams,
-  hasEntryIndexes: boolean,
+  hasEntryIndexes: boolean | undefined,
 ): ScanMode | undefined {
-  if (hasEntryIndexes) return undefined;
+  if (hasEntryIndexes !== false) return undefined;
   return params.get(SCAN_QUERY_PARAM) === 'complete' ? 'complete' : 'partial';
 }
 
@@ -78,7 +78,7 @@ export function useInvocationsTab(
   baseFilters: FilterItem[],
   { enabled, isActive }: { enabled: boolean; isActive: boolean },
 ) {
-  const { baseUrl } = useRestateContext();
+  const { baseUrl, invocationsListOptions } = useRestateContext();
   const [searchParams, setSearchParams] = useSearchParams();
   const statusFilter = parseStatusFilter(
     searchParams.get(STATUS_FILTER_QUERY_PARAM),
@@ -99,10 +99,8 @@ export function useInvocationsTab(
       preventScrollReset: true,
     });
   };
-  const scan = getInvocationsTabScan(
-    searchParams,
-    useHasInvocationEntryIndexes(),
-  );
+  const hasEntryIndexes = useHasInvocationEntryIndexes();
+  const scan = getInvocationsTabScan(searchParams, hasEntryIndexes);
   const isSampled = scan === 'partial';
   const summary = useInvocationSummary({
     filters,
@@ -111,9 +109,15 @@ export function useInvocationsTab(
     enabled,
   });
   const list = useListInvocationsV2(
-    { filters, sort, mode: { type: isSampled ? 'sampled' : 'exact' } },
     {
-      enabled: enabled && isActive,
+      filters,
+      sort,
+      mode: isSampled
+        ? { type: 'sampled', sampleSize: invocationsListOptions.sampleSize }
+        : { type: 'exact' },
+    },
+    {
+      enabled: enabled && isActive && hasEntryIndexes !== undefined,
       refetchOnMount: true,
       refetchOnReconnect: false,
       refetchOnWindowFocus: false,
