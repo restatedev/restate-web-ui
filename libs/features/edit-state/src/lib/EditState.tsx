@@ -23,6 +23,7 @@ import {
   PropsWithChildren,
   ReactNode,
   use,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -167,22 +168,35 @@ function EditStateInner({
   onOpenChange: (isOpen: boolean) => void;
   isDeleting?: boolean;
 }>) {
-  const { mutation, decodedQuery: query } = useEditState(
-    service,
-    objectKey,
-    scope,
-    {
-      enabled: Boolean(service && objectKey),
-      resolveCodecMetadata,
-      onSuccess(data, variables) {
-        onOpenChange(false);
-        showSuccessNotification(
-          'The state mutation has been successfully accepted for processing.',
-        );
-      },
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  const [openCount, setOpenCount] = useState(0);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
+      setOpenCount(openCount + 1);
+    }
+  }
+  const { mutation, decodedQuery } = useEditState(service, objectKey, scope, {
+    enabled: Boolean(isOpen && service && objectKey),
+    openCount,
+    resolveCodecMetadata,
+    onSuccess(data, variables) {
+      onOpenChange(false);
+      showSuccessNotification(
+        'The state mutation has been successfully accepted for processing.',
+      );
     },
-  );
+  });
   const isPartial = typeof key === 'string';
+
+  const isSavingOrClosed = mutation.isPending || !isOpen;
+  const settledQuery = useRef(decodedQuery);
+  useEffect(() => {
+    if (!isSavingOrClosed) {
+      settledQuery.current = decodedQuery;
+    }
+  });
+  const query = isSavingOrClosed ? settledQuery.current : decodedQuery;
 
   const activityQueryOptions = {
     enabled: Boolean(objectKey && service && isOpen),
@@ -281,6 +295,7 @@ function EditStateInner({
         onSubmit={submitHandler}
         isSubmitting={mutation.isPending}
         isFetchingState={query.isPending}
+        isStateMissing={!isDeleting && !query.data}
         title={
           isPartial ? (
             <>
@@ -673,6 +688,7 @@ function StateDialogContent({
   error,
   isSubmitting,
   isFetchingState,
+  isStateMissing,
 }: PropsWithChildren<{
   service?: string;
   stateKey?: string;
@@ -681,6 +697,7 @@ function StateDialogContent({
   isFetching?: boolean;
   isSubmitting?: boolean;
   isFetchingState?: boolean;
+  isStateMissing?: boolean;
   title?: ReactNode;
   subtitle?: ReactNode;
   onSubmit: FormEventHandler<HTMLFormElement>;
@@ -758,6 +775,7 @@ function StateDialogContent({
                   form={formId}
                   className="flex-auto"
                   {...(isFetchingState && { isPending: true })}
+                  disabled={isStateMissing}
                   variant={isDeleting ? 'destructive' : 'primary'}
                 >
                   {isDeleting ? 'Delete' : 'Save'}

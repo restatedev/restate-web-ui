@@ -61,6 +61,7 @@ export function useEditState(
   scope?: string,
   {
     enabled,
+    openCount,
     resolveCodecMetadata = true,
     ...options
   }: UseMutationOptions<
@@ -71,7 +72,11 @@ export function useEditState(
       keep?: string[];
       partial?: boolean;
     }
-  > & { enabled?: boolean; resolveCodecMetadata?: boolean } = {},
+  > & {
+    enabled?: boolean;
+    openCount?: number;
+    resolveCodecMetadata?: boolean;
+  } = {},
 ) {
   const baseUrl = useAdminBaseUrl();
   const codecOptions = {
@@ -93,8 +98,10 @@ export function useEditState(
   });
   const query = useQuery({
     ...queryOptions,
+    queryKey: [...queryOptions.queryKey, { openCount }],
     enabled: enabled && Boolean(service),
     staleTime: 0,
+    gcTime: 0,
     refetchOnMount: true,
   });
   const version = query.data?.version;

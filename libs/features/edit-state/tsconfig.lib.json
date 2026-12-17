@@ -44,13 +44,7 @@
       "path": "../../util/binary/tsconfig.lib.json"
     },
     {
-      "path": "../codec/tsconfig.lib.json"
-    },
-    {
       "path": "../../data-access/admin-api-spec/tsconfig.lib.json"
-    },
-    {
-      "path": "../../data-access/admin-api/tsconfig.lib.json"
     },
     {
       "path": "../../util/openapi/tsconfig.lib.json"
@@ -93,6 +87,15 @@
     },
     {
       "path": "../../ui/dialog/tsconfig.lib.json"
+    },
+    {
+      "path": "../../util/react-query/tsconfig.lib.json"
+    },
+    {
+      "path": "../codec/tsconfig.lib.json"
+    },
+    {
+      "path": "../../data-access/admin-api/tsconfig.lib.json"
     }
   ]
 }
