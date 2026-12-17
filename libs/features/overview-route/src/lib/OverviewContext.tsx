@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react';
 import type { SortDescriptor } from 'react-aria-components';
-import { useSearchParams } from 'react-router';
+import { useNavigationType, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { usesStatsTables } from '@restate/data-access-query';
 import {
@@ -101,11 +101,12 @@ export function OverviewProvider({ children }: { children: ReactNode }) {
     hasStats ? DEPLOYMENT_SORT : DEPLOYMENT_SORT_WITHOUT_STATS,
   );
   const currentSearch = searchParams.get('search') ?? '';
+  const navigationType = useNavigationType();
   const [filter, setDraft] = useState(currentSearch);
   const [previousSearch, setPreviousSearch] = useState(currentSearch);
   if (currentSearch !== previousSearch) {
     setPreviousSearch(currentSearch);
-    setDraft(currentSearch);
+    if (navigationType !== 'REPLACE') setDraft(currentSearch);
   }
   const setFilter = useCallback(
     (value: string) => {
