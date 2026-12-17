@@ -345,12 +345,10 @@ function Component() {
   );
   const resolvedServiceCodecOptions =
     useResolvedCodecOptions(serviceCodecOptions);
-  const isLoading =
-    (isValidating && !stateError && stateObjects.length === 0) ||
-    (isFetching && !serviceKeysData) ||
-    (listObjects.isFetching &&
-      sortedItems.length > 0 &&
-      stateObjects.length === 0);
+  const isStateLoading =
+    isValidating ||
+    isFetching ||
+    (listObjects.isFetching && sortedItems.length !== 0);
   const serviceGroups = useMemo<RailNavGroup[]>(() => {
     const item = (service: string) => ({
       id: service,
@@ -495,7 +493,9 @@ function Component() {
                     codecOptions={resolvedServiceCodecOptions}
                     serviceName={serviceName}
                     serviceType={serviceType}
-                    isLoading={isLoading}
+                    isLoading={
+                      !stateError && isStateLoading && stateObjects.length === 0
+                    }
                     emptyPlaceholder={
                       stateError ? (
                         <EmptyState
