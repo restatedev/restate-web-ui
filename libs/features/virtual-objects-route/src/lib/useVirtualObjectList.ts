@@ -1,7 +1,7 @@
 import { useVersion } from '@restate/data-access-admin-api';
 import {
   isServiceStateQuery,
-  isVirtualObjectListQuery,
+  isObjectListQuery,
   useListVirtualObjectInstances,
 } from '@restate/data-access-admin-api-hooks';
 import type { components } from '@restate/data-access-admin-api-spec';
@@ -89,7 +89,7 @@ export function useVirtualObjectList({
     () =>
       queryClient.invalidateQueries({
         predicate: (query) =>
-          isVirtualObjectListQuery(query) || isServiceStateQuery(query),
+          isObjectListQuery(query) || isServiceStateQuery(query),
       }),
     [queryClient],
   );

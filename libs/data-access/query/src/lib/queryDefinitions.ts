@@ -163,10 +163,10 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/best-effort-candidates': {
     description:
-      'Select coarse invocation candidates for the invocations list when VQueue-owned statuses cannot be resolved from one source.',
+      'Select coarse invocation candidates for the invocations list when VQueue-owned statuses cannot be resolved from one source. Workflow runs with a state filter start from the matching state: joined the other way round, the runs are kept in memory and big environments fail.',
     shape:
-      'SELECT id[, <sort>] FROM sys_invocation_status WHERE status IN (…) [AND <filters>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
-    tables: ['sys_invocation_status'],
+      'SELECT id[, <sort>] FROM sys_invocation_status WHERE status IN (…) [AND <filters>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)] | Workflow runs with a state filter read FROM (SELECT service_name, service_key, scope FROM state WHERE service_name IN (…) AND (<key = ? AND value_utf8 filter> [OR …]) [GROUP BY service_name, service_key, scope HAVING BOOL_OR(<filter>) AND …]) JOIN sys_invocation_status ON <service, key and scope>',
+    tables: ['sys_invocation_status', 'state'],
   },
   'invocations-v2/candidate-invocation-count': {
     description:
@@ -191,10 +191,10 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/candidates-from-status-planned': {
     description:
-      'Select terminal-status invocation candidates from the status table within a VQueue-planned invocations list.',
+      'Select terminal-status invocation candidates from the status table within a VQueue-planned invocations list. Workflow runs with a state filter start from the matching state: joined the other way round, the runs are kept in memory and big environments fail.',
     shape:
-      'SELECT id[, <sort>] FROM sys_invocation_status WHERE <status predicate> [AND <filters>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
-    tables: ['sys_invocation_status'],
+      'SELECT id[, <sort>] FROM sys_invocation_status WHERE <status predicate> [AND <filters>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)] | Workflow runs with a state filter read FROM (SELECT service_name, service_key, scope FROM state WHERE service_name IN (…) AND (<key = ? AND value_utf8 filter> [OR …]) [GROUP BY service_name, service_key, scope HAVING BOOL_OR(<filter>) AND …]) JOIN sys_invocation_status ON <service, key and scope>',
+    tables: ['sys_invocation_status', 'state'],
   },
   'invocations-v2/candidates-from-vqueue-meta': {
     description:
@@ -679,13 +679,6 @@ export const QUERY_DEFINITIONS = {
     shape:
       'SELECT stage, transitioned_at, first_attempt_at, first_runnable_at FROM sys_vqueue_entry_status WHERE entry_id = ? LIMIT 1',
     tables: ['sys_vqueue_entry_status'],
-  },
-  'workflows/runs-page': {
-    description:
-      'Select the most recent workflow-run invocation ids matching search and filters for the Workflow runs table.',
-    shape:
-      "SELECT id FROM sys_invocation_status WHERE target_service_name = ? AND target_service_ty = 'workflow' AND target_handler_name = ? [AND <search LIKE>] [AND <filters>] ORDER BY created_at DESC NULLS LAST LIMIT 51 | with state filters: SELECT MAX(id), MAX(created_at) FROM (<the same runs> UNION ALL SELECT service_key, scope FROM state WHERE service_name = ? AND key = ? AND <value_utf8 filter>, once per filter) GROUP BY target_service_key, scope HAVING <has a run and matches every filter> ORDER BY … LIMIT 51",
-    tables: ['sys_invocation_status', 'state'],
   },
 } as const satisfies Record<string, QueryDefinition>;
 

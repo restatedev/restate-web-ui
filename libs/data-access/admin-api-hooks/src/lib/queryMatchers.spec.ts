@@ -4,7 +4,7 @@ import {
   isInvocationQuery,
   isServiceStateQuery,
   isStateQuery,
-  isVirtualObjectListQuery,
+  isObjectListQuery,
 } from './queryMatchers';
 
 async function cachedQuery(path: string, pathParams: Record<string, string>) {
@@ -51,15 +51,6 @@ describe('isStateQuery', () => {
     expect(isStateQuery(workflowStats, 'Checkout', 'order-2')).toBe(false);
   });
 
-  it('matches the runs of the service, which a state filter can narrow', async () => {
-    const runs = await cachedQuery('/query/workflows/{service}/runs', {
-      service: 'acme.Checkout',
-    });
-
-    expect(isStateQuery(runs, 'acme.Checkout', 'order-1')).toBe(true);
-    expect(isStateQuery(runs, 'acme.Cart', 'order-1')).toBe(false);
-  });
-
   it('limits the service-wide matcher to state queries', async () => {
     const entries = await cachedQuery(
       '/query/services/{name}/keys/{key}/state/entries',
@@ -78,10 +69,14 @@ describe('isStateQuery', () => {
   });
 
   it('matches the lists that show the state of every object', async () => {
-    for (const path of ['/query/virtual-objects', '/query/state/previews']) {
+    for (const path of [
+      '/query/virtual-objects',
+      '/query/workflows',
+      '/query/state/previews',
+    ]) {
       const query = await cachedQuery(path, {});
       expect(isStateQuery(query, 'Counter', 'a'), path).toBe(true);
-      expect(isVirtualObjectListQuery(query), path).toBe(true);
+      expect(isObjectListQuery(query), path).toBe(true);
     }
   });
 

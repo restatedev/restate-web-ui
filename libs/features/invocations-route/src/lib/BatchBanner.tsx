@@ -88,7 +88,7 @@ export function withBatchBanners<T extends { id: string }>(
       id: '__batch_unavailable__',
       batchBanner: { kind: 'unavailable', shown, reason: state.reason },
     });
-  } else if (loadedPages.length > 1) {
+  } else if (loadedPages.length > 1 && shown > 0) {
     items.push({ id: '__batch_end__', batchBanner: { kind: 'end', shown } });
   }
   return items;

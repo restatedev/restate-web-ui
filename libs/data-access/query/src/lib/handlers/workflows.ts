@@ -13,24 +13,18 @@ import {
 } from './shared.js';
 import {
   parseStructuredStringFilters,
-  structuredStringFilterClause,
+  structuredStringFilterConditions,
 } from './structuredStringFilters.js';
-import {
-  hasRowsFrom,
-  LISTED_ROW,
-  parseStateFilters,
-  stateFilterBit,
-} from './stateFilters.js';
+import { parseStateFilters } from './stateFilters.js';
+import { readInvocationListV2 } from './invocationsV2/listInvocationsV2.js';
+import { INVOCATIONS_V2_LIMIT } from './invocationsV2/shared.js';
+import { quotedList } from './virtualObjectInstances.js';
 
-const WORKFLOW_RUN_LIMIT = 50;
-const WORKFLOW_RUN_QUERY_LIMIT = WORKFLOW_RUN_LIMIT + 1;
 const RECENT_INVOCATION_LIMIT = 50;
 const RECENT_INVOCATION_QUERY_LIMIT = RECENT_INVOCATION_LIMIT + 1;
-const MAX_SEARCH_LENGTH = 256;
 
 export type ListWorkflowRunsArgs =
   components['schemas']['ListWorkflowRunsRequest'];
-type WorkflowRunSummary = components['schemas']['WorkflowRunSummary'];
 type InvocationV2 = components['schemas']['InvocationV2'];
 type ListWorkflowRunsResponse =
   components['schemas']['ListWorkflowRunsResponse'];
@@ -60,15 +54,6 @@ async function getWorkflowHandlers(
   )?.name;
   if (!run) return undefined;
   return { run };
-}
-
-function searchPattern(search: string | undefined) {
-  if (!search) return undefined;
-  const escaped = search
-    .replaceAll('\\', '\\\\')
-    .replaceAll('%', '\\%')
-    .replaceAll('_', '\\_');
-  return quoteSqlString(`%${escaped}%`);
 }
 
 function workflowScopeClause(scope?: string, column = 'scope') {
@@ -137,103 +122,111 @@ async function hydrateInvocations(
   );
 }
 
+async function getRunHandlers(context: QueryContext, services: string[]) {
+  const handlers = await Promise.all(
+    services.map(async (service) => {
+      const workflow = await getWorkflowHandlers(context, service);
+      return workflow ? [[service, workflow.run] as const] : [];
+    }),
+  );
+  return new Map(handlers.flat());
+}
+
+function runsWithState(services: string[], stateConditions: string[]) {
+  const matchesEvery =
+    stateConditions.length > 1
+      ? `
+        GROUP BY service_name, service_key, scope
+        HAVING ${stateConditions.map((condition) => `BOOL_OR(${condition})`).join(' AND ')}`
+      : '';
+  return `(
+        SELECT service_name, service_key, scope
+        FROM state
+        WHERE service_name IN (${quotedList(services)})
+          AND (${stateConditions.map((condition) => `(${condition})`).join(' OR ')})${matchesEvery}
+      ) st
+      JOIN sys_invocation_status ss
+        ON ss.target_service_name = st.service_name
+        AND ss.target_service_key = st.service_key
+        AND ss.scope IS NOT DISTINCT FROM st.scope`;
+}
+
 export async function listWorkflowRuns(
   this: QueryContext,
-  service: string,
-  args: ListWorkflowRunsArgs = {},
+  { services, statuses, filters, stateFilters, after }: ListWorkflowRunsArgs,
 ) {
-  const handlers = await getWorkflowHandlers(this, service);
-  if (!handlers) {
-    return notFound(`${service} is not a Workflow service.`);
-  }
-
-  const search = args.search?.trim().slice(0, MAX_SEARCH_LENGTH) || undefined;
-  const pattern = searchPattern(search);
-  const searchClause = pattern
-    ? `\n      AND (target_service_key LIKE ${pattern} OR scope LIKE ${pattern})`
-    : '';
-  const parsedFilters = parseStructuredStringFilters(args.filters, [
-    'id',
-    'scope',
-  ]);
+  const parsedFilters = parseStructuredStringFilters(filters, ['id', 'scope']);
   if (parsedFilters.error) {
     return new Response(parsedFilters.error, { status: 400 });
   }
-  const hasIdFilter = parsedFilters.filters.some(({ field }) => field === 'id');
-  const nonNullIdClause = hasIdFilter
-    ? ''
-    : '\n      AND target_service_key IS NOT NULL';
-  const filterClause = structuredStringFilterClause(parsedFilters.filters, {
-    id: 'target_service_key',
-    scope: 'scope',
-  });
-  const { stateConditions, error: stateFilterError } = parseStateFilters(
-    args.stateFilters,
-  );
+  const { stateConditions, error: stateFilterError } =
+    parseStateFilters(stateFilters);
   if (stateFilterError) {
     return new Response(stateFilterError, { status: 400 });
   }
-  const runs = (columns: string) => `SELECT ${columns}
-    FROM sys_invocation_status
-    WHERE target_service_name = ${quoteSqlString(service)}
-      AND target_service_ty = 'workflow'
-      AND target_handler_name = ${quoteSqlString(handlers.run)}${nonNullIdClause}${searchClause}${filterClause}`;
-  const stateKeys = stateConditions.map(
-    (
-      condition,
-      index,
-    ) => `SELECT service_key AS target_service_key, scope, NULL AS id, NULL AS created_at, ${stateFilterBit(index)} AS source
-    FROM state
-    WHERE service_name = ${quoteSqlString(service)}
-      AND ${condition}`,
-  );
-  const candidates = stateKeys.length
-    ? `SELECT MAX(id) AS id, MAX(created_at) AS created_at
-    FROM (
-    ${[
-      runs(
-        `target_service_key, scope, id, created_at, ${LISTED_ROW} AS source`,
-      ),
-      ...stateKeys,
-    ].join('\n    UNION ALL\n    ')}
-    )
-    GROUP BY target_service_key, scope
-    HAVING ${hasRowsFrom([LISTED_ROW, ...stateConditions.map((_, index) => stateFilterBit(index))])}`
-    : runs('id');
-  const { rows: candidateRows } = await this.query(
-    `${candidates}
-    ORDER BY created_at DESC NULLS LAST
-    LIMIT ${WORKFLOW_RUN_QUERY_LIMIT}`,
-    'workflows/runs-page',
-  );
-  const truncated = candidateRows.length > WORKFLOW_RUN_LIMIT;
-  const ids = candidateRows
-    .slice(0, WORKFLOW_RUN_LIMIT)
-    .map((row) => String(row['id']));
-  const invocationsById = await hydrateInvocations(
-    this,
-    ids,
-    new Date().toISOString(),
-  );
-  const rows = ids.flatMap<WorkflowRunSummary>((invocationId) => {
-    const runInvocation = invocationsById.get(invocationId);
-    return !runInvocation || runInvocation.target_service_key === undefined
-      ? []
-      : [
-          {
-            id: runInvocation.target_service_key,
-            ...(runInvocation.scope !== undefined
-              ? { scope: runInvocation.scope }
-              : {}),
-            runInvocation,
-          },
-        ];
+  const runHandlers = await getRunHandlers(this, services);
+  if (runHandlers.size === 0) {
+    return Response.json({
+      rows: [],
+      limit: INVOCATIONS_V2_LIMIT,
+    } satisfies ListWorkflowRunsResponse);
+  }
+
+  const workflows = Array.from(runHandlers.keys());
+  const conditions = structuredStringFilterConditions(parsedFilters.filters, {
+    id: 'ss.target_service_key',
+    scope: 'ss.scope',
   });
+  const isNarrowed = conditions.length + stateConditions.length > 0;
+  const list = await readInvocationListV2(
+    this,
+    {
+      filters: [
+        {
+          field: 'target_service_name',
+          type: 'STRING_LIST',
+          operation: 'IN',
+          value: workflows,
+        },
+        {
+          field: 'target_handler_name',
+          type: 'STRING_LIST',
+          operation: 'IN',
+          value: Array.from(new Set(runHandlers.values())),
+        },
+        ...(statuses
+          ? [
+              {
+                field: 'status' as const,
+                type: 'STRING_LIST' as const,
+                operation: 'IN' as const,
+                value: statuses,
+              },
+            ]
+          : []),
+      ],
+      sort: { field: 'created_at', order: 'DESC' },
+      after,
+    },
+    isNarrowed
+      ? {
+          conditions,
+          ...(stateConditions.length > 0
+            ? { from: runsWithState(workflows, stateConditions) }
+            : {}),
+        }
+      : undefined,
+  );
+  if ('error' in list) return new Response(list.error, { status: 400 });
 
   return Response.json({
-    rows,
-    limit: WORKFLOW_RUN_LIMIT,
-    truncated,
+    rows: list.rows.filter(
+      (row): row is InvocationV2 =>
+        'target_handler_name' in row &&
+        runHandlers.get(row.target_service_name) === row.target_handler_name,
+    ),
+    limit: list.limit,
+    ...(list.next ? { next: list.next } : {}),
   } satisfies ListWorkflowRunsResponse);
 }
 

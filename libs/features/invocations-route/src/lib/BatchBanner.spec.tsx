@@ -184,6 +184,7 @@ describe('withBatchBanners', () => {
     expect(banners(withBatchBanners([page(['a'])], undefined))).toEqual([
       { id: 'a' },
     ]);
+    expect(withBatchBanners([page([]), page([])], undefined)).toEqual([]);
   });
 });
 

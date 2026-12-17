@@ -16,13 +16,22 @@ import {
 } from '@restate/features-invocations-route';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
+  ALL_SERVICES,
+  ALL_STATUSES,
   canExpandState,
   expandedStateIds,
+  getFilteredObject,
+  preferFilteredScope,
+  readStatus,
+  SERVICE_QUERY_PARAM,
   StateEntryRows,
   StatePreviewContent,
   StateRowActions,
   StateRowKey,
+  useServiceNav,
+  useStatusNav,
   withStateValueFilter,
+  writeObjectFilters,
 } from '@restate/features-state-object-route';
 import {
   virtualObjectInstanceHref,
@@ -66,30 +75,20 @@ import {
   type VirtualObjectRow,
 } from './useVirtualObjectList';
 import {
-  ALL_SERVICES,
-  ALL_STATUSES,
-  useVirtualObjectServiceNav,
-  useVirtualObjectStatusNav,
-} from './useVirtualObjectNav';
-import {
   LastActivityContent,
   VirtualObjectStatusContent,
 } from './VirtualObjectCells';
 import {
   createVirtualObjectKeyFilter,
-  getFilteredObject,
-  preferFilteredScope,
   readVirtualObjectFilters,
   toVirtualObjectFilters,
   VIRTUAL_OBJECT_FILTER_SCHEMA,
-  writeVirtualObjectFilters,
 } from './virtual-objects.filters';
 import {
   readVirtualObjectSort,
-  readVirtualObjectStatus,
-  SERVICE_QUERY_PARAM,
   toVirtualObjectSort,
   VIRTUAL_OBJECT_SORT_FIELDS,
+  VIRTUAL_OBJECT_STATUSES,
   type VirtualObjectSort,
   withVirtualObjectSort,
 } from './virtual-objects.search';
@@ -253,10 +252,9 @@ export function VirtualObjectInstances({
   }, []);
   const applyFilters = useCallback(
     (clauses: typeof committedFilters) =>
-      setSearchParams(
-        (current) => writeVirtualObjectFilters(current, clauses),
-        { preventScrollReset: true },
-      ),
+      setSearchParams((current) => writeObjectFilters(current, clauses), {
+        preventScrollReset: true,
+      }),
     [setSearchParams],
   );
   const { filters, stateFilters } = useMemo(
@@ -266,7 +264,7 @@ export function VirtualObjectInstances({
   const hasFilters = committedFilters.length > 0;
   const tracksStatus = useTracksObjectStatus();
   const status = tracksStatus
-    ? readVirtualObjectStatus(searchParams)
+    ? readStatus(searchParams, VIRTUAL_OBJECT_STATUSES)
     : undefined;
   const isFiltered = hasFilters || status !== undefined;
   const sort = readVirtualObjectSort(searchParams);
@@ -290,8 +288,8 @@ export function VirtualObjectInstances({
   const { rows, states, loadMore, refetch } = list;
   const error = servicesError ?? list.error;
 
-  const statusGroups = useVirtualObjectStatusNav();
-  const serviceGroups = useVirtualObjectServiceNav(services);
+  const statusGroups = useStatusNav(VIRTUAL_OBJECT_STATUSES);
+  const serviceGroups = useServiceNav(services);
   const hasServiceNav =
     !fixedService && (isServicesPending || services.length > 1);
 

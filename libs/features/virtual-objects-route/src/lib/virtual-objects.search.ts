@@ -1,4 +1,9 @@
 import type { components } from '@restate/data-access-admin-api-spec';
+import {
+  SORT_FIELD_QUERY_PARAM,
+  SORT_ORDER_QUERY_PARAM,
+  type StatusNavItem,
+} from '@restate/features-state-object-route';
 import type { SortDescriptor } from 'react-aria-components';
 
 export type VirtualObjectStatus =
@@ -6,45 +11,19 @@ export type VirtualObjectStatus =
 export type VirtualObjectSort =
   components['schemas']['VirtualObjectInstancesSort'];
 
-export const SERVICE_QUERY_PARAM = 'service';
-export const STATUS_QUERY_PARAM = 'filter_status';
-const SORT_FIELD_QUERY_PARAM = 'sort_field';
-const SORT_ORDER_QUERY_PARAM = 'sort_order';
-
 export const VIRTUAL_OBJECT_STATUSES = [
-  'running',
-  'backing-off',
-  'paused',
-  'suspended',
-  'queued',
-  'idle',
-] as const satisfies VirtualObjectStatus[];
+  { id: 'running', label: 'Running' },
+  { id: 'backing-off', label: 'Backing off' },
+  { id: 'paused', label: 'Paused' },
+  { id: 'suspended', label: 'Suspended' },
+  { id: 'queued', label: 'Queued', swatch: 'inbox' },
+  { id: 'idle', label: 'Idle' },
+] as const satisfies StatusNavItem<VirtualObjectStatus>[];
 
 export const VIRTUAL_OBJECT_SORT_FIELDS = [
   { id: 'last_enqueued_at', label: 'Last activity' },
   { id: 'inbox', label: 'Inbox' },
 ] as const satisfies { id: VirtualObjectSort['field']; label: string }[];
-
-function isVirtualObjectStatus(
-  value: string | null,
-): value is VirtualObjectStatus {
-  return VIRTUAL_OBJECT_STATUSES.some((status) => status === value);
-}
-
-export function readVirtualObjectStatus(searchParams: URLSearchParams) {
-  const status = searchParams.get(STATUS_QUERY_PARAM);
-  return isVirtualObjectStatus(status) ? status : undefined;
-}
-
-export function withVirtualObjectStatus(
-  searchParams: URLSearchParams,
-  status: VirtualObjectStatus | undefined,
-) {
-  const next = new URLSearchParams(searchParams);
-  if (status) next.set(STATUS_QUERY_PARAM, status);
-  else next.delete(STATUS_QUERY_PARAM);
-  return next;
-}
 
 const DEFAULT_SORT: VirtualObjectSort = {
   field: 'last_enqueued_at',
@@ -85,9 +64,4 @@ export function withVirtualObjectSort(
   next.set(SORT_FIELD_QUERY_PARAM, field);
   next.set(SORT_ORDER_QUERY_PARAM, order);
   return next;
-}
-
-export function searchHref(pathname: string, searchParams: URLSearchParams) {
-  const search = searchParams.toString();
-  return search ? `${pathname}?${search}` : pathname;
 }

@@ -907,7 +907,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/query/workflows/{service}/runs': {
+  '/query/workflows': {
     parameters: {
       query?: never;
       header?: never;
@@ -918,7 +918,7 @@ export interface paths {
     put?: never;
     /**
      * List Workflow runs
-     * @description Returns a bounded, newest-first set of retained runs for one Workflow service. Only invocations targeting the service's run handler are included; interaction invocations are excluded.
+     * @description Returns the retained runs of the given Workflow services, newest first, one page at a time. Only invocations of the run handlers are included; interaction invocations are excluded. Names that are not Workflow services are ignored.
      */
     post: operations['list_workflow_runs'];
     delete?: never;
@@ -3291,25 +3291,20 @@ export interface components {
       value?: string;
     };
     ListWorkflowRunsRequest: {
-      /** @description Substring matched against the Workflow id and scope. */
-      search?: string;
+      services: string[];
+      /** @description Only runs with one of these statuses. Leave it out for every status. */
+      statuses?: components['schemas']['InvocationStatus'][];
       filters?: components['schemas']['WorkflowRunFilterItem'][];
       /** @description The field is the state key. A text value also matches the same JSON string. */
       stateFilters?: components['schemas']['FilterItem'][];
-    };
-    WorkflowRunSummary: {
-      /** @description Workflow id. */
-      id: string;
-      /** @description Part of the Workflow identity. Omitted for an unscoped run. */
-      scope?: string;
-      runInvocation: components['schemas']['InvocationV2'];
+      after?: components['schemas']['InvocationListCursorV2'];
     };
     ListWorkflowRunsResponse: {
-      /** @description Workflow runs ordered newest first. */
-      rows: components['schemas']['WorkflowRunSummary'][];
+      /** @description The run invocations, newest first. */
+      rows: components['schemas']['InvocationV2'][];
       limit: number;
-      /** @description True when more matching Workflow runs exist than the bounded response contains. */
-      truncated: boolean;
+      /** @description Present when more runs may follow; send it as `after` to load them. */
+      next?: components['schemas']['InvocationListCursorV2'];
     };
     WorkflowRunDetailsResponse: {
       /** @description The retained canonical run invocation. Omitted when the Workflow identity has retained interactions but its run invocation is unavailable. */
@@ -7661,10 +7656,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: never;
-      path: {
-        /** @description Workflow service name */
-        service: string;
-      };
+      path?: never;
       cookie?: never;
     };
     requestBody: {
@@ -7683,15 +7675,6 @@ export interface operations {
         };
       };
       400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-      /** @description The service is not a Workflow service. */
-      404: {
         headers: {
           [name: string]: unknown;
         };

@@ -1,11 +1,13 @@
-import { createStateFilter } from '@restate/features-state-object-route';
+import {
+  createStateFilter,
+  writeObjectFilters,
+} from '@restate/features-state-object-route';
 import { QueryClause } from '@restate/ui-filter-builder';
 import {
   createWorkflowIdFilter,
   readWorkflowFilters,
   toWorkflowFilters,
   WORKFLOW_FILTER_SCHEMA,
-  writeWorkflowFilters,
 } from './workflows.filters';
 
 describe('Workflow filters', () => {
@@ -59,14 +61,14 @@ describe('Workflow filters', () => {
       },
     ]);
 
-    const migrated = writeWorkflowFilters(searchParams, clauses);
+    const migrated = writeObjectFilters(searchParams, clauses);
     expect(migrated.get('service')).toBe('OrderWorkflow');
     expect(migrated.has('q')).toBe(false);
     expect(migrated.has('filter_id')).toBe(true);
   });
 
   it('keeps a state filter apart from the Workflow ID and scope', () => {
-    const written = writeWorkflowFilters(new URLSearchParams(), [
+    const written = writeObjectFilters(new URLSearchParams(), [
       createStateFilter('id', { operation: 'EQUALS', value: 'done' }),
     ]);
 

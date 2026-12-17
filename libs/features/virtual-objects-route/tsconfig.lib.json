@@ -56,9 +56,6 @@
       "path": "../service-target/tsconfig.lib.json"
     },
     {
-      "path": "../status-chart/tsconfig.lib.json"
-    },
-    {
       "path": "../../data-access/admin-api/tsconfig.lib.json"
     },
     {

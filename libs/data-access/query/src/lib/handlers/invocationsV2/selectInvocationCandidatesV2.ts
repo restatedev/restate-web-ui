@@ -19,6 +19,7 @@ import { invocationIdsMatchingEntryFilters } from './list/invocationIdFilters.js
 import type {
   InvocationCandidate,
   InvocationStatusSelection,
+  InvocationStatusSource,
   VqueueListPartialResult,
 } from './list/types.js';
 import {
@@ -42,6 +43,7 @@ type SelectInvocationCandidatesV2Args = {
   after?: InvocationListCursorV2;
   includeInvocationDetails: boolean;
   limit?: number;
+  invocationStatusSource?: InvocationStatusSource;
 };
 
 export type SelectInvocationCandidatesV2Result =
@@ -131,6 +133,7 @@ export async function selectInvocationCandidatesV2(
     after,
     includeInvocationDetails,
     limit = INVOCATIONS_V2_LIMIT,
+    invocationStatusSource,
   }: SelectInvocationCandidatesV2Args,
 ): Promise<SelectInvocationCandidatesV2Result> {
   const filterError = validateInvocationFiltersV2(filters);
@@ -153,7 +156,12 @@ export async function selectInvocationCandidatesV2(
   );
   if (fieldAvailabilityError) return { error: fieldAvailabilityError };
 
-  const queryPlan = createVqueueListQueryPlan(filters, sort, context.features);
+  const queryPlan = createVqueueListQueryPlan(
+    filters,
+    sort,
+    context.features,
+    invocationStatusSource,
+  );
   const invocationIds = await invocationIdsMatchingEntryFilters(
     context,
     filters,
@@ -168,13 +176,15 @@ export async function selectInvocationCandidatesV2(
       needsCursorBound: true,
     };
   }
-  const indexedCandidates = await selectInvocationCandidatesFromIndexes(
-    context,
-    filters,
-    sort,
-    candidateLimit,
-    after,
-  );
+  const indexedCandidates = invocationStatusSource
+    ? undefined
+    : await selectInvocationCandidatesFromIndexes(
+        context,
+        filters,
+        sort,
+        candidateLimit,
+        after,
+      );
   if (indexedCandidates) {
     const isCapped = indexedCandidates.length >= candidateLimit;
     const readUpTo = isCapped

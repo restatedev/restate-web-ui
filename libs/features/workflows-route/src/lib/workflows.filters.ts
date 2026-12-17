@@ -3,7 +3,6 @@ import {
   KEY_FILTER_OPERATIONS,
   readStateFilters,
   scopeFilterSchema,
-  setStateFilters,
   stateFilterSchema,
   toIdentityFilterItems,
   toStateFilterItems,
@@ -13,7 +12,6 @@ import {
   readFilterClauses,
   type QueryClauseSchema,
   type QueryClauseType,
-  writeFilterClauses,
 } from '@restate/ui-filter-builder';
 
 type WorkflowRunFilterItem = components['schemas']['WorkflowRunFilterItem'];
@@ -53,19 +51,6 @@ export function readWorkflowFilters(searchParams: URLSearchParams) {
   if (clauses.length > 0) return clauses;
   const legacyFilter = createWorkflowIdFilter(searchParams.get('q') ?? '');
   return legacyFilter ? [legacyFilter] : [];
-}
-
-export function writeWorkflowFilters(
-  searchParams: URLSearchParams,
-  clauses: QueryClause<QueryClauseType>[],
-) {
-  const next = writeFilterClauses(
-    searchParams,
-    clauses.filter(({ type }) => type !== 'KEY_VALUE'),
-  );
-  setStateFilters(next, clauses);
-  next.delete('q');
-  return next;
 }
 
 export function toWorkflowFilters(clauses: QueryClause<QueryClauseType>[]) {

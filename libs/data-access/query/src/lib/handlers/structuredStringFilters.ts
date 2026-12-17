@@ -94,12 +94,11 @@ export function parseStructuredStringFilters<Field extends string>(
   return { filters: parsed };
 }
 
-export function structuredStringFilterClause<Field extends string>(
+export function structuredStringFilterConditions<Field extends string>(
   filters: StructuredStringFilter<Field>[],
   expressions: Record<Field, string | StructuredStringFilterExpression>,
 ) {
-  if (filters.length === 0) return '';
-  const predicates = filters.map((filter) => {
+  return filters.map((filter) => {
     const configuration = expressions[filter.field];
     const expression =
       typeof configuration === 'string'
@@ -129,5 +128,12 @@ export function structuredStringFilterClause<Field extends string>(
         return `${expression} ${filter.operation}`;
     }
   });
-  return `\n      AND ${predicates.join('\n      AND ')}`;
+}
+
+export function structuredStringFilterClause<Field extends string>(
+  ...args: Parameters<typeof structuredStringFilterConditions<Field>>
+) {
+  return structuredStringFilterConditions(...args)
+    .map((condition) => `\n      AND ${condition}`)
+    .join('');
 }

@@ -1338,22 +1338,13 @@
         }
       }
     },
-    "/query/workflows/{service}/runs": {
+    "/query/workflows": {
       "post": {
         "tags": ["query-workflows"],
         "summary": "List Workflow runs",
-        "description": "Returns a bounded, newest-first set of retained runs for one Workflow service. Only invocations targeting the service's run handler are included; interaction invocations are excluded.",
+        "description": "Returns the retained runs of the given Workflow services, newest first, one page at a time. Only invocations of the run handlers are included; interaction invocations are excluded. Names that are not Workflow services are ignored.",
         "operationId": "list_workflow_runs",
         "security": [],
-        "parameters": [
-          {
-            "name": "service",
-            "in": "path",
-            "description": "Workflow service name",
-            "required": true,
-            "schema": { "type": "string" }
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1377,16 +1368,6 @@
           },
           "400": {
             "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The service is not a Workflow service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4482,11 +4463,16 @@
       },
       "ListWorkflowRunsRequest": {
         "type": "object",
+        "required": ["services"],
         "properties": {
-          "search": {
-            "type": "string",
-            "maxLength": 256,
-            "description": "Substring matched against the Workflow id and scope."
+          "services": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "statuses": {
+            "type": "array",
+            "description": "Only runs with one of these statuses. Leave it out for every status.",
+            "items": { "$ref": "#/components/schemas/InvocationStatus" }
           },
           "filters": {
             "type": "array",
@@ -4498,41 +4484,27 @@
             "type": "array",
             "description": "The field is the state key. A text value also matches the same JSON string.",
             "items": { "$ref": "#/components/schemas/FilterItem" }
-          }
-        }
-      },
-      "WorkflowRunSummary": {
-        "type": "object",
-        "required": ["id", "runInvocation"],
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Workflow id."
           },
-          "scope": {
-            "type": "string",
-            "description": "Part of the Workflow identity. Omitted for an unscoped run."
-          },
-          "runInvocation": {
-            "$ref": "#/components/schemas/InvocationV2"
+          "after": {
+            "$ref": "#/components/schemas/InvocationListCursorV2"
           }
         }
       },
       "ListWorkflowRunsResponse": {
         "type": "object",
-        "required": ["rows", "limit", "truncated"],
+        "required": ["rows", "limit"],
         "properties": {
           "rows": {
             "type": "array",
-            "description": "Workflow runs ordered newest first.",
-            "items": {
-              "$ref": "#/components/schemas/WorkflowRunSummary"
-            }
+            "description": "The run invocations, newest first.",
+            "items": { "$ref": "#/components/schemas/InvocationV2" }
           },
           "limit": { "type": "integer" },
-          "truncated": {
-            "type": "boolean",
-            "description": "True when more matching Workflow runs exist than the bounded response contains."
+          "next": {
+            "allOf": [
+              { "$ref": "#/components/schemas/InvocationListCursorV2" }
+            ],
+            "description": "Present when more runs may follow; send it as `after` to load them."
           }
         }
       },

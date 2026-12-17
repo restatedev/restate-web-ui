@@ -1,8 +1,7 @@
 import {
-  isServiceStateQuery,
-  useListWorkflowRuns,
+  useFindWorkflowRuns,
+  useServiceCatalog,
 } from '@restate/data-access-admin-api-hooks';
-import type { components } from '@restate/data-access-admin-api-spec';
 import { Actions } from '@restate/features-invocation-route';
 import {
   INVOCATION_TABLE_COLUMN_CONFIG,
@@ -12,17 +11,31 @@ import {
   InvocationTableLookContext,
   Status,
 } from '@restate/features-invocation-ui';
-import { RefreshButton } from '@restate/features-invocations-route';
+import {
+  BatchBannerCell,
+  type BatchBannerRow,
+  isBatchBannerRow,
+  LoadMoreButton,
+  type LoadMoreState,
+  RefreshButton,
+  withBatchBanners,
+} from '@restate/features-invocations-route';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
+  ALL_SERVICES,
+  ALL_STATUSES,
   canExpandState,
   expandedStateIds,
+  getFilteredObject,
+  preferFilteredScope,
+  SERVICE_QUERY_PARAM,
   StateEntryRows,
-  stateObjectId,
   StatePreviewContent,
   StateRowKey,
-  useStatePreviews,
+  useServiceNav,
+  useStatusNav,
   withStateValueFilter,
+  writeObjectFilters,
 } from '@restate/features-state-object-route';
 import {
   workflowRunHref,
@@ -42,40 +55,54 @@ import {
   useFilterBuilder,
 } from '@restate/ui-filter-builder';
 import { IconName } from '@restate/ui-icons';
-import { getHrefWithQueryParams } from '@restate/ui-link';
+import { getHrefWithQueryParams, Link } from '@restate/ui-link';
 import {
   Rail,
   RailLayout,
   RailMain,
   RailNav,
   RailNavPicker,
-  type RailNavGroup,
   useIsRailVisible,
 } from '@restate/ui-rail';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
+import { formatNumber } from '@restate/util-intl';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
-import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Key } from 'react-aria-components';
 import { Form, useNavigate, useSearchParams } from 'react-router';
+import { useWorkflowRunList, type WorkflowRunRow } from './useWorkflowRunList';
 import {
+  createWorkflowIdFilter,
   readWorkflowFilters,
   toWorkflowFilters,
   WORKFLOW_FILTER_SCHEMA,
-  writeWorkflowFilters,
 } from './workflows.filters';
-import { workflowIdentityFromOpenDraft } from './workflows.open';
+import { readWorkflowStatus, WORKFLOW_STATUSES } from './workflows.search';
 
 const toolbarStyles = tv({
   slots: {
     root: 'flex w-full min-w-0 flex-wrap items-start justify-end gap-2',
-    form: 'min-w-0 flex-[1_1_10rem] max-sm:basis-32',
+    form: 'min-w-0 flex-[1_1_10rem]',
   },
 });
 
-type WorkflowRunSummary = components['schemas']['WorkflowRunSummary'];
+const tableStyles = tv({
+  slots: {
+    row: 'bg-transparent [content-visibility:auto]',
+    error: 'w-full',
+    openRun: 'max-w-full',
+    openRunLabel: 'block max-w-full truncate',
+    footer:
+      'flex items-center justify-end gap-3 px-4 pt-3 pb-2 text-xs text-subtle',
+    footerCount: 'font-medium text-tertiary',
+  },
+  variants: {
+    isBanner: { true: { row: 'cursor-default' } },
+  },
+});
+
 type ColumnId =
   | 'identity'
   | 'status'
@@ -84,11 +111,6 @@ type ColumnId =
   | 'limit_key'
   | 'invocation'
   | 'actions';
-
-interface WorkflowRunRow extends Omit<WorkflowRunSummary, 'id'> {
-  id: string;
-  workflowId: string;
-}
 
 const COLUMNS = [
   {
@@ -116,7 +138,7 @@ const COLUMNS = [
   {
     id: 'invocation',
     name: 'Invocation',
-    defaultWidth: 140,
+    defaultWidth: 124,
     minWidth: 120,
   },
   {
@@ -127,53 +149,70 @@ const COLUMNS = [
   },
 ] satisfies PanelTableColumn<ColumnId>[];
 
-const COLUMNS_WITHOUT_LIMIT_KEY = COLUMNS.filter(
-  ({ id }) => id !== 'limit_key',
-);
-
-function workflowIdentity(
-  service: string,
-  run: WorkflowRunRow,
-): WorkflowRunIdentity {
-  return {
-    service,
-    id: run.workflowId,
-    ...(run.scope !== undefined ? { scope: run.scope } : {}),
-  };
+function getColumns(showsService: boolean, hasLimitKeys: boolean) {
+  return COLUMNS.filter(({ id }) => hasLimitKeys || id !== 'limit_key').map(
+    (column): PanelTableColumn<ColumnId> =>
+      showsService && column.id === 'identity'
+        ? { ...column, defaultWidth: 284 }
+        : column,
+  );
 }
 
-function workflowRunRouteHref(
-  baseUrl: string,
-  identity: WorkflowRunIdentity,
-  searchParams: URLSearchParams,
-) {
-  return getHrefWithQueryParams({
-    href: workflowRunHref(baseUrl, identity),
-    preserveQueryParams: PRESERVED_QUERY_PARAMS,
-    searchParams,
-  });
-}
-
-export function WorkflowRuns({
+function toIdentity({
   service,
-  serviceGroups = [],
-  hasServices = true,
-  isServicesPending = false,
-  servicesError = null,
+  key,
+  scope,
 }: {
   service: string;
-  serviceGroups?: RailNavGroup[];
-  hasServices?: boolean;
-  isServicesPending?: boolean;
-  servicesError?: Error | null;
-}) {
-  const isRailVisible = useIsRailVisible();
-  const hasServiceNav =
-    serviceGroups.length > 0 && (isServicesPending || hasServices);
+  key: string;
+  scope?: string;
+}): WorkflowRunIdentity {
+  return { service, id: key, ...(scope !== undefined ? { scope } : {}) };
+}
+
+export interface WorkflowRunsProps {
+  service?: string;
+}
+
+export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const { baseUrl } = useRestateContext();
+  const isRailVisible = useIsRailVisible();
+  const {
+    data: serviceData,
+    isPending: isCatalogPending,
+    error: catalogError,
+  } = useServiceCatalog();
+  const isServicesPending = !fixedService && isCatalogPending;
+  const servicesError = fixedService ? null : catalogError;
+  const services = useMemo(
+    () =>
+      fixedService
+        ? [fixedService]
+        : Array.from(serviceData.values())
+            .filter(({ ty }) => ty === 'Workflow')
+            .map(({ name }) => name)
+            .sort((a, b) => a.localeCompare(b)),
+    [fixedService, serviceData],
+  );
+  const requestedService =
+    fixedService ?? searchParams.get(SERVICE_QUERY_PARAM) ?? ALL_SERVICES;
+  const showsService =
+    !fixedService && (!requestedService || services.length <= 1);
+  const isUnknownService =
+    Boolean(requestedService) &&
+    !services.includes(requestedService) &&
+    !isServicesPending &&
+    !servicesError;
+  const shownServices = useMemo(
+    () =>
+      requestedService
+        ? services.filter((name) => name === requestedService)
+        : services,
+    [requestedService, services],
+  );
+
   const searchString = searchParams.toString();
   const committedFilters = useMemo(
     () => readWorkflowFilters(new URLSearchParams(searchString)),
@@ -193,113 +232,167 @@ export function WorkflowRuns({
       0,
     );
   }, []);
+  const applyFilters = useCallback(
+    (clauses: typeof committedFilters) =>
+      setSearchParams((current) => writeObjectFilters(current, clauses), {
+        preventScrollReset: true,
+      }),
+    [setSearchParams],
+  );
   const { filters, stateFilters } = useMemo(
     () => toWorkflowFilters(committedFilters),
     [committedFilters],
   );
   const hasFilters = committedFilters.length > 0;
-  const openScope = filters.find(
-    ({ field, operation }) => field === 'scope' && operation === 'EQUALS',
-  )?.value;
-  const openRun = useCallback(
+  const status = readWorkflowStatus(searchParams);
+  const isFiltered = hasFilters || status !== undefined;
+
+  const list = useWorkflowRunList({
+    services: shownServices,
+    filters,
+    stateFilters,
+    statuses: status?.statuses,
+  });
+  const { rows, states, loadMore, refetch } = list;
+  const error = servicesError ?? list.error;
+
+  const statusGroups = useStatusNav(WORKFLOW_STATUSES);
+  const serviceGroups = useServiceNav(services);
+  const hasServiceNav =
+    !fixedService && (isServicesPending || services.length > 1);
+
+  const rowHref = useCallback(
+    (run: Parameters<typeof toIdentity>[0]) =>
+      getHrefWithQueryParams({
+        href: workflowRunHref(baseUrl, toIdentity(run)),
+        preserveQueryParams: PRESERVED_QUERY_PARAMS,
+        searchParams: new URLSearchParams(searchString),
+      }),
+    [baseUrl, searchString],
+  );
+  const filterByValue = useCallback(
+    (stateKey: string, value: string) =>
+      applyFilters(withStateValueFilter(committedFilters, stateKey, value)),
+    [applyFilters, committedFilters],
+  );
+  const findRuns = useFindWorkflowRuns();
+  const [isOpening, setIsOpening] = useState(false);
+  const openRequestRef = useRef(0);
+  useEffect(
+    () => () => {
+      openRequestRef.current += 1;
+      setIsOpening(false);
+    },
+    [fixedService, searchString],
+  );
+  const openOrFilter = useCallback(
     (input: string) => {
-      const identity = workflowIdentityFromOpenDraft(service, {
-        id: input,
-        scope: openScope ?? '',
-      });
-      if (!identity) return false;
-      navigate(workflowRunRouteHref(baseUrl, identity, searchParams));
+      const clause = createWorkflowIdFilter(input);
+      if (!clause) return false;
+      openRequestRef.current += 1;
+      const request = openRequestRef.current;
+      setIsOpening(true);
+      void findRuns(shownServices, input.trim())
+        .catch(() => [])
+        .then((matches) => {
+          if (request !== openRequestRef.current) return;
+          setIsOpening(false);
+          const [match, ...others] = preferFilteredScope(matches, filters);
+          if (match && others.length === 0) {
+            navigate(rowHref(match));
+          } else {
+            applyFilters([
+              ...committedFilters.filter(({ id }) => id !== clause.id),
+              clause,
+            ]);
+          }
+        });
       return true;
     },
-    [baseUrl, navigate, openScope, searchParams, service],
+    [
+      applyFilters,
+      committedFilters,
+      filters,
+      findRuns,
+      navigate,
+      rowHref,
+      shownServices,
+    ],
   );
-  const {
-    data,
-    dataUpdatedAt,
-    error: runsError,
-    isFetching: isRunsFetching,
-    isPending: isRunsPending,
-    refetch: refetchRuns,
-  } = useListWorkflowRuns(
-    service,
-    {
-      ...(filters.length > 0 ? { filters } : {}),
-      ...(stateFilters.length > 0 ? { stateFilters } : {}),
-    },
-    {
-      enabled: Boolean(service),
-      refetchOnMount: true,
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      staleTime: 0,
-    },
-  );
-  const items = useMemo<WorkflowRunRow[]>(
-    () =>
-      (data?.rows ?? []).map((row) => ({
-        ...row,
-        id: stateObjectId({ service, key: row.id, scope: row.scope }),
-        workflowId: row.id,
-      })),
-    [data?.rows, service],
-  );
-  const { states, refetch: refetchStates } = useStatePreviews(
-    useMemo(
-      () => [
-        items.map(({ workflowId, scope }) => ({
-          service,
-          key: workflowId,
-          scope,
-        })),
-      ],
-      [items, service],
-    ),
-  );
-  const hasLimitKeys = items.some(({ runInvocation }) =>
-    Boolean(runInvocation.limit_key),
-  );
+
   const [openKeys, setOpenKeys] = useState<Set<Key>>(() => new Set());
   const expandedKeys = useMemo(
     () => expandedStateIds(openKeys, states),
     [openKeys, states],
   );
-  const filterByValue = useCallback(
-    (stateKey: string, value: string) =>
-      setSearchParams(
-        (current) =>
-          writeWorkflowFilters(
-            current,
-            withStateValueFilter(committedFilters, stateKey, value),
-          ),
-        { preventScrollReset: true },
-      ),
-    [committedFilters, setSearchParams],
+
+  const loadMoreState = useMemo<LoadMoreState | undefined>(
+    () =>
+      list.hasNextPage
+        ? {
+            isAvailable: true,
+            isLoading: list.isLoadingMore,
+            isBusy: list.isFetching && !list.isLoadingMore,
+            isPaused: list.isLastPageShort,
+            error: list.loadMoreError,
+          }
+        : undefined,
+    [
+      list.hasNextPage,
+      list.isFetching,
+      list.isLastPageShort,
+      list.isLoadingMore,
+      list.loadMoreError,
+    ],
   );
-  const isLoading = isServicesPending || (Boolean(service) && isRunsPending);
-  const error = servicesError ?? runsError;
+  const tableItems = useMemo<(WorkflowRunRow | BatchBannerRow)[]>(
+    () => withBatchBanners(list.pages, loadMoreState),
+    [list.pages, loadMoreState],
+  );
+  const bannerIds = useMemo(
+    () => tableItems.filter(isBatchBannerRow).map(({ id }) => id),
+    [tableItems],
+  );
+  const filteredRun = getFilteredObject(shownServices, filters, 'id');
+
+  const hasLimitKeys = rows.some(({ invocation }) =>
+    Boolean(invocation.limit_key),
+  );
+  const columns = useMemo(
+    () => getColumns(showsService, hasLimitKeys),
+    [hasLimitKeys, showsService],
+  );
+  const columnSet = `workflow-runs${showsService ? '-all' : ''}${hasLimitKeys ? '-limit-key' : ''}`;
+
   const toolbar = toolbarStyles();
+  const s = tableStyles();
 
   return (
     <>
       <ContentPanelToolbar variant="search">
         <div className={toolbar.root()}>
-          {hasServiceNav && !isRailVisible && (
-            <RailNavPicker
-              groups={serviceGroups}
-              selectedId={service}
-              aria-label="Service"
-            />
+          {!isRailVisible && (
+            <>
+              <RailNavPicker
+                groups={statusGroups}
+                selectedId={status?.id ?? ALL_STATUSES}
+                aria-label="Status"
+              />
+              {hasServiceNav && (
+                <RailNavPicker
+                  groups={serviceGroups}
+                  selectedId={requestedService}
+                  aria-label="Service"
+                />
+              )}
+            </>
           )}
           <Form
             ref={formRef}
             className={toolbar.form()}
             onSubmit={(event) => {
               event.preventDefault();
-              const next = writeWorkflowFilters(
-                searchParams,
-                filterQuery.items,
-              );
-              setSearchParams(next, { preventScrollReset: true });
+              applyFilters(filterQuery.items);
             }}
           >
             <FilterBuilder
@@ -312,104 +405,85 @@ export function WorkflowRuns({
                 align="start"
                 placeholder="Filter, or open by workflow ID…"
                 title="Workflow filters"
-                disabled={!service}
-                onInputSubmit={openRun}
+                onInputSubmit={openOrFilter}
                 onItemRemove={scheduleSubmit}
-                onClear={
-                  hasFilters
-                    ? () =>
-                        setSearchParams(
-                          writeWorkflowFilters(searchParams, []),
-                          {
-                            preventScrollReset: true,
-                          },
-                        )
-                    : undefined
-                }
+                onClear={hasFilters ? () => applyFilters([]) : undefined}
               />
             </FilterBuilder>
           </Form>
           <RefreshButton
-            isFetching={isRunsFetching}
+            isFetching={list.isFetching || isOpening}
             label="Refresh Workflows"
-            disabled={!service}
-            onClick={() => {
-              void refetchRuns();
-              refetchStates();
-              void queryClient.invalidateQueries({
-                predicate: (query) => isServiceStateQuery(query, service),
-              });
-            }}
+            onClick={() => void refetch()}
           />
         </div>
       </ContentPanelToolbar>
       <ContentPanelBody>
         <RailLayout>
-          {hasServiceNav && (
-            <Rail aria-label="Services" resizeLabel="Resize services">
+          <Rail aria-label="Filters" resizeLabel="Resize filters">
+            <RailNav
+              variant="filter"
+              groups={statusGroups}
+              selectedId={status?.id ?? ALL_STATUSES}
+            />
+            {hasServiceNav && (
               <RailNav
+                variant="filter"
                 groups={serviceGroups}
-                selectedId={service}
+                selectedId={requestedService}
                 isLoading={isServicesPending}
                 searchLabel="Find a service"
                 emptyLabel={(query) => <>No service matches “{query}”</>}
               />
-            </Rail>
-          )}
+            )}
+          </Rail>
           <RailMain bottomSpace>
             <ContentPanelSection flush>
-              <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
+              <SnapshotTimeProvider lastSnapshot={list.dataUpdatedAt}>
                 <InvocationTableLookContext.Provider value="compact">
                   <PanelTable
+                    key={columnSet}
                     aria-label="Workflow runs"
-                    key={hasLimitKeys ? 'limit-key' : 'default'}
-                    columns={hasLimitKeys ? COLUMNS : COLUMNS_WITHOUT_LIMIT_KEY}
-                    columnWidthsStorageKey={
-                      hasLimitKeys
-                        ? 'workflow-runs-limit-key-user-col-widths-v3'
-                        : 'workflow-runs-user-col-widths-v3'
-                    }
-                    items={items}
+                    columns={columns}
+                    columnWidthsStorageKey={`${columnSet}-user-col-widths-v3`}
+                    items={tableItems}
+                    disabledKeys={bannerIds}
                     treeColumn="identity"
                     expandedKeys={expandedKeys}
                     onExpandedChange={(keys) => setOpenKeys(new Set(keys))}
-                    renderChildRows={(item, tableColumns) => {
-                      const state = states.get(item.id);
-                      return canExpandState(state) ? (
+                    renderChildRows={(row, tableColumns) => {
+                      if (isBatchBannerRow(row)) return null;
+                      const state = states.get(row.id);
+                      if (!canExpandState(state)) return null;
+                      return (
                         <StateEntryRows
-                          rowId={item.id}
-                          service={service}
-                          serviceKey={item.workflowId}
-                          scope={item.scope}
+                          rowId={row.id}
+                          service={row.service}
+                          serviceKey={row.key}
+                          scope={row.scope}
                           state={state}
                           columns={tableColumns}
-                          isExpanded={expandedKeys.has(item.id)}
+                          isExpanded={expandedKeys.has(row.id)}
                           onFilter={filterByValue}
                         />
-                      ) : null;
+                      );
                     }}
-                    isLoading={isLoading}
-                    numOfRows={Math.max(items.length, 6)}
+                    rowClassName={(row) =>
+                      s.row({ isBanner: isBatchBannerRow(row) })
+                    }
+                    isLoading={isServicesPending || list.isPending}
+                    numOfRows={Math.max(rows.length, 6)}
                     bodyDependencies={[
-                      service,
                       searchString,
-                      isRunsPending,
                       error,
+                      isUnknownService,
                       expandedKeys,
                       states,
                     ]}
                     rowDependencies={[expandedKeys, states]}
                     onRowAction={(rowId) => {
-                      const item = items.find(({ id }) => id === String(rowId));
-                      if (item) {
-                        navigate(
-                          workflowRunRouteHref(
-                            baseUrl,
-                            workflowIdentity(service, item),
-                            searchParams,
-                          ),
-                        );
-                      }
+                      const row = rows.find(({ id }) => id === rowId);
+                      if (row) navigate(rowHref(row));
                     }}
                     emptyPlaceholder={
                       error ? (
@@ -418,131 +492,141 @@ export function WorkflowRuns({
                           intent="danger"
                           title="Couldn’t load Workflows"
                         >
-                          <ErrorBanner error={error} className="w-full" />
+                          <ErrorBanner error={error} className={s.error()} />
                         </EmptyState>
-                      ) : !hasServices ? (
+                      ) : isUnknownService ? (
+                        <EmptyState
+                          icon={IconName.Workflow}
+                          title={`No Workflow service named “${requestedService}”`}
+                          description="It may have been renamed, or its deployment was removed."
+                        />
+                      ) : isFiltered ? (
+                        <EmptyState
+                          icon={IconName.Search}
+                          title="No runs match this filter"
+                          description="Try adjusting the active filters."
+                        >
+                          {filteredRun && (
+                            <Link
+                              variant="secondary-button"
+                              href={rowHref(filteredRun)}
+                              className={s.openRun()}
+                            >
+                              <span className={s.openRunLabel()}>
+                                Open “{filteredRun.key}”
+                              </span>
+                            </Link>
+                          )}
+                        </EmptyState>
+                      ) : services.length > 0 ? (
+                        <EmptyState
+                          icon={IconName.Workflow}
+                          title="No Workflow runs found"
+                          description="Runs appear after a Workflow has been invoked."
+                        />
+                      ) : (
                         <EmptyState
                           icon={IconName.Workflow}
                           title="No Workflows registered"
                           description="Registered Workflow services will appear here."
                         />
-                      ) : (
-                        <EmptyState
-                          icon={
-                            hasFilters ? IconName.Search : IconName.Workflow
-                          }
-                          title={
-                            hasFilters
-                              ? 'No runs match this filter'
-                              : 'No Workflow runs found'
-                          }
-                          description={
-                            hasFilters
-                              ? 'Try adjusting the active filters.'
-                              : 'Runs appear after a Workflow has been invoked.'
-                          }
-                        />
                       )
                     }
-                    renderCell={(item, column) => {
-                      const invocation = item.runInvocation;
-                      if (column.id === 'status') {
+                    renderCell={(row, column) => {
+                      if (isBatchBannerRow(row)) {
                         return (
-                          <Cell>
-                            <Status invocation={invocation} />
-                          </Cell>
-                        );
-                      }
-                      if (column.id === 'createdAt') {
-                        return (
-                          <Cell>
-                            <InvocationTableDate
-                              value={invocation.created_at}
-                              tooltipTitle="Run created at"
-                            />
-                          </Cell>
-                        );
-                      }
-                      if (column.id === 'state') {
-                        return (
-                          <Cell>
-                            {!expandedKeys.has(item.id) && (
-                              <StatePreviewContent
-                                state={states.get(item.id)}
-                              />
-                            )}
-                          </Cell>
-                        );
-                      }
-                      if (column.id === 'invocation') {
-                        return (
-                          <Cell overflow="visible">
-                            <InvocationId
-                              id={invocation.id}
-                              truncateInMiddle
-                              popover={false}
-                            />
-                          </Cell>
-                        );
-                      }
-                      if (column.id === 'limit_key') {
-                        return (
-                          <InvocationTableCell
-                            column={column.id}
-                            className="align-middle"
-                            row={invocation}
-                            invocation={invocation}
+                          <BatchBannerCell
+                            key={column.id}
+                            banner={row.batchBanner}
+                            hasContent={column.id === 'identity'}
+                            onLoadMore={loadMore}
                           />
                         );
                       }
-                      if (column.id === 'actions') {
-                        return (
-                          <Cell align="top" overflow="visible">
-                            <Actions invocation={invocation} />
-                          </Cell>
-                        );
-                      }
-                      const identity = workflowIdentity(service, item);
-                      return (
-                        <Cell overflow="visible">
-                          <StateRowKey state={states.get(item.id)}>
-                            <WorkflowRunTarget
-                              identity={identity}
-                              href={workflowRunRouteHref(
-                                baseUrl,
-                                identity,
-                                searchParams,
+                      const { invocation } = row;
+                      const state = states.get(row.id);
+                      switch (column.id) {
+                        case 'status':
+                          return (
+                            <Cell>
+                              <Status invocation={invocation} />
+                            </Cell>
+                          );
+                        case 'createdAt':
+                          return (
+                            <Cell>
+                              <InvocationTableDate
+                                value={invocation.created_at}
+                                tooltipTitle="Run created at"
+                              />
+                            </Cell>
+                          );
+                        case 'state':
+                          return (
+                            <Cell>
+                              {!expandedKeys.has(row.id) && (
+                                <StatePreviewContent state={state} />
                               )}
-                              showService={false}
-                              density="tight"
-                              containerClassName="max-w-full min-w-0"
+                            </Cell>
+                          );
+                        case 'invocation':
+                          return (
+                            <Cell overflow="visible">
+                              <InvocationId
+                                id={invocation.id}
+                                truncateInMiddle
+                                popover={false}
+                              />
+                            </Cell>
+                          );
+                        case 'limit_key':
+                          return (
+                            <InvocationTableCell
+                              column={column.id}
+                              className="align-middle"
+                              row={invocation}
+                              invocation={invocation}
                             />
-                          </StateRowKey>
-                        </Cell>
-                      );
+                          );
+                        case 'actions':
+                          return (
+                            <Cell align="top" overflow="visible">
+                              <Actions invocation={invocation} />
+                            </Cell>
+                          );
+                        default:
+                          return (
+                            <Cell overflow="visible">
+                              <StateRowKey state={state}>
+                                <WorkflowRunTarget
+                                  identity={toIdentity(row)}
+                                  href={rowHref(row)}
+                                  showService={showsService}
+                                  density="tight"
+                                  containerClassName="max-w-full min-w-0"
+                                />
+                              </StateRowKey>
+                            </Cell>
+                          );
+                      }
                     }}
                   />
                 </InvocationTableLookContext.Provider>
               </SnapshotTimeProvider>
-              {data && (
-                <div className="flex justify-end px-4 pt-3 pb-2 text-xs text-subtle">
-                  {data.truncated ? (
-                    <span>
-                      Showing the{' '}
-                      <span className="font-medium text-tertiary">
-                        {data.rows.length}
-                      </span>{' '}
-                      {stateFilters.length > 0 ? 'matching' : 'most recent'}{' '}
-                      runs; more exist.
-                    </span>
-                  ) : (
-                    <span>
-                      <span className="font-medium text-tertiary">
-                        {data.rows.length}
-                      </span>{' '}
-                      {data.rows.length === 1 ? 'run' : 'runs'}
-                    </span>
+              {tableItems.length > 0 && (
+                <div className={s.footer()}>
+                  {loadMoreState && (
+                    <LoadMoreButton
+                      state={loadMoreState}
+                      onLoadMore={loadMore}
+                    />
                   )}
+                  <span>
+                    <span className={s.footerCount()}>
+                      {formatNumber(rows.length)}
+                    </span>{' '}
+                    {rows.length === 1 ? 'run' : 'runs'}
+                  </span>
                 </div>
               )}
             </ContentPanelSection>

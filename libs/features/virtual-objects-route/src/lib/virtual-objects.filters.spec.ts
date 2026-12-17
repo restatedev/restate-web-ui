@@ -1,16 +1,18 @@
-import { createStateFilter } from '@restate/features-state-object-route';
+import {
+  createStateFilter,
+  getFilteredObject,
+  preferFilteredScope,
+  STATUS_QUERY_PARAM,
+  writeObjectFilters,
+} from '@restate/features-state-object-route';
 import { QueryClause } from '@restate/ui-filter-builder';
 import {
   createVirtualObjectKeyFilter,
   fromStateSectionSearch,
-  getFilteredObject,
-  preferFilteredScope,
   readVirtualObjectFilters,
   toVirtualObjectFilters,
   VIRTUAL_OBJECT_FILTER_SCHEMA,
-  writeVirtualObjectFilters,
 } from './virtual-objects.filters';
-import { STATUS_QUERY_PARAM } from './virtual-objects.search';
 
 function scopeFilter(value: string) {
   const schema = VIRTUAL_OBJECT_FILTER_SCHEMA.find(({ id }) => id === 'scope');
@@ -97,7 +99,7 @@ describe('Virtual Object filters', () => {
       },
     ]);
 
-    const migrated = writeVirtualObjectFilters(searchParams, clauses);
+    const migrated = writeObjectFilters(searchParams, clauses);
     expect(migrated.get('service')).toBe('acme.Cart');
     expect(migrated.has('q')).toBe(false);
     expect(migrated.has('filter_key')).toBe(true);
@@ -110,7 +112,7 @@ describe('Virtual Object filters', () => {
       createStateFilter('key', { operation: 'NOT_EQUALS', value: 'a' }),
       scopeFilter('tenant-a'),
     ];
-    const written = writeVirtualObjectFilters(new URLSearchParams(), clauses);
+    const written = writeObjectFilters(new URLSearchParams(), clauses);
     const read = readVirtualObjectFilters(written);
 
     expect(new Set(read.map(({ id }) => id)).size).toBe(4);
@@ -154,9 +156,7 @@ describe('Virtual Object filters', () => {
       'filter_state.status': '{"operation":"EQUALS","value":"open"}',
     });
 
-    expect(
-      Object.fromEntries(writeVirtualObjectFilters(searchParams, [])),
-    ).toEqual({
+    expect(Object.fromEntries(writeObjectFilters(searchParams, []))).toEqual({
       service: 'acme.Cart',
       [STATUS_QUERY_PARAM]: 'paused',
       sort_field: 'inbox',

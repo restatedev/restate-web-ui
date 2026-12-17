@@ -42,10 +42,14 @@ function invocation(
   };
 }
 
-function createContext(responder: (sql: string) => Record<string, unknown>[]) {
+function createContext(
+  responder: (sql: string) => Record<string, unknown>[],
+  services: Record<string, unknown> = {},
+) {
   const query = vi.fn(async (sql: string) => ({ rows: responder(sql) }));
   const adminApiOwner: Pick<QueryContext, 'adminApi'> = {
-    adminApi: async <T>() => workflowService as T,
+    adminApi: async <T>(path: string) =>
+      (services[path.replace('/services/', '')] ?? workflowService) as T,
   };
   const adminApi = vi.spyOn(adminApiOwner, 'adminApi');
   const context: QueryContext = {
@@ -63,37 +67,66 @@ describe('Workflow query handlers', () => {
     vi.restoreAllMocks();
   });
 
-  it('uses an exact Workflow id predicate', async () => {
-    const { context, query } = createContext(() => []);
+  function listedSql(query: ReturnType<typeof createContext>['query']) {
+    return query.mock.calls
+      .map(([sql]) => sql)
+      .filter((sql) => sql.includes('sys_invocation_status'));
+  }
 
-    const response = await listWorkflowRuns.call(context, 'OrderWorkflow', {
-      filters: [
-        {
-          field: 'id',
-          type: 'STRING',
-          operation: 'EQUALS',
-          value: "Order's",
-        },
-      ],
+  it('lists the runs of every requested service, newest first', async () => {
+    const { adminApi, context, query } = createContext(() => []);
+
+    const response = await listWorkflowRuns.call(context, {
+      services: ['OrderWorkflow', 'acme.Signup'],
     });
 
-    expect(response.status).toBe(200);
-    expect(query.mock.calls.map(([sql]) => sql)).toEqual([
-      `SELECT id
-    FROM sys_invocation_status
-    WHERE target_service_name = 'OrderWorkflow'
-      AND target_service_ty = 'workflow'
-      AND target_handler_name = 'run'
-      AND target_service_key = 'Order''s'
-    ORDER BY created_at DESC NULLS LAST
-    LIMIT 51`,
+    expect(await response.json()).toEqual({ rows: [], limit: 250 });
+    expect(adminApi.mock.calls).toEqual([
+      ['/services/OrderWorkflow'],
+      ['/services/acme.Signup'],
     ]);
+    expect(listedSql(query)).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id,
+              ss.created_at AS created_at
+            FROM sys_invocation_status ss
+            WHERE ss.target_service_name IN ('OrderWorkflow', 'acme.Signup')
+              AND ss.target_handler_name IN ('run')
+            ORDER BY ss.created_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
+  });
+
+  it('narrows the runs to the requested statuses', async () => {
+    const { context, query } = createContext(() => []);
+
+    await listWorkflowRuns.call(context, {
+      services: ['OrderWorkflow'],
+      statuses: ['failed'],
+    });
+
+    expect(listedSql(query)).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id,
+              ss.created_at AS created_at
+            FROM sys_invocation_status ss
+            WHERE (ss.status = 'completed' AND ss.completion_result = 'failure' AND COALESCE(LOWER(ss.completion_failure), '') NOT IN ('[409] killed', '[409] canceled', '[409] cancelled'))
+              AND ss.target_service_name IN ('OrderWorkflow')
+              AND ss.target_handler_name IN ('run')
+            ORDER BY ss.created_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
   });
 
   it('applies structured Workflow id and scope filters', async () => {
     const { context, query } = createContext(() => []);
 
-    const response = await listWorkflowRuns.call(context, 'OrderWorkflow', {
+    const response = await listWorkflowRuns.call(context, {
+      services: ['OrderWorkflow'],
       filters: [
         {
           field: 'id',
@@ -111,23 +144,28 @@ describe('Workflow query handlers', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(query.mock.calls.map(([sql]) => sql)).toEqual([
-      `SELECT id
-    FROM sys_invocation_status
-    WHERE target_service_name = 'OrderWorkflow'
-      AND target_service_ty = 'workflow'
-      AND target_handler_name = 'run'
-      AND LOWER(target_service_key) LIKE '%order''s%'
-      AND scope = 'Tenant-A'
-    ORDER BY created_at DESC NULLS LAST
-    LIMIT 51`,
-    ]);
+    expect(listedSql(query)).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id,
+              ss.created_at AS created_at
+            FROM sys_invocation_status ss
+            WHERE ss.target_service_name IN ('OrderWorkflow')
+              AND ss.target_handler_name IN ('run')
+              AND LOWER(ss.target_service_key) LIKE '%order''s%'
+              AND ss.scope = 'Tenant-A'
+            ORDER BY ss.created_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
   });
 
-  it('narrows the runs to those whose state matches', async () => {
+  it('starts from the matching state when there is one state filter', async () => {
     const { context, query } = createContext(() => []);
 
-    const response = await listWorkflowRuns.call(context, 'OrderWorkflow', {
+    const response = await listWorkflowRuns.call(context, {
+      services: ['OrderWorkflow'],
+      statuses: ['suspended'],
       stateFilters: [
         {
           field: 'step',
@@ -139,121 +177,200 @@ describe('Workflow query handlers', () => {
     });
 
     expect(response.status).toBe(200);
-    expect(query.mock.calls.map(([sql]) => sql)).toEqual([
-      `SELECT MAX(id) AS id, MAX(created_at) AS created_at
-    FROM (
-    SELECT target_service_key, scope, id, created_at, 1 AS source
-    FROM sys_invocation_status
-    WHERE target_service_name = 'OrderWorkflow'
-      AND target_service_ty = 'workflow'
-      AND target_handler_name = 'run'
-      AND target_service_key IS NOT NULL
-    UNION ALL
-    SELECT service_key AS target_service_key, scope, NULL AS id, NULL AS created_at, 2 AS source
-    FROM state
-    WHERE service_name = 'OrderWorkflow'
-      AND key = 'step' AND LOWER(value_utf8) LIKE '%done%'
-    )
-    GROUP BY target_service_key, scope
-    HAVING BIT_OR(source) = 3
-    ORDER BY created_at DESC NULLS LAST
-    LIMIT 51`,
-    ]);
+    expect(listedSql(query)).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id,
+              ss.created_at AS created_at
+            FROM (
+              SELECT service_name, service_key, scope
+              FROM state
+              WHERE service_name IN ('OrderWorkflow')
+                AND ((key = 'step' AND LOWER(value_utf8) LIKE '%done%'))
+            ) st
+            JOIN sys_invocation_status ss
+              ON ss.target_service_name = st.service_name
+              AND ss.target_service_key = st.service_key
+              AND ss.scope IS NOT DISTINCT FROM st.scope
+            WHERE ss.status = 'suspended'
+              AND ss.target_service_name IN ('OrderWorkflow')
+              AND ss.target_handler_name IN ('run')
+            ORDER BY ss.created_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
   });
 
-  it('rejects an unsupported state filter', async () => {
+  it('keeps only the runs whose state matches every filter', async () => {
     const { context, query } = createContext(() => []);
 
-    const response = await listWorkflowRuns.call(context, 'OrderWorkflow', {
+    await listWorkflowRuns.call(context, {
+      services: ['OrderWorkflow'],
+      stateFilters: [
+        { field: 'step', type: 'STRING', operation: 'EQUALS', value: 'done' },
+        { field: 'tier', type: 'STRING', operation: 'EQUALS', value: 'gold' },
+      ],
+    });
+
+    expect(listedSql(query)).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id,
+              ss.created_at AS created_at
+            FROM (
+              SELECT service_name, service_key, scope
+              FROM state
+              WHERE service_name IN ('OrderWorkflow')
+                AND ((key = 'step' AND value_utf8 IN ('done', '"done"')) OR (key = 'tier' AND value_utf8 IN ('gold', '"gold"')))
+              GROUP BY service_name, service_key, scope
+              HAVING BOOL_OR(key = 'step' AND value_utf8 IN ('done', '"done"')) AND BOOL_OR(key = 'tier' AND value_utf8 IN ('gold', '"gold"'))
+            ) st
+            JOIN sys_invocation_status ss
+              ON ss.target_service_name = st.service_name
+              AND ss.target_service_key = st.service_key
+              AND ss.scope IS NOT DISTINCT FROM st.scope
+            WHERE ss.target_service_name IN ('OrderWorkflow')
+              AND ss.target_handler_name IN ('run')
+            ORDER BY ss.created_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
+  });
+
+  it('rejects an unsupported filter before reading anything', async () => {
+    const { adminApi, context, query } = createContext(() => []);
+
+    const badState = await listWorkflowRuns.call(context, {
+      services: ['OrderWorkflow'],
       stateFilters: [
         { field: 'step', type: 'NUMBER', operation: 'GREATER_THAN', value: 1 },
       ],
     });
 
-    expect(response.status).toBe(400);
+    expect(badState.status).toBe(400);
+    expect(adminApi).not.toHaveBeenCalled();
     expect(query).not.toHaveBeenCalled();
   });
 
-  it('lists only Workflow handler runs and overlays VQueue status', async () => {
-    const { adminApi, context, query } = createContext((sql) => {
-      if (sql.includes('FROM sys_invocation_status')) {
-        return [{ id: 'inv_run-1' }, { id: 'inv_run-2' }];
-      }
-      if (sql.includes('FROM sys_invocation\n')) {
-        return [
-          invocation('inv_run-1', 'run', {
-            scope: 'tenant-a',
-            status: 'pending',
-            vqueue_id: 'vq_stored-run-1',
-            limit_key: 'priority/customer',
-          }),
-          invocation('inv_run-2', 'run', {
-            target_service_key: 'order-2',
-            status: 'completed',
-            completion_result: 'success',
-            completed_at: '2026-07-29T10:05:00.000Z',
-          }),
-        ];
-      }
-      return [
-        {
-          entry_id: 'inv_run-1',
-          vqueue_id: 'vq_run-1',
-          stage: 'running',
-          status: 'started',
-          created_at: '2026-07-29T10:00:00.000Z',
-          first_runnable_at: '2026-07-29T10:00:00.000Z',
-        },
-      ];
+  it('reads nothing when none of the services is a Workflow', async () => {
+    const { context, query } = createContext(() => [], {
+      Cart: { name: 'Cart', ty: 'VirtualObject', handlers: [] },
     });
 
-    const response = await listWorkflowRuns.call(context, 'OrderWorkflow', {
-      search: "order%_\\'",
+    const response = await listWorkflowRuns.call(context, {
+      services: ['Cart'],
     });
 
-    expect(adminApi).toHaveBeenCalledWith('/services/OrderWorkflow');
-    expect(query.mock.calls.map(([sql]) => sql)).toMatchInlineSnapshot(`
-      [
-        "SELECT id
-          FROM sys_invocation_status
-          WHERE target_service_name = 'OrderWorkflow'
-            AND target_service_ty = 'workflow'
-            AND target_handler_name = 'run'
-            AND target_service_key IS NOT NULL
-            AND (target_service_key LIKE '%order\\%\\_\\\\''%' OR scope LIKE '%order\\%\\_\\\\''%')
-          ORDER BY created_at DESC NULLS LAST
-          LIMIT 51",
-        "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, last_failure_related_command_type, last_failure_related_command_index, last_failure_related_entry_index, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key
-          FROM sys_invocation
-          WHERE id IN ('inv_run-1', 'inv_run-2')",
-        "SELECT entry_id, vqueue_id, stage, status, next_at, created_at, transitioned_at, first_attempt_at, latest_attempt_at, first_runnable_at, retry_attempts, retry_count_since_last_stored_command, num_attempts, num_errors, deployment FROM sys_vqueue_entry_status WHERE entry_id IN ('inv_run-1', 'inv_run-2')",
-      ]
-    `);
-    expect(await response.json()).toMatchObject({
-      limit: 50,
-      truncated: false,
-      rows: [
-        {
-          id: 'order-1',
-          scope: 'tenant-a',
-          runInvocation: {
-            id: 'inv_run-1',
-            status: 'running',
-            vqueue_id: 'vq_stored-run-1',
-            limit_key: 'priority/customer',
-            vqueue: {
-              vqueue_id: 'vq_run-1',
-              stage: 'running',
-              status: 'started',
-            },
-          },
+    expect(await response.json()).toEqual({ rows: [], limit: 250 });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('shows the live status and leaves out a handler that is not the run handler', async () => {
+    const run = { id: 'inv_run-1', created_at: '2026-07-29T10:00:02.000Z' };
+    const shared = { id: 'inv_shared', created_at: '2026-07-29T10:00:01.000Z' };
+    const { context } = createContext(
+      (sql) => {
+        if (sql.includes('FROM sys_invocation_status')) return [run, shared];
+        if (/FROM sys_invocation\s/.test(sql)) {
+          return [
+            invocation(run.id, 'run', {
+              ...run,
+              scope: 'tenant-a',
+              status: 'pending',
+              vqueue_id: 'vq_stored-run-1',
+              limit_key: 'priority/customer',
+            }),
+            invocation(shared.id, 'run', {
+              ...shared,
+              target_service_name: 'acme.Signup',
+            }),
+          ];
+        }
+        return sql.includes('FROM sys_vqueue_entry_status')
+          ? [
+              {
+                entry_id: run.id,
+                vqueue_id: 'vq_run-1',
+                stage: 'running',
+                status: 'started',
+                created_at: run.created_at,
+                first_runnable_at: run.created_at,
+              },
+            ]
+          : [];
+      },
+      {
+        'acme.Signup': {
+          name: 'acme.Signup',
+          ty: 'Workflow',
+          handlers: [
+            { name: 'start', ty: 'Workflow' },
+            { name: 'run', ty: 'Shared' },
+          ],
         },
-        {
-          id: 'order-2',
-          runInvocation: { id: 'inv_run-2', status: 'succeeded' },
-        },
-      ],
+      },
+    );
+
+    const response = await listWorkflowRuns.call(context, {
+      services: ['OrderWorkflow', 'acme.Signup'],
     });
+
+    const { rows } = await response.json();
+    expect(rows).toHaveLength(1);
+    expect(rows).toMatchObject([
+      {
+        id: run.id,
+        target_service_name: 'OrderWorkflow',
+        target_service_key: 'order-1',
+        scope: 'tenant-a',
+        status: 'running',
+        limit_key: 'priority/customer',
+        vqueue: { vqueue_id: 'vq_run-1', stage: 'running', status: 'started' },
+      },
+    ]);
+  });
+
+  it('continues after the last run of a full page', async () => {
+    const page = Array.from({ length: 250 }, (_, index) => ({
+      id: `inv_${String(index).padStart(3, '0')}`,
+      created_at: '2026-07-29T10:00:00.000Z',
+    }));
+    const { context, query } = createContext((sql) =>
+      sql.includes('FROM sys_invocation_status')
+        ? page
+        : /FROM sys_invocation\s/.test(sql)
+          ? page.map(({ id, created_at }) =>
+              invocation(id, 'run', { created_at }),
+            )
+          : [],
+    );
+
+    const first = await (
+      await listWorkflowRuns.call(context, { services: ['OrderWorkflow'] })
+    ).json();
+    expect(first.rows).toHaveLength(250);
+    expect(first.next).toMatchObject({ value: '2026-07-29T10:00:00.000Z' });
+
+    query.mockClear();
+    await listWorkflowRuns.call(context, {
+      services: ['OrderWorkflow'],
+      after: first.next,
+    });
+    expect(listedSql(query).at(0)).toContain(
+      "ss.created_at <= '2026-07-29T10:00:00.000Z'",
+    );
+  });
+
+  it('routes the list of runs', async () => {
+    const response = await queryRouter(
+      new Request('http://localhost/query/workflows', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ services: [] }),
+      }),
+    );
+
+    expect(await response.json()).toEqual({ rows: [], limit: 250 });
   });
 
   it('uses direct key equality for a scoped run', async () => {

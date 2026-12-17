@@ -1856,35 +1856,71 @@ export function usePreviewState(
 }
 
 export function useListWorkflowRuns(
-  serviceName: string,
-  body: components['schemas']['ListWorkflowRunsRequest'],
-  options?: HookQueryOptions<'/query/workflows/{service}/runs', 'post'>,
+  body: Omit<components['schemas']['ListWorkflowRunsRequest'], 'after'>,
+  options?: { enabled?: boolean },
 ) {
-  const enabled = useAPIStatus();
+  const apiEnabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
-  const queryOptions = adminApi(
-    'query',
-    '/query/workflows/{service}/runs',
-    'post',
-    {
-      baseUrl,
-      resolvedPath: `/query/workflows/${encodeURIComponent(serviceName)}/runs`,
-      parameters: { path: { service: serviceName } },
-      body,
+
+  return useInfiniteQuery({
+    queryKey: ['/query/workflows', { baseUrl, body }],
+    meta: { path: '/query/workflows', method: 'post', isAdmin: true },
+    queryFn: ({ pageParam, signal }) => {
+      const { queryFn, queryKey } = adminApi(
+        'query',
+        '/query/workflows',
+        'post',
+        {
+          baseUrl,
+          body: { ...body, ...(pageParam ? { after: pageParam } : {}) },
+        },
+      );
+      return queryFn({
+        signal,
+        queryKey,
+        meta: undefined,
+      } as Parameters<typeof queryFn>[0]);
     },
-  );
-
-  const results = useQuery({
-    ...queryOptions,
-    ...options,
-    enabled: Boolean(serviceName) && options?.enabled !== false && enabled,
+    initialPageParam: undefined as
+      | components['schemas']['InvocationListCursorV2']
+      | undefined,
+    getNextPageParam: (lastPage) => lastPage?.next,
+    ...LIST_QUERY_OPTIONS,
+    enabled: options?.enabled !== false && apiEnabled,
   });
+}
 
-  return {
-    ...results,
-    queryKey: queryOptions.queryKey,
-    isPending: results.isPending || !enabled,
-  };
+export function useFindWorkflowRuns() {
+  const baseUrl = useAdminBaseUrl();
+  const queryClient = useQueryClient();
+
+  return useCallback(
+    async (
+      services: string[],
+      id: string,
+    ): Promise<components['schemas']['VirtualObjectIdentity'][]> => {
+      const response = await queryClient.fetchQuery({
+        ...adminApi('query', '/query/workflows', 'post', {
+          baseUrl,
+          body: {
+            services,
+            filters: [
+              { field: 'id', type: 'STRING', operation: 'EQUALS', value: id },
+            ],
+          },
+        }),
+        staleTime: 0,
+      });
+      return (response?.rows ?? []).map(
+        ({ target_service_name, target_service_key, scope }) => ({
+          service: target_service_name,
+          key: target_service_key ?? id,
+          ...(typeof scope === 'string' ? { scope } : {}),
+        }),
+      );
+    },
+    [baseUrl, queryClient],
+  );
 }
 
 export function useGetWorkflowRun(

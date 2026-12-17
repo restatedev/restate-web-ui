@@ -19,7 +19,7 @@ vi.mock('@restate/data-access-admin-api', () => ({
 }));
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
   isServiceStateQuery: () => true,
-  isVirtualObjectListQuery: () => true,
+  isObjectListQuery: () => true,
   useListVirtualObjectInstances: (
     request: unknown,
     options: { enabled?: boolean },
