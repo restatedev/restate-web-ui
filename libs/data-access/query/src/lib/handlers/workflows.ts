@@ -16,9 +16,10 @@ import {
   parseStructuredStringFilters,
   structuredStringFilterClause,
 } from './structuredStringFilters.js';
+import { readsInvocationEntryIndexes } from '../uiFeatures.js';
 
 const WORKFLOW_RUN_LIMIT = 250;
-const WORKFLOW_RUN_QUERY_LIMIT = WORKFLOW_RUN_LIMIT + 1;
+const INDEXED_FILTER_WORKFLOW_RUN_LIMIT = 50;
 const RECENT_INVOCATION_LIMIT = 50;
 const RECENT_INVOCATION_QUERY_LIMIT = RECENT_INVOCATION_LIMIT + 1;
 const MAX_SEARCH_LENGTH = 256;
@@ -162,6 +163,10 @@ export async function listWorkflowRuns(
     id: 'target_service_key',
     scope: 'scope',
   });
+  const limit =
+    (searchClause || filterClause) && readsInvocationEntryIndexes(this)
+      ? INDEXED_FILTER_WORKFLOW_RUN_LIMIT
+      : WORKFLOW_RUN_LIMIT;
   const { after, order = 'DESC' } = args;
   if (order !== 'ASC' && order !== 'DESC') {
     return new Response('Invalid workflow sort order', { status: 400 });
@@ -188,15 +193,15 @@ export async function listWorkflowRuns(
       AND target_service_ty = 'workflow'
       AND target_handler_name = ${quoteSqlString(handlers.run)}${nonNullIdClause}${searchClause}${filterClause}${cursorClause}
     ORDER BY created_at ${order} NULLS LAST
-    LIMIT ${WORKFLOW_RUN_QUERY_LIMIT}`,
+    LIMIT ${limit + 1}`,
     'workflows/runs-page',
   );
   const candidates = candidateRows.map((row) => ({ id: String(row['id']) }));
-  const truncated = candidates.length > WORKFLOW_RUN_LIMIT;
+  const truncated = candidates.length > limit;
   const next = truncated
     ? nextInvocationListCursor({
         rows: candidates,
-        limit: WORKFLOW_RUN_LIMIT,
+        limit,
         sortValues: new Map(
           candidateRows.flatMap((row) =>
             row['created_at'] == null
@@ -208,7 +213,7 @@ export async function listWorkflowRuns(
         after,
       })
     : undefined;
-  const ids = candidates.slice(0, WORKFLOW_RUN_LIMIT).map(({ id }) => id);
+  const ids = candidates.slice(0, limit).map(({ id }) => id);
   const invocationsById = await hydrateInvocations(
     this,
     ids,
@@ -231,7 +236,7 @@ export async function listWorkflowRuns(
 
   return Response.json({
     rows,
-    limit: WORKFLOW_RUN_LIMIT,
+    limit,
     truncated,
     ...(next && { next }),
   } satisfies ListWorkflowRunsResponse);

@@ -663,7 +663,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Select a page of workflow-run invocation ids matching search and filters for the Workflow runs table.',
     shape:
-      "SELECT id, created_at FROM sys_invocation_status WHERE target_service_name = ? AND target_service_ty = 'workflow' AND target_handler_name = ? [AND <search LIKE>] [AND <filters>] [AND created_at <= ? AND id NOT IN (…)] ORDER BY created_at <order> NULLS LAST LIMIT 251",
+      "SELECT id, created_at FROM sys_invocation_status WHERE target_service_name = ? AND target_service_ty = 'workflow' AND target_handler_name = ? [AND <search LIKE>] [AND <filters>] [AND created_at <= ? AND id NOT IN (…)] ORDER BY created_at <order> NULLS LAST LIMIT <251 or 51>",
     tables: ['sys_invocation_status'],
   },
 } as const satisfies Record<string, QueryDefinition>;

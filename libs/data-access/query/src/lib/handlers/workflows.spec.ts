@@ -4,6 +4,7 @@ import type {
 } from '@restate/data-access-admin-api-spec';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { query as queryRouter } from '../query.js';
+import { INVOCATION_ENTRY_INDEX_FEATURES } from '../uiFeatures.js';
 import type { QueryContext } from './shared.js';
 import {
   getWorkflowRun,
@@ -274,6 +275,62 @@ describe('Workflow query handlers', () => {
     expect(query.mock.calls[0]?.[0]).toContain(
       `AND created_at <= '${at(10)}' AND id NOT IN ('inv_''42')`,
     );
+  });
+
+  it('reads smaller filtered pages when the server reads an index', async () => {
+    const candidates = Array.from({ length: 251 }, (_, index) => ({
+      id: `inv_${index}`,
+      created_at: new Date(Date.UTC(2026, 6, 29) - index * 1000).toISOString(),
+    }));
+    const { context, query } = createContext((sql) => {
+      const limit = Number(/LIMIT (\d+)$/.exec(sql)?.[1] ?? 0);
+      return sql.includes('FROM sys_invocation_status')
+        ? candidates.slice(0, limit)
+        : [];
+    });
+    const indexed = {
+      ...context,
+      features: new Set(INVOCATION_ENTRY_INDEX_FEATURES),
+    };
+    const filters = [
+      { field: 'id', type: 'STRING', operation: 'CONTAINS', value: 'order' },
+    ] as const;
+    const page = async (
+      target: QueryContext,
+      args: Parameters<typeof listWorkflowRuns>[1],
+    ) => {
+      query.mockClear();
+      const response = await listWorkflowRuns.call(
+        target,
+        'OrderWorkflow',
+        args,
+      );
+      const { limit, next } = await response.json();
+      return [
+        /LIMIT \d+$/.exec(query.mock.calls[0]?.[0] ?? '')?.[0],
+        limit,
+        next,
+      ];
+    };
+    const first = { value: candidates[49]?.created_at, ids: ['inv_49'] };
+
+    expect(await page(indexed, { filters: [...filters] })).toEqual([
+      'LIMIT 51',
+      50,
+      first,
+    ]);
+    expect(await page(indexed, { search: 'order' })).toEqual([
+      'LIMIT 51',
+      50,
+      first,
+    ]);
+    const last = { value: candidates[249]?.created_at, ids: ['inv_249'] };
+    expect(await page(indexed, {})).toEqual(['LIMIT 251', 250, last]);
+    expect(await page(context, { filters: [...filters] })).toEqual([
+      'LIMIT 251',
+      250,
+      last,
+    ]);
   });
 
   it('rejects malformed cursors and invalid sort orders before querying', async () => {
