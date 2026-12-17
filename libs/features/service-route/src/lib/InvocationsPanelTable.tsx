@@ -66,6 +66,7 @@ export function InvocationsPanelTable({
   ariaLabel,
   columns,
   data,
+  listKey,
   isLoading,
   error,
   emptyTitle,
@@ -79,6 +80,7 @@ export function InvocationsPanelTable({
   ariaLabel: string;
   columns: InvocationsPanelColumn[];
   data?: InvocationsResponse;
+  listKey: string;
   isLoading: boolean;
   error: Error | null;
   emptyTitle: string;
@@ -105,6 +107,7 @@ export function InvocationsPanelTable({
         columns={columns}
         columnWidthsStorageKey="service-invocations-user-col-widths"
         items={rows}
+        listKey={listKey}
         isLoading={isLoading}
         error={error}
         numOfRows={6}

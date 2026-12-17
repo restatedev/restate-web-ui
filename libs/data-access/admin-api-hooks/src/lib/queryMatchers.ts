@@ -121,7 +121,7 @@ export async function refreshServiceState(
   service: string,
 ) {
   const predicate = (query: Query) => isServiceStateQuery(query, service);
-  await queryClient.invalidateQueries({ type: 'active', predicate });
+  await queryClient.invalidateQueries({ predicate, refetchType: 'active' });
   await queryClient.resetQueries({ type: 'inactive', predicate });
 }
 

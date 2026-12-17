@@ -262,6 +262,7 @@ export function useInvocationsTab(
 
   return {
     list,
+    listKey: JSON.stringify([filters, sort]),
     isListLoading: list.isPending || list.isFetching,
     summary,
     statusFilter,

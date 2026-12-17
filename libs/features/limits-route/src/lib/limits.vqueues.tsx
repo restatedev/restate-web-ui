@@ -190,6 +190,7 @@ function VQueuesComponent() {
             <VQueueTable
               baseUrl={baseUrl}
               vqueues={allVqueues}
+              listKey={JSON.stringify(request)}
               isLoading={vqueues.isFetching}
               error={vqueues.error as Error | null}
               dependencies={[searchString, vqueues.isFetching]}

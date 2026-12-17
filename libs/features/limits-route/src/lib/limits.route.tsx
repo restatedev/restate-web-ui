@@ -719,6 +719,7 @@ function Component() {
               columns={RULE_COLUMNS}
               columnWidthsStorageKey="limit-rules-user-col-widths"
               items={rows}
+              listKey={JSON.stringify(ruleRequest)}
               isLoading={rules.isFetching}
               error={error as Error | null}
               numOfRows={Math.max(rows.length, 6)}

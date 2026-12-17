@@ -317,6 +317,7 @@ export function WorkflowRuns({
                     columns={COLUMNS}
                     columnWidthsStorageKey="workflow-runs-user-col-widths-v2"
                     items={items}
+                    listKey={JSON.stringify([service, filters])}
                     isLoading={isLoading}
                     numOfRows={Math.max(items.length, 6)}
                     bodyDependencies={[

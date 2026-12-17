@@ -496,6 +496,7 @@ export function VirtualObjectInstances({
                     columns={visibleColumns}
                     columnWidthsStorageKey="virtual-object-instances-user-col-widths-v2"
                     items={items}
+                    listKey={JSON.stringify([service, filters, sortParam])}
                     isLoading={isLoading}
                     numOfRows={Math.max(items.length, 6)}
                     bodyDependencies={[

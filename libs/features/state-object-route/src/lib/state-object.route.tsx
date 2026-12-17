@@ -505,6 +505,7 @@ function Component() {
                 <ContentPanelSection flush>
                   <StateObjectTable
                     items={stateObjects}
+                    listKey={JSON.stringify([serviceName, queryFilters])}
                     codecOptions={resolvedServiceCodecOptions}
                     serviceName={serviceName}
                     serviceType={serviceType}

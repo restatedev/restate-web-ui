@@ -2502,31 +2502,49 @@ describe('PanelTable while loading', () => {
     expect(screen.getByText('carts')).toBeTruthy();
   });
 
-  it('starts a new list at its first row, but keeps the place on a refresh', () => {
-    const scrollBy = vi
-      .spyOn(window, 'scrollBy')
-      .mockImplementation(() => undefined);
-    const rect = vi
-      .spyOn(Element.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: Element) {
-        return this.hasAttribute('data-panel-table-body-scroll')
-          ? new DOMRect(0, -900, 800, 2000)
-          : new DOMRect(0, 64, 800, 36);
-      });
-    const { rerender } = render(table([], { isLoading: true }));
-    rerender(table(['orders']));
-    rerender(table(['orders'], { isPartial: true }));
-    rerender(table(['orders']));
-    expect(scrollBy).not.toHaveBeenCalled();
+  describe('when the list is scrolled', () => {
+    beforeEach(() => {
+      vi.spyOn(window, 'scrollBy').mockImplementation(() => undefined);
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+        function (this: Element) {
+          return this.hasAttribute('data-panel-table-body-scroll')
+            ? new DOMRect(0, -900, 800, 2000)
+            : new DOMRect(0, 64, 800, 36);
+        },
+      );
+    });
 
-    rerender(table([], { isLoading: true }));
-    rerender(table(['carts'], { isPartial: true }));
-    expect(scrollBy).not.toHaveBeenCalled();
-    rerender(table(['carts']));
-    expect(scrollBy).toHaveBeenCalledTimes(1);
-    expect(scrollBy).toHaveBeenCalledWith({ top: -964, behavior: 'instant' });
-    scrollBy.mockRestore();
-    rect.mockRestore();
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('starts a new list at its first row once its rows replace the old ones', () => {
+      const { rerender } = render(table(['orders'], { listKey: 'orders' }));
+
+      rerender(table([], { listKey: 'carts', isLoading: true }));
+      rerender(table(['carts'], { listKey: 'carts', isPartial: true }));
+      expect(window.scrollBy).not.toHaveBeenCalled();
+      rerender(table(['carts'], { listKey: 'carts' }));
+      expect(window.scrollBy).toHaveBeenCalledTimes(1);
+      expect(window.scrollBy).toHaveBeenCalledWith({
+        top: -964,
+        behavior: 'instant',
+      });
+
+      rerender(table(['orders'], { listKey: 'orders' }));
+      expect(window.scrollBy).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the place when the same list refreshes', () => {
+      const { rerender } = render(table(['orders'], { listKey: 'orders' }));
+
+      rerender(table([], { listKey: 'orders', isLoading: true }));
+      rerender(table(['orders'], { listKey: 'orders' }));
+      rerender(table(['orders'], { listKey: 'orders', isLoading: true }));
+      wait(300);
+      rerender(table(['orders'], { listKey: 'orders' }));
+      expect(window.scrollBy).not.toHaveBeenCalled();
+    });
   });
 
   it('runs the old row action and ignores selection on rows it keeps', () => {

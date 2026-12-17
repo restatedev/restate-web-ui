@@ -72,6 +72,7 @@ export function ServiceInvocations({
               ariaLabel={`Invocations of ${service}`}
               columns={SERVICE_INVOCATION_COLUMNS}
               data={data}
+              listKey={invocationsTab.listKey}
               isLoading={invocationsTab.isListLoading}
               error={error}
               selectedKeys={invocationsTab.selectedInvocationIds}

@@ -298,6 +298,7 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
                 columns={columns}
                 columnWidthsStorageKey="tenant-invocations-user-col-widths"
                 items={rows}
+                listKey={filterKey}
                 selectionMode="multiple"
                 selectedKeys={selectedInvocationIds}
                 disabledKeys={entryRowIds}

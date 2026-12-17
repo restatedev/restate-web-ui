@@ -365,6 +365,7 @@ function renderCounterCell(
 export interface CounterTableProps {
   ariaLabel: string;
   counters: UserLimitRow[];
+  listKey?: string;
   baseUrl: string;
   variant?: 'rule' | 'all';
   isLoading?: boolean;
@@ -381,6 +382,7 @@ export interface CounterTableProps {
 export function CounterTable({
   ariaLabel,
   counters,
+  listKey,
   baseUrl,
   variant = 'rule',
   isLoading,
@@ -411,6 +413,7 @@ export function CounterTable({
       columns={columns}
       columnWidthsStorageKey="counters-user-col-widths"
       items={rows}
+      listKey={listKey}
       isLoading={isLoading}
       error={error}
       numOfRows={numOfRows ?? Math.max(rows.length, 6)}

@@ -93,6 +93,7 @@ export interface PanelTableProps<
   columnWidthsStorageKey?: string;
   columns: PanelTableColumn<TColId>[];
   items: T[];
+  listKey?: string;
   isLoading?: boolean;
   isPartial?: boolean;
   error?: Error | null;
@@ -207,12 +208,7 @@ export function PanelTable<
 
   return (
     <SnapshotTimeProvider lastSnapshot={value.snapshotTime}>
-      <PanelTableContent
-        {...contentProps}
-        areLoadingRowsHidden={!isSlow}
-        isHeld={isHeld}
-        isReplacing={isHeld && Boolean(props.isLoading)}
-      />
+      <PanelTableContent {...contentProps} areLoadingRowsHidden={!isSlow} />
     </SnapshotTimeProvider>
   );
 }
@@ -223,6 +219,7 @@ function PanelTableContent<
 >({
   columns,
   items,
+  listKey,
   renderCell,
   renderChildRows,
   rowClassName,
@@ -245,8 +242,6 @@ function PanelTableContent<
   isLoading,
   isPartial: _isPartial,
   areLoadingRowsHidden,
-  isHeld,
-  isReplacing,
   error,
   numOfRows,
   emptyPlaceholder,
@@ -264,8 +259,6 @@ function PanelTableContent<
   ...ariaProps
 }: PanelTableProps<T, TColId> & {
   areLoadingRowsHidden?: boolean;
-  isHeld: boolean;
-  isReplacing: boolean;
 }) {
   const ariaLabel = ariaProps['aria-label'];
   const isVirtualized = virtualized && items.length > 0;
@@ -350,11 +343,10 @@ function PanelTableContent<
     return () => observer.disconnect();
   }, [dataTableScrollEl, stickyHeaderScrollEl]);
 
-  const startsOver = useRef(false);
+  const shownListKey = useRef(listKey);
   useLayoutEffect(() => {
-    if (isReplacing) startsOver.current = true;
-    if (isHeld || !startsOver.current) return;
-    startsOver.current = false;
+    if (shownListKey.current === listKey) return;
+    shownListKey.current = listKey;
     if (!stickyHeaderScrollEl || !dataTableScrollEl) return;
     const hiddenHeight =
       stickyHeaderScrollEl.getBoundingClientRect().bottom -
@@ -363,13 +355,7 @@ function PanelTableContent<
     if (hiddenHeight > 0) {
       window.scrollBy({ top: -hiddenHeight, behavior: 'instant' });
     }
-  }, [
-    isHeld,
-    isReplacing,
-    stickyHeaderScrollEl,
-    dataTableScrollEl,
-    bodyHeadingHeight,
-  ]);
+  }, [listKey, stickyHeaderScrollEl, dataTableScrollEl, bodyHeadingHeight]);
 
   const resizeStartWidths = useRef<Map<Key, number>>(new Map());
 

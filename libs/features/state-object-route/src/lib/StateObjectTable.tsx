@@ -180,6 +180,7 @@ function useStateObjectEntries(
 
 export function StateObjectTable({
   items,
+  listKey,
   codecOptions,
   serviceName,
   serviceType,
@@ -193,6 +194,7 @@ export function StateObjectTable({
   onEditValue,
 }: {
   items: StateObjectRecord[];
+  listKey: string;
   codecOptions?: RestateCodecOptions;
   serviceName: string;
   serviceType?: StateServiceType;
@@ -276,6 +278,7 @@ export function StateObjectTable({
       columns={columns}
       columnWidthsStorageKey="state-objects-user-col-widths-v2"
       items={items}
+      listKey={listKey}
       isLoading={isLoading}
       isPartial={isLoadingPreviews}
       numOfRows={numOfRows}

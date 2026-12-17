@@ -120,6 +120,32 @@ describe('refreshServiceState', () => {
   });
 });
 
+describe('a value opened while the state refreshes', () => {
+  it('refetches too', async () => {
+    const queryClient = new QueryClient();
+    const path = '/query/services/{name}/keys/{key}/state';
+    const queryFn = vi.fn(async () => `value ${queryFn.mock.calls.length}`);
+    const options = (key: string) => ({
+      queryKey: [path, { parameters: { path: { name: 'Counter', key } } }],
+      queryFn,
+      staleTime: Infinity,
+      meta: { path, method: 'get' },
+    });
+    await queryClient.fetchQuery(options('shown'));
+    await queryClient.fetchQuery(options('closed'));
+    new QueryObserver(queryClient, options('shown')).subscribe(() => undefined);
+
+    const refresh = refreshServiceState(queryClient, 'Counter');
+    const opened = new QueryObserver(queryClient, options('closed'));
+    opened.subscribe(() => undefined);
+    await refresh;
+    await vi.waitFor(() =>
+      expect(opened.getCurrentResult().data).toBe('value 4'),
+    );
+    queryClient.clear();
+  });
+});
+
 describe('useIsRefreshingServiceState', () => {
   it('is true until the slowest refetch ends, but not on a first load', async () => {
     const queryClient = new QueryClient();

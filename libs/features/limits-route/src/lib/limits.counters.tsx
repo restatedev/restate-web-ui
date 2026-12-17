@@ -327,6 +327,7 @@ function CountersComponent() {
             <CounterTable
               ariaLabel="Limit counters"
               counters={allCounters}
+              listKey={JSON.stringify(counterRequest)}
               baseUrl={baseUrl}
               variant="all"
               isLoading={counters.isFetching}

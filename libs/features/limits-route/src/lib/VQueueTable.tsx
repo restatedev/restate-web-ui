@@ -582,6 +582,7 @@ function renderCell(
 export function VQueueTable({
   baseUrl,
   vqueues,
+  listKey,
   isLoading,
   error,
   caption,
@@ -592,6 +593,7 @@ export function VQueueTable({
 }: {
   baseUrl: string;
   vqueues: VQueueMetaRow[];
+  listKey?: string;
   isLoading?: boolean;
   error?: Error | null;
   caption?: ReactNode;
@@ -620,6 +622,7 @@ export function VQueueTable({
       columns={COLUMNS}
       columnWidthsStorageKey="vqueues-user-col-widths"
       items={rows}
+      listKey={listKey}
       isLoading={isLoading}
       error={error}
       numOfRows={Math.max(rows.length, 6)}

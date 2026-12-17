@@ -59,6 +59,7 @@ export function DeploymentInvocations({
               ariaLabel={`Invocations pinned to deployment ${deploymentId}`}
               columns={DEPLOYMENT_INVOCATION_COLUMNS}
               data={data}
+              listKey={invocationsTab.listKey}
               isLoading={invocationsTab.isListLoading}
               error={error}
               selectedKeys={invocationsTab.selectedInvocationIds}
