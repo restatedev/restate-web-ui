@@ -49,6 +49,12 @@ const toolbarStyles = tv({
   },
   variants: {
     align: { start: {}, end: { root: 'ml-auto' } },
+    isDisabled: {
+      true: {
+        root: 'bg-transparent shadow-none hover:border-default',
+        input: '[&_input]:placeholder:text-subtle',
+      },
+    },
     isGrouped: {
       true: {},
       false: {
@@ -73,10 +79,17 @@ export function AddFilterTrigger({
   const { root, input, tagGroup, popover, option } = toolbarStyles({
     isGrouped,
     align,
+    isDisabled: props.disabled,
   });
   return (
     <AddQueryTrigger
-      inputPrefix={<Icon name={IconName.Search} size="md" tone="muted" />}
+      inputPrefix={
+        <Icon
+          name={IconName.Search}
+          size="md"
+          tone={props.disabled ? 'subtle' : 'muted'}
+        />
+      }
       tagsPlacement="after"
       clearAction={
         onClear ? (
