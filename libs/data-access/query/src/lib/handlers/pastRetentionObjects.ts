@@ -10,7 +10,7 @@ import {
   type VirtualObjectPopulation,
 } from './virtualObjectInstances.js';
 
-const MAX_OBJECTS_BY_NAME = 1_000;
+const MAX_OBJECTS_BY_NAME = 5_000;
 const BY_OBJECT = 'ORDER BY lock_name ASC, scope ASC NULLS FIRST';
 
 function compare(a: string, b: string) {

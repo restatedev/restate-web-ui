@@ -257,7 +257,7 @@ describe('listVirtualObjectInstances', () => {
     )
     GROUP BY lock_name, scope
     HAVING BIT_OR(source) = 6
-    LIMIT 1001`);
+    LIMIT 5001`);
       expect(sqlOf(query)['virtual-objects/queues']).toContain(
         queues({
           services: "'Bob''s'",
@@ -289,6 +289,24 @@ describe('listVirtualObjectInstances', () => {
       });
     });
 
+    it.each([
+      [1_000, 'AND (scope IS NULL AND lock_name IN ('],
+      [1_001, 'AND CASE WHEN (scope IS NULL AND lock_name IN ('],
+    ])('looks up %i objects by name', async (numObjects, condition) => {
+      const { context, query } = createContext({
+        'virtual-objects/objects-with-state': manyObjects(numObjects),
+      });
+
+      await listVirtualObjectInstances.call(context, {
+        services: ['Cart'],
+        status: 'running',
+        stateFilters: [stateFilter('status', 'open')],
+      });
+
+      expect(sqlOf(query)['virtual-objects/queues']).toContain(condition);
+      expect(idsOf(query)).not.toContain('virtual-objects/instances');
+    });
+
     it('stops when no object matches', async () => {
       const { context, query } = createContext({});
 
@@ -306,7 +324,7 @@ describe('listVirtualObjectInstances', () => {
         instanceRow(lock_name),
       );
       const { context, query } = createContext({
-        'virtual-objects/objects-with-state': manyObjects(1_001),
+        'virtual-objects/objects-with-state': manyObjects(5_001),
         'virtual-objects/queues': instances,
         'virtual-objects/sample-with-state': manyObjects(numMatches),
         'virtual-objects/instances': instances.slice(0, 251),
@@ -319,7 +337,7 @@ describe('listVirtualObjectInstances', () => {
     };
 
     it.each([
-      [100, 100, '999'],
+      [50, 50, '999'],
       [300, 250, '249'],
     ])(
       'takes %i matches from the first 1,000 instances',
@@ -337,7 +355,7 @@ describe('listVirtualObjectInstances', () => {
     );
 
     it('reads every object when the first 1,000 have few matches', async () => {
-      const { body, query } = await listWithManyMatches(99);
+      const { body, query } = await listWithManyMatches(49);
 
       expect(sqlOf(query)['virtual-objects/instances']).toContain(
         `${grouped(`${vqueueRows({ services: "'Cart'", rank: RANK, columns: ', 1 AS source' })}
@@ -408,7 +426,7 @@ describe('listVirtualObjectInstances', () => {
       ).json();
 
       expect(sqlOf(query)).toMatchObject({
-        'virtual-objects/objects-with-state': `${STATE_OBJECTS}\n    LIMIT 1001`,
+        'virtual-objects/objects-with-state': `${STATE_OBJECTS}\n    LIMIT 5001`,
         'virtual-objects/retained-objects': `SELECT lock_name, scope
     FROM sys_vqueue_meta
     WHERE num_inbox + num_running + num_suspended + num_paused + num_finished > 0
@@ -422,7 +440,7 @@ describe('listVirtualObjectInstances', () => {
       [{ scope: 'eu' }, "scope > 'eu'"],
     ])('continue after the cursor %o', async (scope, afterScope) => {
       const { context, query } = createContext({
-        'virtual-objects/objects-with-state': manyObjects(1_001),
+        'virtual-objects/objects-with-state': manyObjects(5_001),
         'virtual-objects/past-retention': manyObjects(2),
       });
 

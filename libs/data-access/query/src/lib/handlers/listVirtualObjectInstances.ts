@@ -29,7 +29,7 @@ type Sort = components['schemas']['VirtualObjectInstancesSort'];
 
 const PAGE_SIZE = 250;
 const SAMPLE_SIZE = 1_000;
-const MIN_SAMPLE_MATCHES = 100;
+const MIN_SAMPLE_MATCHES = 50;
 const DEFAULT_SORT: Sort = { field: 'last_enqueued_at', order: 'DESC' };
 const SORT_FIELDS = new Set<string>(['last_enqueued_at', 'inbox']);
 

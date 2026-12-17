@@ -102,14 +102,21 @@ function anyOf(conditions: string[]) {
     : `(${conditions.join(' OR ')})`;
 }
 
+const MAX_POINT_READS = 1_000;
+
 export function lockNamesCondition(objects: VirtualObjectIdentity[]) {
-  return anyOf(
+  const condition = anyOf(
     Array.from(
       groupByScope(objects),
       ([scope, group]) =>
         `(${scopeCondition(scope)} AND lock_name IN (${quotedList(group.map(lockNameOf))}))`,
     ),
   );
+  // The server turns a short list into point reads. For a long one, planning
+  // them takes longer than reading the whole table, and `CASE` prevents that.
+  return objects.length > MAX_POINT_READS
+    ? `CASE WHEN ${condition} THEN 1 ELSE 0 END = 1`
+    : condition;
 }
 
 export function stateObjectsCondition(objects: VirtualObjectIdentity[]) {
