@@ -3056,7 +3056,7 @@
       "post": {
         "tags": ["query-virtual-objects"],
         "summary": "List virtual object instances",
-        "description": "Lists the Virtual Object instances of the given services that have a VQueue, one row per instance, with the status of the instance and its inbox size. A VQueue stays until the last finished invocation of the instance expires. Instances that only have state are listed by `/query/virtual-objects/past-retention`.",
+        "description": "Lists the Virtual Object instances of the given services that have a VQueue or state, one row per instance, with the status of the instance and its inbox size. A VQueue stays until the last finished exclusive invocation of the instance expires. The instances that only have state come after all others in either sort order, by service, key and scope.",
         "operationId": "list_virtual_object_instances",
         "security": [],
         "requestBody": {
@@ -3076,108 +3076,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ListVirtualObjectInstancesResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/query/virtual-objects/summary": {
-      "post": {
-        "tags": ["query-virtual-objects"],
-        "summary": "Count virtual object instances by status",
-        "description": "Counts the instances that `/query/virtual-objects` and `/query/virtual-objects/past-retention` list for the same population, by status. Objects past retention count as `idle`.",
-        "operationId": "summarize_virtual_object_instances",
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VirtualObjectInstancesPopulation"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Count virtual object instances by status",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/VirtualObjectInstancesSummaryResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/query/virtual-objects/past-retention": {
-      "post": {
-        "tags": ["query-virtual-objects"],
-        "summary": "List objects past retention",
-        "description": "Lists one page of the objects that have state but no VQueue, because Restate retains none of their exclusive invocations. Invocations of shared handlers don't belong to the VQueue of an object, so they don't count. The objects come in the order of their service, key and scope.",
-        "operationId": "list_past_retention_objects",
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ListPastRetentionObjectsRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "List objects past retention",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ListPastRetentionObjectsResponse"
                 }
               }
             }
@@ -8059,6 +7957,9 @@
               "lastEnqueuedAt": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "isPastRetention": {
+                "type": "boolean"
               }
             }
           }
@@ -8088,6 +7989,10 @@
               "lastEnqueuedAt": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "isPastRetention": {
+                "type": "boolean",
+                "description": "The instance has state but no VQueue, because Restate retains none of its exclusive invocations."
               }
             }
           }
@@ -8105,84 +8010,10 @@
           },
           "nextCursor": {
             "$ref": "#/components/schemas/VirtualObjectInstancesCursor"
-          }
-        }
-      },
-      "VirtualObjectInstancesSummaryResponse": {
-        "type": "object",
-        "required": ["truncated"],
-        "properties": {
-          "truncated": {
+          },
+          "isIncomplete": {
             "type": "boolean",
-            "description": "More than 10,000 lock holders wait in an inbox. The instances beyond that count as `queued`, even when they are backing off."
-          },
-          "byStatus": {
-            "type": "object",
-            "description": "Missing when the instances have more than 100,000 VQueues and state entries, because counting them reads every one.",
-            "required": [
-              "running",
-              "backing-off",
-              "paused",
-              "suspended",
-              "queued",
-              "idle"
-            ],
-            "properties": {
-              "running": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "backing-off": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "paused": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "suspended": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "queued": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "idle": {
-                "type": "integer",
-                "minimum": 0
-              }
-            }
-          }
-        }
-      },
-      "ListPastRetentionObjectsRequest": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/VirtualObjectInstancesPopulation"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "cursor": {
-                "$ref": "#/components/schemas/VirtualObjectIdentity"
-              }
-            }
-          }
-        ]
-      },
-      "ListPastRetentionObjectsResponse": {
-        "type": "object",
-        "required": ["objects"],
-        "properties": {
-          "objects": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/VirtualObjectIdentity"
-            }
-          },
-          "nextCursor": {
-            "$ref": "#/components/schemas/VirtualObjectIdentity"
+            "description": "The instances that only have state couldn't be read."
           }
         }
       },

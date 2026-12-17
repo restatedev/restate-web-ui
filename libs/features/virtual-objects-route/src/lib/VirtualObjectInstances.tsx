@@ -68,7 +68,6 @@ import {
 import {
   ALL_SERVICES,
   ALL_STATUSES,
-  formatAtLeast,
   useVirtualObjectServiceNav,
   useVirtualObjectStatusNav,
 } from './useVirtualObjectNav';
@@ -280,29 +279,18 @@ export function VirtualObjectInstances({
       preventScrollReset: true,
     });
 
-  const areServicesUnknown =
-    services.length === 0 && (isServicesPending || servicesError !== null);
   const list = useVirtualObjectList({
-    services: areServicesUnknown ? undefined : shownServices,
+    services: shownServices,
     filters,
     stateFilters,
     status,
     sort,
     tracksStatus,
   });
-  const { rows, states, counts, loadMore, refetch } = list;
-  const error = servicesError ?? list.error ?? list.pastRetentionError;
-  const loadError = error
-    ? 'Couldn’t load all instances'
-    : list.countsError
-      ? 'Couldn’t load all counts'
-      : undefined;
+  const { rows, states, loadMore, refetch } = list;
+  const error = servicesError ?? list.error;
 
-  const statusGroups = useVirtualObjectStatusNav({
-    counts: list.counts,
-    isCountsPending: isServicesPending || list.isCountsPending,
-    isPartial: list.isPartial,
-  });
+  const statusGroups = useVirtualObjectStatusNav();
   const serviceGroups = useVirtualObjectServiceNav(services);
   const hasServiceNav =
     !fixedService && (isServicesPending || services.length > 1);
@@ -394,7 +382,6 @@ export function VirtualObjectInstances({
     [tableItems],
   );
   const filteredObject = getFilteredObject(shownServices, filters);
-  const shownTotal = status ? counts?.byStatus[status] : counts?.total;
 
   const columns = useMemo(
     () => getColumns(showsService, tracksStatus),
@@ -675,9 +662,9 @@ export function VirtualObjectInstances({
                       onLoadMore={loadMore}
                     />
                   )}
-                  {loadError && (
+                  {(error || list.isIncomplete) && (
                     <span className={s.loadError()}>
-                      {loadError}
+                      Couldn’t load all instances
                       <Button
                         variant="secondary"
                         size="xs"
@@ -691,17 +678,7 @@ export function VirtualObjectInstances({
                     <span className={s.footerCount()}>
                       {formatNumber(rows.length)}
                     </span>{' '}
-                    {shownTotal !== undefined && (
-                      <>
-                        of{' '}
-                        <span className={s.footerCount()}>
-                          {formatAtLeast(shownTotal, list.isPartial(status))}
-                        </span>{' '}
-                      </>
-                    )}
-                    {(shownTotal ?? rows.length) === 1
-                      ? 'instance'
-                      : 'instances'}
+                    {rows.length === 1 ? 'instance' : 'instances'}
                   </span>
                 </div>
               )}

@@ -117,7 +117,7 @@ describe('Workflow query handlers', () => {
     WHERE target_service_name = 'OrderWorkflow'
       AND target_service_ty = 'workflow'
       AND target_handler_name = 'run'
-      AND target_service_key ILIKE '%Order''s%'
+      AND LOWER(target_service_key) LIKE '%order''s%'
       AND scope = 'Tenant-A'
     ORDER BY created_at DESC NULLS LAST
     LIMIT 51`,
@@ -152,7 +152,7 @@ describe('Workflow query handlers', () => {
     SELECT service_key AS target_service_key, scope, NULL AS id, NULL AS created_at, 2 AS source
     FROM state
     WHERE service_name = 'OrderWorkflow'
-      AND key = 'step' AND value_utf8 ILIKE '%done%'
+      AND key = 'step' AND LOWER(value_utf8) LIKE '%done%'
     )
     GROUP BY target_service_key, scope
     HAVING BIT_OR(source) = 3

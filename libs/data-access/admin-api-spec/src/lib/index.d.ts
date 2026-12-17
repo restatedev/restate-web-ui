@@ -898,49 +898,9 @@ export interface paths {
     put?: never;
     /**
      * List virtual object instances
-     * @description Lists the Virtual Object instances of the given services that have a VQueue, one row per instance, with the status of the instance and its inbox size. A VQueue stays until the last finished invocation of the instance expires. Instances that only have state are listed by `/query/virtual-objects/past-retention`.
+     * @description Lists the Virtual Object instances of the given services that have a VQueue or state, one row per instance, with the status of the instance and its inbox size. A VQueue stays until the last finished exclusive invocation of the instance expires. The instances that only have state come after all others in either sort order, by service, key and scope.
      */
     post: operations['list_virtual_object_instances'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/query/virtual-objects/summary': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Count virtual object instances by status
-     * @description Counts the instances that `/query/virtual-objects` and `/query/virtual-objects/past-retention` list for the same population, by status. Objects past retention count as `idle`.
-     */
-    post: operations['summarize_virtual_object_instances'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/query/virtual-objects/past-retention': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * List objects past retention
-     * @description Lists one page of the objects that have state but no VQueue, because Restate retains none of their exclusive invocations. Invocations of shared handlers don't belong to the VQueue of an object, so they don't count. The objects come in the order of their service, key and scope.
-     */
-    post: operations['list_past_retention_objects'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3275,6 +3235,7 @@ export interface components {
       inbox: number;
       /** Format: date-time */
       lastEnqueuedAt?: string;
+      isPastRetention?: boolean;
     };
     VirtualObjectInstance: components['schemas']['VirtualObjectIdentity'] & {
       status: components['schemas']['VirtualObjectInstanceStatus'];
@@ -3284,30 +3245,14 @@ export interface components {
       inbox: number;
       /** Format: date-time */
       lastEnqueuedAt?: string;
+      /** @description The instance has state but no VQueue, because Restate retains none of its exclusive invocations. */
+      isPastRetention?: boolean;
     };
     ListVirtualObjectInstancesResponse: {
       rows: components['schemas']['VirtualObjectInstance'][];
       nextCursor?: components['schemas']['VirtualObjectInstancesCursor'];
-    };
-    VirtualObjectInstancesSummaryResponse: {
-      /** @description More than 10,000 lock holders wait in an inbox. The instances beyond that count as `queued`, even when they are backing off. */
-      truncated: boolean;
-      /** @description Missing when the instances have more than 100,000 VQueues and state entries, because counting them reads every one. */
-      byStatus?: {
-        running: number;
-        'backing-off': number;
-        paused: number;
-        suspended: number;
-        queued: number;
-        idle: number;
-      };
-    };
-    ListPastRetentionObjectsRequest: components['schemas']['VirtualObjectInstancesPopulation'] & {
-      cursor?: components['schemas']['VirtualObjectIdentity'];
-    };
-    ListPastRetentionObjectsResponse: {
-      objects: components['schemas']['VirtualObjectIdentity'][];
-      nextCursor?: components['schemas']['VirtualObjectIdentity'];
+      /** @description The instances that only have state couldn't be read. */
+      isIncomplete?: boolean;
     };
     PreviewStateRequest: {
       objects: components['schemas']['VirtualObjectIdentity'][];
@@ -7692,86 +7637,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ListVirtualObjectInstancesResponse'];
-        };
-      };
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-    };
-  };
-  summarize_virtual_object_instances: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['VirtualObjectInstancesPopulation'];
-      };
-    };
-    responses: {
-      /** @description Count virtual object instances by status */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['VirtualObjectInstancesSummaryResponse'];
-        };
-      };
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-    };
-  };
-  list_past_retention_objects: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ListPastRetentionObjectsRequest'];
-      };
-    };
-    responses: {
-      /** @description List objects past retention */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ListPastRetentionObjectsResponse'];
         };
       };
       400: {

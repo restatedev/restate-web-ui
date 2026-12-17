@@ -30,7 +30,7 @@ describe('structuredStringFilters', () => {
         },
       ]),
     ).toBe(`
-      AND (service_key NOT ILIKE '%50\\%%' OR service_key IS NULL)
+      AND (LOWER(service_key) NOT LIKE '%50\\%%' OR service_key IS NULL)
       AND (scope != 'bob''s' OR scope IS NULL)`);
   });
 

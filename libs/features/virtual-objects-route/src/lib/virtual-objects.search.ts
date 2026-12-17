@@ -25,7 +25,7 @@ export const VIRTUAL_OBJECT_SORT_FIELDS = [
   { id: 'inbox', label: 'Inbox' },
 ] as const satisfies { id: VirtualObjectSort['field']; label: string }[];
 
-export function isVirtualObjectStatus(
+function isVirtualObjectStatus(
   value: string | null,
 ): value is VirtualObjectStatus {
   return VIRTUAL_OBJECT_STATUSES.some((status) => status === value);

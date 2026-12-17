@@ -1,23 +1,9 @@
-import {
-  DEFAULT_STYLE,
-  InvocationsBreakdownTooltipContent,
-  StackedStatusBar,
-  STATUS_STYLE,
-  StatusBullet,
-} from '@restate/features-status-chart';
+import { StatusBullet } from '@restate/features-status-chart';
 import { isTabStateParam } from '@restate/ui-content-panel';
-import {
-  RailCount,
-  type RailCountTone,
-  type RailNavGroup,
-} from '@restate/ui-rail';
-import { formatNumber } from '@restate/util-intl';
-import { tv } from '@restate/util-styles';
+import type { RailNavGroup } from '@restate/ui-rail';
 import { useMemo } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
-import type { useVirtualObjectList } from './useVirtualObjectList';
 import {
-  isVirtualObjectStatus,
   readVirtualObjectSort,
   readVirtualObjectStatus,
   searchHref,
@@ -44,106 +30,30 @@ const STATUS_SWATCHES: Partial<Record<VirtualObjectStatus, string>> = {
   queued: 'inbox',
 };
 
-const STATUS_COUNT_TONES: Partial<Record<VirtualObjectStatus, RailCountTone>> =
-  {
-    'backing-off': 'warning',
-    paused: 'warning',
-  };
-
-const styles = tv({ slots: { bar: 'min-w-0 flex-1' } });
-
-type VirtualObjectList = ReturnType<typeof useVirtualObjectList>;
-
-export function formatAtLeast(value: number, isPartial: boolean) {
-  return `${formatNumber(value)}${isPartial ? '+' : ''}`;
-}
-
-export function useVirtualObjectStatusNav({
-  counts,
-  isCountsPending,
-  isPartial,
-}: Pick<VirtualObjectList, 'counts' | 'isCountsPending' | 'isPartial'>) {
+export function useVirtualObjectStatusNav() {
   const [searchParams] = useSearchParams();
   const { pathname } = useLocation();
 
   return useMemo<RailNavGroup[]>(() => {
-    const s = styles();
     const statusHref = (status?: VirtualObjectStatus) =>
       searchHref(pathname, withVirtualObjectStatus(searchParams, status));
-    const hasCounts = counts !== undefined || isCountsPending;
-    const count = (
-      value: number | undefined,
-      tone: RailCountTone,
-      status?: VirtualObjectStatus,
-    ) =>
-      hasCounts && (
-        <RailCount
-          value={
-            value === undefined ? '–' : formatAtLeast(value, isPartial(status))
-          }
-          tone={value ? tone : 'empty'}
-          isLoading={isCountsPending}
-        />
-      );
-    const entries = VIRTUAL_OBJECT_STATUSES.map((status) => ({
-      name: status,
-      label: STATUS_LABELS[status],
-      count: counts?.byStatus[status] ?? 0,
-      ...(STATUS_STYLE[STATUS_SWATCHES[status] ?? status] ?? DEFAULT_STYLE),
-    })).filter((entry) => entry.count > 0);
-    const total = counts?.total ?? 0;
 
     return [
       {
         id: 'status',
         title: 'Status',
-        summary: hasCounts && (
-          <StackedStatusBar
-            total={total}
-            statuses={entries}
-            isLoading={isCountsPending}
-            ariaLabel="Virtual Objects by status"
-            className={s.bar()}
-            tooltipContent={
-              <InvocationsBreakdownTooltipContent
-                title="Status"
-                total={total}
-                statuses={entries}
-                noun={{ one: 'instance', other: 'instances' }}
-                getStatusLink={(name) =>
-                  isVirtualObjectStatus(name) ? statusHref(name) : undefined
-                }
-              />
-            }
-          />
-        ),
         items: [
-          {
-            id: ALL_STATUSES,
-            label: 'All statuses',
-            href: statusHref(),
-            count: count(counts?.total, 'neutral'),
-          },
+          { id: ALL_STATUSES, label: 'All statuses', href: statusHref() },
           ...VIRTUAL_OBJECT_STATUSES.map((status) => ({
             id: status,
             label: STATUS_LABELS[status],
             href: statusHref(status),
-            leading: (
-              <StatusBullet
-                name={STATUS_SWATCHES[status] ?? status}
-                isEmpty={!isCountsPending && counts?.byStatus[status] === 0}
-              />
-            ),
-            count: count(
-              counts?.byStatus[status],
-              STATUS_COUNT_TONES[status] ?? 'neutral',
-              status,
-            ),
+            leading: <StatusBullet name={STATUS_SWATCHES[status] ?? status} />,
           })),
         ],
       },
     ];
-  }, [counts, isCountsPending, isPartial, pathname, searchParams]);
+  }, [pathname, searchParams]);
 }
 
 function serviceHref(

@@ -54,10 +54,6 @@ import {
   type ListStateItem,
   listVirtualObjectInstances,
   type ListVirtualObjectInstancesArgs,
-  summarizeVirtualObjectInstances,
-  type VirtualObjectInstancesPopulation,
-  listPastRetentionObjects,
-  type ListPastRetentionObjectsArgs,
   previewState,
   getVirtualObjectLock,
   getVirtualObjectInbox,
@@ -153,12 +149,6 @@ type BoundHandlers = {
   listVirtualObjectInstances: (
     args: ListVirtualObjectInstancesArgs,
   ) => Promise<Response>;
-  summarizeVirtualObjectInstances: (
-    args: VirtualObjectInstancesPopulation,
-  ) => Promise<Response>;
-  listPastRetentionObjects: (
-    args: ListPastRetentionObjectsArgs,
-  ) => Promise<Response>;
   previewState: (
     args: components['schemas']['PreviewStateRequest'],
   ) => Promise<Response>;
@@ -235,9 +225,6 @@ function bindHandlers(context: QueryContext): BoundHandlers {
     getVqueueEntries: getVqueueEntries.bind(context),
     listDrainedDeployments: listDrainedDeployments.bind(context),
     listVirtualObjectInstances: listVirtualObjectInstances.bind(context),
-    summarizeVirtualObjectInstances:
-      summarizeVirtualObjectInstances.bind(context),
-    listPastRetentionObjects: listPastRetentionObjects.bind(context),
     previewState: previewState.bind(context),
     getVirtualObjectLock: getVirtualObjectLock.bind(context),
     getVirtualObjectInbox: getVirtualObjectInbox.bind(context),
@@ -362,11 +349,6 @@ export const routes = createRoutes('/query', {
   },
   virtualObjects: {
     instances: { method: 'POST', pattern: '/virtual-objects' },
-    summary: { method: 'POST', pattern: '/virtual-objects/summary' },
-    pastRetention: {
-      method: 'POST',
-      pattern: '/virtual-objects/past-retention',
-    },
     lock: {
       method: 'GET',
       pattern: '/virtual-objects/*service/instances/*key/lock',
@@ -561,17 +543,6 @@ router.map(routes.virtualObjects, {
       const { listVirtualObjectInstances } = ctx.get(handlersKey);
       const body = (await ctx.request.json()) as ListVirtualObjectInstancesArgs;
       return listVirtualObjectInstances(body);
-    },
-    async summary(ctx) {
-      const { summarizeVirtualObjectInstances } = ctx.get(handlersKey);
-      const body =
-        (await ctx.request.json()) as VirtualObjectInstancesPopulation;
-      return summarizeVirtualObjectInstances(body);
-    },
-    async pastRetention(ctx) {
-      const { listPastRetentionObjects } = ctx.get(handlersKey);
-      const body = (await ctx.request.json()) as ListPastRetentionObjectsArgs;
-      return listPastRetentionObjects(body);
     },
     async lock(ctx) {
       const { getVirtualObjectLock } = ctx.get(handlersKey);

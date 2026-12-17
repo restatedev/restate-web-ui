@@ -432,18 +432,18 @@ export const QUERY_DEFINITIONS = {
       'SELECT service_name, scope, key, handler, kind, stage, status, num_entries FROM sys_virtual_object_stats [WHERE <service/scope/key/handler filters>]',
     tables: ['sys_virtual_object_stats'],
   },
+  'virtual-objects/queues': {
+    description:
+      'List one page of virtual object instances with their status and inbox size from VQueue metadata (Virtual Objects list). Reads each VQueue once. A VQueue with a limit key comes first: then an instance can have several, and `virtual-objects/instances` lists them instead.',
+    shape:
+      'SELECT * FROM (SELECT lock_name, scope, limit_key, CASE <status rank from num_*>, <inbox>, last_enqueued_at FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <scope and lock_name list>] [AND <filters>]) [WHERE limit_key IS NOT NULL OR ([status_rank = ?] [AND <cursor>])] ORDER BY limit_key IS NULL, last_enqueued_at|inbox ASC|DESC NULLS LAST, lock_name, scope LIMIT 251 | 1000 with more than 1,000 state filter matches',
+    tables: ['sys_vqueue_meta'],
+  },
   'virtual-objects/instances': {
     description:
-      'List one page of virtual object instances with their status and inbox size from VQueue metadata (Virtual Objects list). Only scoped instances can have several VQueues, so the others need no GROUP BY.',
+      'List one page of virtual object instances when some have several VQueues because of limit keys, or when state filters match more than 1,000 objects but few of the first ones (Virtual Objects list). Only scoped instances can have several VQueues, so the others need no GROUP BY.',
     shape:
-      "SELECT * FROM (SELECT lock_name, scope, CASE <status rank from num_*>, <inbox>, last_enqueued_at FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <filters>] AND scope IS NULL UNION ALL SELECT lock_name, scope, MAX(status_rank), SUM(inbox), MAX(last_enqueued_at) FROM sys_vqueue_meta WHERE <the same> AND scope IS NOT NULL GROUP BY lock_name, scope | with state filters: SELECT … FROM (SELECT lock_name, scope, CASE <status rank from num_*>, <inbox>, last_enqueued_at FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <filters>] UNION ALL SELECT concat(service_name, '/', service_key), scope, 0, … FROM state WHERE service_name IN (…) AND key = ? AND <value_utf8 filter> [AND <filters>], once per filter) GROUP BY lock_name, scope HAVING <has a VQueue and matches every filter>) [WHERE [status_rank = ?] [AND <cursor>]] ORDER BY last_enqueued_at|inbox ASC|DESC NULLS LAST, lock_name, scope LIMIT 251",
-    tables: ['sys_vqueue_meta', 'state'],
-  },
-  'virtual-objects/instances-by-status': {
-    description:
-      'Count virtual object instances by status, with the objects that only have state, for the Virtual Objects list. Reads at most 100,001 rows; with that many, the page shows no counts.',
-    shape:
-      "SELECT status_rank, sources, COUNT(*), SUM(num_rows) FROM (SELECT lock_name, scope, MAX(status_rank) AS status_rank, BIT_OR(source) AS sources, COUNT(*) AS num_rows FROM (SELECT lock_name, scope, CASE <status rank from num_*> FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <filters>] UNION ALL SELECT concat(service_name, '/', service_key), scope, 0 FROM state WHERE service_name IN (…) [AND key = ? AND <value_utf8 filter>, once per filter] [AND <filters>] LIMIT 100001) GROUP BY lock_name, scope) GROUP BY status_rank, sources",
+      "SELECT * FROM (SELECT lock_name, scope, CASE <status rank from num_*>, <inbox>, last_enqueued_at FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <filters>] AND scope IS NULL UNION ALL SELECT lock_name, scope, MAX(status_rank), SUM(inbox), MAX(last_enqueued_at) FROM sys_vqueue_meta WHERE <the same> AND scope IS NOT NULL GROUP BY lock_name, scope | with state filters: SELECT … FROM (SELECT lock_name, scope, CASE <status rank from num_*>, <inbox>, last_enqueued_at FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <filters>] UNION ALL SELECT concat(service_name, '/', service_key), scope, 0, … FROM state WHERE service_name IN (…) AND <any state filter> [AND <filters>]) GROUP BY lock_name, scope HAVING <has a VQueue and matches every filter>) [WHERE [status_rank = ?] [AND <cursor>]] ORDER BY last_enqueued_at|inbox ASC|DESC NULLS LAST, lock_name, scope LIMIT 251",
     tables: ['sys_vqueue_meta', 'state'],
   },
   'virtual-objects/inbox-count': {
@@ -474,11 +474,39 @@ export const QUERY_DEFINITIONS = {
       'SELECT lock_name, scope, acquired_by FROM sys_locks WHERE acquired_by IS NOT NULL AND <scope and lock_name list>',
     tables: ['sys_locks'],
   },
+  'virtual-objects/objects-with-state': {
+    description:
+      'Find up to 1,001 objects that have state and match the filters. With at most 1,000, the Virtual Objects list looks up their VQueues by name.',
+    shape:
+      "SELECT lock_name, scope FROM (SELECT concat(service_name, '/', service_key) AS lock_name, scope FROM state WHERE service_name IN (…) [AND <any state filter>] [AND <cursor>] [AND <filters>]) GROUP BY lock_name, scope [HAVING <matches every filter>] LIMIT 1001",
+    tables: ['state'],
+  },
+  'virtual-objects/sample-with-state': {
+    description:
+      'Find which of the first 1,000 instances match the state filters (Virtual Objects list). Used when more than 1,000 objects match: then a page often fits in this sample.',
+    shape:
+      "SELECT lock_name, scope FROM (SELECT concat(service_name, '/', service_key) AS lock_name, scope FROM state WHERE service_name IN (…) AND <any state filter> AND <scope and service_key list> [AND <filters>]) GROUP BY lock_name, scope [HAVING <matches every filter>]",
+    tables: ['state'],
+  },
+  'virtual-objects/first-objects-with-state': {
+    description:
+      'List the first objects that have state, when the Virtual Objects list already knows every object with a VQueue. Reads as many more as it knows, because it removes those.',
+    shape:
+      "SELECT lock_name, scope FROM (SELECT concat(service_name, '/', service_key) AS lock_name, scope FROM state WHERE service_name IN (…) [AND <any state filter>] [AND <filters>]) GROUP BY lock_name, scope [HAVING <matches every filter>] ORDER BY lock_name, scope LIMIT <251 to 501>",
+    tables: ['state'],
+  },
+  'virtual-objects/retained-objects': {
+    description:
+      'Find which of up to 1,000 objects with state have a VQueue. The others are past retention (Virtual Objects list).',
+    shape:
+      'SELECT lock_name, scope FROM sys_vqueue_meta WHERE <some num_* > 0> AND <scope and lock_name list>',
+    tables: ['sys_vqueue_meta'],
+  },
   'virtual-objects/past-retention': {
     description:
-      'List one page of the objects that have state but no VQueue, because none of their exclusive invocations is retained (Virtual Objects list). GROUP BY instead of an anti-join, because it can spill to disk.',
+      'List one page of the objects that have state but no VQueue, because none of their exclusive invocations is retained (Virtual Objects list). Runs only with more than 1,000 objects with state and without knowing which have a VQueue. GROUP BY instead of an anti-join, because it can spill to disk.',
     shape:
-      "SELECT lock_name, scope FROM (SELECT lock_name, scope FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <cursor>] [AND <filters>] UNION ALL SELECT concat(service_name, '/', service_key), scope FROM state WHERE service_name IN (…) [AND key = ? AND <value_utf8 filter>, once per filter] [AND <cursor>] [AND <filters>]) GROUP BY lock_name, scope HAVING <no VQueue and matches every filter> ORDER BY lock_name, scope LIMIT 251",
+      "SELECT lock_name, scope FROM (SELECT lock_name, scope FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <cursor>] [AND <filters>] UNION ALL SELECT concat(service_name, '/', service_key), scope FROM state WHERE service_name IN (…) [AND <any state filter>] [AND <cursor>] [AND <filters>]) GROUP BY lock_name, scope HAVING <no VQueue and matches every filter> ORDER BY lock_name, scope LIMIT 251",
     tables: ['state', 'sys_vqueue_meta'],
   },
   'virtual-objects/recent-invocation-ids': {

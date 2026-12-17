@@ -1,6 +1,6 @@
 import type { FilterItem } from '@restate/data-access-admin-api-spec';
 import { quoteSqlString } from './shared.js';
-import { quoteSqlContainsPattern } from './structuredStringFilters.js';
+import { containsCondition } from './structuredStringFilters.js';
 
 function valueCondition(filter: FilterItem) {
   const text = String(('value' in filter && filter.value) || '');
@@ -11,9 +11,9 @@ function valueCondition(filter: FilterItem) {
     case 'NOT_EQUALS':
       return `(value_utf8 NOT IN (${exact}) OR value_utf8 IS NULL)`;
     case 'CONTAINS':
-      return `value_utf8 ILIKE ${quoteSqlContainsPattern(text)}`;
+      return containsCondition('value_utf8', text);
     case 'NOT_CONTAINS':
-      return `(value_utf8 NOT ILIKE ${quoteSqlContainsPattern(text)} OR value_utf8 IS NULL)`;
+      return `(${containsCondition('value_utf8', text, 'NOT LIKE')} OR value_utf8 IS NULL)`;
     default:
       return undefined;
   }

@@ -32,14 +32,12 @@ export interface RailNavItem {
   label: string;
   href: string;
   leading?: ReactNode;
-  count?: ReactNode;
 }
 
 export interface RailNavGroup {
   id: string;
   title: string;
   items: RailNavItem[];
-  summary?: ReactNode;
 }
 
 const linkStyles = tv({
@@ -111,7 +109,6 @@ function RailNavLink({
       <span className={s.label()} title={item.label}>
         {item.label}
       </span>
-      {item.count}
     </Link>
   );
 }
@@ -186,7 +183,6 @@ export function RailNav({
             key={group.id}
             variant={variant}
             title={group.title}
-            summary={group.summary}
             action={
               index === 0 && searchLabel ? (
                 <RailSearchButton search={search} label={searchLabel} />

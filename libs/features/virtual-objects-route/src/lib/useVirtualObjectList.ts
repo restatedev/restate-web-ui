@@ -2,9 +2,7 @@ import { useVersion } from '@restate/data-access-admin-api';
 import {
   isServiceStateQuery,
   isVirtualObjectListQuery,
-  useListPastRetentionObjects,
   useListVirtualObjectInstances,
-  useSummarizeVirtualObjectInstances,
 } from '@restate/data-access-admin-api-hooks';
 import type { components } from '@restate/data-access-admin-api-spec';
 import {
@@ -13,14 +11,14 @@ import {
 } from '@restate/features-state-object-route';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
-import {
-  VIRTUAL_OBJECT_STATUSES,
-  type VirtualObjectSort,
-  type VirtualObjectStatus,
+import type {
+  VirtualObjectSort,
+  VirtualObjectStatus,
 } from './virtual-objects.search';
 import type { toVirtualObjectFilters } from './virtual-objects.filters';
 
 type VirtualObjectInstance = components['schemas']['VirtualObjectInstance'];
+type ListPage = components['schemas']['ListVirtualObjectInstancesResponse'];
 
 export interface VirtualObjectRow extends Omit<
   VirtualObjectInstance,
@@ -28,28 +26,24 @@ export interface VirtualObjectRow extends Omit<
 > {
   id: string;
   status?: VirtualObjectStatus;
-  isPastRetention: boolean;
-}
-
-export interface VirtualObjectCounts {
-  total: number;
-  byStatus: Record<VirtualObjectStatus, number>;
 }
 
 const PAGE_SIZE = 250;
-const NO_PAGES: VirtualObjectRow[][] = [];
-const NO_COUNTS = Object.fromEntries(
-  VIRTUAL_OBJECT_STATUSES.map((name) => [name, 0]),
-) as Record<VirtualObjectStatus, number>;
 
-function uniqueRows(rows: VirtualObjectRow[]) {
-  return Array.from(new Map(rows.map((row) => [row.id, row])).values());
-}
-
-function toPages(rows: VirtualObjectRow[]) {
-  const numPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  return Array.from({ length: numPages }, (_, index) => ({
-    rows: rows.slice(index * PAGE_SIZE, (index + 1) * PAGE_SIZE),
+// An instance can move to another page between two requests. It stays where it
+// came first.
+function toPages(
+  pages: (ListPage | undefined)[],
+  tracksStatus: boolean,
+): { rows: VirtualObjectRow[]; limit: number }[] {
+  const ids = new Set<string>();
+  return pages.map((page) => ({
+    rows: (page?.rows ?? []).flatMap(({ status, ...row }) => {
+      const id = stateObjectId(row);
+      if (ids.has(id)) return [];
+      ids.add(id);
+      return [{ ...row, id, ...(tracksStatus ? { status } : {}) }];
+    }),
     limit: PAGE_SIZE,
   }));
 }
@@ -67,98 +61,29 @@ export function useVirtualObjectList({
   sort,
   tracksStatus = true,
 }: ReturnType<typeof toVirtualObjectFilters> & {
-  services: string[] | undefined;
+  services: string[];
   status?: VirtualObjectStatus;
   sort: VirtualObjectSort;
   tracksStatus?: boolean;
 }) {
-  const enabled = services !== undefined && services.length > 0;
-  const population = { services: services ?? [], filters, stateFilters };
-  const hasPastRetention = status === undefined || status === 'idle';
-  const isPastRetentionFirst = hasPastRetention && sort.order === 'ASC';
-
-  const retained = useListVirtualObjectInstances(
-    { ...population, ...(status ? { status } : {}), sort },
-    { enabled: enabled && tracksStatus },
+  const enabled = services.length > 0;
+  const list = useListVirtualObjectInstances(
+    {
+      services,
+      filters,
+      stateFilters,
+      ...(status ? { status } : {}),
+      sort,
+    },
+    { enabled },
   );
-  const isRetainedComplete =
-    !tracksStatus || (retained.isSuccess && !retained.hasNextPage);
-  const pastRetention = useListPastRetentionObjects(population, {
-    enabled:
-      enabled &&
-      hasPastRetention &&
-      (isPastRetentionFirst || isRetainedComplete),
-  });
-  const isPastRetentionComplete =
-    pastRetention.isError ||
-    (pastRetention.isSuccess && !pastRetention.hasNextPage);
-  const summary = useSummarizeVirtualObjectInstances(population, { enabled });
-
-  const showsRetained =
-    tracksStatus && (!isPastRetentionFirst || isPastRetentionComplete);
-  const retainedPages = useMemo(
-    () =>
-      showsRetained
-        ? (retained.data?.pages ?? []).map((page) =>
-            (page?.rows ?? []).map<VirtualObjectRow>((row) => ({
-              ...row,
-              id: stateObjectId(row),
-              isPastRetention: false,
-            })),
-          )
-        : NO_PAGES,
-    [retained.data, showsRetained],
+  const pages = useMemo(
+    () => toPages(list.data?.pages ?? [], tracksStatus),
+    [list.data, tracksStatus],
   );
-  const showsPastRetention =
-    hasPastRetention && (isPastRetentionFirst || isRetainedComplete);
-  const pastRetentionPages = useMemo(
-    () =>
-      showsPastRetention
-        ? (pastRetention.data?.pages ?? []).map((page) =>
-            (page?.objects ?? []).map<VirtualObjectRow>((object) => ({
-              ...object,
-              id: stateObjectId(object),
-              ...(tracksStatus ? { status: 'idle' as const } : {}),
-              inbox: 0,
-              isPastRetention: true,
-            })),
-          )
-        : NO_PAGES,
-    [pastRetention.data, showsPastRetention, tracksStatus],
-  );
-  const { rows, pages } = useMemo(() => {
-    const retainedRows = uniqueRows(retainedPages.flat());
-    const retainedIds = new Set(retainedRows.map(({ id }) => id));
-    const pastRetentionRows = uniqueRows(pastRetentionPages.flat()).filter(
-      ({ id }) => !retainedIds.has(id),
-    );
-    const rows = isPastRetentionFirst
-      ? [...pastRetentionRows, ...retainedRows]
-      : [...retainedRows, ...pastRetentionRows];
-    return { rows, pages: toPages(rows) };
-  }, [isPastRetentionFirst, pastRetentionPages, retainedPages]);
-
+  const rows = useMemo(() => pages.flatMap((page) => page.rows), [pages]);
   const { states, isFetching: areStatesFetching } = useStatePreviews(
-    useMemo(
-      () => [...retainedPages, ...pastRetentionPages],
-      [pastRetentionPages, retainedPages],
-    ),
-  );
-
-  const byStatus = services?.length === 0 ? NO_COUNTS : summary.data?.byStatus;
-  const counts = useMemo<VirtualObjectCounts | undefined>(
-    () =>
-      byStatus && {
-        byStatus,
-        total: Object.values(byStatus).reduce((sum, count) => sum + count, 0),
-      },
-    [byStatus],
-  );
-  const isBackingOffPartial = summary.data?.truncated === true;
-  const isPartial = useCallback(
-    (name?: VirtualObjectStatus) =>
-      name === 'backing-off' && isBackingOffPartial,
-    [isBackingOffPartial],
+    useMemo(() => pages.map((page) => page.rows), [pages]),
   );
 
   const queryClient = useQueryClient();
@@ -170,45 +95,23 @@ export function useVirtualObjectList({
       }),
     [queryClient],
   );
-  const next =
-    showsPastRetention && pastRetention.hasNextPage
-      ? pastRetention
-      : showsRetained && retained.hasNextPage
-        ? retained
-        : undefined;
-  const fetchNextPage = next?.fetchNextPage;
-  const isNextBusy = next?.isFetching;
+  const { fetchNextPage, isFetching } = list;
   const loadMore = useCallback(() => {
-    if (fetchNextPage && !isNextBusy) void fetchNextPage();
-  }, [fetchNextPage, isNextBusy]);
+    if (!isFetching) void fetchNextPage();
+  }, [fetchNextPage, isFetching]);
 
   return {
     rows,
     pages,
     states,
-    counts,
-    isCountsPending: enabled && summary.isPending,
-    isPartial,
-    isPending:
-      enabled &&
-      rows.length === 0 &&
-      ((showsRetained && retained.isPending) ||
-        (showsPastRetention && pastRetention.isPending)),
-    isFetching:
-      retained.isFetching ||
-      pastRetention.isFetching ||
-      summary.isFetching ||
-      areStatesFetching,
-    error: retained.data ? null : retained.error,
-    countsError: summary.error,
-    pastRetentionError: showsPastRetention ? pastRetention.error : null,
-    dataUpdatedAt: Math.max(
-      retained.dataUpdatedAt,
-      pastRetention.dataUpdatedAt,
-    ),
-    hasNextPage: next !== undefined,
-    isLoadingMore: Boolean(next?.isFetchingNextPage),
-    loadMoreError: next?.isFetchNextPageError ? next.error : null,
+    isPending: enabled && list.isPending,
+    isFetching: isFetching || areStatesFetching,
+    isIncomplete: list.data?.pages.some((page) => page?.isIncomplete) ?? false,
+    error: list.data ? null : list.error,
+    dataUpdatedAt: list.dataUpdatedAt,
+    hasNextPage: list.hasNextPage,
+    isLoadingMore: list.isFetchingNextPage,
+    loadMoreError: list.isFetchNextPageError ? list.error : null,
     loadMore,
     refetch,
   };

@@ -78,12 +78,7 @@ describe('isStateQuery', () => {
   });
 
   it('matches the lists that show the state of every object', async () => {
-    for (const path of [
-      '/query/virtual-objects',
-      '/query/virtual-objects/summary',
-      '/query/virtual-objects/past-retention',
-      '/query/state/previews',
-    ]) {
+    for (const path of ['/query/virtual-objects', '/query/state/previews']) {
       const query = await cachedQuery(path, {});
       expect(isStateQuery(query, 'Counter', 'a'), path).toBe(true);
       expect(isVirtualObjectListQuery(query), path).toBe(true);

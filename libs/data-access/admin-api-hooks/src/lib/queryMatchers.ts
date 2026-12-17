@@ -77,8 +77,6 @@ const WORKFLOW_RUNS_PATH = '/query/workflows/{service}/runs';
 
 const OBJECT_LIST_PATHS = new Set([
   '/query/virtual-objects',
-  '/query/virtual-objects/summary',
-  '/query/virtual-objects/past-retention',
   '/query/state/previews',
 ]);
 

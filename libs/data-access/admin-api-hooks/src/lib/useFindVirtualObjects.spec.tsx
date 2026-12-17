@@ -49,29 +49,24 @@ describe('useFindVirtualObjects', () => {
   it('finds an object created after the first lookup of its key', async () => {
     const created = { service: 'acme.Cart', key: 'cart.1' };
     let exists = false;
-    fetchApi.mockImplementation(async (path: string) =>
-      path === '/query/virtual-objects'
-        ? { rows: exists ? [created] : [] }
-        : { objects: [] },
-    );
+    fetchApi.mockImplementation(async () => ({
+      rows: exists ? [created] : [],
+    }));
     const { result } = renderHook(() => useFindVirtualObjects(), { wrapper });
 
     expect(await result.current(['acme.Cart'], 'cart.1')).toEqual([]);
     exists = true;
     expect(await result.current(['acme.Cart'], 'cart.1')).toEqual([created]);
-    expect(fetchApi).toHaveBeenCalledWith(
-      '/query/virtual-objects/past-retention',
-      {
-        services: ['acme.Cart'],
-        filters: [
-          {
-            field: 'key',
-            type: 'STRING',
-            operation: 'EQUALS',
-            value: 'cart.1',
-          },
-        ],
-      },
-    );
+    expect(fetchApi).toHaveBeenCalledWith('/query/virtual-objects', {
+      services: ['acme.Cart'],
+      filters: [
+        {
+          field: 'key',
+          type: 'STRING',
+          operation: 'EQUALS',
+          value: 'cart.1',
+        },
+      ],
+    });
   });
 });

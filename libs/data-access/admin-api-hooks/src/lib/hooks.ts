@@ -1805,85 +1805,22 @@ export function useFindVirtualObjects() {
       services: string[],
       key: string,
     ): Promise<components['schemas']['VirtualObjectIdentity'][]> => {
-      const body: components['schemas']['VirtualObjectInstancesPopulation'] = {
-        services,
-        filters: [
-          { field: 'key', type: 'STRING', operation: 'EQUALS', value: key },
-        ],
-      };
-      const [retained, pastRetention] = await Promise.all([
-        queryClient.fetchQuery({
-          ...adminApi('query', '/query/virtual-objects', 'post', {
-            baseUrl,
-            body,
-          }),
-          staleTime: 0,
+      const response = await queryClient.fetchQuery({
+        ...adminApi('query', '/query/virtual-objects', 'post', {
+          baseUrl,
+          body: {
+            services,
+            filters: [
+              { field: 'key', type: 'STRING', operation: 'EQUALS', value: key },
+            ],
+          },
         }),
-        queryClient.fetchQuery({
-          ...adminApi(
-            'query',
-            '/query/virtual-objects/past-retention',
-            'post',
-            {
-              baseUrl,
-              body,
-            },
-          ),
-          staleTime: 0,
-        }),
-      ]);
-      return [...(retained?.rows ?? []), ...(pastRetention?.objects ?? [])];
+        staleTime: 0,
+      });
+      return response?.rows ?? [];
     },
     [baseUrl, queryClient],
   );
-}
-
-export function useSummarizeVirtualObjectInstances(
-  body: components['schemas']['VirtualObjectInstancesPopulation'],
-  options?: { enabled?: boolean },
-) {
-  const apiEnabled = useAPIStatus();
-  const baseUrl = useAdminBaseUrl();
-
-  return useQuery({
-    ...adminApi('query', '/query/virtual-objects/summary', 'post', {
-      baseUrl,
-      body,
-    }),
-    ...LIST_QUERY_OPTIONS,
-    enabled: options?.enabled !== false && apiEnabled,
-  });
-}
-
-export function useListPastRetentionObjects(
-  body: components['schemas']['VirtualObjectInstancesPopulation'],
-  options?: { enabled?: boolean },
-) {
-  const apiEnabled = useAPIStatus();
-  const baseUrl = useAdminBaseUrl();
-  const path = '/query/virtual-objects/past-retention';
-
-  return useInfiniteQuery({
-    queryKey: [path, { baseUrl, body }],
-    meta: { path, method: 'post', isAdmin: true },
-    queryFn: ({ pageParam, signal }) => {
-      const { queryFn, queryKey } = adminApi('query', path, 'post', {
-        baseUrl,
-        body: { ...body, ...(pageParam ? { cursor: pageParam } : {}) },
-      });
-      return queryFn({
-        signal,
-        queryKey,
-        meta: undefined,
-      } as Parameters<typeof queryFn>[0]);
-    },
-    initialPageParam: undefined as
-      | components['schemas']['VirtualObjectIdentity']
-      | undefined,
-    getNextPageParam: (lastPage) => lastPage?.nextCursor,
-    ...LIST_QUERY_OPTIONS,
-    enabled: options?.enabled !== false && apiEnabled,
-  });
 }
 
 type PreviewStateData = components['schemas']['PreviewStateResponse'];
