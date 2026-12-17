@@ -57,8 +57,7 @@ const styles = tv({
       'relative flex min-w-0 pl-4 before:pointer-events-none before:absolute before:-top-px before:bottom-0 before:left-3 before:border-l before:border-tint-subtle',
     label: 'min-w-0 flex-1 truncate',
     parent: 'flex min-w-0 items-center gap-0.5',
-    chevron: 'h-6 w-6 shrink-0 rounded-md text-subtle hover:text-tertiary',
-    chevronIcon: 'h-3.5 w-3.5 shrink-0 transition-transform duration-200',
+    chevron: 'transition-transform duration-200',
     empty: 'px-2.5 py-1 text-0.5xs text-subtle',
     loadingRow: 'flex h-7 items-center px-2.5',
     picker:
@@ -71,7 +70,7 @@ const styles = tv({
       true: { pickerItem: 'pl-3' },
     },
     isExpanded: {
-      true: { chevronIcon: 'rotate-90' },
+      true: { chevron: 'rotate-90' },
     },
   },
 });
@@ -140,14 +139,16 @@ function RailNavLink({
       {link}
       <Button
         variant="icon"
-        className={s.chevron()}
+        size="sm"
         aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${item.label}`}
         aria-expanded={isExpanded}
         onClick={onToggle}
       >
         <Icon
           name={IconName.ChevronRight}
-          className={s.chevronIcon()}
+          size="sm"
+          tone="subtle"
+          className={s.chevron()}
           aria-hidden
         />
       </Button>
