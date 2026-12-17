@@ -191,6 +191,7 @@ export function PanelTable<
   const { value, isHeld, isSlow } = useHeldWhileLoading(
     { props, snapshotTime },
     isWaiting,
+    { hasSkeletonRows: Boolean(props.isLoading) },
   );
   const contentProps = isHeld
     ? {
@@ -200,7 +201,6 @@ export function PanelTable<
         selectedKeys: props.selectedKeys,
         onSelectionChange: undefined,
         toolbar: props.toolbar,
-        caption: props.caption,
       }
     : { ...props, isLoading: props.isLoading || (isWaiting && !isSlow) };
 

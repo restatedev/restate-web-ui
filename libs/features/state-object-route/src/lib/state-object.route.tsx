@@ -283,6 +283,7 @@ function Component() {
     });
   }, [error, listObjects.data, listObjects.error, sortedItems]);
   const isLoadingPreviews = listObjects.isFetching && !listObjects.data;
+  const isRefreshing = isFetching || listObjects.isFetching;
 
   const queryClient = useQueryClient();
 
@@ -321,7 +322,13 @@ function Component() {
     [queryClient, serviceName],
   );
 
-  const dataUpdate = error ? errorUpdatedAt : dataUpdatedAt;
+  const previewsUpdatedAt =
+    sortedItems.length > 0 && listObjects.data
+      ? listObjects.dataUpdatedAt
+      : dataUpdatedAt;
+  const dataUpdate = error
+    ? errorUpdatedAt
+    : Math.min(dataUpdatedAt, previewsUpdatedAt);
   const setEditState = useEditStateContext();
   const stateError = error || listObjects.error;
   const hasActiveFilters = hasStateFilters(searchParams);
@@ -363,7 +370,7 @@ function Component() {
     ];
   }, [baseUrl, searchParams, serviceName, virtualObjects, workflows]);
   const hasServices = virtualObjects.length + workflows.length > 0;
-  const s = toolbarStyles({ isFetching });
+  const s = toolbarStyles({ isFetching: isRefreshing });
 
   if (redirectTo) {
     return <Navigate to={redirectTo} replace />;
@@ -464,11 +471,11 @@ function Component() {
                     type="button"
                     variant="icon"
                     aria-label={
-                      isFetching ? 'Refreshing state' : 'Refresh state'
+                      isRefreshing ? 'Refreshing state' : 'Refresh state'
                     }
                     size="lg"
                     onClick={() => void refetchState()}
-                    disabled={!isValid || isFetching}
+                    disabled={!isValid || isRefreshing}
                   >
                     <Icon name={IconName.Retry} className={s.refreshIcon()} />
                   </Button>
@@ -534,11 +541,10 @@ function Component() {
                       )
                     }
                     footer={
-                      serviceKeysData ? (
+                      stateError ? undefined : serviceKeysData ? (
                         <Footnote data={serviceKeysData} key={dataUpdate} />
                       ) : (
-                        isFetching &&
-                        !stateError && (
+                        isFetching && (
                           <p className={s.loadingNote()}>
                             Services without state take longer to check.
                           </p>

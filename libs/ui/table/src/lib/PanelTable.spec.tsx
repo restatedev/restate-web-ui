@@ -2443,6 +2443,23 @@ describe('PanelTable while loading', () => {
     expect(screen.queryByText('Takes a while')).toBeNull();
   });
 
+  it('keeps the caption and the heading height together with the old rows', () => {
+    const headingHeight = (container: HTMLElement) =>
+      container
+        .querySelector<HTMLElement>('[style*="--panel-table-body-heading"]')
+        ?.style.getPropertyValue('--panel-table-body-heading-height');
+    const { container, rerender } = render(
+      table(['orders'], { caption: 'Counts differ', bodyHeadingHeight: 0 }),
+    );
+
+    rerender(table([], { isLoading: true }));
+    expect(screen.getByText('Counts differ')).toBeTruthy();
+    expect(headingHeight(container)).toBe('0px');
+    wait(300);
+    expect(screen.queryByText('Counts differ')).toBeNull();
+    expect(headingHeight(container)).toBe('36px');
+  });
+
   it('keeps the empty state between two empty lists', () => {
     const { rerender } = render(table([]));
     const empty = screen.getByText('Nothing here');

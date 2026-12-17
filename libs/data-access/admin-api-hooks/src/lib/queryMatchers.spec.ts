@@ -77,7 +77,7 @@ describe('isStateQuery', () => {
 });
 
 describe('refreshServiceState', () => {
-  it('keeps the data of shown queries while they refetch and clears the rest', async () => {
+  it('refetches the shown queries, then clears the rest', async () => {
     const queryClient = new QueryClient();
     const observe = async (key: string, service = 'Counter') => {
       const path = '/query/services/{name}/keys/{key}/state/entries';
@@ -102,10 +102,11 @@ describe('refreshServiceState', () => {
 
     const refresh = refreshServiceState(queryClient, 'Counter');
     expect(expanded.data()).toBe('expanded 1');
-    expect(collapsed.data()).toBeUndefined();
+    expect(collapsed.data()).toBe('collapsed 1');
 
     await refresh;
     expect(expanded.data()).toBe('expanded 2');
+    expect(collapsed.data()).toBeUndefined();
     expect(collapsed.queryFn).toHaveBeenCalledTimes(1);
     expect(other.data()).toBe('other 1');
     queryClient.clear();

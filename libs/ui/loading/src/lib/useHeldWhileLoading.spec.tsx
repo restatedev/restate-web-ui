@@ -3,10 +3,14 @@ import { StrictMode } from 'react';
 import { vi } from 'vitest';
 import { useHeldWhileLoading } from './useHeldWhileLoading';
 
-function renderLoading(value: string, isLoading: boolean, strict = false) {
+function renderLoading(
+  value: string,
+  isLoading: boolean,
+  { strict = false, hasSkeletonRows = true } = {},
+) {
   return renderHook(
     (props: { value: string; isLoading: boolean }) =>
-      useHeldWhileLoading(props.value, props.isLoading),
+      useHeldWhileLoading(props.value, props.isLoading, { hasSkeletonRows }),
     {
       initialProps: { value, isLoading },
       wrapper: strict ? StrictMode : undefined,
@@ -60,16 +64,25 @@ describe('useHeldWhileLoading', () => {
   it.each([false, true])(
     'does not wait again when it replaces visible skeletons (strict mode: %s)',
     (strict) => {
-      const first = renderLoading('first', true, strict);
+      const first = renderLoading('first', true, { strict });
       wait(300);
-      const second = renderLoading('second', true, strict);
+      const second = renderLoading('second', true, { strict });
       first.unmount();
       expect(second.result.current.isSlow).toBe(true);
 
       second.unmount();
-      const third = renderLoading('third', true, strict);
+      const third = renderLoading('third', true, { strict });
       expect(third.result.current.isSlow).toBe(false);
       third.unmount();
     },
   );
+
+  it('waits when the other slow content shows rows instead of skeletons', () => {
+    const first = renderLoading('first', true, { hasSkeletonRows: false });
+    wait(300);
+    expect(first.result.current.isSlow).toBe(true);
+
+    const second = renderLoading('second', true);
+    expect(second.result.current.isSlow).toBe(false);
+  });
 });

@@ -5,7 +5,11 @@ const LOADING_DELAY_MS = 300;
 
 let visibleSkeletons = 0;
 
-export function useHeldWhileLoading<T>(value: T, isLoading: boolean) {
+export function useHeldWhileLoading<T>(
+  value: T,
+  isLoading: boolean,
+  { hasSkeletonRows = isLoading }: { hasSkeletonRows?: boolean } = {},
+) {
   const [isLate, setIsLate] = useState(() => visibleSkeletons > 0);
 
   if (!isLoading && isLate) {
@@ -19,13 +23,14 @@ export function useHeldWhileLoading<T>(value: T, isLoading: boolean) {
   }, [isLoading]);
 
   const isSlow = isLoading && isLate;
+  const areSkeletonsVisible = isSlow && hasSkeletonRows;
   useEffect(() => {
-    if (!isSlow) return;
+    if (!areSkeletonsVisible) return;
     visibleSkeletons += 1;
     return () => {
       visibleSkeletons -= 1;
     };
-  }, [isSlow]);
+  }, [areSkeletonsVisible]);
 
   const isHolding = isLoading && !isLate;
   const held = useHeld(value, isHolding);
