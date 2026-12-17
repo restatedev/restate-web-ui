@@ -270,9 +270,6 @@ export function VirtualObjectInstances({
   const status = tracksStatus
     ? readStatus(searchParams, VIRTUAL_OBJECT_STATUSES)
     : undefined;
-  const statusLabel = VIRTUAL_OBJECT_STATUSES.find(
-    ({ id }) => id === status,
-  )?.label;
   const clearFilters = hasFilters ? () => applyFilters([]) : undefined;
   const isFiltered = hasFilters || status !== undefined;
   const sort = readVirtualObjectSort(searchParams);
@@ -289,7 +286,7 @@ export function VirtualObjectInstances({
     services: shownServices,
     filters,
     stateFilters,
-    status,
+    status: status?.id,
     sort,
     tracksStatus,
   });
@@ -386,7 +383,7 @@ export function VirtualObjectInstances({
             {tracksStatus && (
               <RailNavPicker
                 groups={statusGroups}
-                selectedId={status ?? ALL_STATUSES}
+                selectedId={status?.id ?? ALL_STATUSES}
                 aria-label="Status"
               />
             )}
@@ -450,7 +447,7 @@ export function VirtualObjectInstances({
                 <RailNav
                   variant="filter"
                   groups={statusGroups}
-                  selectedId={status ?? ALL_STATUSES}
+                  selectedId={status?.id ?? ALL_STATUSES}
                 />
               )}
               {hasServiceNav && (
@@ -539,10 +536,10 @@ export function VirtualObjectInstances({
                           title={`No Virtual Object service named “${requestedService}”`}
                           description="It may have been renamed, or its deployment was removed."
                         />
-                      ) : statusLabel && !hasFilters ? (
+                      ) : status && !hasFilters ? (
                         <EmptyState
                           icon={IconName.VirtualObject}
-                          title={`No Virtual Objects with status “${statusLabel}”`}
+                          title={`No Virtual Objects with status “${status.label}”`}
                           description="Pick another status to see other Virtual Objects."
                         />
                       ) : isFiltered ? (

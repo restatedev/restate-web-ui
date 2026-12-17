@@ -12,13 +12,13 @@ export type VirtualObjectSort =
   components['schemas']['VirtualObjectInstancesSort'];
 
 export const VIRTUAL_OBJECT_STATUSES = [
-  { id: 'running', label: 'Running' },
-  { id: 'backing-off', label: 'Backing off' },
-  { id: 'paused', label: 'Paused' },
-  { id: 'suspended', label: 'Suspended' },
   { id: 'queued', label: 'Queued', swatch: 'inbox' },
+  { id: 'backing-off', label: 'Backing off' },
+  { id: 'running', label: 'Running' },
+  { id: 'suspended', label: 'Suspended' },
+  { id: 'paused', label: 'Paused' },
   { id: 'idle', label: 'Idle' },
-] as const satisfies StatusNavItem<VirtualObjectStatus>[];
+] as const satisfies (StatusNavItem & { id: VirtualObjectStatus })[];
 
 export const VIRTUAL_OBJECT_SORT_FIELDS = [
   { id: 'last_enqueued_at', label: 'Last activity' },

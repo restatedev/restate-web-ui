@@ -34,7 +34,7 @@ export interface RailNavItem {
   href: string;
   hint?: string;
   leading?: ReactNode;
-  level?: 'parent' | 'child';
+  isNested?: boolean;
 }
 
 export interface RailNavGroup {
@@ -46,19 +46,13 @@ export interface RailNavGroup {
 const linkStyles = tv({
   extend: sidebarSubLinkStyles,
   base: 'h-7 w-full gap-1.5',
-  variants: {
-    level: {
-      parent: 'font-medium not-aria-[current]:text-secondary',
-      child: '',
-    },
-  },
 });
 
 const styles = tv({
   slots: {
     root: 'contents',
     list: 'flex min-w-0 flex-col gap-px',
-    child:
+    nested:
       'relative flex min-w-0 pl-4 before:pointer-events-none before:absolute before:-top-px before:bottom-0 before:left-3 before:border-l before:border-tint-subtle',
     label: 'min-w-0 flex-1 truncate',
     empty: 'px-2.5 py-1 text-0.5xs text-subtle',
@@ -69,9 +63,8 @@ const styles = tv({
     pickerItem: 'min-w-0 truncate',
   },
   variants: {
-    level: {
-      parent: { pickerItem: 'font-medium' },
-      child: { pickerItem: 'pl-3' },
+    isNested: {
+      true: { pickerItem: 'pl-3' },
     },
   },
 });
@@ -120,7 +113,7 @@ function RailNavLink({
       href={item.href}
       preserveQueryParams={false}
       aria-current={isSelected ? 'page' : undefined}
-      className={linkStyles({ isActive: isSelected, level: item.level })}
+      className={linkStyles({ isActive: isSelected })}
       onClick={() => onSelect?.(item.id)}
     >
       {item.leading}
@@ -129,11 +122,7 @@ function RailNavLink({
       </span>
     </Link>
   );
-  return item.level === 'child' ? (
-    <div className={s.child()}>{link}</div>
-  ) : (
-    link
-  );
+  return item.isNested ? <div className={s.nested()}>{link}</div> : link;
 }
 
 export interface RailNavProps {
@@ -294,7 +283,7 @@ export function RailNavPicker({
             >
               {group.items.map((item) => (
                 <DropdownItem key={item.id} value={item.id} href={item.href}>
-                  <span className={s.pickerItem({ level: item.level })}>
+                  <span className={s.pickerItem({ isNested: item.isNested })}>
                     {item.label}
                   </span>
                 </DropdownItem>

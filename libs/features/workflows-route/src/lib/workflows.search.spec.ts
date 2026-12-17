@@ -1,31 +1,28 @@
 import { INVOCATION_STATUSES } from '@restate/data-access-admin-api-spec';
-import { readWorkflowStatus, WORKFLOW_STATUSES } from './workflows.search';
+import { readStatus } from '@restate/features-state-object-route';
+import { WORKFLOW_STATUSES } from './workflows.search';
 
-const statusesOf = (id: string) =>
-  readWorkflowStatus(new URLSearchParams({ filter_status: id }))?.statuses;
+const statusOf = (id: string) =>
+  readStatus(new URLSearchParams({ filter_status: id }), WORKFLOW_STATUSES);
 
 describe('workflow statuses', () => {
-  it('puts every status under exactly one filter', () => {
-    const children = WORKFLOW_STATUSES.filter(({ level }) => level === 'child');
-
-    expect(children.flatMap(({ statuses }) => statuses).sort()).toEqual(
-      [...INVOCATION_STATUSES].sort(),
-    );
+  it('puts every status under exactly one group', () => {
+    expect(
+      ['not-completed', 'completed']
+        .flatMap((id) => statusOf(id)?.statuses ?? [])
+        .sort(),
+    ).toEqual([...INVOCATION_STATUSES].sort());
   });
 
-  it('gives a group the statuses of the filters below it', () => {
-    const children = (ids: string[]) =>
-      ids.flatMap((id) => statusesOf(id) ?? []).sort();
-
-    expect([...(statusesOf('not-completed') ?? [])].sort()).toEqual(
-      children(['running', 'backing-off', 'paused', 'suspended', 'queued']),
-    );
-    expect([...(statusesOf('completed') ?? [])].sort()).toEqual(
-      children(['succeeded', 'failed', 'cancelled']),
-    );
+  it('names a status as Invocations does', () => {
+    expect(statusOf('new')).toMatchObject({ label: 'New', statuses: ['new'] });
+    expect(statusOf('backing-off')).toMatchObject({
+      label: 'Backing off',
+      statuses: ['backing-off'],
+    });
   });
 
   it('shows every run for an unknown status', () => {
-    expect(statusesOf('nope')).toBeUndefined();
+    expect(statusOf('nope')).toBeUndefined();
   });
 });

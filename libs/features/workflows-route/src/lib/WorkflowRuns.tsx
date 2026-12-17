@@ -16,6 +16,7 @@ import {
   expandedStateIds,
   getFilteredObject,
   preferFilteredScope,
+  readStatus,
   SERVICE_QUERY_PARAM,
   SORT_ORDER_QUERY_PARAM,
   StateEntryRows,
@@ -76,7 +77,7 @@ import {
   toWorkflowFilters,
   WORKFLOW_FILTER_SCHEMA,
 } from './workflows.filters';
-import { readWorkflowStatus, WORKFLOW_STATUSES } from './workflows.search';
+import { WORKFLOW_STATUSES } from './workflows.search';
 
 const toolbarStyles = tv({
   slots: {
@@ -247,7 +248,7 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
     [committedFilters],
   );
   const hasFilters = committedFilters.length > 0;
-  const status = readWorkflowStatus(searchParams);
+  const status = readStatus(searchParams, WORKFLOW_STATUSES);
   const clearFilters = hasFilters ? () => applyFilters([]) : undefined;
   const isFiltered = hasFilters || status !== undefined;
 

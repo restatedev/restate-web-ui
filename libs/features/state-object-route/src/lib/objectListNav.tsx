@@ -1,6 +1,6 @@
 import { StatusBullet } from '@restate/features-status-chart';
 import { isTabStateParam } from '@restate/ui-content-panel';
-import type { RailNavGroup, RailNavItem } from '@restate/ui-rail';
+import type { RailNavGroup } from '@restate/ui-rail';
 import { useMemo } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 
@@ -17,20 +17,21 @@ const PARAMS_KEPT_ACROSS_SERVICES = new Set([
   SORT_ORDER_QUERY_PARAM,
 ]);
 
-export interface StatusNavItem<Status extends string = string> {
-  id: Status;
+export interface StatusNavItem {
+  id: string;
   label: string;
   hint?: string;
   swatch?: string;
-  level?: RailNavItem['level'];
+  isGroup?: boolean;
+  isNested?: boolean;
 }
 
-export function readStatus<Status extends string>(
+export function readStatus<Item extends StatusNavItem>(
   searchParams: URLSearchParams,
-  statuses: readonly StatusNavItem<Status>[],
+  statuses: readonly Item[],
 ) {
   const status = searchParams.get(STATUS_QUERY_PARAM);
-  return statuses.find(({ id }) => id === status)?.id;
+  return statuses.find(({ id }) => id === status);
 }
 
 function searchHref(
@@ -59,15 +60,16 @@ export function useStatusNav(statuses: readonly StatusNavItem[]) {
         title: 'Status',
         items: [
           { id: ALL_STATUSES, label: 'All statuses', href: href() },
-          ...statuses.map(({ id, label, hint, level, swatch = id }) => ({
-            id,
-            label,
-            hint,
-            level,
-            href: href(id),
-            leading:
-              level === 'parent' ? undefined : <StatusBullet name={swatch} />,
-          })),
+          ...statuses.map(
+            ({ id, label, hint, isGroup, isNested, swatch = id }) => ({
+              id,
+              label,
+              hint,
+              isNested,
+              href: href(id),
+              leading: isGroup ? undefined : <StatusBullet name={swatch} />,
+            }),
+          ),
         ],
       },
     ];
