@@ -47,7 +47,10 @@ import {
   isInvocationNotFound,
   walkInvocationAncestors,
 } from './invocationAncestors';
-import { useFirstPageRefetch } from './invocationListPages';
+import {
+  useFirstPageRefetch,
+  type InvocationListCursor,
+} from './invocationListPages';
 import { useAPIStatus } from '@restate/data-access-admin-api';
 import { useRestateContext } from '@restate/features-restate-context';
 import { base64ToUint8Array } from '@restate/util-binary';
@@ -1863,15 +1866,13 @@ export function useListVirtualObjectInstances(
   };
 }
 
-type WorkflowRunCursor = components['schemas']['WorkflowRunCursor'];
-
 export function useListWorkflowRuns(
   serviceName: string,
   body: Omit<components['schemas']['ListWorkflowRunsRequest'], 'after'>,
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
-  const page = (after?: WorkflowRunCursor) =>
+  const page = (after?: InvocationListCursor) =>
     adminApi('query', '/query/workflows/{service}/runs', 'post', {
       baseUrl,
       resolvedPath: `/query/workflows/${encodeURIComponent(serviceName)}/runs`,
@@ -1892,7 +1893,7 @@ export function useListWorkflowRuns(
       checkPageCursor(pageParam, data?.next);
       return data && { ...data, fetchedAt: Date.now() };
     },
-    initialPageParam: undefined as WorkflowRunCursor | undefined,
+    initialPageParam: undefined as InvocationListCursor | undefined,
     getNextPageParam: (lastPage) => lastPage?.next,
     enabled: Boolean(serviceName) && enabled,
     refetchOnMount: true,

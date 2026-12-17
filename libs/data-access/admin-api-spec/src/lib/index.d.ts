@@ -3223,15 +3223,11 @@ export interface components {
       operation: 'EQUALS' | 'CONTAINS';
       value: string;
     };
-    WorkflowRunCursor: {
-      id: string;
-      /** Format: date-time */
-      createdAt?: string;
-    };
     ListWorkflowRunsRequest: {
       /** @enum {string} */
       order?: 'ASC' | 'DESC';
-      after?: components['schemas']['WorkflowRunCursor'];
+      /** @description The previous page's `next`. */
+      after?: components['schemas']['InvocationListCursorV2'];
       /** @description Substring matched against the Workflow id and scope. */
       search?: string;
       filters?: components['schemas']['WorkflowRunFilterItem'][];
@@ -3244,10 +3240,11 @@ export interface components {
       runInvocation: components['schemas']['InvocationV2'];
     };
     ListWorkflowRunsResponse: {
-      /** @description Workflow runs ordered by creation time and invocation ID. */
+      /** @description Workflow runs ordered by creation time. */
       rows: components['schemas']['WorkflowRunSummary'][];
       limit: number;
-      next?: components['schemas']['WorkflowRunCursor'];
+      /** @description Present when more runs follow; send it as `after` to load them. */
+      next?: components['schemas']['InvocationListCursorV2'];
       /** @description True when more matching Workflow runs exist than the bounded response contains. */
       truncated: boolean;
     };

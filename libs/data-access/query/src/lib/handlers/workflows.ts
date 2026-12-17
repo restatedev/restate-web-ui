@@ -4,6 +4,7 @@ import type {
   components,
 } from '@restate/data-access-admin-api-spec';
 import { convertInvocationV2, durationBetween } from '../convertInvocation.js';
+import { nextInvocationListCursor } from './invocationsV2/list/invocationListCursor.js';
 import { fetchVqueueStatuses } from './vqueue.js';
 import {
   SYS_INVOCATION_LIST_SELECT_COLUMNS,
@@ -165,43 +166,49 @@ export async function listWorkflowRuns(
   if (order !== 'ASC' && order !== 'DESC') {
     return new Response('Invalid workflow sort order', { status: 400 });
   }
-  let cursorClause = '';
-  if (after !== undefined) {
-    if (
-      typeof after?.id !== 'string' ||
-      !after.id ||
-      (after.createdAt !== undefined &&
-        (typeof after.createdAt !== 'string' ||
-          !Number.isFinite(Date.parse(after.createdAt))))
-    ) {
-      return new Response('Invalid workflow cursor', { status: 400 });
-    }
-    const compare = order === 'DESC' ? '<' : '>';
-    const idClause = `id ${compare} ${quoteSqlString(after.id)}`;
-    if (after.createdAt === undefined) {
-      cursorClause = `\n      AND created_at IS NULL AND ${idClause}`;
-    } else {
-      const time = quoteSqlString(after.createdAt);
-      cursorClause = `\n      AND (created_at ${compare} ${time} OR (created_at = ${time} AND ${idClause}) OR created_at IS NULL)`;
-    }
+  if (
+    after !== undefined &&
+    (typeof after?.value !== 'string' ||
+      !Number.isFinite(Date.parse(after.value)) ||
+      !Array.isArray(after.ids))
+  ) {
+    return new Response('Invalid workflow cursor', { status: 400 });
   }
+  const cursorClause = after
+    ? `\n      AND created_at ${order === 'DESC' ? '<=' : '>='} ${quoteSqlString(after.value)}${
+        after.ids.length > 0
+          ? ` AND id NOT IN (${after.ids.map((id) => quoteSqlString(String(id))).join(', ')})`
+          : ''
+      }`
+    : '';
   const { rows: candidateRows } = await this.query(
     `SELECT id, created_at
     FROM sys_invocation_status
     WHERE target_service_name = ${quoteSqlString(service)}
       AND target_service_ty = 'workflow'
       AND target_handler_name = ${quoteSqlString(handlers.run)}${nonNullIdClause}${searchClause}${filterClause}${cursorClause}
-    ORDER BY created_at ${order} NULLS LAST, id ${order}
+    ORDER BY created_at ${order} NULLS LAST
     LIMIT ${WORKFLOW_RUN_QUERY_LIMIT}`,
     'workflows/runs-page',
   );
-  const truncated = candidateRows.length > WORKFLOW_RUN_LIMIT;
-  const boundary = truncated
-    ? candidateRows[WORKFLOW_RUN_LIMIT - 1]
+  const candidates = candidateRows.map((row) => ({ id: String(row['id']) }));
+  const truncated = candidates.length > WORKFLOW_RUN_LIMIT;
+  const next = truncated
+    ? nextInvocationListCursor({
+        rows: candidates,
+        limit: WORKFLOW_RUN_LIMIT,
+        sortValues: new Map(
+          candidateRows.flatMap((row) =>
+            row['created_at'] == null
+              ? []
+              : [[String(row['id']), String(row['created_at'])] as const],
+          ),
+        ),
+        order,
+        after,
+      })
     : undefined;
-  const ids = candidateRows
-    .slice(0, WORKFLOW_RUN_LIMIT)
-    .map((row) => String(row['id']));
+  const ids = candidates.slice(0, WORKFLOW_RUN_LIMIT).map(({ id }) => id);
   const invocationsById = await hydrateInvocations(
     this,
     ids,
@@ -226,14 +233,7 @@ export async function listWorkflowRuns(
     rows,
     limit: WORKFLOW_RUN_LIMIT,
     truncated,
-    ...(boundary && {
-      next: {
-        id: String(boundary['id']),
-        ...(boundary['created_at'] != null && {
-          createdAt: String(boundary['created_at']),
-        }),
-      },
-    }),
+    ...(next && { next }),
   } satisfies ListWorkflowRunsResponse);
 }
 

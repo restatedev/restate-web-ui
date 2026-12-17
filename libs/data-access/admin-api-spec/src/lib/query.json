@@ -4365,19 +4365,14 @@
           }
         }
       },
-      "WorkflowRunCursor": {
-        "type": "object",
-        "required": ["id"],
-        "properties": {
-          "id": { "type": "string", "minLength": 1 },
-          "createdAt": { "type": "string", "format": "date-time" }
-        }
-      },
       "ListWorkflowRunsRequest": {
         "type": "object",
         "properties": {
           "order": { "type": "string", "enum": ["ASC", "DESC"] },
-          "after": { "$ref": "#/components/schemas/WorkflowRunCursor" },
+          "after": {
+            "$ref": "#/components/schemas/InvocationListCursorV2",
+            "description": "The previous page's `next`."
+          },
           "search": {
             "type": "string",
             "maxLength": 256,
@@ -4414,13 +4409,16 @@
         "properties": {
           "rows": {
             "type": "array",
-            "description": "Workflow runs ordered by creation time and invocation ID.",
+            "description": "Workflow runs ordered by creation time.",
             "items": {
               "$ref": "#/components/schemas/WorkflowRunSummary"
             }
           },
           "limit": { "type": "integer" },
-          "next": { "$ref": "#/components/schemas/WorkflowRunCursor" },
+          "next": {
+            "$ref": "#/components/schemas/InvocationListCursorV2",
+            "description": "Present when more runs follow; send it as `after` to load them."
+          },
           "truncated": {
             "type": "boolean",
             "description": "True when more matching Workflow runs exist than the bounded response contains."

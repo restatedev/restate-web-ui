@@ -85,7 +85,7 @@ describe('Workflow query handlers', () => {
       AND target_service_ty = 'workflow'
       AND target_handler_name = 'run'
       AND target_service_key = 'Order''s'
-    ORDER BY created_at DESC NULLS LAST, id DESC
+    ORDER BY created_at DESC NULLS LAST
     LIMIT 51`,
     ]);
   });
@@ -119,7 +119,7 @@ describe('Workflow query handlers', () => {
       AND target_handler_name = 'run'
       AND target_service_key ILIKE '%Order''s%'
       AND scope = 'Tenant-A'
-    ORDER BY created_at DESC NULLS LAST, id DESC
+    ORDER BY created_at DESC NULLS LAST
     LIMIT 51`,
     ]);
   });
@@ -171,7 +171,7 @@ describe('Workflow query handlers', () => {
             AND target_handler_name = 'run'
             AND target_service_key IS NOT NULL
             AND (target_service_key LIKE '%order\\%\\_\\\\''%' OR scope LIKE '%order\\%\\_\\\\''%')
-          ORDER BY created_at DESC NULLS LAST, id DESC
+          ORDER BY created_at DESC NULLS LAST
           LIMIT 51",
         "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, last_failure_related_command_type, last_failure_related_command_index, last_failure_related_entry_index, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key
           FROM sys_invocation
@@ -207,59 +207,78 @@ describe('Workflow query handlers', () => {
   });
 
   it.each(['ASC', 'DESC'] as const)(
-    'advances across equal timestamps in %s order even if the boundary run disappears',
+    'advances across equal timestamps in %s order without a second sort key',
     async (order) => {
       const createdAt = '2026-07-29T10:00:00.000Z';
-      const candidates = Array.from({ length: 51 }, (_, index) => ({
-        id: `inv_${String(index).padStart(2, '0')}`,
+      const candidates = Array.from({ length: 101 }, (_, index) => ({
+        id: `inv_${index}`,
         created_at: createdAt,
       }));
-      if (order === 'DESC') candidates.reverse();
       const { context, query } = createContext((sql) =>
-        sql.includes('FROM sys_invocation_status') ? candidates : [],
+        sql.includes('FROM sys_invocation_status')
+          ? candidates.filter(({ id }) => !sql.includes(`'${id}'`)).slice(0, 51)
+          : [],
       );
-      const page = await listWorkflowRuns.call(context, 'OrderWorkflow', {
-        order,
-      });
-      const { next, rows } = await page.json();
-      expect(rows).toEqual([]);
-      expect(next).toEqual({ id: candidates[49]?.id, createdAt });
-      expect(query.mock.calls[1]?.[0]).not.toContain(candidates[50]?.id);
-      candidates.splice(0, 50);
-      query.mockClear();
-
-      const last = await listWorkflowRuns.call(context, 'OrderWorkflow', {
-        order,
-        after: next,
-      });
-      const compare = order === 'DESC' ? '<' : '>';
-      expect(query.mock.calls[0]?.[0]).toContain(
-        `AND (created_at ${compare} '${createdAt}' OR (created_at = '${createdAt}' AND id ${compare} '${next.id}') OR created_at IS NULL)
-    ORDER BY created_at ${order} NULLS LAST, id ${order}`,
-      );
-      expect(await last.json()).toEqual({
-        rows: [],
-        limit: 50,
-        truncated: false,
-      });
+      const compare = order === 'DESC' ? '<=' : '>=';
+      const pages = [];
+      let after: unknown;
+      for (let page = 0; page < 3; page++) {
+        query.mockClear();
+        const response = await listWorkflowRuns.call(context, 'OrderWorkflow', {
+          order,
+          after,
+        } as Parameters<typeof listWorkflowRuns>[1]);
+        const sql = query.mock.calls[0]?.[0];
+        expect(sql).toContain(
+          `${
+            after
+              ? `AND created_at ${compare} '${createdAt}' AND id NOT IN (${candidates
+                  .slice(0, page * 50)
+                  .map(({ id }) => `'${id}'`)
+                  .join(', ')})`
+              : 'AND target_service_key IS NOT NULL'
+          }
+    ORDER BY created_at ${order} NULLS LAST
+    LIMIT 51`,
+        );
+        const { next, truncated } = await response.json();
+        pages.push(truncated);
+        after = next;
+      }
+      expect(pages).toEqual([true, true, false]);
+      expect(after).toBeUndefined();
     },
   );
 
-  it('stays in the null timestamp tail and escapes cursor IDs', async () => {
-    const { context, query } = createContext(() => []);
+  it('continues from the last shown time and escapes the shown IDs', async () => {
+    const at = (minute: number) =>
+      `2026-07-29T10:${String(minute).padStart(2, '0')}:00.000Z`;
+    const candidates = Array.from({ length: 51 }, (_, index) => ({
+      id: `inv_${index}`,
+      created_at: at(59 - index),
+    }));
+    const { context, query } = createContext((sql) =>
+      sql.includes('FROM sys_invocation_status') ? candidates : [],
+    );
+    const page = await listWorkflowRuns.call(context, 'OrderWorkflow');
+    expect((await page.json()).next).toEqual({
+      value: at(10),
+      ids: ['inv_49'],
+    });
+    query.mockClear();
     await listWorkflowRuns.call(context, 'OrderWorkflow', {
-      after: { id: "inv_'42" },
+      after: { value: at(10), ids: ["inv_'42"] },
     });
     expect(query.mock.calls[0]?.[0]).toContain(
-      "AND created_at IS NULL AND id < 'inv_''42'",
+      `AND created_at <= '${at(10)}' AND id NOT IN ('inv_''42')`,
     );
   });
 
   it('rejects malformed cursors and invalid sort orders before querying', async () => {
     const { context, query } = createContext(() => []);
     for (const body of [
-      { after: { id: '' } },
-      { after: { id: 'inv_42', createdAt: 'invalid' } },
+      { after: { value: 'invalid', ids: [] } },
+      { after: { value: '2026-07-29T10:00:00.000Z' } },
       { order: 'other' },
     ]) {
       const response = await listWorkflowRuns.call(
