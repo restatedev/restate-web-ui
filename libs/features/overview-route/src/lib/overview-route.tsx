@@ -823,7 +823,7 @@ function OverviewContent() {
             value={filter}
             onChange={setFilter}
             enterKeyHint="search"
-            className="group flex min-h-8.5 min-w-0 flex-[1_1_48ch] items-center rounded-lg border border-default bg-surface text-primary shadow-xs hover:border-strong has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus max-sm:basis-full md:max-w-[48ch] pointer-coarse:min-h-11"
+            className="group flex h-(--toolbar-control-height) min-w-0 flex-[1_1_48ch] items-center rounded-lg border border-default bg-surface text-primary shadow-xs hover:border-strong has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus max-sm:basis-full md:max-w-[48ch]"
           >
             <Label className="sr-only">{searchPlaceholder}</Label>
             <Icon
@@ -835,7 +835,7 @@ function OverviewContent() {
             <AriaInput
               ref={filterRef}
               placeholder={searchPlaceholder}
-              className="min-h-8 w-full min-w-0 border-0 bg-transparent py-1 pr-1 pl-1.5 text-sm text-current shadow-none outline-none placeholder:text-muted focus:border-0 focus:ring-0 focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+              className="h-full w-full min-w-0 border-0 bg-transparent py-1 pr-1 pl-1.5 text-sm text-current shadow-none outline-none placeholder:text-muted focus:border-0 focus:ring-0 focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
             />
             {filter ? (
               <Button

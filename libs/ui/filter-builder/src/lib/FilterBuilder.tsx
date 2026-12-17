@@ -40,7 +40,7 @@ export type AddFilterTriggerProps = Omit<
 
 const toolbarStyles = tv({
   slots: {
-    root: '@container/filters h-8.5 w-full max-w-[52ch] min-w-0 rounded-lg border border-default bg-surface pr-1 pl-1.5 text-primary shadow-xs hover:border-strong has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus pointer-coarse:h-11',
+    root: '@container/filters h-(--toolbar-control-height) w-full max-w-[52ch] min-w-0 rounded-lg border border-default bg-surface pr-1 pl-1.5 text-primary shadow-xs hover:border-strong has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus',
     input:
       '@container/search min-w-28 @max-[20rem]/filters:min-w-20 @max-[14rem]/filters:min-w-12 [&_input]:min-h-8 [&_input]:py-1 [&_input]:text-ellipsis [&_input]:placeholder:text-muted [&_input]:@max-[5.5rem]/search:placeholder:text-transparent',
     tagGroup: 'w-fit max-w-none shrink-0 gap-1.5',

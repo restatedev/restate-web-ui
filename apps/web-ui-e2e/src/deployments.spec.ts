@@ -82,6 +82,39 @@ test('deployments stay compact and separators align when a cell grows', async ({
   expect(new Set(bottoms).size).toBe(1);
 });
 
+test('the deployment search and both halves of the action stay aligned at reduced zoom', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openDeployments(page);
+  const toolbar = page.locator('[data-cp-toolbar="search"]');
+  const search = toolbar.locator(':scope > *').filter({
+    has: page.getByPlaceholder('Search deployments…'),
+  });
+  const register = toolbar.getByRole('link', {
+    name: 'Deployment',
+    exact: true,
+  });
+  const actions = toolbar.getByRole('button', { name: 'Actions', exact: true });
+  const refresh = toolbar.getByRole('button', { name: /Refresh.*overview/ });
+  await expect(search).toHaveCSS('height', '34px', { timeout: 30000 });
+  for (const zoom of ['1', '0.8']) {
+    await page.evaluate((value) => {
+      document.documentElement.style.zoom = value;
+    }, zoom);
+    const [field, ...buttons] = await Promise.all(
+      [search, register, actions, refresh].map((control) =>
+        control.evaluate((element) => {
+          const { top, bottom } = element.getBoundingClientRect();
+          return { top, bottom };
+        }),
+      ),
+    );
+    for (const bounds of buttons) expect(bounds).toEqual(field);
+  }
+  await expect(register).toHaveCSS('font-size', '13px');
+});
+
 test('mobile search keeps its full width as the menu scrolls out of view', async ({
   page,
 }) => {

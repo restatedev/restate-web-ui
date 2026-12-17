@@ -87,7 +87,7 @@ export const buttonStyles = tv({
       variant: ['primary', 'secondary', 'destructive'],
       size: 'lg',
       className:
-        'inline-flex min-h-8.5 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-0.5xs enabled:cursor-pointer pointer-coarse:min-h-11',
+        'inline-flex min-h-(--toolbar-control-height) items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-0.5xs enabled:cursor-pointer',
     },
     {
       variant: 'floating',
@@ -118,18 +118,18 @@ export const buttonStyles = tv({
       variant: ['icon', 'ghost'],
       size: 'lg',
       className:
-        'h-8.5 shrink-0 rounded-lg enabled:cursor-pointer enabled:hover:text-primary aria-expanded:bg-tint aria-expanded:text-primary pointer-coarse:h-11',
+        'h-(--toolbar-control-height) shrink-0 rounded-lg enabled:cursor-pointer enabled:hover:text-primary aria-expanded:bg-tint aria-expanded:text-primary',
     },
     {
       variant: 'icon',
       size: 'lg',
-      className: 'w-8.5 p-0 pointer-coarse:w-11',
+      className: 'w-(--toolbar-control-height) p-0',
     },
     {
       variant: 'ghost',
       size: 'lg',
       className:
-        'min-w-8.5 justify-center gap-1.5 px-2 text-0.5xs text-secondary disabled:text-subtle pointer-coarse:min-w-11',
+        'min-w-(--toolbar-control-height) justify-center gap-1.5 px-2 text-0.5xs text-secondary disabled:text-subtle',
     },
   ],
   defaultVariants: {
