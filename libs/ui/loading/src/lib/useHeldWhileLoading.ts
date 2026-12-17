@@ -8,7 +8,7 @@ let visibleSkeletons = 0;
 export function useHeldWhileLoading<T>(
   value: T,
   isLoading: boolean,
-  { hasSkeletonRows = isLoading }: { hasSkeletonRows?: boolean } = {},
+  { hasSkeletonRows = false }: { hasSkeletonRows?: boolean } = {},
 ) {
   const [isLate, setIsLate] = useState(() => visibleSkeletons > 0);
 

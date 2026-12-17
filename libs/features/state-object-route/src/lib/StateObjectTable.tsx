@@ -746,7 +746,7 @@ function StateObjectChildRows({
     value: { loadedEntries, hasNextPage },
   } = useHeldWhileLoading(
     { loadedEntries: currentEntries, hasNextPage: entriesQuery.hasNextPage },
-    entriesQuery.isPending,
+    isExpanded && entriesQuery.isPending,
   );
   const entries = loadedEntries ?? row.state.slice(0, STATE_ENTRIES_PAGE_SIZE);
   const hasError = Boolean(entriesQuery.error);

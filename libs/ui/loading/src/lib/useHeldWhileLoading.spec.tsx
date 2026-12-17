@@ -77,8 +77,8 @@ describe('useHeldWhileLoading', () => {
     },
   );
 
-  it('waits when the other slow content shows rows instead of skeletons', () => {
-    const first = renderLoading('first', true, { hasSkeletonRows: false });
+  it('waits when the other slow content does not show skeleton rows', () => {
+    const first = renderHook(() => useHeldWhileLoading('first', true));
     wait(300);
     expect(first.result.current.isSlow).toBe(true);
 
