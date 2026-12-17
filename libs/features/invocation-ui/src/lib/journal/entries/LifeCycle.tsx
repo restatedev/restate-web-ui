@@ -18,6 +18,7 @@ import { InvocationId } from '../../InvocationId';
 import {
   getInvocationCodeErrorKind,
   getJournalErrorKind,
+  isInvocationHeldUp,
   type LastErrorKind,
 } from '../../lastErrorKind';
 import {
@@ -85,7 +86,11 @@ export function LifeCycle({
           <LifeCycleFailure
             invocation={invocation}
             commandIndex={entry.relatedCommandIndex}
-            kind={getJournalErrorKind(entry)}
+            kind={
+              isInvocationHeldUp(invocation)
+                ? getJournalErrorKind(entry)
+                : undefined
+            }
             title="Paused after"
             restateCode={String(
               entry.relatedRestateErrorCode ||

@@ -73,19 +73,28 @@ export const LAST_ERROR_KIND_COPY: Record<
   },
 };
 
-export function getInvocationCodeErrorKind(invocation: {
+interface RetryState {
   status?: string;
   isRetrying?: boolean;
-  last_failure_error_code?: string | null;
-  last_failure_related_command_index?: number | null;
-  last_failure_related_entry_index?: number | null;
-  last_failure_related_command_type?: string | null;
-}) {
-  const isHeldUp =
-    invocation.status === 'backing-off' ||
-    invocation.status === 'paused' ||
-    Boolean(invocation.isRetrying);
-  if (!isHeldUp) return undefined;
+}
+
+export function isInvocationHeldUp(invocation?: RetryState) {
+  return (
+    invocation?.status === 'backing-off' ||
+    invocation?.status === 'paused' ||
+    Boolean(invocation?.isRetrying)
+  );
+}
+
+export function getInvocationCodeErrorKind(
+  invocation: RetryState & {
+    last_failure_error_code?: string | null;
+    last_failure_related_command_index?: number | null;
+    last_failure_related_entry_index?: number | null;
+    last_failure_related_command_type?: string | null;
+  },
+) {
+  if (!isInvocationHeldUp(invocation)) return undefined;
   return getLastErrorKind({
     errorCode: invocation.last_failure_error_code,
     relatedCommandIndex:
