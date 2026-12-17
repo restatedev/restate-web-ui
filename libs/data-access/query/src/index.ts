@@ -1,3 +1,4 @@
+export { selectedIdBatches } from './lib/handlers/getInvocationIds.js';
 export { query, routes } from './lib/query.js';
 export { resolveRelativeDateFilters } from './lib/convertFilters.js';
 export {
@@ -22,6 +23,7 @@ export {
   usesStatsTables,
   VQUEUE_TARGET_COLUMNS_FEATURE,
   withUiFeatures,
+  readsInvocationEntryIndexes,
 } from './lib/uiFeatures.js';
 export {
   QUERY_CLIENT,

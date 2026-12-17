@@ -189,6 +189,7 @@ export function StateObjectTable({
   serviceType,
   isLoading,
   isLoadingPreviews,
+  emptyPlaceholder,
   numOfRows,
   onEditObject,
   onDeleteObject,
@@ -200,6 +201,7 @@ export function StateObjectTable({
   serviceType?: StateServiceType;
   isLoading?: boolean;
   isLoadingPreviews?: boolean;
+  emptyPlaceholder: ReactNode;
   numOfRows: number;
   onEditObject: (row: StateObjectRecord) => void;
   onDeleteObject: (row: StateObjectRecord) => void;
@@ -271,6 +273,7 @@ export function StateObjectTable({
       columns={columns}
       columnWidthsStorageKey="state-objects-user-col-widths-v2"
       items={items}
+      emptyPlaceholder={emptyPlaceholder}
       isLoading={isLoading}
       numOfRows={numOfRows}
       treeColumn="object_key"

@@ -1071,6 +1071,13 @@
 @layer base {
   :root {
     --pulse-size: 4px;
+    --toolbar-control-height: --spacing(8.5);
+  }
+
+  @media (pointer: coarse) {
+    :root {
+      --toolbar-control-height: --spacing(11);
+    }
   }
 
   *:focus-visible {

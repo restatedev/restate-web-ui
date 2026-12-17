@@ -5,7 +5,7 @@ import { Icon, IconName } from '@restate/ui-icons';
 import { Button } from '@restate/ui-button';
 import { TooltipTrigger as AriaTooltip } from 'react-aria-components';
 import { useFocusable, useObjectRef } from 'react-aria';
-import { tv } from '@restate/util-styles';
+import { tv, HOVER_OPEN_DELAY } from '@restate/util-styles';
 
 interface InlineTooltipProps {
   title?: ReactNode;
@@ -36,7 +36,7 @@ export function InlineTooltip({
   }
 
   return (
-    <AriaTooltip delay={500}>
+    <AriaTooltip delay={HOVER_OPEN_DELAY}>
       <Trigger
         ref={triggerRef}
         className={className}

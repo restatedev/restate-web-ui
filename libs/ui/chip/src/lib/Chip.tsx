@@ -16,6 +16,9 @@ export type ChipSize = 'sm' | 'md' | 'lg';
 
 const SHAPED_BORDER = [
   'h-(--chip-height) p-px',
+  'has-[:is(button,a)[data-focus-visible]]:[--chip-border-color:var(--outline-color-focus)]',
+  'forced-colors:has-[:is(button,a)[data-focus-visible]]:[background:Highlight]',
+  '[&_:is(button,a)[data-focus-visible]]:outline-none',
   '[background:linear-gradient(var(--chip-border-color)_0_0),var(--chip-border-base,transparent)]',
   '[--chip-inner-radius:calc(var(--chip-radius)-1px)]',
   '[clip-path:var(--chip-clip)]',
@@ -137,6 +140,7 @@ const styles = tv({
       right: 'straight',
       class: {
         root: 'shadow-xs ring-1 ring-default ring-inset [:where([data-chip]):has([data-pressed=true])_&]:shadow-none',
+        link: 'has-[[data-focus-visible]]:outline-1 has-[[data-focus-visible]]:-outline-offset-1 has-[[data-focus-visible]]:outline-focus [&>button[data-focus-visible]]:outline-none',
       },
     },
     {
@@ -222,7 +226,7 @@ const textStyles = tv({
       isFit: true,
       fade: true,
       class:
-        'overflow-hidden [mask-image:linear-gradient(to_right,#000_calc(100%-var(--chip-pr)),transparent)]',
+        'overflow-hidden [mask-image:linear-gradient(to_right,#000_calc(100%-var(--chip-pr)),transparent_calc(100%-1px))]',
     },
     {
       isFit: false,

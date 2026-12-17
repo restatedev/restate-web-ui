@@ -1,16 +1,11 @@
 import { useVersion } from '@restate/data-access-admin-api';
-import {
-  isServiceStateQuery,
-  isObjectListQuery,
-  useListVirtualObjectInstances,
-} from '@restate/data-access-admin-api-hooks';
+import { useListVirtualObjectInstances } from '@restate/data-access-admin-api-hooks';
 import type { components } from '@restate/data-access-admin-api-spec';
 import {
   stateObjectId,
-  useStatePreviews,
+  useObjectTable,
 } from '@restate/features-state-object-route';
-import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import type {
   VirtualObjectSort,
   VirtualObjectStatus,
@@ -18,7 +13,6 @@ import type {
 import type { toVirtualObjectFilters } from './virtual-objects.filters';
 
 type VirtualObjectInstance = components['schemas']['VirtualObjectInstance'];
-type ListPage = components['schemas']['ListVirtualObjectInstancesResponse'];
 
 export interface VirtualObjectRow extends Omit<
   VirtualObjectInstance,
@@ -29,22 +23,6 @@ export interface VirtualObjectRow extends Omit<
 }
 
 const PAGE_SIZE = 250;
-
-function toPages(
-  pages: (ListPage | undefined)[],
-  tracksStatus: boolean,
-): { rows: VirtualObjectRow[]; limit: number }[] {
-  const ids = new Set<string>();
-  return pages.map((page) => ({
-    rows: (page?.rows ?? []).flatMap(({ status, ...row }) => {
-      const id = stateObjectId(row);
-      if (ids.has(id)) return [];
-      ids.add(id);
-      return [{ ...row, id, ...(tracksStatus ? { status } : {}) }];
-    }),
-    limit: PAGE_SIZE,
-  }));
-}
 
 export function useTracksObjectStatus() {
   const { data: version } = useVersion();
@@ -76,41 +54,30 @@ export function useVirtualObjectList({
     { enabled },
   );
   const pages = useMemo(
-    () => toPages(list.data?.pages ?? [], tracksStatus),
+    () =>
+      (list.data?.pages ?? []).map((page) => {
+        const rows = (page?.rows ?? []).map(
+          ({ status, ...row }): VirtualObjectRow => ({
+            ...row,
+            id: stateObjectId(row),
+            ...(tracksStatus ? { status } : {}),
+          }),
+        );
+        return {
+          rows,
+          limit: rows.length || PAGE_SIZE,
+          fetchedAt: page?.fetchedAt,
+        };
+      }),
     [list.data, tracksStatus],
   );
-  const rows = useMemo(() => pages.flatMap((page) => page.rows), [pages]);
-  const { states, isFetching: areStatesFetching } = useStatePreviews(
-    useMemo(() => pages.map((page) => page.rows), [pages]),
+  const table = useObjectTable(
+    { ...list, isPending: enabled && list.isPending },
+    pages,
   );
-
-  const queryClient = useQueryClient();
-  const refetch = useCallback(
-    () =>
-      queryClient.invalidateQueries({
-        predicate: (query) =>
-          isObjectListQuery(query) || isServiceStateQuery(query),
-      }),
-    [queryClient],
-  );
-  const { fetchNextPage, isFetching } = list;
-  const loadMore = useCallback(() => {
-    if (!isFetching) void fetchNextPage();
-  }, [fetchNextPage, isFetching]);
 
   return {
-    rows,
-    pages,
-    states,
-    isPending: enabled && list.isPending,
-    isFetching: isFetching || areStatesFetching,
+    ...table,
     isIncomplete: list.data?.pages.some((page) => page?.isIncomplete) ?? false,
-    error: list.data ? null : list.error,
-    dataUpdatedAt: list.dataUpdatedAt,
-    hasNextPage: list.hasNextPage,
-    isLoadingMore: list.isFetchingNextPage,
-    loadMoreError: list.isFetchNextPageError ? list.error : null,
-    loadMore,
-    refetch,
   };
 }

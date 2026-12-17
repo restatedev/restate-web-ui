@@ -5,21 +5,9 @@ import {
 import { Actions } from '@restate/features-invocation-route';
 import {
   INVOCATION_TABLE_COLUMN_CONFIG,
-  InvocationId,
   InvocationTableCell,
-  InvocationTableDate,
   InvocationTableLookContext,
-  Status,
 } from '@restate/features-invocation-ui';
-import {
-  BatchBannerCell,
-  type BatchBannerRow,
-  isBatchBannerRow,
-  LoadMoreButton,
-  type LoadMoreState,
-  RefreshButton,
-  withBatchBanners,
-} from '@restate/features-invocations-route';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
   ALL_SERVICES,
@@ -29,6 +17,7 @@ import {
   getFilteredObject,
   preferFilteredScope,
   SERVICE_QUERY_PARAM,
+  SORT_ORDER_QUERY_PARAM,
   StateEntryRows,
   StatePreviewContent,
   StateRowKey,
@@ -46,9 +35,10 @@ import {
   ContentPanelBody,
   ContentPanelSection,
   ContentPanelToolbar,
+  RefreshButton,
 } from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
-import { ErrorBanner } from '@restate/ui-error';
+import { ErrorBanner, QueryErrorNotice } from '@restate/ui-error';
 import {
   AddFilterTrigger,
   FilterBuilder,
@@ -64,7 +54,14 @@ import {
   RailNavPicker,
   useIsRailVisible,
 } from '@restate/ui-rail';
-import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
+import {
+  BatchBannerCell,
+  Cell,
+  isBatchBannerRow,
+  LoadMoreButton,
+  PanelTable,
+  type PanelTableColumn,
+} from '@restate/ui-table';
 import { formatNumber } from '@restate/util-intl';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
@@ -72,7 +69,7 @@ import { tv } from '@restate/util-styles';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Key } from 'react-aria-components';
 import { Form, useNavigate, useSearchParams } from 'react-router';
-import { useWorkflowRunList, type WorkflowRunRow } from './useWorkflowRunList';
+import { useWorkflowRunList } from './useWorkflowRunList';
 import {
   createWorkflowIdFilter,
   readWorkflowFilters,
@@ -83,8 +80,7 @@ import { readWorkflowStatus, WORKFLOW_STATUSES } from './workflows.search';
 
 const toolbarStyles = tv({
   slots: {
-    root: 'flex w-full min-w-0 flex-wrap items-start justify-end gap-2',
-    form: 'min-w-0 flex-[1_1_10rem]',
+    form: 'min-w-0 flex-[1_1_10rem] max-sm:basis-32',
   },
 });
 
@@ -92,6 +88,7 @@ const tableStyles = tv({
   slots: {
     row: 'bg-transparent [content-visibility:auto]',
     error: 'w-full',
+    refreshError: 'mx-4 mt-3',
     openRun: 'max-w-full',
     openRunLabel: 'block max-w-full truncate',
     footer:
@@ -106,10 +103,10 @@ const tableStyles = tv({
 type ColumnId =
   | 'identity'
   | 'status'
-  | 'createdAt'
+  | 'created_at'
   | 'state'
   | 'limit_key'
-  | 'invocation'
+  | 'id'
   | 'actions';
 
 const COLUMNS = [
@@ -120,24 +117,30 @@ const COLUMNS = [
     defaultWidth: 232,
     minWidth: 180,
   },
-  { id: 'status', name: 'Status', defaultWidth: 236, minWidth: 180 },
   {
-    id: 'createdAt',
-    name: 'Created',
-    defaultWidth: 88,
+    ...INVOCATION_TABLE_COLUMN_CONFIG.status,
+    id: 'status',
+    defaultWidth: 236,
+    minWidth: 180,
+  },
+  {
+    ...INVOCATION_TABLE_COLUMN_CONFIG.created_at,
+    id: 'created_at',
+    allowsSorting: true,
+    preferredSortDirection: 'descending',
     minWidth: 80,
     maxWidth: 160,
   },
-  { id: 'state', name: 'State', defaultWidth: '1fr', minWidth: 130 },
+  { id: 'state', name: 'State', defaultWidth: '1fr', minWidth: 112 },
   {
     ...INVOCATION_TABLE_COLUMN_CONFIG.limit_key,
-    id: 'limit_key' as const,
+    id: 'limit_key',
     defaultWidth: 140,
     minWidth: 100,
   },
   {
-    id: 'invocation',
-    name: 'Invocation',
+    ...INVOCATION_TABLE_COLUMN_CONFIG.id,
+    id: 'id',
     defaultWidth: 124,
     minWidth: 120,
   },
@@ -245,15 +248,21 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
   );
   const hasFilters = committedFilters.length > 0;
   const status = readWorkflowStatus(searchParams);
+  const clearFilters = hasFilters ? () => applyFilters([]) : undefined;
   const isFiltered = hasFilters || status !== undefined;
+
+  const order =
+    searchParams.get(SORT_ORDER_QUERY_PARAM) === 'ASC' ? 'ASC' : 'DESC';
 
   const list = useWorkflowRunList({
     services: shownServices,
     filters,
     stateFilters,
-    statuses: status?.statuses,
+    ...(status ? { statuses: status.statuses } : {}),
+    order,
   });
-  const { rows, states, loadMore, refetch } = list;
+  const { rows, states, tableItems, loadMoreState, loadNextPage, refetch } =
+    list;
   const error = servicesError ?? list.error;
 
   const statusGroups = useStatusNav(WORKFLOW_STATUSES);
@@ -326,33 +335,6 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
     [openKeys, states],
   );
 
-  const loadMoreState = useMemo<LoadMoreState | undefined>(
-    () =>
-      list.hasNextPage
-        ? {
-            isAvailable: true,
-            isLoading: list.isLoadingMore,
-            isBusy: list.isFetching && !list.isLoadingMore,
-            isPaused: list.isLastPageShort,
-            error: list.loadMoreError,
-          }
-        : undefined,
-    [
-      list.hasNextPage,
-      list.isFetching,
-      list.isLastPageShort,
-      list.isLoadingMore,
-      list.loadMoreError,
-    ],
-  );
-  const tableItems = useMemo<(WorkflowRunRow | BatchBannerRow)[]>(
-    () => withBatchBanners(list.pages, loadMoreState),
-    [list.pages, loadMoreState],
-  );
-  const bannerIds = useMemo(
-    () => tableItems.filter(isBatchBannerRow).map(({ id }) => id),
-    [tableItems],
-  );
   const filteredRun = getFilteredObject(shownServices, filters, 'id');
 
   const hasLimitKeys = rows.some(({ invocation }) =>
@@ -369,54 +351,53 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
 
   return (
     <>
-      <ContentPanelToolbar variant="search">
-        <div className={toolbar.root()}>
-          {!isRailVisible && (
-            <>
+      <ContentPanelToolbar variant="search" wrap>
+        {!isRailVisible && (
+          <>
+            <RailNavPicker
+              groups={statusGroups}
+              selectedId={status?.id ?? ALL_STATUSES}
+              aria-label="Status"
+            />
+            {hasServiceNav && (
               <RailNavPicker
-                groups={statusGroups}
-                selectedId={status?.id ?? ALL_STATUSES}
-                aria-label="Status"
+                groups={serviceGroups}
+                selectedId={requestedService}
+                aria-label="Service"
               />
-              {hasServiceNav && (
-                <RailNavPicker
-                  groups={serviceGroups}
-                  selectedId={requestedService}
-                  aria-label="Service"
-                />
-              )}
-            </>
-          )}
-          <Form
-            ref={formRef}
-            className={toolbar.form()}
-            onSubmit={(event) => {
-              event.preventDefault();
-              applyFilters(filterQuery.items);
-            }}
+            )}
+          </>
+        )}
+        <Form
+          ref={formRef}
+          className={toolbar.form()}
+          onSubmit={(event) => {
+            event.preventDefault();
+            applyFilters(filterQuery.items);
+          }}
+        >
+          <FilterBuilder
+            query={filterQuery}
+            schema={WORKFLOW_FILTER_SCHEMA}
+            multiple
           >
-            <FilterBuilder
-              query={filterQuery}
-              schema={WORKFLOW_FILTER_SCHEMA}
-              multiple
-            >
-              <AddFilterTrigger
-                variant="toolbar"
-                align="start"
-                placeholder="Filter, or open by workflow ID…"
-                title="Workflow filters"
-                onInputSubmit={openOrFilter}
-                onItemRemove={scheduleSubmit}
-                onClear={hasFilters ? () => applyFilters([]) : undefined}
-              />
-            </FilterBuilder>
-          </Form>
-          <RefreshButton
-            isFetching={list.isFetching || isOpening}
-            label="Refresh Workflows"
-            onClick={() => void refetch()}
-          />
-        </div>
+            <AddFilterTrigger
+              variant="toolbar"
+              align="start"
+              placeholder="Filter, or open by workflow ID…"
+              title="Workflow filters"
+              onInputSubmit={openOrFilter}
+              inputSubmitLabel={() => 'Open or filter'}
+              onItemRemove={scheduleSubmit}
+              onClear={clearFilters}
+            />
+          </FilterBuilder>
+        </Form>
+        <RefreshButton
+          isFetching={list.isFetching || isOpening}
+          label="Refresh Workflows"
+          onClick={() => void refetch()}
+        />
       </ContentPanelToolbar>
       <ContentPanelBody>
         <RailLayout>
@@ -439,6 +420,11 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
           </Rail>
           <RailMain bottomSpace>
             <ContentPanelSection flush>
+              <QueryErrorNotice
+                label="Workflow runs"
+                query={list.refresh}
+                className={s.refreshError()}
+              />
               <SnapshotTimeProvider lastSnapshot={list.dataUpdatedAt}>
                 <InvocationTableLookContext.Provider value="compact">
                   <PanelTable
@@ -446,8 +432,26 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                     aria-label="Workflow runs"
                     columns={columns}
                     columnWidthsStorageKey={`${columnSet}-user-col-widths-v3`}
+                    sortDescriptor={{
+                      column: 'created_at',
+                      direction: order === 'ASC' ? 'ascending' : 'descending',
+                    }}
+                    onSortChange={(descriptor) =>
+                      setSearchParams(
+                        (current) => {
+                          const next = new URLSearchParams(current);
+                          if (descriptor?.direction === 'ascending') {
+                            next.set(SORT_ORDER_QUERY_PARAM, 'ASC');
+                          } else next.delete(SORT_ORDER_QUERY_PARAM);
+                          return next;
+                        },
+                        { preventScrollReset: true },
+                      )
+                    }
                     items={tableItems}
-                    disabledKeys={bannerIds}
+                    disabledKeys={list.bannerIds}
+                    rowDataAttributes={list.rowDataAttributes}
+                    allowColumnSelection
                     treeColumn="identity"
                     expandedKeys={expandedKeys}
                     onExpandedChange={(keys) => setOpenKeys(new Set(keys))}
@@ -479,11 +483,12 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                       isUnknownService,
                       expandedKeys,
                       states,
+                      loadMoreState,
                     ]}
                     rowDependencies={[expandedKeys, states]}
-                    onRowAction={(rowId) => {
+                    getRowHref={(rowId) => {
                       const row = rows.find(({ id }) => id === rowId);
-                      if (row) navigate(rowHref(row));
+                      return row && rowHref(row);
                     }}
                     emptyPlaceholder={
                       error ? (
@@ -500,11 +505,26 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                           title={`No Workflow service named “${requestedService}”`}
                           description="It may have been renamed, or its deployment was removed."
                         />
+                      ) : status && !hasFilters && !loadMoreState ? (
+                        <EmptyState
+                          icon={IconName.Workflow}
+                          title={`No runs with status “${status.label}”`}
+                          description="Pick another status to see other runs."
+                        />
                       ) : isFiltered ? (
                         <EmptyState
                           icon={IconName.Search}
-                          title="No runs match this filter"
-                          description="Try adjusting the active filters."
+                          title={
+                            loadMoreState
+                              ? 'No matching runs so far'
+                              : 'No runs match this filter'
+                          }
+                          description={
+                            loadMoreState
+                              ? 'Only part of the runs was checked. Load more to continue.'
+                              : 'Try adjusting the active filters.'
+                          }
+                          onClearFilters={clearFilters}
                         >
                           {filteredRun && (
                             <Link
@@ -539,28 +559,13 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                             key={column.id}
                             banner={row.batchBanner}
                             hasContent={column.id === 'identity'}
-                            onLoadMore={loadMore}
+                            onLoadMore={loadNextPage}
                           />
                         );
                       }
                       const { invocation } = row;
                       const state = states.get(row.id);
                       switch (column.id) {
-                        case 'status':
-                          return (
-                            <Cell>
-                              <Status invocation={invocation} />
-                            </Cell>
-                          );
-                        case 'createdAt':
-                          return (
-                            <Cell>
-                              <InvocationTableDate
-                                value={invocation.created_at}
-                                tooltipTitle="Run created at"
-                              />
-                            </Cell>
-                          );
                         case 'state':
                           return (
                             <Cell>
@@ -569,32 +574,13 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                               )}
                             </Cell>
                           );
-                        case 'invocation':
-                          return (
-                            <Cell overflow="visible">
-                              <InvocationId
-                                id={invocation.id}
-                                truncateInMiddle
-                                popover={false}
-                              />
-                            </Cell>
-                          );
-                        case 'limit_key':
-                          return (
-                            <InvocationTableCell
-                              column={column.id}
-                              className="align-middle"
-                              row={invocation}
-                              invocation={invocation}
-                            />
-                          );
                         case 'actions':
                           return (
                             <Cell align="top" overflow="visible">
                               <Actions invocation={invocation} />
                             </Cell>
                           );
-                        default:
+                        case 'identity':
                           return (
                             <Cell overflow="visible">
                               <StateRowKey state={state}>
@@ -608,25 +594,34 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                               </StateRowKey>
                             </Cell>
                           );
+                        default:
+                          return (
+                            <InvocationTableCell
+                              column={column.id}
+                              row={invocation}
+                              invocation={invocation}
+                            />
+                          );
                       }
                     }}
                   />
                 </InvocationTableLookContext.Provider>
               </SnapshotTimeProvider>
-              {tableItems.length > 0 && (
-                <div className={s.footer()}>
-                  {loadMoreState && (
-                    <LoadMoreButton
-                      state={loadMoreState}
-                      onLoadMore={loadMore}
-                    />
-                  )}
+              {(rows.length > 0 || loadMoreState) && (
+                <div role="status" className={s.footer()}>
                   <span>
                     <span className={s.footerCount()}>
                       {formatNumber(rows.length)}
                     </span>{' '}
                     {rows.length === 1 ? 'run' : 'runs'}
+                    {loadMoreState && ' loaded'}
                   </span>
+                  {loadMoreState && (
+                    <LoadMoreButton
+                      state={loadMoreState}
+                      onLoadMore={loadNextPage}
+                    />
+                  )}
                 </div>
               )}
             </ContentPanelSection>

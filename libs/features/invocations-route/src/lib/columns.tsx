@@ -44,9 +44,9 @@ export type ColumnKey = (typeof COLUMNS_KEYS)[number];
 export const COLUMN_NAMES: Record<ColumnKey, string> = {
   id: INVOCATION_TABLE_COLUMN_CONFIG.id.name,
   created_at: INVOCATION_TABLE_COLUMN_CONFIG.created_at.name,
-  modified_at: 'Modified at',
+  modified_at: INVOCATION_TABLE_COLUMN_CONFIG.modified_at.name,
   transitioned_at: 'Last status change',
-  duration: 'Duration',
+  duration: INVOCATION_TABLE_COLUMN_CONFIG.duration.name,
   scheduled_at: 'Scheduled at',
   scheduled_start_at: 'Scheduled to start at',
   running_at: 'Running since',
@@ -72,6 +72,10 @@ export const COLUMN_NAMES: Record<ColumnKey, string> = {
   limit_key: INVOCATION_TABLE_COLUMN_CONFIG.limit_key.name,
   vqueue_id: INVOCATION_TABLE_COLUMN_CONFIG.vqueue_id.name,
 };
+
+const COLUMN_OPTIONS = COLUMNS_KEYS.filter((id) => id !== 'actions').map(
+  (id) => ({ id, name: COLUMN_NAMES[id] }),
+);
 
 const SORT_ORDER: Record<ColumnKey, number> = Object.entries(
   COLUMNS_KEYS,
@@ -177,8 +181,11 @@ export function useColumns() {
 
   return {
     selectedColumns,
-    setSelectedColumns,
     sortedColumnsList,
-    availableColumnNames: COLUMN_NAMES,
+    columnSelection: {
+      options: COLUMN_OPTIONS,
+      selected: selectedColumns,
+      onChange: setSelectedColumns,
+    },
   };
 }

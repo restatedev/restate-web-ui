@@ -20,6 +20,17 @@ export function getRowLinePath({
     : undefined;
 }
 
+export function resolveLineTarget(
+  rows: CombinedJournalEntry[],
+  visible: CombinedJournalEntry[],
+  path: readonly number[],
+) {
+  const match = findLineRow(rows, path);
+  const target = rows[match.index];
+  const visibleIndex = target ? visible.indexOf(target) : -1;
+  return { ...match, visibleIndex, isFiltered: !!target && visibleIndex < 0 };
+}
+
 export function findLineRow(
   rows: CombinedJournalEntry[],
   path: readonly number[],

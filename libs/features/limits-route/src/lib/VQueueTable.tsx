@@ -1,4 +1,7 @@
+import { LimitPanelTable } from './LimitPanelTable';
+import { VQUEUE_LIST_QUERY_SIZE } from './limits.constants';
 import {
+  type useListVqueues,
   useGetVirtualObjectLock,
   useListUserLimits,
   type VQueueMetaRow,
@@ -33,19 +36,13 @@ import {
 } from '@restate/features-vqueue-ui';
 import { Badge } from '@restate/ui-badge';
 import { ChipGroup } from '@restate/ui-chip';
-import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
-import { DateTooltip } from '@restate/ui-tooltip';
-import {
-  formatCompactISODuration,
-  formatDurations,
-  formatNumber,
-} from '@restate/util-intl';
+import { Cell, type PanelTableColumn } from '@restate/ui-table';
+import { TableDate } from '@restate/ui-tooltip';
+import { formatCompactISODuration, formatNumber } from '@restate/util-intl';
 import { serviceHref } from '@restate/util-panel';
-import { useDurationSinceLastSnapshot } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { SortDescriptor } from 'react-aria-components';
-import { useNavigate } from 'react-router';
 import { getBlockedLimitCounterRequest } from './limits.counterFilters';
 import {
   limitCountersForIdentityHref,
@@ -271,6 +268,7 @@ function LockHolderTarget({
       <InvocationId
         id={lockHolder.id}
         size="md"
+        density="fit"
         truncateInMiddle
         popover={false}
         className="max-w-full"
@@ -458,22 +456,9 @@ function HeadEntry({ row, baseUrl }: { row: VQueueMetaRow; baseUrl: string }) {
 }
 
 function RelativeActivity({ activity }: { activity: Activity }) {
-  const durationSinceLastSnapshot = useDurationSinceLastSnapshot();
-  const duration = formatDurations(durationSinceLastSnapshot(activity.value));
   return (
     <span className="flex min-w-0 items-baseline gap-1.5 text-xs">
-      <DateTooltip
-        date={new Date(activity.value)}
-        title={activity.title}
-        className="shrink-0"
-      >
-        <time
-          dateTime={activity.value}
-          className="font-medium text-tertiary tabular-nums"
-        >
-          {duration} ago
-        </time>
-      </DateTooltip>
+      <TableDate value={activity.value} tooltipTitle={activity.title} inline />
       <span aria-hidden className="text-faint">
         ·
       </span>
@@ -582,8 +567,6 @@ function renderCell(
 export function VQueueTable({
   baseUrl,
   vqueues,
-  isLoading,
-  error,
   caption,
   emptyPlaceholder,
   dependencies,
@@ -591,44 +574,46 @@ export function VQueueTable({
   onSortChange,
 }: {
   baseUrl: string;
-  vqueues: VQueueMetaRow[];
-  isLoading?: boolean;
-  error?: Error | null;
+  vqueues: ReturnType<typeof useListVqueues>;
   caption?: ReactNode;
   emptyPlaceholder?: ReactNode;
   dependencies?: unknown[];
   sortDescriptor?: SortDescriptor;
   onSortChange: (descriptor: SortDescriptor | undefined) => void;
 }) {
-  const navigate = useNavigate();
-  const rows = useMemo(
+  const pages = useMemo(
     () =>
-      vqueues.map((row) => ({
-        ...row,
-        latestActivity: latestActivity(row),
-      })),
-    [vqueues],
+      vqueues.pages?.map(
+        (page) =>
+          page && {
+            limit: VQUEUE_LIST_QUERY_SIZE,
+            fetchedAt: page.fetchedAt,
+            rows: page.vqueues.map((row) => ({
+              ...row,
+              latestActivity: latestActivity(row),
+            })),
+          },
+      ),
+    [vqueues.pages],
   );
-  const bodyKey = `${isLoading ? 'loading' : 'ready'}:${rows
-    .map((row) => row.id)
-    .join(':')}`;
 
   return (
-    <PanelTable
+    <LimitPanelTable
       aria-label="VQueues"
-      bodyKey={bodyKey}
+      label="VQueues"
       columns={COLUMNS}
+      pages={pages}
+      pagination={vqueues}
+      onSortForPagination={
+        sortDescriptor?.column === 'vqueue'
+          ? undefined
+          : () => onSortChange({ column: 'vqueue', direction: 'ascending' })
+      }
       columnWidthsStorageKey="vqueues-user-col-widths"
-      items={rows}
-      isLoading={isLoading}
-      error={error}
-      numOfRows={Math.max(rows.length, 6)}
       sortDescriptor={sortDescriptor}
       onSortChange={onSortChange}
-      bodyDependencies={[...(dependencies ?? []), error]}
-      onRowAction={(rowId) => {
-        navigate(`${baseUrl}/flow-control/vqueues/${String(rowId)}`);
-      }}
+      bodyDependencies={[...(dependencies ?? []), vqueues.error]}
+      rowHref={(row) => `${baseUrl}/flow-control/vqueues/${row.id}`}
       rowClassName={rowStyles()}
       caption={caption}
       emptyPlaceholder={emptyPlaceholder}

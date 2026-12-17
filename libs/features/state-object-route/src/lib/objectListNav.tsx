@@ -1,6 +1,6 @@
 import { StatusBullet } from '@restate/features-status-chart';
 import { isTabStateParam } from '@restate/ui-content-panel';
-import type { RailNavGroup } from '@restate/ui-rail';
+import type { RailNavGroup, RailNavItem } from '@restate/ui-rail';
 import { useMemo } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 
@@ -20,7 +20,9 @@ const PARAMS_KEPT_ACROSS_SERVICES = new Set([
 export interface StatusNavItem<Status extends string = string> {
   id: Status;
   label: string;
+  hint?: string;
   swatch?: string;
+  level?: RailNavItem['level'];
 }
 
 export function readStatus<Status extends string>(
@@ -57,11 +59,14 @@ export function useStatusNav(statuses: readonly StatusNavItem[]) {
         title: 'Status',
         items: [
           { id: ALL_STATUSES, label: 'All statuses', href: href() },
-          ...statuses.map(({ id, label, swatch = id }) => ({
+          ...statuses.map(({ id, label, hint, level, swatch = id }) => ({
             id,
             label,
+            hint,
+            level,
             href: href(id),
-            leading: <StatusBullet name={swatch} />,
+            leading:
+              level === 'parent' ? undefined : <StatusBullet name={swatch} />,
           })),
         ],
       },

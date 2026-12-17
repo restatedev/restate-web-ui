@@ -13,6 +13,7 @@ const meta: Meta<typeof Link> = {
       options: [
         'primary',
         'secondary',
+        'toolbar',
         'button',
         'secondary-button',
         'destructive-button',
@@ -49,6 +50,9 @@ export const Variants: Story = {
       </Link>
       <Link {...args} variant="secondary">
         Secondary
+      </Link>
+      <Link {...args} variant="toolbar">
+        View in Invocations <Icon name={IconName.ArrowUpRight} size="sm" />
       </Link>
       <Link {...args} variant="button">
         Button

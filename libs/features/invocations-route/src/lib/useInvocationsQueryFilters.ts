@@ -1,3 +1,4 @@
+import type { SortDescriptor } from 'react-aria-components';
 import { components } from '@restate/data-access-admin-api-spec';
 import {
   FILTER_QUERY_PREFIX,
@@ -281,4 +282,29 @@ export function getFormUrlSignature(searchParams: URLSearchParams) {
     .sort()
     .map(([key, value]) => `${key}=${value}`)
     .join('&');
+}
+
+export function invocationHeaderSort(
+  sort: SortSelection,
+): SortDescriptor | undefined {
+  return sort.field === SORT_NONE
+    ? undefined
+    : {
+        column: sort.field,
+        direction: sort.order === 'ASC' ? 'ascending' : 'descending',
+      };
+}
+
+export function invocationSortFromHeader(
+  descriptor: SortDescriptor | undefined,
+): SortSelection {
+  return descriptor
+    ? {
+        field:
+          descriptor.column === 'transitioned_at'
+            ? 'transitioned_at'
+            : 'created_at',
+        order: descriptor.direction === 'ascending' ? 'ASC' : 'DESC',
+      }
+    : { field: SORT_NONE, order: 'DESC' };
 }

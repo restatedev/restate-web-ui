@@ -2,7 +2,10 @@ import type {
   components,
   FilterItem,
 } from '@restate/data-access-admin-api-spec';
-import { useBatchOperations } from '@restate/features-batch-operations';
+import {
+  BatchActionsTrigger,
+  useBatchOperations,
+} from '@restate/features-batch-operations';
 import { Actions } from '@restate/features-invocation-route';
 import {
   INVOCATION_TABLE_COLUMN_CONFIG,
@@ -14,26 +17,28 @@ import {
 } from '@restate/features-invocation-ui';
 import { useRestateContext } from '@restate/features-restate-context';
 import type { VirtualObjectInstanceIdentity } from '@restate/features-virtual-object-instance';
-import { Badge } from '@restate/ui-badge';
-import { Button } from '@restate/ui-button';
-import { ContentPanelToolbar } from '@restate/ui-content-panel';
+import { ContentPanelToolbar, RefreshButton } from '@restate/ui-content-panel';
 import {
   Dropdown,
   DropdownItem,
   DropdownMenu,
   DropdownPopover,
   DropdownSection,
-  DropdownTrigger,
 } from '@restate/ui-dropdown';
 import { EmptyState } from '@restate/ui-empty-state';
 import { Icon, IconName } from '@restate/ui-icons';
-import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
+import {
+  Cell,
+  PanelTable,
+  TruncatedListNotice,
+  type PanelTableColumn,
+} from '@restate/ui-table';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { formatNumber } from '@restate/util-intl';
 import { getSearchParams } from '@restate/util-panel';
 import { tv } from '@restate/util-styles';
 import { useMemo } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation } from 'react-router';
 
 type InboxEntry = components['schemas']['VirtualObjectInboxEntry'];
 type InboxResponse = components['schemas']['VirtualObjectInboxResponse'];
@@ -162,12 +167,19 @@ function renderInboxCell(
   return <Cell />;
 }
 
+interface InboxRefresh {
+  isFetching: boolean;
+  onRefresh: VoidFunction;
+}
+
 function InboxBatchActions({
+  inboxRefresh,
   inboxFilters,
   inboxCount,
 }: {
   inboxFilters: FilterItem[];
   inboxCount?: number;
+  inboxRefresh?: InboxRefresh;
 }) {
   const { batchCancel, batchKill } = useBatchOperations();
   const isDisabled = inboxCount === undefined || inboxCount === 0;
@@ -177,23 +189,12 @@ function InboxBatchActions({
       : `Actions on all ${formatNumber(inboxCount)} inbox ${inboxCount === 1 ? 'entry' : 'entries'}`;
 
   return (
-    <ContentPanelToolbar>
+    <ContentPanelToolbar variant="actions">
       <Dropdown>
-        <DropdownTrigger>
-          <Button
-            variant="secondary"
-            disabled={isDisabled}
-            className="flex items-center gap-1.5 self-end rounded-lg p-0.5 px-2 text-0.5xs"
-          >
-            Actions
-            {inboxCount !== undefined && inboxCount > 0 && (
-              <Badge size="xs" intent="info">
-                {formatNumber(inboxCount, true)}
-              </Badge>
-            )}
-            <Icon name={IconName.ChevronsUpDown} size="sm" tone="dimmed" />
-          </Button>
-        </DropdownTrigger>
+        <BatchActionsTrigger
+          disabled={isDisabled}
+          countLabel={inboxCount ? formatNumber(inboxCount, true) : undefined}
+        />
         <DropdownPopover>
           <DropdownSection title={title}>
             <DropdownMenu
@@ -218,6 +219,13 @@ function InboxBatchActions({
           </DropdownSection>
         </DropdownPopover>
       </Dropdown>
+      {inboxRefresh && (
+        <RefreshButton
+          label="Refresh inbox"
+          isFetching={inboxRefresh.isFetching}
+          onClick={inboxRefresh.onRefresh}
+        />
+      )}
     </ContentPanelToolbar>
   );
 }
@@ -228,7 +236,7 @@ function InboxEntriesTable({
   isPending,
   error,
   truncated,
-  limit,
+  inboxRefresh,
   emptyTitle,
   emptyDescription,
   recent = false,
@@ -241,41 +249,40 @@ function InboxEntriesTable({
   isPending: boolean;
   error: Error | null;
   truncated?: boolean;
-  limit?: number;
   emptyTitle: string;
   emptyDescription: string;
   recent?: boolean;
   batchActions?: boolean;
   inboxFilters?: FilterItem[];
   inboxCount?: number;
+  inboxRefresh?: InboxRefresh;
 }) {
   const { baseUrl } = useRestateContext();
   const location = useLocation();
-  const navigate = useNavigate();
 
   return (
     <>
       {batchActions && (
         <InboxBatchActions
           inboxFilters={inboxFilters}
+          inboxRefresh={inboxRefresh}
           inboxCount={inboxCount}
         />
       )}
       <PanelTable
         aria-label={ariaLabel}
         columns={INBOX_COLUMNS}
+        allowColumnSelection
         columnWidthsStorageKey="virtual-object-inbox-user-col-widths"
         items={rows}
         isLoading={isPending}
         error={error}
         numOfRows={6}
         bodyDependencies={[rows, error]}
-        onRowAction={(rowId) => {
+        getRowHref={(rowId) => {
           const row = rows.find(({ id }) => id === String(rowId));
           if (row?.kind === 'invocation') {
-            navigate(
-              `${baseUrl}/invocations/${row.id}${getSearchParams(location.search)}`,
-            );
+            return `${baseUrl}/invocations/${row.id}${getSearchParams(location.search)}`;
           }
         }}
         rowClassName={(row) =>
@@ -293,17 +300,17 @@ function InboxEntriesTable({
         renderCell={renderInboxCell}
       />
       {truncated && (
-        <div className="px-4 pt-3 text-xs text-muted">
-          {recent
-            ? `Showing the ${limit} most recent invocations.`
-            : `Showing ${limit} inbox entries.`}
-        </div>
+        <TruncatedListNotice
+          count={rows.length}
+          label={recent ? 'Recent entries' : 'Inbox entries'}
+        />
       )}
     </>
   );
 }
 
 export function VirtualObjectInbox({
+  inboxRefresh,
   identity,
   data,
   dataUpdatedAt,
@@ -312,6 +319,7 @@ export function VirtualObjectInbox({
 }: {
   identity: VirtualObjectInstanceIdentity;
   data?: InboxResponse;
+  inboxRefresh?: InboxRefresh;
   dataUpdatedAt?: number;
   error: Error | null;
   isPending: boolean;
@@ -332,10 +340,10 @@ export function VirtualObjectInbox({
         isPending={isPending}
         error={error}
         truncated={data?.truncated}
-        limit={data?.limit}
         emptyTitle="No inbox entries"
         emptyDescription="Queued invocations and state mutations will appear here."
         batchActions
+        inboxRefresh={inboxRefresh}
         inboxFilters={inboxFilters}
         inboxCount={inboxCount}
       />
@@ -372,7 +380,6 @@ export function VirtualObjectInvocations({
         isPending={isPending}
         error={error}
         truncated={data?.truncated}
-        limit={data?.limit}
         emptyTitle="No recent invocations"
         emptyDescription="Invocations for this Virtual Object will appear here while they are retained."
         recent

@@ -10,7 +10,6 @@ import { IconName } from '@restate/ui-icons';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
 import { serviceHref } from '@restate/util-panel';
 import { useMemo } from 'react';
-import { useNavigate } from 'react-router';
 
 type ColumnId = 'service' | 'revision';
 interface ServiceRow {
@@ -37,7 +36,6 @@ export function DeploymentServicesTable({
   error: Error | null;
 }) {
   const { baseUrl } = useRestateContext();
-  const navigate = useNavigate();
   const { data: deploymentsData } = useListDeployments();
   const rows = useMemo<ServiceRow[]>(() => {
     const served = deploymentsData?.deployments.get(deploymentId)?.services;
@@ -54,14 +52,13 @@ export function DeploymentServicesTable({
     <PanelTable
       aria-label={`Services of deployment ${deploymentId}`}
       columns={COLUMNS}
+      columnWidthsStorageKey="deployment-services-user-col-widths"
       items={rows}
       isLoading={isPending}
       error={error}
       numOfRows={4}
       bodyDependencies={[rows, baseUrl]}
-      onRowAction={(rowId) =>
-        navigate(serviceHref(baseUrl, { service: String(rowId) }))
-      }
+      getRowHref={(rowId) => serviceHref(baseUrl, { service: String(rowId) })}
       rowClassName="cursor-pointer [content-visibility:auto]"
       emptyPlaceholder={
         <EmptyState

@@ -7,6 +7,24 @@ function querySql(query: ReturnType<typeof vi.fn>) {
 }
 
 describe('listLimitRules', () => {
+  it.each(['ASC', 'DESC'] as const)(
+    'continues past the last pattern in %s order',
+    async (order) => {
+      const query = vi.fn().mockResolvedValue({ rows: [] });
+      const context = { query } as unknown as QueryContext;
+      const response = await listLimitRules.call(context, {
+        sort: { field: 'pattern', order },
+        after: "tenant's/*",
+        limit: 1,
+      });
+      expect(querySql(query)[0])
+        .toContain(`WHERE pattern ${order === 'ASC' ? '>' : '<'} 'tenant''s/*'
+    ORDER BY pattern ${order}
+    LIMIT 2`);
+      expect(await response.json()).toEqual({ rules: [], hasMore: false });
+    },
+  );
+
   it('bounds the rule page and skips statistics for an empty page', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
     const context = { query } as unknown as QueryContext;
@@ -178,6 +196,7 @@ describe('listLimitRules', () => {
           GROUP BY rule_pattern",
       ]
     `);
+    expect(body.next).toBe('alpha');
     expect(body.rules).toHaveLength(1);
     expect(body.hasMore).toBe(true);
   });

@@ -121,6 +121,7 @@ function sortExpression(field: VQueueSort['field']) {
 function orderBy(sort: VQueueSort) {
   const field = sort.field;
   const direction = sort.order;
+  if (field === 'id') return `id ${direction}`;
   const order = [
     `${sortExpression(field)} ${direction}${
       field === 'lastActivity' ? ' NULLS LAST' : ''
@@ -134,7 +135,7 @@ function orderBy(sort: VQueueSort) {
     order.push(`${lastActivityExpression} DESC NULLS LAST`);
   }
   if (field !== 'service') order.push(`${stringColumn('service_name')} ASC`);
-  if (field !== 'id') order.push('id ASC');
+  order.push('id ASC');
   return order.join(', ');
 }
 
@@ -474,6 +475,15 @@ export async function listVqueues(
   if (args.sort && !SORT_ORDERS.has(args.sort.order)) {
     return new Response('Unsupported sort order', { status: 400 });
   }
+  if (
+    args.after !== undefined &&
+    (args.sort?.field !== 'id' || typeof args.after !== 'string' || !args.after)
+  ) {
+    return new Response(
+      'VQueue continuation requires an ID and sorting by ID',
+      { status: 400 },
+    );
+  }
   const filters = whereClause(args.filters);
   if (filters.error) {
     return new Response(filters.error, { status: 400 });
@@ -515,11 +525,15 @@ export async function listVqueues(
       rows = hydrated;
     }
   } else {
+    const cursor =
+      args.after !== undefined
+        ? `${filters.clause ? ' AND' : '\n    WHERE'} id ${args.sort?.order === 'DESC' ? '<' : '>'} ${quoteSqlString(args.after)}`
+        : '';
     const order = args.sort ? `\n    ORDER BY ${orderBy(args.sort)}` : '';
     rows = (
       await this.query(
         `SELECT ${VQUEUE_COLUMNS}
-    FROM sys_vqueue_meta${filters.clause}${order}
+    FROM sys_vqueue_meta${filters.clause}${cursor}${order}
     LIMIT ${limit + 1}`,
         'vqueues/list-page',
       )
@@ -550,6 +564,8 @@ export async function listVqueues(
       return scheduler ? { ...row, scheduler } : row;
     }),
     hasMore: page.hasMore,
+    ...(page.hasMore &&
+      args.sort?.field === 'id' && { next: page.items.at(-1)?.id }),
   };
   return Response.json(response);
 }

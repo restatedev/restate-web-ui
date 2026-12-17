@@ -11,7 +11,7 @@ import { Badge } from '@restate/ui-badge';
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Cell, type PanelTableColumn } from '@restate/ui-table';
-import { RelativeDate } from '@restate/ui-tooltip';
+import { TableDate } from '@restate/ui-tooltip';
 import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import type { ReactElement } from 'react';
@@ -176,7 +176,9 @@ export function renderServiceGroupCell<T extends OverviewService>({
       .at(-1);
     return (
       <Cell>
-        {latest ? <RelativeDate date={latest} title="Deployed at" /> : null}
+        {latest ? (
+          <TableDate value={latest} tooltipTitle="Deployed at" />
+        ) : null}
       </Cell>
     );
   }

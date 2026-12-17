@@ -20,6 +20,7 @@ import { Link } from '@restate/ui-link';
 import { Skeleton } from '@restate/ui-loading';
 import { tv } from '@restate/util-styles';
 import {
+  HiddenRailSelection,
   matchesRailSearch,
   RailSearchButton,
   RailSearchField,
@@ -31,7 +32,9 @@ export interface RailNavItem {
   id: string;
   label: string;
   href: string;
+  hint?: string;
   leading?: ReactNode;
+  level?: 'parent' | 'child';
 }
 
 export interface RailNavGroup {
@@ -43,18 +46,33 @@ export interface RailNavGroup {
 const linkStyles = tv({
   extend: sidebarSubLinkStyles,
   base: 'h-7 w-full gap-1.5',
+  variants: {
+    level: {
+      parent: 'font-medium not-aria-[current]:text-secondary',
+      child: '',
+    },
+  },
 });
 
 const styles = tv({
   slots: {
     root: 'contents',
     list: 'flex min-w-0 flex-col gap-px',
+    child:
+      'relative flex min-w-0 pl-4 before:pointer-events-none before:absolute before:-top-px before:bottom-0 before:left-3 before:border-l before:border-tint-subtle',
     label: 'min-w-0 flex-1 truncate',
     empty: 'px-2.5 py-1 text-0.5xs text-subtle',
     loadingRow: 'flex h-7 items-center px-2.5',
     picker:
-      'max-w-full min-w-0 self-start max-[28rem]:w-full max-[28rem]:justify-between',
+      'max-w-full min-w-0 self-start max-[28rem]:w-full max-[28rem]:shrink max-[28rem]:justify-between',
     pickerLabel: 'min-w-0 truncate',
+    pickerItem: 'min-w-0 truncate',
+  },
+  variants: {
+    level: {
+      parent: { pickerItem: 'font-medium' },
+      child: { pickerItem: 'pl-3' },
+    },
   },
 });
 
@@ -97,19 +115,24 @@ function RailNavLink({
   onSelect?: (id: string) => void;
 }) {
   const s = styles();
-  return (
+  const link = (
     <Link
       href={item.href}
       preserveQueryParams={false}
       aria-current={isSelected ? 'page' : undefined}
-      className={linkStyles({ isActive: isSelected })}
+      className={linkStyles({ isActive: isSelected, level: item.level })}
       onClick={() => onSelect?.(item.id)}
     >
       {item.leading}
-      <span className={s.label()} title={item.label}>
+      <span className={s.label()} title={item.hint ?? item.label}>
         {item.label}
       </span>
     </Link>
+  );
+  return item.level === 'child' ? (
+    <div className={s.child()}>{link}</div>
+  ) : (
+    link
   );
 }
 
@@ -190,7 +213,20 @@ export function RailNav({
             }
           >
             {index === 0 && searchLabel && (
-              <RailSearchField search={search} label={searchLabel} />
+              <>
+                <RailSearchField search={search} label={searchLabel} />
+                <HiddenRailSelection
+                  search={search}
+                  count={
+                    selectedId &&
+                    !matches.some(({ visible }) =>
+                      visible.some(({ id }) => id === selectedId),
+                    )
+                      ? 1
+                      : 0
+                  }
+                />
+              </>
             )}
             {visible.length > 0 && (
               <nav aria-label={group.title} className={s.list()}>
@@ -258,7 +294,9 @@ export function RailNavPicker({
             >
               {group.items.map((item) => (
                 <DropdownItem key={item.id} value={item.id} href={item.href}>
-                  <span className={s.pickerLabel()}>{item.label}</span>
+                  <span className={s.pickerItem({ level: item.level })}>
+                    {item.label}
+                  </span>
                 </DropdownItem>
               ))}
             </DropdownMenu>

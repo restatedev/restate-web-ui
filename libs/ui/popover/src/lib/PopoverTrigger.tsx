@@ -1,3 +1,4 @@
+import { HOVER_OPEN_DELAY } from '@restate/util-styles';
 import {
   PropsWithChildren,
   useCallback,
@@ -171,7 +172,7 @@ function getPolygon(
       return [];
   }
 }
-const HOVER_OPEN_DELAY = 250;
+
 const HOVER_CLOSE_DELAY = 50;
 
 function getPopoverElement(triggerEl: HTMLElement | null | undefined) {

@@ -138,7 +138,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Load an invocation’s journal events (errors, pauses, lifecycle) for the journal timeline.',
     shape:
-      'SELECT <event columns> FROM sys_journal_events WHERE id = ? ORDER BY appended_at',
+      "SELECT <event columns> FROM sys_journal_events WHERE id = ? AND event_type IN ('Paused', 'TransientError', 'Suspended') ORDER BY appended_at",
     tables: ['sys_journal_events'],
   },
   'invocations/paused-error': {
@@ -345,7 +345,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'List limit counters (filtered, sorted, paginated) for the Flow Control Counters table.',
     shape:
-      'SELECT <counter columns> FROM sys_user_limits [WHERE rule_pattern = ? | rule_pattern IS NOT NULL | <filters> | <search ILIKE>] ORDER BY <multi-key sort> LIMIT ≤1001',
+      'SELECT <counter columns> FROM sys_user_limits [WHERE rule_pattern = ? | rule_pattern IS NOT NULL | <filters> | <search ILIKE> | <counter cursor>] ORDER BY <multi-key sort> LIMIT ≤1001',
     tables: ['sys_user_limits'],
   },
   'limits/rules-counter-stats': {
@@ -359,7 +359,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'List limit rules (sorted, paginated) for the Flow Control Rules table.',
     shape:
-      'SELECT <rule columns> FROM sys_rules [WHERE pattern = ?] ORDER BY pattern ASC|DESC LIMIT ≤1001',
+      'SELECT <rule columns> FROM sys_rules [WHERE pattern = ? | <pattern cursor>] ORDER BY pattern ASC|DESC LIMIT ≤1001',
     tables: ['sys_rules'],
   },
   'state/entries-page': {
@@ -597,7 +597,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'List VQueues matching the current filters and sort for the VQueues table.',
     shape:
-      'SELECT <meta columns> FROM sys_vqueue_meta [WHERE <filters>] [ORDER BY <multi-key sort> NULLS LAST] LIMIT ≤251',
+      'SELECT <meta columns> FROM sys_vqueue_meta [WHERE <filters> | <id cursor>] [ORDER BY <multi-key sort> NULLS LAST] LIMIT ≤251',
     tables: ['sys_vqueue_meta'],
   },
   'vqueues/metadata-by-ids': {

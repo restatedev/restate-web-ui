@@ -1,4 +1,4 @@
-import { Button } from '@restate/ui-button';
+import { Button, type ButtonSize } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
@@ -7,7 +7,7 @@ const iconStyles = tv({
   base: 'h-3.5 w-3.5',
   variants: {
     isFetching: {
-      true: 'animate-spin',
+      true: 'motion-safe:animate-spin',
       false: '',
     },
   },
@@ -16,29 +16,33 @@ const iconStyles = tv({
 export function RefreshButton({
   isFetching,
   label,
-  disabled = false,
+  busyLabel = label,
+  size = 'lg',
   onClick,
 }: {
   isFetching: boolean;
   label: string;
-  disabled?: boolean;
+  busyLabel?: string;
+  size?: ButtonSize;
   onClick: () => void;
 }) {
+  const title = isFetching ? busyLabel : label;
   return (
     <Tooltip>
       <TooltipTrigger>
         <Button
           type="button"
           variant="icon"
-          aria-label={label}
-          size="lg"
+          aria-label={title}
+          aria-busy={isFetching}
+          size={size}
           onClick={onClick}
-          disabled={disabled || isFetching}
+          disabled={isFetching}
         >
           <Icon name={IconName.Retry} className={iconStyles({ isFetching })} />
         </Button>
       </TooltipTrigger>
-      <TooltipContent size="sm">{label}</TooltipContent>
+      <TooltipContent size="sm">{title}</TooltipContent>
     </Tooltip>
   );
 }

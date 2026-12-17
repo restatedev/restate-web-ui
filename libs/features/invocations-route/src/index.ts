@@ -1,13 +1,5 @@
 export * from './lib/invocations.route';
 export {
-  BatchBannerCell,
-  type BatchBannerRow,
-  isBatchBannerRow,
-  LoadMoreButton,
-  type LoadMoreState,
-  withBatchBanners,
-} from './lib/BatchBanner';
-export {
   SortMenu,
   type SortMenuItem,
   type SortMenuOrder,
@@ -16,6 +8,9 @@ export {
   FilterChip as ClauseChip,
   FilterShortcutTrigger as FiltersTrigger,
 } from '@restate/ui-filter-builder';
+export { ScanMenu, type ScanMode } from './lib/ScanMenu';
+export { parseStatusFilter } from './lib/rail/model';
+export { InvocationResults } from './lib/rail/InvocationResults';
 export { useInvocationSummary } from './lib/useInvocationSummary';
 export {
   doInvocationCountsDisagree,
@@ -38,9 +33,11 @@ export {
 } from './lib/useServiceTabs';
 export type { StatusFilter } from './lib/statusFilter';
 export { Sort } from './lib/QueryButton';
-export { RefreshButton } from './lib/RefreshButton';
+export { RefreshButton } from '@restate/ui-content-panel';
 export {
   deriveSortFromUrl,
+  invocationHeaderSort,
+  invocationSortFromHeader,
   setSort,
   SORT_NONE,
   SORT_QUERY_PREFIX,

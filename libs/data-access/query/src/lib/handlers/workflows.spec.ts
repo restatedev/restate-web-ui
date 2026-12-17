@@ -4,6 +4,7 @@ import type {
 } from '@restate/data-access-admin-api-spec';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { query as queryRouter } from '../query.js';
+import { VQUEUE_TARGET_COLUMNS_FEATURE } from '../uiFeatures.js';
 import type { QueryContext } from './shared.js';
 import {
   getWorkflowRun,
@@ -99,6 +100,32 @@ describe('Workflow query handlers', () => {
     `);
   });
 
+  const readLimit = (sql: string) => Number(/LIMIT (\d+)$/.exec(sql)?.[1]);
+
+  it('lists the oldest runs first and continues towards newer ones', async () => {
+    const { context, query } = createContext(() => []);
+
+    await listWorkflowRuns.call(context, {
+      services: ['OrderWorkflow'],
+      order: 'ASC',
+      after: { value: '2026-07-29T10:00:00.000Z', ids: ['inv_1'] },
+    });
+
+    expect(listedSql(query)).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              ss.id AS id,
+              ss.created_at AS created_at
+            FROM sys_invocation_status ss
+            WHERE ss.target_service_name IN ('OrderWorkflow')
+              AND ss.target_handler_name IN ('run')
+              AND ss.created_at >= '2026-07-29T10:00:00.000Z'
+            ORDER BY ss.created_at ASC NULLS LAST
+            LIMIT 251",
+      ]
+    `);
+  });
+
   it('narrows the runs to the requested statuses', async () => {
     const { context, query } = createContext(() => []);
 
@@ -120,6 +147,102 @@ describe('Workflow query handlers', () => {
             LIMIT 250",
       ]
     `);
+  });
+
+  it('reads a live status from the queue entries, which know it exactly', async () => {
+    const { context, query } = createContext(() => []);
+    context.features = new Set([VQUEUE_TARGET_COLUMNS_FEATURE]);
+
+    await listWorkflowRuns.call(context, {
+      services: ['OrderWorkflow'],
+      statuses: ['running'],
+    });
+
+    expect(query.mock.calls.map(([sql]) => sql)).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              v.entry_id AS id,
+              v.created_at AS created_at
+            FROM sys_vqueues v
+            WHERE v.stage = 'running'
+              AND v.target_service_name IN ('OrderWorkflow')
+            ORDER BY v.created_at DESC NULLS LAST
+            LIMIT 250",
+      ]
+    `);
+  });
+
+  it('looks further when the first runs turn out to have another status', async () => {
+    const runs = Array.from({ length: 1001 }, (_, index) => ({
+      id: `inv_${index}`,
+      created_at: new Date(Date.UTC(2026, 6, 29) - index * 1000).toISOString(),
+    }));
+    const read = (sql: string) => {
+      const bound = /created_at <= '([^']+)'/.exec(sql)?.[1];
+      return runs
+        .filter(({ created_at }) => !bound || created_at <= bound)
+        .slice(0, readLimit(sql));
+    };
+    const { context, query } = createContext((sql) => {
+      if (sql.includes('FROM sys_invocation_status')) {
+        return read(sql);
+      }
+      const listed = runs.filter(({ id }) => sql.includes(`'${id}'`));
+      if (/FROM sys_invocation\s/.test(sql)) {
+        return listed.map(({ id, created_at }) =>
+          invocation(id, 'run', { created_at }),
+        );
+      }
+      return sql.includes('FROM sys_vqueue_entry_status')
+        ? listed.map(({ id, created_at }) => ({
+            entry_id: id,
+            vqueue_id: 'vq_1',
+            created_at,
+            ...(id === 'inv_1000'
+              ? { stage: 'running', status: 'started' }
+              : { stage: 'inbox', status: 'backing-off' }),
+          }))
+        : [];
+    });
+
+    const response = await listWorkflowRuns.call(context, {
+      services: ['OrderWorkflow'],
+      statuses: ['running'],
+      filters: [
+        { field: 'id', type: 'STRING', operation: 'CONTAINS', value: 'order' },
+      ],
+    });
+
+    const { rows, next } = await response.json();
+    expect(rows.map(({ id }: { id: string }) => id)).toEqual(['inv_1000']);
+    expect(next).toBeUndefined();
+    expect(listedSql(query)).toHaveLength(3);
+  });
+
+  it('stops after a few batches without a match and says where to continue', async () => {
+    let batch = 0;
+    const { context, query } = createContext((sql) => {
+      if (!sql.includes('FROM sys_invocation_status')) return [];
+      batch += 1;
+      return Array.from({ length: readLimit(sql) }, (_, index) => ({
+        id: `inv_${batch}_${index}`,
+        created_at: new Date(Date.UTC(2026, 6, 29 - batch)).toISOString(),
+      }));
+    });
+
+    const response = await listWorkflowRuns.call(context, {
+      services: ['OrderWorkflow'],
+      statuses: ['running'],
+      filters: [
+        { field: 'id', type: 'STRING', operation: 'CONTAINS', value: 'order' },
+      ],
+    });
+
+    expect(await response.json()).toMatchObject({
+      rows: [],
+      next: { value: '2026-07-24T00:00:00.000Z' },
+    });
+    expect(listedSql(query)).toHaveLength(5);
   });
 
   it('applies structured Workflow id and scope filters', async () => {

@@ -4,15 +4,8 @@ import {
 } from '@restate/data-access-admin-api-hooks';
 import { InvocationTableLookContext } from '@restate/features-invocation-ui';
 import {
-  BatchBannerCell,
-  type BatchBannerRow,
-  isBatchBannerRow,
-  LoadMoreButton,
-  type LoadMoreState,
-  RefreshButton,
   SortMenu,
   type SortMenuItem,
-  withBatchBanners,
 } from '@restate/features-invocations-route';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
@@ -43,9 +36,10 @@ import {
   ContentPanelBody,
   ContentPanelSection,
   ContentPanelToolbar,
+  RefreshButton,
 } from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
-import { ErrorBanner } from '@restate/ui-error';
+import { ErrorBanner, QueryErrorNotice } from '@restate/ui-error';
 import {
   AddFilterTrigger,
   FilterBuilder,
@@ -61,7 +55,14 @@ import {
   RailNavPicker,
   useIsRailVisible,
 } from '@restate/ui-rail';
-import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
+import {
+  BatchBannerCell,
+  Cell,
+  isBatchBannerRow,
+  LoadMoreButton,
+  PanelTable,
+  type PanelTableColumn,
+} from '@restate/ui-table';
 import { formatNumber } from '@restate/util-intl';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
@@ -72,7 +73,6 @@ import { Form, useNavigate, useSearchParams } from 'react-router';
 import {
   useTracksObjectStatus,
   useVirtualObjectList,
-  type VirtualObjectRow,
 } from './useVirtualObjectList';
 import {
   LastActivityContent,
@@ -117,6 +117,7 @@ const COLUMNS: PanelTableColumn<ColumnId>[] = [
   {
     id: 'inbox',
     name: 'Inbox',
+    numeric: true,
     defaultWidth: 68,
     minWidth: 64,
     allowsSorting: true,
@@ -162,8 +163,7 @@ const SORT_ITEMS: SortMenuItem<VirtualObjectSort['field']>[] = [
 
 const toolbarStyles = tv({
   slots: {
-    root: 'flex w-full min-w-0 flex-wrap items-start justify-end gap-2',
-    form: 'min-w-0 flex-[1_1_10rem]',
+    form: 'min-w-0 flex-[1_1_10rem] max-sm:basis-32',
     actions: 'flex shrink-0 items-center gap-2',
   },
 });
@@ -171,9 +171,9 @@ const toolbarStyles = tv({
 const tableStyles = tv({
   slots: {
     row: 'bg-transparent [content-visibility:auto]',
-    inbox: 'text-xs font-medium text-tertiary tabular-nums',
-    none: 'text-subtle',
+    inbox: 'text-xs font-medium tabular-nums',
     error: 'w-full',
+    refreshError: 'mx-4 mt-3',
     openObject: 'max-w-full',
     openObjectLabel: 'block max-w-full truncate',
     footer:
@@ -183,6 +183,10 @@ const tableStyles = tv({
   },
   variants: {
     isBanner: { true: { row: 'cursor-default' } },
+    isEmpty: {
+      true: { inbox: 'text-faint' },
+      false: { inbox: 'text-tertiary' },
+    },
   },
 });
 
@@ -266,6 +270,10 @@ export function VirtualObjectInstances({
   const status = tracksStatus
     ? readStatus(searchParams, VIRTUAL_OBJECT_STATUSES)
     : undefined;
+  const statusLabel = VIRTUAL_OBJECT_STATUSES.find(
+    ({ id }) => id === status,
+  )?.label;
+  const clearFilters = hasFilters ? () => applyFilters([]) : undefined;
   const isFiltered = hasFilters || status !== undefined;
   const sort = readVirtualObjectSort(searchParams);
   const sortDescriptor: SortDescriptor = {
@@ -285,7 +293,8 @@ export function VirtualObjectInstances({
     sort,
     tracksStatus,
   });
-  const { rows, states, loadMore, refetch } = list;
+  const { rows, states, tableItems, loadMoreState, loadNextPage, refetch } =
+    list;
   const error = servicesError ?? list.error;
 
   const statusGroups = useStatusNav(VIRTUAL_OBJECT_STATUSES);
@@ -358,27 +367,6 @@ export function VirtualObjectInstances({
     [openKeys, states],
   );
 
-  const loadMoreState = useMemo<LoadMoreState | undefined>(
-    () =>
-      list.hasNextPage
-        ? {
-            isAvailable: true,
-            isLoading: list.isLoadingMore,
-            isBusy: list.isFetching && !list.isLoadingMore,
-            isPaused: false,
-            error: list.loadMoreError,
-          }
-        : undefined,
-    [list.hasNextPage, list.isFetching, list.isLoadingMore, list.loadMoreError],
-  );
-  const tableItems = useMemo<(VirtualObjectRow | BatchBannerRow)[]>(
-    () => withBatchBanners(list.pages, loadMoreState),
-    [list.pages, loadMoreState],
-  );
-  const bannerIds = useMemo(
-    () => tableItems.filter(isBatchBannerRow).map(({ id }) => id),
-    [tableItems],
-  );
   const filteredObject = getFilteredObject(shownServices, filters);
 
   const columns = useMemo(
@@ -392,67 +380,66 @@ export function VirtualObjectInstances({
 
   return (
     <>
-      <ContentPanelToolbar variant="search">
-        <div className={toolbar.root()}>
-          {!isRailVisible && (
-            <>
-              {tracksStatus && (
-                <RailNavPicker
-                  groups={statusGroups}
-                  selectedId={status ?? ALL_STATUSES}
-                  aria-label="Status"
-                />
-              )}
-              {hasServiceNav && (
-                <RailNavPicker
-                  groups={serviceGroups}
-                  selectedId={requestedService}
-                  aria-label="Service"
-                />
-              )}
-            </>
-          )}
-          <Form
-            ref={formRef}
-            className={toolbar.form()}
-            onSubmit={(event) => {
-              event.preventDefault();
-              applyFilters(filterQuery.items);
-            }}
-          >
-            <FilterBuilder
-              query={filterQuery}
-              schema={VIRTUAL_OBJECT_FILTER_SCHEMA}
-              multiple
-            >
-              <AddFilterTrigger
-                variant="toolbar"
-                align="start"
-                placeholder="Filter, or open by key…"
-                title="Virtual Object filters"
-                onInputSubmit={openOrFilter}
-                onItemRemove={scheduleSubmit}
-                onClear={hasFilters ? () => applyFilters([]) : undefined}
-              />
-            </FilterBuilder>
-          </Form>
-          <div className={toolbar.actions()}>
+      <ContentPanelToolbar variant="search" wrap>
+        {!isRailVisible && (
+          <>
             {tracksStatus && (
-              <SortMenu
-                variant="toolbar"
-                field={sort.field}
-                order={sort.order}
-                items={SORT_ITEMS}
-                onFieldChange={(field) => changeSort({ ...sort, field })}
-                onOrderChange={(order) => changeSort({ ...sort, order })}
+              <RailNavPicker
+                groups={statusGroups}
+                selectedId={status ?? ALL_STATUSES}
+                aria-label="Status"
               />
             )}
-            <RefreshButton
-              isFetching={list.isFetching || isOpening}
-              label="Refresh Virtual Objects"
-              onClick={() => void refetch()}
+            {hasServiceNav && (
+              <RailNavPicker
+                groups={serviceGroups}
+                selectedId={requestedService}
+                aria-label="Service"
+              />
+            )}
+          </>
+        )}
+        <Form
+          ref={formRef}
+          className={toolbar.form()}
+          onSubmit={(event) => {
+            event.preventDefault();
+            applyFilters(filterQuery.items);
+          }}
+        >
+          <FilterBuilder
+            query={filterQuery}
+            schema={VIRTUAL_OBJECT_FILTER_SCHEMA}
+            multiple
+          >
+            <AddFilterTrigger
+              variant="toolbar"
+              align="start"
+              placeholder="Filter, or open by key…"
+              title="Virtual Object filters"
+              onInputSubmit={openOrFilter}
+              inputSubmitLabel={() => 'Open or filter'}
+              onItemRemove={scheduleSubmit}
+              onClear={clearFilters}
             />
-          </div>
+          </FilterBuilder>
+        </Form>
+        <div className={toolbar.actions()}>
+          {tracksStatus && (
+            <SortMenu
+              variant="toolbar"
+              field={sort.field}
+              order={sort.order}
+              items={SORT_ITEMS}
+              onFieldChange={(field) => changeSort({ ...sort, field })}
+              onOrderChange={(order) => changeSort({ ...sort, order })}
+            />
+          )}
+          <RefreshButton
+            isFetching={list.isFetching || isOpening}
+            label="Refresh Virtual Objects"
+            onClick={() => void refetch()}
+          />
         </div>
       </ContentPanelToolbar>
       <ContentPanelBody>
@@ -480,6 +467,11 @@ export function VirtualObjectInstances({
           )}
           <RailMain bottomSpace>
             <ContentPanelSection flush>
+              <QueryErrorNotice
+                label="Virtual Objects"
+                query={list.refresh}
+                className={s.refreshError()}
+              />
               <SnapshotTimeProvider lastSnapshot={list.dataUpdatedAt}>
                 <InvocationTableLookContext.Provider value="compact">
                   <PanelTable
@@ -492,7 +484,9 @@ export function VirtualObjectInstances({
                       changeSort(toVirtualObjectSort(descriptor))
                     }
                     items={tableItems}
-                    disabledKeys={bannerIds}
+                    disabledKeys={list.bannerIds}
+                    rowDataAttributes={list.rowDataAttributes}
+                    allowColumnSelection
                     treeColumn="key"
                     expandedKeys={expandedKeys}
                     onExpandedChange={(keys) => setOpenKeys(new Set(keys))}
@@ -526,9 +520,9 @@ export function VirtualObjectInstances({
                       states,
                     ]}
                     rowDependencies={[expandedKeys, states]}
-                    onRowAction={(rowId) => {
+                    getRowHref={(rowId) => {
                       const row = rows.find(({ id }) => id === rowId);
-                      if (row) navigate(rowHref(row));
+                      return row && rowHref(row);
                     }}
                     emptyPlaceholder={
                       error ? (
@@ -545,11 +539,18 @@ export function VirtualObjectInstances({
                           title={`No Virtual Object service named “${requestedService}”`}
                           description="It may have been renamed, or its deployment was removed."
                         />
+                      ) : statusLabel && !hasFilters ? (
+                        <EmptyState
+                          icon={IconName.VirtualObject}
+                          title={`No Virtual Objects with status “${statusLabel}”`}
+                          description="Pick another status to see other Virtual Objects."
+                        />
                       ) : isFiltered ? (
                         <EmptyState
                           icon={IconName.Search}
                           title="No Virtual Objects match this filter"
                           description="Try adjusting the active filters."
+                          onClearFilters={clearFilters}
                         >
                           {filteredObject && (
                             <Link
@@ -584,7 +585,7 @@ export function VirtualObjectInstances({
                             key={column.id}
                             banner={row.batchBanner}
                             hasContent={column.id === 'key'}
-                            onLoadMore={loadMore}
+                            onLoadMore={loadNextPage}
                           />
                         );
                       }
@@ -598,14 +599,14 @@ export function VirtualObjectInstances({
                           );
                         case 'inbox':
                           return (
-                            <Cell>
-                              {row.inbox > 0 ? (
-                                <span className={s.inbox()}>
-                                  {formatNumber(row.inbox)}
-                                </span>
-                              ) : (
-                                <span className={s.none()}>—</span>
-                              )}
+                            <Cell numeric>
+                              <span
+                                className={s.inbox({
+                                  isEmpty: row.inbox === 0,
+                                })}
+                              >
+                                {formatNumber(row.inbox)}
+                              </span>
                             </Cell>
                           );
                         case 'last_enqueued_at':
@@ -653,13 +654,7 @@ export function VirtualObjectInstances({
                 </InvocationTableLookContext.Provider>
               </SnapshotTimeProvider>
               {rows.length > 0 && (
-                <div className={s.footer()}>
-                  {loadMoreState && (
-                    <LoadMoreButton
-                      state={loadMoreState}
-                      onLoadMore={loadMore}
-                    />
-                  )}
+                <div role="status" className={s.footer()}>
                   {(error || list.isIncomplete) && (
                     <span className={s.loadError()}>
                       Couldn’t load all instances
@@ -677,7 +672,14 @@ export function VirtualObjectInstances({
                       {formatNumber(rows.length)}
                     </span>{' '}
                     {rows.length === 1 ? 'instance' : 'instances'}
+                    {loadMoreState && ' loaded'}
                   </span>
+                  {loadMoreState && (
+                    <LoadMoreButton
+                      state={loadMoreState}
+                      onLoadMore={loadNextPage}
+                    />
+                  )}
                 </div>
               )}
             </ContentPanelSection>

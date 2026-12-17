@@ -5,7 +5,9 @@ const { selectInvocationCandidatesV2 } = vi.hoisted(() => ({
   selectInvocationCandidatesV2: vi.fn(),
 }));
 
-vi.mock('./invocationsV2', () => ({ selectInvocationCandidatesV2 }));
+vi.mock('./invocationsV2/selectInvocationCandidatesV2.js', () => ({
+  selectInvocationCandidatesV2,
+}));
 
 import { getInvocationIds } from './getInvocationIds.js';
 

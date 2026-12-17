@@ -21,8 +21,10 @@ const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home']);
 
 type Aim = { target: Element | null; movedAt: number; isPressed: boolean };
 
-function distanceBelowViewport(element: HTMLElement) {
-  return element.getBoundingClientRect().bottom - window.innerHeight;
+function distanceBelowViewport(entriesRef: RefObject<HTMLElement | null>) {
+  return entriesRef.current
+    ? entriesRef.current.getBoundingClientRect().bottom - window.innerHeight
+    : 0;
 }
 
 function pageTop(element: HTMLElement) {
@@ -78,6 +80,7 @@ function canGlide(distance: number) {
 
 export function JournalFollow({
   journalRef,
+  entriesRef,
   onFollowingChange,
   isEnabled,
   isComplete,
@@ -85,6 +88,7 @@ export function JournalFollow({
   entryCount,
 }: {
   journalRef: RefObject<HTMLElement | null>;
+  entriesRef: RefObject<HTMLElement | null>;
   onFollowingChange: (isFollowing: boolean) => void;
   isEnabled: boolean;
   isComplete: boolean;
@@ -136,7 +140,7 @@ export function JournalFollow({
       if (!journal) {
         return;
       }
-      const below = distanceBelowViewport(journal);
+      const below = distanceBelowViewport(entriesRef);
       if (shouldGlide && glideFrame.current !== undefined && canGlide(below)) {
         return;
       }
@@ -167,7 +171,7 @@ export function JournalFollow({
         last = now;
         const y = window.scrollY;
         position = position === undefined ? y : position + y - written;
-        const target = y + distanceBelowViewport(journal);
+        const target = y + distanceBelowViewport(entriesRef);
         const remaining = target - position;
         if (remaining <= 0.5) {
           if (target > y) {
@@ -187,7 +191,7 @@ export function JournalFollow({
       };
       glideFrame.current = requestAnimationFrame(glide);
     },
-    [journalRef, stopGlide],
+    [entriesRef, journalRef, stopGlide],
   );
 
   const keepUp = useCallback(
@@ -213,7 +217,7 @@ export function JournalFollow({
       return;
     }
     ignoreScrollUntil.current = performance.now() + IGNORE_SCROLL_MS;
-    const isAtEnd = distanceBelowViewport(journal) <= END_SLACK_PX;
+    const isAtEnd = distanceBelowViewport(entriesRef) <= END_SLACK_PX;
     setIsEndInView(isAtEnd);
     if (!isEnabled || isFollowingRef.current || isAtEnd) {
       setSeenCount(entryCount);
@@ -228,6 +232,7 @@ export function JournalFollow({
     }
   }, [
     contentSize,
+    entriesRef,
     entryCount,
     isComplete,
     isEnabled,
@@ -244,6 +249,18 @@ export function JournalFollow({
     }
     let lastY = window.scrollY;
     let lastTop = pageTop(journal);
+    const updateEnd = () => {
+      const isAtEnd = distanceBelowViewport(entriesRef) <= END_SLACK_PX;
+      setIsEndInView(isAtEnd);
+      if (isAtEnd) {
+        setSeenCount(entryCountRef.current);
+      }
+      return isAtEnd;
+    };
+    const onResize = () => {
+      updateEnd();
+      keepUp();
+    };
     const onScroll = () => {
       const y = window.scrollY;
       const top = pageTop(journal);
@@ -252,11 +269,7 @@ export function JournalFollow({
       const scrolled = moved - shifted;
       lastY = y;
       lastTop = top;
-      const isAtEnd = distanceBelowViewport(journal) <= END_SLACK_PX;
-      setIsEndInView(isAtEnd);
-      if (isAtEnd) {
-        setSeenCount(entryCountRef.current);
-      }
+      const isAtEnd = updateEnd();
       if (isFollowingRef.current) {
         if (
           moved < -1 &&
@@ -310,6 +323,7 @@ export function JournalFollow({
       'pointerup',
       'pointercancel',
     ] as const;
+    window.addEventListener('resize', onResize);
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('wheel', onWheel, { passive: true });
     window.addEventListener('keydown', onKeyDown);
@@ -319,6 +333,7 @@ export function JournalFollow({
     return () => {
       setFollowing(false);
       clearTimeout(retryTimer.current);
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKeyDown);
@@ -326,7 +341,7 @@ export function JournalFollow({
         window.removeEventListener(type, onPointer);
       }
     };
-  }, [isEnabled, journalRef, keepUp, setFollowing]);
+  }, [entriesRef, isEnabled, journalRef, keepUp, setFollowing]);
 
   if (!isEnabled || isFollowing || isEndInView) {
     return null;

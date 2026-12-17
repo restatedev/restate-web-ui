@@ -95,9 +95,6 @@
       "path": "../../util/styles/tsconfig.lib.json"
     },
     {
-      "path": "../../util/snapshot-time/tsconfig.lib.json"
-    },
-    {
       "path": "../../util/panel/tsconfig.lib.json"
     },
     {

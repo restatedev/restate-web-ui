@@ -257,6 +257,9 @@ export function EntryExpression({
           )}
           {shownTargetFailure && (
             <Failure
+              invocationId={shownTargetFailure.invocationId}
+              commandIndex={shownTargetFailure.commandIndex}
+              kind={shownTargetFailure.kind}
               title={shownTargetFailure.title}
               message={shownTargetFailure.message}
               restate_code={shownTargetFailure.restateCode}

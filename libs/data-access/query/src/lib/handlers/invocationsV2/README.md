@@ -46,6 +46,12 @@ sys_invocation_status ss`. State comes first on purpose: with 900k runs and
 8 tabs open, the shapes that keep the runs in memory ran out of it on V2, and
 this one answered 16 tabs.
 
+A status that only VQueue entries know (Running, Backing off, Ready, Yielded,
+without stage indexes) is requested without the handler filter, so the plan
+reads the entries instead of best-effort candidates, and other handlers are
+dropped from the page. With an ID, scope or state filter it stays best-effort:
+`/query/workflows` then reads up to 5 pages until one has a run.
+
 The metadata branch runs `COUNT(*)` over the same queue predicates with
 `LIMIT 100,001` in parallel. Reaching the sentinel returns
 `isPartial: true` and `partial.reason: 'vqueue-limit'`. The only
@@ -114,6 +120,20 @@ shared cross-source sort. `modified_at` is a filter only: ordering by it reads
 every partition. `transitioned_at` requires the complete selected population to
 come from VQueues, unless the server has the stage columns below; otherwise it
 is rejected for invocation-owned filters.
+
+### Bulk actions
+
+Batch actions with an ID filter hydrate the IDs and recheck all predicates.
+On servers without stage columns, the count for an ID and status filter
+uses the same lookup so it can see live VQueue statuses such as Yielded.
+Retry now counts the selected IDs in groups of at most 250 and rechecks
+Backing off before sending each group. An empty group sends no admin request.
+
+Restart as new reads newest first. Each next page is bounded by the previous
+page’s oldest creation time. Only replacements of originals at that boundary
+can tie it, so the cursor excludes those replacement IDs too. Replacements
+of newer originals fall outside the time bound. Other bulk actions continue
+to read oldest first.
 
 ### Next pages
 

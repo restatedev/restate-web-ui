@@ -14,10 +14,7 @@ import {
   withStatuses,
 } from './model';
 
-export function useFilterNavigation(
-  baseUrl: string,
-  searchParams: URLSearchParams,
-) {
+export function useFilterNavigation(searchParams: URLSearchParams, path = '') {
   const navigate = useNavigate();
   const [params, setParams] = useOptimistic(searchParams);
   const latest = useRef(params);
@@ -32,11 +29,11 @@ export function useFilterNavigation(
     (next: URLSearchParams) =>
       startTransition(async () => {
         setParams(next);
-        await navigate(`${baseUrl}/invocations?${next.toString()}`, {
+        await navigate(`${path}?${next.toString()}`, {
           preventScrollReset: true,
         });
       }),
-    [baseUrl, navigate, setParams],
+    [path, navigate, setParams],
   );
   const setStatuses = useCallback(
     (values: string[] | undefined) => go(withStatuses(latest.current, values)),

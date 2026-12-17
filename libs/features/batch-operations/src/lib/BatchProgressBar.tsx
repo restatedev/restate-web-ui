@@ -76,7 +76,7 @@ export function BatchProgressBar({
   const failedRatio = total && total > 0 ? failed / total : 0;
   const processedRatio = total && total > 0 ? processed / total : 0;
   if (successful === 0 && failed === 0) {
-    return null;
+    return children && <div className="flex justify-end">{children}</div>;
   }
   return (
     <div className="flex flex-col gap-3.5">

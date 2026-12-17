@@ -6,11 +6,15 @@ import {
 } from '@restate/data-access-admin-api-hooks';
 import { useJournalEntriesContext } from '../JournalContext';
 import { TARGET_INVOCATION_NOTES } from '../EntryTooltip';
+import { getJournalErrorKind, type LastErrorKind } from '../../lastErrorKind';
 
 const TARGET_FAILURE_STALE_TIME = 60_000;
 export const TARGET_FAILURE_SETTLE_MS = 500;
 
 export interface TargetInvocationFailure {
+  invocationId: string;
+  commandIndex?: number;
+  kind?: LastErrorKind;
   title?: string;
   message: string;
   restateCode?: string;
@@ -94,8 +98,11 @@ export function useTargetInvocationFailure(
   return {
     ref: setElement,
     failure:
-      target?.status && failure?.message
+      targetInvocationId && target?.status && failure?.message
         ? ({
+            invocationId: targetInvocationId,
+            commandIndex: failure.relatedCommandIndex,
+            kind: getJournalErrorKind(failure),
             title: TARGET_INVOCATION_NOTES[target.status],
             message: failure.message,
             restateCode: failure.relatedRestateErrorCode,

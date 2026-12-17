@@ -115,6 +115,19 @@ describe('withBatchBanners', () => {
     });
   });
 
+  it('counts unique rows within every batch and skips duplicate-only batches', () => {
+    const items = withBatchBanners(
+      [page(['a', 'a']), page(['a', 'a']), page(['b', 'b'], 1000)],
+      undefined,
+    );
+    expect(banners(items)).toEqual([
+      { id: 'a' },
+      { id: '__batch_2__', kind: 'loaded', first: 2, last: 2, loadedAt: 1000 },
+      { id: 'b' },
+      { id: '__batch_end__', kind: 'end', shown: 2 },
+    ]);
+  });
+
   it('starts each later batch with a banner and ends with the next one', () => {
     const items = withBatchBanners(
       [page(['a', 'b']), page(['b', 'c'], 1000), page(['d', 'e'], 2000)],
@@ -185,6 +198,9 @@ describe('withBatchBanners', () => {
       { id: 'a' },
     ]);
     expect(withBatchBanners([page([]), page([])], undefined)).toEqual([]);
+    expect(
+      withBatchBanners([page([])], { ...available, isPaused: true }),
+    ).toEqual([]);
   });
 });
 

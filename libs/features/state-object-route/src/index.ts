@@ -54,8 +54,5 @@ export {
   StateRowKey,
   type StateRowKeyProps,
 } from './lib/StateRowKey';
-export {
-  stateObjectId,
-  type StatePreviewResult,
-  useStatePreviews,
-} from './lib/useStatePreviews';
+export { useObjectTable } from './lib/useObjectTable';
+export { stateObjectId, type StatePreviewResult } from './lib/useStatePreviews';

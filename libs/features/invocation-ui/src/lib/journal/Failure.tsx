@@ -6,6 +6,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@restate/ui-popover';
 import { RestateError } from '@restate/util-errors';
 import { useMemo } from 'react';
 import { tv } from '@restate/util-styles';
+import { FailureLink } from '../FailureLink';
+import { LastErrorKindNote } from '../LastErrorKindNote';
+import { LAST_ERROR_KIND_COPY, type LastErrorKind } from '../lastErrorKind';
+
 const failureStyle = tv({
   base: '',
   slots: {
@@ -93,6 +97,9 @@ const failureStyle = tv({
 });
 export function Failure({
   message,
+  kind,
+  invocationId,
+  commandIndex,
   restate_code,
   className,
   isRetrying,
@@ -100,6 +107,9 @@ export function Failure({
   stacktrace,
   metadata,
 }: {
+  kind?: LastErrorKind;
+  invocationId?: string;
+  commandIndex?: number;
   restate_code?: string;
   message: string;
   stacktrace?: string;
@@ -128,7 +138,7 @@ export function Failure({
       key.length > 28 || value.length > 60 || value.includes('\n'),
   );
   const { trigger, errorIcon, errorBanner } = failureStyle({
-    isRetrying,
+    isRetrying: isRetrying && !kind,
     hasStack,
     isLargeError,
     hasLongMetadata,
@@ -143,7 +153,9 @@ export function Failure({
           disabled={!error}
         >
           <Icon
-            name={isRetrying ? IconName.TriangleAlert : IconName.CircleX}
+            name={
+              isRetrying && !kind ? IconName.TriangleAlert : IconName.CircleX
+            }
             className={errorIcon()}
           />
           <span className="block min-w-0 truncate">{error.message}</span>
@@ -157,12 +169,26 @@ export function Failure({
         </Button>
       </PopoverTrigger>
       <PopoverContent>
-        <DropdownSection title={title}>
+        <DropdownSection
+          title={
+            kind ? `${LAST_ERROR_KIND_COPY[kind].label} · ${title}` : title
+          }
+        >
           <ErrorBanner
             error={error}
             className={errorBanner()}
-            isTransient={isRetrying}
-          />
+            isTransient={isRetrying && !kind}
+          >
+            {kind && <LastErrorKindNote kind={kind} />}
+          </ErrorBanner>
+          {invocationId && (
+            <div className="px-3 py-2 text-xs empty:hidden">
+              <FailureLink
+                invocationId={invocationId}
+                commandIndex={commandIndex}
+              />
+            </div>
+          )}
         </DropdownSection>
       </PopoverContent>
     </Popover>

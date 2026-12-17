@@ -7,13 +7,18 @@ import type {
   VqueueEntryStage,
   VqueueSnapshot,
 } from '@restate/data-access-admin-api-spec';
-import { useBatchOperations } from '@restate/features-batch-operations';
+import {
+  BatchActionsTrigger,
+  useBatchOperations,
+} from '@restate/features-batch-operations';
 import { InvocationStatusBadge } from '@restate/features-invocation-ui';
 import { useRestateContext } from '@restate/features-restate-context';
-import { ServiceTarget } from '@restate/features-service-target';
+import {
+  getServiceTargetEntityLink,
+  ServiceTarget,
+} from '@restate/features-service-target';
 import { BlockedStatus, LimitKey, Scope } from '@restate/features-vqueue-ui';
 import { Breadcrumbs } from '@restate/ui-breadcrumbs';
-import { Button } from '@restate/ui-button';
 import { CardGrid } from '@restate/ui-card';
 import { ChipGroup } from '@restate/ui-chip';
 import {
@@ -22,6 +27,7 @@ import {
   ContentPanelSection,
   ContentPanelToolbar,
   type ContentPanelTabs,
+  RefreshButton,
 } from '@restate/ui-content-panel';
 import {
   Dropdown,
@@ -29,10 +35,9 @@ import {
   DropdownMenu,
   DropdownPopover,
   DropdownSection,
-  DropdownTrigger,
 } from '@restate/ui-dropdown';
 import { EmptyState } from '@restate/ui-empty-state';
-import { ErrorBanner } from '@restate/ui-error';
+import { QueryErrorNotice } from '@restate/ui-error';
 import { Header } from '@restate/ui-header';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Spinner, Skeleton } from '@restate/ui-loading';
@@ -40,11 +45,9 @@ import type {
   QueryClauseSchema,
   QueryClauseType,
 } from '@restate/ui-query-builder';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
 import { formatNumber } from '@restate/util-intl';
 import { serviceHref } from '@restate/util-panel';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
-import { tv } from '@restate/util-styles';
 import { useMemo, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { VQueueActivityCard, VQueueDurationsCard } from './VQueueCards';
@@ -124,11 +127,6 @@ const VQUEUE_BATCH_FILTER_SCHEMA: QueryClauseSchema<QueryClauseType>[] = [
   },
 ];
 
-const refreshIconStyles = tv({
-  base: 'h-3.5 w-3.5',
-  variants: { isFetching: { true: 'animate-spin' } },
-});
-
 function isVqueueStage(value: string | null): value is VqueueEntryStage {
   return STAGES.some(({ id }) => id === value);
 }
@@ -205,16 +203,7 @@ function VQueueBatchActions({
 
   return (
     <Dropdown>
-      <DropdownTrigger>
-        <Button
-          variant="secondary"
-          disabled={count === 0}
-          className="flex items-center gap-1.5 self-end rounded-lg p-0.5 px-2 text-0.5xs"
-        >
-          Actions
-          <Icon name={IconName.ChevronsUpDown} size="sm" tone="dimmed" />
-        </Button>
-      </DropdownTrigger>
+      <BatchActionsTrigger disabled={count === 0} />
       <DropdownPopover>
         <DropdownSection title={`Actions on all ${stageLabel} invocations`}>
           <DropdownMenu
@@ -329,6 +318,16 @@ function VQueueHeader({
                 href: serviceHref(baseUrl, { service: identity.service }),
                 ariaLabel: `Open service ${identity.service}`,
               },
+              serviceKey:
+                identity.objectKey === undefined
+                  ? undefined
+                  : getServiceTargetEntityLink({
+                      baseUrl,
+                      service: identity.service,
+                      serviceKey: identity.objectKey,
+                      serviceType: 'VirtualObject',
+                      scope: identity.scope,
+                    }),
             }}
             variant="header"
             className="min-w-0 flex-[0_1_auto]"
@@ -426,6 +425,11 @@ function Component() {
       <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
         <h1 className="sr-only">VQueue {vqueueId}</h1>
         <VQueueHeader data={data} trail={<Breadcrumbs />} />
+        <QueryErrorNotice
+          label="the VQueue summary"
+          query={snapshot}
+          className="mx-5 mt-2 max-md:mx-4"
+        />
         {data && (
           <CardGrid
             columns={2}
@@ -435,17 +439,7 @@ function Component() {
             <VQueueActivityCard data={data} />
           </CardGrid>
         )}
-        {snapshot.error && !data ? (
-          <div className="px-5 py-20">
-            <EmptyState
-              icon={IconName.TriangleAlert}
-              intent="danger"
-              title="Couldn’t load this VQueue"
-            >
-              <ErrorBanner error={snapshot.error} className="w-full" />
-            </EmptyState>
-          </div>
-        ) : snapshot.isPending && !data ? (
+        {snapshot.error && !data ? null : snapshot.isPending && !data ? (
           <div
             role="status"
             className="flex items-center justify-center gap-2 px-5 py-20 text-sm text-muted"
@@ -464,34 +458,20 @@ function Component() {
           </div>
         ) : (
           <ContentPanel variant="details" tabs={tabs}>
-            <ContentPanelToolbar className="justify-end px-1 pb-1">
+            <ContentPanelToolbar variant="actions">
               <VQueueBatchActions
                 vqueueId={vqueueId}
                 stage={stage}
                 count={selectedStageCount ?? data.counts[stage]}
               />
-              <Tooltip>
-                <TooltipTrigger>
-                  <Button
-                    type="button"
-                    variant="icon"
-                    aria-label={
-                      isFetching ? 'Refreshing VQueue' : 'Refresh VQueue'
-                    }
-                    size="sm"
-                    onClick={() => {
-                      void Promise.all([snapshot.refetch(), entries.refetch()]);
-                    }}
-                    disabled={isFetching}
-                  >
-                    <Icon
-                      name={IconName.Retry}
-                      className={refreshIconStyles({ isFetching })}
-                    />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent size="sm">Refresh VQueue</TooltipContent>
-              </Tooltip>
+              <RefreshButton
+                isFetching={isFetching}
+                label="Refresh VQueue"
+                busyLabel="Refreshing VQueue"
+                onClick={() => {
+                  void Promise.all([snapshot.refetch(), entries.refetch()]);
+                }}
+              />
             </ContentPanelToolbar>
             <ContentPanelBody bottomSpace>
               <ContentPanelSection flush>

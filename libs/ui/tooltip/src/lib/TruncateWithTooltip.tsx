@@ -11,7 +11,7 @@ import {
 import { HoverOverlay, type TooltipContent } from './TooltipContent';
 import { Copy } from '@restate/ui-copy';
 import { useTooltipWithHover } from './useTooltipWithHover';
-import { tv } from '@restate/util-styles';
+import { tv, TRUNCATED_TEXT_OPEN_DELAY } from '@restate/util-styles';
 
 const triggerStyles = tv({
   base: 'block max-w-full text-ellipsis whitespace-nowrap',
@@ -67,7 +67,7 @@ export function TruncateWithTooltip({
   containerClassName,
   alwaysShow,
   overflowVisible,
-  delay,
+  delay = TRUNCATED_TEXT_OPEN_DELAY,
   closeDelay,
 }: PropsWithChildren<{
   copyText?: string;

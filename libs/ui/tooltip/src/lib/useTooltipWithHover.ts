@@ -1,3 +1,4 @@
+import { HOVER_OPEN_DELAY } from '@restate/util-styles';
 import { RefObject, useEffect } from 'react';
 
 export function useTooltipWithHover({
@@ -6,8 +7,8 @@ export function useTooltipWithHover({
   close,
   triggerRef,
   contentRef,
-  delay = 250,
-  closeDelay = delay,
+  delay = HOVER_OPEN_DELAY,
+  closeDelay = 250,
 }: {
   shouldDisplayTooltip?: VoidFunction;
   open: VoidFunction;

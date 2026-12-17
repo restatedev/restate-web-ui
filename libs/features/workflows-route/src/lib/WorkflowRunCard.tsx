@@ -72,6 +72,7 @@ export function WorkflowRunCard({ invocation, stats }: WorkflowRunCardProps) {
             id={invocation.id}
             popover={false}
             link={false}
+            truncateInMiddle
             className="w-fit max-w-full min-w-0 text-sm font-normal [&_svg]:text-subtle"
           />
         }

@@ -14,6 +14,9 @@ import { ComponentProps, PropsWithChildren, ReactNode, useState } from 'react';
 const menuTriggerStyles = tv({
   base: 'trigger flex items-center justify-center rounded-l-md rounded-r-md px-1 py-1 [font-size:inherit] [line-height:inherit] group-focus-within:z-2',
   variants: {
+    toolbar: {
+      true: '-ml-px w-7 rounded-r-lg py-0.5 pointer-coarse:w-11',
+    },
     mini: {
       false: 'rounded-l-none',
       true: '',
@@ -36,6 +39,12 @@ const styles = tv({
     primary: '',
   },
   variants: {
+    toolbar: {
+      true: {
+        base: 'shrink-0 text-0.5xs',
+        primary: '[&>*]:rounded-r-none',
+      },
+    },
     mini: {
       true: {
         base: '[&:not([data-menu-open]):hover_.trigger]:rounded-l-none [&[data-menu-open]>.primary]:hidden',
@@ -51,6 +60,7 @@ const styles = tv({
 
 export function SplitButton({
   mini = true,
+  size,
   className,
   children,
   menus,
@@ -60,6 +70,7 @@ export function SplitButton({
   isPending = false,
 }: PropsWithChildren<{
   mini?: boolean | 'md';
+  size?: ComponentProps<typeof Button>['size'];
   className?: string;
   menus: ReactNode;
   onSelect?: (key: string) => void;
@@ -67,7 +78,8 @@ export function SplitButton({
   splitClassName?: string;
   isPending?: boolean;
 }>) {
-  const { base, primary } = styles({ mini });
+  const toolbar = size === 'lg' && mini === false;
+  const { base, primary } = styles({ mini, toolbar });
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   return (
     <div
@@ -80,8 +92,13 @@ export function SplitButton({
           <Button
             aria-label="Actions"
             variant={variant}
+            size={size}
             disabled={isPending}
-            className={menuTriggerStyles({ mini, className: splitClassName })}
+            className={menuTriggerStyles({
+              mini,
+              toolbar,
+              className: splitClassName,
+            })}
           >
             {isPending ? (
               <span role="status" aria-label="Action in progress">

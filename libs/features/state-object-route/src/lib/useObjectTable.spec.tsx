@@ -1,0 +1,115 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook } from '@testing-library/react';
+import type { PropsWithChildren } from 'react';
+import { MemoryRouter } from 'react-router';
+import { type ObjectTableList, useObjectTable } from './useObjectTable';
+
+const { previews } = vi.hoisted(() => ({
+  previews: { pages: [] as { key: string }[][], refetch: vi.fn() },
+}));
+
+vi.mock('@restate/data-access-admin-api-hooks', () => ({
+  isServiceStateQuery: () => true,
+}));
+vi.mock('./useStatePreviews', () => ({
+  useStatePreviews: (pages: { key: string }[][]) => {
+    previews.pages = pages;
+    return { states: new Map(), isFetching: false, refetch: previews.refetch };
+  },
+}));
+
+const row = (key: string, name = key) => ({
+  id: `acme.Cart/${key}`,
+  service: 'acme.Cart',
+  key,
+  name,
+});
+const page = (...rows: ReturnType<typeof row>[]) => ({
+  rows,
+  limit: rows.length || 250,
+});
+
+function list(overrides: Partial<ObjectTableList> = {}): ObjectTableList {
+  return {
+    queryKey: ['objects'],
+    data: {},
+    dataUpdatedAt: 1,
+    error: null,
+    isPending: false,
+    isFetching: false,
+    isFetchingNextPage: false,
+    isFetchNextPageError: false,
+    hasNextPage: false,
+    fetchNextPage: vi.fn(() => Promise.resolve()),
+    refetch: vi.fn(() => Promise.resolve()),
+    ...overrides,
+  };
+}
+
+function render(source: ObjectTableList, pages: ReturnType<typeof page>[]) {
+  const client = new QueryClient();
+  return renderHook(() => useObjectTable(source, pages), {
+    wrapper: ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>{children}</MemoryRouter>
+      </QueryClientProvider>
+    ),
+  }).result.current;
+}
+
+describe('useObjectTable', () => {
+  beforeEach(() => {
+    previews.refetch.mockClear();
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  });
+
+  it('shows an object once, as it was on the page where it came first', () => {
+    const result = render(list({ hasNextPage: true }), [
+      page(row('a', 'first'), row('b')),
+      page(row('c'), row('a', 'second')),
+    ]);
+
+    expect(result.rows.map(({ name }) => name)).toEqual(['first', 'b', 'c']);
+    expect(result.bannerIds).toHaveLength(2);
+    expect(previews.pages.map((rows) => rows.length)).toEqual([2, 2]);
+  });
+
+  it('refreshes the list, the previews and the open state together', async () => {
+    const source = list();
+    const result = render(source, [page(row('a')), page(row('b'))]);
+
+    await act(() => result.refetch());
+
+    expect(source.refetch).toHaveBeenCalledOnce();
+    expect(previews.refetch).toHaveBeenCalledOnce();
+    expect(window.scrollTo).toHaveBeenCalledWith({
+      top: 0,
+      behavior: 'instant',
+    });
+  });
+
+  it('keeps the rows and reports the error when a refresh fails', () => {
+    const error = new Error('unavailable');
+
+    const failedRefresh = render(list({ error }), [page(row('a'))]);
+    expect(failedRefresh.rows).toHaveLength(1);
+    expect(failedRefresh.error).toBeNull();
+    expect(failedRefresh.refresh.error).toBe(error);
+
+    const failedLoad = render(list({ error, data: undefined }), []);
+    expect(failedLoad.error).toBe(error);
+    expect(failedLoad.refresh.error).toBeNull();
+  });
+
+  it('leaves a failed next page to the end of the table', () => {
+    const error = new Error('unavailable');
+    const result = render(
+      list({ error, hasNextPage: true, isFetchNextPageError: true }),
+      [page(row('a'))],
+    );
+
+    expect(result.error).toBeNull();
+    expect(result.refresh.error).toBeNull();
+    expect(result.loadMoreState).toMatchObject({ isAvailable: true, error });
+  });
+});

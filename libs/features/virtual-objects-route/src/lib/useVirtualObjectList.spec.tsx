@@ -10,7 +10,7 @@ const { state } = vi.hoisted(() => ({
     request: undefined as unknown,
     options: undefined as { enabled?: boolean } | undefined,
     features: {} as Record<string, boolean>,
-    previewed: [] as { key: string }[][],
+    limits: [] as number[],
   },
 }));
 
@@ -18,8 +18,6 @@ vi.mock('@restate/data-access-admin-api', () => ({
   useVersion: () => ({ data: { features: state.features } }),
 }));
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
-  isServiceStateQuery: () => true,
-  isObjectListQuery: () => true,
   useListVirtualObjectInstances: (
     request: unknown,
     options: { enabled?: boolean },
@@ -32,25 +30,20 @@ vi.mock('@restate/data-access-admin-api-hooks', () => ({
 vi.mock('@restate/features-state-object-route', () => ({
   stateObjectId: ({ service, key }: { service: string; key: string }) =>
     `${service}/${key}`,
-  useStatePreviews: (pages: { key: string }[][]) => {
-    state.previewed = pages;
-    return { states: new Map(), isFetching: false };
+  useObjectTable: (
+    list: { isPending: boolean },
+    pages: { rows: unknown[]; limit: number }[],
+  ) => {
+    state.limits = pages.map(({ limit }) => limit);
+    return {
+      rows: pages.flatMap(({ rows }) => rows),
+      isPending: list.isPending,
+    };
   },
 }));
-vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
-}));
 
-function loaded(pages: unknown[], hasNextPage = false) {
-  return {
-    data: { pages },
-    hasNextPage,
-    isPending: false,
-    isFetching: false,
-    error: null,
-    dataUpdatedAt: 1,
-    fetchNextPage: vi.fn(),
-  };
+function loaded(pages: unknown[]) {
+  return { data: { pages }, isPending: false };
 }
 
 const row = (key: string, status = 'idle') => ({
@@ -105,29 +98,11 @@ describe('useVirtualObjectList', () => {
     expect(state.options).toEqual({ enabled: false });
   });
 
-  it('shows an instance once, on the page where it came first', () => {
-    state.list = loaded(
-      [
-        { rows: [row('a', 'running'), row('b')] },
-        { rows: [row('c'), { ...row('a'), isPastRetention: true }] },
-      ],
-      true,
-    );
-    const result = list();
+  it('keeps loading after a short page, but not after an empty one', () => {
+    state.list = loaded([{ rows: [row('a'), row('b')] }, { rows: [] }]);
+    list();
 
-    expect(result.rows.map(({ key }) => key)).toEqual(['a', 'b', 'c']);
-    expect(result.rows[0]?.status).toBe('running');
-    expect(state.previewed.map((page) => page.length)).toEqual([2, 1]);
-  });
-
-  it('loads the next page unless a request is running', () => {
-    state.list = loaded([{ rows: [row('a')] }], true);
-    list().loadMore();
-    expect(state.list['fetchNextPage']).toHaveBeenCalledOnce();
-
-    state.list = { ...loaded([{ rows: [row('a')] }], true), isFetching: true };
-    list().loadMore();
-    expect(state.list['fetchNextPage']).not.toHaveBeenCalled();
+    expect(state.limits).toEqual([2, 250]);
   });
 
   it('says when a page misses the instances that only have state', () => {

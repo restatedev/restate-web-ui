@@ -24,7 +24,7 @@ import {
   toSavedViewSearch,
   useSavedInvocationViews,
 } from '@restate/util-sidebar-nav';
-import type { ScanMode } from './ViewMenu';
+import type { ScanMode } from './ScanMenu';
 import { describeSavedViewValue } from './savedViewDetails';
 import { useSchema } from './useSchema';
 

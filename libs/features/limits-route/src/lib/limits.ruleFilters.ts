@@ -40,3 +40,10 @@ export function selectedLimitRulePattern(
     ? clause.value.value
     : undefined;
 }
+
+export function exactRulePattern(pattern: string) {
+  return new QueryClause(LIMIT_RULE_PATTERN_FILTER_SCHEMA, {
+    operation: 'EQUALS',
+    value: pattern,
+  });
+}

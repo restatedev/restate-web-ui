@@ -9,6 +9,7 @@ import {
 } from '@restate/ui-content-panel';
 import { formatNumber } from '@restate/util-intl';
 import { useMemo } from 'react';
+import { KeyInvocationsToolbar } from '@restate/features-invocation-ui';
 import { WorkflowInteractionTooltip } from './WorkflowInteractionTooltip';
 import { WorkflowInvocationsTable } from './WorkflowInvocationsTable';
 import { Skeleton } from '@restate/ui-loading';
@@ -66,12 +67,16 @@ export function WorkflowDetails({
   data,
   error,
   isPending,
+  isFetching,
+  onRefresh,
 }: {
   identity: WorkflowRunIdentity;
   tab: WorkflowRunTab;
   deploymentId?: string;
   data?: WorkflowRunDetailsResponse;
   error: Error | null;
+  isFetching: boolean;
+  onRefresh: VoidFunction;
   isPending: boolean;
 }) {
   const tabs = useMemo<ContentPanelTabs>(
@@ -91,6 +96,18 @@ export function WorkflowDetails({
 
   return (
     <ContentPanel variant="details" tabs={tabs}>
+      {tab === 'recent' && (
+        <KeyInvocationsToolbar
+          identity={{
+            service: identity.service,
+            key: identity.id,
+            scope: identity.scope,
+          }}
+          isFetching={isFetching}
+          onRefresh={onRefresh}
+          label="Refresh interactions"
+        />
+      )}
       <ContentPanelBody bottomSpace>
         <ContentPanelSection flush>
           {tab === 'recent' ? (
@@ -100,9 +117,8 @@ export function WorkflowDetails({
               isPending={isPending}
               error={error}
               truncated={data?.recentInvocationsTruncated}
-              limit={data?.recentInvocationsLimit}
               emptyTitle="No interactions yet"
-              emptyDescription="Interactions with this Workflow will appear here while they are retained."
+              emptyDescription="Calls to other handlers will appear here."
             />
           ) : (
             <KeyedServiceState

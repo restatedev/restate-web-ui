@@ -1,4 +1,3 @@
-import type { PropsWithChildren } from 'react';
 import { Button } from '@restate/ui-button';
 import {
   Dropdown,
@@ -13,16 +12,12 @@ import { StatusDot } from '@restate/ui-loading';
 
 export type ScanMode = 'partial' | 'complete';
 
-export interface ViewMenuProps {
+export interface ScanMenuProps {
   scan: ScanMode;
   onScanChange: (scan: ScanMode) => void;
 }
 
-export function ViewMenu({
-  scan,
-  onScanChange,
-  children,
-}: PropsWithChildren<ViewMenuProps>) {
+export function ScanMenu({ scan, onScanChange }: ScanMenuProps) {
   const isPartial = scan === 'partial';
 
   return (
@@ -31,22 +26,18 @@ export function ViewMenu({
         <Button
           variant="ghost"
           size="lg"
-          aria-label={isPartial ? 'View, partial scan' : undefined}
+          aria-label={isPartial ? 'Scan, partial scan' : undefined}
           className="relative max-md:mr-auto"
         >
-          <Icon
-            name={IconName.TableProperties}
-            size="sm"
-            className="aspect-square opacity-70"
-          />
-          <span className="max-[26rem]:sr-only">View</span>
           {isPartial && (
             <StatusDot
               intent="warning"
               size="xs"
-              className="absolute -top-0.75 -right-0.75"
+              className="pointer-events-none absolute -left-0.75"
             />
           )}
+          Scan
+          <Icon name={IconName.ChevronsUpDown} size="sm" tone="dimmed" />
         </Button>
       </DropdownTrigger>
       <DropdownPopover>
@@ -61,7 +52,7 @@ export function ViewMenu({
               <div className="flex flex-col gap-0.5 whitespace-normal">
                 <span>Partial</span>
                 <span className="text-xs font-normal opacity-70">
-                  Loads fast, but may leave some invocations out
+                  Loads a sample. Some matches may be missing.
                 </span>
               </div>
             </DropdownItem>
@@ -69,13 +60,12 @@ export function ViewMenu({
               <div className="flex flex-col gap-0.5 whitespace-normal">
                 <span>Complete</span>
                 <span className="text-xs font-normal opacity-70">
-                  Scans every invocation for exact totals and sorting
+                  Searches all invocations. Large lists may take longer.
                 </span>
               </div>
             </DropdownItem>
           </DropdownMenu>
         </DropdownSection>
-        {children}
       </DropdownPopover>
     </Dropdown>
   );

@@ -16,12 +16,14 @@ import {
   structuredStringFilterConditions,
 } from './structuredStringFilters.js';
 import { parseStateFilters } from './stateFilters.js';
+import { requiresVqueueStatuses } from './invocationsV2/list/createQueryPlanFromSysInvocationStatus.js';
 import { readInvocationListV2 } from './invocationsV2/listInvocationsV2.js';
 import { INVOCATIONS_V2_LIMIT } from './invocationsV2/shared.js';
 import { quotedList } from './virtualObjectInstances.js';
 
 const RECENT_INVOCATION_LIMIT = 50;
 const RECENT_INVOCATION_QUERY_LIMIT = RECENT_INVOCATION_LIMIT + 1;
+const EMPTY_PAGE_READ_LIMIT = 5;
 
 export type ListWorkflowRunsArgs =
   components['schemas']['ListWorkflowRunsRequest'];
@@ -153,7 +155,14 @@ function runsWithState(services: string[], stateConditions: string[]) {
 
 export async function listWorkflowRuns(
   this: QueryContext,
-  { services, statuses, filters, stateFilters, after }: ListWorkflowRunsArgs,
+  {
+    services,
+    statuses,
+    order = 'DESC',
+    filters,
+    stateFilters,
+    after,
+  }: ListWorkflowRunsArgs,
 ) {
   const parsedFilters = parseStructuredStringFilters(filters, ['id', 'scope']);
   if (parsedFilters.error) {
@@ -178,55 +187,79 @@ export async function listWorkflowRuns(
     scope: 'ss.scope',
   });
   const isNarrowed = conditions.length + stateConditions.length > 0;
-  const list = await readInvocationListV2(
-    this,
-    {
-      filters: [
-        {
-          field: 'target_service_name',
-          type: 'STRING_LIST',
-          operation: 'IN',
-          value: workflows,
-        },
-        {
-          field: 'target_handler_name',
-          type: 'STRING_LIST',
-          operation: 'IN',
-          value: Array.from(new Set(runHandlers.values())),
-        },
-        ...(statuses
-          ? [
-              {
-                field: 'status' as const,
-                type: 'STRING_LIST' as const,
-                operation: 'IN' as const,
-                value: statuses,
-              },
-            ]
-          : []),
-      ],
-      sort: { field: 'created_at', order: 'DESC' },
-      after,
-    },
-    isNarrowed
-      ? {
-          conditions,
-          ...(stateConditions.length > 0
-            ? { from: runsWithState(workflows, stateConditions) }
-            : {}),
-        }
-      : undefined,
-  );
-  if ('error' in list) return new Response(list.error, { status: 400 });
+  const readPage = async (cursor: ListWorkflowRunsArgs['after']) => {
+    const list = await readInvocationListV2(
+      this,
+      {
+        filters: [
+          {
+            field: 'target_service_name',
+            type: 'STRING_LIST',
+            operation: 'IN',
+            value: workflows,
+          },
+          ...(!isNarrowed && requiresVqueueStatuses(statuses, this.features)
+            ? []
+            : [
+                {
+                  field: 'target_handler_name' as const,
+                  type: 'STRING_LIST' as const,
+                  operation: 'IN' as const,
+                  value: Array.from(new Set(runHandlers.values())),
+                },
+              ]),
+          ...(statuses
+            ? [
+                {
+                  field: 'status' as const,
+                  type: 'STRING_LIST' as const,
+                  operation: 'IN' as const,
+                  value: statuses,
+                },
+              ]
+            : []),
+        ],
+        sort: { field: 'created_at', order },
+        after: cursor,
+      },
+      isNarrowed
+        ? {
+            conditions,
+            ...(stateConditions.length > 0
+              ? { from: runsWithState(workflows, stateConditions) }
+              : {}),
+          }
+        : undefined,
+    );
+    if ('error' in list) return list;
+    return {
+      limit: list.limit,
+      next: list.next,
+      rows: list.rows.filter(
+        (row): row is InvocationV2 =>
+          'target_handler_name' in row &&
+          runHandlers.get(row.target_service_name) === row.target_handler_name,
+      ),
+    };
+  };
+
+  let page = await readPage(after);
+  for (
+    let reads = 1;
+    reads < EMPTY_PAGE_READ_LIMIT &&
+    !('error' in page) &&
+    page.rows.length === 0 &&
+    page.next;
+    reads += 1
+  ) {
+    page = await readPage(page.next);
+  }
+  if ('error' in page) return new Response(page.error, { status: 400 });
 
   return Response.json({
-    rows: list.rows.filter(
-      (row): row is InvocationV2 =>
-        'target_handler_name' in row &&
-        runHandlers.get(row.target_service_name) === row.target_handler_name,
-    ),
-    limit: list.limit,
-    ...(list.next ? { next: list.next } : {}),
+    rows: page.rows,
+    limit: page.limit,
+    ...(page.next ? { next: page.next } : {}),
   } satisfies ListWorkflowRunsResponse);
 }
 

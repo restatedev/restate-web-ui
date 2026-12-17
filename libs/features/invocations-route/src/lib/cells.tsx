@@ -5,7 +5,7 @@ import {
 } from '@restate/data-access-admin-api-spec';
 import { Cell } from '@restate/ui-table';
 import { TruncateWithTooltip } from '@restate/ui-tooltip';
-import { ColumnKey } from './columns';
+import { COLUMN_NAMES, type ColumnKey } from './columns';
 import { ComponentType, createContext, useContext, useState } from 'react';
 import { Badge } from '@restate/ui-badge';
 import {
@@ -35,7 +35,6 @@ import { Ellipsis, Spinner } from '@restate/ui-loading';
 import { ErrorBanner } from '@restate/ui-error';
 import {
   Duration,
-  InvocationDuration,
   ENTRY_COMMANDS_NAMES,
   ENTRY_NOTIFICATIONS_NAMES,
   EntryChain,
@@ -47,33 +46,15 @@ import {
 import { Target } from '@restate/features-service-target';
 import { Scope } from '@restate/features-vqueue-ui';
 
-function withDate({
-  tooltipTitle,
-  field,
-}: {
-  tooltipTitle: string;
-  field: Extract<
-    keyof Invocation,
-    | 'created_at'
-    | 'modified_at'
-    | 'scheduled_at'
-    | 'scheduled_start_at'
-    | 'running_at'
-    | 'completion_expiration'
-    | 'journal_expiration'
-    | 'next_retry_at'
-    | 'completed_at'
-  >;
-}) {
-  return (props: { invocation: Invocation }) => {
-    const value = props.invocation[field];
-    return (
-      <InvocationTableDate
-        value={typeof value === 'string' ? value : undefined}
-        tooltipTitle={tooltipTitle}
-      />
-    );
-  };
+function withDate(
+  field: 'scheduled_at' | 'scheduled_start_at' | 'running_at' | 'completed_at',
+) {
+  return ({ invocation }: CellProps) => (
+    <InvocationTableDate
+      value={invocation[field]}
+      tooltipTitle={COLUMN_NAMES[field]}
+    />
+  );
 }
 
 function withRetention({
@@ -163,6 +144,8 @@ function InvokedBy({ invocation }: CellProps) {
         {invocation.restarted_from && (
           <InvocationId
             id={invocation.restarted_from}
+            truncateInMiddle
+            density="fit"
             className="w-[20ch] max-w-full min-w-0 pr-1 pl-1.5 text-muted"
           />
         )}
@@ -204,6 +187,8 @@ function InvokedBy({ invocation }: CellProps) {
         {invocation.invoked_by_id && (
           <InvocationId
             id={invocation.invoked_by_id}
+            truncateInMiddle
+            density="fit"
             className="w-[20ch] max-w-full min-w-0 pr-1 pl-1.5 text-muted"
             size="sm"
           />
@@ -240,7 +225,13 @@ function RestartedFromCell({ invocation }: CellProps) {
   if (!invocation.restarted_from) {
     return null;
   }
-  return <InvocationId id={invocation.restarted_from} />;
+  return (
+    <InvocationId
+      id={invocation.restarted_from}
+      truncateInMiddle
+      density="fit"
+    />
+  );
 }
 
 function ScopeCell({ invocation }: CellProps) {
@@ -364,7 +355,7 @@ function LastJournalEntryPopover({ invocation }: { invocation: Invocation }) {
           <span className="shrink-0">
             <InvocationTableDate
               value={invocation.modified_at}
-              tooltipTitle="Modified at"
+              tooltipTitle={COLUMN_NAMES.modified_at}
             />
           </span>
           <span className="min-w-0 truncate text-subtle">
@@ -385,24 +376,11 @@ function LastJournalEntryPopover({ invocation }: { invocation: Invocation }) {
   );
 }
 
-function ModifiedAtCell({ invocation }: CellProps) {
-  if (invocation.status === 'running' && invocation.journal_size) {
-    return <LastJournalEntryPopover invocation={invocation} />;
-  }
-
-  return (
-    <InvocationTableDate
-      value={invocation.modified_at}
-      tooltipTitle="Modified at"
-    />
-  );
-}
-
 function TransitionedAtCell({ invocation }: CellProps) {
   return (
     <InvocationTableDate
       value={invocation.vqueue?.transitioned_at}
-      tooltipTitle="Last status change"
+      tooltipTitle={COLUMN_NAMES.transitioned_at}
     />
   );
 }
@@ -494,31 +472,14 @@ const CELLS: Record<
 > = {
   target_service_ty: withCell(Type, 'target_service_ty'),
   invoked_by: withCell(InvokedBy, 'invoked_by'),
-  // next_retry_at: withCell(
-  //   withDate({ field: 'next_retry_at', tooltipTitle: 'Next retry at' }),
-  //   'next_retry_at',
-  // ),
-  completed_at: withCell(
-    withDate({ field: 'completed_at', tooltipTitle: 'Completed at' }),
-    'completed_at',
-  ),
-  modified_at: withCell(ModifiedAtCell, 'modified_at'),
+  completed_at: withCell(withDate('completed_at'), 'completed_at'),
   transitioned_at: withCell(TransitionedAtCell, 'transitioned_at'),
-  scheduled_at: withCell(
-    withDate({ field: 'scheduled_at', tooltipTitle: 'Scheduled at' }),
-    'scheduled_at',
-  ),
+  scheduled_at: withCell(withDate('scheduled_at'), 'scheduled_at'),
   scheduled_start_at: withCell(
-    withDate({
-      field: 'scheduled_start_at',
-      tooltipTitle: 'Scheduled to start at',
-    }),
+    withDate('scheduled_start_at'),
     'scheduled_start_at',
   ),
-  running_at: withCell(
-    withDate({ field: 'running_at', tooltipTitle: 'Running since' }),
-    'running_at',
-  ),
+  running_at: withCell(withDate('running_at'), 'running_at'),
   idempotency_key: withCell(
     withField({ field: 'idempotency_key', className: 'font-mono' }),
     'idempotency_key',
@@ -552,8 +513,6 @@ const CELLS: Record<
     'journal_retention',
   ),
   restarted_from: withCell(RestartedFromCell, 'restarted_from'),
-  // Tenant view shares this renderer; the main table keeps its existing cell wrapper.
-  duration: withCell(InvocationDuration, 'duration'),
   scope: withCell(ScopeCell, 'scope'),
 };
 
@@ -562,6 +521,18 @@ export function InvocationCell({
   isVisible,
   column,
 }: CellProps & { column: ColumnKey }) {
+  if (
+    column === 'modified_at' &&
+    isVisible &&
+    invocation.status === 'running' &&
+    invocation.journal_size
+  ) {
+    return (
+      <Cell>
+        <LastJournalEntryPopover invocation={invocation} />
+      </Cell>
+    );
+  }
   if (isInvocationTableColumnKey(column)) {
     return (
       <InvocationTableCell
@@ -572,6 +543,6 @@ export function InvocationCell({
       />
     );
   }
-  const Cell = CELLS[column];
-  return <Cell invocation={invocation} isVisible={isVisible} />;
+  const ColumnCell = CELLS[column];
+  return <ColumnCell invocation={invocation} isVisible={isVisible} />;
 }

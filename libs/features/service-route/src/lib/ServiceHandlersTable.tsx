@@ -60,7 +60,7 @@ export function ServiceHandlersTable({
   isPending: boolean;
   error: Error | null;
 }) {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const handlerTabHref = (
     handlerName: string,
     tab: 'playground' | 'invocations',
@@ -78,6 +78,7 @@ export function ServiceHandlersTable({
     <PanelTable
       aria-label={`Handlers of ${service}`}
       columns={COLUMNS}
+      columnWidthsStorageKey="service-handlers-user-col-widths"
       items={rows}
       isLoading={isPending}
       error={error}
@@ -89,15 +90,11 @@ export function ServiceHandlersTable({
         searchParams,
         isServicePublic,
       ]}
-      onRowAction={(rowId) =>
-        setSearchParams(
-          (old) => {
-            old.set(HANDLER_QUERY_PARAM, String(rowId));
-            return old;
-          },
-          { preventScrollReset: true },
-        )
-      }
+      getRowHref={(id) => {
+        const params = new URLSearchParams(searchParams);
+        params.set(HANDLER_QUERY_PARAM, String(id));
+        return { search: params.toString() };
+      }}
       rowClassName={(row) =>
         rowStyles({ isSelected: row.id === selectedHandler })
       }

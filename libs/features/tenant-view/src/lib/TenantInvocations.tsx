@@ -1,8 +1,10 @@
 import { TenantServiceTarget } from './TenantServiceTarget';
+import { BreadcrumbsProvider } from '@restate/features-breadcrumbs';
 import { ServiceTargetProvider } from '@restate/features-service-target';
 import {
   BatchOperationsProvider,
   InvocationBatchActions,
+  useInvocationSelection,
 } from '@restate/features-batch-operations';
 import {
   useListInvocationsV2,
@@ -16,19 +18,18 @@ import {
 } from '@restate/data-access-admin-api-spec';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
-  InvocationDuration,
-  InvocationTableDate,
+  INVOCATION_TABLE_COLUMN_CONFIG,
   InvocationTableCell,
   isVqueueEntry,
   VqueueEntryCell,
 } from '@restate/features-invocation-ui';
 import { Actions, InvocationActions } from '@restate/features-invocation-route';
-import { Button } from '@restate/ui-button';
 import {
   ContentPanel,
   ContentPanelBody,
   ContentPanelSection,
   ContentPanelToolbar,
+  RefreshButton,
 } from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
@@ -37,18 +38,24 @@ import {
   QueryClause,
   type QueryClauseSchema,
 } from '@restate/ui-filter-builder';
-import { Icon, IconName } from '@restate/ui-icons';
+import { IconName } from '@restate/ui-icons';
 import { ListPageHeader } from '@restate/ui-layout';
-import { HoverTooltip } from '@restate/ui-tooltip';
 import {
   VQueueStageSummaryBar,
   VQueueStageLegend,
   type VQueueSummaryFocus,
 } from '@restate/features-status-chart';
-import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
+import {
+  BatchBannerCell,
+  Cell,
+  isBatchBannerRow,
+  LoadMoreButton,
+  PanelTable,
+  type PanelTableColumn,
+  useBatchTable,
+} from '@restate/ui-table';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
-import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 
 type Column =
   | 'id'
@@ -59,12 +66,25 @@ type Column =
   | 'duration'
   | 'actions';
 const columns: PanelTableColumn<Column>[] = [
-  { id: 'id', name: 'Invocation', isRowHeader: true, defaultWidth: 190 },
-  { id: 'created_at', name: 'Created at', defaultWidth: 120 },
-  { id: 'modified_at', name: 'Modified at', defaultWidth: 120 },
-  { id: 'duration', name: 'Duration', numeric: true, defaultWidth: 110 },
-  { id: 'target', name: 'Target', minWidth: 240 },
-  { id: 'status', name: 'Status', minWidth: 320 },
+  {
+    ...INVOCATION_TABLE_COLUMN_CONFIG.id,
+    id: 'id',
+    isRowHeader: true,
+    defaultWidth: 190,
+  },
+  {
+    ...INVOCATION_TABLE_COLUMN_CONFIG.created_at,
+    id: 'created_at',
+    defaultWidth: 120,
+  },
+  {
+    ...INVOCATION_TABLE_COLUMN_CONFIG.modified_at,
+    id: 'modified_at',
+    defaultWidth: 120,
+  },
+  { ...INVOCATION_TABLE_COLUMN_CONFIG.duration, id: 'duration' },
+  { ...INVOCATION_TABLE_COLUMN_CONFIG.target, id: 'target', minWidth: 240 },
+  { ...INVOCATION_TABLE_COLUMN_CONFIG.status, id: 'status', minWidth: 320 },
   { id: 'actions', name: 'Actions', width: 40, hideLabel: true },
 ];
 
@@ -108,27 +128,28 @@ export interface TenantInvocationsProps {
 
 export function TenantInvocations({ scope }: TenantInvocationsProps) {
   const [searchParams] = useSearchParams();
+  const { baseUrl } = useRestateContext();
   return (
     <ServiceTargetProvider component={TenantServiceTarget}>
-      <BatchOperationsProvider showScope={false}>
-        <TenantInvocationsContent
-          key={JSON.stringify([
-            scope,
-            searchParams.get('service'),
-            searchParams.get('status'),
-          ])}
-          scope={scope}
-        />
-      </BatchOperationsProvider>
-      <InvocationActions />
+      <BreadcrumbsProvider patternPrefix={baseUrl.replace(/\/$/, '')}>
+        <BatchOperationsProvider showScope={false}>
+          <TenantInvocationsContent
+            key={JSON.stringify([
+              scope,
+              searchParams.get('service'),
+              searchParams.get('status'),
+            ])}
+            scope={scope}
+          />
+        </BatchOperationsProvider>
+        <InvocationActions />
+      </BreadcrumbsProvider>
     </ServiceTargetProvider>
   );
 }
 
 function TenantInvocationsContent({ scope }: { scope: string }) {
-  const [selectedIds, setSelectedIds] = useState(new Set<string>());
   const { baseUrl } = useRestateContext();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const service = searchParams.get('service')?.trim() ?? '';
   const status: string[] = INVOCATION_STATUSES.filter((value) =>
@@ -162,15 +183,18 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
       value: status,
     });
   }
-  const { data, isPending, isFetching, error, refetch, dataUpdatedAt } =
-    useListInvocationsV2(
-      {
-        filters,
-        sort: { field: 'created_at', order: 'DESC' },
-        mode: { type: 'exact' },
-      },
-      snapshotOptions,
-    );
+  const list = useListInvocationsV2(
+    {
+      filters,
+      sort: { field: 'created_at', order: 'DESC' },
+      mode: { type: 'exact' },
+    },
+    snapshotOptions,
+  );
+  const { data, isPending, isFetching, refetch, dataUpdatedAt } = list;
+  const error = list.isFetchNextPageError ? null : list.error;
+  const { tableItems, loadMoreState, loadNextPage, rowDataAttributes } =
+    useBatchTable(list);
   const summary = useSummaryInvocationsV2(
     {
       filters: filters.filter((filter) => filter.field !== 'status'),
@@ -209,25 +233,28 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
     },
   };
   const rows = data?.rows ?? [];
-  const entryRowIds = rows
-    .filter((row) => isVqueueEntry(row))
+  const entryRowIds = tableItems
+    .filter((row) => isBatchBannerRow(row) || isVqueueEntry(row))
     .map(({ id }) => id);
-  const selectedInvocationIds = new Set(
-    rows.filter((row) => selectedIds.has(row.id)).map((row) => row.id),
+  const { selectedIds: selectedInvocationIds, setSelectedIds } =
+    useInvocationSelection(data?.rows, JSON.stringify(list.queryKey));
+  const rowsSnapshot = Math.max(
+    dataUpdatedAt ?? 0,
+    ...(list.pages ?? []).map((page) => page?.fetchedAt ?? 0),
   );
   const listSearch = new URLSearchParams();
   if (service) listSearch.set('service', service);
   if (status.length > 0) listSearch.set('status', status.join(','));
 
   return (
-    <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
+    <SnapshotTimeProvider lastSnapshot={rowsSnapshot}>
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <ListPageHeader icon={IconName.Invocation} title="Invocations">
           Browse invocations and their journals in{' '}
           <span className="font-mono">{scope}</span>.
         </ListPageHeader>
         <ContentPanel>
-          <ContentPanelToolbar variant="search" className="flex-wrap">
+          <ContentPanelToolbar variant="search" wrap>
             <TenantFilters
               key={`${service}:${status.join(',')}`}
               service={service}
@@ -246,20 +273,16 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
               filters={filters}
               invocationIds={Array.from(selectedInvocationIds)}
             />
-            <HoverTooltip content="Refresh invocations">
-              <Button
-                variant="icon"
-                aria-label="Refresh invocations"
-                size="lg"
-                disabled={isFetching || summary.isFetching}
-                onClick={() => {
-                  void refetch();
-                  void summary.refetch();
-                }}
-              >
-                <Icon name={IconName.Retry} size="md" />
-              </Button>
-            </HoverTooltip>
+            <RefreshButton
+              label="Refresh invocations"
+              isFetching={isFetching || summary.isFetching}
+              onClick={() => {
+                if ((list.pages?.length ?? 0) > 1)
+                  window.scrollTo({ top: 0, behavior: 'instant' });
+                void refetch();
+                void summary.refetch();
+              }}
+            />
           </ContentPanelToolbar>
           <ContentPanelBody className="pb-8">
             {(error || summary.error) && (
@@ -298,22 +321,22 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
               <PanelTable
                 aria-label="Tenant invocations"
                 columns={columns}
+                allowColumnSelection
                 columnWidthsStorageKey="tenant-invocations-user-col-widths"
-                items={rows}
+                items={tableItems}
                 selectionMode="multiple"
                 selectedKeys={selectedInvocationIds}
                 disabledKeys={entryRowIds}
                 onSelectionChange={(keys) =>
-                  setSelectedIds(new Set(Array.from(keys, String)))
+                  setSelectedIds(keys as Set<string>)
                 }
                 isLoading={isPending}
                 numOfRows={8}
-                onRowAction={(id) =>
-                  navigate({
-                    pathname: `${baseUrl}/invocations/${encodeURIComponent(String(id))}`,
-                    search: listSearch.toString(),
-                  })
-                }
+                rowDataAttributes={rowDataAttributes}
+                getRowHref={(id) => ({
+                  pathname: `${baseUrl}/invocations/${encodeURIComponent(String(id))}`,
+                  search: listSearch.toString(),
+                })}
                 emptyPlaceholder={
                   <EmptyState
                     icon={IconName.Invocation}
@@ -330,25 +353,22 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
                   />
                 }
                 rowClassName={(row) =>
-                  isVqueueEntry(row) ? 'cursor-default' : ''
+                  isBatchBannerRow(row) || isVqueueEntry(row)
+                    ? 'cursor-default'
+                    : ''
                 }
                 renderCell={(row, column) =>
-                  isVqueueEntry(row) ? (
+                  isBatchBannerRow(row) ? (
+                    <BatchBannerCell
+                      banner={row.batchBanner}
+                      hasContent={!!column.isRowHeader}
+                      onLoadMore={loadNextPage}
+                    />
+                  ) : isVqueueEntry(row) ? (
                     <VqueueEntryCell entry={row} column={column.id} />
                   ) : column.id === 'actions' ? (
                     <Cell overflow="visible">
                       <Actions invocation={row} />
-                    </Cell>
-                  ) : column.id === 'modified_at' ? (
-                    <Cell>
-                      <InvocationTableDate
-                        value={row.modified_at}
-                        tooltipTitle="Modified at"
-                      />
-                    </Cell>
-                  ) : column.id === 'duration' ? (
-                    <Cell>
-                      <InvocationDuration invocation={row} />
                     </Cell>
                   ) : (
                     <InvocationTableCell
@@ -361,11 +381,26 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
               />
             </ContentPanelSection>
             {data && (
-              <p role="status" className="px-4 pt-3 text-xs text-muted">
-                {data.isPartial || rows.length >= data.limit
-                  ? `Showing ${rows.length} invocations. Narrow your filters to find older results.`
-                  : `${rows.length} invocations`}
-              </p>
+              <div
+                role="status"
+                className="flex items-center justify-end gap-3 px-4 pt-3 text-xs text-muted"
+              >
+                <span>
+                  {rows.length}{' '}
+                  {rows.length === 1 ? 'invocation' : 'invocations'}
+                  {list.hasNextPage
+                    ? ' loaded'
+                    : data.isPartial
+                      ? ' shown. Narrow your filters to find older results.'
+                      : ''}
+                </span>
+                {loadMoreState && (
+                  <LoadMoreButton
+                    state={loadMoreState}
+                    onLoadMore={loadNextPage}
+                  />
+                )}
+              </div>
             )}
           </ContentPanelBody>
         </ContentPanel>

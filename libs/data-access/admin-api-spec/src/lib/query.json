@@ -3817,6 +3817,7 @@
         "description": "Configured limit rules from the sys_rules table with concrete counter summaries from sys_user_limits.",
         "required": ["rules", "hasMore"],
         "properties": {
+          "next": { "type": "string" },
           "rules": {
             "type": "array",
             "items": {
@@ -3859,11 +3860,22 @@
           }
         }
       },
+      "LimitCounterCursor": {
+        "type": "object",
+        "required": ["scope", "l1", "l2", "level"],
+        "properties": {
+          "scope": { "type": "string", "nullable": true },
+          "l1": { "type": "string", "nullable": true },
+          "l2": { "type": "string", "nullable": true },
+          "level": { "type": "string", "nullable": true }
+        }
+      },
       "ListUserLimitsResponse": {
         "type": "object",
         "description": "Effective limit rows and usage from the sys_user_limits table.",
         "required": ["limits", "hasMore"],
         "properties": {
+          "next": { "$ref": "#/components/schemas/LimitCounterCursor" },
           "limits": {
             "type": "array",
             "items": {
@@ -3930,6 +3942,7 @@
         "description": "Bounded VQueue metadata enriched with the current sys_scheduler snapshot when available.",
         "required": ["vqueues", "hasMore"],
         "properties": {
+          "next": { "type": "string" },
           "vqueues": {
             "type": "array",
             "items": {
@@ -4474,6 +4487,11 @@
             "description": "Only runs with one of these statuses. Leave it out for every status.",
             "items": { "$ref": "#/components/schemas/InvocationStatus" }
           },
+          "order": {
+            "type": "string",
+            "description": "Order of the creation time. Newest first by default.",
+            "enum": ["ASC", "DESC"]
+          },
           "filters": {
             "type": "array",
             "items": {
@@ -4496,7 +4514,7 @@
         "properties": {
           "rows": {
             "type": "array",
-            "description": "The run invocations, newest first.",
+            "description": "The run invocations, ordered by creation time.",
             "items": { "$ref": "#/components/schemas/InvocationV2" }
           },
           "limit": { "type": "integer" },
@@ -5353,7 +5371,7 @@
         "properties": {
           "field": {
             "type": "string",
-            "enum": ["usage", "pattern", "waiting"]
+            "enum": ["counter", "usage", "pattern", "waiting"]
           },
           "order": {
             "type": "string",
@@ -5532,6 +5550,7 @@
       "ListLimitRulesRequestBody": {
         "type": "object",
         "properties": {
+          "after": { "type": "string" },
           "rulePattern": {
             "type": "string",
             "description": "Return only the rule with this exact pattern."
@@ -5549,6 +5568,7 @@
       "ListLimitCountersRequestBody": {
         "type": "object",
         "properties": {
+          "after": { "$ref": "#/components/schemas/LimitCounterCursor" },
           "includeUnlimited": {
             "type": "boolean",
             "description": "Include runtime counters without a matching rule. Defaults to false."
@@ -5578,6 +5598,7 @@
       "ListVQueuesRequestBody": {
         "type": "object",
         "properties": {
+          "after": { "type": "string" },
           "filters": {
             "type": "array",
             "description": "Structured VQueue filters combined with AND. Supported fields are id, service, serviceKey, scope, limitKey, l1, l2, and lockName. String comparisons are case-insensitive. id, service, serviceKey, l1, and l2 support exact equality; scope and limitKey support exact equality and literal substring matching. Exact service and serviceKey filters are combined into an exact lockName lookup.",

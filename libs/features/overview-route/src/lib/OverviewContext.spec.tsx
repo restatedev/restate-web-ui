@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OverviewProvider, useOverviewContext } from './OverviewContext';
 
@@ -67,5 +67,45 @@ describe('OverviewProvider', () => {
     );
 
     expect(screen.getByText('services')).toBeTruthy();
+  });
+
+  it('keeps the typed search when the URL catches up later and follows Back', async () => {
+    function SearchProbe() {
+      const { filter, setFilter } = useOverviewContext();
+      return (
+        <input
+          aria-label="Search"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+        />
+      );
+    }
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/',
+          element: (
+            <OverviewProvider>
+              <SearchProbe />
+            </OverviewProvider>
+          ),
+        },
+      ],
+      { initialEntries: ['/?search=old'] },
+    );
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+    expect(input.value).toBe('old');
+    fireEvent.change(input, { target: { value: 'pipe' } });
+    await act(() => router.navigate('/?search=pi', { replace: true }));
+    expect(input.value).toBe('pipe');
+    await act(() => router.navigate('/?search=other'));
+    expect(input.value).toBe('other');
+    await act(() => router.navigate(-1));
+    expect(input.value).toBe('pi');
   });
 });

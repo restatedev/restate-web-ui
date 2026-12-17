@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useGetInvocation } from '@restate/data-access-admin-api-hooks';
 import { Copy } from '@restate/ui-copy';
 import { DropdownSection } from '@restate/ui-dropdown';
+import { QueryErrorNotice } from '@restate/ui-error';
 import { Spinner } from '@restate/ui-loading';
 import { ServiceTarget } from '@restate/features-service-target';
 import { Status } from './Status';
@@ -15,9 +16,10 @@ export function InvocationPopoverContent({
   id,
   title,
 }: InvocationPopoverContentProps) {
-  const { data: invocation, isPending } = useGetInvocation(id, {
+  const query = useGetInvocation(id, {
     refetchOnMount: 'always',
   });
+  const { data: invocation, isPending } = query;
   return (
     <div className="min-w-0">
       <DropdownSection
@@ -33,6 +35,11 @@ export function InvocationPopoverContent({
         }
       >
         <div className="flex flex-wrap items-start gap-x-2 gap-y-3 px-3 py-2.5">
+          <QueryErrorNotice
+            label="this invocation"
+            query={query}
+            className="w-full"
+          />
           {isPending ? (
             <div className="flex min-h-6 w-full items-center justify-center gap-1.5 text-xs text-muted">
               <Spinner size="md" />
@@ -50,6 +57,8 @@ export function InvocationPopoverContent({
               />
               <Status invocation={invocation} />
             </>
+          ) : !query.error ? (
+            <span className="text-xs text-muted">Invocation not found</span>
           ) : null}
         </div>
       </DropdownSection>

@@ -7,9 +7,75 @@ import {
   TableHeader,
 } from 'react-aria-components';
 import { MemoryRouter } from 'react-router';
-import { InvocationTableCell } from './InvocationTableCell';
+import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
+import {
+  INVOCATION_TABLE_COLUMN_CONFIG,
+  InvocationTableCell,
+} from './InvocationTableCell';
 
 describe('InvocationTableCell', () => {
+  it('distinguishes creation and modification times from an elapsed duration', () => {
+    const row = {
+      id: 'inv-table',
+      created_at: '2026-10-12T08:00:00Z',
+      modified_at: '2026-10-12T08:00:07Z',
+      duration: 'PT9S',
+    };
+    const fields = ['created_at', 'modified_at', 'duration'] as const;
+    render(
+      <SnapshotTimeProvider lastSnapshot={Date.parse('2026-10-12T08:00:10Z')}>
+        <Table aria-label="Invocations">
+          <TableHeader>
+            {fields.map((field) => (
+              <Column key={field} isRowHeader={field === 'created_at'}>
+                {INVOCATION_TABLE_COLUMN_CONFIG[field].name}
+              </Column>
+            ))}
+          </TableHeader>
+          <TableBody>
+            <Row>
+              {fields.map((field) => (
+                <InvocationTableCell key={field} column={field} row={row} />
+              ))}
+            </Row>
+          </TableBody>
+        </Table>
+      </SnapshotTimeProvider>,
+    );
+    expect(screen.getByRole('rowheader').textContent).toBe('10s ago');
+    expect(
+      screen.getAllByRole('gridcell').map((cell) => cell.textContent),
+    ).toEqual(['3s ago', '9s']);
+  });
+
+  it.each([
+    [{ status: 'started', stage: 'inbox' }, 'Ready'],
+    [{ status: 'pending' }, 'New'],
+    [{ stage: 'suspended' }, 'Suspended'],
+    [{ status: 'backing-off' }, 'Backing off'],
+    [{ status: 'new-stage' }, 'New stage'],
+  ] as const)(
+    'uses the same status label for %o even before hydration',
+    (status, label) => {
+      render(
+        <Table aria-label="Invocations">
+          <TableHeader>
+            <Column isRowHeader>Status</Column>
+          </TableHeader>
+          <TableBody>
+            <Row>
+              <InvocationTableCell
+                column="status"
+                row={{ id: 'inv-test', ...status }}
+              />
+            </Row>
+          </TableBody>
+        </Table>,
+      );
+      expect(screen.getByRole('rowheader').textContent).toBe(label);
+    },
+  );
+
   it('centers handlers alongside the invocation ID in detail panels', () => {
     const row = { id: 'inv_table', target_handler_name: 'busy' };
     render(
