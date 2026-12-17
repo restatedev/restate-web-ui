@@ -5,12 +5,24 @@ export const SPACER_WIDTH = 8;
 export const LEFT_SPACER_ID = '__panel_table_spacer_left__';
 export const RIGHT_SPACER_ID = '__panel_table_spacer_right__';
 
-export function measureColumnWidths(stickyHeader: HTMLElement) {
+export function measureColumnWidths(
+  stickyHeader: HTMLElement,
+  endInset: number,
+) {
   const widths = new Map<Key, number>();
+  let spare = stickyHeader.clientWidth;
   stickyHeader.querySelectorAll('thead th[data-key]').forEach((th) => {
     const key = th.getAttribute('data-key');
-    if (key) widths.set(key, th.getBoundingClientRect().width);
+    if (!key) return;
+    const width = th.getBoundingClientRect().width;
+    widths.set(key, width);
+    spare -= width;
   });
+  widths.set(columnKey(LEFT_SPACER_ID), SPACER_WIDTH);
+  widths.set(
+    columnKey(RIGHT_SPACER_ID),
+    SPACER_WIDTH + endInset + Math.max(0, spare),
+  );
   return widths;
 }
 
@@ -23,21 +35,9 @@ export function keepIfSame(prev: Map<Key, number>, next: Map<Key, number>) {
 }
 
 export function syncDataTableColumns(
-  stickyHeader: HTMLElement,
   dataTable: HTMLElement,
+  widths: ReadonlyMap<Key, number>,
 ) {
-  const headerTable = stickyHeader.querySelector('table');
-  if (!headerTable) return;
-  const widths = new Map([
-    [columnKey(LEFT_SPACER_ID), SPACER_WIDTH],
-    [columnKey(RIGHT_SPACER_ID), SPACER_WIDTH],
-  ]);
-  stickyHeader.querySelectorAll('thead th[data-key]').forEach((th) => {
-    widths.set(
-      th.getAttribute('data-key') ?? '',
-      th.getBoundingClientRect().width,
-    );
-  });
   const keysByIndex = new Map<string, string>();
   dataTable
     .querySelectorAll<HTMLElement>('[role=columnheader][data-key]')
@@ -77,11 +77,10 @@ export function syncDataTableColumns(
       }
       gap.style.width = `${width}px`;
     });
-  const totalWidth = `${
-    2 * SPACER_WIDTH + headerTable.getBoundingClientRect().width
-  }px`;
+  let totalWidth = 0;
+  for (const width of widths.values()) totalWidth += width;
   const content = dataTable.querySelector<HTMLElement>(
     ':is([role=grid], [role=treegrid]) > [role=presentation]',
   );
-  if (content) content.style.width = totalWidth;
+  if (content) content.style.width = `${totalWidth}px`;
 }

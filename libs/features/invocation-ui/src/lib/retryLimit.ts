@@ -26,7 +26,11 @@ export function getAttemptCount(invocation: InvocationWithVqueue) {
   });
 }
 
-export type RetryLimit = { failed: string; outcome: string };
+export type RetryLimit = {
+  failed: string;
+  remaining?: number;
+  outcome: string;
+};
 
 function formatOutcome(policy: EffectiveRetryPolicy) {
   return policy.onMaxAttempts === 'Kill' ? 'then gets killed' : 'then pauses';
@@ -53,12 +57,18 @@ export function getRetryLimit(
   }
   return {
     failed: `${formatNumber(attempt)} of ${formatNumber(policy.maxAttempts)} attempts failed`,
+    remaining: Math.max(0, policy.maxAttempts - attempt),
     outcome: formatOutcome(policy),
   };
 }
 
 export function formatRetryLimit(limit: RetryLimit) {
-  return `${limit.failed} · ${limit.outcome}`;
+  const left = limit.remaining;
+  const remaining =
+    left === undefined
+      ? undefined
+      : `${formatNumber(left)} ${left === 1 ? 'attempt' : 'attempts'} left`;
+  return [limit.failed, remaining, limit.outcome].filter(Boolean).join(' · ');
 }
 
 export function formatRetryBackoff(policy: EffectiveRetryPolicy) {

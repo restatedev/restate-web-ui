@@ -1,5 +1,9 @@
 import type { Invocation } from '@restate/data-access-admin-api-spec';
-import { Header, type HeaderIconProps } from '@restate/ui-header';
+import {
+  Header,
+  type HeaderIconProps,
+  type HeaderProps,
+} from '@restate/ui-header';
 import type { Intent } from '@restate/util-styles';
 import type { PropsWithChildren, ReactNode } from 'react';
 
@@ -42,6 +46,7 @@ export function InvocationStatusHeader({
   status?: string;
   className?: string;
   trail?: ReactNode;
+  mobileSticky?: HeaderProps['mobileSticky'];
   actions?: ReactNode;
 }> &
   HeaderIconProps) {

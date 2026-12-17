@@ -64,6 +64,30 @@ describe('HoverTooltip', () => {
     vi.restoreAllMocks();
   });
 
+  it.each([
+    ['explanation', 500],
+    ['truncation', 900],
+  ] as const)('waits before showing a cold %s', (kind, delay) => {
+    vi.useFakeTimers();
+    render(
+      kind === 'explanation' ? (
+        <HoverTooltip content="Explanation">Trigger</HoverTooltip>
+      ) : (
+        <TruncateWithTooltip alwaysShow tooltipContent="Full">
+          Trigger
+        </TruncateWithTooltip>
+      ),
+    );
+    const trigger = screen.getByText('Trigger');
+    fireEvent.mouseEnter(
+      kind === 'truncation' ? trigger.parentElement! : trigger,
+    );
+    act(() => vi.advanceTimersByTime(delay - 1));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+  });
+
   it('only measures the cursor anchor when showing the tooltip', () => {
     vi.useFakeTimers();
     render(

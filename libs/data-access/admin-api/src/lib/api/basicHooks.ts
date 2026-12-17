@@ -57,6 +57,11 @@ export function useFeatures(): Set<string> {
   return data ?? EMPTY_FEATURES;
 }
 
+export function useIsMetaLoaded(): boolean {
+  const { isPlaceholderData } = useQuery(metaQueryOptions(useAdminBaseUrl()));
+  return !isPlaceholderData;
+}
+
 export function useQueryHandlerFeatures(): Set<string> {
   const features = useFeatures();
   const isIndexesEnabled = useIsFeatureFlagEnabled('FEATURE_INDEXES_V1');

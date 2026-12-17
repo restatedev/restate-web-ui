@@ -2,6 +2,7 @@ import { JournalEntryV2 } from '@restate/data-access-admin-api-spec';
 import { useGetInvocationsJournalWithInvocationsV2 } from '@restate/data-access-admin-api-hooks';
 import { useMemo } from 'react';
 import type { JournalDetail } from '@restate/features-invocation-ui';
+import { getRowLinePath } from './journalLineLinks';
 import { isHiddenEntryName, type HiddenEntryMatcher } from './hiddenEntries';
 
 // Event types that the lifecycle viewer renders separately from the main
@@ -282,7 +283,7 @@ function shouldIncludeEntry(
   // Group entries are produced by the API (futureEntries.ts) but not
   // rendered in the timeline; their children appear in chronological order
   // at the top level.
-  if (entry.category === 'group') {
+  if (!entry.category || !entry.type || entry.category === 'group') {
     return false;
   }
   // Raw completion events are internal — results land on the command via
@@ -339,6 +340,7 @@ export function useProcessedJournal(
   data: ReturnType<typeof useGetInvocationsJournalWithInvocationsV2>['data'],
   detail: JournalDetail,
   hiddenEntryMatchersByInvocation: Map<string, HiddenEntryMatcher>,
+  linePath?: readonly number[],
 ) {
   return useMemo(() => {
     const preprocessedData = new Map<string, PreprocessedInvocationData>();
@@ -402,9 +404,13 @@ export function useProcessedJournal(
           (combinedEntry.entry as { name?: string } | undefined)?.name,
         )
       ) {
-        hiddenEntriesCount += 1;
-        if (!detail.hidden) {
-          continue;
+        const path = linePath && getRowLinePath(combinedEntry);
+        if (
+          !path ||
+          !path.every((value, index) => linePath?.[index] === value)
+        ) {
+          hiddenEntriesCount += 1;
+          if (!detail.hidden) continue;
         }
       }
 
@@ -432,5 +438,5 @@ export function useProcessedJournal(
       relatedEntriesByInvocation,
       lifecycleDataByInvocation,
     };
-  }, [invocationId, data, detail, hiddenEntryMatchersByInvocation]);
+  }, [invocationId, data, detail, hiddenEntryMatchersByInvocation, linePath]);
 }

@@ -111,6 +111,7 @@ it('loads the error once the row has stayed on screen', () => {
 
   wait(1);
   expect(result.current.failure).toEqual({
+    invocationId: 'inv_child',
     title: 'Waiting on an invocation that is backing off after a failure',
     message: 'Connection refused',
     restateCode: 'RT0010',
@@ -149,10 +150,28 @@ it('loads the error that paused the target', () => {
   wait(TARGET_FAILURE_SETTLE_MS);
 
   expect(result.current.failure).toEqual({
+    invocationId: 'inv_child',
     title: 'Waiting on a paused invocation',
     message: 'Gave up after 10 attempts',
     restateCode: undefined,
     stacktrace: 'at handler',
+  });
+});
+
+it('preserves the child command for a confirmed mismatch', () => {
+  targetStatus = 'paused';
+  apiHooks.useGetPausedError.mockReturnValue({
+    data: {
+      message: 'Unexpected command',
+      relatedRestateErrorCode: 'RT0016',
+      relatedCommandIndex: 6,
+    },
+  });
+  const { result } = renderOnRow();
+  expect(result.current.failure).toMatchObject({
+    invocationId: 'inv_child',
+    commandIndex: 6,
+    kind: 'journal-mismatch',
   });
 });
 

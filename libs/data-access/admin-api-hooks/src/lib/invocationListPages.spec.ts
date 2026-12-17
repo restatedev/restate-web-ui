@@ -1,5 +1,7 @@
+import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import {
+  keepFirstPages,
   mergeInvocationListPages,
   type InvocationListPage,
 } from './invocationListPages';
@@ -42,5 +44,30 @@ describe('mergeInvocationListPages', () => {
       limit: 8,
       statusChangedInvocationIds: ['inv_b', 'inv_f'],
     });
+  });
+});
+
+describe('keepFirstPages', () => {
+  it('keeps pages and their corresponding cursors together without refreshing the snapshot date', () => {
+    const client = new QueryClient();
+    const queryKey = ['paged list'];
+    const data = {
+      pages: [page(['inv1']), page(['inv2']), page(['inv3'])],
+      pageParams: [undefined, 'inv1', 'inv2'],
+    };
+    client.setQueryData(queryKey, data, { updatedAt: 123 });
+    const query = client.getQueryCache().find({ queryKey });
+    keepFirstPages(query, 2);
+    expect(query?.state.data).toEqual({
+      pages: data.pages.slice(0, 2),
+      pageParams: [undefined, 'inv1'],
+    });
+    expect(query?.state.dataUpdatedAt).toBe(123);
+    keepFirstPages(query, 1);
+    expect(query?.state.data).toEqual({
+      pages: [data.pages[0]],
+      pageParams: [undefined],
+    });
+    client.clear();
   });
 });

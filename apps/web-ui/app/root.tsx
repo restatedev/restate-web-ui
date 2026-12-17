@@ -503,13 +503,13 @@ function AppContent() {
                       <LayoutOutlet zone={LayoutZone.Content}>
                         <Outlet />
                       </LayoutOutlet>
+                      <SidebarPanels />
+                      <TopbarPanels />
+                      <DeleteDeployment />
+                      <ServicePlayground />
+                      <EditService />
+                      <InvocationActions />
                     </BreadcrumbsProvider>
-                    <SidebarPanels />
-                    <TopbarPanels />
-                    <DeleteDeployment />
-                    <ServicePlayground />
-                    <EditService />
-                    <InvocationActions />
                     <RegisterDeploymentDialog />
                     <UpdateDeploymentDialog />
                     <CreateRuleDialog />

@@ -12,10 +12,9 @@ import { Badge } from '@restate/ui-badge';
 import { EmptyState } from '@restate/ui-empty-state';
 import { IconName } from '@restate/ui-icons';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
-import { RelativeDate } from '@restate/ui-tooltip';
+import { TableDate } from '@restate/ui-tooltip';
 import { deploymentHref } from '@restate/util-panel';
 import { useMemo } from 'react';
-import { useNavigate } from 'react-router';
 import { Skeleton } from '@restate/ui-loading';
 
 type ColumnId = 'deployment' | 'revision' | 'status' | 'registered';
@@ -28,14 +27,13 @@ interface DeploymentRow {
 
 const COLUMNS = [
   { id: 'deployment', name: 'Deployment', isRowHeader: true, minWidth: 320 },
-  { id: 'revision', name: 'Revision', width: 160 },
-  { id: 'status', name: 'Status', width: 120 },
-  { id: 'registered', name: 'Registered', width: 150 },
+  { id: 'revision', name: 'Revision', defaultWidth: 160, minWidth: 130 },
+  { id: 'status', name: 'Status', defaultWidth: 120, minWidth: 120 },
+  { id: 'registered', name: 'Registered', defaultWidth: 150, minWidth: 110 },
 ] satisfies PanelTableColumn<ColumnId>[];
 
 export function ServiceDeploymentsTable({ service }: { service: string }) {
   const { baseUrl } = useRestateContext();
-  const navigate = useNavigate();
   const { data, isPending, error } = useListDeployments();
   const {
     data: drainedDeploymentIds,
@@ -71,17 +69,17 @@ export function ServiceDeploymentsTable({ service }: { service: string }) {
     <PanelTable
       aria-label={`Deployments of ${service}`}
       columns={columns}
+      columnWidthsStorageKey="service-deployments-user-col-widths"
       items={rows}
       isLoading={isPending}
       error={error}
       numOfRows={4}
       bodyDependencies={[rows, drainedDeploymentIds, isStatusPending]}
       rowDependencies={[drainedDeploymentIds, isStatusPending, data]}
-      onRowAction={(rowId) => {
+      getRowHref={(rowId) => {
         const row = rows.find(({ id }) => id === rowId);
-        if (row) {
-          navigate(deploymentHref(baseUrl, { deployment: row.deploymentId }));
-        }
+        if (row)
+          return deploymentHref(baseUrl, { deployment: row.deploymentId });
       }}
       rowClassName="group cursor-pointer [content-visibility:auto]"
       emptyPlaceholder={
@@ -140,7 +138,7 @@ export function ServiceDeploymentsTable({ service }: { service: string }) {
           return (
             <Cell>
               {createdAt ? (
-                <RelativeDate date={createdAt} title="Registered at" />
+                <TableDate value={createdAt} tooltipTitle="Registered at" />
               ) : null}
             </Cell>
           );

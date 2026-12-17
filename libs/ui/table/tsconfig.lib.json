@@ -41,6 +41,9 @@
       "path": "../../util/render-window/tsconfig.lib.json"
     },
     {
+      "path": "../dropdown/tsconfig.lib.json"
+    },
+    {
       "path": "../../util/scroll-edges/tsconfig.lib.json"
     },
     {
@@ -53,16 +56,7 @@
       "path": "../error/tsconfig.lib.json"
     },
     {
-      "path": "../tooltip/tsconfig.lib.json"
-    },
-    {
-      "path": "../icons/tsconfig.lib.json"
-    },
-    {
       "path": "../chip/tsconfig.lib.json"
-    },
-    {
-      "path": "../button/tsconfig.lib.json"
     },
     {
       "path": "../../util/styles/tsconfig.lib.json"
@@ -71,7 +65,19 @@
       "path": "../../util/snapshot-time/tsconfig.lib.json"
     },
     {
+      "path": "../../util/intl/tsconfig.lib.json"
+    },
+    {
+      "path": "../tooltip/tsconfig.lib.json"
+    },
+    {
       "path": "../loading/tsconfig.lib.json"
+    },
+    {
+      "path": "../icons/tsconfig.lib.json"
+    },
+    {
+      "path": "../button/tsconfig.lib.json"
     }
   ]
 }

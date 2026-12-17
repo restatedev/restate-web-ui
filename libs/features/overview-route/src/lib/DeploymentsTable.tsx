@@ -34,18 +34,18 @@ import {
 } from '@restate/ui-dropdown';
 import { EmptyState } from '@restate/ui-empty-state';
 import { Icon, IconName } from '@restate/ui-icons';
-import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
-import { DateTooltip, TruncateWithTooltip } from '@restate/ui-tooltip';
 import {
-  formatDurations,
-  formatNumber,
-  formatPlurals,
-} from '@restate/util-intl';
+  Cell,
+  PanelTable,
+  useRowSelection,
+  type PanelTableColumn,
+} from '@restate/ui-table';
+import { TableDate, TruncateWithTooltip } from '@restate/ui-tooltip';
+import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { deploymentHref, serviceHref } from '@restate/util-panel';
-import { useDurationSinceLastSnapshot } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useMemo } from 'react';
+import { useSearchParams } from 'react-router';
 import { useOverviewContext } from './OverviewContext';
 import { NotCompletedInvocationsCell } from './NotCompletedInvocationsCell';
 import { OVERVIEW_ROW_WAVE } from './overviewWave';
@@ -216,22 +216,6 @@ function DeploymentServices({
   );
 }
 
-function RegisteredAt({ value }: { value: string }) {
-  const durationSinceLastSnapshot = useDurationSinceLastSnapshot();
-  const { isPast, ...durationParts } = durationSinceLastSnapshot(value);
-  const duration = formatDurations(durationParts);
-  return (
-    <DateTooltip date={new Date(value)} title="Registered at">
-      <time
-        dateTime={value}
-        className="text-xs font-normal text-muted tabular-nums"
-      >
-        {isPast ? `${duration} ago` : `in ${duration}`}
-      </time>
-    </DateTooltip>
-  );
-}
-
 function useDeploymentStageCounts() {
   const { overviewRefetchInterval } = useOverviewContext();
   const isEnabled = usesStatsTables({ features: useFeatures() });
@@ -320,23 +304,12 @@ export function DeploymentsTable() {
       invocationCounts,
     ],
   );
-  const [selectedDeploymentIds, setSelectedDeploymentIds] = useState(
-    new Set<string>(),
-  );
+  const {
+    selectedIds: selectedDeploymentIds,
+    setSelectedIds: setSelectedDeploymentIds,
+  } = useRowSelection(deployments);
   const [, setSearchParams] = useSearchParams();
   const { baseUrl } = useRestateContext();
-
-  useEffect(() => {
-    if (!deploymentsMap) return;
-    setSelectedDeploymentIds((current) => {
-      const next = new Set(
-        Array.from(current).filter((deploymentId) =>
-          deploymentsMap.has(deploymentId),
-        ),
-      );
-      return next.size === current.size ? current : next;
-    });
-  }, [deploymentsMap]);
 
   const openDeleteSelectedDeployments = () => {
     setSearchParams(
@@ -348,7 +321,6 @@ export function DeploymentsTable() {
       { preventScrollReset: true },
     );
   };
-  const navigate = useNavigate();
   const styles = deploymentTableStyles();
 
   return (
@@ -356,6 +328,7 @@ export function DeploymentsTable() {
       <PanelTable
         aria-label="Deployments"
         columns={columns}
+        allowColumnSelection
         columnWidthsStorageKey="deployments-user-col-widths"
         items={deployments}
         selectionMode="multiple"
@@ -369,13 +342,11 @@ export function DeploymentsTable() {
         onSortChange={(descriptor) =>
           setDeploymentSortDescriptor(descriptor ?? null)
         }
-        onRowAction={(deploymentId) =>
-          navigate(
-            deploymentHref(baseUrl, {
-              deployment: String(deploymentId),
-              tab: 'invocations',
-            }),
-          )
+        getRowHref={(deploymentId) =>
+          deploymentHref(baseUrl, {
+            deployment: String(deploymentId),
+            tab: 'invocations',
+          })
         }
         rowClassName={styles.row()}
         rowDataAttributes={() => OVERVIEW_ROW_WAVE}
@@ -497,7 +468,10 @@ export function DeploymentsTable() {
           }
           return (
             <Cell>
-              <RegisteredAt value={deployment.created_at} />
+              <TableDate
+                value={deployment.created_at}
+                tooltipTitle="Registered at"
+              />
             </Cell>
           );
         }}

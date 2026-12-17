@@ -23,6 +23,7 @@ import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import { Callout } from '@restate/ui-callout';
 import { Link } from '@restate/ui-link';
 import { deploymentHref } from '@restate/util-panel';
+import { useBreadcrumbs } from '@restate/ui-breadcrumbs';
 
 export function DeleteDeployment() {
   const formId = useId();
@@ -39,6 +40,7 @@ export function DeleteDeployment() {
   const { OnboardingGuide, baseUrl } = useRestateContext();
   const location = useLocation();
   const navigate = useNavigate();
+  const [origin] = useBreadcrumbs();
 
   if (
     deployment &&
@@ -54,7 +56,10 @@ export function DeleteDeployment() {
           location.pathname ===
           deploymentHref(baseUrl, { deployment: String(deploymentId) });
         if (isOnDeletedDeployment) {
-          navigate(`${baseUrl}/deployments`, { replace: true });
+          navigate(
+            origin?.kind === 'list' ? origin.href : `${baseUrl}/deployments`,
+            { replace: true },
+          );
         } else {
           setSearchParams(
             (old) => {

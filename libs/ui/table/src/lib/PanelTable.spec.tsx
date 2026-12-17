@@ -7,6 +7,7 @@ import {
   within,
 } from '@testing-library/react';
 import { useContext } from 'react';
+import { MemoryRouter, useLocation } from 'react-router';
 import {
   Button,
   Collection,
@@ -176,7 +177,7 @@ describe('PanelTable', () => {
     const headers = within(
       screen.getByRole('grid', { name: 'Orders columns' }),
     );
-    const countHeader = headers.getByRole('columnheader', { name: 'Count' });
+    const countHeader = headers.getByRole('columnheader', { name: /^Count\b/ });
     const idHeader = headers.getByRole('columnheader', { name: /^ID\b/ });
     expect(countHeader.querySelector('.justify-end')).toBeTruthy();
     expect(idHeader.querySelector('.justify-end')).toBeNull();
@@ -631,9 +632,180 @@ describe('PanelTable', () => {
         );
 
         expect(columnHeader(/constructor/).style.width).not.toBe('');
-        expect(resizers()).toHaveLength(3);
+        expect(resizers()).toHaveLength(4);
       },
     );
+
+    it('resizes the last content column with the keyboard and resets only this table', () => {
+      localStorage.setItem('other-table', '{"id":120}');
+      render(
+        itemsTable([
+          { id: 'name', name: 'Name', isRowHeader: true },
+          { id: 'created_at', name: 'Created at', defaultWidth: 150 },
+          { id: 'actions', name: 'Actions', width: 40, hideLabel: true },
+        ]),
+      );
+      expect(columnHeader(/Actions/).style.width).toBe('40px');
+      const handle = resizers()[1]!;
+      fireEvent.keyDown(handle, { key: 'Enter' });
+      fireEvent.keyDown(handle, { key: 'ArrowRight' });
+      fireEvent.keyDown(handle, { key: 'Enter' });
+      expect(columnHeader(/Created at/).style.width).toBe('160px');
+      expect(
+        within(headerTable()).queryByRole('columnheader', { name: /Actions/ }),
+      ).toBeNull();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Reset column widths' }),
+      );
+      expect(columnHeader(/Created at/).style.width).toBe('150px');
+      expect(columnHeader(/Actions/).style.width).toBe('40px');
+      expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+      expect(localStorage.getItem('other-table')).toBe('{"id":120}');
+    });
+
+    it('keeps identity, actions, and the active sort visible when the other columns are hidden', async () => {
+      const table = (
+        <MemoryRouter>
+          <PanelTable
+            aria-label="Items"
+            allowColumnSelection
+            columnWidthsStorageKey={STORAGE_KEY}
+            columns={[
+              { id: 'name', name: 'Name', isRowHeader: true },
+              { id: 'status', name: 'Status' },
+              { id: 'created_at', name: 'Created at', allowsSorting: true },
+              { id: 'actions', name: 'Actions', width: 40, hideLabel: true },
+            ]}
+            items={[{ id: 'one' }]}
+            sortDescriptor={{ column: 'created_at', direction: 'descending' }}
+            onSortChange={vi.fn()}
+            renderCell={(_, column) => <Cell>{column.id + '-value'}</Cell>}
+          />
+        </MemoryRouter>
+      );
+      localStorage.setItem(STORAGE_KEY, '{"status":220}');
+      const { unmount } = render(table);
+      fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
+      const status = await screen.findByRole('menuitemcheckbox', {
+        name: 'Status',
+      });
+      expect(
+        screen
+          .getByRole('menuitemcheckbox', { name: 'Created at' })
+          .getAttribute('aria-disabled'),
+      ).toBe('true');
+      fireEvent.click(status);
+      expect(screen.queryByText('status-value')).toBeNull();
+      expect(screen.getByText('created_at-value')).toBeTruthy();
+      expect(screen.getByText('name-value')).toBeTruthy();
+      expect(screen.getByText('actions-value')).toBeTruthy();
+      fireEvent.click(
+        screen.getByRole('menuitem', { name: 'Reset column widths' }),
+      );
+      expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+      unmount();
+      render(table);
+      expect(screen.queryByText('status-value')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
+      fireEvent.click(
+        await screen.findByRole('menuitem', { name: 'Show all columns' }),
+      );
+      expect(screen.getByText('status-value')).toBeTruthy();
+    });
+
+    it('lets a controlled picker change the first and sorted columns without storing visibility', async () => {
+      const onChange = vi.fn();
+      const options = [
+        { id: 'name', name: 'Name' },
+        { id: 'created_at', name: 'Created at', allowsSorting: true },
+        { id: 'status', name: 'Status' },
+      ];
+      const table = (selected: string[]) => (
+        <MemoryRouter>
+          <PanelTable
+            aria-label="Items"
+            columnWidthsStorageKey={STORAGE_KEY}
+            columnSelection={{
+              options,
+              selected,
+              onChange: (keys) => onChange([...keys]),
+            }}
+            columns={[
+              ...options
+                .filter(({ id }) => selected.includes(id))
+                .map((column, i) => ({ ...column, isRowHeader: i === 0 })),
+              { id: 'actions', name: 'Actions', width: 40, hideLabel: true },
+            ]}
+            items={[{ id: 'one' }]}
+            sortDescriptor={{ column: 'created_at', direction: 'descending' }}
+            onSortChange={vi.fn()}
+            renderCell={(_, column) => <Cell>{column.id + '-value'}</Cell>}
+          />
+        </MemoryRouter>
+      );
+      localStorage.setItem(STORAGE_KEY, '{"name":220}');
+      localStorage.setItem(STORAGE_KEY + ':hidden', '["name"]');
+      const { rerender } = render(table(['name', 'created_at']));
+      expect(columnHeader(/Name/).style.width).toBe('220px');
+      fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
+      const option = (name: string) =>
+        screen.getByRole('menuitemcheckbox', { name });
+      await screen.findByRole('menuitemcheckbox', { name: 'Name' });
+      expect(screen.queryByText('Show all columns')).toBeNull();
+      expect(
+        screen.queryByRole('menuitemcheckbox', { name: 'Actions' }),
+      ).toBeNull();
+      expect(option('Status').getAttribute('aria-checked')).toBe('false');
+      fireEvent.click(option('Name'));
+      expect(onChange).toHaveBeenLastCalledWith(['created_at']);
+      rerender(table(['created_at']));
+      expect(option('Name').getAttribute('aria-checked')).toBe('false');
+      fireEvent.click(option('Status'));
+      expect(onChange).toHaveBeenLastCalledWith(['created_at', 'status']);
+      rerender(table(['created_at', 'status']));
+      fireEvent.click(option('Created at'));
+      expect(onChange).toHaveBeenLastCalledWith(['status']);
+      rerender(table(['status']));
+      expect(option('Status').getAttribute('aria-disabled')).toBe('true');
+      expect(option('Created at').getAttribute('aria-checked')).toBe('false');
+      fireEvent.click(
+        screen.getByRole('menuitem', { name: 'Reset column widths' }),
+      );
+      expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+      expect(localStorage.getItem(STORAGE_KEY + ':hidden')).toBe('["name"]');
+      expect(onChange).toHaveBeenCalledTimes(3);
+    });
+
+    it('temporarily reveals a hidden sort column and keeps saved layouts separate across tabs', () => {
+      const table = (storageKey: string, sorted: boolean) => (
+        <PanelTable
+          aria-label="Items"
+          allowColumnSelection
+          columnWidthsStorageKey={storageKey}
+          columns={[
+            { id: 'name', name: 'Name', isRowHeader: true },
+            { id: 'status', name: 'Status', allowsSorting: true },
+          ]}
+          items={[{ id: 'one' }]}
+          sortDescriptor={
+            sorted ? { column: 'status', direction: 'descending' } : undefined
+          }
+          onSortChange={vi.fn()}
+          renderCell={(_, column) => <Cell>{column.id + '-value'}</Cell>}
+        />
+      );
+      localStorage.setItem(STORAGE_KEY + ':hidden', '["status"]');
+      localStorage.setItem(STORAGE_KEY, '{"status":220}');
+      localStorage.setItem('other-table', '{"status":160}');
+      const { rerender } = render(table(STORAGE_KEY, false));
+      expect(screen.queryByText('status-value')).toBeNull();
+      rerender(table(STORAGE_KEY, true));
+      expect(columnHeader(/Status/).style.width).toBe('220px');
+      rerender(table('other-table', false));
+      expect(columnHeader(/Status/).style.width).toBe('160px');
+      rerender(table(STORAGE_KEY, false));
+      expect(screen.queryByText('status-value')).toBeNull();
+    });
 
     it('saves only the column that was resized', () => {
       render(
@@ -673,7 +845,7 @@ describe('PanelTable', () => {
       expect(columnHeader(/Created at/).style.width).toBe('300px');
     });
 
-    it('keeps the last flexible column flexible', () => {
+    it('restores saved widths even when a column becomes the last flexible column', () => {
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({ created_at: 300, target: 500 }),
@@ -688,12 +860,12 @@ describe('PanelTable', () => {
       const { rerender } = render(itemsTable(columns));
 
       expect(columnHeader(/Created at/).style.width).toBe('300px');
-      expect(columnHeader(/Target/).style.width).not.toBe('500px');
+      expect(columnHeader(/Target/).style.width).toBe('500px');
 
       rerender(itemsTable(columns.filter(({ id }) => id !== 'target')));
 
-      expect(columnHeader(/Created at/).style.width).not.toBe('300px');
-      expect(resizers()).toHaveLength(1);
+      expect(columnHeader(/Created at/).style.width).toBe('300px');
+      expect(resizers()).toHaveLength(2);
     });
   });
 
@@ -840,7 +1012,7 @@ describe('PanelTable', () => {
         { id: 'status', name: 'Status' },
         { id: 'created_at', name: 'Created at' },
       ],
-      ['Name', 'Status'],
+      ['Name', 'Status', 'Created at'],
     ],
     [
       'fixed columns follow',
@@ -850,7 +1022,7 @@ describe('PanelTable', () => {
         { id: 'status', name: 'Status' },
         { id: 'actions', name: 'Actions', width: 40 },
       ],
-      ['Name'],
+      ['Name', 'Status'],
     ],
     [
       'pixel default widths follow',
@@ -860,10 +1032,10 @@ describe('PanelTable', () => {
         { id: 'holder', name: 'Holder', defaultWidth: '2fr' as const },
         { id: 'acquired', name: 'Acquired', defaultWidth: 150 },
       ],
-      ['Name', 'Inbox'],
+      ['Name', 'Inbox', 'Holder', 'Acquired'],
     ],
   ])(
-    'shows a resize handle only before another flexible column when %s',
+    'shows a resize handle on each non-fixed data column when %s',
     (_, columns, resizable) => {
       render(
         <PanelTable
@@ -1112,6 +1284,73 @@ describe('PanelTable windowed', () => {
       rowOf('Item 25').querySelector('input[type="checkbox"]'),
     );
   });
+
+  it.each(['ctrlKey', 'metaKey'] as const)(
+    'opens a row address with %s and keeps nested controls independent',
+    (key) => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      const inner = vi.fn();
+      const select = vi.fn();
+      function CurrentPage() {
+        const location = useLocation();
+        return <output>{location.pathname + location.search}</output>;
+      }
+      render(
+        <MemoryRouter basename="/ui" initialEntries={['/ui/overview']}>
+          <CurrentPage />
+          {renderWindowed({
+            getRowHref: (id) => ({
+              pathname: '/services/acme.Cart',
+              search: 'id=' + String(id),
+            }),
+            selectedKeys: new Set(),
+            onSelectionChange: select,
+            renderCell: (row) => (
+              <Cell>
+                <span>{row.name}</span>
+                <button type="button" onClick={inner}>
+                  Open {row.name}
+                </button>
+              </Cell>
+            ),
+          })}
+        </MemoryRouter>,
+      );
+      const options = { [key]: true };
+      fireEvent.click(screen.getByText('Item 25'), options);
+      expect(open).toHaveBeenCalledWith(
+        '/ui/services/acme.Cart?id=item-25',
+        '_blank',
+        'noopener',
+      );
+      expect(screen.getByText('/overview')).toBeTruthy();
+      fireEvent.pointerDown(screen.getByText('Item 1'), {
+        pointerType: 'mouse',
+        ...options,
+      });
+      fireEvent.pointerUp(screen.getByText('Item 1'), {
+        pointerType: 'mouse',
+        ...options,
+      });
+      fireEvent.click(screen.getByText('Item 1'));
+      expect(open).toHaveBeenLastCalledWith(
+        '/ui/services/acme.Cart?id=item-1',
+        '_blank',
+        'noopener',
+      );
+      expect(screen.getByText('/overview')).toBeTruthy();
+      fireEvent.click(screen.getByText('Open Item 25'), options);
+      expect(inner).toHaveBeenCalledTimes(1);
+      fireEvent.click(
+        rowOf('Item 25').querySelector('input[type="checkbox"]')!,
+        options,
+      );
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(select).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByText('Item 1'));
+      expect(screen.getByText('/services/acme.Cart?id=item-1')).toBeTruthy();
+    },
+  );
 
   it('runs the action of a static row when the row is clicked', () => {
     const onRowAction = vi.fn();

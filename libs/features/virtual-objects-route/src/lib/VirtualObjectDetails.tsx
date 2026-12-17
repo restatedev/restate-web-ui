@@ -1,3 +1,4 @@
+import { KeyInvocationsToolbar } from '@restate/features-invocation-ui';
 import type { components } from '@restate/data-access-admin-api-spec';
 import { KeyedServiceState } from '@restate/features-state-object-route';
 import type { VirtualObjectInstanceIdentity } from '@restate/features-virtual-object-instance';
@@ -66,6 +67,8 @@ export function VirtualObjectDetails({
   invocationsDataUpdatedAt,
   invocationsError,
   areInvocationsPending,
+  isFetching,
+  onRefresh,
 }: {
   identity: VirtualObjectInstanceIdentity;
   tab: VirtualObjectInstanceTab;
@@ -78,6 +81,8 @@ export function VirtualObjectDetails({
   invocationsDataUpdatedAt?: number;
   invocationsError: Error | null;
   areInvocationsPending: boolean;
+  isFetching: boolean;
+  onRefresh: VoidFunction;
 }) {
   const inboxCount =
     inboxData?.inboxCount ??
@@ -104,6 +109,14 @@ export function VirtualObjectDetails({
 
   return (
     <ContentPanel variant="details" tabs={tabs}>
+      {tab === 'recent' && (
+        <KeyInvocationsToolbar
+          identity={identity}
+          isFetching={isFetching}
+          onRefresh={onRefresh}
+          label="Refresh recent invocations"
+        />
+      )}
       <ContentPanelBody bottomSpace>
         <ContentPanelSection flush>
           {tab === 'state' ? (
@@ -126,6 +139,7 @@ export function VirtualObjectDetails({
               dataUpdatedAt={inboxDataUpdatedAt}
               error={inboxError}
               isPending={isInboxPending}
+              inboxRefresh={{ isFetching, onRefresh }}
             />
           )}
         </ContentPanelSection>

@@ -1,12 +1,13 @@
+import { useTableSort } from '@restate/ui-table';
 import { useListVqueues } from '@restate/data-access-admin-api-hooks';
 import type { components } from '@restate/data-access-admin-api-spec';
 import { useRestateContext } from '@restate/features-restate-context';
-import { Button } from '@restate/ui-button';
 import {
   ContentPanel,
   ContentPanelBody,
   ContentPanelSection,
   ContentPanelToolbar,
+  RefreshButton,
 } from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
 import {
@@ -16,15 +17,12 @@ import {
   useFilterBuilder,
   writeFilterClauses,
 } from '@restate/ui-filter-builder';
-import { Icon, IconName } from '@restate/ui-icons';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
-import { tv } from '@restate/util-styles';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { type SortDescriptor } from 'react-aria-components';
+import { IconName } from '@restate/ui-icons';
+import { useCallback, useMemo, useRef } from 'react';
+
 import { Form, useSearchParams } from 'react-router';
-import { FlowControlHeader, flowControlTabs } from './FlowControlPage';
+import { FlowControlHeader, useFlowControlTabs } from './FlowControlPage';
 import { VQUEUE_LIST_QUERY_SIZE } from './limits.constants';
-import { LimitListTruncation } from './LimitListTruncation';
 import { VQueueTable } from './VQueueTable';
 import {
   createVQueueIdFilter,
@@ -44,14 +42,17 @@ const SORT_FIELDS = {
   lastActivity: 'lastActivity',
 } as const satisfies Record<string, VQueueSortField>;
 
-const refreshIconStyles = tv({
-  base: 'h-3.5 w-3.5',
-  variants: { isFetching: { true: 'animate-spin' } },
-});
+const TABLE_SORT = { columns: Object.keys(SORT_FIELDS) } as const;
+
+const FILTERED_TABLE_SORT = {
+  ...TABLE_SORT,
+  initial: { column: 'vqueue', direction: 'ascending' },
+} as const;
 
 function VQueuesComponent() {
   const { baseUrl } = useRestateContext();
   const [searchParams, setSearchParams] = useSearchParams();
+  const tabs = useFlowControlTabs(baseUrl, 'vqueues');
   const searchString = searchParams.toString();
   const committedFilters = useMemo(
     () =>
@@ -75,10 +76,13 @@ function VQueuesComponent() {
       0,
     );
   }, []);
-  const [sortDescriptor, setSortDescriptor] = useState<SortDescriptor>();
   const filters = useMemo(
     () => toVQueueFilters(committedFilters),
     [committedFilters],
+  );
+  const hasFilters = filters.length > 0;
+  const [sortDescriptor, setSortDescriptor] = useTableSort(
+    hasFilters ? FILTERED_TABLE_SORT : TABLE_SORT,
   );
   const request = useMemo<ListVQueuesRequestBody>(
     () => ({
@@ -97,9 +101,13 @@ function VQueuesComponent() {
     }),
     [filters, sortDescriptor],
   );
-  const vqueues = useListVqueues(request);
-  const allVqueues = vqueues.data?.vqueues ?? [];
-  const hasFilters = filters.length > 0;
+  const vqueues = useListVqueues(request, { paginated: true });
+  const clearFilters = hasFilters
+    ? () =>
+        setSearchParams(writeFilterClauses(searchParams, []), {
+          preventScrollReset: true,
+        })
+    : undefined;
   const emptyTitle = hasFilters ? 'No matching VQueues' : 'No VQueues';
   const emptyDescription = hasFilters
     ? 'Try adjusting the active filters.'
@@ -141,76 +149,47 @@ function VQueuesComponent() {
             placeholder="Filter VQueues…"
             title="VQueue filters"
             onInputSubmit={applyVQueueId}
-            onItemRemove={scheduleSubmit}
-            onClear={
-              hasFilters
-                ? () =>
-                    setSearchParams(writeFilterClauses(searchParams, []), {
-                      preventScrollReset: true,
-                    })
-                : undefined
+            inputSubmitLabel={(value) =>
+              getVQueueIdFilterValue(value) ? 'Filter by ID' : undefined
             }
+            onItemRemove={scheduleSubmit}
+            onClear={clearFilters}
           />
         </FilterBuilder>
       </Form>
-      <Tooltip>
-        <TooltipTrigger>
-          <Button
-            type="button"
-            variant="icon"
-            aria-label={
-              vqueues.isFetching ? 'Refreshing VQueues' : 'Refresh VQueues'
-            }
-            size="lg"
-            onClick={() => void vqueues.refetch()}
-            disabled={vqueues.isFetching}
-          >
-            <Icon
-              name={IconName.Retry}
-              className={refreshIconStyles({
-                isFetching: vqueues.isFetching,
-              })}
-            />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent size="sm">Refresh VQueues</TooltipContent>
-      </Tooltip>
+      <RefreshButton
+        isFetching={vqueues.isFetching || vqueues.isFetchingNextPage}
+        label="Refresh VQueues"
+        busyLabel="Refreshing VQueues"
+        onClick={() => void vqueues.refetch()}
+      />
     </>
   );
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <FlowControlHeader />
-      <ContentPanel tabs={flowControlTabs(baseUrl, 'vqueues')}>
-        <ContentPanelToolbar variant="search" className="max-sm:flex-wrap">
+      <ContentPanel tabs={tabs}>
+        <ContentPanelToolbar variant="search">
           {pageToolbar}
         </ContentPanelToolbar>
         <ContentPanelBody bottomSpace>
           <ContentPanelSection flush>
             <VQueueTable
               baseUrl={baseUrl}
-              vqueues={allVqueues}
-              listKey={JSON.stringify(request)}
-              isLoading={vqueues.isFetching}
-              error={vqueues.error as Error | null}
+              vqueues={vqueues}
               dependencies={[searchString, vqueues.isFetching]}
               sortDescriptor={sortDescriptor}
               onSortChange={setSortDescriptor}
               emptyPlaceholder={
                 <EmptyState
+                  onClearFilters={clearFilters}
                   icon={hasFilters ? IconName.Search : IconName.Layers}
                   title={emptyTitle}
                   description={emptyDescription}
                 />
               }
             />
-            {!vqueues.isFetching && (
-              <LimitListTruncation
-                hasMore={Boolean(vqueues.data?.hasMore)}
-                totalItems={allVqueues.length}
-                label="VQueues"
-              />
-            )}
           </ContentPanelSection>
         </ContentPanelBody>
       </ContentPanel>

@@ -1,7 +1,7 @@
+import { HOVER_OPEN_DELAY } from '@restate/util-styles';
 import { PropsWithChildren } from 'react';
 import { TooltipTrigger } from 'react-aria-components';
 
-const TOOLTIP_OPEN_DELAY = 500;
 const TOOLTIP_CLOSE_DELAY = 100;
 
 interface TooltipProps {
@@ -15,7 +15,7 @@ interface TooltipProps {
 export function Tooltip({
   children,
   disabled,
-  delay = TOOLTIP_OPEN_DELAY,
+  delay = HOVER_OPEN_DELAY,
   closeDelay = TOOLTIP_CLOSE_DELAY,
   isOpen,
   onOpenChange,

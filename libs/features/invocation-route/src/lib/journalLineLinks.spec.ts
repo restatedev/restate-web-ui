@@ -5,7 +5,9 @@ import {
   getRowLinePath,
   LAST_FAILURE_HASH,
   parseLineHash,
+  resolveLineTarget,
 } from './journalLineLinks';
+import { filterJournalRows } from './problemRows';
 import type { CombinedJournalEntry } from './useProcessedJournal';
 
 function row(
@@ -65,6 +67,41 @@ describe('findLineRow', () => {
     row('inv_a', 3, [2]),
     row('inv_root', 3),
   ];
+
+  it.each([
+    { problemsOnly: false, query: '#1' },
+    { problemsOnly: true, query: '' },
+  ])(
+    'recognizes a command hidden by $query or problemsOnly=$problemsOnly',
+    (filter) => {
+      const visible = filterJournalRows(rows, filter, new Map()).rows;
+      expect(resolveLineTarget(rows, visible, [3])).toMatchObject({
+        isFiltered: true,
+        visibleIndex: -1,
+      });
+      expect(resolveLineTarget(rows, rows, [3])).toMatchObject({
+        isFiltered: false,
+        visibleIndex: 4,
+      });
+    },
+  );
+
+  it('waits for the filtered command instead of scrolling to its parent', () => {
+    const visible = rows.filter(({ depth }) => depth === 0);
+    expect(resolveLineTarget(rows, visible, [2, 3])).toMatchObject({
+      isFiltered: true,
+      visibleIndex: -1,
+    });
+    expect(resolveLineTarget(rows, rows, [2, 3])).toMatchObject({
+      isFiltered: false,
+      visibleIndex: 3,
+    });
+    expect(resolveLineTarget(rows, visible, [3])).toMatchObject({
+      isFiltered: false,
+      visibleIndex: 2,
+    });
+    expect(resolveLineTarget(rows, visible, [9]).isFiltered).toBe(false);
+  });
 
   it('finds the row of a nested line', () => {
     expect(findLineRow(rows, [2, 3])).toEqual({ index: 3, depth: 2 });

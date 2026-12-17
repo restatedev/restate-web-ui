@@ -9,3 +9,4 @@ export * from './lib/DateTooltip';
 export * from './lib/HoverTooltip';
 export * from './lib/HintTooltip';
 export * from './lib/RelativeDate';
+export * from './lib/TableDate';

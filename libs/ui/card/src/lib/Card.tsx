@@ -320,6 +320,7 @@ export function CardLinkRow({
             {label}
           </Link>
           <span className={styles.labelAction()}>{labelAction}</span>
+          {chevron}
         </span>
       ) : (
         <Link
@@ -346,7 +347,7 @@ export function CardLinkRow({
           {children}
         </div>
         {!label && stretchedLink}
-        {chevron}
+        {!(label && labelAction) && chevron}
       </div>
     );
   }

@@ -17,12 +17,16 @@ import { useRestateContext } from '@restate/features-restate-context';
 import { VQueueHeadBlockedStatus } from '@restate/features-vqueue-ui';
 import { EmptyState } from '@restate/ui-empty-state';
 import { IconName } from '@restate/ui-icons';
-import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
-import { formatNumber } from '@restate/util-intl';
+import {
+  Cell,
+  PanelTable,
+  TruncatedListNotice,
+  type PanelTableColumn,
+} from '@restate/ui-table';
 import { getSearchParams } from '@restate/util-panel';
 import { tv } from '@restate/util-styles';
 import { useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation } from 'react-router';
 import { getBlockedLimitCounterRequest } from './limits.counterFilters';
 
 type VqueueEntry = components['schemas']['VirtualObjectInboxEntry'];
@@ -189,7 +193,7 @@ function renderCell(
       if (stage === 'finished' && invocation) {
         return (
           <Cell>
-            <Status invocation={invocation} timeline={false} />
+            <Status invocation={invocation} timeline={false} density="fit" />
           </Cell>
         );
       }
@@ -249,7 +253,6 @@ export function VQueueEntriesTable({
 }) {
   const { baseUrl } = useRestateContext();
   const location = useLocation();
-  const navigate = useNavigate();
   const columns = useMemo(() => getColumns(stage), [stage]);
   const rows = useMemo(() => data?.rows ?? [], [data?.rows]);
   const label = stageLabel(stage);
@@ -267,12 +270,10 @@ export function VQueueEntriesTable({
         numOfRows={6}
         bodyKey={`${stage}:${isPending ? 'loading' : 'ready'}`}
         bodyDependencies={[rows, error, stage, snapshot]}
-        onRowAction={(rowId) => {
+        getRowHref={(rowId) => {
           const row = rows.find(({ id }) => id === String(rowId));
           if (row?.kind === 'invocation') {
-            navigate(
-              `${baseUrl}/invocations/${row.id}${getSearchParams(location.search)}`,
-            );
+            return `${baseUrl}/invocations/${row.id}${getSearchParams(location.search)}`;
           }
         }}
         rowClassName={(entry) =>
@@ -293,9 +294,7 @@ export function VQueueEntriesTable({
         }
       />
       {data?.truncated && (
-        <div className="px-4 pt-3 text-xs text-muted">
-          Showing {formatNumber(data.limit)} {stage} entries.
-        </div>
+        <TruncatedListNotice count={rows.length} label={label + ' entries'} />
       )}
     </>
   );

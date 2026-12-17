@@ -72,16 +72,10 @@ export function CollapseIdleTimeToggle({
   );
 }
 
-const HATCH_SIZE_PX = 6;
-const HATCH_TILE = `url("data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns='http://www.w3.org/2000/svg' width='${HATCH_SIZE_PX}' height='${HATCH_SIZE_PX}'><path d='M-1 1 L1 -1 M0 ${HATCH_SIZE_PX} L${HATCH_SIZE_PX} 0 M${HATCH_SIZE_PX - 1} ${HATCH_SIZE_PX + 1} L${HATCH_SIZE_PX + 1} ${HATCH_SIZE_PX - 1}' stroke='black' stroke-width='1'/></svg>`,
-)}")`;
-
 const HATCH_STYLE: CSSProperties = {
-  maskImage: HATCH_TILE,
-  WebkitMaskImage: HATCH_TILE,
-  maskSize: `${HATCH_SIZE_PX}px ${HATCH_SIZE_PX}px`,
-  WebkitMaskSize: `${HATCH_SIZE_PX}px ${HATCH_SIZE_PX}px`,
+  backgroundImage:
+    'linear-gradient(135deg, var(--background-color-tint-strong) 2%, transparent 10% 40%, var(--background-color-tint-strong) 48% 52%, transparent 60% 90%, var(--background-color-tint-strong) 98%)',
+  backgroundSize: '6px 6px',
 };
 
 const TIMELINE_BACKGROUND: CSSProperties = {
@@ -99,7 +93,7 @@ const breakStyles = tv({
   slots: {
     band: 'pointer-events-none absolute inset-y-0',
     fill: 'absolute inset-0 border-x border-tint',
-    hatch: 'absolute inset-y-0 right-px left-px bg-tint-strong',
+    hatch: 'absolute inset-y-0 right-px left-px',
   },
   variants: {
     isExpanded: {

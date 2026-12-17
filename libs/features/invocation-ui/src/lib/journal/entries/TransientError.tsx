@@ -10,6 +10,7 @@ import { Badge } from '@restate/ui-badge';
 import { Failure } from '../Failure';
 import { CommandEntryType, EntryProps } from './types';
 import { EntryCodecProvider } from './EntryCodecProvider';
+import { getJournalErrorKind, isInvocationHeldUp } from '../../lastErrorKind';
 
 function isTransientError(
   entry: JournalEntryV2,
@@ -94,6 +95,13 @@ export function TransientError({
           )}
           <Failure
             title={isPausedError(entry) ? 'Paused after' : 'Transient failure'}
+            invocationId={invocation?.id}
+            commandIndex={commandIndex}
+            kind={
+              isInvocationHeldUp(invocation)
+                ? getJournalErrorKind(entry, commandIndex)
+                : undefined
+            }
             restate_code={String(
               entry.relatedRestateErrorCode ||
                 entry.code ||
@@ -143,6 +151,12 @@ export function NoCommandTransientError({
         >
           <Failure
             title="Transient failure"
+            invocationId={invocation?.id}
+            kind={
+              isInvocationHeldUp(invocation)
+                ? getJournalErrorKind(entry)
+                : undefined
+            }
             restate_code={String(
               entry.relatedRestateErrorCode ||
                 entry.code ||

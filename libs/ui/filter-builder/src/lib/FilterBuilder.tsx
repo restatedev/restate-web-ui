@@ -34,12 +34,13 @@ export type AddFilterTriggerProps = Omit<
 > & {
   variant?: AddFilterTriggerVariant;
   onClear?: () => void;
+  clearLabel?: string;
   align?: 'start' | 'end';
 };
 
 const toolbarStyles = tv({
   slots: {
-    root: '@container/filters h-8.5 w-full max-w-[52ch] min-w-0 rounded-lg border border-default bg-surface pr-1 pl-1.5 text-primary shadow-xs hover:border-strong has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus pointer-coarse:h-11',
+    root: '@container/filters h-(--toolbar-control-height) w-full max-w-[52ch] min-w-0 rounded-lg border border-default bg-surface pr-1 pl-1.5 text-primary shadow-xs hover:border-strong has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus',
     input:
       '@container/search min-w-28 @max-[20rem]/filters:min-w-20 @max-[14rem]/filters:min-w-12 [&_input]:min-h-8 [&_input]:py-1 [&_input]:text-ellipsis [&_input]:placeholder:text-muted [&_input]:@max-[5.5rem]/search:placeholder:text-transparent',
     tagGroup: 'w-fit max-w-none shrink-0 gap-1.5',
@@ -48,6 +49,12 @@ const toolbarStyles = tv({
   },
   variants: {
     align: { start: {}, end: { root: 'ml-auto' } },
+    isDisabled: {
+      true: {
+        root: 'bg-transparent shadow-none hover:border-default',
+        input: '[&_input]:placeholder:text-subtle',
+      },
+    },
     isGrouped: {
       true: {},
       false: {
@@ -61,6 +68,7 @@ const toolbarStyles = tv({
 export function AddFilterTrigger({
   variant = 'default',
   onClear,
+  clearLabel,
   align = 'end',
   ...props
 }: AddFilterTriggerProps) {
@@ -71,22 +79,31 @@ export function AddFilterTrigger({
   const { root, input, tagGroup, popover, option } = toolbarStyles({
     isGrouped,
     align,
+    isDisabled: props.disabled,
   });
   return (
     <AddQueryTrigger
-      inputPrefix={<Icon name={IconName.Search} size="md" tone="muted" />}
+      inputPrefix={
+        <Icon
+          name={IconName.Search}
+          size="md"
+          tone={props.disabled ? 'subtle' : 'muted'}
+        />
+      }
       tagsPlacement="after"
       clearAction={
         onClear ? (
           <ClearFiltersButton
             onClear={onClear}
             label={
-              props.isItemHidden ? 'Clear filters in this field' : undefined
+              clearLabel ??
+              (props.isItemHidden ? 'Clear filters in this field' : undefined)
             }
           />
         ) : undefined
       }
       maxVisibleChips="auto"
+      compactPlaceholder={props.disabled ? undefined : 'Filter…'}
       chipOverflowStrategy="fit"
       showSectionTitle={false}
       popoverPlacement="bottom start"

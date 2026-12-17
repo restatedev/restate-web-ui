@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { getInvocationCodeErrorKind, getLastErrorKind } from './lastErrorKind';
+import {
+  getInvocationCodeErrorKind,
+  getJournalErrorKind,
+  getLastErrorKind,
+} from './lastErrorKind';
+
+it('uses the parent command when classifying nested journal failures', () => {
+  const error = { error: { restateCode: 'RT0007' } };
+  expect(getJournalErrorKind(error)).toBe('handler');
+  expect(getJournalErrorKind(error, 0)).toBeUndefined();
+  expect(getJournalErrorKind({ relatedRestateErrorCode: 'RT0016' }, 2)).toBe(
+    'journal-mismatch',
+  );
+});
 
 describe('getLastErrorKind', () => {
   it('calls RT0016 a journal mismatch', () => {

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState, type PropsWithChildren } from 'react';
 import { Input as AriaInput, Label, SearchField } from 'react-aria-components';
-import { Button } from '@restate/ui-button';
+import { expect, fn, within } from 'storybook/test';
 import { Chip, ChipSegment } from '@restate/ui-chip';
 import {
   ContentPanel,
@@ -9,18 +9,14 @@ import {
   ContentPanelSection,
   ContentPanelToolbar,
   type ContentPanelTabs,
+  RefreshButton,
 } from '@restate/ui-content-panel';
 import { Header } from '@restate/ui-header';
 import { Icon, IconName } from '@restate/ui-icons';
 import { FocusShortcutKey } from '@restate/ui-keyboard';
 import { ListPageHeader } from '@restate/ui-layout';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-  TruncateWithTooltip,
-} from '@restate/ui-tooltip';
+import { TruncateWithTooltip } from '@restate/ui-tooltip';
 
 const meta = {
   title: 'Layout/ContentPanel',
@@ -56,7 +52,13 @@ const columns: PanelTableColumn[] = [
     isRowHeader: true,
     minWidth: 320,
   },
-  { id: 'inbox', name: 'Inbox', defaultWidth: 220, minWidth: 180 },
+  {
+    id: 'inbox',
+    name: 'Inbox',
+    numeric: true,
+    defaultWidth: 220,
+    minWidth: 180,
+  },
   { id: 'lockAcquired', name: 'Lock acquired', defaultWidth: 150 },
 ];
 
@@ -69,7 +71,7 @@ function InstancesTable() {
       numOfRows={6}
       renderCell={(item, column) => {
         if (column.id === 'inbox') {
-          return <Cell>{item.inbox}</Cell>;
+          return <Cell numeric>{item.inbox}</Cell>;
         }
         if (column.id === 'lockAcquired') {
           return <Cell>{item.lockAcquired}</Cell>;
@@ -116,23 +118,12 @@ function FilterField() {
   );
 }
 
-function RefreshButton() {
-  return (
-    <Tooltip>
-      <TooltipTrigger>
-        <Button
-          type="button"
-          variant="icon"
-          aria-label="Refresh Virtual Objects"
-          size="lg"
-        >
-          <Icon name={IconName.Retry} size="sm" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent size="sm">Refresh Virtual Objects</TooltipContent>
-    </Tooltip>
-  );
-}
+const refresh = {
+  label: 'Refresh Virtual Objects',
+  busyLabel: 'Refreshing Virtual Objects',
+  isFetching: false,
+  onClick: fn(),
+};
 
 function ListPage({ children }: PropsWithChildren) {
   return (
@@ -170,7 +161,7 @@ export const Default: Story = {
       <ContentPanel tabs={serviceTabs(['Cart', 'Checkout', 'Inventory'])}>
         <ContentPanelToolbar variant="search">
           <FilterField />
-          <RefreshButton />
+          <RefreshButton {...refresh} />
         </ContentPanelToolbar>
         <ContentPanelBody>
           <ContentPanelSection flush>
@@ -198,7 +189,7 @@ export const MoreTabs: Story = {
       >
         <ContentPanelToolbar variant="search">
           <FilterField />
-          <RefreshButton />
+          <RefreshButton {...refresh} />
         </ContentPanelToolbar>
         <ContentPanelBody>
           <ContentPanelSection flush>
@@ -216,7 +207,7 @@ export const WithoutTabs: Story = {
       <ContentPanel>
         <ContentPanelToolbar variant="search">
           <FilterField />
-          <RefreshButton />
+          <RefreshButton {...refresh} />
         </ContentPanelToolbar>
         <ContentPanelBody>
           <ContentPanelSection flush>
@@ -226,6 +217,31 @@ export const WithoutTabs: Story = {
       </ContentPanel>
     </ListPage>
   ),
+};
+
+export const Refreshing: Story = {
+  render: () => (
+    <ListPage>
+      <ContentPanel>
+        <ContentPanelToolbar variant="search">
+          <FilterField />
+          <RefreshButton {...refresh} isFetching />
+        </ContentPanelToolbar>
+        <ContentPanelBody>
+          <ContentPanelSection flush>
+            <InstancesTable />
+          </ContentPanelSection>
+        </ContentPanelBody>
+      </ContentPanel>
+    </ListPage>
+  ),
+  play: async ({ canvasElement }) => {
+    const button = within(canvasElement).getByRole('button', {
+      name: refresh.busyLabel,
+    });
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveAttribute('aria-busy', 'true');
+  },
 };
 
 function Target() {
@@ -258,7 +274,7 @@ export const DetailsPage: Story = {
         }}
       >
         <ContentPanelToolbar className="justify-end gap-1 px-1 pb-1">
-          <RefreshButton />
+          <RefreshButton {...refresh} />
         </ContentPanelToolbar>
         <ContentPanelBody>
           <ContentPanelSection flush>

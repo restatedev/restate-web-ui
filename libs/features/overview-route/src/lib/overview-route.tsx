@@ -652,7 +652,7 @@ function OverviewContent() {
           viewBox={flowConnectors.viewBox}
         />
       )}
-      <div className="relative z-30 grid w-full grid-cols-[minmax(4.75rem,1fr)_auto_minmax(4.75rem,1fr)] items-center justify-center justify-items-center gap-x-2 gap-y-0 px-4 pt-20 @min-[40rem]/hero:pt-8 @min-[64rem]/hero:grid-cols-[minmax(8rem,1fr)_auto_auto_auto_minmax(8rem,1fr)] @min-[64rem]/hero:gap-x-4 @min-[64rem]/hero:pt-16 @min-[76rem]/hero:grid-cols-[minmax(12rem,1fr)_auto_auto_auto_minmax(12rem,1fr)] @min-[108rem]/hero:grid-cols-[minmax(16rem,1fr)_auto_auto_auto_minmax(16rem,1fr)] @min-[108rem]/hero:px-8 @min-[108rem]/hero:pt-20">
+      <div className="relative z-30 grid w-full grid-cols-[minmax(4.75rem,1fr)_auto_minmax(4.75rem,1fr)] items-center justify-center justify-items-center gap-x-2 gap-y-0 px-4 pt-8 @min-[64rem]/hero:grid-cols-[minmax(8rem,1fr)_auto_auto_auto_minmax(8rem,1fr)] @min-[64rem]/hero:gap-x-4 @min-[64rem]/hero:pt-16 @min-[76rem]/hero:grid-cols-[minmax(12rem,1fr)_auto_auto_auto_minmax(12rem,1fr)] @min-[108rem]/hero:grid-cols-[minmax(16rem,1fr)_auto_auto_auto_minmax(16rem,1fr)] @min-[108rem]/hero:px-8 @min-[108rem]/hero:pt-20">
         <div className="hidden w-full min-w-0 self-center justify-self-end @min-[64rem]/hero:col-start-1 @min-[64rem]/hero:row-start-1 @min-[64rem]/hero:block">
           {showHeroLegends && (
             <StatusLegend
@@ -823,7 +823,7 @@ function OverviewContent() {
             value={filter}
             onChange={setFilter}
             enterKeyHint="search"
-            className="group flex min-h-8.5 max-w-[48ch] min-w-0 flex-[1_1_48ch] items-center rounded-lg border border-default bg-surface text-primary shadow-xs hover:border-strong has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus pointer-coarse:min-h-11"
+            className="group flex h-(--toolbar-control-height) min-w-0 flex-[1_1_48ch] items-center rounded-lg border border-default bg-surface text-primary shadow-xs hover:border-strong has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus max-sm:basis-full md:max-w-[48ch]"
           >
             <Label className="sr-only">{searchPlaceholder}</Label>
             <Icon
@@ -835,7 +835,7 @@ function OverviewContent() {
             <AriaInput
               ref={filterRef}
               placeholder={searchPlaceholder}
-              className="min-h-8 w-full min-w-0 border-0 bg-transparent py-1 pr-1 pl-1.5 text-sm text-current shadow-none outline-none placeholder:text-muted focus:border-0 focus:ring-0 focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
+              className="h-full w-full min-w-0 border-0 bg-transparent py-1 pr-1 pl-1.5 text-sm text-current shadow-none outline-none placeholder:text-muted focus:border-0 focus:ring-0 focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
             />
             {filter ? (
               <Button

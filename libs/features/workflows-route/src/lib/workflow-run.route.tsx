@@ -15,7 +15,7 @@ import { InvocationStatusHeader } from '@restate/features-invocation-ui';
 import { Breadcrumbs } from '@restate/ui-breadcrumbs';
 import { CardGrid } from '@restate/ui-card';
 import { EmptyState } from '@restate/ui-empty-state';
-import { ErrorBanner } from '@restate/ui-error';
+import { ErrorBanner, QueryErrorNotice } from '@restate/ui-error';
 import { IconName } from '@restate/ui-icons';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useMemo } from 'react';
@@ -57,6 +57,8 @@ function Component() {
     dataUpdatedAt,
     error: runError,
     isPending: isRunPending,
+    isFetching: isRunFetching,
+    refetch: refetchRun,
   } = useGetWorkflowRun(service, workflowId, scope, {
     enabled: Boolean(service) && Boolean(workflowId),
     refetchOnMount: true,
@@ -64,14 +66,20 @@ function Component() {
     staleTime: 0,
   });
   const runInvocation = data?.runInvocation;
-  const { data: statsData, dataUpdatedAt: statsDataUpdatedAt } =
-    useGetWorkflowRunStats(service, workflowId, scope, runInvocation?.id, {
+  const stats = useGetWorkflowRunStats(
+    service,
+    workflowId,
+    scope,
+    runInvocation?.id,
+    {
       enabled:
         Boolean(service) && Boolean(workflowId) && Boolean(runInvocation?.id),
       refetchOnMount: true,
       refetchOnWindowFocus: false,
       staleTime: 0,
-    });
+    },
+  );
+  const { data: statsData, dataUpdatedAt: statsDataUpdatedAt } = stats;
   const isWorkflow = serviceMetadata?.ty === 'Workflow';
   const isUnavailable = !isServicePending && (!serviceMetadata || !isWorkflow);
   const error = serviceError ?? runError;
@@ -104,12 +112,20 @@ function Component() {
             service={service}
             serviceKey={workflowId}
             serviceType="Workflow"
+            links="service"
             showHandler={false}
             variant="header"
             className="min-w-0 flex-[0_1_auto]"
           />
         </InvocationStatusHeader>
         {data && !runInvocation && <WorkflowRunUnavailableBanner />}
+        {runInvocation && (
+          <QueryErrorNotice
+            label="Workflow statistics"
+            query={stats}
+            className="mx-5 mt-2 max-md:mx-4"
+          />
+        )}
         {(runInvocation || statsData) && (
           <CardGrid
             distribution={runInvocation && statsData?.state ? '5-4-2' : 'equal'}
@@ -168,6 +184,8 @@ function Component() {
             data={data}
             error={error}
             isPending={isRunPending}
+            isFetching={isRunFetching}
+            onRefresh={() => void refetchRun()}
           />
         )}
       </div>

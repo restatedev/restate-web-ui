@@ -32,6 +32,19 @@ import {
   useSnapshotTime,
 } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
+import {
+  createPath,
+  resolvePath,
+  type To,
+  useHref,
+  useLocation,
+  useNavigate,
+} from 'react-router';
+import {
+  ResetWidths,
+  TableColumns,
+  type TableColumnSelection,
+} from './TableColumns';
 import { Cell, Row, spacerCellStyles, type RowDataAttributes } from './Row';
 import { Column, TableHeader, TableBody } from './Table';
 import { getNextSortDescriptor } from './sort';
@@ -46,6 +59,9 @@ import {
 } from './keys';
 import {
   readColumnWidths,
+  readHiddenColumns,
+  resetColumnWidths,
+  saveHiddenColumns,
   saveColumnWidths,
   type ColumnWidths,
 } from './columnWidthsStorage';
@@ -61,6 +77,7 @@ import {
 export interface PanelTableColumn<TId extends string = string> {
   id: TId;
   name: ReactNode;
+  menuLabel?: string;
   numeric?: boolean;
   isRowHeader?: boolean;
   allowsSorting?: boolean;
@@ -91,6 +108,9 @@ export interface PanelTableProps<
   sortDescriptor?: SortDescriptor;
   onSortChange?: (descriptor: SortDescriptor | undefined) => void;
   columnWidthsStorageKey?: string;
+  allowColumnSelection?: boolean;
+  columnSelection?: TableColumnSelection;
+  getRowHref?: (id: Key) => To | undefined;
   columns: PanelTableColumn<TColId>[];
   items: T[];
   listKey?: string;
@@ -121,14 +141,7 @@ export interface PanelTableProps<
 }
 
 const SELECTION_WIDTH = 36;
-
-function isFlexible(col: PanelTableColumn) {
-  if (typeof col.width === 'number') return false;
-  return (
-    col.defaultWidth == null ||
-    (typeof col.defaultWidth === 'string' && col.defaultWidth.endsWith('fr'))
-  );
-}
+const SETTINGS_WIDTH = 36;
 
 function toNumericWidths(widths: Map<Key, number | string>) {
   const numericWidths = new Map<Key, number>();
@@ -153,10 +166,10 @@ const stickyHeaderRenderer: CollectionRenderer = {
 const styles = tv({
   slots: {
     stickyHeaderWrapper:
-      'sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)+0.5rem-var(--cp-toolbar-tuck,0px))] z-40 mx-2 mt-[calc(0.5rem+var(--cp-toolbar-tuck,0px))] -mb-9 h-9',
+      'sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)+0.5rem-var(--cp-toolbar-tuck,0px))] z-40 mx-2 mt-[calc(0.5rem+var(--cp-toolbar-tuck,0px))] -mb-9 flex h-9 items-center',
     stickyHeaderBackdrop:
-      'pointer-events-none absolute inset-0 rounded-xl border border-default bg-linear-to-b from-(--sheen-emphasis)/70 to-muted/80 shadow-[inset_0_2px_0_0_--theme(--box-shadow-color-edge/95%),0_2px_5px_-1px_--theme(--box-shadow-color-default/8%),0_4px_10px_-3px_--theme(--box-shadow-color-default/6%)] backdrop-blur-3xl backdrop-saturate-200 supports-[-moz-appearance:none]:bg-muted supports-[-moz-appearance:none]:backdrop-filter-none',
-    stickyHeaderContent: 'relative h-full w-full overflow-hidden',
+      'pointer-events-none absolute inset-0 rounded-xl border border-default bg-subtle bg-linear-to-b from-(--sheen-emphasis)/70 to-muted/80 shadow-[inset_0_2px_0_0_--theme(--box-shadow-color-edge/95%),0_2px_5px_-1px_--theme(--box-shadow-color-default/8%),0_4px_10px_-3px_--theme(--box-shadow-color-default/6%)]',
+    stickyHeaderContent: 'relative h-full min-w-0 flex-1 overflow-hidden',
     stickyHeaderScroll:
       'relative h-full [scrollbar-width:none] overflow-x-auto overflow-y-hidden in-data-scroll-end:mask-r-from-[calc(100%-3.5rem)] in-data-scroll-end:mask-r-to-[calc(100%-1.75rem)] in-data-scroll-start:mask-l-from-[calc(100%-3.5rem)] in-data-scroll-start:mask-l-to-[calc(100%-1.75rem)] [&::-webkit-scrollbar]:hidden',
     stickyHeaderTable: 'w-full border-separate border-spacing-0',
@@ -184,10 +197,14 @@ const styles = tv({
   },
 });
 
-export function PanelTable<
+type PanelTableViewProps<
   T extends { id: string },
-  TColId extends string = string,
->(props: PanelTableProps<T, TColId>) {
+  C extends string,
+> = PanelTableProps<T, C> & { areLoadingRowsHidden: boolean };
+
+export function PanelTable<T extends { id: string }, C extends string = string>(
+  props: PanelTableProps<T, C>,
+) {
   const isWaiting = Boolean(props.isLoading || props.isPartial);
   const snapshotTime = useSnapshotTime();
   const { value, isHeld, isSlow } = useHeldWhileLoading(
@@ -195,29 +212,98 @@ export function PanelTable<
     isWaiting,
     { hasSkeletonRows: Boolean(props.isLoading) },
   );
-  const contentProps = isHeld
-    ? {
-        ...value.props,
-        sortDescriptor: props.sortDescriptor,
-        onSortChange: props.onSortChange,
-        selectedKeys: props.selectedKeys,
-        onSelectionChange: undefined,
-        toolbar: props.toolbar,
-      }
-    : { ...props, isLoading: props.isLoading || (isWaiting && !isSlow) };
+  const viewProps: PanelTableViewProps<T, C> = {
+    ...(isHeld
+      ? {
+          ...value.props,
+          sortDescriptor: props.sortDescriptor,
+          onSortChange: props.onSortChange,
+          selectedKeys: props.selectedKeys,
+          onSelectionChange: undefined,
+          toolbar: props.toolbar,
+        }
+      : { ...props, isLoading: props.isLoading || (isWaiting && !isSlow) }),
+    areLoadingRowsHidden: !isSlow,
+  };
+  const { getRowHref, columnWidthsStorageKey } = viewProps;
 
   return (
     <SnapshotTimeProvider lastSnapshot={value.snapshotTime}>
-      <PanelTableContent {...contentProps} areLoadingRowsHidden={!isSlow} />
+      {getRowHref ? (
+        <RoutedTable
+          key={columnWidthsStorageKey}
+          {...viewProps}
+          getRowHref={getRowHref}
+        />
+      ) : (
+        <PanelTableView key={columnWidthsStorageKey} {...viewProps} />
+      )}
     </SnapshotTimeProvider>
   );
 }
 
-function PanelTableContent<
+function RoutedTable<T extends { id: string }, C extends string>({
+  getRowHref,
+  onRowAction,
+  ...props
+}: PanelTableViewProps<T, C> & { getRowHref: (id: Key) => To | undefined }) {
+  const navigate = useNavigate();
+  const base = useHref('/');
+  const { pathname } = useLocation();
+  const origin = useRef<'row' | 'new-tab' | 'control'>('row');
+  const capture = (event: React.MouseEvent | React.KeyboardEvent) => {
+    const { target } = event;
+    if (
+      target instanceof Element &&
+      target.closest(
+        'a,button,input,label,select,textarea,[role="button"],[role="link"],[contenteditable]',
+      )
+    ) {
+      origin.current = 'control';
+      return;
+    }
+    if (
+      event.type === 'click' &&
+      !event.isTrusted &&
+      origin.current === 'new-tab'
+    )
+      return;
+    origin.current = event.metaKey || event.ctrlKey ? 'new-tab' : 'row';
+  };
+  return (
+    <PanelTableView
+      {...props}
+      captureModifier={capture}
+      onRowAction={(key) => {
+        const action = origin.current;
+        origin.current = 'row';
+        if (action === 'control') return;
+        const to = getRowHref(key);
+        if (!to) {
+          onRowAction?.(key);
+          return;
+        }
+        if (action === 'new-tab') {
+          const path = createPath(resolvePath(to, pathname));
+          window.open(base.replace(/\/$/, '') + path, '_blank', 'noopener');
+        } else {
+          void navigate(to, {
+            preventScrollReset: typeof to === 'object' && !to.pathname,
+          });
+        }
+      }}
+    />
+  );
+}
+
+function PanelTableView<
   T extends { id: string },
   TColId extends string = string,
 >({
-  columns,
+  columns: allColumns,
+  allowColumnSelection,
+  columnSelection,
+  captureModifier,
   items,
   listKey,
   renderCell,
@@ -257,9 +343,29 @@ function PanelTableContent<
   caption,
   footer,
   ...ariaProps
-}: PanelTableProps<T, TColId> & {
-  areLoadingRowsHidden?: boolean;
+}: PanelTableViewProps<T, TColId> & {
+  captureModifier?: (event: React.MouseEvent | React.KeyboardEvent) => void;
 }) {
+  const localSelection = allowColumnSelection && !columnSelection;
+  const [hidden, setHidden] = useState(() =>
+    localSelection && columnWidthsStorageKey
+      ? readHiddenColumns(columnWidthsStorageKey)
+      : new Set<string>(),
+  );
+  const sortedColumn = sortDescriptor?.column;
+  const columns = useMemo(
+    () =>
+      !localSelection || hidden.size === 0
+        ? allColumns
+        : allColumns.filter(
+            ({ id, isRowHeader, hideLabel }) =>
+              isRowHeader ||
+              hideLabel ||
+              id === sortedColumn ||
+              !hidden.has(id),
+          ),
+    [localSelection, allColumns, hidden, sortedColumn],
+  );
   const ariaLabel = ariaProps['aria-label'];
   const isVirtualized = virtualized && items.length > 0;
   const {
@@ -283,6 +389,55 @@ function PanelTableContent<
     columnWidthsStorageKey
       ? readColumnWidths(columnWidthsStorageKey)
       : new Map(),
+  );
+  const [widthVersion, setWidthVersion] = useState(0);
+  const resetWidths = () => {
+    if (columnWidthsStorageKey) resetColumnWidths(columnWidthsStorageKey);
+    setSavedWidths(new Map());
+    setWidthVersion((version) => version + 1);
+  };
+  const controls =
+    columnSelection || localSelection ? (
+      <TableColumns
+        selection={columnSelection}
+        columns={allColumns}
+        hidden={hidden}
+        locked={
+          columnSelection
+            ? columnSelection.selected.length === 1
+              ? columnSelection.selected[0]
+              : undefined
+            : sortedColumn?.toString()
+        }
+        onHiddenChange={(next) => {
+          setHidden(next);
+          if (columnWidthsStorageKey)
+            saveHiddenColumns(columnWidthsStorageKey, next);
+        }}
+        onResetWidths={savedWidths.size ? resetWidths : undefined}
+      />
+    ) : savedWidths.size ? (
+      <ResetWidths onReset={resetWidths} />
+    ) : null;
+  const lastColumn = columns.at(-1);
+  const actionWidth =
+    controls && lastColumn?.hideLabel ? lastColumn.width : undefined;
+  const actionId = actionWidth ? lastColumn?.id : undefined;
+  const settingsWidth = actionWidth ?? (controls ? SETTINGS_WIDTH : 0);
+  const endInset = actionWidth ? 0 : settingsWidth;
+  const rightSpacerWidth =
+    columnWidths.get(columnKey(RIGHT_SPACER_ID)) ?? SPACER_WIDTH + endInset;
+  const measureWidths = useCallback(
+    (element: HTMLElement) => {
+      const widths = measureColumnWidths(element, endInset);
+      if (actionWidth && actionId) widths.set(columnKey(actionId), actionWidth);
+      return widths;
+    },
+    [actionWidth, actionId, endInset],
+  );
+  const headerColumns = useMemo(
+    () => (actionWidth ? columns.slice(0, -1) : columns),
+    [columns, actionWidth],
   );
   const isResizingRef = useRef(false);
   const [stickyHeaderScrollEl, setStickyHeaderScrollEl] =
@@ -330,18 +485,22 @@ function PanelTableContent<
           observed.add(element);
           observer.observe(element);
         });
-      if (dataTableScrollEl) {
-        syncDataTableColumns(stickyHeaderScrollEl, dataTableScrollEl);
-      }
+      const next = measureWidths(stickyHeaderScrollEl);
+      if (dataTableScrollEl) syncDataTableColumns(dataTableScrollEl, next);
       if (isResizingRef.current) return;
-      const next = measureColumnWidths(stickyHeaderScrollEl);
       setColumnWidths((prev) => keepIfSame(prev, next));
     };
     const observer = new ResizeObserver(update);
     observer.observe(stickyHeaderScrollEl);
     update();
     return () => observer.disconnect();
-  }, [dataTableScrollEl, stickyHeaderScrollEl]);
+  }, [
+    dataTableScrollEl,
+    stickyHeaderScrollEl,
+    widthVersion,
+    headerColumns,
+    measureWidths,
+  ]);
 
   const shownListKey = useRef(listKey);
   useLayoutEffect(() => {
@@ -368,10 +527,9 @@ function PanelTableContent<
     (widths: Map<Key, number | string>) => {
       isResizingRef.current = false;
       if (stickyHeaderScrollEl) {
-        const next = measureColumnWidths(stickyHeaderScrollEl);
+        const next = measureWidths(stickyHeaderScrollEl);
         setColumnWidths((prev) => keepIfSame(prev, next));
       }
-      if (!columnWidthsStorageKey) return;
       const resizedWidths: ColumnWidths = new Map();
       toNumericWidths(widths).forEach((size, key) => {
         const columnId = fromColumnKey(key);
@@ -385,10 +543,12 @@ function PanelTableContent<
         }
       });
       if (resizedWidths.size > 0) {
-        setSavedWidths(saveColumnWidths(columnWidthsStorageKey, resizedWidths));
+        setSavedWidths((previous) => new Map([...previous, ...resizedWidths]));
+        if (columnWidthsStorageKey)
+          saveColumnWidths(columnWidthsStorageKey, resizedWidths);
       }
     },
-    [columns, columnWidthsStorageKey, stickyHeaderScrollEl],
+    [columns, columnWidthsStorageKey, stickyHeaderScrollEl, measureWidths],
   );
 
   const selectableItems = useMemo(() => {
@@ -467,11 +627,11 @@ function PanelTableContent<
       {
         id: RIGHT_SPACER_ID,
         name: '',
-        width: SPACER_WIDTH,
+        width: rightSpacerWidth,
         hideLabel: true,
       },
     ],
-    [columns],
+    [columns, rightSpacerWidth],
   );
 
   const leadingColumn = (
@@ -518,9 +678,9 @@ function PanelTableContent<
     variant: 'stickyHeader' | 'dataTable',
     cols: PanelTableColumn[],
   ) => {
-    const lastFlexibleIndex = cols.findLastIndex(isFlexible);
-    return cols.map((col, index) => {
-      const allowsResizing = index < lastFlexibleIndex;
+    return cols.map((col) => {
+      const allowsResizing =
+        variant === 'stickyHeader' && col.width === undefined && !col.hideLabel;
       const savedWidth = allowsResizing ? savedWidths.get(col.id) : undefined;
       const synced = columnWidths.get(columnKey(col.id));
       const isFixed = typeof col.width === 'number';
@@ -567,7 +727,7 @@ function PanelTableContent<
   const dataTableColumnWidths = useMemo(() => {
     const widths = new Map<Key, number>(columnWidths);
     widths.set(columnKey(LEFT_SPACER_ID), SPACER_WIDTH);
-    widths.set(columnKey(RIGHT_SPACER_ID), SPACER_WIDTH);
+    widths.set(columnKey(RIGHT_SPACER_ID), rightSpacerWidth);
     if (dataTableSelectionWidth && !widths.has(SELECTION_COLUMN_KEY)) {
       widths.set(SELECTION_COLUMN_KEY, dataTableSelectionWidth);
     }
@@ -581,7 +741,7 @@ function PanelTableContent<
       );
     }
     return widths;
-  }, [columnWidths, columns, dataTableSelectionWidth]);
+  }, [columnWidths, columns, dataTableSelectionWidth, rightSpacerWidth]);
   const dataTableWidth = useMemo(() => {
     let total = 0;
     for (const width of dataTableColumnWidths.values()) total += width;
@@ -611,7 +771,7 @@ function PanelTableContent<
       }
       x += width;
     }
-    const total = Math.ceil(x + SPACER_WIDTH);
+    const total = Math.ceil(x + rightSpacerWidth);
     const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${total}' height='${height}'><g fill='black'>${shapes.join('')}</g></svg>`;
     return {
       '--panel-table-skeleton': `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
@@ -623,6 +783,7 @@ function PanelTableContent<
     dataTableSelectionWidth,
     columns,
     columnWidths,
+    rightSpacerWidth,
   ]);
   const bodyHeadingStyle = {
     '--panel-table-body-heading-height': `${bodyHeadingHeight}px`,
@@ -719,6 +880,7 @@ function PanelTableContent<
         >
           <div ref={setStickyHeaderScrollEl} className={stickyHeaderScroll()}>
             <ResizableTableContainer
+              key={widthVersion}
               onResizeStart={handleResizeStart}
               onResizeEnd={handleResizeEnd}
             >
@@ -733,18 +895,18 @@ function PanelTableContent<
                   className={stickyHeaderTable()}
                 >
                   <TableHeader className={stickyHeaderInner()}>
-                    {renderColumns('stickyHeader', columns)}
+                    {renderColumns('stickyHeader', headerColumns)}
                   </TableHeader>
                   <AriaTableBody
                     {...tableBodyKeyProps}
                     items={stickyHeaderItems}
-                    dependencies={[columns]}
+                    dependencies={[headerColumns]}
                   >
                     {(row) => (
                       <Row
                         id={row.id}
-                        columns={columns}
-                        dependencies={[columns]}
+                        columns={headerColumns}
+                        dependencies={[headerColumns]}
                         className="hidden"
                       >
                         {(col) => <Cell key={col.id} />}
@@ -756,6 +918,14 @@ function PanelTableContent<
             </ResizableTableContainer>
           </div>
         </ScrollEdgeButtons>
+        {settingsWidth > 0 && (
+          <div
+            className="relative flex shrink-0 justify-center"
+            style={{ width: settingsWidth }}
+          >
+            {controls}
+          </div>
+        )}
       </div>
       {toolbar && (
         <div
@@ -779,6 +949,9 @@ function PanelTableContent<
         <div
           ref={setDataTableScrollEl}
           data-panel-table-body-scroll
+          onClickCapture={captureModifier}
+          onPointerDownCapture={captureModifier}
+          onKeyDownCapture={captureModifier}
           style={bodyHeadingStyle}
           className={dataTableScroll({ className: bodyContainerClassName })}
         >

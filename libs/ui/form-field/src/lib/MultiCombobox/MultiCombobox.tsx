@@ -112,10 +112,12 @@ export interface MultiSelectProps<T extends object> extends Omit<
   onInputSubmit?: (value: string) => boolean;
   renderOption?: (item: T) => ReactNode;
   renderEmptyState?: (inputValue: string) => React.ReactNode;
+  inputSubmitLabel?: (inputValue: string) => string | undefined;
   children?: (props: MultiSelectTagProps<T>) => ReactNode;
   MenuTrigger?: ComponentType<unknown>;
   label: string;
   placeholder?: string;
+  compactPlaceholder?: string;
   ref?: RefObject<HTMLInputElement | null>;
   prefix?: ReactNode;
   inputPrefix?: ReactNode;
@@ -225,9 +227,11 @@ export function FormFieldMultiCombobox<
   optionClassName,
   name,
   renderEmptyState,
+  inputSubmitLabel,
   children = DefaultTag,
   MenuTrigger = DefaultMenuTrigger,
   placeholder,
+  compactPlaceholder,
   ref,
   prefix,
   inputPrefix,
@@ -270,6 +274,8 @@ export function FormFieldMultiCombobox<
   const tagGroupRef = useRef<HTMLDivElement | null>(null);
   const tagActionRef = useRef<HTMLDivElement | null>(null);
   const comboBoxRef = useRef<HTMLDivElement | null>(null);
+  const placeholderMeasureRef = useRef<HTMLSpanElement | null>(null);
+  const [isPlaceholderClipped, setIsPlaceholderClipped] = useState(false);
   const overflowMeasureRef = useRef<HTMLSpanElement | null>(null);
   const tagWidthCacheRef = useRef(new Map<string, number>());
   const [editedTag, setEditedTag] = useState<{
@@ -305,6 +311,10 @@ export function FormFieldMultiCombobox<
     [fieldState.inputValue, filter, items],
   );
 
+  const enterLabel =
+    !availableItems.length && fieldState.inputValue.trim() && onInputSubmit
+      ? inputSubmitLabel?.(fieldState.inputValue.trim())
+      : undefined;
   const onRemove = useCallback(
     (key: Key) => {
       if (canRemoveItem && !canRemoveItem?.(key)) {
@@ -375,21 +385,11 @@ export function FormFieldMultiCombobox<
   };
 
   const deleteLast = useCallback(() => {
-    if (selectedList.items.length === 0) {
-      return;
-    }
-
-    const lastKey = selectedList.items[selectedList.items.length - 1];
-    if (lastKey && (!canRemoveItem || canRemoveItem(lastKey.id))) {
-      selectedList.remove(lastKey.id);
-      onItemRemove?.(lastKey.id);
-    }
-
-    setFieldState({
-      inputValue: '',
-      selectedKey: null,
-    });
-  }, [selectedList, onItemRemove, canRemoveItem]);
+    const item = tagItems.findLast(
+      ({ id }) => !canRemoveItem || canRemoveItem(id),
+    );
+    if (item) onRemove(item.id);
+  }, [tagItems, canRemoveItem, onRemove]);
 
   const onKeyDownCapture = useCallback(
     (e: KeyboardEvent<HTMLInputElement>) => {
@@ -455,6 +455,11 @@ export function FormFieldMultiCombobox<
     const root = rootRef.current;
     const tagGroup = tagGroupRef.current;
     const comboBox = comboBoxRef.current;
+    const measure = placeholderMeasureRef.current;
+    const input = inputRef.current;
+    if (measure && input) {
+      setIsPlaceholderClipped(measure.scrollWidth > input.clientWidth);
+    }
     const overflowMeasure = overflowMeasureRef.current;
     const view = root?.ownerDocument.defaultView;
     if (!root || !tagGroup || !comboBox || !overflowMeasure || !view) {
@@ -536,7 +541,13 @@ export function FormFieldMultiCombobox<
 
   useLayoutEffect(() => {
     updateAutomaticMaxVisibleTags();
-  }, [automaticMaxVisibleTags, editedTag, updateAutomaticMaxVisibleTags]);
+  }, [
+    automaticMaxVisibleTags,
+    editedTag,
+    placeholder,
+    compactPlaceholder,
+    updateAutomaticMaxVisibleTags,
+  ]);
 
   useEffect(() => {
     if (maxVisibleTags !== 'auto') {
@@ -552,6 +563,10 @@ export function FormFieldMultiCombobox<
 
     const observer = new view.ResizeObserver(updateAutomaticMaxVisibleTags);
     observer.observe(root);
+    if (placeholderMeasureRef.current) {
+      observer.observe(placeholderMeasureRef.current);
+      if (inputRef.current) observer.observe(inputRef.current);
+    }
     observer.observe(tagGroup);
     if (comboBoxRef.current) observer.observe(comboBoxRef.current);
     if (tagActionRef.current) observer.observe(tagActionRef.current);
@@ -569,7 +584,12 @@ export function FormFieldMultiCombobox<
       observer.disconnect();
       editObserver.disconnect();
     };
-  }, [automaticMaxVisibleTags, maxVisibleTags, updateAutomaticMaxVisibleTags]);
+  }, [
+    automaticMaxVisibleTags,
+    maxVisibleTags,
+    compactPlaceholder,
+    updateAutomaticMaxVisibleTags,
+  ]);
 
   const resolvedMaxVisibleTags =
     maxVisibleTags === 'auto' ? automaticMaxVisibleTags : maxVisibleTags;
@@ -640,9 +660,21 @@ export function FormFieldMultiCombobox<
           }}
           aria-describedby={tagGroupId}
           onKeyDownCapture={onKeyDownCapture}
-          placeholder={placeholder}
+          placeholder={
+            isPlaceholderClipped && compactPlaceholder
+              ? compactPlaceholder
+              : placeholder
+          }
           type="search"
         />
+        {enterLabel && (
+          <span
+            role="status"
+            className="shrink-0 pr-1 text-xs whitespace-nowrap text-subtle @max-[19rem]/filters:sr-only"
+          >
+            {enterLabel} ↵
+          </span>
+        )}
       </div>
 
       {availableItems.length > 0 && (
@@ -698,6 +730,15 @@ export function FormFieldMultiCombobox<
       >
         <Label className="sr-only">{label}</Label>
 
+        {maxVisibleTags === 'auto' && compactPlaceholder && placeholder && (
+          <span
+            aria-hidden="true"
+            ref={placeholderMeasureRef}
+            className="invisible absolute max-w-full overflow-hidden pr-6 text-sm whitespace-nowrap"
+          >
+            {placeholder}
+          </span>
+        )}
         {inputFirst && comboBox}
         <TagFocusManager
           ref={tagGroupRef}

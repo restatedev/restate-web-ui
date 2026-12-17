@@ -1,7 +1,17 @@
 import userEvent from '@testing-library/user-event';
 import type { Invocation, Service } from '@restate/data-access-admin-api-spec';
-import { fireEvent, render, screen } from '@testing-library/react';
+import {
+  fireEvent,
+  render as renderComponent,
+  screen,
+} from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router';
 import { Status } from './Status';
+
+function render(ui: ReactElement) {
+  return renderComponent(ui, { wrapper: MemoryRouter });
+}
 
 const apiHooks = vi.hoisted(() => ({
   useGetPausedError: vi.fn(),
@@ -829,7 +839,9 @@ describe('attempts left', () => {
     await user.hover(screen.getByText('Backing off'));
 
     expect(
-      await screen.findByText('10 of 70 attempts failed · then pauses'),
+      await screen.findByText(
+        '10 of 70 attempts failed · 60 attempts left · then pauses',
+      ),
     ).toBeTruthy();
     expect(screen.queryByText('Failed attempts')).toBeNull();
   });
@@ -858,6 +870,53 @@ describe('kind of the last error', () => {
 
     expect(screen.getByRole('button', { name: 'Handler error' })).toBeTruthy();
     expect(screen.queryByText(/3rd/)).toBeNull();
+  });
+
+  it('keeps the retry outcome alongside a confirmed mismatch and links to the command', async () => {
+    services = payments(DEFAULT_POLICY);
+    render(
+      <Status
+        density="fit"
+        invocation={{
+          ...heldUp('backing-off', 'RT0016'),
+          target_service_name: 'Payments',
+          target_handler_name: 'charge',
+          last_failure: 'Journal mismatch during replay',
+          last_failure_related_command_index: 3,
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Journal mismatch' }));
+    expect(await screen.findByText(/Needs a code fix/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        '3 of 70 attempts failed · 67 attempts left · then pauses',
+      ),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole('link', { name: 'Go to command #3' })
+        .getAttribute('href'),
+    ).toBe('/invocations/inv-backing-off#command-3');
+  });
+
+  it('opens the invocation when only the entry index is known', async () => {
+    render(
+      <Status
+        invocation={{
+          ...heldUp('backing-off', 'RT0007'),
+          last_failure: 'Connection closed',
+          last_failure_related_entry_index: 5,
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /3rd attempt/ }));
+    expect(
+      (
+        await screen.findByRole('link', { name: 'Open invocation' })
+      ).getAttribute('href'),
+    ).toBe('/invocations/inv-backing-off');
+    expect(screen.queryByText(/code fix/)).toBeNull();
   });
 
   it('names a journal mismatch in the paused error chip', () => {
@@ -909,6 +968,8 @@ describe('kind of the last error', () => {
 
     expect(await screen.findByText('Deployment is unreachable')).toBeTruthy();
     expect(screen.getByText('Last failure')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Go to command #1' })).toBeTruthy();
+    expect(screen.queryByText(/code fix/)).toBeNull();
     expect(screen.queryByText(/Journal mismatch/)).toBeNull();
     expect(screen.getByText('Mismatch')).toBeTruthy();
   });

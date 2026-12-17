@@ -1,7 +1,6 @@
 export * from './lib/service.route';
 export {
   DEPLOYMENT_INVOCATION_COLUMNS,
-  InvocationsPanelTable,
   SERVICE_INVOCATION_COLUMNS,
 } from './lib/InvocationsPanelTable';
 export {
@@ -12,7 +11,5 @@ export {
   useIsDeprecatedDeployment,
 } from './lib/ServiceCards';
 export { useInvocationsTab } from './lib/useInvocationsTab';
-export { InvocationsStatusSummary } from './lib/InvocationsStatusSummary';
-export { ViewInInvocationsLink } from './lib/ViewInInvocationsLink';
-export { InvocationsTabToolbar } from './lib/InvocationsTabToolbar';
+export { InvocationsTab } from './lib/InvocationsTab';
 export { InvocationsTabLabel } from './lib/InvocationsTabLabel';

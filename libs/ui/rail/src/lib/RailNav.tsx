@@ -20,6 +20,7 @@ import { Link } from '@restate/ui-link';
 import { Skeleton } from '@restate/ui-loading';
 import { tv } from '@restate/util-styles';
 import {
+  HiddenRailSelection,
   matchesRailSearch,
   RailSearchButton,
   RailSearchField,
@@ -52,7 +53,7 @@ const styles = tv({
     empty: 'px-2.5 py-1 text-0.5xs text-subtle',
     loadingRow: 'flex h-7 items-center px-2.5',
     picker:
-      'max-w-full min-w-0 self-start max-[28rem]:w-full max-[28rem]:justify-between',
+      'max-w-full min-w-0 self-start max-[28rem]:w-full max-[28rem]:shrink max-[28rem]:justify-between',
     pickerLabel: 'min-w-0 truncate',
   },
 });
@@ -185,7 +186,20 @@ export function RailNav({
             }
           >
             {index === 0 && (
-              <RailSearchField search={search} label={searchLabel} />
+              <>
+                <RailSearchField search={search} label={searchLabel} />
+                <HiddenRailSelection
+                  search={search}
+                  count={
+                    selectedId &&
+                    !matches.some(({ visible }) =>
+                      visible.some(({ id }) => id === selectedId),
+                    )
+                      ? 1
+                      : 0
+                  }
+                />
+              </>
             )}
             {visible.length > 0 && (
               <nav aria-label={group.title} className={s.list()}>

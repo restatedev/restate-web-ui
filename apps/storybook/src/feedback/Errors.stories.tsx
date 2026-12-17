@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { userEvent, within } from 'storybook/test';
-import { ErrorBanner, InlineError } from '@restate/ui-error';
+import { expect, fn, userEvent, within } from 'storybook/test';
+import { ErrorBanner, InlineError, QueryErrorNotice } from '@restate/ui-error';
 import { RestateError } from '@restate/util-errors';
 
 const meta = {
@@ -42,6 +42,55 @@ export const Transient: Story = {
 
 export const Inline: Story = {
   render: () => <InlineError>Couldn't load the journal.</InlineError>,
+};
+
+const failedQuery = {
+  data: undefined,
+  dataUpdatedAt: 0,
+  error: new Error('The server did not respond.'),
+  isFetching: false,
+  refetch: fn(async () => undefined),
+};
+
+export const FirstLoadFailed: Story = {
+  render: () => (
+    <QueryErrorNotice label="the VQueue summary" query={failedQuery} />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Retry the VQueue summary' }),
+    );
+    await expect(failedQuery.refetch).toHaveBeenCalled();
+  },
+};
+
+const cachedQuery = {
+  ...failedQuery,
+  data: { interactions: 8 },
+  dataUpdatedAt: Date.parse('2026-12-16T08:12:34Z'),
+};
+
+export const RefreshFailed: Story = {
+  render: () => (
+    <QueryErrorNotice label="Workflow statistics" query={cachedQuery} />
+  ),
+};
+
+export const RetryingRefresh: Story = {
+  render: () => (
+    <QueryErrorNotice
+      label="Workflow statistics"
+      query={{ ...cachedQuery, isFetching: true }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('button', {
+        name: 'Retrying Workflow statistics',
+      }),
+    ).toBeDisabled();
+  },
 };
 
 export const RestateErrorWithDetails: Story = {

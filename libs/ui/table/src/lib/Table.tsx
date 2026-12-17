@@ -90,11 +90,11 @@ const resizerStyles = tv({
 });
 
 const columnStyles = tv({
-  base: 'py-2 text-sm font-semibold text-secondary focus-within:z-20 [&:hover]:z-20 [&:not(:last-child)_.resizer]:translate-x-[10px]',
+  base: 'py-2 text-sm font-semibold text-secondary focus-within:z-20 [&:hover]:z-20 [&:last-child_.resizer]:w-2.5 [&:not(:last-child)_.resizer]:translate-x-[10px]',
   variants: {
     numeric: {
       true: 'text-right',
-      false: 'pl-2 text-start last:pr-2',
+      false: 'pl-2 text-start last:pr-2 [&:last-child_.resizer]:-right-2',
     },
     allowsSorting: {
       true: 'cursor-pointer',

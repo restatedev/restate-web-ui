@@ -34,7 +34,7 @@ export function useSchema() {
     return [
       {
         id: 'id',
-        label: 'Invocation Id',
+        label: 'Invocation ID',
         operations: [{ value: 'EQUALS', label: 'is' }],
         type: 'STRING',
       },

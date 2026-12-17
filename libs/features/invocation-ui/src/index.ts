@@ -12,7 +12,10 @@ export * from './lib/VqueueEntryCell';
 export { getSearchParams } from '@restate/util-panel';
 export { Target } from '@restate/features-service-target';
 export * from './lib/Status';
-export { getInvocationCodeErrorKind } from './lib/lastErrorKind';
+export {
+  getInvocationCodeErrorKind,
+  getJournalErrorKind,
+} from './lib/lastErrorKind';
 export { LastErrorKindNote } from './lib/LastErrorKindNote';
 export * from './lib/StatusTimeline';
 export { Retention } from './lib/Retention';
@@ -51,3 +54,4 @@ export {
   useRetryLimit,
   type RetryLimit,
 } from './lib/retryLimit';
+export * from './lib/KeyInvocationsToolbar';

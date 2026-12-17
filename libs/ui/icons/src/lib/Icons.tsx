@@ -36,6 +36,7 @@ import {
   ArrowLeft,
   ChevronLeft,
   Settings,
+  SlidersVertical,
   TableProperties,
   ChevronsLeftRightEllipsis,
   Timer,
@@ -152,6 +153,7 @@ import { SidebarPanel } from './custom-icons/SidebarPanel';
 export const enum IconName {
   Settings = 'Settings',
   Invocation = 'Invocation',
+  SlidersVertical = 'SlidersVertical',
   TableProperties = 'TableProperties',
   ChevronDown = 'ChevronDown',
   ChevronRight = 'ChevronRight',
@@ -320,6 +322,7 @@ export type IconProps = IconsProps;
 
 const ICONS: Record<IconName, LucideIcon> = {
   [IconName.Settings]: Settings,
+  [IconName.SlidersVertical]: SlidersVertical,
   [IconName.TableProperties]: TableProperties,
   [IconName.ChevronDown]: ChevronDown,
   [IconName.Check]: Check,

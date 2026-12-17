@@ -66,7 +66,6 @@ const NO_SORT = 'none';
 
 const toolbarStyles = tv({
   slots: {
-    root: 'flex w-full min-w-0 flex-wrap items-start justify-end gap-2',
     form: 'min-w-0 flex-[1_1_10rem] max-sm:basis-32',
     refreshIcon: 'h-3.5 w-3.5',
   },
@@ -111,12 +110,11 @@ function InFlightInstancesExplainer() {
   return (
     <InlineTooltip
       variant="indicator-button"
-      title="Instances with in-flight invocations"
       ariaLabel="Explain which instances are listed"
       description={
-        <p className="max-w-72 text-xs leading-4 text-inverse-secondary">
-          This list shows instances while they have in-flight invocations. To
-          open any other instance, type its key in the filter and press Enter.
+        <p className="max-w-72 text-balance break-normal">
+          Only instances with in-flight invocations. To open another, type its
+          key and press Enter.
         </p>
       }
     >
@@ -141,6 +139,7 @@ const columns: PanelTableColumn<ColumnId>[] = [
   {
     id: 'backlog',
     name: 'Inbox',
+    numeric: true,
     allowsSorting: true,
     preferredSortDirection: 'descending',
     sortDirections: ['descending'],
@@ -164,7 +163,7 @@ const lockAcquiredColumn: PanelTableColumn<ColumnId> = {
 
 const backlogMeterStyles = tv({
   slots: {
-    root: 'flex w-full max-w-48 items-center gap-2 pr-2',
+    root: 'ml-auto flex w-full max-w-48 items-center gap-2',
     track:
       'flex h-3 min-w-0 flex-1 overflow-hidden rounded-lg border border-default bg-muted p-0.5',
     fill: 'h-full rounded-full outline-1 transition-[width]',
@@ -225,7 +224,7 @@ function LockHolderCell({
     return <span className="text-subtle">—</span>;
   }
   if (lockHolder.kind === 'invocation') {
-    return <InvocationId id={lockHolder.id} />;
+    return <InvocationId id={lockHolder.id} truncateInMiddle density="fit" />;
   }
   return (
     <div className="flex min-w-0 items-center gap-2">
@@ -296,6 +295,12 @@ export function VirtualObjectInstances({
     [committedFilters],
   );
   const hasFilters = filters.length > 0;
+  const clearFilters = hasFilters
+    ? () =>
+        setSearchParams(writeVirtualObjectFilters(searchParams, []), {
+          preventScrollReset: true,
+        })
+    : undefined;
   const openScope = filters.find(
     ({ field, operation }) => field === 'scope' && operation === 'EQUALS',
   )?.value;
@@ -402,74 +407,63 @@ export function VirtualObjectInstances({
   const toolbar = toolbarStyles({ isFetching: isInstancesFetching });
   return (
     <>
-      <ContentPanelToolbar variant="search">
-        <div className={toolbar.root()}>
-          {hasServiceNav && !isRailVisible && (
-            <RailNavPicker
-              groups={serviceGroups}
-              selectedId={service}
-              aria-label="Virtual Object"
-            />
-          )}
-          <Form
-            ref={formRef}
-            className={toolbar.form()}
-            onSubmit={(event) => {
-              event.preventDefault();
-              const next = writeVirtualObjectFilters(
-                searchParams,
-                filterQuery.items,
-              );
-              setSearchParams(next, { preventScrollReset: true });
-            }}
+      <ContentPanelToolbar variant="search" wrap>
+        {hasServiceNav && !isRailVisible && (
+          <RailNavPicker
+            groups={serviceGroups}
+            selectedId={service}
+            aria-label="Virtual Object"
+          />
+        )}
+        <Form
+          ref={formRef}
+          className={toolbar.form()}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const next = writeVirtualObjectFilters(
+              searchParams,
+              filterQuery.items,
+            );
+            setSearchParams(next, { preventScrollReset: true });
+          }}
+        >
+          <FilterBuilder
+            query={filterQuery}
+            schema={VIRTUAL_OBJECT_FILTER_SCHEMA}
+            multiple
           >
-            <FilterBuilder
-              query={filterQuery}
-              schema={VIRTUAL_OBJECT_FILTER_SCHEMA}
-              multiple
+            <AddFilterTrigger
+              variant="toolbar"
+              align="start"
+              placeholder="Filter, or open by key…"
+              title="Virtual Object filters"
+              disabled={!service}
+              onInputSubmit={openInstance}
+              inputSubmitLabel={() => 'Open object'}
+              onItemRemove={scheduleSubmit}
+              onClear={clearFilters}
+            />
+          </FilterBuilder>
+        </Form>
+        <Tooltip>
+          <TooltipTrigger>
+            <Button
+              type="button"
+              variant="icon"
+              aria-label={
+                isInstancesFetching
+                  ? 'Refreshing Virtual Objects'
+                  : 'Refresh Virtual Objects'
+              }
+              size="lg"
+              onClick={() => void refetchInstances()}
+              disabled={!service || isInstancesFetching}
             >
-              <AddFilterTrigger
-                variant="toolbar"
-                align="start"
-                placeholder="Filter, or open by key…"
-                title="Virtual Object filters"
-                disabled={!service}
-                onInputSubmit={openInstance}
-                onItemRemove={scheduleSubmit}
-                onClear={
-                  hasFilters
-                    ? () =>
-                        setSearchParams(
-                          writeVirtualObjectFilters(searchParams, []),
-                          {
-                            preventScrollReset: true,
-                          },
-                        )
-                    : undefined
-                }
-              />
-            </FilterBuilder>
-          </Form>
-          <Tooltip>
-            <TooltipTrigger>
-              <Button
-                type="button"
-                variant="icon"
-                aria-label={
-                  isInstancesFetching
-                    ? 'Refreshing Virtual Objects'
-                    : 'Refresh Virtual Objects'
-                }
-                size="lg"
-                onClick={() => void refetchInstances()}
-                disabled={!service || isInstancesFetching}
-              >
-                <Icon name={IconName.Retry} className={toolbar.refreshIcon()} />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent size="sm">Refresh Virtual Objects</TooltipContent>
-          </Tooltip>
-        </div>
+              <Icon name={IconName.Retry} className={toolbar.refreshIcon()} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent size="sm">Refresh Virtual Objects</TooltipContent>
+        </Tooltip>
       </ContentPanelToolbar>
       <ContentPanelBody>
         <RailLayout>
@@ -494,6 +488,7 @@ export function VirtualObjectInstances({
                   <PanelTable
                     aria-label="Virtual Object instances"
                     columns={visibleColumns}
+                    allowColumnSelection
                     columnWidthsStorageKey="virtual-object-instances-user-col-widths-v2"
                     items={items}
                     listKey={JSON.stringify([service, filters, sortParam])}
@@ -509,15 +504,13 @@ export function VirtualObjectInstances({
                     ]}
                     sortDescriptor={sortDescriptor}
                     onSortChange={handleBacklogSortChange}
-                    onRowAction={(rowId) => {
+                    getRowHref={(rowId) => {
                       const item = items.find(({ id }) => id === String(rowId));
                       if (item) {
-                        navigate(
-                          virtualObjectInstanceRouteHref(
-                            baseUrl,
-                            virtualObjectIdentity(service, item),
-                            searchParams,
-                          ),
+                        return virtualObjectInstanceRouteHref(
+                          baseUrl,
+                          virtualObjectIdentity(service, item),
+                          searchParams,
                         );
                       }
                     }}
@@ -538,6 +531,7 @@ export function VirtualObjectInstances({
                         />
                       ) : (
                         <EmptyState
+                          onClearFilters={clearFilters}
                           icon={
                             hasFilters
                               ? IconName.Search
@@ -557,7 +551,7 @@ export function VirtualObjectInstances({
                               ? 'Try adjusting the active filters.'
                               : listsFromStats
                                 ? 'Virtual Objects appear here once they have invocations. Type a key in the filter to open one.'
-                                : 'Virtual Objects appear here while they have in-flight invocations. Type a key in the filter to open one.'
+                                : 'Type a key in the filter and press Enter to open an instance.'
                           }
                         />
                       )
@@ -565,7 +559,7 @@ export function VirtualObjectInstances({
                     renderCell={(item, column) => {
                       if (column.id === 'backlog') {
                         return (
-                          <Cell>
+                          <Cell numeric>
                             <BacklogCell
                               backlog={item.backlog}
                               maxBacklog={maxBacklog}

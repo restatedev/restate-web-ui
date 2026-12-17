@@ -2,6 +2,7 @@ import { memo } from 'react';
 import {
   getInvocationStatusFromVqueue,
   getInvocationStatusLabel,
+  normalizeInvocationStatus,
   type Invocation,
   type InvocationComputedStatus2,
   type InvocationSummaryStage,
@@ -11,33 +12,30 @@ import { Chip, ChipSegment } from '@restate/ui-chip';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Cell } from '@restate/ui-table';
 import {
-  DateTooltip,
+  TableDate,
   TruncateTooltipTrigger,
   TruncateWithTooltip,
 } from '@restate/ui-tooltip';
-import { formatDurations, formatRoundedDuration } from '@restate/util-intl';
 import { useOnboarding } from '@restate/util-feature-flag';
-import {
-  useDurationSinceLastSnapshot,
-  useSnapshotTime,
-} from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
 import { serviceHref } from '@restate/util-panel';
 import { useRestateContext } from '@restate/features-restate-context';
 import { LimitKey, VQueueId } from '@restate/features-vqueue-ui';
 import { ServiceTarget, Target } from '@restate/features-service-target';
 import { InvocationId } from './InvocationId';
+import { InvocationDuration } from './InvocationDuration';
 import { InvocationStatusBadge, Status } from './Status';
-import { useInvocationTableLook } from './InvocationTableLook';
 
 export const INVOCATION_TABLE_COLUMN_CONFIG = {
-  id: { name: 'Id', defaultWidth: 170 },
+  id: { name: 'Invocation', defaultWidth: 170 },
   vqueue_id: { name: 'VQueue ID', defaultWidth: 170 },
   target: { name: 'Target', minWidth: 200 },
   target_handler_name: { name: 'Handler', defaultWidth: 180 },
   limit_key: { name: 'Limit key', defaultWidth: 160 },
   status: { name: 'Status', minWidth: 200 },
   created_at: { name: 'Created at', defaultWidth: 100 },
+  modified_at: { name: 'Modified at', defaultWidth: 100 },
+  duration: { name: 'Duration', defaultWidth: 110, numeric: true },
 } as const;
 
 export type InvocationTableColumnKey =
@@ -56,6 +54,9 @@ export interface InvocationTableRow {
   stage?: string;
   status?: string;
   created_at?: string;
+  modified_at?: string;
+  duration?: string;
+  completed_at?: string;
 }
 
 const invocationTableColumnKeys = new Set<string>(
@@ -119,8 +120,9 @@ function canonicalInvocationStatus(
     status: row.status,
   });
   if (vqueueStatus) return vqueueStatus;
-  return row.status && getInvocationStatusLabel(row.status)
-    ? (row.status as InvocationComputedStatus2)
+  const status = row.status && normalizeInvocationStatus(row.status);
+  return status && getInvocationStatusLabel(status)
+    ? (status as InvocationComputedStatus2)
     : undefined;
 }
 
@@ -134,14 +136,13 @@ function InvocationTableStatus({
   if (invocation) {
     return <Status invocation={invocation} density="fit" />;
   }
-  if (!row.status) {
-    return null;
-  }
   const status = canonicalInvocationStatus(row);
   if (status) {
     return <InvocationStatusBadge status={status} density="fit" />;
   }
-  return <Badge size="sm">{fallbackStatusLabel(row.status)}</Badge>;
+  return row.status ? (
+    <Badge size="sm">{fallbackStatusLabel(row.status)}</Badge>
+  ) : null;
 }
 
 export function InvocationHandler({
@@ -187,40 +188,19 @@ export function InvocationHandler({
 
 export function InvocationTableDate({
   value,
-  tooltipTitle = 'Created at',
+  tooltipTitle = INVOCATION_TABLE_COLUMN_CONFIG.created_at.name,
   pastPrefix,
 }: {
   value?: string;
   tooltipTitle?: string;
   pastPrefix?: string;
 }) {
-  const durationSinceLastSnapshot = useDurationSinceLastSnapshot();
-  const lastSnapshot = useSnapshotTime();
-  const look = useInvocationTableLook();
-  if (!value) {
-    return null;
-  }
-  const date = new Date(value);
-  const elapsed = date.getTime() - lastSnapshot;
-  const isPast = elapsed < 0;
-  const duration =
-    look === 'compact'
-      ? formatRoundedDuration(elapsed, { relative: true })
-      : formatDurations(durationSinceLastSnapshot(date));
-  const prefix = isPast ? pastPrefix : 'in ';
-
   return (
-    <Badge borderless className="w-full bg-transparent pl-0">
-      <span className="w-full truncate">
-        {prefix && <span className="font-normal text-muted">{prefix}</span>}
-        <DateTooltip date={date} title={tooltipTitle}>
-          {duration}
-        </DateTooltip>
-        {isPast && (
-          <span className="text-2xs font-normal text-subtle"> ago</span>
-        )}
-      </span>
-    </Badge>
+    <TableDate
+      value={value}
+      tooltipTitle={tooltipTitle}
+      pastPrefix={pastPrefix}
+    />
   );
 }
 
@@ -269,7 +249,23 @@ function visibleCellContent(
     case 'status':
       return <InvocationTableStatus row={row} invocation={invocation} />;
     case 'created_at':
-      return <InvocationTableDate value={row.created_at} />;
+    case 'modified_at':
+      return (
+        <TableDate
+          value={row[column]}
+          tooltipTitle={INVOCATION_TABLE_COLUMN_CONFIG[column].name}
+        />
+      );
+    case 'duration':
+      return row.created_at && row.duration ? (
+        <InvocationDuration
+          invocation={{
+            created_at: row.created_at,
+            duration: row.duration,
+            completed_at: row.completed_at,
+          }}
+        />
+      ) : null;
   }
 }
 

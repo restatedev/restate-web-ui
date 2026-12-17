@@ -5,6 +5,7 @@ import { Link } from '@restate/ui-link';
 import { IconName } from '@restate/ui-icons';
 import { useRestateContext } from '@restate/features-restate-context';
 import { useLocation } from 'react-router';
+import { useInvocationOrigin } from '../useInvocationOrigin';
 import {
   getInvocationActionFormData,
   getInvocationActionId,
@@ -90,12 +91,18 @@ export const PurgeInvocation = withConfirmation({
   useHelpers: () => {
     const { baseUrl } = useRestateContext();
     const { pathname } = useLocation();
-    return { baseUrl, pathname };
+    const origin = useInvocationOrigin();
+    return { baseUrl, pathname, origin };
   },
-  onSuccess: (_data, variables, _context, { navigate, baseUrl, pathname }) => {
+  onSuccess: (
+    _data,
+    variables,
+    _context,
+    { navigate, baseUrl, pathname, origin },
+  ) => {
     const id = String(variables.parameters?.path.invocation_id);
     if (pathname === `${baseUrl}/invocations/${id}`) {
-      navigate(`${baseUrl}/invocations?restore=1`, { replace: true });
+      navigate(origin.href, { replace: true });
     }
     showSuccessNotification(
       <>

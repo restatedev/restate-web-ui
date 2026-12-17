@@ -14,6 +14,7 @@ type ListLimitCountersRequestBody =
 type LimitCounterFilterItem = components['schemas']['LimitCounterFilterItem'];
 
 const COUNTER_SORT_FIELDS = new Set<LimitCounterSort['field']>([
+  'counter',
   'usage',
   'pattern',
   'waiting',
@@ -33,9 +34,39 @@ const STRING_OPERATIONS: Record<string, ReadonlySet<string>> = {
   l2: new Set(['EQUALS']),
 };
 
+const COUNTER_KEY = ['scope', 'l1', 'l2', 'level'] as const;
+
+function counterCursorClause(
+  after: components['schemas']['LimitCounterCursor'],
+  order: 'ASC' | 'DESC',
+) {
+  const equal: string[] = [];
+  const greater: string[] = [];
+  for (const column of COUNTER_KEY) {
+    const value = after?.[column];
+    if (value !== null && typeof value !== 'string') return;
+    const comparison =
+      value === null
+        ? `${column} IS NOT NULL`
+        : `${column} ${order === 'ASC' ? '>' : '<'} ${quoteSqlString(value)}`;
+    greater.push(`(${[...equal, comparison].join(' AND ')})`);
+    equal.push(
+      value === null
+        ? `${column} IS NULL`
+        : `${column} = ${quoteSqlString(value)}`,
+    );
+  }
+  return `(${greater.join(' OR ')})`;
+}
+
 function counterOrderBy(sort?: LimitCounterSort) {
   const direction = sort?.order === 'ASC' ? 'ASC' : 'DESC';
   const field = sort?.field ?? 'waiting';
+  if (field === 'counter') {
+    return COUNTER_KEY.map((key) => `${key} ${direction} NULLS FIRST`).join(
+      ', ',
+    );
+  }
   const identity = `scope ASC, ${stringColumn('l1')} ASC, ${stringColumn('l2')} ASC`;
   const fieldOrder = (
     sortField: LimitCounterSort['field'],
@@ -172,6 +203,19 @@ async function counterPage(
   if (args.sort && !COUNTER_SORT_FIELDS.has(args.sort.field)) {
     return new Response('Unsupported sort field', { status: 400 });
   }
+  if (args.sort && args.sort.order !== 'ASC' && args.sort.order !== 'DESC') {
+    return new Response('Unsupported sort order', { status: 400 });
+  }
+  let cursor;
+  if (args.after !== undefined) {
+    cursor =
+      args.sort?.field === 'counter' &&
+      counterCursorClause(args.after, args.sort.order);
+    if (!cursor)
+      return new Response('Invalid limit counter cursor or sort', {
+        status: 400,
+      });
+  }
   const filters = counterFiltersClause(args.filters);
   if (filters.error) {
     return new Response(filters.error, { status: 400 });
@@ -186,6 +230,7 @@ async function counterPage(
       : '',
     filters.clause,
     searchClause(args.search),
+    cursor,
   ]
     .filter(Boolean)
     .join(' AND ');
@@ -198,9 +243,21 @@ async function counterPage(
     'limits/counters-page',
   );
   const page = limitPage(rows as UserLimitRow[], limit);
+  const boundary =
+    page.hasMore && args.sort?.field === 'counter'
+      ? page.items.at(-1)
+      : undefined;
   const response: ListUserLimitsResponse = {
     limits: page.items,
     hasMore: page.hasMore,
+    ...(boundary && {
+      next: {
+        scope: boundary.scope ?? null,
+        l1: boundary.l1 ?? null,
+        l2: boundary.l2 ?? null,
+        level: boundary.level ?? null,
+      },
+    }),
   };
   return Response.json(response);
 }
