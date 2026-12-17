@@ -1,7 +1,8 @@
-import type {
-  QueryCacheNotifyEvent,
-  Query,
-  QueryClient,
+import {
+  useIsFetching,
+  type QueryCacheNotifyEvent,
+  type Query,
+  type QueryClient,
 } from '@tanstack/react-query';
 
 const QUERY_HEALTH_META_TAG = 'query-health-check';
@@ -122,6 +123,14 @@ export async function refreshServiceState(
   const predicate = (query: Query) => isServiceStateQuery(query, service);
   await queryClient.invalidateQueries({ type: 'active', predicate });
   await queryClient.resetQueries({ type: 'inactive', predicate });
+}
+
+export function useIsRefreshingServiceState(service: string) {
+  const refreshing = useIsFetching({
+    predicate: (query) =>
+      query.state.isInvalidated && isServiceStateQuery(query, service),
+  });
+  return refreshing > 0;
 }
 
 export function invalidateInvocationQueries(queryClient: QueryClient) {

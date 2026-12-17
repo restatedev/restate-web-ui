@@ -1,10 +1,17 @@
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from '@tanstack/react-query';
+import { act, renderHook } from '@testing-library/react';
+import { createElement, type PropsWithChildren } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   isInvocationQuery,
   isServiceStateQuery,
   isStateQuery,
   refreshServiceState,
+  useIsRefreshingServiceState,
 } from './queryMatchers';
 
 async function cachedQuery(path: string, pathParams: Record<string, string>) {
@@ -109,6 +116,45 @@ describe('refreshServiceState', () => {
     expect(collapsed.data()).toBeUndefined();
     expect(collapsed.queryFn).toHaveBeenCalledTimes(1);
     expect(other.data()).toBe('other 1');
+    queryClient.clear();
+  });
+});
+
+describe('useIsRefreshingServiceState', () => {
+  it('is true until the slowest refetch ends, but not on a first load', async () => {
+    const queryClient = new QueryClient();
+    const path = '/query/services/{name}/keys/{key}/state/entries';
+    let finish: (value: string) => void = () => undefined;
+    const observer = new QueryObserver(queryClient, {
+      queryKey: [path, { parameters: { path: { name: 'Counter', key: 'a' } } }],
+      queryFn: () => new Promise<string>((resolve) => (finish = resolve)),
+      meta: { path, method: 'get' },
+    });
+    const { result } = renderHook(
+      () => [
+        useIsRefreshingServiceState('Counter'),
+        useIsRefreshingServiceState('Cart'),
+      ],
+      {
+        wrapper: ({ children }: PropsWithChildren) =>
+          createElement(QueryClientProvider, { client: queryClient }, children),
+      },
+    );
+    const settle = (run: () => void) =>
+      act(async () => {
+        run();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+
+    await settle(() => observer.subscribe(() => undefined));
+    expect(queryClient.isFetching()).toBe(1);
+    expect(result.current).toEqual([false, false]);
+    await settle(() => finish('first'));
+
+    await settle(() => void refreshServiceState(queryClient, 'Counter'));
+    expect(result.current).toEqual([true, false]);
+    await settle(() => finish('second'));
+    expect(result.current).toEqual([false, false]);
     queryClient.clear();
   });
 });

@@ -1,6 +1,7 @@
 import type { FilterItem } from '@restate/data-access-admin-api-spec';
 import {
   refreshServiceState,
+  useIsRefreshingServiceState,
   useListVirtualObjectState,
   useQueryVirtualObjectState,
 } from '@restate/data-access-admin-api-hooks';
@@ -283,7 +284,9 @@ function Component() {
     });
   }, [error, listObjects.data, listObjects.error, sortedItems]);
   const isLoadingPreviews = listObjects.isFetching && !listObjects.data;
-  const isRefreshing = isFetching || listObjects.isFetching;
+  const isRefreshingValues = useIsRefreshingServiceState(serviceName);
+  const isRefreshing =
+    isFetching || listObjects.isFetching || isRefreshingValues;
 
   const queryClient = useQueryClient();
 
