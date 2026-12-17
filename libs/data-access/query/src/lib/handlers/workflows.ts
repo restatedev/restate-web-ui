@@ -17,7 +17,7 @@ import {
   structuredStringFilterClause,
 } from './structuredStringFilters.js';
 
-const WORKFLOW_RUN_LIMIT = 50;
+const WORKFLOW_RUN_LIMIT = 250;
 const WORKFLOW_RUN_QUERY_LIMIT = WORKFLOW_RUN_LIMIT + 1;
 const RECENT_INVOCATION_LIMIT = 50;
 const RECENT_INVOCATION_QUERY_LIMIT = RECENT_INVOCATION_LIMIT + 1;

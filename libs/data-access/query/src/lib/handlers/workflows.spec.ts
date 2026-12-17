@@ -86,7 +86,7 @@ describe('Workflow query handlers', () => {
       AND target_handler_name = 'run'
       AND target_service_key = 'Order''s'
     ORDER BY created_at DESC NULLS LAST
-    LIMIT 51`,
+    LIMIT 251`,
     ]);
   });
 
@@ -120,7 +120,7 @@ describe('Workflow query handlers', () => {
       AND target_service_key ILIKE '%Order''s%'
       AND scope = 'Tenant-A'
     ORDER BY created_at DESC NULLS LAST
-    LIMIT 51`,
+    LIMIT 251`,
     ]);
   });
 
@@ -172,7 +172,7 @@ describe('Workflow query handlers', () => {
             AND target_service_key IS NOT NULL
             AND (target_service_key LIKE '%order\\%\\_\\\\''%' OR scope LIKE '%order\\%\\_\\\\''%')
           ORDER BY created_at DESC NULLS LAST
-          LIMIT 51",
+          LIMIT 251",
         "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, last_failure_related_command_type, last_failure_related_command_index, last_failure_related_entry_index, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key
           FROM sys_invocation
           WHERE id IN ('inv_run-1', 'inv_run-2')",
@@ -180,7 +180,7 @@ describe('Workflow query handlers', () => {
       ]
     `);
     expect(await response.json()).toMatchObject({
-      limit: 50,
+      limit: 250,
       truncated: false,
       rows: [
         {
@@ -210,13 +210,15 @@ describe('Workflow query handlers', () => {
     'advances across equal timestamps in %s order without a second sort key',
     async (order) => {
       const createdAt = '2026-07-29T10:00:00.000Z';
-      const candidates = Array.from({ length: 101 }, (_, index) => ({
+      const candidates = Array.from({ length: 501 }, (_, index) => ({
         id: `inv_${index}`,
         created_at: createdAt,
       }));
       const { context, query } = createContext((sql) =>
         sql.includes('FROM sys_invocation_status')
-          ? candidates.filter(({ id }) => !sql.includes(`'${id}'`)).slice(0, 51)
+          ? candidates
+              .filter(({ id }) => !sql.includes(`'${id}'`))
+              .slice(0, 251)
           : [],
       );
       const compare = order === 'DESC' ? '<=' : '>=';
@@ -233,13 +235,13 @@ describe('Workflow query handlers', () => {
           `${
             after
               ? `AND created_at ${compare} '${createdAt}' AND id NOT IN (${candidates
-                  .slice(0, page * 50)
+                  .slice(0, page * 250)
                   .map(({ id }) => `'${id}'`)
                   .join(', ')})`
               : 'AND target_service_key IS NOT NULL'
           }
     ORDER BY created_at ${order} NULLS LAST
-    LIMIT 51`,
+    LIMIT 251`,
         );
         const { next, truncated } = await response.json();
         pages.push(truncated);
@@ -251,19 +253,19 @@ describe('Workflow query handlers', () => {
   );
 
   it('continues from the last shown time and escapes the shown IDs', async () => {
-    const at = (minute: number) =>
-      `2026-07-29T10:${String(minute).padStart(2, '0')}:00.000Z`;
-    const candidates = Array.from({ length: 51 }, (_, index) => ({
+    const at = (second: number) =>
+      new Date(Date.UTC(2026, 6, 29, 10, 0, second)).toISOString();
+    const candidates = Array.from({ length: 251 }, (_, index) => ({
       id: `inv_${index}`,
-      created_at: at(59 - index),
+      created_at: at(300 - index),
     }));
     const { context, query } = createContext((sql) =>
       sql.includes('FROM sys_invocation_status') ? candidates : [],
     );
     const page = await listWorkflowRuns.call(context, 'OrderWorkflow');
     expect((await page.json()).next).toEqual({
-      value: at(10),
-      ids: ['inv_49'],
+      value: at(51),
+      ids: ['inv_249'],
     });
     query.mockClear();
     await listWorkflowRuns.call(context, 'OrderWorkflow', {
