@@ -56,7 +56,6 @@ import {
   type ListVirtualObjectInstancesArgs,
   summarizeVirtualObjectInstances,
   type VirtualObjectInstancesPopulation,
-  countPastRetentionObjects,
   listPastRetentionObjects,
   type ListPastRetentionObjectsArgs,
   previewState,
@@ -160,9 +159,6 @@ type BoundHandlers = {
   listPastRetentionObjects: (
     args: ListPastRetentionObjectsArgs,
   ) => Promise<Response>;
-  countPastRetentionObjects: (
-    args: VirtualObjectInstancesPopulation,
-  ) => Promise<Response>;
   previewState: (
     args: components['schemas']['PreviewStateRequest'],
   ) => Promise<Response>;
@@ -242,7 +238,6 @@ function bindHandlers(context: QueryContext): BoundHandlers {
     summarizeVirtualObjectInstances:
       summarizeVirtualObjectInstances.bind(context),
     listPastRetentionObjects: listPastRetentionObjects.bind(context),
-    countPastRetentionObjects: countPastRetentionObjects.bind(context),
     previewState: previewState.bind(context),
     getVirtualObjectLock: getVirtualObjectLock.bind(context),
     getVirtualObjectInbox: getVirtualObjectInbox.bind(context),
@@ -371,10 +366,6 @@ export const routes = createRoutes('/query', {
     pastRetention: {
       method: 'POST',
       pattern: '/virtual-objects/past-retention',
-    },
-    pastRetentionCount: {
-      method: 'POST',
-      pattern: '/virtual-objects/past-retention/count',
     },
     lock: {
       method: 'GET',
@@ -581,12 +572,6 @@ router.map(routes.virtualObjects, {
       const { listPastRetentionObjects } = ctx.get(handlersKey);
       const body = (await ctx.request.json()) as ListPastRetentionObjectsArgs;
       return listPastRetentionObjects(body);
-    },
-    async pastRetentionCount(ctx) {
-      const { countPastRetentionObjects } = ctx.get(handlersKey);
-      const body =
-        (await ctx.request.json()) as VirtualObjectInstancesPopulation;
-      return countPastRetentionObjects(body);
     },
     async lock(ctx) {
       const { getVirtualObjectLock } = ctx.get(handlersKey);

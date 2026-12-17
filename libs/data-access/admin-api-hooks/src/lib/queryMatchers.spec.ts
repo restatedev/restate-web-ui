@@ -82,7 +82,6 @@ describe('isStateQuery', () => {
       '/query/virtual-objects',
       '/query/virtual-objects/summary',
       '/query/virtual-objects/past-retention',
-      '/query/virtual-objects/past-retention/count',
       '/query/state/previews',
     ]) {
       const query = await cachedQuery(path, {});

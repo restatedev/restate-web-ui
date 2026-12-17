@@ -1342,7 +1342,7 @@
       "post": {
         "tags": ["query-virtual-objects"],
         "summary": "Count virtual object instances by status",
-        "description": "Counts the instances that `/query/virtual-objects` lists for the same population, by status.",
+        "description": "Counts the instances that `/query/virtual-objects` and `/query/virtual-objects/past-retention` list for the same population, by status. Objects past retention count as `idle`.",
         "operationId": "summarize_virtual_object_instances",
         "security": [],
         "requestBody": {
@@ -1413,57 +1413,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ListPastRetentionObjectsResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/query/virtual-objects/past-retention/count": {
-      "post": {
-        "tags": ["query-virtual-objects"],
-        "summary": "Count objects past retention",
-        "description": "Counts the objects that `/query/virtual-objects/past-retention` lists for the same population.",
-        "operationId": "count_past_retention_objects",
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VirtualObjectInstancesPopulation"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Count objects past retention",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CountPastRetentionObjectsResponse"
                 }
               }
             }
@@ -4542,7 +4491,7 @@
       },
       "VirtualObjectInstancesSummaryResponse": {
         "type": "object",
-        "required": ["byStatus", "truncated"],
+        "required": ["truncated"],
         "properties": {
           "truncated": {
             "type": "boolean",
@@ -4550,6 +4499,7 @@
           },
           "byStatus": {
             "type": "object",
+            "description": "Missing when the instances have more than 100,000 VQueues and state entries, because counting them reads every one.",
             "required": [
               "running",
               "backing-off",
@@ -4589,13 +4539,6 @@
             "items": { "$ref": "#/components/schemas/VirtualObjectIdentity" }
           },
           "nextCursor": { "$ref": "#/components/schemas/VirtualObjectIdentity" }
-        }
-      },
-      "CountPastRetentionObjectsResponse": {
-        "type": "object",
-        "required": ["total"],
-        "properties": {
-          "total": { "type": "integer", "minimum": 0 }
         }
       },
       "PreviewStateRequest": {

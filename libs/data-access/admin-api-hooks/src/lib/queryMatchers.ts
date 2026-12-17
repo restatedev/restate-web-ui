@@ -79,7 +79,6 @@ const OBJECT_LIST_PATHS = new Set([
   '/query/virtual-objects',
   '/query/virtual-objects/summary',
   '/query/virtual-objects/past-retention',
-  '/query/virtual-objects/past-retention/count',
   '/query/state/previews',
 ]);
 

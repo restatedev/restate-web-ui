@@ -918,7 +918,7 @@ export interface paths {
     put?: never;
     /**
      * Count virtual object instances by status
-     * @description Counts the instances that `/query/virtual-objects` lists for the same population, by status.
+     * @description Counts the instances that `/query/virtual-objects` and `/query/virtual-objects/past-retention` list for the same population, by status. Objects past retention count as `idle`.
      */
     post: operations['summarize_virtual_object_instances'];
     delete?: never;
@@ -941,26 +941,6 @@ export interface paths {
      * @description Lists one page of the objects that have state but no VQueue, because Restate retains none of their exclusive invocations. Invocations of shared handlers don't belong to the VQueue of an object, so they don't count. The objects come in the order of their service, key and scope.
      */
     post: operations['list_past_retention_objects'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/query/virtual-objects/past-retention/count': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Count objects past retention
-     * @description Counts the objects that `/query/virtual-objects/past-retention` lists for the same population.
-     */
-    post: operations['count_past_retention_objects'];
     delete?: never;
     options?: never;
     head?: never;
@@ -3312,7 +3292,8 @@ export interface components {
     VirtualObjectInstancesSummaryResponse: {
       /** @description More than 10,000 lock holders wait in an inbox. The instances beyond that count as `queued`, even when they are backing off. */
       truncated: boolean;
-      byStatus: {
+      /** @description Missing when the instances have more than 100,000 VQueues and state entries, because counting them reads every one. */
+      byStatus?: {
         running: number;
         'backing-off': number;
         paused: number;
@@ -3327,9 +3308,6 @@ export interface components {
     ListPastRetentionObjectsResponse: {
       objects: components['schemas']['VirtualObjectIdentity'][];
       nextCursor?: components['schemas']['VirtualObjectIdentity'];
-    };
-    CountPastRetentionObjectsResponse: {
-      total: number;
     };
     PreviewStateRequest: {
       objects: components['schemas']['VirtualObjectIdentity'][];
@@ -7794,46 +7772,6 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ListPastRetentionObjectsResponse'];
-        };
-      };
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-    };
-  };
-  count_past_retention_objects: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['VirtualObjectInstancesPopulation'];
-      };
-    };
-    responses: {
-      /** @description Count objects past retention */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['CountPastRetentionObjectsResponse'];
         };
       };
       400: {

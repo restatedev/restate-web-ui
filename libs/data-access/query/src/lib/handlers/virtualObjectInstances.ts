@@ -295,6 +295,34 @@ export function instancesWithStatusQuery(
       ${groupByObject([vqueueRows(population, columns, '\n        AND scope IS NOT NULL')])}`;
 }
 
+export function instanceCountsQuery(
+  population: VirtualObjectPopulation,
+  waitingLockHolders: WaitingLockHolders,
+  maxRows: number,
+) {
+  return `SELECT status_rank, sources, COUNT(*) AS num_instances, SUM(num_rows) AS num_rows
+    FROM (
+      SELECT
+        lock_name,
+        scope,
+        MAX(status_rank) AS status_rank,
+        BIT_OR(source) AS sources,
+        COUNT(*) AS num_rows
+      FROM (
+      ${[
+        vqueueRows(population, [
+          statusRankColumn(waitingLockHolders),
+          `${LISTED_ROW} AS source`,
+        ]),
+        ...stateRows(population, ['0 AS status_rank']),
+      ].join('\n      UNION ALL\n      ')}
+      LIMIT ${maxRows}
+      )
+      GROUP BY lock_name, scope
+    )
+    GROUP BY status_rank, sources`;
+}
+
 export function pastRetentionObjectsQuery(
   population: VirtualObjectPopulation,
   cursor?: VirtualObjectIdentity,

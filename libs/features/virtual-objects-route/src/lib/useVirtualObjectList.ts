@@ -2,7 +2,6 @@ import { useVersion } from '@restate/data-access-admin-api';
 import {
   isServiceStateQuery,
   isVirtualObjectListQuery,
-  useCountPastRetentionObjects,
   useListPastRetentionObjects,
   useListVirtualObjectInstances,
   useSummarizeVirtualObjectInstances,
@@ -93,12 +92,7 @@ export function useVirtualObjectList({
   const isPastRetentionComplete =
     pastRetention.isError ||
     (pastRetention.isSuccess && !pastRetention.hasNextPage);
-  const summary = useSummarizeVirtualObjectInstances(population, {
-    enabled: enabled && tracksStatus,
-  });
-  const pastRetentionCount = useCountPastRetentionObjects(population, {
-    enabled,
-  });
+  const summary = useSummarizeVirtualObjectInstances(population, { enabled });
 
   const showsRetained =
     tracksStatus && (!isPastRetentionFirst || isPastRetentionComplete);
@@ -151,30 +145,20 @@ export function useVirtualObjectList({
     ),
   );
 
-  const retainedCounts = tracksStatus
-    ? summary.data?.byStatus
-    : pastRetentionCount.data && NO_COUNTS;
-  const numPastRetention = pastRetentionCount.data?.total ?? 0;
-  const counts = useMemo<VirtualObjectCounts | undefined>(() => {
-    if (!enabled) return { total: 0, byStatus: NO_COUNTS };
-    if (!retainedCounts) return undefined;
-    const byStatus = {
-      ...retainedCounts,
-      idle: retainedCounts.idle + numPastRetention,
-    };
-    return {
-      byStatus,
-      total: Object.values(byStatus).reduce((sum, count) => sum + count, 0),
-    };
-  }, [enabled, numPastRetention, retainedCounts]);
-  const isIdlePartial = pastRetentionCount.isError;
+  const byStatus = enabled ? summary.data?.byStatus : NO_COUNTS;
+  const counts = useMemo<VirtualObjectCounts | undefined>(
+    () =>
+      byStatus && {
+        byStatus,
+        total: Object.values(byStatus).reduce((sum, count) => sum + count, 0),
+      },
+    [byStatus],
+  );
   const isBackingOffPartial = summary.data?.truncated === true;
   const isPartial = useCallback(
     (name?: VirtualObjectStatus) =>
-      name === 'backing-off'
-        ? isBackingOffPartial
-        : isIdlePartial && (name === undefined || name === 'idle'),
-    [isBackingOffPartial, isIdlePartial],
+      name === 'backing-off' && isBackingOffPartial,
+    [isBackingOffPartial],
   );
 
   const queryClient = useQueryClient();
@@ -203,10 +187,7 @@ export function useVirtualObjectList({
     pages,
     states,
     counts,
-    isCountsPending: enabled && tracksStatus && summary.isPending,
-    isIdleCountPending:
-      enabled &&
-      ((tracksStatus && summary.isPending) || pastRetentionCount.isPending),
+    isCountsPending: enabled && summary.isPending,
     isPartial,
     isPending:
       enabled &&
@@ -217,10 +198,9 @@ export function useVirtualObjectList({
       retained.isFetching ||
       pastRetention.isFetching ||
       summary.isFetching ||
-      pastRetentionCount.isFetching ||
       areStatesFetching,
     error: retained.data ? null : retained.error,
-    countsError: summary.error ?? pastRetentionCount.error,
+    countsError: summary.error,
     pastRetentionError: showsPastRetention ? pastRetention.error : null,
     dataUpdatedAt: Math.max(
       retained.dataUpdatedAt,

@@ -4,7 +4,6 @@ import {
   identityFromLockName,
   parseVirtualObjectPopulation,
   pastRetentionObjectsQuery,
-  type VirtualObjectInstancesPopulation,
 } from './virtualObjectInstances.js';
 
 export type ListPastRetentionObjectsArgs =
@@ -34,25 +33,4 @@ export async function listPastRetentionObjects(
     objects,
     ...(rows.length > PAGE_SIZE ? { nextCursor: objects.at(-1) } : {}),
   });
-}
-
-export async function countPastRetentionObjects(
-  this: QueryContext,
-  args: VirtualObjectInstancesPopulation,
-) {
-  const { population, error } = parseVirtualObjectPopulation(args);
-  if (error) {
-    return new Response(error, { status: 400 });
-  }
-  if (population.services.length === 0) {
-    return Response.json({ total: 0 });
-  }
-  const { rows } = await this.query(
-    `SELECT COUNT(*) AS total
-    FROM (
-    ${pastRetentionObjectsQuery(population)}
-    )`,
-    'virtual-objects/past-retention-count',
-  );
-  return Response.json({ total: Number(rows[0]?.total ?? 0) });
 }

@@ -8,7 +8,6 @@ const { queries } = vi.hoisted(() => ({
   queries: {
     retained: {} as Record<string, unknown>,
     pastRetention: {} as Record<string, unknown>,
-    count: {} as Record<string, unknown>,
     pastRetentionOptions: undefined as { enabled?: boolean } | undefined,
     retainedOptions: undefined as { enabled?: boolean } | undefined,
     summary: {} as Record<string, unknown>,
@@ -37,7 +36,6 @@ vi.mock('@restate/data-access-admin-api-hooks', () => ({
     return queries.pastRetention;
   },
   useSummarizeVirtualObjectInstances: () => queries.summary,
-  useCountPastRetentionObjects: () => queries.count,
 }));
 vi.mock('@restate/features-state-object-route', () => ({
   stateObjectId: ({ service, key }: { service: string; key: string }) =>
@@ -114,7 +112,6 @@ describe('useVirtualObjectList', () => {
   beforeEach(() => {
     queries.retained = loaded({ pages: [retainedPage] });
     queries.pastRetention = loaded({ pages: [pastRetentionPage] });
-    queries.count = loaded({ total: 5 });
     queries.summary = summary(false);
     queries.features = {};
   });
@@ -123,8 +120,7 @@ describe('useVirtualObjectList', () => {
     const result = list();
 
     expect(keys(result)).toEqual(['a', 'b', 'old']);
-    expect(result.counts).toMatchObject({ total: 7, byStatus: { idle: 6 } });
-    expect(result.isPartial()).toBe(false);
+    expect(result.counts).toMatchObject({ total: 2, byStatus: { idle: 1 } });
   });
 
   it('puts them first when the oldest activity comes first', () => {
@@ -167,14 +163,11 @@ describe('useVirtualObjectList', () => {
 
   it('keeps the other instances when objects past retention fail to load', () => {
     queries.pastRetention = failed();
-    queries.count = failed();
     const result = list('ASC');
 
     expect(keys(result)).toEqual(['a', 'b']);
     expect(result.pastRetentionError).toEqual(new Error('Out of memory'));
     expect(result.error).toBeNull();
-    expect(result.isPartial('idle')).toBe(true);
-    expect(result.isPartial('running')).toBe(false);
   });
 
   it('keeps the error when only objects past retention could load', () => {
@@ -194,17 +187,23 @@ describe('useVirtualObjectList', () => {
     expect(result.isPartial()).toBe(false);
   });
 
+  it('has no counts when there are too many instances to count', () => {
+    queries.summary = loaded({ truncated: false });
+    const result = list();
+
+    expect(result.counts).toBeUndefined();
+    expect(result.isCountsPending).toBe(false);
+    expect(result.countsError).toBeNull();
+  });
+
   it('lists the objects with state, without a status, on a server without VQueues', () => {
     queries.features = { vqueues: false };
     queries.retained = notAsked();
-    queries.summary = notAsked();
     const result = list();
 
     expect(queries.retainedOptions).toEqual({ enabled: false });
     expect(queries.pastRetentionOptions).toEqual({ enabled: true });
     expect(keys(result)).toEqual(['old']);
     expect(result.rows[0]).not.toHaveProperty('status');
-    expect(result.counts?.total).toBe(5);
-    expect(result.isIdleCountPending).toBe(false);
   });
 });

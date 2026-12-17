@@ -685,7 +685,7 @@ export function VirtualObjectInstances({
                     <span className={s.footerCount()}>
                       {formatNumber(rows.length)}
                     </span>{' '}
-                    {shownTotal !== undefined && !list.isIdleCountPending && (
+                    {shownTotal !== undefined && (
                       <>
                         of{' '}
                         <span className={s.footerCount()}>

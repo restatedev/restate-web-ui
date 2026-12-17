@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  countPastRetentionObjects,
-  listPastRetentionObjects,
-} from './pastRetentionObjects.js';
+import { listPastRetentionObjects } from './pastRetentionObjects.js';
 import type { QueryContext } from './shared.js';
 
 function createContext(rows: Record<string, unknown>[] = []) {
@@ -151,23 +148,5 @@ describe('listPastRetentionObjects', () => {
     expect(await empty.json()).toEqual({ objects: [] });
     expect(rejected.status).toBe(400);
     expect(query).not.toHaveBeenCalled();
-  });
-});
-
-describe('countPastRetentionObjects', () => {
-  it('counts the same objects', async () => {
-    const { context, query } = createContext([{ total: 20_000 }]);
-
-    const response = await countPastRetentionObjects.call(context, {
-      services: ['acme.Cart', 'Orders'],
-    });
-
-    expect(query.mock.calls.map(([sql]) => sql)).toEqual([
-      `SELECT COUNT(*) AS total
-    FROM (
-    ${pastRetention()}
-    )`,
-    ]);
-    expect(await response.json()).toEqual({ total: 20_000 });
   });
 });

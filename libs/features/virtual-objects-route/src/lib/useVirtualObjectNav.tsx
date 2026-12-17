@@ -61,12 +61,8 @@ export function formatAtLeast(value: number, isPartial: boolean) {
 export function useVirtualObjectStatusNav({
   counts,
   isCountsPending,
-  isIdleCountPending,
   isPartial,
-}: Pick<
-  VirtualObjectList,
-  'counts' | 'isCountsPending' | 'isIdleCountPending' | 'isPartial'
->) {
+}: Pick<VirtualObjectList, 'counts' | 'isCountsPending' | 'isPartial'>) {
   const [searchParams] = useSearchParams();
   const { pathname } = useLocation();
 
@@ -74,20 +70,21 @@ export function useVirtualObjectStatusNav({
     const s = styles();
     const statusHref = (status?: VirtualObjectStatus) =>
       searchHref(pathname, withVirtualObjectStatus(searchParams, status));
+    const hasCounts = counts !== undefined || isCountsPending;
     const count = (
       value: number | undefined,
       tone: RailCountTone,
-      isLoading: boolean,
       status?: VirtualObjectStatus,
-    ) => (
-      <RailCount
-        value={
-          value === undefined ? '–' : formatAtLeast(value, isPartial(status))
-        }
-        tone={value ? tone : 'empty'}
-        isLoading={isLoading}
-      />
-    );
+    ) =>
+      hasCounts && (
+        <RailCount
+          value={
+            value === undefined ? '–' : formatAtLeast(value, isPartial(status))
+          }
+          tone={value ? tone : 'empty'}
+          isLoading={isCountsPending}
+        />
+      );
     const entries = VIRTUAL_OBJECT_STATUSES.map((status) => ({
       name: status,
       label: STATUS_LABELS[status],
@@ -100,11 +97,11 @@ export function useVirtualObjectStatusNav({
       {
         id: 'status',
         title: 'Status',
-        summary: (
+        summary: hasCounts && (
           <StackedStatusBar
             total={total}
             statuses={entries}
-            isLoading={isIdleCountPending}
+            isLoading={isCountsPending}
             ariaLabel="Virtual Objects by status"
             className={s.bar()}
             tooltipContent={
@@ -125,40 +122,28 @@ export function useVirtualObjectStatusNav({
             id: ALL_STATUSES,
             label: 'All statuses',
             href: statusHref(),
-            count: count(counts?.total, 'neutral', isIdleCountPending),
+            count: count(counts?.total, 'neutral'),
           },
-          ...VIRTUAL_OBJECT_STATUSES.map((status) => {
-            const isPending =
-              status === 'idle' ? isIdleCountPending : isCountsPending;
-            return {
-              id: status,
-              label: STATUS_LABELS[status],
-              href: statusHref(status),
-              leading: (
-                <StatusBullet
-                  name={STATUS_SWATCHES[status] ?? status}
-                  isEmpty={!isPending && counts?.byStatus[status] === 0}
-                />
-              ),
-              count: count(
-                counts?.byStatus[status],
-                STATUS_COUNT_TONES[status] ?? 'neutral',
-                isPending,
-                status,
-              ),
-            };
-          }),
+          ...VIRTUAL_OBJECT_STATUSES.map((status) => ({
+            id: status,
+            label: STATUS_LABELS[status],
+            href: statusHref(status),
+            leading: (
+              <StatusBullet
+                name={STATUS_SWATCHES[status] ?? status}
+                isEmpty={!isCountsPending && counts?.byStatus[status] === 0}
+              />
+            ),
+            count: count(
+              counts?.byStatus[status],
+              STATUS_COUNT_TONES[status] ?? 'neutral',
+              status,
+            ),
+          })),
         ],
       },
     ];
-  }, [
-    counts,
-    isCountsPending,
-    isIdleCountPending,
-    isPartial,
-    pathname,
-    searchParams,
-  ]);
+  }, [counts, isCountsPending, isPartial, pathname, searchParams]);
 }
 
 function serviceHref(

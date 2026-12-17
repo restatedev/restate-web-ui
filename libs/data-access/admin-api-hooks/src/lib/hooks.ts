@@ -1886,25 +1886,6 @@ export function useListPastRetentionObjects(
   });
 }
 
-export function useCountPastRetentionObjects(
-  body: components['schemas']['VirtualObjectInstancesPopulation'],
-  options?: { enabled?: boolean },
-) {
-  const apiEnabled = useAPIStatus();
-  const baseUrl = useAdminBaseUrl();
-
-  return useQuery({
-    ...adminApi(
-      'query',
-      '/query/virtual-objects/past-retention/count',
-      'post',
-      { baseUrl, body },
-    ),
-    ...LIST_QUERY_OPTIONS,
-    enabled: options?.enabled !== false && apiEnabled,
-  });
-}
-
 type PreviewStateData = components['schemas']['PreviewStateResponse'];
 
 function combineStatePreviews(

@@ -23,7 +23,6 @@ export { getInvocationJournalV2 } from './getInvocationJournalV2.js';
 export { getState } from './getState.js';
 export { queryState } from './queryState.js';
 export {
-  countPastRetentionObjects,
   listPastRetentionObjects,
   type ListPastRetentionObjectsArgs,
 } from './pastRetentionObjects.js';

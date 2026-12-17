@@ -1,15 +1,20 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import type { QueryContext } from './shared.js';
+import { stateFilterBit } from './stateFilters.js';
 import {
   getWaitingLockHolders,
-  instancesWithStatusQuery,
+  instanceCountsQuery,
   parseVirtualObjectPopulation,
   STATUS_BY_RANK,
   type VirtualObjectInstancesPopulation,
 } from './virtualObjectInstances.js';
 
-type Counts =
-  components['schemas']['VirtualObjectInstancesSummaryResponse']['byStatus'];
+type Summary = components['schemas']['VirtualObjectInstancesSummaryResponse'];
+type Counts = NonNullable<Summary['byStatus']>;
+
+// No table keeps these counts, so the query has to read every object. With more
+// rows than this, the page goes without counts instead of scanning millions.
+const MAX_COUNTED_ROWS = 100_000;
 
 export async function summarizeVirtualObjectInstances(
   this: QueryContext,
@@ -28,21 +33,29 @@ export async function summarizeVirtualObjectInstances(
     idle: 0,
   };
   if (population.services.length === 0) {
-    return Response.json({ byStatus, truncated: false });
+    return Response.json({ byStatus, truncated: false } satisfies Summary);
   }
 
   const waitingLockHolders = await getWaitingLockHolders(this, population);
+  const { truncated } = waitingLockHolders;
   const { rows } = await this.query(
-    `SELECT status_rank, COUNT(*) AS num_instances
-    FROM (
-    ${instancesWithStatusQuery(population, waitingLockHolders)}
-    )
-    GROUP BY status_rank`,
+    instanceCountsQuery(population, waitingLockHolders, MAX_COUNTED_ROWS + 1),
     'virtual-objects/instances-by-status',
   );
-  for (const { status_rank, num_instances } of rows) {
-    const status = STATUS_BY_RANK[Number(status_rank)];
-    if (status) byStatus[status] = Number(num_instances);
+  const numRows = rows.reduce((sum, row) => sum + Number(row.num_rows), 0);
+  if (numRows > MAX_COUNTED_ROWS) {
+    return Response.json({ truncated } satisfies Summary);
   }
-  return Response.json({ byStatus, truncated: waitingLockHolders.truncated });
+
+  const everyFilter = population.stateConditions.reduce(
+    (bits, _, index) => bits | stateFilterBit(index),
+    0,
+  );
+  for (const { status_rank, sources, num_instances } of rows) {
+    const status = STATUS_BY_RANK[Number(status_rank)];
+    if (status && (Number(sources) & everyFilter) === everyFilter) {
+      byStatus[status] += Number(num_instances);
+    }
+  }
+  return Response.json({ byStatus, truncated } satisfies Summary);
 }

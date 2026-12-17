@@ -441,9 +441,9 @@ export const QUERY_DEFINITIONS = {
   },
   'virtual-objects/instances-by-status': {
     description:
-      'Count virtual object instances by status from VQueue metadata for the Virtual Objects list.',
+      'Count virtual object instances by status, with the objects that only have state, for the Virtual Objects list. Reads at most 100,001 rows; with that many, the page shows no counts.',
     shape:
-      'SELECT status_rank, COUNT(*) FROM (<the instances of virtual-objects/instances: ungrouped without scope, GROUP BY lock_name, scope otherwise>) GROUP BY status_rank',
+      "SELECT status_rank, sources, COUNT(*), SUM(num_rows) FROM (SELECT lock_name, scope, MAX(status_rank) AS status_rank, BIT_OR(source) AS sources, COUNT(*) AS num_rows FROM (SELECT lock_name, scope, CASE <status rank from num_*> FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <filters>] UNION ALL SELECT concat(service_name, '/', service_key), scope, 0 FROM state WHERE service_name IN (…) [AND key = ? AND <value_utf8 filter>, once per filter] [AND <filters>] LIMIT 100001) GROUP BY lock_name, scope) GROUP BY status_rank, sources",
     tables: ['sys_vqueue_meta', 'state'],
   },
   'virtual-objects/inbox-count': {
@@ -479,13 +479,6 @@ export const QUERY_DEFINITIONS = {
       'List one page of the objects that have state but no VQueue, because none of their exclusive invocations is retained (Virtual Objects list). GROUP BY instead of an anti-join, because it can spill to disk.',
     shape:
       "SELECT lock_name, scope FROM (SELECT lock_name, scope FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <cursor>] [AND <filters>] UNION ALL SELECT concat(service_name, '/', service_key), scope FROM state WHERE service_name IN (…) [AND key = ? AND <value_utf8 filter>, once per filter] [AND <cursor>] [AND <filters>]) GROUP BY lock_name, scope HAVING <no VQueue and matches every filter> ORDER BY lock_name, scope LIMIT 251",
-    tables: ['state', 'sys_vqueue_meta'],
-  },
-  'virtual-objects/past-retention-count': {
-    description:
-      'Count the objects that have state but no VQueue, to complete the number of idle objects in the Virtual Objects list.',
-    shape:
-      "SELECT COUNT(*) FROM (SELECT lock_name, scope FROM (SELECT lock_name, scope FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <cursor>] [AND <filters>] UNION ALL SELECT concat(service_name, '/', service_key), scope FROM state WHERE service_name IN (…) [AND key = ? AND <value_utf8 filter>, once per filter] [AND <cursor>] [AND <filters>]) GROUP BY lock_name, scope HAVING <no VQueue and matches every filter>)",
     tables: ['state', 'sys_vqueue_meta'],
   },
   'virtual-objects/recent-invocation-ids': {
