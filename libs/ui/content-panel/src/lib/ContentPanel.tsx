@@ -60,7 +60,7 @@ export interface ContentPanelTabs {
 }
 
 export function isTabStateParam(key: string) {
-  return key.startsWith('filter_') || key.startsWith('sort');
+  return key.startsWith('filter_') || key.startsWith('sort') || key === 'scan';
 }
 
 const TAB_STATE_STORAGE_PREFIX = 'restate:content-panel-tab-state';

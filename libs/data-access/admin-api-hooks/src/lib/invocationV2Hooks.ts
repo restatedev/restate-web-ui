@@ -9,6 +9,7 @@ import {
 import {
   canSummarizeInvocationsFromStats,
   getInvocationTransitionSort,
+  readsInvocationEntryIndexes,
   type InvocationTransitionSort,
 } from '@restate/data-access-query';
 import { useInfiniteQuery, useQueries, useQuery } from '@tanstack/react-query';
@@ -91,6 +92,7 @@ export function useListInvocationsV2(
     queryKey,
     result.refetch,
     pagesOnLeave,
+    useQueryOptions.staleTime,
   );
 
   return {
@@ -257,6 +259,10 @@ export function useCanSummarizeInvocationsFromStats({
 
 export function useInvocationTransitionSort(): InvocationTransitionSort {
   return getInvocationTransitionSort({ features: useQueryHandlerFeatures() });
+}
+
+export function useHasInvocationEntryIndexes(): boolean {
+  return readsInvocationEntryIndexes({ features: useQueryHandlerFeatures() });
 }
 
 export function useProgressiveInvocationSummaryV2(

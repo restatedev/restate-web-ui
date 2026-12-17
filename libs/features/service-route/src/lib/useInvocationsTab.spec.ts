@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SORT_NONE } from '@restate/features-invocations-route';
 import {
   getInvocationsPageParams,
+  getInvocationsTabScan,
   getInvocationsTabSort,
   writeInvocationsTabSort,
 } from './useInvocationsTab';
@@ -54,6 +55,21 @@ describe('invocations tab sort', () => {
     expect(reset.get('sort_field')).toBe('created_at');
     for (const [key, value] of params) expect(reset.get(key)).toBe(value);
     expect(params.has('sort_field')).toBe(false);
+  });
+});
+
+describe('invocations tab scan', () => {
+  it('starts with a partial scan only on servers without entry indexes', () => {
+    const none = new URLSearchParams();
+    const complete = new URLSearchParams('scan=complete');
+    expect(getInvocationsTabScan(none, false)).toBe('partial');
+    expect(getInvocationsTabScan(complete, false)).toBe('complete');
+    expect(getInvocationsTabScan(none, true)).toBeUndefined();
+    expect(getInvocationsTabScan(complete, true)).toBeUndefined();
+    expect(getInvocationsPageParams([], created, 'partial').get('scan')).toBe(
+      'partial',
+    );
+    expect(getInvocationsPageParams([], created).has('scan')).toBe(false);
   });
 });
 

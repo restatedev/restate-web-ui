@@ -9,6 +9,7 @@ import { useHref, useLocation, useNavigationType } from 'react-router';
 const RETAINED_PAGES = 4;
 const RETAINED_LISTS = 20;
 const RETURN_WINDOW_MS = 5 * 60_000;
+const RESTORE_BUDGET_MS = 3_000;
 const ROW_ATTRIBUTE = 'data-list-position-id';
 
 interface Position {
@@ -118,6 +119,7 @@ export function useListPosition({
   const query = hashKey(queryKey);
   const { origin } = useListOrigin();
   const pending = useRef(origin);
+  const [restoreDeadline] = useState(() => Date.now() + RESTORE_BUDGET_MS);
   const activated = useRef<ReturnType<typeof readAnchor>>(undefined);
 
   useLayoutEffect(() => {
@@ -194,7 +196,11 @@ export function useListPosition({
     }
     const index = tableItems.findIndex((item) => item.id === saved.id);
     if (index < 0 && hasNextPage && (pages?.length ?? 0) <= saved.pageCount) {
-      void fetchNextPage({ cancelRefetch: false });
+      if (Date.now() < restoreDeadline) {
+        void fetchNextPage({ cancelRefetch: false });
+      } else {
+        pending.current = undefined;
+      }
       return;
     }
     const target =
@@ -245,6 +251,7 @@ export function useListPosition({
     pages,
     pathname,
     query,
+    restoreDeadline,
     search,
     tableItems,
     waiting,

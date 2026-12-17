@@ -233,3 +233,14 @@ it('does not continue loading after an error on return', () => {
   mount({ items: ids.slice(0, 2), hasNextPage: true, failed: true });
   expect(fetchNextPage).not.toHaveBeenCalled();
 });
+
+it('stays at the top instead of loading more pages once the list took too long', () => {
+  leaveList();
+  const { rerender } = mount({ items: ids.slice(0, 2), hasNextPage: true });
+  expect(fetchNextPage).toHaveBeenCalledOnce();
+  vi.advanceTimersByTime(3_000);
+  rerender();
+  act(() => vi.advanceTimersByTime(40));
+  expect(fetchNextPage).toHaveBeenCalledOnce();
+  expect(scrollBy).not.toHaveBeenCalled();
+});

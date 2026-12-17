@@ -38,6 +38,9 @@
   "include": ["src/**/*.js", "src/**/*.jsx", "src/**/*.ts", "src/**/*.tsx"],
   "references": [
     {
+      "path": "../../util/sidebar-nav/tsconfig.lib.json"
+    },
+    {
       "path": "../../util/invocation-links/tsconfig.lib.json"
     },
     {

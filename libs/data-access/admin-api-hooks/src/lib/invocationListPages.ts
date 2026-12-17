@@ -5,7 +5,7 @@ import {
   type InfiniteData,
   type Query,
 } from '@tanstack/react-query';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useLayoutEffect } from 'react';
 
 export type InvocationListPage =
   components['schemas']['ListInvocationsV2Response'];
@@ -58,9 +58,16 @@ export function useFirstPageRefetch<T>(
   queryKey: readonly unknown[],
   refetch: () => Promise<T>,
   pagesOnLeave?: (query: string) => number,
+  staleTime = 0,
 ) {
   const queryClient = useQueryClient();
   const queryKeyHash = hashKey(queryKey);
+  useLayoutEffect(() => {
+    const query = queryClient.getQueryCache().get(queryKeyHash);
+    if (query && !query.isActive() && query.isStaleByTime(staleTime)) {
+      keepFirstPages(query, 1);
+    }
+  }, [queryClient, queryKeyHash, staleTime]);
   useEffect(() => {
     const query = queryClient.getQueryCache().get(queryKeyHash);
     return () => keepFirstPages(query, pagesOnLeave?.(queryKeyHash) ?? 1);

@@ -18,11 +18,13 @@ export function getResultsNoticeMessage({
   countsDisagree,
   listIsSettled,
   isPartial,
+  isSampled = false,
   statusChangedCount,
 }: {
   countsDisagree: boolean;
   listIsSettled: boolean;
   isPartial: boolean;
+  isSampled?: boolean;
   statusChangedCount: number;
 }) {
   const messages = [];
@@ -32,7 +34,11 @@ export function getResultsNoticeMessage({
     );
   }
   if (listIsSettled && isPartial) {
-    messages.push('This view may not include every matching invocation.');
+    messages.push(
+      isSampled
+        ? 'This is a partial scan and may miss invocations. Choose Complete in the Scan menu to see them all.'
+        : 'This view may not include every matching invocation.',
+    );
   }
   if (listIsSettled && statusChangedCount > 0) {
     messages.push(

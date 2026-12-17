@@ -534,7 +534,9 @@ function Component() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabs = useFlowControlTabs(baseUrl, 'rules');
   const searchString = searchParams.toString();
-  const ruleOptionsQuery = useListLimitRules(RULE_OPTIONS_REQUEST);
+  const ruleOptionsQuery = useListLimitRules(RULE_OPTIONS_REQUEST, {
+    paginated: true,
+  });
   const ruleOptions = ruleOptionsQuery.data?.rules ?? [];
   const filterSchema = useMemo(
     () => limitRuleFilterSchema(ruleOptions),

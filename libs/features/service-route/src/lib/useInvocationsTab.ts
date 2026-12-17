@@ -1,4 +1,5 @@
 import {
+  useHasInvocationEntryIndexes,
   useInvocationTransitionSort,
   useListInvocationsV2,
 } from '@restate/data-access-admin-api-hooks';
@@ -13,6 +14,7 @@ import {
   resolveInvocationPopulationCount,
   setSort,
   SORT_NONE,
+  type ScanMode,
   type SortSelection,
   parseStatusFilter,
   useInvocationFilterSchema,
@@ -22,6 +24,7 @@ import { useInvocationSelection } from '@restate/features-batch-operations';
 import { useRestateContext } from '@restate/features-restate-context';
 import { toFilterParams } from '@restate/util-invocation-links';
 import { formatNumber } from '@restate/util-intl';
+import { SCAN_QUERY_PARAM } from '@restate/util-sidebar-nav';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 
@@ -53,11 +56,22 @@ export function writeInvocationsTabSort(
   );
 }
 
+export function getInvocationsTabScan(
+  params: URLSearchParams,
+  hasEntryIndexes: boolean,
+): ScanMode | undefined {
+  if (hasEntryIndexes) return undefined;
+  return params.get(SCAN_QUERY_PARAM) === 'complete' ? 'complete' : 'partial';
+}
+
 export function getInvocationsPageParams(
   filters: FilterItem[],
   sort: Parameters<typeof setSort>[1],
+  scan?: ScanMode,
 ) {
-  return setSort(toFilterParams(filters), sort);
+  const params = setSort(toFilterParams(filters), sort);
+  if (scan) params.set(SCAN_QUERY_PARAM, scan);
+  return params;
 }
 
 export function useInvocationsTab(
@@ -85,6 +99,11 @@ export function useInvocationsTab(
       preventScrollReset: true,
     });
   };
+  const scan = getInvocationsTabScan(
+    searchParams,
+    useHasInvocationEntryIndexes(),
+  );
+  const isSampled = scan === 'partial';
   const summary = useInvocationSummary({
     filters,
     countMode: 'estimate',
@@ -92,7 +111,7 @@ export function useInvocationsTab(
     enabled,
   });
   const list = useListInvocationsV2(
-    { filters, sort, mode: { type: 'exact' } },
+    { filters, sort, mode: { type: isSampled ? 'sampled' : 'exact' } },
     {
       enabled: enabled && isActive,
       refetchOnMount: true,
@@ -102,6 +121,21 @@ export function useInvocationsTab(
       onFetchStart: summary.refresh,
     },
   );
+
+  const setScan = (next: ScanMode) => {
+    if (next === scan) {
+      void list.refetch();
+      return;
+    }
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        params.set(SCAN_QUERY_PARAM, next);
+        return params;
+      },
+      { preventScrollReset: true },
+    );
+  };
 
   const { schema } = useInvocationFilterSchema();
   const rows = list.data?.rows;
@@ -131,10 +165,16 @@ export function useInvocationsTab(
     summaryMatchCount: summary.matchingCount,
     ...listSnapshot,
   });
+  const showsEveryMatch =
+    summary.matchingCount !== undefined &&
+    !summary.matchingCount.isPartial &&
+    matchingRowCount >= summary.matchingCount.count;
+  const isMissingMatches = Boolean(list.data?.isPartial) && !showsEveryMatch;
   const resultsNotice = getResultsNoticeMessage({
     countsDisagree,
     listIsSettled: !list.isFetching && !list.error,
-    isPartial: Boolean(list.data?.isPartial),
+    isPartial: isMissingMatches && !(isSampled && !rows?.length),
+    isSampled,
     statusChangedCount,
   });
   const totalLabel = `${total.accuracy === 'estimate' ? '~' : ''}${formatNumber(total.count, true)}${total.accuracy === 'lower-bound' ? '+' : ''}`;
@@ -175,7 +215,7 @@ export function useInvocationsTab(
     summary.isLoading ||
     (!hasCompletedStage && summary.isBreakdownLoading('finished'));
 
-  const invocationsPageHref = `${baseUrl}/invocations?${getInvocationsPageParams(filters, sort).toString()}`;
+  const invocationsPageHref = `${baseUrl}/invocations?${getInvocationsPageParams(filters, sort, scan).toString()}`;
 
   return {
     list,
@@ -188,6 +228,9 @@ export function useInvocationsTab(
     statusFilter,
     sort,
     setSortParams,
+    scan,
+    setScan,
+    isMissingMatches,
     invocationsPageHref,
     filters,
     schema,

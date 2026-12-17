@@ -3,6 +3,7 @@ export {
   FilterChip as ClauseChip,
   FilterShortcutTrigger as FiltersTrigger,
 } from '@restate/ui-filter-builder';
+export { ScanMenu, type ScanMode } from './lib/ScanMenu';
 export { parseStatusFilter } from './lib/rail/model';
 export { InvocationResults } from './lib/rail/InvocationResults';
 export { useInvocationSummary } from './lib/useInvocationSummary';

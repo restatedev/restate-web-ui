@@ -17,6 +17,10 @@ import { useInvocationsTab } from './useInvocationsTab';
 import { InvocationsTab } from './InvocationsTab';
 
 const list = vi.hoisted(() => vi.fn());
+const server = vi.hoisted(() => ({ hasEntryIndexes: true }));
+const summaryCount = vi.hoisted(() => ({
+  value: undefined as { count: number; isPartial: boolean } | undefined,
+}));
 const fetchNextPage = vi.fn();
 const refreshSummary = vi.fn();
 
@@ -32,6 +36,7 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
     typeof import('@restate/data-access-admin-api-hooks')
   >()),
   useInvocationTransitionSort: () => 'stage-index',
+  useHasInvocationEntryIndexes: () => server.hasEntryIndexes,
   useListInvocationsV2: list,
 }));
 
@@ -46,6 +51,7 @@ vi.mock('@restate/features-invocations-route', async (importOriginal) => ({
       { name: 'succeeded', statuses: ['succeeded'], count: 4 },
     ],
     isBreakdownError: () => false,
+    matchingCount: summaryCount.value,
     refresh: refreshSummary,
     isBreakdownLoading: () => false,
   }),
@@ -102,6 +108,8 @@ beforeEach(() => {
 
 afterEach(() => {
   reachBoundary = undefined;
+  server.hasEntryIndexes = true;
+  summaryCount.value = undefined;
   cleanup();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
@@ -273,3 +281,68 @@ it.each([false, true])(
     expect(linkParams().get('sort_order')).toBe('ASC');
   },
 );
+
+it('samples by default without entry indexes and reads everything after choosing Complete', async () => {
+  const sampled = { ...firstPage, mode: 'sampled', isPartial: true };
+  server.hasEntryIndexes = false;
+  list.mockReturnValue({
+    ...ready,
+    data: sampled,
+    pages: [sampled],
+    hasNextPage: false,
+  });
+  panel();
+  expect(list.mock.lastCall?.[0]).toMatchObject({
+    sort: { field: 'created_at', order: 'DESC' },
+    mode: { type: 'sampled' },
+  });
+  expect(screen.getByText(/Choose Complete in the Scan menu/)).toBeTruthy();
+  expect(screen.getByText('Run a complete scan to load more')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Scan, partial scan' }));
+  fireEvent.click(
+    await screen.findByRole('menuitemradio', { name: /^Complete/ }),
+  );
+  await waitFor(() =>
+    expect(list.mock.lastCall?.[0].mode).toEqual({ type: 'exact' }),
+  );
+  expect(
+    new URL(
+      screen
+        .getByRole('link', { name: 'View in Invocations' })
+        .getAttribute('href')!,
+      'https://localhost',
+    ).searchParams.get('scan'),
+  ).toBe('complete');
+});
+
+it('drops the partial notice once the sample holds every match and hides Scan with entry indexes', () => {
+  const sampled = {
+    ...firstPage,
+    limit: 250,
+    mode: 'sampled',
+    isPartial: true,
+  };
+  server.hasEntryIndexes = false;
+  summaryCount.value = { count: 1, isPartial: false };
+  list.mockReturnValue({
+    ...ready,
+    data: sampled,
+    pages: [sampled],
+    hasNextPage: false,
+  });
+  const rerender = panel();
+  expect(screen.queryByText(/partial scan/)).toBeNull();
+  const empty = { ...sampled, rows: [] };
+  summaryCount.value = { count: 3, isPartial: false };
+  list.mockReturnValue({
+    ...ready,
+    data: empty,
+    pages: [empty],
+    hasNextPage: false,
+  });
+  rerender();
+  expect(screen.getByText('No matches in the partial scan')).toBeTruthy();
+  server.hasEntryIndexes = true;
+  rerender();
+  expect(screen.queryByRole('button', { name: /Scan/ })).toBeNull();
+});

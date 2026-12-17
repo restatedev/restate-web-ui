@@ -100,9 +100,19 @@ export function InvocationsPanelTable({
     setSelectedIds,
     resultsNotice: notice,
     countsDisagree,
+    scan,
+    isMissingMatches,
   } = invocationsTab;
   const { tableItems, loadMoreState, loadNextPage, rowDataAttributes } =
-    useBatchTable(list);
+    useBatchTable({
+      ...list,
+      unavailableReason:
+        scan === 'partial' &&
+        list.data &&
+        list.data.rows.length >= list.data.limit
+          ? 'Run a complete scan to load more'
+          : undefined,
+    });
   const error = list.isFetchNextPageError ? null : list.error;
   const disabledKeys = useMemo(
     () =>
@@ -160,6 +170,12 @@ export function InvocationsPanelTable({
         emptyPlaceholder={
           countsDisagree ? (
             <CountsDisagreeEmptyState />
+          ) : scan === 'partial' && isMissingMatches ? (
+            <EmptyState
+              icon={IconName.Invocation}
+              title="No matches in the partial scan"
+              description="Choose Complete in the Scan menu to search all invocations."
+            />
           ) : (
             <EmptyState
               icon={IconName.Invocation}
