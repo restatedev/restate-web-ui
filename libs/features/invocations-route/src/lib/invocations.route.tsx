@@ -784,7 +784,7 @@ function Component() {
           onScanChange={(scan) => changeListMode(scan === 'partial')}
         />
       )}
-      <div className="flex items-center justify-end gap-[inherit] max-md:-mr-2 max-md:min-w-46 max-md:pointer-coarse:min-w-47">
+      <div className="flex items-center justify-end gap-[inherit] max-md:-mr-2 max-md:ml-auto max-md:min-w-46 max-md:pointer-coarse:min-w-47">
         <InvocationBatchActions
           invocationIds={Array.from(selectedInvocationIds)}
           filters={listInvocationsParameters.filters ?? []}
