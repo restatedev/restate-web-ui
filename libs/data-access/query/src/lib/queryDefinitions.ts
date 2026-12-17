@@ -434,9 +434,9 @@ export const QUERY_DEFINITIONS = {
   },
   'virtual-objects/queues': {
     description:
-      'List one page of virtual object instances with their status and inbox size from VQueue metadata (Virtual Objects list). Reads each VQueue once. A VQueue with a limit key comes first: then an instance can have several, and `virtual-objects/instances` lists them instead.',
+      'List one page of virtual object instances with their status and inbox size from VQueue metadata (Virtual Objects list). Reads each VQueue once. A VQueue with a limit key comes first: then an instance can have several, and `virtual-objects/instances` lists them instead. A list of more than 1,000 names is inside a CASE, because planning a long IN list as point reads takes longer than reading the table. Text filters use LOWER(…) LIKE, because ILIKE takes about three times as long.',
     shape:
-      'SELECT * FROM (SELECT lock_name, scope, limit_key, CASE <status rank from num_*>, <inbox>, last_enqueued_at FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <scope and lock_name list>] [AND <filters>]) [WHERE limit_key IS NOT NULL OR ([status_rank = ?] [AND <cursor>])] ORDER BY limit_key IS NULL, last_enqueued_at|inbox ASC|DESC NULLS LAST, lock_name, scope LIMIT 251 | 1000 with more than 5,000 state filter matches',
+      'SELECT * FROM (SELECT lock_name, scope, limit_key, CASE <status rank from num_*>, <inbox>, last_enqueued_at FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <scope and lock_name list> | CASE WHEN <scope and lock_name list> THEN 1 ELSE 0 END = 1] [AND <filters>]) [WHERE limit_key IS NOT NULL OR ([status_rank = ?] [AND <cursor>])] ORDER BY limit_key IS NULL, last_enqueued_at|inbox ASC|DESC NULLS LAST, lock_name, scope LIMIT 251 | 1000 with more than 5,000 state filter matches',
     tables: ['sys_vqueue_meta'],
   },
   'virtual-objects/instances': {

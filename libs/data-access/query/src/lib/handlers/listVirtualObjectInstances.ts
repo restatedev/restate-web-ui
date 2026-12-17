@@ -94,7 +94,6 @@ async function getLockHolderHandlers(
 
 interface RetainedPage {
   rows: Record<string, unknown>[];
-  /** The row to continue after, when there are more. */
   last?: Record<string, unknown>;
 }
 
@@ -118,8 +117,6 @@ async function getRetainedPage(
   ].join('\n      AND ');
   const order = `${sort.field} ${sort.order === 'ASC' ? 'ASC' : 'DESC'} NULLS LAST, lock_name ASC, scope ASC NULLS FIRST`;
 
-  // Too many objects match the state filters to look them up by name, so it
-  // is likely that enough of the first ones match.
   const isSample = population.stateConditions.length > 0 && !objects;
   const { rows: queues } = await context.query(
     `SELECT *
@@ -130,8 +127,6 @@ async function getRetainedPage(
     LIMIT ${isSample ? SAMPLE_SIZE : PAGE_SIZE + 1}`,
     'virtual-objects/queues',
   );
-  // Only an object whose invocations use limit keys can have several VQueues.
-  // Those come first, so without one, each row is a whole object.
   if (queues[0]?.limit_key == null) {
     if (!isSample) return toPage(queues);
     const matches = await keepObjectsWithState(context, population, queues);

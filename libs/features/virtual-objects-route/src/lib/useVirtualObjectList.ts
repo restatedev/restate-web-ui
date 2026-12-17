@@ -30,8 +30,6 @@ export interface VirtualObjectRow extends Omit<
 
 const PAGE_SIZE = 250;
 
-// An instance can move to another page between two requests. It stays where it
-// came first.
 function toPages(
   pages: (ListPage | undefined)[],
   tracksStatus: boolean,

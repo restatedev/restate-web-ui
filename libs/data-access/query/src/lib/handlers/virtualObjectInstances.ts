@@ -112,8 +112,6 @@ export function lockNamesCondition(objects: VirtualObjectIdentity[]) {
         `(${scopeCondition(scope)} AND lock_name IN (${quotedList(group.map(lockNameOf))}))`,
     ),
   );
-  // The server turns a short list into point reads. For a long one, planning
-  // them takes longer than reading the whole table, and `CASE` prevents that.
   return objects.length > MAX_POINT_READS
     ? `CASE WHEN ${condition} THEN 1 ELSE 0 END = 1`
     : condition;

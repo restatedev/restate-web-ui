@@ -28,7 +28,6 @@ export function quoteSqlContainsPattern(value: string) {
   return quoteSqlString(`%${escaped}%`);
 }
 
-// On large tables, `ILIKE` takes about three times as long as this.
 export function containsCondition(
   expression: string,
   value: string,

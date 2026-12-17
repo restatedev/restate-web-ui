@@ -24,7 +24,6 @@ function compareObjects(a: VirtualObjectIdentity, b: VirtualObjectIdentity) {
   );
 }
 
-/** Undefined when there are too many objects to look them up by name. */
 export async function getObjectsWithState(
   context: QueryContext,
   population: VirtualObjectPopulation,
@@ -62,13 +61,6 @@ function without(
   );
 }
 
-/**
- * Lists up to `limit` objects that have state but no VQueue.
- *
- * Grouping every VQueue with every state entry is the slow way to find them. It
- * is only needed when many objects have state and the caller doesn't know which
- * ones have a VQueue.
- */
 export async function getPastRetentionObjects(
   context: QueryContext,
   population: VirtualObjectPopulation,
@@ -80,9 +72,7 @@ export async function getPastRetentionObjects(
   }: {
     cursor?: VirtualObjectIdentity;
     limit: number;
-    /** Every object with a VQueue, when the caller has them all. */
     retained?: VirtualObjectIdentity[];
-    /** Every object with state, when the caller has them all. */
     objects?: VirtualObjectIdentity[];
   },
 ) {
