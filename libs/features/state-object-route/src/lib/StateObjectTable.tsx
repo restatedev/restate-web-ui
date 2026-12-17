@@ -7,7 +7,7 @@ import { Cell, PanelTable, PanelTableColumn, Row } from '@restate/ui-table';
 import { ErrorBanner } from '@restate/ui-error';
 import { DropdownItem, DropdownSection } from '@restate/ui-dropdown';
 import { Icon, IconName } from '@restate/ui-icons';
-import { Spinner, Skeleton } from '@restate/ui-loading';
+import { Spinner, Skeleton, useHeldWhileLoading } from '@restate/ui-loading';
 import { formatBytes } from '@restate/util-intl';
 import {
   Popover,
@@ -417,7 +417,6 @@ export function StateEntriesTable({
         onEditValue,
         entriesQuery.dataUpdatedAt,
         entriesQuery.hasNextPage,
-        entriesQuery.isFetching,
         entriesQuery.isFetchingNextPage,
       ]}
       rowDependencies={[codecOptions, row, serviceName]}
@@ -426,7 +425,6 @@ export function StateEntriesTable({
           <StateLoadMoreCell
             col={col}
             isFetchingNextPage={entriesQuery.isFetchingNextPage}
-            isFetching={entriesQuery.isFetching}
             onLoadMore={() => entriesQuery.fetchNextPage()}
           />
         ) : (
@@ -739,10 +737,16 @@ function StateObjectChildRows({
   isExpanded: boolean;
   onEditValue: (stateKey: string) => void;
 }) {
-  const { entriesQuery, loadedEntries } = useStateObjectEntries(
+  const { entriesQuery, loadedEntries: currentEntries } = useStateObjectEntries(
     serviceName,
     row,
     isExpanded,
+  );
+  const {
+    value: { loadedEntries, hasNextPage },
+  } = useHeldWhileLoading(
+    { loadedEntries: currentEntries, hasNextPage: entriesQuery.hasNextPage },
+    entriesQuery.isPending,
   );
   const entries = loadedEntries ?? row.state.slice(0, STATE_ENTRIES_PAGE_SIZE);
   const hasError = Boolean(entriesQuery.error);
@@ -755,7 +759,7 @@ function StateObjectChildRows({
         : undefined;
   const trailingRow: StateChildRow | undefined = status
     ? { id: `${row.id}\x00__${status}__`, kind: 'status', status }
-    : entriesQuery.hasNextPage
+    : hasNextPage
       ? { id: `${row.id}\x00__load_more__`, kind: 'load_more' }
       : undefined;
   const childRows: StateChildRow[] = [
@@ -782,10 +786,9 @@ function StateObjectChildRows({
         serviceName,
         entriesQuery.dataUpdatedAt,
         entriesQuery.error,
-        entriesQuery.hasNextPage,
-        entriesQuery.isFetching,
+        hasNextPage,
         entriesQuery.isFetchingNextPage,
-        Boolean(loadedEntries),
+        loadedEntries,
       ]}
     >
       {(child) => (
@@ -806,7 +809,6 @@ function StateObjectChildRows({
               serviceName={serviceName}
               error={entriesQuery.error}
               isFetchingNextPage={entriesQuery.isFetchingNextPage}
-              isFetching={entriesQuery.isFetching}
               onLoadMore={() => entriesQuery.fetchNextPage()}
               onRetry={() => entriesQuery.refetch()}
               onEditValue={onEditValue}
@@ -825,7 +827,6 @@ function StateChildCell({
   codecOptions,
   serviceName,
   error,
-  isFetching,
   isFetchingNextPage,
   onLoadMore,
   onRetry,
@@ -837,7 +838,6 @@ function StateChildCell({
   codecOptions?: RestateCodecOptions;
   serviceName: string;
   error?: Error | null;
-  isFetching: boolean;
   isFetchingNextPage: boolean;
   onLoadMore: VoidFunction;
   onRetry: VoidFunction;
@@ -893,7 +893,6 @@ function StateChildCell({
     return (
       <StateLoadMoreCell
         col={col}
-        isFetching={isFetching}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}
       />
@@ -914,12 +913,10 @@ function StateChildCell({
 
 function StateLoadMoreCell({
   col,
-  isFetching,
   isFetchingNextPage,
   onLoadMore,
 }: {
   col: PanelTableColumn;
-  isFetching: boolean;
   isFetchingNextPage: boolean;
   onLoadMore: VoidFunction;
 }) {
@@ -934,7 +931,7 @@ function StateLoadMoreCell({
       <Button
         variant="secondary"
         onClick={onLoadMore}
-        disabled={isFetching}
+        disabled={isFetchingNextPage}
         className="flex w-fit max-w-full items-center gap-1.5 truncate rounded-lg px-2 py-1 text-xs font-normal text-tertiary"
       >
         {isFetchingNextPage ? (

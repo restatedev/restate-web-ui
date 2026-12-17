@@ -403,7 +403,7 @@ export function VirtualObjectInstances({
     [listsFromStats],
   );
   const isLoading =
-    isServicesPending || (Boolean(service) && isInstancesFetching && !data);
+    isServicesPending || (Boolean(service) && isInstancesFetching);
   const toolbar = toolbarStyles({ isFetching: isInstancesFetching });
   return (
     <>

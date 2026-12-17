@@ -1,7 +1,6 @@
 import type { FilterItem } from '@restate/data-access-admin-api-spec';
 import {
-  refreshServiceState,
-  useIsRefreshingServiceState,
+  isServiceStateQuery,
   useListVirtualObjectState,
   useQueryVirtualObjectState,
 } from '@restate/data-access-admin-api-hooks';
@@ -283,9 +282,6 @@ function Component() {
     });
   }, [error, listObjects.data, listObjects.error, sortedItems]);
   const isLoadingPreviews = listObjects.isFetching && !listObjects.data;
-  const isRefreshingValues = useIsRefreshingServiceState(serviceName);
-  const isRefreshing =
-    isFetching || listObjects.isFetching || isRefreshingValues;
 
   const queryClient = useQueryClient();
 
@@ -320,17 +316,14 @@ function Component() {
     [query, schema, scheduleSubmit],
   );
   const refetchState = useCallback(
-    () => refreshServiceState(queryClient, serviceName),
+    () =>
+      queryClient.resetQueries({
+        predicate: (query) => isServiceStateQuery(query, serviceName),
+      }),
     [queryClient, serviceName],
   );
 
-  const previewsUpdatedAt =
-    sortedItems.length > 0 && listObjects.data
-      ? listObjects.dataUpdatedAt
-      : dataUpdatedAt;
-  const dataUpdate = error
-    ? errorUpdatedAt
-    : Math.min(dataUpdatedAt, previewsUpdatedAt);
+  const dataUpdate = error ? errorUpdatedAt : dataUpdatedAt;
   const setEditState = useEditStateContext();
   const stateError = error || listObjects.error;
   const hasActiveFilters = hasStateFilters(searchParams);
@@ -379,7 +372,7 @@ function Component() {
     ];
   }, [baseUrl, searchParams, serviceName, virtualObjects, workflows]);
   const hasServices = virtualObjects.length + workflows.length > 0;
-  const s = toolbarStyles({ isFetching: isRefreshing });
+  const s = toolbarStyles({ isFetching });
 
   if (redirectTo) {
     return <Navigate to={redirectTo} replace />;
@@ -469,12 +462,10 @@ function Component() {
                 <Button
                   type="button"
                   variant="icon"
-                  aria-label={
-                    isRefreshing ? 'Refreshing state' : 'Refresh state'
-                  }
+                  aria-label={isFetching ? 'Refreshing state' : 'Refresh state'}
                   size="lg"
                   onClick={() => void refetchState()}
-                  disabled={!isValid || isRefreshing}
+                  disabled={!isValid || isFetching}
                 >
                   <Icon name={IconName.Retry} className={s.refreshIcon()} />
                 </Button>

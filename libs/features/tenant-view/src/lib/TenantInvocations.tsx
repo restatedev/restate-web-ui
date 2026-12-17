@@ -186,7 +186,7 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
   const { data, isPending, isFetching, refetch, dataUpdatedAt } = list;
   const error = list.isFetchNextPageError ? null : list.error;
   const { tableItems, loadMoreState, loadNextPage, rowDataAttributes } =
-    useBatchTable({ ...list, keepsRowsOnRefresh: true });
+    useBatchTable(list);
   const summary = useSummaryInvocationsV2(
     {
       filters: filters.filter((filter) => filter.field !== 'status'),

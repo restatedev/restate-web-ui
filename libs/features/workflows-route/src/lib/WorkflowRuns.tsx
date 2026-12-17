@@ -251,7 +251,6 @@ export function WorkflowRuns({
     pages,
     isPending: isServicesPending || runs.isPending,
     error: servicesError ?? runs.error,
-    keepsRowsOnRefresh: true,
   });
   const disabledKeys = useMemo(
     () => items.filter(isBatchBannerRow).map(({ id }) => id),
@@ -259,7 +258,8 @@ export function WorkflowRuns({
   );
   const shown = items.length - disabledKeys.length;
   const isLoading =
-    isServicesPending || (Boolean(service) && isRunsFetching && !data);
+    isServicesPending ||
+    (Boolean(service) && isRunsFetching && !runs.isFetchingNextPage);
   const error =
     servicesError ?? (runs.isFetchNextPageError ? null : runs.error);
   const toolbar = toolbarStyles({ isFetching: isRunsFetching });

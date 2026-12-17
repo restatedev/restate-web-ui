@@ -53,12 +53,10 @@ export function useBatchTable<T extends { id: string }>({
   queryKey,
   sampledOverride = null,
   isPending,
-  keepsRowsOnRefresh = false,
 }: {
   queryKey: readonly unknown[];
   sampledOverride?: boolean | null;
   isPending?: boolean;
-  keepsRowsOnRefresh?: boolean;
   pages: (BatchPage<T> | undefined)[] | undefined;
   hasNextPage: boolean;
   isFetching: boolean;
@@ -107,8 +105,6 @@ export function useBatchTable<T extends { id: string }>({
     tableItems,
     pages,
     waiting: !!isPending || isFetching || isFetchingNextPage,
-    isRefreshing:
-      keepsRowsOnRefresh && !isPending && isFetching && !isFetchingNextPage,
     failed: !!error || isFetchNextPageError,
     hasNextPage,
     fetchNextPage,

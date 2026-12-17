@@ -1,8 +1,7 @@
-import {
-  useIsFetching,
-  type QueryCacheNotifyEvent,
-  type Query,
-  type QueryClient,
+import type {
+  QueryCacheNotifyEvent,
+  Query,
+  QueryClient,
 } from '@tanstack/react-query';
 
 const QUERY_HEALTH_META_TAG = 'query-health-check';
@@ -114,42 +113,6 @@ export function isStateQuery(
     params['service'] === service &&
     (params['key'] ?? params['workflowId']) === key
   );
-}
-
-function isObjectStateQuery(query: Query) {
-  return String(query.meta?.['path']).endsWith('/keys/{key}/state');
-}
-
-export async function refreshServiceState(
-  queryClient: QueryClient,
-  service: string,
-) {
-  const isServiceState = (query: Query) => isServiceStateQuery(query, service);
-  const keepsDataWhileRefreshing = (query: Query) =>
-    isServiceState(query) &&
-    query.state.data !== undefined &&
-    !isObjectStateQuery(query);
-
-  void queryClient.resetQueries({
-    predicate: (query) =>
-      isServiceState(query) && !keepsDataWhileRefreshing(query),
-  });
-  await queryClient.invalidateQueries({
-    predicate: keepsDataWhileRefreshing,
-    refetchType: 'active',
-  });
-  await queryClient.resetQueries({
-    type: 'inactive',
-    predicate: isServiceState,
-  });
-}
-
-export function useIsRefreshingServiceState(service: string) {
-  const refreshing = useIsFetching({
-    predicate: (query) =>
-      query.state.isInvalidated && isServiceStateQuery(query, service),
-  });
-  return refreshing > 0;
 }
 
 export function invalidateInvocationQueries(queryClient: QueryClient) {

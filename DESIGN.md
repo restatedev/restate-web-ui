@@ -384,13 +384,11 @@ Types: export the props as `<Name>Props`, and type closed sets as string unions 
 
 Interactive components handle rest, hover, pressed, focus-visible and disabled, plus selected, invalid, pending, empty and error where they apply. Disabled controls stay visible (`text-subtle`); a pending button shows a `Spinner` and stays disabled, which `SubmitButton` does for you.
 
-**Loading doesn't flash.** Content that is already loaded stays while it refreshes; only the refresh icon spins. When the content changes, such as another service or filter, the old content stays up to 300 ms, and only then do skeletons fade in. `PanelTable` does the second part for rows, the empty state, `caption` and `footer`. Give it a `listKey` made of what picks the rows (service, filters, sort), usually the query key: when it changes, the old rows stop taking clicks and the new list starts at its first row, and a refresh keeps the place. Don't keep old data where someone edits it: the state editor waits for a fresh copy. Set `isLoading` only while there is nothing to show for this query (`isFetching && !data`), not on every refetch, and `isPartial` while rows are there but some of their values still load. Outside a table, use `useHeldWhileLoading` from `@restate/ui-loading`.
+**Loading doesn't flash.** While a list loads, `PanelTable` keeps the old rows, empty state, `caption` and `footer` up to 300 ms, and only then do skeletons fade in. Until then the old content is only a picture: it doesn't take clicks. Pass the count below the rows as `footer`, so it stays with them. Give a list that changes in place a `listKey` made of what picks the rows (service, filters, sort), usually the query key: when it changes, the new list starts at its first row. Outside a table, use `useHeldWhileLoading` from `@restate/ui-loading`.
 
 ### Gaps
 
-When a job has no shared component yet, or call sites still build their own, list it here with what to use today.
-
-- **Refreshes over 300 ms still show skeletons**, and lose the scroll position, in Invocations, the service and deployment Invocations tabs, Overview and the rules, counters and VQueues lists: they set `isLoading` on every refetch. New lists gate `isLoading` on `!data` and pass the count below the rows as `footer`.
+No open gaps. When a job has no shared component yet, or call sites still build their own, list it here with what to use today.
 
 ## Accessibility
 

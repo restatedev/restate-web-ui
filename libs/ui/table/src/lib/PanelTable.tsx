@@ -202,7 +202,7 @@ type PanelTableViewProps<
   C extends string,
 > = PanelTableProps<T, C> & {
   areLoadingRowsHidden: boolean;
-  isFromOtherList: boolean;
+  isHeld: boolean;
 };
 
 export function PanelTable<T extends { id: string }, C extends string = string>(
@@ -227,7 +227,7 @@ export function PanelTable<T extends { id: string }, C extends string = string>(
         }
       : { ...props, isLoading: props.isLoading || (isWaiting && !isSlow) }),
     areLoadingRowsHidden: !isSlow,
-    isFromOtherList: isHeld && value.props.listKey !== props.listKey,
+    isHeld,
   };
   const { getRowHref, columnWidthsStorageKey } = viewProps;
 
@@ -332,7 +332,7 @@ function PanelTableView<
   isLoading,
   isPartial: _isPartial,
   areLoadingRowsHidden,
-  isFromOtherList,
+  isHeld,
   error,
   numOfRows,
   emptyPlaceholder,
@@ -506,6 +506,11 @@ function PanelTableView<
     headerColumns,
     measureWidths,
   ]);
+
+  const [rowsKey, setRowsKey] = useState(listKey);
+  if (!isLoading && rowsKey !== listKey) {
+    setRowsKey(listKey);
+  }
 
   const shownListKey = useRef(listKey);
   useLayoutEffect(() => {
@@ -798,7 +803,7 @@ function PanelTableView<
   const dataTable = (
     <AriaTable
       aria-label={ariaLabel}
-      key={bodyKey}
+      key={bodyKey ?? rowsKey}
       selectionMode={selectionMode}
       selectedKeys={selectedKeys}
       disabledKeys={disabledKeys}
@@ -846,7 +851,7 @@ function PanelTableView<
         dataTable
       ) : (
         <FlatTable
-          key={bodyKey}
+          key={bodyKey ?? rowsKey}
           aria-label={ariaLabel}
           items={items}
           columns={columns}
@@ -946,7 +951,7 @@ function PanelTableView<
           </AriaToolbar>
         </div>
       )}
-      <div className="contents" inert={isFromOtherList}>
+      <div className="contents" inert={isHeld}>
         {caption}
         <ScrollEdgeFades
           scrollElement={scrollEdgesElement}

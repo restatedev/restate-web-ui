@@ -2699,32 +2699,33 @@ describe('PanelTable while loading', () => {
     expect(headingHeight(container)).toBe('36px');
   });
 
-  it('blocks the rows of another list but not those of the same list', () => {
-    const onClick = vi.fn();
-    const props = {
-      footer: <button>Load more</button>,
-      toolbar: <button>Filter</button>,
-      renderCell: () => (
-        <Cell>
-          <button onClick={onClick}>Cancel</button>
-        </Cell>
-      ),
-    };
+  it('blocks the old rows and the footer, but not the toolbar', () => {
+    const props = { footer: 'Load more', toolbar: <button>Filter</button> };
     const isBlocked = (name: string) =>
       Boolean(screen.getByText(name).closest('[inert]'));
-    const { rerender } = render(table(['a'], { ...props, listKey: 'orders' }));
-    expect(isBlocked('Cancel')).toBe(false);
+    const { rerender } = render(table(['orders'], props));
+    expect(isBlocked('orders')).toBe(false);
 
-    rerender(table([], { ...props, listKey: 'orders', isLoading: true }));
-    expect(isBlocked('Cancel')).toBe(false);
-
-    rerender(table([], { ...props, listKey: 'carts', isLoading: true }));
-    expect(isBlocked('Cancel')).toBe(true);
+    rerender(table([], { ...props, isLoading: true }));
+    expect(isBlocked('orders')).toBe(true);
     expect(isBlocked('Load more')).toBe(true);
     expect(isBlocked('Filter')).toBe(false);
 
-    rerender(table(['b'], { ...props, listKey: 'carts' }));
-    expect(isBlocked('Cancel')).toBe(false);
+    rerender(table(['carts'], props));
+    expect(isBlocked('carts')).toBe(false);
+  });
+
+  it('mounts a row again when another list has the same key', () => {
+    const { rerender } = render(table(['a'], { listKey: 'orders' }));
+    const row = screen.getByText('a');
+    rerender(table([], { listKey: 'orders', isLoading: true }));
+    rerender(table(['a'], { listKey: 'orders' }));
+    expect(screen.getByText('a')).toBe(row);
+
+    rerender(table([], { listKey: 'carts', isLoading: true }));
+    expect(screen.getByText('a')).toBe(row);
+    rerender(table(['a'], { listKey: 'carts' }));
+    expect(screen.getByText('a')).not.toBe(row);
   });
 
   it('keeps the empty state between two empty lists', () => {

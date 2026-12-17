@@ -100,7 +100,6 @@ export function useListPosition({
   tableItems,
   pages,
   waiting,
-  isRefreshing = false,
   failed,
   hasNextPage,
   fetchNextPage,
@@ -110,7 +109,6 @@ export function useListPosition({
   tableItems: Row[];
   pages: ({ rows: Row[] } | undefined)[] | undefined;
   waiting: boolean;
-  isRefreshing?: boolean;
   failed: boolean;
   hasNextPage: boolean;
   fetchNextPage: (options: { cancelRefetch: false }) => Promise<unknown>;
@@ -191,13 +189,12 @@ export function useListPosition({
 
   useLayoutEffect(() => {
     const saved = pending.current;
-    if (!saved || (waiting && !failed && !isRefreshing)) return;
+    if (!saved || (waiting && !failed)) return;
     if (failed || saved.query !== query || saved.source !== pathname + search) {
       pending.current = undefined;
       return;
     }
     const index = tableItems.findIndex((item) => item.id === saved.id);
-    if (index < 0 && isRefreshing) return;
     if (index < 0 && hasNextPage && (pages?.length ?? 0) <= saved.pageCount) {
       if (Date.now() < restoreDeadline) {
         void fetchNextPage({ cancelRefetch: false });
@@ -243,7 +240,7 @@ export function useListPosition({
       }
       if (++attempts < 8 && stableFrames < 2)
         frame = requestAnimationFrame(restore);
-      else if (!isRefreshing) pending.current = undefined;
+      else pending.current = undefined;
     };
     frame = requestAnimationFrame(restore);
     return () => cancelAnimationFrame(frame);
@@ -251,7 +248,6 @@ export function useListPosition({
     failed,
     fetchNextPage,
     hasNextPage,
-    isRefreshing,
     pages,
     pathname,
     query,

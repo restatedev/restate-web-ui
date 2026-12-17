@@ -42,20 +42,18 @@ function mount({
   hasNextPage = false,
   header = false,
   failed = false,
-  isRefreshing = false,
 } = {}) {
   const tableItems = items.map((id) => ({ id }));
   const pages = tableItems.map((row) => ({ rows: [row] }));
   return renderHook(
-    (props: { isRefreshing: boolean }) => {
+    () => {
       const { origin, pagesOnLeave } = useListOrigin();
       useListPosition({
         queryKey,
         sampledOverride: false,
         tableItems,
         pages,
-        waiting: props.isRefreshing,
-        isRefreshing: props.isRefreshing,
+        waiting: false,
         failed,
         hasNextPage,
         fetchNextPage,
@@ -63,7 +61,6 @@ function mount({
       return { origin, pagesOnLeave };
     },
     {
-      initialProps: { isRefreshing },
       wrapper: ({ children }: PropsWithChildren) => (
         <QueryClientProvider client={client}>
           <MemoryRouter initialEntries={[header ? '/detail' : source]}>
@@ -122,40 +119,6 @@ it('corrects a late offset change while the table settles', () => {
     top: -11,
     behavior: 'instant',
   });
-});
-
-it('returns to the row before a refresh ends and again after it', () => {
-  leaveList();
-  const row = showRow('five', 500);
-  vi.spyOn(row, 'getBoundingClientRect')
-    .mockReturnValueOnce({ top: 500 } as DOMRect)
-    .mockReturnValue({ top: 360 } as DOMRect);
-  const { rerender } = mount({ isRefreshing: true });
-  act(() => vi.advanceTimersByTime(200));
-  expect(scrollBy).toHaveBeenCalledExactlyOnceWith({
-    top: 140,
-    behavior: 'instant',
-  });
-
-  vi.mocked(row.getBoundingClientRect)
-    .mockReturnValueOnce({ top: 403 } as DOMRect)
-    .mockReturnValue({ top: 360 } as DOMRect);
-  rerender({ isRefreshing: false });
-  act(() => vi.advanceTimersByTime(200));
-  expect(scrollBy).toHaveBeenCalledTimes(2);
-  expect(scrollBy).toHaveBeenLastCalledWith({ top: 43, behavior: 'instant' });
-});
-
-it('waits for the refresh when the row is not in the kept rows', () => {
-  leaveList();
-  const { rerender } = mount({
-    items: ids.slice(0, 2),
-    hasNextPage: true,
-    isRefreshing: true,
-  });
-  expect(fetchNextPage).not.toHaveBeenCalled();
-  rerender({ isRefreshing: false });
-  expect(fetchNextPage).toHaveBeenCalledOnce();
 });
 
 it('requests missing pages up to the saved page', () => {
@@ -276,7 +239,7 @@ it('stays at the top instead of loading more pages once the list took too long',
   const { rerender } = mount({ items: ids.slice(0, 2), hasNextPage: true });
   expect(fetchNextPage).toHaveBeenCalledOnce();
   vi.advanceTimersByTime(3_000);
-  rerender({ isRefreshing: false });
+  rerender();
   act(() => vi.advanceTimersByTime(40));
   expect(fetchNextPage).toHaveBeenCalledOnce();
   expect(scrollBy).not.toHaveBeenCalled();
