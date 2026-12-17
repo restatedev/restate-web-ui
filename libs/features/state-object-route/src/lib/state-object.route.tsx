@@ -1,6 +1,6 @@
 import type { FilterItem } from '@restate/data-access-admin-api-spec';
 import {
-  isServiceStateQuery,
+  refreshServiceState,
   useListVirtualObjectState,
   useQueryVirtualObjectState,
 } from '@restate/data-access-admin-api-hooks';
@@ -317,10 +317,7 @@ function Component() {
     [query, schema, scheduleSubmit],
   );
   const refetchState = useCallback(
-    () =>
-      queryClient.invalidateQueries({
-        predicate: (query) => isServiceStateQuery(query, serviceName),
-      }),
+    () => refreshServiceState(queryClient, serviceName),
     [queryClient, serviceName],
   );
 

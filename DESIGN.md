@@ -330,7 +330,9 @@ Interactive components handle rest, hover, pressed, focus-visible and disabled, 
 
 ### Gaps
 
-No open gaps. When a job has no shared component yet, or call sites still build their own, list it here with what to use today.
+When a job has no shared component yet, or call sites still build their own, list it here with what to use today.
+
+- **Refreshes over 300 ms still show skeletons** in Invocations and in the rules, counters and VQueues lists: they set `isLoading` on every refetch, and their counts below the rows sit outside `PanelTable`. New lists gate `isLoading` on `!data` and pass that text as `footer`.
 
 ## Accessibility
 

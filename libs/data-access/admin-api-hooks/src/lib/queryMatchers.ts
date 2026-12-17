@@ -115,6 +115,12 @@ export function isStateQuery(
   );
 }
 
+export function refreshServiceState(queryClient: QueryClient, service: string) {
+  const predicate = (query: Query) => isServiceStateQuery(query, service);
+  void queryClient.resetQueries({ type: 'inactive', predicate });
+  return queryClient.invalidateQueries({ type: 'active', predicate });
+}
+
 export function invalidateInvocationQueries(queryClient: QueryClient) {
   return queryClient.invalidateQueries({
     refetchType: 'active',

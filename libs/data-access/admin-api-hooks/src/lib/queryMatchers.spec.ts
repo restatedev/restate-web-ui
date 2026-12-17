@@ -1,9 +1,10 @@
-import { QueryClient } from '@tanstack/react-query';
-import { describe, expect, it } from 'vitest';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { describe, expect, it, vi } from 'vitest';
 import {
   isInvocationQuery,
   isServiceStateQuery,
   isStateQuery,
+  refreshServiceState,
 } from './queryMatchers';
 
 async function cachedQuery(path: string, pathParams: Record<string, string>) {
@@ -72,6 +73,42 @@ describe('isStateQuery', () => {
     );
 
     expect(isStateQuery(lock, 'Counter', 'a')).toBe(false);
+  });
+});
+
+describe('refreshServiceState', () => {
+  it('keeps the data of shown queries while they refetch and clears the rest', async () => {
+    const queryClient = new QueryClient();
+    const observe = async (key: string, service = 'Counter') => {
+      const path = '/query/services/{name}/keys/{key}/state/entries';
+      const queryFn = vi.fn(async () => `${key} ${queryFn.mock.calls.length}`);
+      const options = {
+        queryKey: [path, { parameters: { path: { name: service, key } } }],
+        queryFn,
+        meta: { path, method: 'get' },
+      };
+      await queryClient.fetchQuery(options);
+      const observer = new QueryObserver(queryClient, {
+        ...options,
+        staleTime: Infinity,
+        enabled: key === 'expanded',
+      });
+      observer.subscribe(() => undefined);
+      return { queryFn, data: () => observer.getCurrentResult().data };
+    };
+    const expanded = await observe('expanded');
+    const collapsed = await observe('collapsed');
+    const other = await observe('other', 'Cart');
+
+    const refresh = refreshServiceState(queryClient, 'Counter');
+    expect(expanded.data()).toBe('expanded 1');
+    expect(collapsed.data()).toBeUndefined();
+
+    await refresh;
+    expect(expanded.data()).toBe('expanded 2');
+    expect(collapsed.queryFn).toHaveBeenCalledTimes(1);
+    expect(other.data()).toBe('other 1');
+    queryClient.clear();
   });
 });
 

@@ -30,17 +30,7 @@ function Component() {
   const defaultService = getDefaultStateService(services);
   const loadError = error ?? healthError;
 
-  if (defaultService) {
-    return (
-      <Navigate
-        to={`./${encodeURIComponent(defaultService)}${window.location.search}`}
-        relative="path"
-        replace
-      />
-    );
-  }
-
-  if (loadError) {
+  if (loadError && !defaultService) {
     return (
       <EmptyState
         icon={IconName.TriangleAlert}
@@ -52,9 +42,16 @@ function Component() {
     );
   }
 
-  if (isPending || isUsingPlaceholderServices) {
+  if (defaultService || isPending || isUsingPlaceholderServices) {
     return (
       <ContentPanel>
+        {defaultService && (
+          <Navigate
+            to={`./${encodeURIComponent(defaultService)}${window.location.search}`}
+            relative="path"
+            replace
+          />
+        )}
         <ContentPanelBody>
           <ContentPanelSection flush>
             <PanelTable
@@ -70,29 +67,25 @@ function Component() {
     );
   }
 
-  if (!defaultService) {
-    return (
-      <EmptyState
-        icon={IconName.Database}
-        title="No state found"
-        description={
-          <>
-            <Link
-              href="https://docs.restate.dev/foundations/services#virtual-object"
-              variant="secondary"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Learn more
-            </Link>{' '}
-            how you can use State in Restate.
-          </>
-        }
-      />
-    );
-  }
-
-  return null;
+  return (
+    <EmptyState
+      icon={IconName.Database}
+      title="No state found"
+      description={
+        <>
+          <Link
+            href="https://docs.restate.dev/foundations/services#virtual-object"
+            variant="secondary"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Learn more
+          </Link>{' '}
+          how you can use State in Restate.
+        </>
+      }
+    />
+  );
 }
 
 export const state = { Component };

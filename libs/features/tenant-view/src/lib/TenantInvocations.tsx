@@ -107,18 +107,10 @@ export interface TenantInvocationsProps {
 }
 
 export function TenantInvocations({ scope }: TenantInvocationsProps) {
-  const [searchParams] = useSearchParams();
   return (
     <ServiceTargetProvider component={TenantServiceTarget}>
       <BatchOperationsProvider showScope={false}>
-        <TenantInvocationsContent
-          key={JSON.stringify([
-            scope,
-            searchParams.get('service'),
-            searchParams.get('status'),
-          ])}
-          scope={scope}
-        />
+        <TenantInvocationsContent key={scope} scope={scope} />
       </BatchOperationsProvider>
       <InvocationActions />
     </ServiceTargetProvider>
@@ -134,6 +126,12 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
   const status: string[] = INVOCATION_STATUSES.filter((value) =>
     searchParams.get('status')?.split(',').includes(value),
   );
+  const filterKey = `${service}:${status.join(',')}`;
+  const [selectionFilterKey, setSelectionFilterKey] = useState(filterKey);
+  if (selectionFilterKey !== filterKey) {
+    setSelectionFilterKey(filterKey);
+    setSelectedIds(new Set());
+  }
   const completedStatuses = new Set<string>(TERMINAL_INVOCATION_STATUSES);
   const focus: VQueueSummaryFocus =
     status.length === 0
@@ -229,7 +227,7 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
         <ContentPanel>
           <ContentPanelToolbar variant="search" className="flex-wrap">
             <TenantFilters
-              key={`${service}:${status.join(',')}`}
+              key={filterKey}
               service={service}
               status={status}
               onApply={(selectedService, selectedStatus) => {
@@ -329,6 +327,15 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
                     }
                   />
                 }
+                footer={
+                  data && (
+                    <p role="status" className="px-4 pt-3 text-xs text-muted">
+                      {data.isPartial || rows.length >= data.limit
+                        ? `Showing ${rows.length} invocations. Narrow your filters to find older results.`
+                        : `${rows.length} invocations`}
+                    </p>
+                  )
+                }
                 rowClassName={(row) =>
                   isVqueueEntry(row) ? 'cursor-default' : ''
                 }
@@ -360,13 +367,6 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
                 }
               />
             </ContentPanelSection>
-            {data && (
-              <p role="status" className="px-4 pt-3 text-xs text-muted">
-                {data.isPartial || rows.length >= data.limit
-                  ? `Showing ${rows.length} invocations. Narrow your filters to find older results.`
-                  : `${rows.length} invocations`}
-              </p>
-            )}
           </ContentPanelBody>
         </ContentPanel>
       </div>
