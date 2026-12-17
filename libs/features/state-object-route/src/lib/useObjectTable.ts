@@ -54,9 +54,7 @@ export function useObjectTable<Row extends ObjectTableRow>(
     states,
     isFetching: areStatesFetching,
     refetch: refetchStates,
-  } = useStatePreviews(
-    useMemo(() => pages.map((page) => page.rows), [pages]),
-  );
+  } = useStatePreviews(useMemo(() => pages.map((page) => page.rows), [pages]));
 
   const queryClient = useQueryClient();
   const { refetch: refetchList } = list;
