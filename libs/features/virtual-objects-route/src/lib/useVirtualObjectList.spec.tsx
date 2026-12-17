@@ -196,6 +196,22 @@ describe('useVirtualObjectList', () => {
     expect(result.countsError).toBeNull();
   });
 
+  it('counts zero instances only once it knows that there are no services', () => {
+    queries.summary = notAsked();
+    const counts = (services?: string[]) =>
+      renderHook(() =>
+        useVirtualObjectList({
+          services,
+          filters: [],
+          stateFilters: [],
+          sort: { field: 'last_enqueued_at', order: 'DESC' },
+        }),
+      ).result.current.counts;
+
+    expect(counts()).toBeUndefined();
+    expect(counts([])?.total).toBe(0);
+  });
+
   it('lists the objects with state, without a status, on a server without VQueues', () => {
     queries.features = { vqueues: false };
     queries.retained = notAsked();

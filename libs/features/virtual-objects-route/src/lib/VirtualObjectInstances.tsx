@@ -280,8 +280,10 @@ export function VirtualObjectInstances({
       preventScrollReset: true,
     });
 
+  const areServicesUnknown =
+    services.length === 0 && (isServicesPending || servicesError !== null);
   const list = useVirtualObjectList({
-    services: shownServices,
+    services: areServicesUnknown ? undefined : shownServices,
     filters,
     stateFilters,
     status,
@@ -296,7 +298,11 @@ export function VirtualObjectInstances({
       ? 'Couldn’t load all counts'
       : undefined;
 
-  const statusGroups = useVirtualObjectStatusNav(list);
+  const statusGroups = useVirtualObjectStatusNav({
+    counts: list.counts,
+    isCountsPending: isServicesPending || list.isCountsPending,
+    isPartial: list.isPartial,
+  });
   const serviceGroups = useVirtualObjectServiceNav(services);
   const hasServiceNav =
     !fixedService && (isServicesPending || services.length > 1);

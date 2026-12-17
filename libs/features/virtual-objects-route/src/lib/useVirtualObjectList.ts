@@ -67,13 +67,13 @@ export function useVirtualObjectList({
   sort,
   tracksStatus = true,
 }: ReturnType<typeof toVirtualObjectFilters> & {
-  services: string[];
+  services: string[] | undefined;
   status?: VirtualObjectStatus;
   sort: VirtualObjectSort;
   tracksStatus?: boolean;
 }) {
-  const enabled = services.length > 0;
-  const population = { services, filters, stateFilters };
+  const enabled = services !== undefined && services.length > 0;
+  const population = { services: services ?? [], filters, stateFilters };
   const hasPastRetention = status === undefined || status === 'idle';
   const isPastRetentionFirst = hasPastRetention && sort.order === 'ASC';
 
@@ -145,7 +145,7 @@ export function useVirtualObjectList({
     ),
   );
 
-  const byStatus = enabled ? summary.data?.byStatus : NO_COUNTS;
+  const byStatus = services?.length === 0 ? NO_COUNTS : summary.data?.byStatus;
   const counts = useMemo<VirtualObjectCounts | undefined>(
     () =>
       byStatus && {
