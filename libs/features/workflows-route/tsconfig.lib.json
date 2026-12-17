@@ -62,6 +62,9 @@
       "path": "../../ui/error/tsconfig.lib.json"
     },
     {
+      "path": "../invocations-route/tsconfig.lib.json"
+    },
+    {
       "path": "../invocation-route/tsconfig.lib.json"
     },
     {

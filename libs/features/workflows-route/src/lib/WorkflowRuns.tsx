@@ -8,6 +8,10 @@ import {
   InvocationTableCell,
   InvocationTableLookContext,
 } from '@restate/features-invocation-ui';
+import {
+  SortMenu,
+  type SortMenuItem,
+} from '@restate/features-invocations-route';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
   ALL_SERVICES,
@@ -82,8 +86,13 @@ import { WORKFLOW_STATUSES } from './workflows.search';
 const toolbarStyles = tv({
   slots: {
     form: 'min-w-0 flex-[1_1_10rem] max-sm:basis-32',
+    actions: 'flex shrink-0 items-center gap-2',
   },
 });
+
+const SORT_ITEMS: SortMenuItem<'created_at'>[] = [
+  { id: 'created_at', label: 'Created at' },
+];
 
 const tableStyles = tv({
   slots: {
@@ -254,6 +263,16 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
 
   const order =
     searchParams.get(SORT_ORDER_QUERY_PARAM) === 'ASC' ? 'ASC' : 'DESC';
+  const changeOrder = (nextOrder: 'ASC' | 'DESC') =>
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (nextOrder === 'ASC') next.set(SORT_ORDER_QUERY_PARAM, nextOrder);
+        else next.delete(SORT_ORDER_QUERY_PARAM);
+        return next;
+      },
+      { preventScrollReset: true },
+    );
 
   const list = useWorkflowRunList({
     services: shownServices,
@@ -393,11 +412,21 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
             />
           </FilterBuilder>
         </Form>
-        <RefreshButton
-          isFetching={list.isFetching || isOpening}
-          label="Refresh Workflows"
-          onClick={() => void refetch()}
-        />
+        <div className={toolbar.actions()}>
+          <SortMenu
+            variant="toolbar"
+            field="created_at"
+            order={order}
+            items={SORT_ITEMS}
+            onFieldChange={() => undefined}
+            onOrderChange={changeOrder}
+          />
+          <RefreshButton
+            isFetching={list.isFetching || isOpening}
+            label="Refresh Workflows"
+            onClick={() => void refetch()}
+          />
+        </div>
       </ContentPanelToolbar>
       <ContentPanelBody>
         <RailLayout>
@@ -437,15 +466,8 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                       direction: order === 'ASC' ? 'ascending' : 'descending',
                     }}
                     onSortChange={(descriptor) =>
-                      setSearchParams(
-                        (current) => {
-                          const next = new URLSearchParams(current);
-                          if (descriptor?.direction === 'ascending') {
-                            next.set(SORT_ORDER_QUERY_PARAM, 'ASC');
-                          } else next.delete(SORT_ORDER_QUERY_PARAM);
-                          return next;
-                        },
-                        { preventScrollReset: true },
+                      changeOrder(
+                        descriptor?.direction === 'ascending' ? 'ASC' : 'DESC',
                       )
                     }
                     items={tableItems}
