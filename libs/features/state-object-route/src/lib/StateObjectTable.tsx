@@ -405,6 +405,7 @@ export function StateEntriesTable({
       columns={columns}
       columnWidthsStorageKey="state-entries-user-col-widths"
       items={items}
+      listKey={JSON.stringify([serviceName, serviceKey, scope])}
       isLoading={entriesQuery.isPending}
       error={entriesQuery.error}
       numOfRows={5}
@@ -416,6 +417,7 @@ export function StateEntriesTable({
         onEditValue,
         entriesQuery.dataUpdatedAt,
         entriesQuery.hasNextPage,
+        entriesQuery.isFetching,
         entriesQuery.isFetchingNextPage,
       ]}
       rowDependencies={[codecOptions, row, serviceName]}
@@ -424,6 +426,7 @@ export function StateEntriesTable({
           <StateLoadMoreCell
             col={col}
             isFetchingNextPage={entriesQuery.isFetchingNextPage}
+            isFetching={entriesQuery.isFetching}
             onLoadMore={() => entriesQuery.fetchNextPage()}
           />
         ) : (
@@ -780,6 +783,7 @@ function StateObjectChildRows({
         entriesQuery.dataUpdatedAt,
         entriesQuery.error,
         entriesQuery.hasNextPage,
+        entriesQuery.isFetching,
         entriesQuery.isFetchingNextPage,
         Boolean(loadedEntries),
       ]}
@@ -802,6 +806,7 @@ function StateObjectChildRows({
               serviceName={serviceName}
               error={entriesQuery.error}
               isFetchingNextPage={entriesQuery.isFetchingNextPage}
+              isFetching={entriesQuery.isFetching}
               onLoadMore={() => entriesQuery.fetchNextPage()}
               onRetry={() => entriesQuery.refetch()}
               onEditValue={onEditValue}
@@ -820,6 +825,7 @@ function StateChildCell({
   codecOptions,
   serviceName,
   error,
+  isFetching,
   isFetchingNextPage,
   onLoadMore,
   onRetry,
@@ -831,6 +837,7 @@ function StateChildCell({
   codecOptions?: RestateCodecOptions;
   serviceName: string;
   error?: Error | null;
+  isFetching: boolean;
   isFetchingNextPage: boolean;
   onLoadMore: VoidFunction;
   onRetry: VoidFunction;
@@ -886,6 +893,7 @@ function StateChildCell({
     return (
       <StateLoadMoreCell
         col={col}
+        isFetching={isFetching}
         isFetchingNextPage={isFetchingNextPage}
         onLoadMore={onLoadMore}
       />
@@ -906,10 +914,12 @@ function StateChildCell({
 
 function StateLoadMoreCell({
   col,
+  isFetching,
   isFetchingNextPage,
   onLoadMore,
 }: {
   col: PanelTableColumn;
+  isFetching: boolean;
   isFetchingNextPage: boolean;
   onLoadMore: VoidFunction;
 }) {
@@ -924,7 +934,7 @@ function StateLoadMoreCell({
       <Button
         variant="secondary"
         onClick={onLoadMore}
-        disabled={isFetchingNextPage}
+        disabled={isFetching}
         className="flex w-fit max-w-full items-center gap-1.5 truncate rounded-lg px-2 py-1 text-xs font-normal text-tertiary"
       >
         {isFetchingNextPage ? (

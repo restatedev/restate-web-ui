@@ -200,7 +200,10 @@ const styles = tv({
 type PanelTableViewProps<
   T extends { id: string },
   C extends string,
-> = PanelTableProps<T, C> & { areLoadingRowsHidden: boolean };
+> = PanelTableProps<T, C> & {
+  areLoadingRowsHidden: boolean;
+  isFromOtherList: boolean;
+};
 
 export function PanelTable<T extends { id: string }, C extends string = string>(
   props: PanelTableProps<T, C>,
@@ -224,6 +227,7 @@ export function PanelTable<T extends { id: string }, C extends string = string>(
         }
       : { ...props, isLoading: props.isLoading || (isWaiting && !isSlow) }),
     areLoadingRowsHidden: !isSlow,
+    isFromOtherList: isHeld && value.props.listKey !== props.listKey,
   };
   const { getRowHref, columnWidthsStorageKey } = viewProps;
 
@@ -328,6 +332,7 @@ function PanelTableView<
   isLoading,
   isPartial: _isPartial,
   areLoadingRowsHidden,
+  isFromOtherList,
   error,
   numOfRows,
   emptyPlaceholder,
@@ -941,28 +946,30 @@ function PanelTableView<
           </AriaToolbar>
         </div>
       )}
-      {caption}
-      <ScrollEdgeFades
-        scrollElement={scrollEdgesElement}
-        contentKey={columnWidths}
-      >
-        <div
-          ref={setDataTableScrollEl}
-          data-panel-table-body-scroll
-          onClickCapture={captureModifier}
-          onPointerDownCapture={captureModifier}
-          onKeyDownCapture={captureModifier}
-          style={bodyHeadingStyle}
-          className={dataTableScroll({ className: bodyContainerClassName })}
+      <div className="contents" inert={isFromOtherList}>
+        {caption}
+        <ScrollEdgeFades
+          scrollElement={scrollEdgesElement}
+          contentKey={columnWidths}
         >
-          {isVirtualized ? (
-            body
-          ) : (
-            <ResizableTableContainer>{body}</ResizableTableContainer>
-          )}
-        </div>
-      </ScrollEdgeFades>
-      {!(isLoading && areLoadingRowsHidden) && footer}
+          <div
+            ref={setDataTableScrollEl}
+            data-panel-table-body-scroll
+            onClickCapture={captureModifier}
+            onPointerDownCapture={captureModifier}
+            onKeyDownCapture={captureModifier}
+            style={bodyHeadingStyle}
+            className={dataTableScroll({ className: bodyContainerClassName })}
+          >
+            {isVirtualized ? (
+              body
+            ) : (
+              <ResizableTableContainer>{body}</ResizableTableContainer>
+            )}
+          </div>
+        </ScrollEdgeFades>
+        {!(isLoading && areLoadingRowsHidden) && footer}
+      </div>
     </>
   );
 }

@@ -2699,6 +2699,34 @@ describe('PanelTable while loading', () => {
     expect(headingHeight(container)).toBe('36px');
   });
 
+  it('blocks the rows of another list but not those of the same list', () => {
+    const onClick = vi.fn();
+    const props = {
+      footer: <button>Load more</button>,
+      toolbar: <button>Filter</button>,
+      renderCell: () => (
+        <Cell>
+          <button onClick={onClick}>Cancel</button>
+        </Cell>
+      ),
+    };
+    const isBlocked = (name: string) =>
+      Boolean(screen.getByText(name).closest('[inert]'));
+    const { rerender } = render(table(['a'], { ...props, listKey: 'orders' }));
+    expect(isBlocked('Cancel')).toBe(false);
+
+    rerender(table([], { ...props, listKey: 'orders', isLoading: true }));
+    expect(isBlocked('Cancel')).toBe(false);
+
+    rerender(table([], { ...props, listKey: 'carts', isLoading: true }));
+    expect(isBlocked('Cancel')).toBe(true);
+    expect(isBlocked('Load more')).toBe(true);
+    expect(isBlocked('Filter')).toBe(false);
+
+    rerender(table(['b'], { ...props, listKey: 'carts' }));
+    expect(isBlocked('Cancel')).toBe(false);
+  });
+
   it('keeps the empty state between two empty lists', () => {
     const { rerender } = render(table([]));
     const empty = screen.getByText('Nothing here');

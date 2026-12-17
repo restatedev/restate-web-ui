@@ -120,6 +120,57 @@ describe('refreshServiceState', () => {
   });
 });
 
+describe('refreshServiceState for data that must not stay', () => {
+  const observe = (path: string, queryFn: () => Promise<string>) => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const observer = new QueryObserver(queryClient, {
+      queryKey: [path, { parameters: { path: { name: 'Counter', key: 'a' } } }],
+      queryFn,
+      staleTime: Infinity,
+      meta: { path, method: 'get' },
+    });
+    observer.subscribe(() => undefined);
+    return { queryClient, result: () => observer.getCurrentResult() };
+  };
+
+  it.each([
+    '/query/services/{name}/keys/{key}/state',
+    '/query/services/{name}/scopes/{scope}/keys/{key}/state',
+  ])('drops the state of one object at once: %s', async (path) => {
+    const queryFn = vi
+      .fn<() => Promise<string>>()
+      .mockResolvedValueOnce('old')
+      .mockRejectedValueOnce(new Error('failed'));
+    const { queryClient, result } = observe(path, queryFn);
+    await vi.waitFor(() => expect(result().data).toBe('old'));
+
+    const refresh = refreshServiceState(queryClient, 'Counter');
+    expect(result()).toMatchObject({ isPending: true, data: undefined });
+    await refresh;
+    await vi.waitFor(() => expect(result().isError).toBe(true));
+    expect(result().data).toBeUndefined();
+    queryClient.clear();
+  });
+
+  it('asks again for rows that were still loading', async () => {
+    const answers: ((value: string) => void)[] = [];
+    const { queryClient, result } = observe(
+      '/query/services/{name}/keys/{key}/state/entries',
+      () => new Promise((resolve) => answers.push(resolve)),
+    );
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+    void refreshServiceState(queryClient, 'Counter');
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[0]?.('before the refresh');
+    answers[1]?.('after the refresh');
+    await vi.waitFor(() => expect(result().data).toBe('after the refresh'));
+    queryClient.clear();
+  });
+});
+
 describe('a value opened while the state refreshes', () => {
   it('refetches too', async () => {
     const queryClient = new QueryClient();

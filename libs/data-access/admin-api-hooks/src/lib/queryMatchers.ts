@@ -116,13 +116,32 @@ export function isStateQuery(
   );
 }
 
+function isObjectStateQuery(query: Query) {
+  return String(query.meta?.['path']).endsWith('/keys/{key}/state');
+}
+
 export async function refreshServiceState(
   queryClient: QueryClient,
   service: string,
 ) {
-  const predicate = (query: Query) => isServiceStateQuery(query, service);
-  await queryClient.invalidateQueries({ predicate, refetchType: 'active' });
-  await queryClient.resetQueries({ type: 'inactive', predicate });
+  const isServiceState = (query: Query) => isServiceStateQuery(query, service);
+  const keepsDataWhileRefreshing = (query: Query) =>
+    isServiceState(query) &&
+    query.state.data !== undefined &&
+    !isObjectStateQuery(query);
+
+  void queryClient.resetQueries({
+    predicate: (query) =>
+      isServiceState(query) && !keepsDataWhileRefreshing(query),
+  });
+  await queryClient.invalidateQueries({
+    predicate: keepsDataWhileRefreshing,
+    refetchType: 'active',
+  });
+  await queryClient.resetQueries({
+    type: 'inactive',
+    predicate: isServiceState,
+  });
 }
 
 export function useIsRefreshingServiceState(service: string) {
