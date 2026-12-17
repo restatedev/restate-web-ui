@@ -5,6 +5,7 @@ import {
   ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -206,7 +207,12 @@ export function PanelTable<
 
   return (
     <SnapshotTimeProvider lastSnapshot={value.snapshotTime}>
-      <PanelTableContent {...contentProps} areLoadingRowsHidden={!isSlow} />
+      <PanelTableContent
+        {...contentProps}
+        areLoadingRowsHidden={!isSlow}
+        isHeld={isHeld}
+        isReplacing={isHeld && Boolean(props.isLoading)}
+      />
     </SnapshotTimeProvider>
   );
 }
@@ -239,6 +245,8 @@ function PanelTableContent<
   isLoading,
   isPartial: _isPartial,
   areLoadingRowsHidden,
+  isHeld,
+  isReplacing,
   error,
   numOfRows,
   emptyPlaceholder,
@@ -256,6 +264,8 @@ function PanelTableContent<
   ...ariaProps
 }: PanelTableProps<T, TColId> & {
   areLoadingRowsHidden?: boolean;
+  isHeld: boolean;
+  isReplacing: boolean;
 }) {
   const ariaLabel = ariaProps['aria-label'];
   const isVirtualized = virtualized && items.length > 0;
@@ -339,6 +349,27 @@ function PanelTableContent<
     update();
     return () => observer.disconnect();
   }, [dataTableScrollEl, stickyHeaderScrollEl]);
+
+  const startsOver = useRef(false);
+  useLayoutEffect(() => {
+    if (isReplacing) startsOver.current = true;
+    if (isHeld || !startsOver.current) return;
+    startsOver.current = false;
+    if (!stickyHeaderScrollEl || !dataTableScrollEl) return;
+    const hiddenHeight =
+      stickyHeaderScrollEl.getBoundingClientRect().bottom -
+      dataTableScrollEl.getBoundingClientRect().top -
+      bodyHeadingHeight;
+    if (hiddenHeight > 0) {
+      window.scrollBy({ top: -hiddenHeight, behavior: 'instant' });
+    }
+  }, [
+    isHeld,
+    isReplacing,
+    stickyHeaderScrollEl,
+    dataTableScrollEl,
+    bodyHeadingHeight,
+  ]);
 
   const resizeStartWidths = useRef<Map<Key, number>>(new Map());
 

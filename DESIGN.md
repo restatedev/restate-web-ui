@@ -326,7 +326,7 @@ Types: export the props as `<Name>Props`, and type closed sets as string unions 
 
 Interactive components handle rest, hover, pressed, focus-visible and disabled, plus selected, invalid, pending, empty and error where they apply. Disabled controls stay visible (`text-subtle`); a pending button shows a `Spinner` and stays disabled, which `SubmitButton` does for you.
 
-**Loading doesn't flash.** Content that is already loaded stays while it refreshes; only the refresh icon spins. When the content changes, such as another service or filter, the old content stays up to 300 ms, and only then do skeletons fade in. `PanelTable` does the second part for rows, the empty state and `footer`. Set `isLoading` only while there is nothing to show for this query (`isFetching && !data`), not on every refetch, and `isPartial` while rows are there but some of their values still load. Outside a table, use `useHeldWhileLoading` from `@restate/ui-loading`.
+**Loading doesn't flash.** Content that is already loaded stays while it refreshes; only the refresh icon spins. When the content changes, such as another service or filter, the old content stays up to 300 ms, and only then do skeletons fade in. `PanelTable` does the second part for rows, the empty state, `caption` and `footer`, and starts the new list at its first row. Set `isLoading` only while there is nothing to show for this query (`isFetching && !data`), not on every refetch, and `isPartial` while rows are there but some of their values still load. Outside a table, use `useHeldWhileLoading` from `@restate/ui-loading`.
 
 ### Gaps
 

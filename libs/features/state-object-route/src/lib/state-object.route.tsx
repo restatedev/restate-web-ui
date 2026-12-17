@@ -347,7 +347,7 @@ function Component() {
   const resolvedServiceCodecOptions =
     useResolvedCodecOptions(serviceCodecOptions);
   const isLoading =
-    isValidating ||
+    (isValidating && !stateError && stateObjects.length === 0) ||
     (isFetching && !serviceKeysData) ||
     (listObjects.isFetching &&
       sortedItems.length > 0 &&
