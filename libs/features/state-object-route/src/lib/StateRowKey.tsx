@@ -23,12 +23,13 @@ export function canExpandState(
 }
 
 export function expandedStateIds(
-  openIds: Iterable<Key>,
-  states: Map<string, StatePreviewResult>,
+  openIds: ReadonlySet<Key>,
+  rows: { id: string; state?: StatePreviewResult }[],
 ) {
-  return new Set<Key>(
-    Array.from(openIds).filter((id) => canExpandState(states.get(String(id)))),
-  );
+  const ids = rows
+    .filter(({ id, state }) => openIds.has(id) && canExpandState(state))
+    .map(({ id }) => id);
+  return ids.length === openIds.size ? openIds : new Set<Key>(ids);
 }
 
 export type StateRowKeyProps = PropsWithChildren<{

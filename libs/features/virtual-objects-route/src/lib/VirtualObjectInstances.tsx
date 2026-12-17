@@ -290,8 +290,7 @@ export function VirtualObjectInstances({
     sort,
     tracksStatus,
   });
-  const { rows, states, tableItems, loadMoreState, loadNextPage, refetch } =
-    list;
+  const { rows, tableItems, loadMoreState, loadNextPage, refetch } = list;
   const error = servicesError ?? list.error;
 
   const statusGroups = useStatusNav(VIRTUAL_OBJECT_STATUSES);
@@ -360,8 +359,8 @@ export function VirtualObjectInstances({
 
   const [openKeys, setOpenKeys] = useState<Set<Key>>(() => new Set());
   const expandedKeys = useMemo(
-    () => expandedStateIds(openKeys, states),
-    [openKeys, states],
+    () => expandedStateIds(openKeys, rows),
+    [openKeys, rows],
   );
 
   const filteredObject = getFilteredObject(shownServices, filters);
@@ -487,19 +486,20 @@ export function VirtualObjectInstances({
                     treeColumn="key"
                     expandedKeys={expandedKeys}
                     onExpandedChange={(keys) => setOpenKeys(new Set(keys))}
+                    canExpandRow={(row) =>
+                      !isBatchBannerRow(row) && canExpandState(row.state)
+                    }
                     renderChildRows={(row, tableColumns) => {
                       if (isBatchBannerRow(row)) return null;
-                      const state = states.get(row.id);
-                      if (!canExpandState(state)) return null;
+                      if (!canExpandState(row.state)) return null;
                       return (
                         <StateEntryRows
                           rowId={row.id}
                           service={row.service}
                           serviceKey={row.key}
                           scope={row.scope}
-                          state={state}
+                          state={row.state}
                           columns={tableColumns}
-                          isExpanded={expandedKeys.has(row.id)}
                           onFilter={filterByValue}
                         />
                       );
@@ -514,9 +514,8 @@ export function VirtualObjectInstances({
                       error,
                       isUnknownService,
                       expandedKeys,
-                      states,
                     ]}
-                    rowDependencies={[expandedKeys, states]}
+                    rowDependencies={[expandedKeys]}
                     getRowHref={(rowId) => {
                       const row = rows.find(({ id }) => id === rowId);
                       return row && rowHref(row);
@@ -586,7 +585,7 @@ export function VirtualObjectInstances({
                           />
                         );
                       }
-                      const state = states.get(row.id);
+                      const { state } = row;
                       switch (column.id) {
                         case 'status':
                           return (

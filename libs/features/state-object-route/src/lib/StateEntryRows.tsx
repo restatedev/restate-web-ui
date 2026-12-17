@@ -40,7 +40,6 @@ export interface StateEntryRowsProps {
   scope?: string;
   state: StatePreviewResult;
   columns: PanelTableColumn[];
-  isExpanded: boolean;
   onFilter?: (stateKey: string, value: string) => void;
 }
 
@@ -51,21 +50,15 @@ export function StateEntryRows({
   scope,
   state,
   columns,
-  isExpanded,
   onFilter,
 }: StateEntryRowsProps) {
   const s = styles();
   const setEditState = useEditStateContext();
   const query = useListVirtualObjectStateEntries(service, serviceKey, scope, {
-    enabled: isExpanded,
     pageSize: STATE_ENTRIES_PAGE_SIZE,
   });
   const codecOptions = useResolvedCodecOptions(
-    useMemo(
-      () =>
-        isExpanded ? { service: { value: { name: service } } } : undefined,
-      [isExpanded, service],
-    ),
+    useMemo(() => ({ service: { value: { name: service } } }), [service]),
   );
   const object = useMemo(
     () => ({

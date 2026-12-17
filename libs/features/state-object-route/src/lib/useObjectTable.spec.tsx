@@ -5,7 +5,11 @@ import { MemoryRouter } from 'react-router';
 import { type ObjectTableList, useObjectTable } from './useObjectTable';
 
 const { previews } = vi.hoisted(() => ({
-  previews: { pages: [] as { key: string }[][], refetch: vi.fn() },
+  previews: {
+    pages: [] as { key: string }[][],
+    states: new Map<string, { status: 'loading' | 'empty' | 'unknown' }>(),
+    refetch: vi.fn(),
+  },
 }));
 
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
@@ -14,7 +18,11 @@ vi.mock('@restate/data-access-admin-api-hooks', () => ({
 vi.mock('./useStatePreviews', () => ({
   useStatePreviews: (pages: { key: string }[][]) => {
     previews.pages = pages;
-    return { states: new Map(), isFetching: false, refetch: previews.refetch };
+    return {
+      states: previews.states,
+      isFetching: false,
+      refetch: previews.refetch,
+    };
   },
 }));
 
@@ -46,20 +54,29 @@ function list(overrides: Partial<ObjectTableList> = {}): ObjectTableList {
   };
 }
 
-function render(source: ObjectTableList, pages: ReturnType<typeof page>[]) {
+function renderTable(
+  source: ObjectTableList,
+  initialProps: ReturnType<typeof page>[],
+) {
   const client = new QueryClient();
-  return renderHook(() => useObjectTable(source, pages), {
+  return renderHook((pages) => useObjectTable(source, pages), {
+    initialProps,
     wrapper: ({ children }: PropsWithChildren) => (
       <QueryClientProvider client={client}>
         <MemoryRouter>{children}</MemoryRouter>
       </QueryClientProvider>
     ),
-  }).result.current;
+  });
+}
+
+function render(source: ObjectTableList, pages: ReturnType<typeof page>[]) {
+  return renderTable(source, pages).result.current;
 }
 
 describe('useObjectTable', () => {
   beforeEach(() => {
     previews.refetch.mockClear();
+    previews.states = new Map();
     vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
   });
 
@@ -86,6 +103,26 @@ describe('useObjectTable', () => {
       top: 0,
       behavior: 'instant',
     });
+  });
+
+  it('keeps a row as it is when a refresh brings the same object again', () => {
+    previews.states = new Map([['acme.Cart/a', { status: 'unknown' }]]);
+    const { result, rerender } = renderTable(list(), [page(row('a'))]);
+    const [first] = result.current.rows;
+
+    previews.states = new Map([
+      ['acme.Cart/new', { status: 'loading' }],
+      ['acme.Cart/a', { status: 'loading' }],
+    ]);
+    rerender([page(row('new'), row('a'))]);
+
+    expect(result.current.rows[0]?.state).toEqual({ status: 'loading' });
+    expect(result.current.rows[1]).toBe(first);
+
+    previews.states = new Map([['acme.Cart/a', { status: 'empty' }]]);
+    rerender([page(row('new'), row('a'))]);
+
+    expect(result.current.rows[1]?.state).toEqual({ status: 'empty' });
   });
 
   it('keeps the rows and reports the error when a refresh fails', () => {

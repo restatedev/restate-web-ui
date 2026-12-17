@@ -1,5 +1,8 @@
 import { useListWorkflowRuns } from '@restate/data-access-admin-api-hooks';
-import type { components } from '@restate/data-access-admin-api-spec';
+import {
+  type components,
+  TERMINAL_INVOCATION_STATUSES,
+} from '@restate/data-access-admin-api-spec';
 import {
   stateObjectId,
   useObjectTable,
@@ -16,6 +19,12 @@ export interface WorkflowRunRow {
   invocation: components['schemas']['InvocationV2'];
 }
 
+function withFinalDuration(invocation: components['schemas']['InvocationV2']) {
+  return TERMINAL_INVOCATION_STATUSES.includes(invocation.status)
+    ? invocation
+    : { ...invocation, duration: undefined };
+}
+
 function toRow(
   invocation: components['schemas']['InvocationV2'],
 ): WorkflowRunRow {
@@ -26,7 +35,11 @@ function toRow(
       ? { scope: invocation.scope }
       : {}),
   };
-  return { ...identity, id: stateObjectId(identity), invocation };
+  return {
+    ...identity,
+    id: stateObjectId(identity),
+    invocation: withFinalDuration(invocation),
+  };
 }
 
 export function useWorkflowRunList(

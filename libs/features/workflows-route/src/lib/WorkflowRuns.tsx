@@ -262,8 +262,7 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
     ...(status ? { statuses: status.statuses } : {}),
     order,
   });
-  const { rows, states, tableItems, loadMoreState, loadNextPage, refetch } =
-    list;
+  const { rows, tableItems, loadMoreState, loadNextPage, refetch } = list;
   const error = servicesError ?? list.error;
 
   const statusGroups = useStatusNav(WORKFLOW_STATUSES);
@@ -332,8 +331,8 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
 
   const [openKeys, setOpenKeys] = useState<Set<Key>>(() => new Set());
   const expandedKeys = useMemo(
-    () => expandedStateIds(openKeys, states),
-    [openKeys, states],
+    () => expandedStateIds(openKeys, rows),
+    [openKeys, rows],
   );
 
   const filteredRun = getFilteredObject(shownServices, filters, 'id');
@@ -456,19 +455,20 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                     treeColumn="identity"
                     expandedKeys={expandedKeys}
                     onExpandedChange={(keys) => setOpenKeys(new Set(keys))}
+                    canExpandRow={(row) =>
+                      !isBatchBannerRow(row) && canExpandState(row.state)
+                    }
                     renderChildRows={(row, tableColumns) => {
                       if (isBatchBannerRow(row)) return null;
-                      const state = states.get(row.id);
-                      if (!canExpandState(state)) return null;
+                      if (!canExpandState(row.state)) return null;
                       return (
                         <StateEntryRows
                           rowId={row.id}
                           service={row.service}
                           serviceKey={row.key}
                           scope={row.scope}
-                          state={state}
+                          state={row.state}
                           columns={tableColumns}
-                          isExpanded={expandedKeys.has(row.id)}
                           onFilter={filterByValue}
                         />
                       );
@@ -483,10 +483,8 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                       error,
                       isUnknownService,
                       expandedKeys,
-                      states,
-                      loadMoreState,
                     ]}
-                    rowDependencies={[expandedKeys, states]}
+                    rowDependencies={[expandedKeys]}
                     getRowHref={(rowId) => {
                       const row = rows.find(({ id }) => id === rowId);
                       return row && rowHref(row);
@@ -564,8 +562,7 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                           />
                         );
                       }
-                      const { invocation } = row;
-                      const state = states.get(row.id);
+                      const { invocation, state } = row;
                       switch (column.id) {
                         case 'state':
                           return (

@@ -1,9 +1,9 @@
 import { isServiceStateQuery } from '@restate/data-access-admin-api-hooks';
 import type { components } from '@restate/data-access-admin-api-spec';
 import { isBatchBannerRow, useBatchTable } from '@restate/ui-table';
-import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
-import { useStatePreviews } from './useStatePreviews';
+import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { type StatePreviewResult, useStatePreviews } from './useStatePreviews';
 
 type BatchTableOptions = Parameters<typeof useBatchTable>[0];
 
@@ -33,28 +33,57 @@ export interface ObjectTableList extends Pick<
   refetch: () => Promise<unknown>;
 }
 
+type RowWithState<Row> = Row & { state?: StatePreviewResult };
+
+function useRowsWithState<Row extends ObjectTableRow>(
+  pages: ObjectTablePage<Row>[],
+  states: Map<string, StatePreviewResult>,
+) {
+  const lastRowsRef = useRef(new Map<string, RowWithState<Row>>());
+  const result = useMemo(
+    () =>
+      pages.map((page) => ({
+        ...page,
+        rows: page.rows.map((row): RowWithState<Row> => {
+          const lastRow = lastRowsRef.current.get(row.id);
+          const state = states.get(row.id);
+          return replaceEqualDeep(lastRow, {
+            ...row,
+            state:
+              state?.status === 'loading' ? (lastRow?.state ?? state) : state,
+          });
+        }),
+      })),
+    [pages, states],
+  );
+  useEffect(() => {
+    lastRowsRef.current = new Map(
+      result.flatMap(({ rows }) => rows.map((row) => [row.id, row])),
+    );
+  }, [result]);
+  return result;
+}
+
 export function useObjectTable<Row extends ObjectTableRow>(
   list: ObjectTableList,
   pages: ObjectTablePage<Row>[],
 ) {
-  const table = useBatchTable<Row>({ ...list, pages });
+  const {
+    states,
+    isFetching: areStatesFetching,
+    refetch: refetchStates,
+  } = useStatePreviews(useMemo(() => pages.map((page) => page.rows), [pages]));
+  const pagesWithState = useRowsWithState(pages, states);
+  const table = useBatchTable({ ...list, pages: pagesWithState });
   const { tableItems } = table;
   const rows = useMemo(
-    () =>
-      tableItems.flatMap((item): Row[] =>
-        isBatchBannerRow(item) ? [] : [item],
-      ),
+    () => tableItems.flatMap((item) => (isBatchBannerRow(item) ? [] : [item])),
     [tableItems],
   );
   const bannerIds = useMemo(
     () => tableItems.filter(isBatchBannerRow).map(({ id }) => id),
     [tableItems],
   );
-  const {
-    states,
-    isFetching: areStatesFetching,
-    refetch: refetchStates,
-  } = useStatePreviews(useMemo(() => pages.map((page) => page.rows), [pages]));
 
   const queryClient = useQueryClient();
   const { refetch: refetchList } = list;
@@ -76,7 +105,6 @@ export function useObjectTable<Row extends ObjectTableRow>(
     ...table,
     rows,
     bannerIds,
-    states,
     isPending: list.isPending,
     isFetching,
     dataUpdatedAt: list.dataUpdatedAt,
