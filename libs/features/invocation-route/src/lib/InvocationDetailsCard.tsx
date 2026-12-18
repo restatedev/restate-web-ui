@@ -15,15 +15,8 @@ import { Icon, IconName } from '@restate/ui-icons';
 import { tv } from '@restate/util-styles';
 import type { ReactNode } from 'react';
 
-export const detailRowStyles = tv({
-  base: 'flex-1',
-  variants: {
-    link: {
-      true: '@max-[22rem]/details:[&>svg:last-child]:hidden',
-      false: '',
-    },
-  },
-  defaultVariants: { link: false },
+const detailLinkRowStyles = tv({
+  base: '@max-[22rem]/details:[&>svg:last-child]:hidden',
 });
 
 export const detailLinkValueStyles = tv({
@@ -85,7 +78,7 @@ function RelatedEntityRow({
       aria-label={ariaLabel}
       label={<DetailLabel icon={icon}>{label}</DetailLabel>}
       variant="hero"
-      className={detailRowStyles({ link: true })}
+      className={detailLinkRowStyles()}
     >
       {children}
     </CardLinkRow>
@@ -200,7 +193,7 @@ export function InvocationDetailsCard({
               VQueue
             </DetailLabel>
           }
-          className={detailRowStyles({ link: true })}
+          className={detailLinkRowStyles()}
         >
           <span className={detailLinkValueStyles({ alignEnd: true })}>
             <VQueueIdDisplay
@@ -213,7 +206,6 @@ export function InvocationDetailsCard({
       )}
       {limitKey && (
         <CardRow
-          className={detailRowStyles()}
           label={<DetailLabel icon={IconName.LimitKey}>Limit key</DetailLabel>}
         >
           <LimitKey value={limitKey} className="ml-1" />
@@ -221,7 +213,6 @@ export function InvocationDetailsCard({
       )}
       {idempotencyId && (
         <CardRow
-          className={detailRowStyles()}
           label={
             <DetailLabel icon={IconName.IdempotencyKey}>
               Idempotency key
@@ -233,7 +224,6 @@ export function InvocationDetailsCard({
       )}
       {traceId && (
         <CardRow
-          className={detailRowStyles()}
           label={<DetailLabel icon={IconName.Binoculars}>Trace ID</DetailLabel>}
         >
           <CopyValue value={traceId} />
@@ -241,7 +231,6 @@ export function InvocationDetailsCard({
       )}
       {restateVersion && (
         <CardRow
-          className={detailRowStyles()}
           label={
             <DetailLabel icon={IconName.Restate}>
               Created by Restate

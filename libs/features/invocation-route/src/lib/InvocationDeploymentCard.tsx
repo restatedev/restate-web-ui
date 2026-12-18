@@ -20,7 +20,6 @@ import {
   CopyValue,
   DetailLabel,
   detailLinkValueStyles,
-  detailRowStyles,
 } from './InvocationDetailsCard';
 import { MissingDeployment } from './InvocationDeployment';
 
@@ -67,7 +66,6 @@ export function InvocationDeploymentCard({
             href={deploymentHref(baseUrl, { deployment: deploymentId })}
             aria-label={`Open deployment ${address}`}
             variant="hero"
-            className={detailRowStyles()}
           >
             <span className={detailLinkValueStyles({ hero: true })}>
               <DetailLabel icon={icon} iconClassName="text-muted">
@@ -88,7 +86,6 @@ export function InvocationDeploymentCard({
           </CardLinkRow>
           {revision !== undefined && (
             <CardRow
-              className={detailRowStyles()}
               label={<DetailLabel icon={IconName.Box}>Revision</DetailLabel>}
             >
               <Badge size="sm" mono>
@@ -98,7 +95,6 @@ export function InvocationDeploymentCard({
           )}
           {sdk && (
             <CardRow
-              className={detailRowStyles()}
               label={
                 <DetailLabel icon={sdkIcon ?? IconName.Code}>
                   {sdkIcon ? 'SDK' : `${sdkDisplayName(sdk)} SDK`}
@@ -110,7 +106,6 @@ export function InvocationDeploymentCard({
           )}
           {deployment && hasGithubMetadata(deployment.metadata) && (
             <CardRow
-              className={detailRowStyles()}
               label={<DetailLabel icon={IconName.Github}>GitHub</DetailLabel>}
             >
               <MiniGithubMetadata metadata={deployment.metadata} />
