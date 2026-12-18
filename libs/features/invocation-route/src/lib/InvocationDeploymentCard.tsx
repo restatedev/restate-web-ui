@@ -35,7 +35,7 @@ export function InvocationDeploymentCard({
   const deployment = deploymentId
     ? data?.deployments.get(deploymentId)
     : undefined;
-  const { endpoint, label, icon } = resolveDeploymentEndpoint(
+  const { endpoint, label, icon, tunnelName } = resolveDeploymentEndpoint(
     deployment,
     tunnel,
   );
@@ -49,6 +49,7 @@ export function InvocationDeploymentCard({
     invocation.last_attempt_server ?? deployment?.sdk_version ?? undefined,
   );
   const address = endpoint ?? deploymentId;
+  const linkName = tunnelName ? `@${tunnelName} ${address}` : address;
   const sdkIcon = sdkIconName(sdk);
 
   return (
@@ -64,14 +65,19 @@ export function InvocationDeploymentCard({
         <>
           <CardLinkRow
             href={deploymentHref(baseUrl, { deployment: deploymentId })}
-            aria-label={`Open deployment ${address}`}
+            aria-label={`Open deployment ${linkName}`}
             variant="hero"
           >
             <span className={detailLinkValueStyles({ hero: true })}>
               <DetailLabel icon={icon} tile>
+                {tunnelName && endpoint && (
+                  <Badge size="xs" mono>
+                    @{tunnelName}
+                  </Badge>
+                )}
                 <TruncateWithTooltip
                   copyText={address}
-                  tooltipContent={address}
+                  tooltipContent={linkName}
                   hideCopy
                 >
                   <TruncateMiddle
