@@ -11,14 +11,12 @@ import { useRestateContext } from '@restate/features-restate-context';
 import {
   ALL_SERVICES,
   ALL_STATUSES,
-  canExpandState,
-  expandedStateIds,
+  expandedRowIds,
   getFilteredObject,
   preferFilteredScope,
   readStatus,
   SERVICE_QUERY_PARAM,
   StateEntryRows,
-  StatePreviewContent,
   StateRowActions,
   StateRowKey,
   useServiceNav,
@@ -93,25 +91,20 @@ import {
   withVirtualObjectSort,
 } from './virtual-objects.search';
 
-type ColumnId =
-  | 'key'
-  | 'status'
-  | VirtualObjectSort['field']
-  | 'state'
-  | 'actions';
+type ColumnId = 'key' | 'status' | VirtualObjectSort['field'] | 'actions';
 
 const COLUMNS: PanelTableColumn<ColumnId>[] = [
   {
     id: 'key',
     name: 'Key',
     isRowHeader: true,
-    defaultWidth: 196,
+    defaultWidth: '1fr',
     minWidth: 150,
   },
   {
     id: 'status',
     name: 'Status',
-    defaultWidth: 172,
+    defaultWidth: '1fr',
     minWidth: 120,
   },
   {
@@ -132,12 +125,6 @@ const COLUMNS: PanelTableColumn<ColumnId>[] = [
     preferredSortDirection: 'descending',
   },
   {
-    id: 'state',
-    name: 'State',
-    defaultWidth: '1fr',
-    minWidth: 112,
-  },
-  {
     id: 'actions',
     name: 'Actions',
     hideLabel: true,
@@ -145,14 +132,14 @@ const COLUMNS: PanelTableColumn<ColumnId>[] = [
   },
 ];
 
-const COLUMNS_WITHOUT_STATUS = new Set<ColumnId>(['key', 'state', 'actions']);
+const COLUMNS_WITHOUT_STATUS = new Set<ColumnId>(['key', 'actions']);
 
 function getColumns(showsService: boolean, tracksStatus: boolean) {
   return COLUMNS.filter(
     ({ id }) => tracksStatus || COLUMNS_WITHOUT_STATUS.has(id),
   ).map((column) =>
     showsService && column.id === 'key'
-      ? { ...column, defaultWidth: 244 }
+      ? { ...column, minWidth: 220 }
       : column,
   );
 }
@@ -359,7 +346,7 @@ export function VirtualObjectInstances({
 
   const [openKeys, setOpenKeys] = useState<Set<Key>>(() => new Set());
   const expandedKeys = useMemo(
-    () => expandedStateIds(openKeys, rows),
+    () => expandedRowIds(openKeys, rows),
     [openKeys, rows],
   );
 
@@ -486,19 +473,15 @@ export function VirtualObjectInstances({
                     treeColumn="key"
                     expandedKeys={expandedKeys}
                     onExpandedChange={(keys) => setOpenKeys(new Set(keys))}
-                    canExpandRow={(row) =>
-                      !isBatchBannerRow(row) && canExpandState(row.state)
-                    }
+                    canExpandRow={(row) => !isBatchBannerRow(row)}
                     renderChildRows={(row, tableColumns) => {
                       if (isBatchBannerRow(row)) return null;
-                      if (!canExpandState(row.state)) return null;
                       return (
                         <StateEntryRows
                           rowId={row.id}
                           service={row.service}
                           serviceKey={row.key}
                           scope={row.scope}
-                          state={row.state}
                           columns={tableColumns}
                           onFilter={filterByValue}
                         />
@@ -585,7 +568,6 @@ export function VirtualObjectInstances({
                           />
                         );
                       }
-                      const { state } = row;
                       switch (column.id) {
                         case 'status':
                           return (
@@ -611,14 +593,6 @@ export function VirtualObjectInstances({
                               <LastActivityContent row={row} />
                             </Cell>
                           );
-                        case 'state':
-                          return (
-                            <Cell>
-                              {!expandedKeys.has(row.id) && (
-                                <StatePreviewContent state={state} />
-                              )}
-                            </Cell>
-                          );
                         case 'actions':
                           return (
                             <Cell overflow="visible">
@@ -626,14 +600,13 @@ export function VirtualObjectInstances({
                                 service={row.service}
                                 serviceKey={row.key}
                                 scope={row.scope}
-                                hasState={state?.status !== 'empty'}
                               />
                             </Cell>
                           );
                         default:
                           return (
                             <Cell overflow="visible">
-                              <StateRowKey state={state}>
+                              <StateRowKey>
                                 <VirtualObjectInstanceTarget
                                   identity={row}
                                   href={rowHref(row)}

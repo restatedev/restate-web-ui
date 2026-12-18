@@ -16,15 +16,13 @@ import { useRestateContext } from '@restate/features-restate-context';
 import {
   ALL_SERVICES,
   ALL_STATUSES,
-  canExpandState,
-  expandedStateIds,
+  expandedRowIds,
   getFilteredObject,
   preferFilteredScope,
   readStatus,
   SERVICE_QUERY_PARAM,
   SORT_ORDER_QUERY_PARAM,
   StateEntryRows,
-  StatePreviewContent,
   StateRowKey,
   useServiceNav,
   useStatusNav,
@@ -114,7 +112,6 @@ type ColumnId =
   | 'identity'
   | 'status'
   | 'created_at'
-  | 'state'
   | 'limit_key'
   | 'id'
   | 'actions';
@@ -130,7 +127,7 @@ const COLUMNS = [
   {
     ...INVOCATION_TABLE_COLUMN_CONFIG.status,
     id: 'status',
-    defaultWidth: 236,
+    defaultWidth: '1fr',
     minWidth: 180,
   },
   {
@@ -141,7 +138,6 @@ const COLUMNS = [
     minWidth: 80,
     maxWidth: 160,
   },
-  { id: 'state', name: 'State', defaultWidth: '1fr', minWidth: 112 },
   {
     ...INVOCATION_TABLE_COLUMN_CONFIG.limit_key,
     id: 'limit_key',
@@ -350,7 +346,7 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
 
   const [openKeys, setOpenKeys] = useState<Set<Key>>(() => new Set());
   const expandedKeys = useMemo(
-    () => expandedStateIds(openKeys, rows),
+    () => expandedRowIds(openKeys, rows),
     [openKeys, rows],
   );
 
@@ -477,19 +473,15 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                     treeColumn="identity"
                     expandedKeys={expandedKeys}
                     onExpandedChange={(keys) => setOpenKeys(new Set(keys))}
-                    canExpandRow={(row) =>
-                      !isBatchBannerRow(row) && canExpandState(row.state)
-                    }
+                    canExpandRow={(row) => !isBatchBannerRow(row)}
                     renderChildRows={(row, tableColumns) => {
                       if (isBatchBannerRow(row)) return null;
-                      if (!canExpandState(row.state)) return null;
                       return (
                         <StateEntryRows
                           rowId={row.id}
                           service={row.service}
                           serviceKey={row.key}
                           scope={row.scope}
-                          state={row.state}
                           columns={tableColumns}
                           onFilter={filterByValue}
                         />
@@ -584,16 +576,8 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                           />
                         );
                       }
-                      const { invocation, state } = row;
+                      const { invocation } = row;
                       switch (column.id) {
-                        case 'state':
-                          return (
-                            <Cell>
-                              {!expandedKeys.has(row.id) && (
-                                <StatePreviewContent state={state} />
-                              )}
-                            </Cell>
-                          );
                         case 'actions':
                           return (
                             <Cell align="top" overflow="visible">
@@ -603,7 +587,7 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                         case 'identity':
                           return (
                             <Cell overflow="visible">
-                              <StateRowKey state={state}>
+                              <StateRowKey>
                                 <WorkflowRunTarget
                                   identity={toIdentity(row)}
                                   href={rowHref(row)}

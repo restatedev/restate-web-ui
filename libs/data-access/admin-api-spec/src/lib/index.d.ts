@@ -1287,26 +1287,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/query/state/previews': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Preview the state of several objects
-     * @description Returns the smallest state entries of each object, with the number of keys and their total size. Values larger than 2 KiB are left out.
-     */
-    post: operations['preview_state'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/query/limits/rules': {
     parameters: {
       query?: never;
@@ -3262,26 +3242,6 @@ export interface components {
       nextCursor?: components['schemas']['VirtualObjectInstancesCursor'];
       /** @description The instances that only have state couldn't be read. */
       isIncomplete?: boolean;
-    };
-    PreviewStateRequest: {
-      objects: components['schemas']['VirtualObjectIdentity'][];
-    };
-    StatePreview: components['schemas']['VirtualObjectIdentity'] & {
-      numKeys: number;
-      /** @description Total size of the values in bytes. */
-      size: number;
-      entries: {
-        name: string;
-        /** Format: byte */
-        value?: string;
-        size: number;
-      }[];
-    };
-    PreviewStateResponse: {
-      /** @description Objects without state are left out. */
-      objects: components['schemas']['StatePreview'][];
-      /** @description True when the objects have too many state keys in total, so some of them may be missing or incomplete. */
-      truncated: boolean;
     };
     WorkflowRunFilterItem: {
       /** @enum {string} */
@@ -8918,46 +8878,6 @@ export interface operations {
         };
       };
       503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-    };
-  };
-  preview_state: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['PreviewStateRequest'];
-      };
-    };
-    responses: {
-      /** @description Preview the state of several objects */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['PreviewStateResponse'];
-        };
-      };
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-      500: {
         headers: {
           [name: string]: unknown;
         };

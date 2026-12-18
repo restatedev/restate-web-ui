@@ -1,15 +1,9 @@
-import {
-  useQueries,
-  useQuery,
-  type QueryKey,
-  type UseQueryResult,
-} from '@tanstack/react-query';
+import { useQueries, useQuery, type QueryKey } from '@tanstack/react-query';
 import { convertStateToObject } from '@restate/data-access-admin-api-hooks';
 import { base64ToUint8Array } from '@restate/util-binary';
 import { combineErrors } from '@restate/util-errors';
-import { useCodecRuntimeConfig } from './CodecRuntimeProvider';
 import type { RestateCodecOptions } from './types';
-import { isCodecPending, useCodecRuntime } from './useCodecRuntime';
+import { useCodecRuntime } from './useCodecRuntime';
 
 function safeParse(value: string) {
   try {
@@ -135,28 +129,4 @@ export function useDecode(
     isPending: codecRuntime.isPending || query.isPending,
     error: combineErrors(query.error, codecRuntime.error),
   };
-}
-
-function toDecodedValues(results: UseQueryResult<string>[]) {
-  return results.map(({ data, error, isPending, isFetching }) => ({
-    data,
-    isDecoding: !error && (isPending || isFetching),
-  }));
-}
-
-export function useDecodeValues(
-  values: { value: string; codecOptions: RestateCodecOptions }[],
-) {
-  const { decoder } = useCodecRuntimeConfig();
-
-  return useQueries({
-    queries: values.map(({ value, codecOptions }) => ({
-      queryKey: [value, 'decode', codecOptions] as const,
-      queryFn: () => decoder(value, codecOptions),
-      staleTime: Infinity,
-      refetchOnMount: false,
-      enabled: !isCodecPending(codecOptions),
-    })),
-    combine: toDecodedValues,
-  });
 }

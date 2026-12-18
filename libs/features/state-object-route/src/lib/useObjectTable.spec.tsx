@@ -4,26 +4,8 @@ import type { PropsWithChildren } from 'react';
 import { MemoryRouter } from 'react-router';
 import { type ObjectTableList, useObjectTable } from './useObjectTable';
 
-const { previews } = vi.hoisted(() => ({
-  previews: {
-    pages: [] as { key: string }[][],
-    states: new Map<string, { status: 'loading' | 'empty' | 'unknown' }>(),
-    refetch: vi.fn(),
-  },
-}));
-
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
   isServiceStateQuery: () => true,
-}));
-vi.mock('./useStatePreviews', () => ({
-  useStatePreviews: (pages: { key: string }[][]) => {
-    previews.pages = pages;
-    return {
-      states: previews.states,
-      isFetching: false,
-      refetch: previews.refetch,
-    };
-  },
 }));
 
 const row = (key: string, name = key) => ({
@@ -75,8 +57,6 @@ function render(source: ObjectTableList, pages: ReturnType<typeof page>[]) {
 
 describe('useObjectTable', () => {
   beforeEach(() => {
-    previews.refetch.mockClear();
-    previews.states = new Map();
     vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
   });
 
@@ -88,41 +68,19 @@ describe('useObjectTable', () => {
 
     expect(result.rows.map(({ name }) => name)).toEqual(['first', 'b', 'c']);
     expect(result.bannerIds).toHaveLength(2);
-    expect(previews.pages.map((rows) => rows.length)).toEqual([2, 2]);
   });
 
-  it('refreshes the list, the previews and the open state together', async () => {
+  it('refreshes the list and the open state together', async () => {
     const source = list();
     const result = render(source, [page(row('a')), page(row('b'))]);
 
     await act(() => result.refetch());
 
     expect(source.refetch).toHaveBeenCalledOnce();
-    expect(previews.refetch).toHaveBeenCalledOnce();
     expect(window.scrollTo).toHaveBeenCalledWith({
       top: 0,
       behavior: 'instant',
     });
-  });
-
-  it('keeps a row as it is when a refresh brings the same object again', () => {
-    previews.states = new Map([['acme.Cart/a', { status: 'unknown' }]]);
-    const { result, rerender } = renderTable(list(), [page(row('a'))]);
-    const [first] = result.current.rows;
-
-    previews.states = new Map([
-      ['acme.Cart/new', { status: 'loading' }],
-      ['acme.Cart/a', { status: 'loading' }],
-    ]);
-    rerender([page(row('new'), row('a'))]);
-
-    expect(result.current.rows[0]?.state).toEqual({ status: 'loading' });
-    expect(result.current.rows[1]).toBe(first);
-
-    previews.states = new Map([['acme.Cart/a', { status: 'empty' }]]);
-    rerender([page(row('new'), row('a'))]);
-
-    expect(result.current.rows[1]?.state).toEqual({ status: 'empty' });
   });
 
   it('keeps the rows and reports the error when a refresh fails', () => {

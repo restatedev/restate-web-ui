@@ -397,13 +397,6 @@ export const QUERY_DEFINITIONS = {
       'SELECT service_key, scope, key, value_length, value FROM state WHERE service_name = ? AND service_key IN (…) AND scope … AND value_length <= 2048 LIMIT 1500',
     tables: ['state'],
   },
-  'state/previews': {
-    description:
-      'Fetch the smallest state entries, the number of keys and the total size of each object on a page of the Virtual Objects or Workflows list.',
-    shape:
-      'SELECT … FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY service_name, service_key, scope ORDER BY value_length, key) AS position, COUNT(*) OVER (PARTITION BY …), SUM(value_length) OVER (PARTITION BY …) FROM (SELECT service_name, service_key, scope, key, value_length, CASE value_length <= 2048 THEN value END FROM state WHERE <service, scope and key list> LIMIT 50000)) WHERE position <= 4',
-    tables: ['state'],
-  },
   'state/storage-size': {
     description:
       'Aggregate stored K/V state size per service for the storage breakdown.',

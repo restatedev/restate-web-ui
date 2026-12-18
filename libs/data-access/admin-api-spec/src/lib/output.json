@@ -4967,57 +4967,6 @@
         }
       }
     },
-    "/query/state/previews": {
-      "post": {
-        "tags": ["query-state"],
-        "summary": "Preview the state of several objects",
-        "description": "Returns the smallest state entries of each object, with the number of keys and their total size. Values larger than 2 KiB are left out.",
-        "operationId": "preview_state",
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PreviewStateRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Preview the state of several objects",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PreviewStateResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/query/limits/rules": {
       "post": {
         "tags": ["query-limits"],
@@ -8024,74 +7973,6 @@
           "isIncomplete": {
             "type": "boolean",
             "description": "The instances that only have state couldn't be read."
-          }
-        }
-      },
-      "PreviewStateRequest": {
-        "type": "object",
-        "required": ["objects"],
-        "properties": {
-          "objects": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/VirtualObjectIdentity"
-            }
-          }
-        }
-      },
-      "StatePreview": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/VirtualObjectIdentity"
-          },
-          {
-            "type": "object",
-            "required": ["numKeys", "size", "entries"],
-            "properties": {
-              "numKeys": {
-                "type": "integer"
-              },
-              "size": {
-                "type": "integer",
-                "description": "Total size of the values in bytes."
-              },
-              "entries": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "required": ["name", "size"],
-                  "properties": {
-                    "name": {
-                      "type": "string"
-                    },
-                    "value": {
-                      "type": "string",
-                      "format": "byte"
-                    },
-                    "size": {
-                      "type": "integer"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
-      },
-      "PreviewStateResponse": {
-        "type": "object",
-        "required": ["objects", "truncated"],
-        "properties": {
-          "objects": {
-            "type": "array",
-            "description": "Objects without state are left out.",
-            "items": {
-              "$ref": "#/components/schemas/StatePreview"
-            }
-          },
-          "truncated": {
-            "type": "boolean",
-            "description": "True when the objects have too many state keys in total, so some of them may be missing or incomplete."
           }
         }
       },

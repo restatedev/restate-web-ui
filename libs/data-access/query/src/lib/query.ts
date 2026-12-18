@@ -54,7 +54,6 @@ import {
   type ListStateItem,
   listVirtualObjectInstances,
   type ListVirtualObjectInstancesArgs,
-  previewState,
   getVirtualObjectLock,
   getVirtualObjectInbox,
   getVirtualObjectInvocations,
@@ -149,9 +148,6 @@ type BoundHandlers = {
   listVirtualObjectInstances: (
     args: ListVirtualObjectInstancesArgs,
   ) => Promise<Response>;
-  previewState: (
-    args: components['schemas']['PreviewStateRequest'],
-  ) => Promise<Response>;
   getVirtualObjectLock: (
     service: string,
     key: string,
@@ -222,7 +218,6 @@ function bindHandlers(context: QueryContext): BoundHandlers {
     getVqueueEntries: getVqueueEntries.bind(context),
     listDrainedDeployments: listDrainedDeployments.bind(context),
     listVirtualObjectInstances: listVirtualObjectInstances.bind(context),
-    previewState: previewState.bind(context),
     getVirtualObjectLock: getVirtualObjectLock.bind(context),
     getVirtualObjectInbox: getVirtualObjectInbox.bind(context),
     getVirtualObjectInvocations: getVirtualObjectInvocations.bind(context),
@@ -396,7 +391,6 @@ export const routes = createRoutes('/query', {
   },
   state: {
     storageSize: { method: 'GET', pattern: '/state/storage-size' },
-    previews: { method: 'POST', pattern: '/state/previews' },
   },
   limits: {
     rules: {
@@ -678,12 +672,6 @@ router.map(routes.state, {
     async storageSize(ctx) {
       const { getStateStorageSize } = ctx.get(handlersKey);
       return getStateStorageSize();
-    },
-    async previews(ctx) {
-      const { previewState } = ctx.get(handlersKey);
-      const body: components['schemas']['PreviewStateRequest'] =
-        await ctx.request.json();
-      return previewState(body);
     },
   },
 });

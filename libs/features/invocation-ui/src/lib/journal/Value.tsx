@@ -132,27 +132,6 @@ const decodedValueStyles = tv({
   },
 });
 
-export function DecodedText({
-  children,
-  className,
-  isDecoding,
-}: {
-  children: string;
-  className?: string;
-  isDecoding?: boolean;
-}) {
-  return (
-    <span
-      className={decodedValueStyles({
-        state: isDecoding ? 'pending' : 'ready',
-        className,
-      })}
-    >
-      {children}
-    </span>
-  );
-}
-
 const MAX_VALUE_LENGTH = 1000;
 export function DecodedValue({
   value,
@@ -170,12 +149,19 @@ export function DecodedValue({
     return null;
   }
 
+  const truncatedValue =
+    displayValue.length > MAX_VALUE_LENGTH
+      ? displayValue.substring(0, MAX_VALUE_LENGTH)
+      : displayValue;
+
   return (
-    <DecodedText
-      className={className}
-      isDecoding={!error && (isPending || isFetching)}
+    <span
+      className={decodedValueStyles({
+        state: !error && (isPending || isFetching) ? 'pending' : 'ready',
+        className,
+      })}
     >
-      {displayValue.slice(0, MAX_VALUE_LENGTH)}
-    </DecodedText>
+      {truncatedValue}
+    </span>
   );
 }

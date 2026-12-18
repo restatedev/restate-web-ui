@@ -76,7 +76,6 @@ const STATE_STATS_PATHS = new Set([
 const OBJECT_LIST_PATHS = new Set([
   '/query/virtual-objects',
   '/query/workflows',
-  '/query/state/previews',
 ]);
 
 export function isObjectListQuery(

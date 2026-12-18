@@ -14,7 +14,6 @@ import {
   StateValuePreview,
 } from './StateObjectTable';
 import type { StateEntry } from './types';
-import type { StatePreviewResult } from './useStatePreviews';
 
 const styles = tv({
   slots: {
@@ -38,7 +37,6 @@ export interface StateEntryRowsProps {
   service: string;
   serviceKey: string;
   scope?: string;
-  state: StatePreviewResult;
   columns: PanelTableColumn[];
   onFilter?: (stateKey: string, value: string) => void;
 }
@@ -48,7 +46,6 @@ export function StateEntryRows({
   service,
   serviceKey,
   scope,
-  state,
   columns,
   onFilter,
 }: StateEntryRowsProps) {
@@ -69,33 +66,21 @@ export function StateEntryRows({
     }),
     [rowId, scope, serviceKey],
   );
-  const loadedEntries = useMemo(
+  const entries = useMemo(
     () => query.data?.pages.flatMap((page) => page?.entries ?? []),
     [query.data],
   );
-  const preview = state.status === 'loaded' ? state.preview : undefined;
-  const previewEntries = useMemo(
-    () =>
-      (preview?.entries ?? [])
-        .slice()
-        .sort((a, b) => (a.name < b.name ? -1 : 1)),
-    [preview],
-  );
-  const isPreviewComplete = previewEntries.length === preview?.numKeys;
-  const entries = loadedEntries ?? previewEntries;
   const status: StateEntryRowsStatus | undefined = query.error
     ? 'error'
-    : !loadedEntries
-      ? isPreviewComplete
-        ? undefined
-        : 'loading'
+    : !entries
+      ? 'loading'
       : query.hasNextPage
         ? 'more'
         : entries.length === 0
           ? 'empty'
           : undefined;
   const rows: StateEntryRow[] = [
-    ...entries.map((entry) => ({
+    ...(entries ?? []).map((entry) => ({
       id: `${rowId}\x00${entry.name}`,
       kind: 'entry' as const,
       entry,
@@ -109,7 +94,6 @@ export function StateEntryRows({
       items={rows}
       dependencies={[
         object,
-        previewEntries,
         columns,
         codecOptions,
         onFilter,

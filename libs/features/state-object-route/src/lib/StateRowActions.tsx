@@ -16,14 +16,12 @@ export interface StateRowActionsProps {
   service: string;
   serviceKey: string;
   scope?: string;
-  hasState?: boolean;
 }
 
 export function StateRowActions({
   service,
   serviceKey,
   scope,
-  hasState = true,
 }: StateRowActionsProps) {
   const s = styles();
   const setEditState = useEditStateContext();
@@ -44,11 +42,9 @@ export function StateRowActions({
         menus={
           <>
             <DropdownItem value="edit">Edit state…</DropdownItem>
-            {hasState && (
-              <DropdownItem destructive value="delete">
-                Delete state…
-              </DropdownItem>
-            )}
+            <DropdownItem destructive value="delete">
+              Delete state…
+            </DropdownItem>
           </>
         }
         splitClassName="rounded-r-lg px-1.5 py-1"

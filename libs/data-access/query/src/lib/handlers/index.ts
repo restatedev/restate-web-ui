@@ -22,7 +22,6 @@ export { getVirtualObjectStats } from './getVirtualObjectStats.js';
 export { getInvocationJournalV2 } from './getInvocationJournalV2.js';
 export { getState } from './getState.js';
 export { queryState } from './queryState.js';
-export { previewState } from './previewState.js';
 export {
   listState,
   type ListStateArgs,

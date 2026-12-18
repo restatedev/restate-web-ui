@@ -1930,38 +1930,6 @@ export function useFindVirtualObjects() {
   );
 }
 
-type PreviewStateData = components['schemas']['PreviewStateResponse'];
-
-function combineStatePreviews(
-  results: UseQueryResult<PreviewStateData | undefined, RestateError | Error>[],
-) {
-  return {
-    data: results.map(({ data }) => data),
-    errors: results.map(({ error }) => error),
-    isFetching: results.some(({ isFetching }) => isFetching),
-    refetch: () => results.forEach(({ refetch }) => void refetch()),
-  };
-}
-
-export function usePreviewState(
-  pages: components['schemas']['VirtualObjectIdentity'][][],
-) {
-  const enabled = useAPIStatus();
-  const baseUrl = useAdminBaseUrl();
-
-  return useQueries({
-    queries: pages.map((objects) => ({
-      ...adminApi('query', '/query/state/previews', 'post', {
-        baseUrl,
-        body: { objects },
-      }),
-      ...LIST_QUERY_OPTIONS,
-      enabled: enabled && objects.length > 0,
-    })),
-    combine: combineStatePreviews,
-  });
-}
-
 export function useListWorkflowRuns(
   body: Omit<components['schemas']['ListWorkflowRunsRequest'], 'after'>,
   options?: { enabled?: boolean },
