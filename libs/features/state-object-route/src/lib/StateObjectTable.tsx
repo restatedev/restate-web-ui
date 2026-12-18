@@ -7,7 +7,7 @@ import { Cell, PanelTable, PanelTableColumn, Row } from '@restate/ui-table';
 import { ErrorBanner } from '@restate/ui-error';
 import { DropdownItem, DropdownSection } from '@restate/ui-dropdown';
 import { Icon, IconName } from '@restate/ui-icons';
-import { Spinner, Skeleton } from '@restate/ui-loading';
+import { Spinner, Skeleton, useHeldWhileLoading } from '@restate/ui-loading';
 import { formatBytes } from '@restate/util-intl';
 import {
   Popover,
@@ -180,6 +180,7 @@ function useStateObjectEntries(
 
 export function StateObjectTable({
   items,
+  listKey,
   codecOptions,
   serviceName,
   serviceType,
@@ -187,11 +188,13 @@ export function StateObjectTable({
   isLoadingPreviews,
   emptyPlaceholder,
   numOfRows,
+  footer,
   onEditObject,
   onDeleteObject,
   onEditValue,
 }: {
   items: StateObjectRecord[];
+  listKey: string;
   codecOptions?: RestateCodecOptions;
   serviceName: string;
   serviceType?: StateServiceType;
@@ -199,6 +202,7 @@ export function StateObjectTable({
   isLoadingPreviews?: boolean;
   emptyPlaceholder: ReactNode;
   numOfRows: number;
+  footer?: ReactNode;
   onEditObject: (row: StateObjectRecord) => void;
   onDeleteObject: (row: StateObjectRecord) => void;
   onEditValue: (row: StateObjectRecord, stateKey: string) => void;
@@ -236,6 +240,11 @@ export function StateObjectTable({
     [serviceType],
   );
   const [expandedKeys, setExpandedKeys] = useState<Set<Key>>(() => new Set());
+  const [expandedService, setExpandedService] = useState(serviceName);
+  if (expandedService !== serviceName) {
+    setExpandedService(serviceName);
+    setExpandedKeys(new Set());
+  }
   const itemIds = useMemo(
     () => new Set<Key>(items.map((item) => item.id)),
     [items],
@@ -269,9 +278,12 @@ export function StateObjectTable({
       columns={columns}
       columnWidthsStorageKey="state-objects-user-col-widths-v2"
       items={items}
+      listKey={listKey}
       emptyPlaceholder={emptyPlaceholder}
       isLoading={isLoading}
+      isPartial={isLoadingPreviews}
       numOfRows={numOfRows}
+      footer={footer}
       treeColumn="object_key"
       expandedKeys={visibleExpandedKeys}
       onExpandedChange={(nextExpandedKeys) => {
@@ -393,6 +405,7 @@ export function StateEntriesTable({
       columns={columns}
       columnWidthsStorageKey="state-entries-user-col-widths"
       items={items}
+      listKey={JSON.stringify([serviceName, serviceKey, scope])}
       isLoading={entriesQuery.isPending}
       error={entriesQuery.error}
       numOfRows={5}
@@ -724,10 +737,16 @@ function StateObjectChildRows({
   isExpanded: boolean;
   onEditValue: (stateKey: string) => void;
 }) {
-  const { entriesQuery, loadedEntries } = useStateObjectEntries(
+  const { entriesQuery, loadedEntries: currentEntries } = useStateObjectEntries(
     serviceName,
     row,
     isExpanded,
+  );
+  const {
+    value: { loadedEntries, hasNextPage },
+  } = useHeldWhileLoading(
+    { loadedEntries: currentEntries, hasNextPage: entriesQuery.hasNextPage },
+    isExpanded && entriesQuery.isPending,
   );
   const entries = loadedEntries ?? row.state.slice(0, STATE_ENTRIES_PAGE_SIZE);
   const hasError = Boolean(entriesQuery.error);
@@ -740,7 +759,7 @@ function StateObjectChildRows({
         : undefined;
   const trailingRow: StateChildRow | undefined = status
     ? { id: `${row.id}\x00__${status}__`, kind: 'status', status }
-    : entriesQuery.hasNextPage
+    : hasNextPage
       ? { id: `${row.id}\x00__load_more__`, kind: 'load_more' }
       : undefined;
   const childRows: StateChildRow[] = [
@@ -767,9 +786,9 @@ function StateObjectChildRows({
         serviceName,
         entriesQuery.dataUpdatedAt,
         entriesQuery.error,
-        entriesQuery.hasNextPage,
+        hasNextPage,
         entriesQuery.isFetchingNextPage,
-        Boolean(loadedEntries),
+        loadedEntries,
       ]}
     >
       {(child) => (

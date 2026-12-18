@@ -264,6 +264,7 @@ export function VQueueEntriesTable({
         columns={columns}
         columnWidthsStorageKey="vqueue-entries-user-col-widths"
         items={rows}
+        listKey={stage}
         isLoading={isPending}
         error={error}
         numOfRows={6}

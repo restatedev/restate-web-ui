@@ -898,6 +898,25 @@ function Component() {
               ? 'bg-transparent [content-visibility:auto]'
               : 'cursor-default bg-transparent [content-visibility:auto]'
           }
+          footer={
+            <SnapshotTimeProvider lastSnapshot={dataUpdate}>
+              <Footnote
+                data={data}
+                totalCount={effectiveTotal}
+                totalAccuracy={totalAccuracy}
+                hasActiveFilters={hasActiveFilters}
+                statusChangedCount={statusChangedCount}
+                key={dataUpdate}
+              >
+                {loadMoreState && (
+                  <LoadMoreButton
+                    state={loadMoreState}
+                    onLoadMore={loadNextPage}
+                  />
+                )}
+              </Footnote>
+            </SnapshotTimeProvider>
+          }
           renderCell={(row, { id }) =>
             isBatchBannerRow(row) ? (
               <BatchBannerCell
@@ -919,18 +938,6 @@ function Component() {
           }
         />
       </SnapshotTimeProvider>
-      <Footnote
-        data={data}
-        totalCount={effectiveTotal}
-        totalAccuracy={totalAccuracy}
-        hasActiveFilters={hasActiveFilters}
-        statusChangedCount={statusChangedCount}
-        key={dataUpdate}
-      >
-        {loadMoreState && (
-          <LoadMoreButton state={loadMoreState} onLoadMore={loadNextPage} />
-        )}
-      </Footnote>
       <NewInvocationsPill
         counts={isFetching ? NO_NEW_INVOCATIONS : newInvocations}
         onClick={() => void showNewInvocations()}

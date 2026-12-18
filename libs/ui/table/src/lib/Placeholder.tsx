@@ -1,12 +1,23 @@
 import { ErrorBanner } from '@restate/ui-error';
 import { Skeleton } from '@restate/ui-loading';
+import { tv } from '@restate/util-styles';
 import { Cell, Row, type CellProps } from './Row';
+
+const loadingRowStyles = tv({
+  variants: {
+    isHidden: {
+      true: 'invisible',
+      false: 'duration-200 animate-in fade-in motion-reduce:animate-none',
+    },
+  },
+});
 
 export interface LoadingRowsProps {
   numOfColumns: number;
   loadingColumns?: readonly Pick<CellProps, 'numeric'>[];
   numOfRows?: number;
   hasLoadingLeadingCell?: boolean;
+  areLoadingRowsHidden?: boolean;
 }
 
 export function LoadingRows({
@@ -14,11 +25,16 @@ export function LoadingRows({
   loadingColumns,
   numOfRows = 5,
   hasLoadingLeadingCell,
+  areLoadingRowsHidden = false,
 }: LoadingRowsProps) {
   return Array(numOfRows)
     .fill(null)
     .map((_, index) => (
-      <Row key={index} hasLeadingCell={hasLoadingLeadingCell}>
+      <Row
+        key={index}
+        hasLeadingCell={hasLoadingLeadingCell}
+        className={loadingRowStyles({ isHidden: areLoadingRowsHidden })}
+      >
         {Array(numOfColumns)
           .fill(null)
           .map((_, i) => (

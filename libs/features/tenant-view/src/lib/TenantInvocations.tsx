@@ -127,20 +127,12 @@ export interface TenantInvocationsProps {
 }
 
 export function TenantInvocations({ scope }: TenantInvocationsProps) {
-  const [searchParams] = useSearchParams();
   const { baseUrl } = useRestateContext();
   return (
     <ServiceTargetProvider component={TenantServiceTarget}>
       <BreadcrumbsProvider patternPrefix={baseUrl.replace(/\/$/, '')}>
         <BatchOperationsProvider showScope={false}>
-          <TenantInvocationsContent
-            key={JSON.stringify([
-              scope,
-              searchParams.get('service'),
-              searchParams.get('status'),
-            ])}
-            scope={scope}
-          />
+          <TenantInvocationsContent key={scope} scope={scope} />
         </BatchOperationsProvider>
         <InvocationActions />
       </BreadcrumbsProvider>
@@ -324,6 +316,7 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
                 allowColumnSelection
                 columnWidthsStorageKey="tenant-invocations-user-col-widths"
                 items={tableItems}
+                listKey={JSON.stringify(list.queryKey)}
                 selectionMode="multiple"
                 selectedKeys={selectedInvocationIds}
                 disabledKeys={entryRowIds}
@@ -351,6 +344,30 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
                         : 'Invocations matching this tenant and your filters will appear here.'
                     }
                   />
+                }
+                footer={
+                  data && (
+                    <div
+                      role="status"
+                      className="flex items-center justify-end gap-3 px-4 pt-3 text-xs text-muted"
+                    >
+                      <span>
+                        {rows.length}{' '}
+                        {rows.length === 1 ? 'invocation' : 'invocations'}
+                        {list.hasNextPage
+                          ? ' loaded'
+                          : data.isPartial
+                            ? ' shown. Narrow your filters to find older results.'
+                            : ''}
+                      </span>
+                      {loadMoreState && (
+                        <LoadMoreButton
+                          state={loadMoreState}
+                          onLoadMore={loadNextPage}
+                        />
+                      )}
+                    </div>
+                  )
                 }
                 rowClassName={(row) =>
                   isBatchBannerRow(row) || isVqueueEntry(row)
@@ -380,28 +397,6 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
                 }
               />
             </ContentPanelSection>
-            {data && (
-              <div
-                role="status"
-                className="flex items-center justify-end gap-3 px-4 pt-3 text-xs text-muted"
-              >
-                <span>
-                  {rows.length}{' '}
-                  {rows.length === 1 ? 'invocation' : 'invocations'}
-                  {list.hasNextPage
-                    ? ' loaded'
-                    : data.isPartial
-                      ? ' shown. Narrow your filters to find older results.'
-                      : ''}
-                </span>
-                {loadMoreState && (
-                  <LoadMoreButton
-                    state={loadMoreState}
-                    onLoadMore={loadNextPage}
-                  />
-                )}
-              </div>
-            )}
           </ContentPanelBody>
         </ContentPanel>
       </div>

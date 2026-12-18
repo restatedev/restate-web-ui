@@ -491,6 +491,7 @@ export function VirtualObjectInstances({
                     allowColumnSelection
                     columnWidthsStorageKey="virtual-object-instances-user-col-widths-v2"
                     items={items}
+                    listKey={JSON.stringify([service, filters, sortParam])}
                     isLoading={isLoading}
                     numOfRows={Math.max(items.length, 6)}
                     bodyDependencies={[
@@ -603,33 +604,35 @@ export function VirtualObjectInstances({
                         </Cell>
                       );
                     }}
+                    footer={
+                      data && (
+                        <div className="flex justify-end px-4 pt-3 pb-2 text-xs text-subtle">
+                          {data.truncated ? (
+                            <span>
+                              Showing the{' '}
+                              <span className="font-medium text-tertiary">
+                                {items.length}
+                              </span>{' '}
+                              {hasRecentItem
+                                ? 'instances including the last visited; more exist.'
+                                : sortByBacklog
+                                  ? 'highest-backlog instances; more exist.'
+                                  : 'instances; more exist.'}
+                            </span>
+                          ) : (
+                            <span>
+                              <span className="font-medium text-tertiary">
+                                {items.length}
+                              </span>{' '}
+                              {items.length === 1 ? 'instance' : 'instances'}
+                            </span>
+                          )}
+                        </div>
+                      )
+                    }
                   />
                 </InvocationTableLookContext.Provider>
               </SnapshotTimeProvider>
-              {data && (
-                <div className="flex justify-end px-4 pt-3 pb-2 text-xs text-subtle">
-                  {data.truncated ? (
-                    <span>
-                      Showing the{' '}
-                      <span className="font-medium text-tertiary">
-                        {items.length}
-                      </span>{' '}
-                      {hasRecentItem
-                        ? 'instances including the last visited; more exist.'
-                        : sortByBacklog
-                          ? 'highest-backlog instances; more exist.'
-                          : 'instances; more exist.'}
-                    </span>
-                  ) : (
-                    <span>
-                      <span className="font-medium text-tertiary">
-                        {items.length}
-                      </span>{' '}
-                      {items.length === 1 ? 'instance' : 'instances'}
-                    </span>
-                  )}
-                </div>
-              )}
             </ContentPanelSection>
           </RailMain>
         </RailLayout>

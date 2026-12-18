@@ -342,6 +342,7 @@ export function WorkflowRuns({
                     allowColumnSelection
                     columnWidthsStorageKey="workflow-runs-user-col-widths-v2"
                     items={items}
+                    listKey={JSON.stringify(runs.queryKey)}
                     disabledKeys={disabledKeys}
                     rowClassName={(row) =>
                       isBatchBannerRow(row) ? 'cursor-default' : ''
@@ -459,27 +460,31 @@ export function WorkflowRuns({
                         </Cell>
                       );
                     }}
+                    footer={
+                      data && (
+                        <div
+                          role="status"
+                          className="flex items-center justify-end gap-3 px-4 pt-3 pb-2 text-xs text-subtle"
+                        >
+                          <span>
+                            <span className="font-medium text-tertiary">
+                              {shown}
+                            </span>{' '}
+                            {shown === 1 ? 'run' : 'runs'}
+                            {runs.hasNextPage && ' loaded'}
+                          </span>
+                          {loadMoreState && (
+                            <LoadMoreButton
+                              state={loadMoreState}
+                              onLoadMore={loadNextPage}
+                            />
+                          )}
+                        </div>
+                      )
+                    }
                   />
                 </InvocationTableLookContext.Provider>
               </SnapshotTimeProvider>
-              {data && (
-                <div
-                  role="status"
-                  className="flex items-center justify-end gap-3 px-4 pt-3 pb-2 text-xs text-subtle"
-                >
-                  <span>
-                    <span className="font-medium text-tertiary">{shown}</span>{' '}
-                    {shown === 1 ? 'run' : 'runs'}
-                    {runs.hasNextPage && ' loaded'}
-                  </span>
-                  {loadMoreState && (
-                    <LoadMoreButton
-                      state={loadMoreState}
-                      onLoadMore={loadNextPage}
-                    />
-                  )}
-                </div>
-              )}
             </ContentPanelSection>
           </RailMain>
         </RailLayout>

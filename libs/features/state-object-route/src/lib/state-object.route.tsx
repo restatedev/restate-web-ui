@@ -346,7 +346,9 @@ function Component() {
   const resolvedServiceCodecOptions =
     useResolvedCodecOptions(serviceCodecOptions);
   const isStateLoading =
-    isFetching || (listObjects.isFetching && sortedItems.length !== 0);
+    isValidating ||
+    isFetching ||
+    (listObjects.isFetching && sortedItems.length !== 0);
   const serviceGroups = useMemo<RailNavGroup[]>(() => {
     const item = (service: string) => ({
       id: service,
@@ -486,8 +488,8 @@ function Component() {
               <RailMain bottomSpace>
                 <ContentPanelSection flush>
                   <StateObjectTable
-                    key={serviceName}
                     items={stateObjects}
+                    listKey={JSON.stringify([serviceName, queryFilters])}
                     codecOptions={resolvedServiceCodecOptions}
                     serviceName={serviceName}
                     serviceType={serviceType}
@@ -522,6 +524,22 @@ function Component() {
                     }
                     isLoadingPreviews={isLoadingPreviews}
                     numOfRows={sortedItems.length || 5}
+                    footer={
+                      stateError
+                        ? undefined
+                        : serviceKeysData
+                          ? stateObjects.length > 0 && (
+                              <Footnote
+                                data={serviceKeysData}
+                                key={dataUpdate}
+                              />
+                            )
+                          : isFetching && (
+                              <p className={s.loadingNote()}>
+                                Services without state take longer to check.
+                              </p>
+                            )
+                    }
                     onEditObject={(row) =>
                       setEditState({
                         isEditing: true,
@@ -554,14 +572,6 @@ function Component() {
                       })
                     }
                   />
-                  {isFetching && !serviceKeysData && !stateError && (
-                    <p className={s.loadingNote()}>
-                      Services without state take longer to check.
-                    </p>
-                  )}
-                  {serviceKeysData && stateObjects.length > 0 && (
-                    <Footnote data={serviceKeysData} key={dataUpdate} />
-                  )}
                 </ContentPanelSection>
               </RailMain>
             </RailLayout>
