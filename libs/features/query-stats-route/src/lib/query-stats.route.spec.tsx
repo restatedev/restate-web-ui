@@ -43,6 +43,12 @@ function renderRoute(baseUrl = '') {
   );
 }
 
+function hoverRowActions() {
+  for (const trigger of screen.getAllByRole('button', { name: 'Actions' })) {
+    fireEvent.pointerEnter(trigger);
+  }
+}
+
 describe('queryStats route', () => {
   beforeEach(() => {
     vi.stubGlobal('ResizeObserver', ResizeObserverStub);
@@ -92,6 +98,7 @@ describe('queryStats route', () => {
       screen.getAllByRole('link', { name: 'Invocations' }).length,
     ).toBeGreaterThan(0);
     expect(screen.getAllByText('2').length).toBeGreaterThan(0);
+    hoverRowActions();
     expect(
       screen.getAllByRole('button', { name: 'Explain analyze' }).length,
     ).toBeGreaterThan(0);
@@ -179,6 +186,7 @@ describe('queryStats route', () => {
     });
     renderRoute();
 
+    hoverRowActions();
     const primaryAction = screen
       .getAllByRole('button', { name: 'Explain analyze' })
       .at(-1);
@@ -275,6 +283,7 @@ describe('queryStats route', () => {
     });
     renderRoute();
 
+    hoverRowActions();
     const primaryAction = screen
       .getAllByRole('button', { name: 'Explain analyze' })
       .at(-1);

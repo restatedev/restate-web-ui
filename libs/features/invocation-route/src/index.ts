@@ -10,6 +10,7 @@ export {
   getSearchParams,
   Status,
   Value,
+  DecodedText,
   DecodedValue,
   Retention,
   InvocationPopoverContent,

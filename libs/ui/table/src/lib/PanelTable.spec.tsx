@@ -2191,6 +2191,20 @@ describe('PanelTable windowed', () => {
     expect(rowOf('Parent 27').hasAttribute('data-expanded')).toBe(false);
   });
 
+  it('renders the visible rows of a new list as live rows at once', () => {
+    const { rerender } = render(renderTree(new Set()));
+    const nextParents = parents.map(({ id, name }) => ({
+      id: `${id}-next`,
+      name: `${name} next`,
+    }));
+
+    rerender(renderTree(new Set(), { items: nextParents }));
+
+    expect(isStatic('Parent 0 next')).toBe(false);
+    expect(isStatic('Parent 17 next')).toBe(false);
+    expect(isStatic('Parent 29 next')).toBe(true);
+  });
+
   it('builds child rows only for expanded rows and still says which can expand', () => {
     const onExpandedChange = vi.fn();
     const builtFor = new Set<string>();

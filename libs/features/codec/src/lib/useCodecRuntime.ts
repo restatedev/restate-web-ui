@@ -16,7 +16,7 @@ function getCodecError(codecOptions: RestateCodecOptions | undefined) {
   );
 }
 
-function isCodecPending(codecOptions: RestateCodecOptions | undefined) {
+export function isCodecPending(codecOptions: RestateCodecOptions | undefined) {
   return Boolean(
     codecOptions?.service?.isPending ||
     codecOptions?.deploymentId?.isPending ||
