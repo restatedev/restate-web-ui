@@ -226,9 +226,22 @@ function EditStateInner({
     () => (typeof key === 'undefined' ? undefined : decodedValues?.[key]?.text),
     [key, decodedValues],
   );
+  const valueProblem =
+    !isPartial || !decodedValues
+      ? undefined
+      : !decodedValues[key]
+        ? 'This state key no longer exists. It may have been deleted after the list was loaded.'
+        : decodedValues[key].error
+          ? "This value can't be decoded, so it can't be edited here."
+          : undefined;
+  const canSave =
+    !isSavingOrClosed && (isDeleting || (Boolean(query.data) && !valueProblem));
 
   const submitHandler = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!canSave) {
+      return;
+    }
     const formData = new FormData(event.currentTarget);
     if (!isPartial && !isDeleting) {
       const state: Record<string, EditStateValue> = {};
@@ -295,7 +308,7 @@ function EditStateInner({
         onSubmit={submitHandler}
         isSubmitting={mutation.isPending}
         isFetchingState={query.isPending}
-        isStateMissing={!isDeleting && !query.data}
+        canSave={canSave}
         title={
           isPartial ? (
             <>
@@ -409,7 +422,10 @@ function EditStateInner({
             )}
           </>
         )}
-        {query.data && !isDeleting && isPartial && (
+        {valueProblem && !isDeleting && (
+          <p className="mt-2 text-sm text-muted">{valueProblem}</p>
+        )}
+        {query.data && !isDeleting && isPartial && !valueProblem && (
           <>
             <div className="mt-2 flex items-center justify-between gap-2">
               <p className="text-sm text-muted">
@@ -688,7 +704,7 @@ function StateDialogContent({
   error,
   isSubmitting,
   isFetchingState,
-  isStateMissing,
+  canSave,
 }: PropsWithChildren<{
   service?: string;
   stateKey?: string;
@@ -697,7 +713,7 @@ function StateDialogContent({
   isFetching?: boolean;
   isSubmitting?: boolean;
   isFetchingState?: boolean;
-  isStateMissing?: boolean;
+  canSave?: boolean;
   title?: ReactNode;
   subtitle?: ReactNode;
   onSubmit: FormEventHandler<HTMLFormElement>;
@@ -775,7 +791,7 @@ function StateDialogContent({
                   form={formId}
                   className="flex-auto"
                   {...(isFetchingState && { isPending: true })}
-                  disabled={isStateMissing}
+                  disabled={!canSave}
                   variant={isDeleting ? 'destructive' : 'primary'}
                 >
                   {isDeleting ? 'Delete' : 'Save'}

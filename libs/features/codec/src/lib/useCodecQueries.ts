@@ -32,6 +32,7 @@ export type DecodedStateValue = {
   text: string;
   parsed: unknown;
   defaultFormat: 'text' | 'binary';
+  error?: Error;
 };
 
 function getDefaultStateValueFormat(
@@ -84,6 +85,7 @@ export function useDecodeState(
           text,
           parsed: safeParse(text),
           defaultFormat: getDefaultStateValueFormat(item?.value, isBase64),
+          ...(result.error && { error: result.error }),
         };
 
         return {

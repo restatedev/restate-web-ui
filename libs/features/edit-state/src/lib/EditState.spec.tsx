@@ -32,6 +32,9 @@ type Save = { object_key: string; new_state: Record<string, unknown> };
 
 const slowDecoder: RestateBinaryCodec = async (value) => {
   await new Promise((resolve) => setTimeout(resolve, 20));
+  if (new TextDecoder().decode(value) === 'undecodable') {
+    throw new Error('Cannot decode this value');
+  }
   return value;
 };
 const DECODERS = [slowDecoder];
@@ -271,5 +274,66 @@ describe('EditState', () => {
     await screen.findByText(/Query failed/);
     expect(shownKeys()).toEqual([]);
     expect(button('Save').disabled).toBe(true);
+  });
+
+  it('does not save a value that failed to decode', async () => {
+    const user = renderPage();
+    await user.click(button('Edit items'));
+    await answerState({ state: { items: '1' } });
+    await waitFor(() => expect(button('Save').disabled).toBe(false));
+    await user.click(button('Cancel'));
+
+    await user.click(button('Edit items'));
+    await answerState({ state: { items: 'undecodable' } });
+    await screen.findByText(
+      "This value can't be decoded, so it can't be edited here.",
+    );
+    expect(screen.getAllByText(/Cannot decode this value/)).not.toHaveLength(0);
+    expect(button('Save').disabled).toBe(true);
+  });
+
+  it('does not recreate a key that was deleted since the list loaded', async () => {
+    const user = renderPage();
+    await user.click(button('Edit items'));
+    await answerState({ state: { items: '1' } });
+    await waitFor(() => expect(button('Save').disabled).toBe(false));
+    await user.click(button('Cancel'));
+
+    await user.click(button('Edit items'));
+    await answerState({ state: { total: '2' } });
+    await screen.findByText(/This state key no longer exists/);
+    expect(button('Save').disabled).toBe(true);
+    expect(saves).toHaveLength(0);
+  });
+
+  it('saves once when Save is clicked again while the dialog closes', async () => {
+    const user = renderPage();
+    await user.click(button('Edit object'));
+    await answerState({ state: { items: '1' } });
+    await waitFor(() => expect(button('Save').disabled).toBe(false));
+
+    Element.prototype.getAnimations = () => [
+      {
+        playState: 'running',
+        finished: new Promise((resolve) => setTimeout(resolve, 500)),
+      } as unknown as Animation,
+    ];
+    await user.click(button('Save'));
+    await answerState({ state: { items: '1', coupon: '"SPRING"' } });
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Please update the current keys and values:'),
+      ).not.toBeNull(),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const save = screen.queryByRole<HTMLButtonElement>('button', {
+      name: 'Save',
+      hidden: true,
+    });
+    if (save) {
+      await user.click(save);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(saves).toHaveLength(1);
   });
 });
