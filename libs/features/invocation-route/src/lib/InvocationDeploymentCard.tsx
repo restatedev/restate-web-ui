@@ -59,7 +59,7 @@ export function InvocationDeploymentCard({
         </span>
       </CardHeader>
       {data && !deployment ? (
-        <MissingDeployment deploymentId={deploymentId} variant="card" />
+        <MissingDeployment deploymentId={deploymentId} />
       ) : (
         <>
           <CardLinkRow

@@ -15,10 +15,6 @@ import { Icon, IconName } from '@restate/ui-icons';
 import { tv } from '@restate/util-styles';
 import type { ReactNode } from 'react';
 
-const detailLinkRowStyles = tv({
-  base: '@max-[22rem]/details:[&>svg:last-child]:hidden',
-});
-
 export const detailLinkValueStyles = tv({
   base: 'inline-flex max-w-full min-w-0 items-center rounded-lg pr-1 transition-colors group-hover:bg-tint-subtle',
   variants: {
@@ -140,7 +136,7 @@ export function InvocationDetailsCard({
   }
 
   return (
-    <Card intent="none" className="@container/details">
+    <Card intent="none">
       <CardHeader title="Details" icon={IconName.Info} />
       {isVirtualObject && entityLink && (
         <RelatedEntityRow
@@ -159,7 +155,7 @@ export function InvocationDetailsCard({
             links={false}
             density="fit"
             fitIcons
-            className="min-w-0 justify-end [--chip-height-sm:1.375rem]"
+            className="min-w-0 justify-end"
             endContent={
               <Icon name={IconName.ChevronRight} size="sm" tone="subtle" />
             }
@@ -183,7 +179,7 @@ export function InvocationDetailsCard({
             links={false}
             density="fit"
             fitIcons
-            className="min-w-0 justify-end [--chip-height-sm:1.375rem]"
+            className="min-w-0 justify-end"
             endContent={
               <Icon name={IconName.ChevronRight} size="sm" tone="subtle" />
             }
@@ -199,7 +195,6 @@ export function InvocationDetailsCard({
               VQueue
             </DetailLabel>
           }
-          className={detailLinkRowStyles()}
         >
           <span className={detailLinkValueStyles({ alignEnd: true })}>
             <VQueueIdDisplay

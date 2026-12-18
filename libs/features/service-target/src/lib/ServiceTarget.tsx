@@ -102,7 +102,7 @@ const fitStyles = tv({
       false: { keyChip: 'min-w-[min(4.75rem,50%)] flex-[0_10_auto]' },
     },
     withIcons: {
-      true: {},
+      true: { root: '[--chip-height-sm:1.375rem]' },
       false: {},
     },
     withEndContent: {
