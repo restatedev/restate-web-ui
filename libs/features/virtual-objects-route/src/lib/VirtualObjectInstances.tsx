@@ -1,279 +1,230 @@
-import { useFeatures } from '@restate/data-access-admin-api';
-import { usesStatsTables } from '@restate/data-access-query';
-import { useListVirtualObjectInstances } from '@restate/data-access-admin-api-hooks';
-import type { components } from '@restate/data-access-admin-api-spec';
 import {
-  InvocationId,
-  InvocationTableDate,
-  InvocationTableLookContext,
-} from '@restate/features-invocation-ui';
+  useFindVirtualObjects,
+  useServiceCatalog,
+} from '@restate/data-access-admin-api-hooks';
+import { InvocationTableLookContext } from '@restate/features-invocation-ui';
+import {
+  SortMenu,
+  type SortMenuItem,
+} from '@restate/features-invocations-route';
+import { useRestateContext } from '@restate/features-restate-context';
+import {
+  ALL_SERVICES,
+  ALL_STATUSES,
+  expandedRowIds,
+  getFilteredObject,
+  preferFilteredScope,
+  readStatus,
+  SERVICE_QUERY_PARAM,
+  StateEntryRows,
+  StateRowActions,
+  StateRowKey,
+  useServiceNav,
+  useStatusNav,
+  withStateValueFilter,
+  writeObjectFilters,
+} from '@restate/features-state-object-route';
 import {
   virtualObjectInstanceHref,
   type VirtualObjectInstanceIdentity,
   VirtualObjectInstanceTarget,
 } from '@restate/features-virtual-object-instance';
-import { useRestateContext } from '@restate/features-restate-context';
 import { Button } from '@restate/ui-button';
 import {
   ContentPanelBody,
   ContentPanelSection,
   ContentPanelToolbar,
+  RefreshButton,
 } from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
-import { ErrorBanner } from '@restate/ui-error';
+import { ErrorBanner, QueryErrorNotice } from '@restate/ui-error';
 import {
   AddFilterTrigger,
   FilterBuilder,
   useFilterBuilder,
 } from '@restate/ui-filter-builder';
-import { Icon, IconName } from '@restate/ui-icons';
-import { getHrefWithQueryParams } from '@restate/ui-link';
+import { IconName } from '@restate/ui-icons';
+import { getHrefWithQueryParams, Link } from '@restate/ui-link';
 import {
   Rail,
   RailLayout,
   RailMain,
   RailNav,
   RailNavPicker,
-  type RailNavGroup,
   useIsRailVisible,
 } from '@restate/ui-rail';
-import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
 import {
-  InlineTooltip,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@restate/ui-tooltip';
+  BatchBannerCell,
+  Cell,
+  isBatchBannerRow,
+  LoadMoreButton,
+  PanelTable,
+  type PanelTableColumn,
+} from '@restate/ui-table';
 import { formatNumber } from '@restate/util-intl';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
-import { useRecentVirtualObjectInstance } from '@restate/util-sidebar-nav';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
-import { useCallback, useMemo, useRef } from 'react';
-import { type SortDescriptor } from 'react-aria-components';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type Key, type SortDescriptor } from 'react-aria-components';
 import { Form, useNavigate, useSearchParams } from 'react-router';
 import {
+  useTracksObjectStatus,
+  useVirtualObjectList,
+} from './useVirtualObjectList';
+import {
+  LastActivityContent,
+  VirtualObjectStatusContent,
+} from './VirtualObjectCells';
+import {
+  createVirtualObjectKeyFilter,
   readVirtualObjectFilters,
   toVirtualObjectFilters,
   VIRTUAL_OBJECT_FILTER_SCHEMA,
-  writeVirtualObjectFilters,
 } from './virtual-objects.filters';
-import { virtualObjectIdentityFromOpenDraft } from './virtual-objects.open';
+import {
+  readVirtualObjectSort,
+  toVirtualObjectSort,
+  VIRTUAL_OBJECT_SORT_FIELDS,
+  VIRTUAL_OBJECT_STATUSES,
+  type VirtualObjectSort,
+  withVirtualObjectSort,
+} from './virtual-objects.search';
 
-const SORT_QUERY_PARAM = 'sort';
-const BACKLOG_SORT = 'backlog';
-const NO_SORT = 'none';
+type ColumnId = 'key' | 'status' | VirtualObjectSort['field'] | 'actions';
+
+const COLUMNS: PanelTableColumn<ColumnId>[] = [
+  {
+    id: 'key',
+    name: 'Key',
+    isRowHeader: true,
+    defaultWidth: '1fr',
+    minWidth: 150,
+  },
+  {
+    id: 'status',
+    name: 'Status',
+    defaultWidth: '1fr',
+    minWidth: 120,
+  },
+  {
+    id: 'inbox',
+    name: 'Inbox',
+    numeric: true,
+    defaultWidth: 68,
+    minWidth: 64,
+    allowsSorting: true,
+    preferredSortDirection: 'descending',
+  },
+  {
+    id: 'last_enqueued_at',
+    name: 'Last activity',
+    defaultWidth: 112,
+    minWidth: 108,
+    allowsSorting: true,
+    preferredSortDirection: 'descending',
+  },
+  {
+    id: 'actions',
+    name: 'Actions',
+    hideLabel: true,
+    width: 40,
+  },
+];
+
+const COLUMNS_WITHOUT_STATUS = new Set<ColumnId>(['key', 'actions']);
+
+function getColumns(showsService: boolean, tracksStatus: boolean) {
+  return COLUMNS.filter(
+    ({ id }) => tracksStatus || COLUMNS_WITHOUT_STATUS.has(id),
+  ).map((column) =>
+    showsService && column.id === 'key'
+      ? { ...column, minWidth: 220 }
+      : column,
+  );
+}
+
+const SORT_ITEMS: SortMenuItem<VirtualObjectSort['field']>[] = [
+  ...VIRTUAL_OBJECT_SORT_FIELDS,
+];
 
 const toolbarStyles = tv({
   slots: {
     form: 'min-w-0 flex-[1_1_10rem] max-sm:basis-32',
-    refreshIcon: 'h-3.5 w-3.5',
-  },
-  variants: {
-    isFetching: { true: { refreshIcon: 'animate-spin' } },
+    actions: 'flex shrink-0 items-center gap-2',
   },
 });
 
-type ColumnId = 'identity' | 'backlog' | 'lockHolder' | 'lockAcquired';
-type VirtualObjectInstanceSummary =
-  components['schemas']['VirtualObjectInstanceSummary'];
-type VirtualObjectLockHolder = components['schemas']['VirtualObjectLockHolder'];
-
-interface VirtualObjectInstanceRow extends VirtualObjectInstanceSummary {
-  id: string;
-}
-
-function virtualObjectIdentity(
-  service: string,
-  instance: VirtualObjectInstanceRow,
-): VirtualObjectInstanceIdentity {
-  return {
-    service,
-    key: instance.key,
-    ...(instance.scope !== undefined ? { scope: instance.scope } : {}),
-  };
-}
-
-function virtualObjectInstanceRouteHref(
-  baseUrl: string,
-  identity: VirtualObjectInstanceIdentity,
-  searchParams: URLSearchParams,
-) {
-  return getHrefWithQueryParams({
-    href: virtualObjectInstanceHref(baseUrl, identity),
-    preserveQueryParams: PRESERVED_QUERY_PARAMS,
-    searchParams,
-  });
-}
-
-function InFlightInstancesExplainer() {
-  return (
-    <InlineTooltip
-      variant="indicator-button"
-      ariaLabel="Explain which instances are listed"
-      description={
-        <p className="max-w-72 text-balance break-normal">
-          Only instances with in-flight invocations. To open another, type its
-          key and press Enter.
-        </p>
-      }
-    >
-      Instance
-    </InlineTooltip>
-  );
-}
-
-const identityColumn: PanelTableColumn<ColumnId> = {
-  id: 'identity',
-  name: <InFlightInstancesExplainer />,
-  isRowHeader: true,
-  minWidth: 200,
-};
-
-const statsIdentityColumn: PanelTableColumn<ColumnId> = {
-  ...identityColumn,
-  name: 'Instance',
-};
-
-const columns: PanelTableColumn<ColumnId>[] = [
-  {
-    id: 'backlog',
-    name: 'Inbox',
-    numeric: true,
-    allowsSorting: true,
-    preferredSortDirection: 'descending',
-    sortDirections: ['descending'],
-    defaultWidth: 160,
-    minWidth: 120,
-  },
-  {
-    id: 'lockHolder',
-    name: 'Lock holder',
-    defaultWidth: 184,
-    minWidth: 150,
-  },
-];
-
-const lockAcquiredColumn: PanelTableColumn<ColumnId> = {
-  id: 'lockAcquired',
-  name: 'Lock acquired',
-  defaultWidth: 120,
-  minWidth: 96,
-};
-
-const backlogMeterStyles = tv({
+const tableStyles = tv({
   slots: {
-    root: 'ml-auto flex w-full max-w-48 items-center gap-2',
-    track:
-      'flex h-3 min-w-0 flex-1 overflow-hidden rounded-lg border border-default bg-muted p-0.5',
-    fill: 'h-full rounded-full outline-1 transition-[width]',
-    value:
-      'min-w-5 shrink-0 text-right text-xs font-medium text-tertiary tabular-nums',
+    row: 'bg-transparent [content-visibility:auto]',
+    inbox: 'text-xs font-medium tabular-nums',
+    error: 'w-full',
+    refreshError: 'mx-4 mt-3',
+    openObject: 'max-w-full',
+    openObjectLabel: 'block max-w-full truncate',
+    footer:
+      'flex items-center justify-end gap-3 px-4 pt-3 pb-2 text-xs text-subtle',
+    loadError: 'flex items-center gap-2',
+    footerCount: 'font-medium text-tertiary',
   },
   variants: {
-    severity: {
-      warning: {
-        fill: 'bg-pending-emphasis outline-pending-strong',
-      },
-      alert: {
-        fill: 'bg-danger-emphasis outline-danger-strong',
-      },
+    isBanner: { true: { row: 'cursor-default' } },
+    isEmpty: {
+      true: { inbox: 'text-faint' },
+      false: { inbox: 'text-tertiary' },
     },
   },
 });
 
-function BacklogCell({
-  backlog,
-  maxBacklog,
-}: {
-  backlog: number;
-  maxBacklog: number;
-}) {
-  if (backlog <= 0) {
-    return (
-      <span className="text-xs font-medium text-faint tabular-nums">0</span>
-    );
-  }
-
-  const ratio = backlog / Math.max(maxBacklog, 1);
-  const severity = ratio >= 0.5 ? 'alert' : 'warning';
-  const { root, track, fill, value } = backlogMeterStyles({ severity });
-
-  return (
-    <div className={root()}>
-      <div className={track()}>
-        <div
-          className={fill()}
-          style={{
-            width: `${Math.max(4, ratio * 100)}%`,
-            minWidth: 4,
-          }}
-        />
-      </div>
-      <span className={value()}>{formatNumber(backlog)}</span>
-    </div>
-  );
-}
-
-function LockHolderCell({
-  lockHolder,
-}: {
-  lockHolder?: VirtualObjectLockHolder;
-}) {
-  if (!lockHolder) {
-    return <span className="text-subtle">—</span>;
-  }
-  if (lockHolder.kind === 'invocation') {
-    return <InvocationId id={lockHolder.id} truncateInMiddle density="fit" />;
-  }
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <Icon
-        name={
-          lockHolder.kind === 'state-mutation'
-            ? IconName.Database
-            : IconName.Security
-        }
-        size="md"
-        tone="subtle"
-      />
-      <span className="shrink-0 text-sm text-tertiary">
-        {lockHolder.kind === 'state-mutation' ? 'State mutation' : 'Other'}
-      </span>
-      <code className="truncate text-xs text-muted">{lockHolder.id}</code>
-    </div>
-  );
+export interface VirtualObjectInstancesProps {
+  service?: string;
 }
 
 export function VirtualObjectInstances({
-  service,
-  serviceGroups = [],
-  hasServices = true,
-  isServicesPending = false,
-  servicesError = null,
-}: {
-  service: string;
-  serviceGroups?: RailNavGroup[];
-  hasServices?: boolean;
-  isServicesPending?: boolean;
-  servicesError?: Error | null;
-}) {
-  const isRailVisible = useIsRailVisible();
-  const hasServiceNav =
-    serviceGroups.length > 0 && (isServicesPending || hasServices);
+  service: fixedService,
+}: VirtualObjectInstancesProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { baseUrl } = useRestateContext();
-  const recentVirtualObject = useRecentVirtualObjectInstance(baseUrl);
-  const features = useFeatures();
-  const listsFromStats = usesStatsTables({ features });
+  const isRailVisible = useIsRailVisible();
+  const {
+    data: serviceData,
+    isPending: isCatalogPending,
+    error: catalogError,
+  } = useServiceCatalog();
+  const isServicesPending = !fixedService && isCatalogPending;
+  const servicesError = fixedService ? null : catalogError;
+  const services = useMemo(
+    () =>
+      fixedService
+        ? [fixedService]
+        : Array.from(serviceData.values())
+            .filter(({ ty }) => ty === 'VirtualObject')
+            .map(({ name }) => name)
+            .sort((a, b) => a.localeCompare(b)),
+    [fixedService, serviceData],
+  );
+  const requestedService =
+    fixedService ?? searchParams.get(SERVICE_QUERY_PARAM) ?? ALL_SERVICES;
+  const showsService =
+    !fixedService && (!requestedService || services.length <= 1);
+  const isUnknownService =
+    Boolean(requestedService) &&
+    !services.includes(requestedService) &&
+    !isServicesPending &&
+    !servicesError;
+  const shownServices = useMemo(
+    () =>
+      requestedService
+        ? services.filter((name) => name === requestedService)
+        : services,
+    [requestedService, services],
+  );
+
   const searchString = searchParams.toString();
   const committedFilters = useMemo(
-    () =>
-      readVirtualObjectFilters(
-        new URLSearchParams(searchString),
-        VIRTUAL_OBJECT_FILTER_SCHEMA,
-      ),
+    () => readVirtualObjectFilters(new URLSearchParams(searchString)),
     [searchString],
   );
   const filterQuery = useFilterBuilder(committedFilters);
@@ -290,141 +241,153 @@ export function VirtualObjectInstances({
       0,
     );
   }, []);
-  const filters = useMemo(
+  const applyFilters = useCallback(
+    (clauses: typeof committedFilters) =>
+      setSearchParams((current) => writeObjectFilters(current, clauses), {
+        preventScrollReset: true,
+      }),
+    [setSearchParams],
+  );
+  const { filters, stateFilters } = useMemo(
     () => toVirtualObjectFilters(committedFilters),
     [committedFilters],
   );
-  const hasFilters = filters.length > 0;
-  const clearFilters = hasFilters
-    ? () =>
-        setSearchParams(writeVirtualObjectFilters(searchParams, []), {
-          preventScrollReset: true,
-        })
+  const hasFilters = committedFilters.length > 0;
+  const tracksStatus = useTracksObjectStatus();
+  const status = tracksStatus
+    ? readStatus(searchParams, VIRTUAL_OBJECT_STATUSES)
     : undefined;
-  const openScope = filters.find(
-    ({ field, operation }) => field === 'scope' && operation === 'EQUALS',
-  )?.value;
-  const openInstance = useCallback(
+  const clearFilters = hasFilters ? () => applyFilters([]) : undefined;
+  const isFiltered = hasFilters || status !== undefined;
+  const sort = readVirtualObjectSort(searchParams);
+  const sortDescriptor: SortDescriptor = {
+    column: sort.field,
+    direction: sort.order === 'ASC' ? 'ascending' : 'descending',
+  };
+  const changeSort = (next: VirtualObjectSort) =>
+    setSearchParams((current) => withVirtualObjectSort(current, next), {
+      preventScrollReset: true,
+    });
+
+  const list = useVirtualObjectList({
+    services: shownServices,
+    filters,
+    stateFilters,
+    status: status?.id,
+    sort,
+    tracksStatus,
+  });
+  const { rows, tableItems, loadMoreState, loadNextPage, refetch } = list;
+  const error = servicesError ?? list.error;
+
+  const statusGroups = useStatusNav(VIRTUAL_OBJECT_STATUSES);
+  const serviceGroups = useServiceNav(services);
+  const hasServiceNav =
+    !fixedService && (isServicesPending || services.length > 1);
+
+  const rowHref = useCallback(
+    (row: VirtualObjectInstanceIdentity) =>
+      getHrefWithQueryParams({
+        href: virtualObjectInstanceHref(baseUrl, row),
+        preserveQueryParams: PRESERVED_QUERY_PARAMS,
+        searchParams: new URLSearchParams(searchString),
+      }),
+    [baseUrl, searchString],
+  );
+  const filterByValue = useCallback(
+    (stateKey: string, value: string) =>
+      applyFilters(withStateValueFilter(committedFilters, stateKey, value)),
+    [applyFilters, committedFilters],
+  );
+  const findObjects = useFindVirtualObjects();
+  const [isOpening, setIsOpening] = useState(false);
+  const openRequestRef = useRef(0);
+  useEffect(
+    () => () => {
+      openRequestRef.current += 1;
+      setIsOpening(false);
+    },
+    [fixedService, searchString],
+  );
+  const openOrFilter = useCallback(
     (input: string) => {
-      const identity = virtualObjectIdentityFromOpenDraft(service, {
-        key: input,
-        scope: openScope ?? '',
-      });
-      if (!service || !identity) return false;
-      navigate(virtualObjectInstanceRouteHref(baseUrl, identity, searchParams));
+      const clause = createVirtualObjectKeyFilter(input);
+      if (!clause) return false;
+      openRequestRef.current += 1;
+      const request = openRequestRef.current;
+      setIsOpening(true);
+      void findObjects(shownServices, input.trim())
+        .catch(() => [])
+        .then((matches) => {
+          if (request !== openRequestRef.current) return;
+          setIsOpening(false);
+          const [match, ...others] = preferFilteredScope(matches, filters);
+          if (match && others.length === 0) {
+            navigate(rowHref(match));
+          } else {
+            applyFilters([
+              ...committedFilters.filter(({ id }) => id !== clause.id),
+              clause,
+            ]);
+          }
+        });
       return true;
     },
-    [baseUrl, navigate, openScope, searchParams, service],
-  );
-  const sortParam = searchParams.get(SORT_QUERY_PARAM);
-
-  const handleBacklogSortChange = (descriptor: SortDescriptor | undefined) => {
-    setSearchParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if (descriptor) {
-          next.set(SORT_QUERY_PARAM, BACKLOG_SORT);
-        } else {
-          next.set(SORT_QUERY_PARAM, NO_SORT);
-        }
-        return next;
-      },
-      { preventScrollReset: true },
-    );
-  };
-
-  const {
-    data,
-    dataUpdatedAt,
-    error: instancesError,
-    isFetching: isInstancesFetching,
-    refetch: refetchInstances,
-  } = useListVirtualObjectInstances(
-    service,
-    {
-      ...(recentVirtualObject?.service === service
-        ? {
-            candidates: [
-              {
-                key: recentVirtualObject.key,
-                ...(recentVirtualObject.scope !== undefined
-                  ? { scope: recentVirtualObject.scope }
-                  : {}),
-              },
-            ],
-          }
-        : {}),
-      ...(filters.length > 0 ? { filters } : {}),
-      ...(sortParam === BACKLOG_SORT
-        ? { sort: { field: BACKLOG_SORT, order: 'DESC' as const } }
-        : sortParam === NO_SORT
-          ? { sort: null }
-          : {}),
-    },
-    {
-      enabled: Boolean(service),
-      refetchOnMount: true,
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      staleTime: 0,
-    },
-  );
-  const sortByBacklog = data
-    ? data.sort?.field === BACKLOG_SORT
-    : sortParam === BACKLOG_SORT;
-  const sortDescriptor: SortDescriptor | undefined = sortByBacklog
-    ? { column: 'backlog', direction: 'descending' }
-    : undefined;
-  const error = servicesError ?? instancesError;
-  const items = useMemo<VirtualObjectInstanceRow[]>(
-    () =>
-      (data?.rows ?? []).map((row) => ({
-        ...row,
-        id: JSON.stringify([row.key, row.scope]),
-      })),
-    [data?.rows],
-  );
-  const maxBacklog = useMemo(
-    () => items.reduce((maximum, item) => Math.max(maximum, item.backlog), 0),
-    [items],
-  );
-  const hasRecentItem = items.some(
-    ({ key, scope }) =>
-      recentVirtualObject?.service === service &&
-      recentVirtualObject.key === key &&
-      recentVirtualObject.scope === scope,
-  );
-  const visibleColumns = useMemo(
-    () => [
-      listsFromStats ? statsIdentityColumn : identityColumn,
-      ...columns,
-      lockAcquiredColumn,
+    [
+      applyFilters,
+      committedFilters,
+      filters,
+      findObjects,
+      navigate,
+      rowHref,
+      shownServices,
     ],
-    [listsFromStats],
   );
-  const isLoading =
-    isServicesPending || (Boolean(service) && isInstancesFetching);
-  const toolbar = toolbarStyles({ isFetching: isInstancesFetching });
+
+  const [openKeys, setOpenKeys] = useState<Set<Key>>(() => new Set());
+  const expandedKeys = useMemo(
+    () => expandedRowIds(openKeys, rows),
+    [openKeys, rows],
+  );
+
+  const filteredObject = getFilteredObject(shownServices, filters);
+
+  const columns = useMemo(
+    () => getColumns(showsService, tracksStatus),
+    [showsService, tracksStatus],
+  );
+  const columnSet = `virtual-objects${showsService ? '-all' : ''}${tracksStatus ? '' : '-without-status'}`;
+
+  const toolbar = toolbarStyles();
+  const s = tableStyles();
+
   return (
     <>
       <ContentPanelToolbar variant="search" wrap>
-        {hasServiceNav && !isRailVisible && (
-          <RailNavPicker
-            groups={serviceGroups}
-            selectedId={service}
-            aria-label="Virtual Object"
-          />
+        {!isRailVisible && (
+          <>
+            {tracksStatus && (
+              <RailNavPicker
+                groups={statusGroups}
+                selectedId={status?.id ?? ALL_STATUSES}
+                aria-label="Status"
+              />
+            )}
+            {hasServiceNav && (
+              <RailNavPicker
+                groups={serviceGroups}
+                selectedId={requestedService}
+                aria-label="Service"
+              />
+            )}
+          </>
         )}
         <Form
           ref={formRef}
           className={toolbar.form()}
           onSubmit={(event) => {
             event.preventDefault();
-            const next = writeVirtualObjectFilters(
-              searchParams,
-              filterQuery.items,
-            );
-            setSearchParams(next, { preventScrollReset: true });
+            applyFilters(filterQuery.items);
           }}
         >
           <FilterBuilder
@@ -437,81 +400,108 @@ export function VirtualObjectInstances({
               align="start"
               placeholder="Filter, or open by key…"
               title="Virtual Object filters"
-              disabled={!service}
-              onInputSubmit={openInstance}
-              inputSubmitLabel={() => 'Open object'}
+              onInputSubmit={openOrFilter}
+              inputSubmitLabel={() => 'Open or filter'}
               onItemRemove={scheduleSubmit}
               onClear={clearFilters}
             />
           </FilterBuilder>
         </Form>
-        <Tooltip>
-          <TooltipTrigger>
-            <Button
-              type="button"
-              variant="icon"
-              aria-label={
-                isInstancesFetching
-                  ? 'Refreshing Virtual Objects'
-                  : 'Refresh Virtual Objects'
-              }
-              size="lg"
-              onClick={() => void refetchInstances()}
-              disabled={!service || isInstancesFetching}
-            >
-              <Icon name={IconName.Retry} className={toolbar.refreshIcon()} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent size="sm">Refresh Virtual Objects</TooltipContent>
-        </Tooltip>
+        <div className={toolbar.actions()}>
+          {tracksStatus && (
+            <SortMenu
+              variant="toolbar"
+              field={sort.field}
+              order={sort.order}
+              items={SORT_ITEMS}
+              onFieldChange={(field) => changeSort({ ...sort, field })}
+              onOrderChange={(order) => changeSort({ ...sort, order })}
+            />
+          )}
+          <RefreshButton
+            isFetching={list.isFetching || isOpening}
+            label="Refresh Virtual Objects"
+            onClick={() => void refetch()}
+          />
+        </div>
       </ContentPanelToolbar>
       <ContentPanelBody>
         <RailLayout>
-          {hasServiceNav && (
-            <Rail
-              aria-label="Virtual Objects"
-              resizeLabel="Resize Virtual Objects"
-            >
-              <RailNav
-                groups={serviceGroups}
-                selectedId={service}
-                isLoading={isServicesPending}
-                searchLabel="Find a Virtual Object"
-                emptyLabel={(query) => <>No Virtual Object matches “{query}”</>}
-              />
+          {(tracksStatus || hasServiceNav) && (
+            <Rail aria-label="Filters" resizeLabel="Resize filters">
+              {tracksStatus && (
+                <RailNav
+                  variant="filter"
+                  groups={statusGroups}
+                  selectedId={status?.id ?? ALL_STATUSES}
+                />
+              )}
+              {hasServiceNav && (
+                <RailNav
+                  variant="filter"
+                  groups={serviceGroups}
+                  selectedId={requestedService}
+                  isLoading={isServicesPending}
+                  searchLabel="Find a service"
+                  emptyLabel={(query) => <>No service matches “{query}”</>}
+                />
+              )}
             </Rail>
           )}
           <RailMain bottomSpace>
             <ContentPanelSection flush>
-              <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
+              <QueryErrorNotice
+                label="Virtual Objects"
+                query={list.refresh}
+                className={s.refreshError()}
+              />
+              <SnapshotTimeProvider lastSnapshot={list.dataUpdatedAt}>
                 <InvocationTableLookContext.Provider value="compact">
                   <PanelTable
-                    aria-label="Virtual Object instances"
-                    columns={visibleColumns}
-                    allowColumnSelection
-                    columnWidthsStorageKey="virtual-object-instances-user-col-widths-v2"
-                    items={items}
-                    isLoading={isLoading}
-                    numOfRows={Math.max(items.length, 6)}
-                    bodyDependencies={[
-                      service,
-                      searchString,
-                      sortByBacklog,
-                      maxBacklog,
-                      isInstancesFetching,
-                      error,
-                    ]}
+                    key={columnSet}
+                    aria-label="Virtual Objects"
+                    columns={columns}
+                    columnWidthsStorageKey={`${columnSet}-user-col-widths-v3`}
                     sortDescriptor={sortDescriptor}
-                    onSortChange={handleBacklogSortChange}
+                    onSortChange={(descriptor) =>
+                      changeSort(toVirtualObjectSort(descriptor))
+                    }
+                    items={tableItems}
+                    disabledKeys={list.bannerIds}
+                    rowDataAttributes={list.rowDataAttributes}
+                    allowColumnSelection
+                    treeColumn="key"
+                    expandedKeys={expandedKeys}
+                    onExpandedChange={(keys) => setOpenKeys(new Set(keys))}
+                    canExpandRow={(row) => !isBatchBannerRow(row)}
+                    renderChildRows={(row, tableColumns) => {
+                      if (isBatchBannerRow(row)) return null;
+                      return (
+                        <StateEntryRows
+                          rowId={row.id}
+                          service={row.service}
+                          serviceKey={row.key}
+                          scope={row.scope}
+                          columns={tableColumns}
+                          onFilter={filterByValue}
+                        />
+                      );
+                    }}
+                    rowClassName={(row) =>
+                      s.row({ isBanner: isBatchBannerRow(row) })
+                    }
+                    isLoading={isServicesPending || list.isPending}
+                    numOfRows={Math.max(rows.length, 6)}
+                    bodyDependencies={[
+                      searchString,
+                      error,
+                      isUnknownService,
+                      expandedKeys,
+                    ]}
+                    rowDependencies={[expandedKeys]}
                     getRowHref={(rowId) => {
-                      const item = items.find(({ id }) => id === String(rowId));
-                      if (item) {
-                        return virtualObjectInstanceRouteHref(
-                          baseUrl,
-                          virtualObjectIdentity(service, item),
-                          searchParams,
-                        );
-                      }
+                      const row = rows.find(({ id }) => id === rowId);
+                      return row && rowHref(row);
                     }}
                     emptyPlaceholder={
                       error ? (
@@ -520,113 +510,144 @@ export function VirtualObjectInstances({
                           intent="danger"
                           title="Couldn’t load Virtual Objects"
                         >
-                          <ErrorBanner error={error} className="w-full" />
+                          <ErrorBanner error={error} className={s.error()} />
                         </EmptyState>
-                      ) : !hasServices ? (
+                      ) : isUnknownService ? (
+                        <EmptyState
+                          icon={IconName.VirtualObject}
+                          title={`No Virtual Object service named “${requestedService}”`}
+                          description="It may have been renamed, or its deployment was removed."
+                        />
+                      ) : status && !hasFilters ? (
+                        <EmptyState
+                          icon={IconName.VirtualObject}
+                          title={`No Virtual Objects with status “${status.label}”`}
+                          description="Pick another status to see other Virtual Objects."
+                        />
+                      ) : isFiltered ? (
+                        <EmptyState
+                          icon={IconName.Search}
+                          title="No Virtual Objects match this filter"
+                          description="Try adjusting the active filters."
+                          onClearFilters={clearFilters}
+                        >
+                          {filteredObject && (
+                            <Link
+                              variant="secondary-button"
+                              href={rowHref(filteredObject)}
+                              className={s.openObject()}
+                            >
+                              <span className={s.openObjectLabel()}>
+                                Open “{filteredObject.key}”
+                              </span>
+                            </Link>
+                          )}
+                        </EmptyState>
+                      ) : services.length > 0 ? (
+                        <EmptyState
+                          icon={IconName.VirtualObject}
+                          title="No Virtual Objects yet"
+                          description="A Virtual Object appears here after its first invocation."
+                        />
+                      ) : (
                         <EmptyState
                           icon={IconName.VirtualObject}
                           title="No Virtual Objects registered"
                           description="Registered Virtual Object services will appear here."
                         />
-                      ) : (
-                        <EmptyState
-                          onClearFilters={clearFilters}
-                          icon={
-                            hasFilters
-                              ? IconName.Search
-                              : IconName.VirtualObject
-                          }
-                          title={
-                            listsFromStats
-                              ? hasFilters
-                                ? 'No Virtual Objects match this filter'
-                                : 'No Virtual Objects'
-                              : hasFilters
-                                ? 'No Virtual Objects with in-flight invocations match this filter'
-                                : 'No Virtual Objects with in-flight invocations'
-                          }
-                          description={
-                            hasFilters
-                              ? 'Try adjusting the active filters.'
-                              : listsFromStats
-                                ? 'Virtual Objects appear here once they have invocations. Type a key in the filter to open one.'
-                                : 'Type a key in the filter and press Enter to open an instance.'
-                          }
-                        />
                       )
                     }
-                    renderCell={(item, column) => {
-                      if (column.id === 'backlog') {
+                    renderCell={(row, column) => {
+                      if (isBatchBannerRow(row)) {
                         return (
-                          <Cell numeric>
-                            <BacklogCell
-                              backlog={item.backlog}
-                              maxBacklog={maxBacklog}
-                            />
-                          </Cell>
-                        );
-                      }
-                      if (column.id === 'lockHolder') {
-                        return (
-                          <Cell overflow="visible">
-                            <LockHolderCell lockHolder={item.lockHolder} />
-                          </Cell>
-                        );
-                      }
-                      if (column.id === 'lockAcquired') {
-                        return (
-                          <Cell>
-                            {item.lockHolder?.acquiredAt ? (
-                              <InvocationTableDate
-                                value={item.lockHolder.acquiredAt}
-                                tooltipTitle="Lock acquired at"
-                              />
-                            ) : (
-                              <span className="text-subtle">—</span>
-                            )}
-                          </Cell>
-                        );
-                      }
-                      const identity = virtualObjectIdentity(service, item);
-                      return (
-                        <Cell overflow="visible">
-                          <VirtualObjectInstanceTarget
-                            identity={identity}
-                            href={virtualObjectInstanceRouteHref(
-                              baseUrl,
-                              identity,
-                              searchParams,
-                            )}
-                            showService={false}
-                            density="tight"
+                          <BatchBannerCell
+                            key={column.id}
+                            banner={row.batchBanner}
+                            hasContent={column.id === 'key'}
+                            onLoadMore={loadNextPage}
                           />
-                        </Cell>
-                      );
+                        );
+                      }
+                      switch (column.id) {
+                        case 'status':
+                          return (
+                            <Cell>
+                              <VirtualObjectStatusContent row={row} />
+                            </Cell>
+                          );
+                        case 'inbox':
+                          return (
+                            <Cell numeric>
+                              <span
+                                className={s.inbox({
+                                  isEmpty: row.inbox === 0,
+                                })}
+                              >
+                                {formatNumber(row.inbox)}
+                              </span>
+                            </Cell>
+                          );
+                        case 'last_enqueued_at':
+                          return (
+                            <Cell>
+                              <LastActivityContent row={row} />
+                            </Cell>
+                          );
+                        case 'actions':
+                          return (
+                            <Cell overflow="visible">
+                              <StateRowActions
+                                service={row.service}
+                                serviceKey={row.key}
+                                scope={row.scope}
+                              />
+                            </Cell>
+                          );
+                        default:
+                          return (
+                            <Cell overflow="visible">
+                              <StateRowKey>
+                                <VirtualObjectInstanceTarget
+                                  identity={row}
+                                  href={rowHref(row)}
+                                  showService={showsService}
+                                  density="tight"
+                                  containerClassName="max-w-full min-w-0"
+                                />
+                              </StateRowKey>
+                            </Cell>
+                          );
+                      }
                     }}
                   />
                 </InvocationTableLookContext.Provider>
               </SnapshotTimeProvider>
-              {data && (
-                <div className="flex justify-end px-4 pt-3 pb-2 text-xs text-subtle">
-                  {data.truncated ? (
-                    <span>
-                      Showing the{' '}
-                      <span className="font-medium text-tertiary">
-                        {items.length}
-                      </span>{' '}
-                      {hasRecentItem
-                        ? 'instances including the last visited; more exist.'
-                        : sortByBacklog
-                          ? 'highest-backlog instances; more exist.'
-                          : 'instances; more exist.'}
+              {rows.length > 0 && (
+                <div role="status" className={s.footer()}>
+                  {(error || list.isIncomplete) && (
+                    <span className={s.loadError()}>
+                      Couldn’t load all instances
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        onClick={() => void refetch()}
+                      >
+                        Retry
+                      </Button>
                     </span>
-                  ) : (
-                    <span>
-                      <span className="font-medium text-tertiary">
-                        {items.length}
-                      </span>{' '}
-                      {items.length === 1 ? 'instance' : 'instances'}
-                    </span>
+                  )}
+                  <span>
+                    <span className={s.footerCount()}>
+                      {formatNumber(rows.length)}
+                    </span>{' '}
+                    {rows.length === 1 ? 'instance' : 'instances'}
+                    {loadMoreState && ' loaded'}
+                  </span>
+                  {loadMoreState && (
+                    <LoadMoreButton
+                      state={loadMoreState}
+                      onLoadMore={loadNextPage}
+                    />
                   )}
                 </div>
               )}

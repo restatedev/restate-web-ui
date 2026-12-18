@@ -1,0 +1,72 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, renderHook } from '@testing-library/react';
+import type { PropsWithChildren } from 'react';
+import { useFindVirtualObjects } from './hooks';
+
+const { fetchApi } = vi.hoisted(() => ({ fetchApi: vi.fn() }));
+
+vi.mock('@restate/features-restate-context', () => ({
+  useRestateContext: () => ({}),
+}));
+
+vi.mock('@restate/data-access-admin-api', () => ({
+  useAPIStatus: () => true,
+  useAdminBaseUrl: () => 'http://localhost:9070',
+  getOverviewRefreshMeta: () => ({}),
+  adminApi: (
+    _type: string,
+    path: string,
+    method: string,
+    init?: { body?: unknown },
+  ) => ({
+    queryKey: [path, method, init?.body],
+    meta: {},
+    queryFn: () => fetchApi(path, init?.body),
+  }),
+}));
+
+describe('useFindVirtualObjects', () => {
+  let client: QueryClient;
+
+  beforeEach(() => {
+    client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 5 * 60 * 1000 } },
+    });
+    fetchApi.mockReset();
+  });
+
+  afterEach(() => {
+    cleanup();
+    client.clear();
+  });
+
+  function wrapper({ children }: PropsWithChildren) {
+    return (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+  }
+
+  it('finds an object created after the first lookup of its key', async () => {
+    const created = { service: 'acme.Cart', key: 'cart.1' };
+    let exists = false;
+    fetchApi.mockImplementation(async () => ({
+      rows: exists ? [created] : [],
+    }));
+    const { result } = renderHook(() => useFindVirtualObjects(), { wrapper });
+
+    expect(await result.current(['acme.Cart'], 'cart.1')).toEqual([]);
+    exists = true;
+    expect(await result.current(['acme.Cart'], 'cart.1')).toEqual([created]);
+    expect(fetchApi).toHaveBeenCalledWith('/query/virtual-objects', {
+      services: ['acme.Cart'],
+      filters: [
+        {
+          field: 'key',
+          type: 'STRING',
+          operation: 'EQUALS',
+          value: 'cart.1',
+        },
+      ],
+    });
+  });
+});

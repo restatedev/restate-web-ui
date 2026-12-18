@@ -38,6 +38,20 @@ Full-plan preference is direct `sys_vqueues`, exact `sys_invocation_status`,
 bounded `sys_vqueue_meta + sys_vqueues`, `sys_vqueues` with the bounded
 `sys_invocation_status` semi-join, then best-effort `sys_invocation_status`.
 
+`POST /query/workflows` is the same list narrowed to run handlers. Its Workflow
+ID, scope and state filters go in as an `InvocationStatusSource`, which keeps
+only the two `sys_invocation_status` plans. With a state filter those read
+`FROM (SELECT service_name, service_key, scope FROM state WHERE …) st JOIN
+sys_invocation_status ss`. State comes first on purpose: with 900k runs and
+8 tabs open, the shapes that keep the runs in memory ran out of it on V2, and
+this one answered 16 tabs.
+
+A status that only VQueue entries know (Running, Backing off, Ready, Yielded,
+without stage indexes) is requested without the handler filter, so the plan
+reads the entries instead of best-effort candidates, and other handlers are
+dropped from the page. With an ID, scope or state filter it stays best-effort:
+`/query/workflows` then reads up to 5 pages until one has a run.
+
 The metadata branch runs `COUNT(*)` over the same queue predicates with
 `LIMIT 100,001` in parallel. Reaching the sentinel returns
 `isPartial: true` and `partial.reason: 'vqueue-limit'`. The only

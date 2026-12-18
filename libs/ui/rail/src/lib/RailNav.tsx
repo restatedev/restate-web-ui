@@ -2,6 +2,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
@@ -26,12 +27,15 @@ import {
   RailSearchField,
   useRailSearch,
 } from './RailSearch';
-import { RailSection } from './RailSection';
+import { RailSection, type RailSectionProps } from './RailSection';
 
 export interface RailNavItem {
   id: string;
   label: string;
   href: string;
+  hint?: string;
+  leading?: ReactNode;
+  isNested?: boolean;
 }
 
 export interface RailNavGroup {
@@ -42,19 +46,32 @@ export interface RailNavGroup {
 
 const linkStyles = tv({
   extend: sidebarSubLinkStyles,
-  base: 'h-7 w-full',
+  base: 'h-7 w-full gap-1.5',
 });
 
 const styles = tv({
   slots: {
     root: 'contents',
     list: 'flex min-w-0 flex-col gap-px',
-    label: 'min-w-0 truncate',
+    nested:
+      'relative flex min-w-0 pl-4 before:pointer-events-none before:absolute before:-top-px before:bottom-0 before:left-3 before:border-l before:border-tint-subtle',
+    label: 'min-w-0 flex-1 truncate',
+    parent: 'flex min-w-0 items-center gap-0.5',
+    chevron: 'transition-transform duration-200',
     empty: 'px-2.5 py-1 text-0.5xs text-subtle',
     loadingRow: 'flex h-7 items-center px-2.5',
     picker:
       'max-w-full min-w-0 self-start max-[28rem]:w-full max-[28rem]:shrink max-[28rem]:justify-between',
     pickerLabel: 'min-w-0 truncate',
+    pickerItem: 'min-w-0 truncate',
+  },
+  variants: {
+    isNested: {
+      true: { pickerItem: 'pl-3' },
+    },
+    isExpanded: {
+      true: { chevron: 'rotate-90' },
+    },
   },
 });
 
@@ -90,14 +107,18 @@ function revealInRail(element: HTMLElement | null) {
 function RailNavLink({
   item,
   isSelected,
+  isExpanded,
   onSelect,
+  onToggle,
 }: {
   item: RailNavItem;
   isSelected: boolean;
+  isExpanded?: boolean;
   onSelect?: (id: string) => void;
+  onToggle: () => void;
 }) {
-  const s = styles();
-  return (
+  const s = styles({ isExpanded });
+  const link = (
     <Link
       href={item.href}
       preserveQueryParams={false}
@@ -105,23 +126,88 @@ function RailNavLink({
       className={linkStyles({ isActive: isSelected })}
       onClick={() => onSelect?.(item.id)}
     >
-      <span className={s.label()} title={item.label}>
+      {item.leading}
+      <span className={s.label()} title={item.hint ?? item.label}>
         {item.label}
       </span>
     </Link>
   );
+  if (item.isNested) return <div className={s.nested()}>{link}</div>;
+  if (isExpanded === undefined) return link;
+  return (
+    <div className={s.parent()}>
+      {link}
+      <Button
+        variant="icon"
+        size="sm"
+        aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${item.label}`}
+        aria-expanded={isExpanded}
+        onClick={onToggle}
+      >
+        <Icon
+          name={IconName.ChevronRight}
+          size="sm"
+          tone="subtle"
+          className={s.chevron()}
+          aria-hidden
+        />
+      </Button>
+    </div>
+  );
+}
+
+function getParentIds(groups: RailNavGroup[]) {
+  const parentIds = new Map<string, string>();
+  groups.forEach(({ items }) => {
+    let parentId: string | undefined;
+    items.forEach((item) => {
+      if (!item.isNested) parentId = item.id;
+      else if (parentId !== undefined) {
+        parentIds.set(parentId, parentId);
+        parentIds.set(item.id, parentId);
+      }
+    });
+  });
+  return parentIds;
+}
+
+function useExpandedParents(
+  parentIds: ReadonlyMap<string, string>,
+  selectedId: string | undefined,
+) {
+  const selectedParentId = parentIds.get(selectedId ?? '');
+  const [revealedId, setRevealedId] = useState<string>();
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const toggle = (id: string) =>
+    setExpandedIds((current) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
+  if (revealedId !== selectedId) {
+    setRevealedId(selectedId);
+    if (selectedParentId !== undefined && !expandedIds.has(selectedParentId)) {
+      toggle(selectedParentId);
+    }
+  }
+  return { expandedIds, toggle };
 }
 
 export interface RailNavProps {
+  variant?: RailSectionProps['variant'];
   groups: RailNavGroup[];
   selectedId?: string;
   isLoading?: boolean;
-  searchLabel: string;
+  searchLabel?: string;
   emptyLabel?: (query: string) => ReactNode;
   onSelect?: (id: string) => void;
 }
 
 export function RailNav({
+  variant,
   groups,
   selectedId,
   isLoading,
@@ -140,6 +226,8 @@ export function RailNav({
     0,
   );
   const search = useRailSearch(itemCount);
+  const parentIds = useMemo(() => getParentIds(shownGroups), [shownGroups]);
+  const { expandedIds, toggle } = useExpandedParents(parentIds, selectedId);
 
   useLayoutEffect(() => {
     revealInRail(
@@ -151,7 +239,7 @@ export function RailNav({
   if (isLoading && shownGroups.length === 0) {
     const title = groups[0]?.title ?? '';
     return (
-      <RailSection title={title}>
+      <RailSection variant={variant} title={title}>
         <div aria-hidden className={s.list()}>
           {LOADING_WIDTHS.map((width) => (
             <span key={width} className={s.loadingRow()}>
@@ -165,8 +253,13 @@ export function RailNav({
 
   const matches = shownGroups.map((group) => ({
     group,
-    visible: group.items.filter(({ label }) =>
-      matchesRailSearch(label, search.query),
+    visible: group.items.filter(
+      ({ id, label, isNested }) =>
+        matchesRailSearch(label, search.query) &&
+        (!isNested ||
+          search.query !== '' ||
+          id === selectedId ||
+          expandedIds.has(parentIds.get(id) ?? id)),
     ),
   }));
   const hasMatches = matches.some(({ visible }) => visible.length > 0);
@@ -178,14 +271,15 @@ export function RailNav({
         return (
           <RailSection
             key={group.id}
+            variant={variant}
             title={group.title}
             action={
-              index === 0 ? (
+              index === 0 && searchLabel ? (
                 <RailSearchButton search={search} label={searchLabel} />
               ) : undefined
             }
           >
-            {index === 0 && (
+            {index === 0 && searchLabel && (
               <>
                 <RailSearchField search={search} label={searchLabel} />
                 <HiddenRailSelection
@@ -208,7 +302,13 @@ export function RailNav({
                     key={item.id}
                     item={item}
                     isSelected={item.id === selectedId}
+                    isExpanded={
+                      parentIds.get(item.id) === item.id
+                        ? expandedIds.has(item.id)
+                        : undefined
+                    }
                     onSelect={onSelect}
+                    onToggle={() => toggle(item.id)}
                   />
                 ))}
               </nav>
@@ -267,7 +367,9 @@ export function RailNavPicker({
             >
               {group.items.map((item) => (
                 <DropdownItem key={item.id} value={item.id} href={item.href}>
-                  <span className={s.pickerLabel()}>{item.label}</span>
+                  <span className={s.pickerItem({ isNested: item.isNested })}>
+                    {item.label}
+                  </span>
                 </DropdownItem>
               ))}
             </DropdownMenu>

@@ -1151,6 +1151,23 @@ export function WindowedRows({
     return new Set(rows.slice(0, initialRows).map((row) => row.key));
   });
   const isScrolling = virtualizer.isScrolling;
+  const [shownRows, setShownRows] = useState(rows);
+  if (shownRows !== rows) {
+    setShownRows(rows);
+    if (!flat && !isScrolling) {
+      const shownKeys = new Set(shownRows.map((row) => row.key));
+      setLiveKeys(
+        addKeys(
+          rows
+            .slice(
+              Math.max(0, visibleStart - LIVE_MARGIN),
+              visibleEnd + LIVE_MARGIN + 1,
+            )
+            .flatMap(({ key }) => (shownKeys.has(key) ? [] : [key])),
+        ),
+      );
+    }
+  }
   useEffect(() => {
     if (isScrolling || visibleEnd < visibleStart) return;
     const first = Math.max(0, visibleStart - LIVE_MARGIN);

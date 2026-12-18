@@ -124,6 +124,14 @@ function renderInvocations(initialEntry: string) {
   );
 }
 
+function rowActions(id: string) {
+  const row = screen
+    .getByRole('link', { name: id })
+    .closest<HTMLElement>('[role=row]');
+  if (!row) throw new Error(`Row ${id} was not rendered`);
+  return within(row).getByRole('button', { name: 'Actions' });
+}
+
 describe('TenantInvocations', () => {
   it('keeps filters and links scoped and refreshes manually', async () => {
     const user = userEvent.setup();
@@ -153,6 +161,7 @@ describe('TenantInvocations', () => {
       ),
     ).toBe('/tenants/acme/invocations/inv-acme?service=Greeter');
     expect(screen.getAllByText('Modified at').length).toBeGreaterThan(0);
+    await user.hover(rowActions('inv-acme'));
     expect(screen.getByRole('link', { name: /Cancel/ })).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Open.*handler/ })).toBeNull();
     expect(screen.queryByText('SCOPE')).toBeNull();
@@ -298,6 +307,7 @@ describe('TenantInvocations', () => {
     renderInvocations(
       '/tenants/acme/invocations?service=Checkout&status=running',
     );
+    await user.hover(rowActions('inv-acme'));
     await user.click(screen.getByRole('link', { name: /Cancel/ }));
     expect(
       await screen.findByRole('heading', { name: 'Cancel Invocation' }),

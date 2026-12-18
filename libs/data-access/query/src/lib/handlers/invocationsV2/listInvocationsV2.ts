@@ -12,6 +12,7 @@ import {
   sortRowsBySortValue,
 } from './list/invocationListCursor.js';
 import { loadVqueueInvocationsByIds } from './list/loadVqueueInvocationsByIds.js';
+import type { InvocationStatusSource } from './list/types.js';
 import { selectInvocationCandidatesV2 } from './selectInvocationCandidatesV2.js';
 import {
   badRequest,
@@ -28,8 +29,8 @@ type ListInvocationsV2Response =
  * Validates a list request, captures one timestamp for consistent computed
  * durations, and routes to VQueue or invocation status/state candidates.
  */
-export async function listInvocationsV2(
-  this: QueryContext,
+export async function readInvocationListV2(
+  context: QueryContext,
   {
     filters: requestedFilters = [],
     sort,
@@ -37,20 +38,22 @@ export async function listInvocationsV2(
     after,
     includeFlowControl = false,
   }: ListInvocationsV2Args,
-): Promise<Response> {
+  invocationStatusSource?: InvocationStatusSource,
+): Promise<ListInvocationsV2Response | { error: string }> {
   const filters = normalizeInvocationStatusFilters(requestedFilters);
-  const selected = await selectInvocationCandidatesV2(this, {
+  const selected = await selectInvocationCandidatesV2(context, {
     filters,
     sort,
     mode: requestedMode,
     after,
     includeInvocationDetails: false,
+    invocationStatusSource,
   });
-  if ('error' in selected) return badRequest(selected.error);
+  if ('error' in selected) return selected;
 
   const requestTime = new Date().toISOString();
   const loaded = await loadVqueueInvocationsByIds(
-    this,
+    context,
     selected.rows,
     filters,
     selected.statusSelection,
@@ -96,13 +99,13 @@ export async function listInvocationsV2(
       : undefined;
   const [flowControlRows, lastFailures] = await Promise.all([
     includeFlowControl
-      ? enrichInvocationFlowControl(this, limitedRows, requestTime)
+      ? enrichInvocationFlowControl(context, limitedRows, requestTime)
       : limitedRows,
-    loadInvocationLastFailures(this, limitedRows),
+    loadInvocationLastFailures(context, limitedRows),
   ]);
   const enrichedRows = withLastFailures(flowControlRows, lastFailures);
 
-  return Response.json({
+  return {
     rows: enrichedRows,
     limit: INVOCATIONS_V2_LIMIT,
     mode: selected.mode.type,
@@ -117,5 +120,13 @@ export async function listInvocationsV2(
       },
     }),
     ...(next && { next }),
-  } satisfies ListInvocationsV2Response);
+  };
+}
+
+export async function listInvocationsV2(
+  this: QueryContext,
+  args: ListInvocationsV2Args,
+): Promise<Response> {
+  const list = await readInvocationListV2(this, args);
+  return 'error' in list ? badRequest(list.error) : Response.json(list);
 }

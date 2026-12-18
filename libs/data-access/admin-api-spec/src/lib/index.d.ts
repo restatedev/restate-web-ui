@@ -887,7 +887,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/query/virtual-objects/{service}/instances': {
+  '/query/virtual-objects': {
     parameters: {
       query?: never;
       header?: never;
@@ -898,7 +898,7 @@ export interface paths {
     put?: never;
     /**
      * List virtual object instances
-     * @description Returns a bounded set of virtual object identities discovered from state and pending work. Pending work includes unfinished exclusive and shared invocations, plus state-mutation entries when virtual queues are available. An inactive instance without state cannot be enumerated. By default the candidate sources remain bounded and unordered. The optional backlog sort performs an exact service-wide aggregate before selecting the largest backlogs.
+     * @description Lists the Virtual Object instances of the given services that have a VQueue or state, one row per instance, with the status of the instance and its inbox size. A VQueue stays until the last finished exclusive invocation of the instance expires. The instances that only have state come after all others in either sort order, by service, key and scope.
      */
     post: operations['list_virtual_object_instances'];
     delete?: never;
@@ -907,7 +907,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/query/workflows/{service}/runs': {
+  '/query/workflows': {
     parameters: {
       query?: never;
       header?: never;
@@ -918,7 +918,7 @@ export interface paths {
     put?: never;
     /**
      * List Workflow runs
-     * @description Returns a bounded, newest-first set of retained runs for one Workflow service. Only invocations targeting the service's run handler are included; interaction invocations are excluded.
+     * @description Returns the retained runs of the given Workflow services, newest first, one page at a time. Only invocations of the run handlers are included; interaction invocations are excluded. Names that are not Workflow services are ignored.
      */
     post: operations['list_workflow_runs'];
     delete?: never;
@@ -3175,44 +3175,73 @@ export interface components {
       /** @enum {string} */
       type: 'STRING';
       /** @enum {string} */
-      operation: 'EQUALS' | 'CONTAINS';
-      value: string;
+      operation:
+        | 'EQUALS'
+        | 'NOT_EQUALS'
+        | 'CONTAINS'
+        | 'NOT_CONTAINS'
+        | 'IS NULL'
+        | 'IS NOT NULL';
+      /** @description Required, except for IS NULL and IS NOT NULL. */
+      value?: string;
     };
-    ListVirtualObjectInstancesRequest: {
-      /** @description Known identities to force into the bounded result when they match the active search and filters. Candidates receive the same backlog and lock hydration as discovered identities. */
-      candidates?: components['schemas']['VirtualObjectInstanceCandidate'][];
-      /** @description Substring matched against the object key and scope. */
-      search?: string;
+    ListVirtualObjectInstancesRequest: components['schemas']['VirtualObjectInstancesPopulation'] & {
+      status?: components['schemas']['VirtualObjectInstanceStatus'];
+      sort?: components['schemas']['VirtualObjectInstancesSort'];
+      cursor?: components['schemas']['VirtualObjectInstancesCursor'];
+    };
+    VirtualObjectInstancesPopulation: {
+      services: string[];
       filters?: components['schemas']['VirtualObjectInstanceFilterItem'][];
-      /** @description Omit to use the default order: descending backlog when the server tracks status gauges, otherwise unordered. Send null for unordered. */
-      sort?: components['schemas']['VirtualObjectInstanceSort'] | null;
+      /** @description The field is the state key. A text value also matches the same JSON string. Every filter must match. */
+      stateFilters?: components['schemas']['FilterItem'][];
     };
-    VirtualObjectInstanceCandidate: {
+    VirtualObjectIdentity: {
+      service: string;
       key: string;
+      /** @description Part of the object identity. Omitted for an unscoped object. */
       scope?: string;
     };
-    /** @description Descending backlog order. Aggregates the service's backlog before applying the response limit. */
-    VirtualObjectInstanceSort: {
+    /**
+     * @description Status of the invocation that holds the object lock. `queued` when invocations wait and nothing holds the lock, `idle` when the object has no unfinished exclusive invocations. Invocations of shared handlers don't hold the lock, so they don't change the status.
+     * @enum {string}
+     */
+    VirtualObjectInstanceStatus:
+      | 'running'
+      | 'backing-off'
+      | 'paused'
+      | 'suspended'
+      | 'queued'
+      | 'idle';
+    VirtualObjectInstancesSort: {
       /** @enum {string} */
-      field: 'backlog';
+      field: 'last_enqueued_at' | 'inbox';
       /** @enum {string} */
-      order: 'DESC';
+      order: 'ASC' | 'DESC';
     };
-    VirtualObjectInstanceSummary: {
-      key: string;
-      /** @description Part of the virtual object identity. Omitted for an unscoped object. */
-      scope?: string;
-      /** @description Number of exclusive entries waiting for the object lock. The current lock holder and shared invocations are excluded. */
-      backlog: number;
-      lockHolder?: components['schemas']['VirtualObjectLockHolder'];
+    /** @description The last row of the previous page. */
+    VirtualObjectInstancesCursor: components['schemas']['VirtualObjectIdentity'] & {
+      inbox: number;
+      /** Format: date-time */
+      lastEnqueuedAt?: string;
+      isPastRetention?: boolean;
+    };
+    VirtualObjectInstance: components['schemas']['VirtualObjectIdentity'] & {
+      status: components['schemas']['VirtualObjectInstanceStatus'];
+      /** @description Handler of the invocation that holds the object lock. */
+      handler?: string;
+      /** @description Number of invocations and state mutations waiting for the object lock. The lock holder is excluded. */
+      inbox: number;
+      /** Format: date-time */
+      lastEnqueuedAt?: string;
+      /** @description The instance has state but no VQueue, because Restate retains none of its exclusive invocations. */
+      isPastRetention?: boolean;
     };
     ListVirtualObjectInstancesResponse: {
-      /** @description Virtual object instances, in the order described by `sort`. */
-      rows: components['schemas']['VirtualObjectInstanceSummary'][];
-      /** @description True when more matching identities exist than the bounded response contains. */
-      truncated: boolean;
-      /** @description The order applied to `rows`; null when unordered. */
-      sort: components['schemas']['VirtualObjectInstanceSort'] | null;
+      rows: components['schemas']['VirtualObjectInstance'][];
+      nextCursor?: components['schemas']['VirtualObjectInstancesCursor'];
+      /** @description The instances that only have state couldn't be read. */
+      isIncomplete?: boolean;
     };
     WorkflowRunFilterItem: {
       /** @enum {string} */
@@ -3220,33 +3249,36 @@ export interface components {
       /** @enum {string} */
       type: 'STRING';
       /** @enum {string} */
-      operation: 'EQUALS' | 'CONTAINS';
-      value: string;
+      operation:
+        | 'EQUALS'
+        | 'NOT_EQUALS'
+        | 'CONTAINS'
+        | 'NOT_CONTAINS'
+        | 'IS NULL'
+        | 'IS NOT NULL';
+      /** @description Required, except for IS NULL and IS NOT NULL. */
+      value?: string;
     };
     ListWorkflowRunsRequest: {
-      /** @enum {string} */
+      services: string[];
+      /** @description Only runs with one of these statuses. Leave it out for every status. */
+      statuses?: components['schemas']['InvocationStatus'][];
+      /**
+       * @description Order of the creation time. Newest first by default.
+       * @enum {string}
+       */
       order?: 'ASC' | 'DESC';
-      /** @description The previous page's `next`. */
-      after?: components['schemas']['InvocationListCursorV2'];
-      /** @description Substring matched against the Workflow id and scope. */
-      search?: string;
       filters?: components['schemas']['WorkflowRunFilterItem'][];
-    };
-    WorkflowRunSummary: {
-      /** @description Workflow id. */
-      id: string;
-      /** @description Part of the Workflow identity. Omitted for an unscoped run. */
-      scope?: string;
-      runInvocation: components['schemas']['InvocationV2'];
+      /** @description The field is the state key. A text value also matches the same JSON string. */
+      stateFilters?: components['schemas']['FilterItem'][];
+      after?: components['schemas']['InvocationListCursorV2'];
     };
     ListWorkflowRunsResponse: {
-      /** @description Workflow runs ordered by creation time. */
-      rows: components['schemas']['WorkflowRunSummary'][];
+      /** @description The run invocations, ordered by creation time. */
+      rows: components['schemas']['InvocationV2'][];
       limit: number;
-      /** @description Present when more runs follow; send it as `after` to load them. */
+      /** @description Present when more runs may follow; send it as `after` to load them. */
       next?: components['schemas']['InvocationListCursorV2'];
-      /** @description True when more matching Workflow runs exist than the bounded response contains. */
-      truncated: boolean;
     };
     WorkflowRunDetailsResponse: {
       /** @description The retained canonical run invocation. Omitted when the Workflow identity has retained interactions but its run invocation is unavailable. */
@@ -7561,10 +7593,7 @@ export interface operations {
     parameters: {
       query?: never;
       header?: never;
-      path: {
-        /** @description Virtual object service name */
-        service: string;
-      };
+      path?: never;
       cookie?: never;
     };
     requestBody: {
@@ -7573,7 +7602,7 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Virtual object instances */
+      /** @description List virtual object instances */
       200: {
         headers: {
           [name: string]: unknown;
@@ -7598,24 +7627,13 @@ export interface operations {
           'application/json': components['schemas']['ErrorDescriptionResponse'];
         };
       };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
     };
   };
   list_workflow_runs: {
     parameters: {
       query?: never;
       header?: never;
-      path: {
-        /** @description Workflow service name */
-        service: string;
-      };
+      path?: never;
       cookie?: never;
     };
     requestBody: {
@@ -7634,15 +7652,6 @@ export interface operations {
         };
       };
       400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-      /** @description The service is not a Workflow service. */
-      404: {
         headers: {
           [name: string]: unknown;
         };

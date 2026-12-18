@@ -116,6 +116,7 @@ export interface PanelTableProps<
   onSelectionChange?: (keys: Set<Key>) => void;
   renderCell: (row: T, col: PanelTableColumn<TColId>) => ReactElement;
   renderChildRows?: (row: T, columns: PanelTableColumn[]) => ReactNode;
+  canExpandRow?: (row: T) => boolean;
   rowClassName?: string | ((row: T) => string);
   rowDataAttributes?: (row: T) => RowDataAttributes;
   canRecycleRow?: (row: T) => boolean;
@@ -268,6 +269,7 @@ function PanelTableView<
   items,
   renderCell,
   renderChildRows,
+  canExpandRow,
   rowClassName,
   rowDataAttributes,
   canRecycleRow,
@@ -586,6 +588,7 @@ function PanelTableView<
     />
   );
 
+  const openRowKeys = useMemo(() => new Set(expandedKeys), [expandedKeys]);
   const renderBodyRow = useCallback(
     (item: T) => (
       <Row
@@ -597,7 +600,12 @@ function PanelTableView<
         }
         dataAttributes={rowDataAttributes?.(item)}
         hasLeadingCell
-        childRows={renderChildRows?.(item, dataTableColumns)}
+        hasChildItems={canExpandRow?.(item)}
+        childRows={
+          !canExpandRow || (openRowKeys.has(item.id) && canExpandRow(item))
+            ? renderChildRows?.(item, dataTableColumns)
+            : undefined
+        }
       >
         {(col) => {
           if (col.id === RIGHT_SPACER_ID) {
@@ -608,6 +616,8 @@ function PanelTableView<
       </Row>
     ),
     [
+      canExpandRow,
+      openRowKeys,
       renderCell,
       renderChildRows,
       rowClassName,

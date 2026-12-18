@@ -122,6 +122,7 @@ export function queryBestEffortCandidatesFromSysInvocationStatus(
   const clauses = [
     storedStatusPredicate(query, context.features),
     ...invocationStatusFilterClauses(query.filters, 'ss'),
+    ...(query.invocationStatusSource?.conditions ?? []),
     ...sortBoundClauses(query, sortColumn),
   ].filter((clause): clause is string => Boolean(clause));
   const where = clauses.length
@@ -133,7 +134,7 @@ export function queryBestEffortCandidatesFromSysInvocationStatus(
   const source =
     mode.type === 'sampled'
       ? `(\n          SELECT\n            ${columnsNeededFromSample(query, includeInvocationDetails).join(',\n            ')}\n          FROM sys_invocation_status\n          LIMIT ${mode.sampleSize}\n        ) ss`
-      : 'sys_invocation_status ss';
+      : (query.invocationStatusSource?.from ?? 'sys_invocation_status ss');
 
   return context.query(
     `

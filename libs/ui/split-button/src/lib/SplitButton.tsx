@@ -81,12 +81,16 @@ export function SplitButton({
   const toolbar = size === 'lg' && mini === false;
   const { base, primary } = styles({ mini, toolbar });
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isUsed, setIsUsed] = useState(mini !== true);
+  const markUsed = isUsed ? undefined : () => setIsUsed(true);
   return (
     <div
       className={base({ className })}
       data-menu-open={isMenuOpen || undefined}
+      onPointerEnter={markUsed}
+      onFocus={markUsed}
     >
-      <div className={primary()}>{children}</div>
+      {isUsed && <div className={primary()}>{children}</div>}
       <Dropdown onOpenChange={setIsMenuOpen}>
         <DropdownTrigger>
           <Button
@@ -112,11 +116,13 @@ export function SplitButton({
             )}
           </Button>
         </DropdownTrigger>
-        <DropdownPopover>
-          <DropdownSection title="Actions">
-            <DropdownMenu onSelect={onSelect}>{menus}</DropdownMenu>
-          </DropdownSection>
-        </DropdownPopover>
+        {(isUsed || isMenuOpen) && (
+          <DropdownPopover>
+            <DropdownSection title="Actions">
+              <DropdownMenu onSelect={onSelect}>{menus}</DropdownMenu>
+            </DropdownSection>
+          </DropdownPopover>
+        )}
       </Dropdown>
     </div>
   );

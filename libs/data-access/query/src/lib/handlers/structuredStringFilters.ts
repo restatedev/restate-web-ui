@@ -1,13 +1,18 @@
 import { quoteSqlString } from './shared.js';
 
-const OPERATIONS = new Set(['EQUALS', 'CONTAINS']);
-const MAX_VALUE_LENGTH = 256;
+const VALUE_OPERATIONS = [
+  'EQUALS',
+  'NOT_EQUALS',
+  'CONTAINS',
+  'NOT_CONTAINS',
+] as const;
+const NULL_OPERATIONS = ['IS NULL', 'IS NOT NULL'] as const;
+const MAX_VALUE_LENGTH = 1024;
 
-export interface StructuredStringFilter<Field extends string> {
-  field: Field;
-  operation: 'EQUALS' | 'CONTAINS';
-  value: string;
-}
+export type StructuredStringFilter<Field extends string> = { field: Field } & (
+  | { operation: (typeof VALUE_OPERATIONS)[number]; value: string }
+  | { operation: (typeof NULL_OPERATIONS)[number] }
+);
 
 interface StructuredStringFilterExpression {
   expression: string;
@@ -21,6 +26,14 @@ export function quoteSqlContainsPattern(value: string) {
     .replaceAll('%', '\\%')
     .replaceAll('_', '\\_');
   return quoteSqlString(`%${escaped}%`);
+}
+
+export function containsCondition(
+  expression: string,
+  value: string,
+  operator: 'LIKE' | 'NOT LIKE' = 'LIKE',
+) {
+  return `LOWER(${expression}) ${operator} ${quoteSqlContainsPattern(value.toLowerCase())}`;
 }
 
 export function parseStructuredStringFilters<Field extends string>(
@@ -49,11 +62,20 @@ export function parseStructuredStringFilters<Field extends string>(
         error: `Unsupported filter type for ${field}: ${String(filter['type'])}`,
       };
     }
-    const operation = String(filter['operation']);
-    if (!OPERATIONS.has(operation)) {
+    const nullOperation = NULL_OPERATIONS.find(
+      (candidate) => candidate === filter['operation'],
+    );
+    if (nullOperation) {
+      parsed.push({ field: field as Field, operation: nullOperation });
+      continue;
+    }
+    const operation = VALUE_OPERATIONS.find(
+      (candidate) => candidate === filter['operation'],
+    );
+    if (!operation) {
       return {
         filters: [],
-        error: `Unsupported filter operation for ${field}: ${operation}`,
+        error: `Unsupported filter operation for ${field}: ${String(filter['operation'])}`,
       };
     }
     const value = filter['value'];
@@ -67,38 +89,51 @@ export function parseStructuredStringFilters<Field extends string>(
         error: `Invalid filter value for ${field}`,
       };
     }
-    parsed.push({
-      field: field as Field,
-      operation: operation as StructuredStringFilter<Field>['operation'],
-      value,
-    });
+    parsed.push({ field: field as Field, operation, value });
   }
   return { filters: parsed };
 }
 
-export function structuredStringFilterClause<Field extends string>(
+export function structuredStringFilterConditions<Field extends string>(
   filters: StructuredStringFilter<Field>[],
   expressions: Record<Field, string | StructuredStringFilterExpression>,
 ) {
-  if (filters.length === 0) return '';
-  const predicates = filters.map((filter) => {
+  return filters.map((filter) => {
     const configuration = expressions[filter.field];
     const expression =
       typeof configuration === 'string'
         ? configuration
         : configuration.expression;
-    if (filter.operation === 'EQUALS') {
-      const equalsExpression =
+    const equalsExpression =
+      typeof configuration === 'string'
+        ? configuration
+        : (configuration.equalsExpression ?? configuration.expression);
+    const exactValue = (value: string) =>
+      quoteSqlString(
         typeof configuration === 'string'
-          ? configuration
-          : (configuration.equalsExpression ?? configuration.expression);
-      const equalsValue =
-        typeof configuration === 'string'
-          ? filter.value
-          : (configuration.equalsValue?.(filter.value) ?? filter.value);
-      return `${equalsExpression} = ${quoteSqlString(equalsValue)}`;
+          ? value
+          : (configuration.equalsValue?.(value) ?? value),
+      );
+    switch (filter.operation) {
+      case 'EQUALS':
+        return `${equalsExpression} = ${exactValue(filter.value)}`;
+      case 'NOT_EQUALS':
+        return `(${equalsExpression} != ${exactValue(filter.value)} OR ${equalsExpression} IS NULL)`;
+      case 'CONTAINS':
+        return containsCondition(expression, filter.value);
+      case 'NOT_CONTAINS':
+        return `(${containsCondition(expression, filter.value, 'NOT LIKE')} OR ${expression} IS NULL)`;
+      case 'IS NULL':
+      case 'IS NOT NULL':
+        return `${expression} ${filter.operation}`;
     }
-    return `${expression} ILIKE ${quoteSqlContainsPattern(filter.value)}`;
   });
-  return `\n      AND ${predicates.join('\n      AND ')}`;
+}
+
+export function structuredStringFilterClause<Field extends string>(
+  ...args: Parameters<typeof structuredStringFilterConditions<Field>>
+) {
+  return structuredStringFilterConditions(...args)
+    .map((condition) => `\n      AND ${condition}`)
+    .join('');
 }

@@ -1831,84 +1831,152 @@ export function useGetInvocationsJournalWithInvocationsV2(
   };
 }
 
-export function useListVirtualObjectInstances(
-  serviceName: string,
-  body: components['schemas']['ListVirtualObjectInstancesRequest'],
-  options?: HookQueryOptions<
-    '/query/virtual-objects/{service}/instances',
-    'post'
-  >,
-) {
-  const enabled = useAPIStatus();
-  const baseUrl = useAdminBaseUrl();
-  const queryOptions = adminApi(
-    'query',
-    '/query/virtual-objects/{service}/instances',
-    'post',
-    {
-      baseUrl,
-      resolvedPath: `/query/virtual-objects/${encodeURIComponent(serviceName)}/instances`,
-      parameters: { path: { service: serviceName } },
-      body,
-    },
-  );
+const LIST_QUERY_OPTIONS = {
+  staleTime: 0,
+  refetchOnMount: true,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+} as const;
 
-  const results = useQuery({
-    ...queryOptions,
-    ...options,
-    enabled: Boolean(serviceName) && options?.enabled !== false && enabled,
-  });
-
-  return {
-    ...results,
-    queryKey: queryOptions.queryKey,
-    isPending: results.isPending || !enabled,
+function useObjectPages<Cursor, Page extends object>({
+  queryKey,
+  page,
+  getNext,
+  isEnabled = true,
+}: {
+  queryKey: QueryKey;
+  page: (
+    baseUrl: string,
+    after?: Cursor,
+  ) => {
+    queryKey: QueryKey;
+    queryFn: QueryFunction<Page | undefined>;
+    meta: Record<string, unknown>;
   };
+  getNext: (page: Page) => Cursor | undefined;
+  isEnabled?: boolean;
+}) {
+  const apiEnabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+  const listKey = [...queryKey, { baseUrl }];
+  const result = useInfiniteQuery({
+    queryKey: listKey,
+    meta: page(baseUrl).meta,
+    queryFn: async ({ pageParam, signal, client }) => {
+      const { queryFn, ...options } = page(
+        baseUrl,
+        pageParam as Cursor | undefined,
+      );
+      const data = await queryFn({ ...options, signal, client });
+      checkPageCursor(pageParam, data && getNext(data));
+      return data && { ...data, fetchedAt: Date.now() };
+    },
+    initialPageParam: undefined as Cursor | undefined,
+    getNextPageParam: (lastPage) => lastPage && getNext(lastPage),
+    ...LIST_QUERY_OPTIONS,
+    retry: false,
+    enabled: isEnabled && apiEnabled,
+  });
+  const refetch = useFirstPageRefetch(listKey, result.refetch);
+  return { ...result, queryKey: listKey, refetch };
+}
+
+export function useListVirtualObjectInstances(
+  body: Omit<
+    components['schemas']['ListVirtualObjectInstancesRequest'],
+    'cursor'
+  >,
+  options?: { enabled?: boolean },
+) {
+  return useObjectPages({
+    queryKey: ['/query/virtual-objects', body],
+    page: (
+      baseUrl,
+      cursor?: components['schemas']['VirtualObjectInstancesCursor'],
+    ) =>
+      adminApi('query', '/query/virtual-objects', 'post', {
+        baseUrl,
+        body: { ...body, ...(cursor ? { cursor } : {}) },
+      }),
+    getNext: ({ nextCursor }) => nextCursor,
+    isEnabled: options?.enabled,
+  });
+}
+
+export function useFindVirtualObjects() {
+  const baseUrl = useAdminBaseUrl();
+  const queryClient = useQueryClient();
+
+  return useCallback(
+    async (
+      services: string[],
+      key: string,
+    ): Promise<components['schemas']['VirtualObjectIdentity'][]> => {
+      const response = await queryClient.fetchQuery({
+        ...adminApi('query', '/query/virtual-objects', 'post', {
+          baseUrl,
+          body: {
+            services,
+            filters: [
+              { field: 'key', type: 'STRING', operation: 'EQUALS', value: key },
+            ],
+          },
+        }),
+        staleTime: 0,
+      });
+      return response?.rows ?? [];
+    },
+    [baseUrl, queryClient],
+  );
 }
 
 export function useListWorkflowRuns(
-  serviceName: string,
   body: Omit<components['schemas']['ListWorkflowRunsRequest'], 'after'>,
+  options?: { enabled?: boolean },
 ) {
-  const enabled = useAPIStatus();
-  const baseUrl = useAdminBaseUrl();
-  const page = (after?: InvocationListCursor) =>
-    adminApi('query', '/query/workflows/{service}/runs', 'post', {
-      baseUrl,
-      resolvedPath: `/query/workflows/${encodeURIComponent(serviceName)}/runs`,
-      parameters: { path: { service: serviceName } },
-      body: after ? { ...body, after } : body,
-    });
-  const { queryKey, meta } = page();
-  const result = useInfiniteQuery({
-    queryKey,
-    meta,
-    queryFn: async ({ pageParam, signal }) => {
-      const options = page(pageParam);
-      const data = await options.queryFn({
-        signal,
-        queryKey: options.queryKey,
-        meta: options.meta,
-      } as Parameters<typeof options.queryFn>[0]);
-      checkPageCursor(pageParam, data?.next);
-      return data && { ...data, fetchedAt: Date.now() };
-    },
-    initialPageParam: undefined as InvocationListCursor | undefined,
-    getNextPageParam: (lastPage) => lastPage?.next,
-    enabled: Boolean(serviceName) && enabled,
-    refetchOnMount: true,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-    staleTime: 0,
-    retry: false,
+  return useObjectPages({
+    queryKey: ['/query/workflows', body],
+    page: (baseUrl, after?: InvocationListCursor) =>
+      adminApi('query', '/query/workflows', 'post', {
+        baseUrl,
+        body: { ...body, ...(after ? { after } : {}) },
+      }),
+    getNext: ({ next }) => next,
+    isEnabled: options?.enabled,
   });
-  const refetch = useFirstPageRefetch(queryKey, result.refetch);
-  return {
-    ...result,
-    queryKey,
-    refetch,
-    isPending: result.isPending || !enabled,
-  };
+}
+
+export function useFindWorkflowRuns() {
+  const baseUrl = useAdminBaseUrl();
+  const queryClient = useQueryClient();
+
+  return useCallback(
+    async (
+      services: string[],
+      id: string,
+    ): Promise<components['schemas']['VirtualObjectIdentity'][]> => {
+      const response = await queryClient.fetchQuery({
+        ...adminApi('query', '/query/workflows', 'post', {
+          baseUrl,
+          body: {
+            services,
+            filters: [
+              { field: 'id', type: 'STRING', operation: 'EQUALS', value: id },
+            ],
+          },
+        }),
+        staleTime: 0,
+      });
+      return (response?.rows ?? []).map(
+        ({ target_service_name, target_service_key, scope }) => ({
+          service: target_service_name,
+          key: target_service_key ?? id,
+          ...(typeof scope === 'string' ? { scope } : {}),
+        }),
+      );
+    },
+    [baseUrl, queryClient],
+  );
 }
 
 export function useGetWorkflowRun(

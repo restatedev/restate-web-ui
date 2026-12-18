@@ -11,6 +11,7 @@ import { createQueryPlanFromSysVqueueMetaAndSysVqueues } from './createQueryPlan
 import { createQueryPlanFromSysVqueues } from './createQueryPlanFromSysVqueues.js';
 import type {
   InvocationStatusSelection,
+  InvocationStatusSource,
   VqueueListQueryPlan,
 } from './types.js';
 
@@ -52,6 +53,7 @@ export function createVqueueListQueryPlan(
   filters: InvocationFilterV2[],
   sort: InvocationSortV2 | undefined,
   features?: ReadonlySet<string>,
+  invocationStatusSource?: InvocationStatusSource,
 ): VqueueListQueryPlan {
   const statusSelection = resolveInvocationStatusSelection(filters);
   const candidateFilters = filters.filter(
@@ -62,13 +64,7 @@ export function createVqueueListQueryPlan(
       ? [...statusSelection.statuses]
       : undefined;
 
-  const sourcePlans = [
-    createQueryPlanFromSysVqueues(candidateFilters, statuses, sort, features),
-    createQueryPlanFromSysVqueueMetaAndSysVqueues(
-      candidateFilters,
-      statuses,
-      sort,
-    ),
+  const invocationStatusPlans = [
     createQueryPlanFromSysInvocationStatus(
       candidateFilters,
       statuses,
@@ -81,6 +77,25 @@ export function createVqueueListQueryPlan(
       sort,
       features,
     ),
+  ];
+  if (invocationStatusSource) {
+    return {
+      statusSelection,
+      sourcePlans: invocationStatusPlans.map((plan) => ({
+        ...plan,
+        invocationStatusSource,
+      })),
+    };
+  }
+
+  const sourcePlans = [
+    createQueryPlanFromSysVqueues(candidateFilters, statuses, sort, features),
+    createQueryPlanFromSysVqueueMetaAndSysVqueues(
+      candidateFilters,
+      statuses,
+      sort,
+    ),
+    ...invocationStatusPlans,
   ];
 
   return { statusSelection, sourcePlans };
