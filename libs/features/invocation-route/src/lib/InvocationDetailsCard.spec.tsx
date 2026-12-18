@@ -89,7 +89,7 @@ describe('InvocationDetailsCard', () => {
     ).toBeNull();
   });
 
-  it('places the entity chevron inside the final identity chip', () => {
+  it('shows the workflow chips with icons and the chevron inside the key chip', () => {
     render(
       <MemoryRouter>
         <InvocationDetailsCard
@@ -108,13 +108,18 @@ describe('InvocationDetailsCard', () => {
     const row = screen.getByRole('link', {
       name: 'Open workflow run StatefulWorkflow / workflow-816',
     });
-    const keyChip = screen.getByText('workflow-816').closest('[data-chip]');
-    const chevron = row.querySelector('[data-service-target-end-content]');
-    const chevronIcon = chevron?.querySelector('svg');
+    const keyChip = [...row.querySelectorAll('[data-chip]')].find((chip) =>
+      chip.textContent?.includes('816'),
+    );
 
-    expect(chevron?.closest('[data-chip]')).toBe(keyChip);
-    expect(chevronIcon?.getAttribute('class')).toContain('-mr-1');
-    expect(chevronIcon?.getAttribute('class')).not.toContain('group-hover');
+    expect(row.querySelector('[data-chip] .lucide-box')).toBeTruthy();
+    expect(keyChip?.querySelector('svg')).toBeTruthy();
+    expect(row.textContent).toContain('StatefulWorkflow');
+    expect(
+      keyChip?.querySelector(
+        '[data-service-target-end-content] .lucide-chevron-right',
+      ),
+    ).toBeTruthy();
     expect(row.querySelector(':scope > svg')).toBeNull();
   });
 });

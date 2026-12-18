@@ -42,7 +42,7 @@ export function InvocationJourneyTimeline({
 
   if (scenario.attempts === 0) {
     return (
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col px-3 py-3">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col px-3 py-1.5">
         <JourneyStart
           scenario={scenario}
           liveQueueWait={!scenario.pendingAttempt}
@@ -69,7 +69,7 @@ export function InvocationJourneyTimeline({
     !scenario.inboxState
   ) {
     return (
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col px-3 py-3">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col px-3 py-1.5">
         <JourneyStart scenario={scenario} />
         <JourneyAttemptEndpoint number={1} label="Attempt" />
         <JourneyContinuation active={false} />
@@ -78,7 +78,7 @@ export function InvocationJourneyTimeline({
   }
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col px-3 py-3">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col px-3 py-1.5">
       <JourneyStart scenario={scenario} />
       {useAttemptGroup ? (
         <JourneyAttemptGroup

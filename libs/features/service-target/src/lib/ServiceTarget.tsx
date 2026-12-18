@@ -89,6 +89,9 @@ const fitStyles = tv({
       '-ml-[3.5px] size-3 shrink-0 text-subtle @max-[16rem]/chips:mr-[calc(var(--chip-pr)-3.5px)]',
     scopeValue: '@max-[16rem]/chips:sr-only',
     muted: 'text-muted',
+    fitIcon: '-ml-0.5 size-3 shrink-0 text-subtle',
+    endChip: '',
+    group: '',
   },
   variants: {
     hasHandler: {
@@ -99,7 +102,34 @@ const fitStyles = tv({
       true: { keyChip: 'flex-none' },
       false: { keyChip: 'min-w-[min(4.75rem,50%)] flex-[0_10_auto]' },
     },
+    withIcons: {
+      true: { root: '[--chip-height-sm:1.375rem]' },
+      false: {},
+    },
+    withEndContent: {
+      true: { endChip: '[&_[data-chip-text]]:pr-0' },
+      false: {},
+    },
+    align: {
+      start: {},
+      end: { group: 'justify-end' },
+    },
   },
+  compoundVariants: [
+    {
+      isShortKey: false,
+      withIcons: true,
+      class: {
+        keyChip: 'min-w-[min(5.75rem,55%)] [&>[data-chip-root]]:flex-1',
+      },
+    },
+    {
+      isShortKey: false,
+      withIcons: true,
+      withEndContent: true,
+      class: { keyChip: 'min-w-[min(7rem,60%)]' },
+    },
+  ],
 });
 
 const FIT_SHORT_KEY_LENGTH = 9;
@@ -136,6 +166,8 @@ export interface ServiceTargetProps {
   density?: ChipGroupDensity;
   endContent?: ReactNode;
   flat?: boolean;
+  fitIcons?: boolean;
+  fitAlign?: 'start' | 'end';
   segmentClassNames?: Partial<Record<ServiceTargetSegment, string>>;
 }
 
@@ -302,6 +334,8 @@ export function ServiceTargetContent({
   density,
   endContent,
   flat = false,
+  fitIcons = false,
+  fitAlign = 'start',
   segmentClassNames,
   children,
 }: PropsWithChildren<ServiceTargetProps>) {
@@ -368,9 +402,21 @@ export function ServiceTargetContent({
       serviceType={resolvedServiceType}
     />
   );
+  const fitKeyIcon =
+    resolvedServiceType === 'Workflow'
+      ? IconName.Workflow
+      : resolvedServiceType === 'VirtualObject'
+        ? IconName.VirtualObject
+        : undefined;
   if (density === 'fit') {
     const isShortKey = (serviceKey?.length ?? 0) <= FIT_SHORT_KEY_LENGTH;
-    const fit = fitStyles({ hasHandler: hasVisibleHandler, isShortKey });
+    const fit = fitStyles({
+      hasHandler: hasVisibleHandler,
+      isShortKey,
+      withIcons: fitIcons,
+      align: fitAlign,
+      withEndContent: Boolean(endContent) && !hasTrailingContent,
+    });
     const chip = fit.chip({ className: chipClassName });
     const fitChips: {
       segment: ServiceTargetSegment;
@@ -400,7 +446,14 @@ export function ServiceTargetContent({
         tone: 'raised',
         containerClassName: fit.serviceChip(),
         link: serviceLink,
-        content: service,
+        content: fitIcons ? (
+          <>
+            <Icon name={IconName.Box} className={fit.fitIcon()} />
+            <ChipText>{service}</ChipText>
+          </>
+        ) : (
+          service
+        ),
       },
       ...(hasServiceKey
         ? [
@@ -410,20 +463,25 @@ export function ServiceTargetContent({
               containerClassName: fit.keyChip(),
               link: serviceKeyLink,
               content: (
-                <ChipText fade={false} className={fit.muted()}>
-                  {!serviceKey ? (
-                    <>&nbsp;</>
-                  ) : isShortKey && !hasVisibleHandler ? (
-                    serviceKey
-                  ) : (
-                    <TruncateMiddle
-                      monospace={false}
-                      text={serviceKey}
-                      start={3}
-                      end={3}
-                    />
+                <>
+                  {fitIcons && fitKeyIcon && (
+                    <Icon name={fitKeyIcon} className={fit.fitIcon()} />
                   )}
-                </ChipText>
+                  <ChipText fade={false} className={fit.muted()}>
+                    {!serviceKey ? (
+                      <>&nbsp;</>
+                    ) : isShortKey && !hasVisibleHandler ? (
+                      serviceKey
+                    ) : (
+                      <TruncateMiddle
+                        monospace={false}
+                        text={serviceKey}
+                        start={3}
+                        end={3}
+                      />
+                    )}
+                  </ChipText>
+                </>
               ),
             },
           ]
@@ -457,7 +515,7 @@ export function ServiceTargetContent({
           overflowVisible
           alwaysShow
         >
-          <ChipGroup variant={variant} density="fit">
+          <ChipGroup variant={variant} density="fit" className={fit.group()}>
             {fitChips.map((item, index) => (
               <Chip
                 key={item.segment}
@@ -468,11 +526,20 @@ export function ServiceTargetContent({
                     : 'angled'
                 }
                 className={chip}
-                containerClassName={item.containerClassName}
+                containerClassName={
+                  index === fitChips.length - 1 && !hasTrailingContent
+                    ? fit.endChip({ className: item.containerClassName })
+                    : item.containerClassName
+                }
                 href={item.link?.href}
                 aria-label={item.link?.ariaLabel}
               >
-                <ChipSegment tone={item.tone}>{item.content}</ChipSegment>
+                <ChipSegment tone={item.tone}>
+                  {item.content}
+                  {!hasTrailingContent &&
+                    index === fitChips.length - 1 &&
+                    fitEndContent}
+                </ChipSegment>
               </Chip>
             ))}
             {hasTrailingContent && (
@@ -490,7 +557,6 @@ export function ServiceTargetContent({
             )}
           </ChipGroup>
         </TruncateWithTooltip>
-        {!hasTrailingContent && fitEndContent}
       </span>
     );
   }

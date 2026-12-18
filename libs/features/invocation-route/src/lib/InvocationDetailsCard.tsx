@@ -12,9 +12,19 @@ import { Badge } from '@restate/ui-badge';
 import { Card, CardHeader, CardLinkRow, CardRow } from '@restate/ui-card';
 import { Copy } from '@restate/ui-copy';
 import { Icon, IconName } from '@restate/ui-icons';
+import { tv } from '@restate/util-styles';
 import type { ReactNode } from 'react';
 
-function CopyValue({ value }: { value: string }) {
+export const detailLinkValueStyles = tv({
+  base: 'inline-flex max-w-full min-w-0 items-center rounded-lg pr-1 transition-colors group-hover:bg-tint-subtle',
+  variants: {
+    alignEnd: { true: '-mr-1', false: '' },
+    hero: { true: 'text-0.5xs text-tertiary', false: '' },
+  },
+  defaultVariants: { alignEnd: false, hero: false },
+});
+
+export function CopyValue({ value }: { value: string }) {
   return (
     <Badge size="sm" mono className="ml-1 min-w-0 py-0 pr-0 align-middle">
       <span className="truncate">{value}</span>
@@ -23,32 +33,41 @@ function CopyValue({ value }: { value: string }) {
   );
 }
 
-function EntityChevron() {
-  return (
-    <Icon
-      name={IconName.ChevronRight}
-      size="sm"
-      tone="subtle"
-      className="-mr-1"
-    />
-  );
-}
+const detailIconStyles = tv({
+  slots: {
+    box: 'flex h-6 w-6 shrink-0 items-center justify-center',
+    icon: 'h-3.5 w-3.5',
+  },
+  variants: {
+    tile: {
+      true: {
+        box: 'rounded-md border bg-surface shadow-xs',
+        icon: 'text-subtle',
+      },
+      false: {},
+    },
+  },
+  defaultVariants: { tile: false },
+});
 
-function DetailLabel({
+export function DetailLabel({
   icon,
   iconClassName,
+  tile = false,
   children,
 }: {
   icon: IconName;
   iconClassName?: string;
+  tile?: boolean;
   children: ReactNode;
 }) {
+  const styles = detailIconStyles({ tile });
   return (
-    <span className="flex items-center gap-2">
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+    <span className="flex min-w-0 items-center gap-2">
+      <span className={styles.box()}>
         <Icon
           name={icon}
-          className={['h-3.5 w-3.5', iconClassName].filter(Boolean).join(' ')}
+          className={styles.icon({ className: iconClassName })}
         />
       </span>
       {children}
@@ -154,8 +173,12 @@ export function InvocationDetailsCard({
             serviceType="VirtualObject"
             showHandler={false}
             links={false}
-            className="min-w-0 flex-[0_1_auto]"
-            endContent={<EntityChevron />}
+            density="fit"
+            fitIcons
+            fitAlign="end"
+            endContent={
+              <Icon name={IconName.ChevronRight} size="sm" tone="subtle" />
+            }
           />
         </RelatedEntityRow>
       )}
@@ -174,8 +197,12 @@ export function InvocationDetailsCard({
             serviceType="Workflow"
             showHandler={false}
             links={false}
-            className="min-w-0 flex-[0_1_auto]"
-            endContent={<EntityChevron />}
+            density="fit"
+            fitIcons
+            fitAlign="end"
+            endContent={
+              <Icon name={IconName.ChevronRight} size="sm" tone="subtle" />
+            }
           />
         </RelatedEntityRow>
       )}
@@ -189,11 +216,13 @@ export function InvocationDetailsCard({
             </DetailLabel>
           }
         >
-          <VQueueIdDisplay
-            id={vqueueId}
-            truncateInMiddle
-            className="max-w-full min-w-0 text-xs"
-          />
+          <span className={detailLinkValueStyles({ alignEnd: true })}>
+            <VQueueIdDisplay
+              id={vqueueId}
+              truncateInMiddle
+              className="max-w-full min-w-0 text-xs"
+            />
+          </span>
         </CardLinkRow>
       )}
       {limitKey && (
