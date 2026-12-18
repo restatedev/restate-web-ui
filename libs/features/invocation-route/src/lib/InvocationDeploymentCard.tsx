@@ -71,9 +71,13 @@ export function InvocationDeploymentCard({
             <span className={detailLinkValueStyles({ hero: true })}>
               <DetailLabel icon={icon} tile>
                 {tunnelName && endpoint && (
-                  <Badge size="xs" mono>
-                    @{tunnelName}
-                  </Badge>
+                  <span className="shrink-0 whitespace-nowrap">
+                    <Badge size="xs" mono>
+                      <span className="max-w-[20ch] truncate">
+                        @{tunnelName}
+                      </span>
+                    </Badge>
+                  </span>
                 )}
                 <TruncateWithTooltip
                   copyText={address}
