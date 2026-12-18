@@ -226,6 +226,7 @@ export function EntryExpression({
         <>
           {entryCompletionIsAmbiguous && (
             <HoverTooltip
+              className="mr-1"
               content={
                 mode === 'paused'
                   ? 'Invocation is paused!'
