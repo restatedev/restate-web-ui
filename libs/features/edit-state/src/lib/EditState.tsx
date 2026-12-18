@@ -23,6 +23,7 @@ import {
   PropsWithChildren,
   ReactNode,
   use,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -167,22 +168,35 @@ function EditStateInner({
   onOpenChange: (isOpen: boolean) => void;
   isDeleting?: boolean;
 }>) {
-  const { mutation, decodedQuery: query } = useEditState(
-    service,
-    objectKey,
-    scope,
-    {
-      enabled: Boolean(service && objectKey),
-      resolveCodecMetadata,
-      onSuccess(data, variables) {
-        onOpenChange(false);
-        showSuccessNotification(
-          'The state mutation has been successfully accepted for processing.',
-        );
-      },
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  const [openCount, setOpenCount] = useState(0);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
+      setOpenCount(openCount + 1);
+    }
+  }
+  const { mutation, decodedQuery } = useEditState(service, objectKey, scope, {
+    enabled: Boolean(isOpen && service && objectKey),
+    openCount,
+    resolveCodecMetadata,
+    onSuccess(data, variables) {
+      onOpenChange(false);
+      showSuccessNotification(
+        'The state mutation has been successfully accepted for processing.',
+      );
     },
-  );
+  });
   const isPartial = typeof key === 'string';
+
+  const isSavingOrClosed = mutation.isPending || !isOpen;
+  const settledQuery = useRef(decodedQuery);
+  useEffect(() => {
+    if (!isSavingOrClosed) {
+      settledQuery.current = decodedQuery;
+    }
+  });
+  const query = isSavingOrClosed ? settledQuery.current : decodedQuery;
 
   const activityQueryOptions = {
     enabled: Boolean(objectKey && service && isOpen),
@@ -212,9 +226,22 @@ function EditStateInner({
     () => (typeof key === 'undefined' ? undefined : decodedValues?.[key]?.text),
     [key, decodedValues],
   );
+  const valueProblem =
+    !isPartial || !decodedValues
+      ? undefined
+      : !decodedValues[key]
+        ? 'This state key no longer exists. It may have been deleted after the list was loaded.'
+        : decodedValues[key].error
+          ? "This value can't be decoded, so it can't be edited here."
+          : undefined;
+  const canSave =
+    !isSavingOrClosed && (isDeleting || (Boolean(query.data) && !valueProblem));
 
   const submitHandler = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!canSave) {
+      return;
+    }
     const formData = new FormData(event.currentTarget);
     if (!isPartial && !isDeleting) {
       const state: Record<string, EditStateValue> = {};
@@ -281,6 +308,7 @@ function EditStateInner({
         onSubmit={submitHandler}
         isSubmitting={mutation.isPending}
         isFetchingState={query.isPending}
+        canSave={canSave}
         title={
           isPartial ? (
             <>
@@ -394,7 +422,10 @@ function EditStateInner({
             )}
           </>
         )}
-        {query.data && !isDeleting && isPartial && (
+        {valueProblem && !isDeleting && (
+          <p className="mt-2 text-sm text-muted">{valueProblem}</p>
+        )}
+        {query.data && !isDeleting && isPartial && !valueProblem && (
           <>
             <div className="mt-2 flex items-center justify-between gap-2">
               <p className="text-sm text-muted">
@@ -673,6 +704,7 @@ function StateDialogContent({
   error,
   isSubmitting,
   isFetchingState,
+  canSave,
 }: PropsWithChildren<{
   service?: string;
   stateKey?: string;
@@ -681,6 +713,7 @@ function StateDialogContent({
   isFetching?: boolean;
   isSubmitting?: boolean;
   isFetchingState?: boolean;
+  canSave?: boolean;
   title?: ReactNode;
   subtitle?: ReactNode;
   onSubmit: FormEventHandler<HTMLFormElement>;
@@ -758,6 +791,7 @@ function StateDialogContent({
                   form={formId}
                   className="flex-auto"
                   {...(isFetchingState && { isPending: true })}
+                  disabled={!canSave}
                   variant={isDeleting ? 'destructive' : 'primary'}
                 >
                   {isDeleting ? 'Delete' : 'Save'}
