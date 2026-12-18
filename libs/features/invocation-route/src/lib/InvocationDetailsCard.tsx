@@ -33,21 +33,41 @@ export function CopyValue({ value }: { value: string }) {
   );
 }
 
+const detailIconStyles = tv({
+  slots: {
+    box: 'flex h-6 w-6 shrink-0 items-center justify-center',
+    icon: 'h-3.5 w-3.5',
+  },
+  variants: {
+    tile: {
+      true: {
+        box: 'rounded-md border bg-surface shadow-xs',
+        icon: 'text-subtle',
+      },
+      false: {},
+    },
+  },
+  defaultVariants: { tile: false },
+});
+
 export function DetailLabel({
   icon,
   iconClassName,
+  tile = false,
   children,
 }: {
   icon: IconName;
   iconClassName?: string;
+  tile?: boolean;
   children: ReactNode;
 }) {
+  const styles = detailIconStyles({ tile });
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center">
+      <span className={styles.box()}>
         <Icon
           name={icon}
-          className={['h-3.5 w-3.5', iconClassName].filter(Boolean).join(' ')}
+          className={styles.icon({ className: iconClassName })}
         />
       </span>
       {children}

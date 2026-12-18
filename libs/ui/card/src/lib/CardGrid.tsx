@@ -14,8 +14,8 @@ const cardGridStyles = tv({
       equal: '',
       '5-4-2':
         'xl:max-w-[126rem] xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_minmax(0,2fr)] md:[&>*]:col-span-2 xl:[&>*]:col-span-1',
-      '33-27-20':
-        'xl:max-w-[126rem] xl:grid-cols-[minmax(0,33fr)_minmax(0,27fr)_minmax(0,20fr)] md:[&>*]:col-span-2 xl:[&>*]:col-span-1',
+      '34-26-20':
+        'xl:max-w-[126rem] xl:grid-cols-[minmax(0,34fr)_minmax(0,26fr)_minmax(0,20fr)] md:[&>*]:col-span-2 xl:[&>*]:col-span-1',
     },
   },
   defaultVariants: { columns: 3, distribution: 'equal' },
@@ -28,7 +28,7 @@ export function CardGrid({
   children,
 }: PropsWithChildren<{
   columns?: 1 | 2 | 3 | 4;
-  distribution?: 'equal' | '5-4-2' | '33-27-20';
+  distribution?: 'equal' | '5-4-2' | '34-26-20';
   className?: string;
 }>) {
   return (

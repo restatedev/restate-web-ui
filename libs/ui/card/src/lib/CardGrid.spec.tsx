@@ -19,9 +19,9 @@ describe('CardGrid', () => {
     );
   });
 
-  it('applies the 33-27-20 distribution at three columns', () => {
+  it('applies the 34-26-20 distribution at three columns', () => {
     const { container } = render(
-      <CardGrid distribution="33-27-20">
+      <CardGrid distribution="34-26-20">
         <div>Lifecycle</div>
         <div>Details</div>
         <div>Deployment</div>
@@ -31,7 +31,7 @@ describe('CardGrid', () => {
     const className = container.firstElementChild?.getAttribute('class');
     expect(className).toContain('md:[&>*]:col-span-2');
     expect(className).toContain(
-      'xl:grid-cols-[minmax(0,33fr)_minmax(0,27fr)_minmax(0,20fr)]',
+      'xl:grid-cols-[minmax(0,34fr)_minmax(0,26fr)_minmax(0,20fr)]',
     );
   });
 });

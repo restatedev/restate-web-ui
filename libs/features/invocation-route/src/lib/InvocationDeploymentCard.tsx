@@ -68,7 +68,7 @@ export function InvocationDeploymentCard({
             variant="hero"
           >
             <span className={detailLinkValueStyles({ hero: true })}>
-              <DetailLabel icon={icon} iconClassName="text-muted">
+              <DetailLabel icon={icon} tile>
                 <TruncateWithTooltip
                   copyText={address}
                   tooltipContent={address}

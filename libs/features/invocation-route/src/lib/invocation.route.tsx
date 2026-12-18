@@ -207,7 +207,7 @@ function Component() {
         </InvocationStatusHeader>
         <CardGrid
           columns={showFlowControl ? 3 : 2}
-          distribution={showFlowControl ? '33-27-20' : 'equal'}
+          distribution={showFlowControl ? '34-26-20' : 'equal'}
           className="relative z-40 mx-5 mt-2 empty:hidden max-md:mx-4"
         >
           {isPending ? (
