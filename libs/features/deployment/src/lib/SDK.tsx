@@ -41,6 +41,25 @@ const LANG_ICONS = {
 
 type Lang = keyof typeof LANG_ICONS;
 
+const SDK_NAMES: Record<string, string> = {
+  typescript: 'TypeScript',
+  go: 'Go',
+  kotlin: 'Kotlin',
+  java: 'Java',
+  rust: 'Rust',
+  python: 'Python',
+};
+
+export function sdkDisplayName(sdk: string) {
+  return SDK_NAMES[sdk] ?? sdk;
+}
+
+export function sdkIconName(sdk?: string) {
+  return sdk && Object.keys(LANG_ICONS).includes(sdk)
+    ? LANG_ICONS[sdk as Lang]
+    : undefined;
+}
+
 function LanguageIcon({
   lang,
   className,

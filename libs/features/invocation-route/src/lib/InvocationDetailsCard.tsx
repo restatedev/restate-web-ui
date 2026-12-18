@@ -12,9 +12,30 @@ import { Badge } from '@restate/ui-badge';
 import { Card, CardHeader, CardLinkRow, CardRow } from '@restate/ui-card';
 import { Copy } from '@restate/ui-copy';
 import { Icon, IconName } from '@restate/ui-icons';
+import { tv } from '@restate/util-styles';
 import type { ReactNode } from 'react';
 
-function CopyValue({ value }: { value: string }) {
+export const detailRowStyles = tv({
+  base: 'flex-1',
+  variants: {
+    link: {
+      true: '@max-[22rem]/details:[&>svg:last-child]:hidden',
+      false: '',
+    },
+  },
+  defaultVariants: { link: false },
+});
+
+export const detailLinkValueStyles = tv({
+  base: 'inline-flex max-w-full min-w-0 items-center rounded-lg pr-1 transition-colors group-hover:bg-tint-subtle',
+  variants: {
+    alignEnd: { true: '-mr-1', false: '' },
+    hero: { true: 'text-0.5xs text-tertiary', false: '' },
+  },
+  defaultVariants: { alignEnd: false, hero: false },
+});
+
+export function CopyValue({ value }: { value: string }) {
   return (
     <Badge size="sm" mono className="ml-1 min-w-0 py-0 pr-0 align-middle">
       <span className="truncate">{value}</span>
@@ -23,18 +44,7 @@ function CopyValue({ value }: { value: string }) {
   );
 }
 
-function EntityChevron() {
-  return (
-    <Icon
-      name={IconName.ChevronRight}
-      size="sm"
-      tone="subtle"
-      className="-mr-1"
-    />
-  );
-}
-
-function DetailLabel({
+export function DetailLabel({
   icon,
   iconClassName,
   children,
@@ -44,7 +54,7 @@ function DetailLabel({
   children: ReactNode;
 }) {
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex min-w-0 items-center gap-2">
       <span className="flex h-6 w-6 shrink-0 items-center justify-center">
         <Icon
           name={icon}
@@ -75,7 +85,7 @@ function RelatedEntityRow({
       aria-label={ariaLabel}
       label={<DetailLabel icon={icon}>{label}</DetailLabel>}
       variant="hero"
-      showChevron={false}
+      className={detailRowStyles({ link: true })}
     >
       {children}
     </CardLinkRow>
@@ -137,7 +147,7 @@ export function InvocationDetailsCard({
   }
 
   return (
-    <Card intent="none">
+    <Card intent="none" className="@container/details">
       <CardHeader title="Details" icon={IconName.Info} />
       {isVirtualObject && entityLink && (
         <RelatedEntityRow
@@ -154,8 +164,9 @@ export function InvocationDetailsCard({
             serviceType="VirtualObject"
             showHandler={false}
             links={false}
-            className="min-w-0 flex-[0_1_auto]"
-            endContent={<EntityChevron />}
+            density="fit"
+            fitIcons
+            className="min-w-0 justify-end [--chip-height-sm:1.375rem]"
           />
         </RelatedEntityRow>
       )}
@@ -174,8 +185,9 @@ export function InvocationDetailsCard({
             serviceType="Workflow"
             showHandler={false}
             links={false}
-            className="min-w-0 flex-[0_1_auto]"
-            endContent={<EntityChevron />}
+            density="fit"
+            fitIcons
+            className="min-w-0 justify-end [--chip-height-sm:1.375rem]"
           />
         </RelatedEntityRow>
       )}
@@ -188,16 +200,20 @@ export function InvocationDetailsCard({
               VQueue
             </DetailLabel>
           }
+          className={detailRowStyles({ link: true })}
         >
-          <VQueueIdDisplay
-            id={vqueueId}
-            truncateInMiddle
-            className="max-w-full min-w-0 text-xs"
-          />
+          <span className={detailLinkValueStyles({ alignEnd: true })}>
+            <VQueueIdDisplay
+              id={vqueueId}
+              truncateInMiddle
+              className="max-w-full min-w-0 text-xs"
+            />
+          </span>
         </CardLinkRow>
       )}
       {limitKey && (
         <CardRow
+          className={detailRowStyles()}
           label={<DetailLabel icon={IconName.LimitKey}>Limit key</DetailLabel>}
         >
           <LimitKey value={limitKey} className="ml-1" />
@@ -205,6 +221,7 @@ export function InvocationDetailsCard({
       )}
       {idempotencyId && (
         <CardRow
+          className={detailRowStyles()}
           label={
             <DetailLabel icon={IconName.IdempotencyKey}>
               Idempotency key
@@ -216,6 +233,7 @@ export function InvocationDetailsCard({
       )}
       {traceId && (
         <CardRow
+          className={detailRowStyles()}
           label={<DetailLabel icon={IconName.Binoculars}>Trace ID</DetailLabel>}
         >
           <CopyValue value={traceId} />
@@ -223,6 +241,7 @@ export function InvocationDetailsCard({
       )}
       {restateVersion && (
         <CardRow
+          className={detailRowStyles()}
           label={
             <DetailLabel icon={IconName.Restate}>
               Created by Restate

@@ -32,7 +32,7 @@ function DeploymentId({ deploymentId }: { deploymentId: string }) {
   );
 }
 
-function MissingDeployment({
+export function MissingDeployment({
   deploymentId,
   variant,
 }: {

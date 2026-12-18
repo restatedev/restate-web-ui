@@ -1,31 +1,123 @@
 import type { Invocation } from '@restate/data-access-admin-api-spec';
-import { Card, CardHeader } from '@restate/ui-card';
+import { useListDeployments } from '@restate/data-access-admin-api-hooks';
+import {
+  getSDKVersion,
+  resolveDeploymentEndpoint,
+  sdkDisplayName,
+  sdkIconName,
+} from '@restate/features-deployment';
+import {
+  hasGithubMetadata,
+  MiniGithubMetadata,
+} from '@restate/features-options';
+import { useRestateContext } from '@restate/features-restate-context';
+import { Badge } from '@restate/ui-badge';
+import { Card, CardHeader, CardLinkRow, CardRow } from '@restate/ui-card';
 import { IconName } from '@restate/ui-icons';
-import { InvocationDeployment } from './InvocationDeployment';
+import { TruncateMiddle, TruncateWithTooltip } from '@restate/ui-tooltip';
+import { deploymentHref } from '@restate/util-panel';
+import {
+  CopyValue,
+  DetailLabel,
+  detailLinkValueStyles,
+  detailRowStyles,
+} from './InvocationDetailsCard';
+import { MissingDeployment } from './InvocationDeployment';
 
 export function InvocationDeploymentCard({
   invocation,
 }: {
   invocation?: Invocation;
 }) {
+  const { data } = useListDeployments();
+  const { tunnel, baseUrl } = useRestateContext();
   const deploymentId =
     invocation?.last_attempt_deployment_id ?? invocation?.pinned_deployment_id;
+  const deployment = deploymentId
+    ? data?.deployments.get(deploymentId)
+    : undefined;
+  const { endpoint, label, icon } = resolveDeploymentEndpoint(
+    deployment,
+    tunnel,
+  );
 
   if (!invocation || !deploymentId) return null;
 
+  const revision = deployment?.services.find(
+    ({ name }) => name === invocation.target_service_name,
+  )?.revision;
+  const { sdk, version } = getSDKVersion(
+    invocation.last_attempt_server ?? deployment?.sdk_version ?? undefined,
+  );
+  const address = endpoint ?? deploymentId;
+  const sdkIcon = sdkIconName(sdk);
+
   return (
     <Card intent="none">
-      <CardHeader title="Deployment" icon={IconName.Http}>
-        {invocation.last_attempt_deployment_id && (
-          <span className="text-2xs font-medium text-subtle">Last attempt</span>
-        )}
+      <CardHeader title="Deployment" icon={IconName.Blocks}>
+        <span className="truncate text-2xs font-medium text-subtle">
+          {invocation.last_attempt_deployment_id ? 'Last attempt' : 'Pinned'}
+        </span>
       </CardHeader>
-      <InvocationDeployment
-        invocation={invocation}
-        variant="card"
-        showSdk
-        showGithub
-      />
+      {data && !deployment ? (
+        <MissingDeployment deploymentId={deploymentId} variant="card" />
+      ) : (
+        <>
+          <CardLinkRow
+            href={deploymentHref(baseUrl, { deployment: deploymentId })}
+            aria-label={`Open deployment ${address}`}
+            variant="hero"
+            className={detailRowStyles()}
+          >
+            <span className={detailLinkValueStyles({ hero: true })}>
+              <DetailLabel icon={icon} iconClassName="text-muted">
+                <TruncateWithTooltip
+                  copyText={address}
+                  tooltipContent={address}
+                  hideCopy
+                >
+                  <TruncateMiddle
+                    text={label ?? deploymentId}
+                    start={4}
+                    end={6}
+                    monospace={false}
+                  />
+                </TruncateWithTooltip>
+              </DetailLabel>
+            </span>
+          </CardLinkRow>
+          {revision !== undefined && (
+            <CardRow
+              className={detailRowStyles()}
+              label={<DetailLabel icon={IconName.Box}>Revision</DetailLabel>}
+            >
+              <Badge size="sm" mono>
+                {revision}
+              </Badge>
+            </CardRow>
+          )}
+          {sdk && (
+            <CardRow
+              className={detailRowStyles()}
+              label={
+                <DetailLabel icon={sdkIcon ?? IconName.Code}>
+                  {sdkIcon ? 'SDK' : `${sdkDisplayName(sdk)} SDK`}
+                </DetailLabel>
+              }
+            >
+              {version && <CopyValue value={version} />}
+            </CardRow>
+          )}
+          {deployment && hasGithubMetadata(deployment.metadata) && (
+            <CardRow
+              className={detailRowStyles()}
+              label={<DetailLabel icon={IconName.Github}>GitHub</DetailLabel>}
+            >
+              <MiniGithubMetadata metadata={deployment.metadata} />
+            </CardRow>
+          )}
+        </>
+      )}
     </Card>
   );
 }
