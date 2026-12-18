@@ -84,14 +84,6 @@ export function buildCompletedSegments(
 ): ArcSegment[] {
   const { finished, succeeded, failed, cancelled, killed } =
     splitInvocationTotals(byStatus);
-  const groupedFailure = byStatus.find((status) => {
-    const statuses = status.statuses ?? [];
-    return (
-      status.name === 'failed' &&
-      statuses.includes('cancelled') &&
-      statuses.includes('killed')
-    );
-  });
   if (finished > 0) {
     const finishedStyle = STATUS_STYLE.finished ?? DEFAULT_STYLE;
     return [
@@ -121,22 +113,6 @@ export function buildCompletedSegments(
       existingParams: linkParams,
     }),
   };
-  if (groupedFailure) {
-    return [
-      succeededSegment,
-      {
-        name: 'failed',
-        label: groupedFailure.label ?? 'Failed, cancelled or killed',
-        count: failed,
-        fillLight: failedStyle.fillLight,
-        stroke: failedStyle.stroke,
-        statuses: groupedFailure.statuses,
-        href: toInvocationsHref(baseUrl, 'failed', {
-          existingParams: linkParams,
-        }),
-      },
-    ];
-  }
   return [
     succeededSegment,
     {

@@ -88,34 +88,6 @@ function withEveryStatus(byStatus: PopulationEntry[]) {
   return [...byStatus, ...missing];
 }
 
-const FAILURE_STATUSES = ['failed', 'cancelled', 'killed'];
-
-function withFailureRows(byStatus: PopulationEntry[]) {
-  const merged = byStatus.find(
-    ({ statuses }) =>
-      statuses.length > 1 &&
-      statuses.every((status) => FAILURE_STATUSES.includes(status)),
-  );
-  if (!merged) return byStatus;
-  const others = merged.statuses.filter((status) => status !== 'failed');
-  return [
-    ...byStatus.filter((entry) => entry !== merged),
-    {
-      name: 'failed',
-      hint: 'Includes cancelled and killed for this view',
-      count: merged.count,
-      statuses: ['failed'],
-    },
-    ...others.map((name): PopulationEntry => ({
-      name,
-      hint: 'Counted in Failed for this view',
-      count: 0,
-      isUnknown: true,
-      statuses: [name],
-    })),
-  ];
-}
-
 function statusesWithin(entries: PopulationEntry[], isTerminal: boolean) {
   return Array.from(
     new Set([
@@ -149,10 +121,7 @@ export function splitStatusGroups(
   byStatus: PopulationEntry[],
   revealed: ReadonlySet<string>,
 ): StatusGroup[] {
-  const ordered = orderedStatuses(
-    withFailureRows(withEveryStatus(byStatus)),
-    revealed,
-  );
+  const ordered = orderedStatuses(withEveryStatus(byStatus), revealed);
   return [
     statusGroup(
       'notcompleted',

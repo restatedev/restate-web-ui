@@ -166,6 +166,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN ss.status = 'completed' THEN 'failed'
                   ELSE ss.status
                 END AS bucket,
@@ -182,6 +184,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN ss.status = 'completed' THEN 'failed'
                   ELSE ss.status
                 END",
@@ -500,6 +504,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN ss.status = 'completed' THEN 'failed'
                   ELSE ss.status
                 END AS bucket,
@@ -517,6 +523,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN ss.status = 'completed' THEN 'failed'
                   ELSE ss.status
                 END",
@@ -1103,6 +1111,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN ss.status = 'completed' THEN 'failed'
                   ELSE ss.status
                 END AS bucket,
@@ -1117,6 +1127,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN ss.status = 'completed' THEN 'failed'
                   ELSE ss.status
                 END",
@@ -1146,6 +1158,8 @@ describe('POST /query/v2/invocations/summary', () => {
         },
         { service_name: 'Greeter', bucket: 'running', count: 2 },
         { service_name: 'Payments', bucket: 'succeeded', count: 2 },
+        { service_name: 'Payments', bucket: 'killed', count: 1 },
+        { service_name: 'Payments', bucket: 'cancelled', count: 3 },
       ]);
 
       const handlerFilter = {
@@ -1184,6 +1198,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN ss.status = 'completed' THEN 'failed'
                   ELSE ss.status
                 END AS bucket,
@@ -1198,6 +1214,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN ss.status = 'completed' THEN 'failed'
                   ELSE ss.status
                 END",
@@ -1220,7 +1238,7 @@ describe('POST /query/v2/invocations/summary', () => {
           }),
           expect.objectContaining({
             key: 'finished',
-            breakdownCoverage: 'coarse',
+            breakdownCoverage: 'full',
             breakdownCanRefine: false,
           }),
         ]),
@@ -1232,6 +1250,27 @@ describe('POST /query/v2/invocations/summary', () => {
         count: 2,
         isIncluded: false,
       });
+      expect(
+        body.statusBuckets.filter(({ key }: { key: string }) =>
+          ['failed', 'cancelled', 'killed'].includes(key),
+        ),
+      ).toEqual([
+        expect.objectContaining({
+          key: 'failed',
+          statuses: ['failed'],
+          count: 0,
+        }),
+        expect.objectContaining({
+          key: 'cancelled',
+          statuses: ['cancelled'],
+          count: 3,
+        }),
+        expect.objectContaining({
+          key: 'killed',
+          statuses: ['killed'],
+          count: 1,
+        }),
+      ]);
       expect(body.isPartial).toBe(false);
       expect(body.serviceBuckets[0]).toMatchObject({
         service: 'Greeter',
@@ -1283,13 +1322,15 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN sampled_invocations.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN sampled_invocations.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN sampled_invocations.status = 'completed' AND sampled_invocations.completion_result = 'success' THEN 'succeeded'
+                  WHEN (sampled_invocations.status = 'completed' AND sampled_invocations.completion_result = 'failure' AND LOWER(sampled_invocations.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (sampled_invocations.status = 'completed' AND sampled_invocations.completion_result = 'failure' AND LOWER(sampled_invocations.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN sampled_invocations.status = 'completed' THEN 'failed'
                   ELSE sampled_invocations.status
                 END AS bucket,
                 COUNT(1) AS count
               FROM (
                 SELECT
-                  id, target_service_name, status, completion_result, target_handler_name
+                  id, target_service_name, status, completion_result, completion_failure, target_handler_name
                 FROM sys_invocation_status
                 LIMIT 5
               ) sampled_invocations
@@ -1302,6 +1343,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN sampled_invocations.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN sampled_invocations.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN sampled_invocations.status = 'completed' AND sampled_invocations.completion_result = 'success' THEN 'succeeded'
+                  WHEN (sampled_invocations.status = 'completed' AND sampled_invocations.completion_result = 'failure' AND LOWER(sampled_invocations.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (sampled_invocations.status = 'completed' AND sampled_invocations.completion_result = 'failure' AND LOWER(sampled_invocations.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN sampled_invocations.status = 'completed' THEN 'failed'
                   ELSE sampled_invocations.status
                 END",
@@ -1340,6 +1383,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN ss.status = 'completed' THEN 'failed'
                   ELSE ss.status
                 END AS bucket,
@@ -1354,6 +1399,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN ss.status = 'completed' THEN 'failed'
                   ELSE ss.status
                 END",
@@ -1382,6 +1429,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN ss.status = 'completed' THEN 'failed'
                   ELSE ss.status
                 END AS bucket,
@@ -1396,6 +1445,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN ss.status = 'completed' THEN 'failed'
                   ELSE ss.status
                 END",
@@ -1438,6 +1489,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN ss.status = 'completed' THEN 'failed'
                   ELSE ss.status
                 END AS bucket,
@@ -1452,6 +1505,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN ss.status = 'completed' THEN 'failed'
                   ELSE ss.status
                 END",
@@ -1526,13 +1581,15 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN sampled_invocations.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN sampled_invocations.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN sampled_invocations.status = 'completed' AND sampled_invocations.completion_result = 'success' THEN 'succeeded'
+                  WHEN (sampled_invocations.status = 'completed' AND sampled_invocations.completion_result = 'failure' AND LOWER(sampled_invocations.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (sampled_invocations.status = 'completed' AND sampled_invocations.completion_result = 'failure' AND LOWER(sampled_invocations.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN sampled_invocations.status = 'completed' THEN 'failed'
                   ELSE sampled_invocations.status
                 END AS bucket,
                 COUNT(1) AS count
               FROM (
                 SELECT
-                  id, target_service_name, status, completion_result, target_handler_name
+                  id, target_service_name, status, completion_result, completion_failure, target_handler_name
                 FROM sys_invocation_status
                 LIMIT 5
               ) sampled_invocations
@@ -1545,6 +1602,8 @@ describe('POST /query/v2/invocations/summary', () => {
                   WHEN sampled_invocations.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                   WHEN sampled_invocations.status = 'invoked' THEN 'ready-yielded-backing-off'
                   WHEN sampled_invocations.status = 'completed' AND sampled_invocations.completion_result = 'success' THEN 'succeeded'
+                  WHEN (sampled_invocations.status = 'completed' AND sampled_invocations.completion_result = 'failure' AND LOWER(sampled_invocations.completion_failure) IN ('[409] killed')) THEN 'killed'
+                  WHEN (sampled_invocations.status = 'completed' AND sampled_invocations.completion_result = 'failure' AND LOWER(sampled_invocations.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                   WHEN sampled_invocations.status = 'completed' THEN 'failed'
                   ELSE sampled_invocations.status
                 END",

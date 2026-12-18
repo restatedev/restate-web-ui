@@ -38,7 +38,7 @@ function statusValues(filter: FilterItem): string[] {
   return [];
 }
 
-function terminalStatusClause(status: string, alias: string): string {
+export function terminalStatusClause(status: string, alias: string): string {
   const completed = `${alias}.status = 'completed'`;
   const failed = `${alias}.completion_result = 'failure'`;
   const normalizedFailure = `LOWER(${alias}.completion_failure)`;

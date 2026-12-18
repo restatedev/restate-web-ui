@@ -27,10 +27,7 @@ export function getInvocationStatusBreakdownV2(
     return summary.statusBuckets
       .filter(
         (bucket) =>
-          (bucket.count > 0 ||
-            (bucket.key === 'failed' &&
-              bucket.statuses.includes('cancelled') &&
-              bucket.statuses.includes('killed'))) &&
+          bucket.count > 0 &&
           bucket.statuses.some((status) => statuses.has(status)),
       )
       .map(({ key: name, label, statuses, count }) => ({

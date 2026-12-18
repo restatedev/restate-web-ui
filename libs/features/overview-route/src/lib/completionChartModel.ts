@@ -27,20 +27,12 @@ type CompletionChartModelArgs = {
   linkParams: URLSearchParams;
 };
 
-function isUnsuccessfulGroup(segment: ArcSegment) {
-  const statuses = segment.statuses ?? [];
-  return statuses.includes('cancelled') && statuses.includes('killed');
-}
-
 function getSegmentCount(
   segment: ArcSegment,
   bucket: CompletionBucket,
   total: number,
 ) {
   if (segment.name === 'finished') return total;
-  if (isUnsuccessfulGroup(segment)) {
-    return bucket.failed + bucket.cancelled + bucket.killed;
-  }
   if (segment.name === 'succeeded') return bucket.succeeded;
   if (segment.name === 'failed') return bucket.failed;
   if (segment.name === 'cancelled') return bucket.cancelled;
@@ -50,9 +42,8 @@ function getSegmentCount(
 
 function getSegmentOutcome(
   segment: ArcSegment,
-): CompletionBucketOutcome | 'completed' | 'unsuccessful' {
+): CompletionBucketOutcome | 'completed' {
   if (segment.name === 'finished') return 'completed';
-  if (isUnsuccessfulGroup(segment)) return 'unsuccessful';
   return segment.name as CompletionBucketOutcome;
 }
 
