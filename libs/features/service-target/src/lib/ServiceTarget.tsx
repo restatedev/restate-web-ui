@@ -91,6 +91,7 @@ const fitStyles = tv({
     muted: 'text-muted',
     fitIcon: '-ml-0.5 size-3 shrink-0 text-subtle',
     endChip: '',
+    group: '',
   },
   variants: {
     hasHandler: {
@@ -108,6 +109,10 @@ const fitStyles = tv({
     withEndContent: {
       true: { endChip: '[&_[data-chip-text]]:pr-0' },
       false: {},
+    },
+    align: {
+      start: {},
+      end: { group: 'justify-end' },
     },
   },
   compoundVariants: [
@@ -162,6 +167,7 @@ export interface ServiceTargetProps {
   endContent?: ReactNode;
   flat?: boolean;
   fitIcons?: boolean;
+  fitAlign?: 'start' | 'end';
   segmentClassNames?: Partial<Record<ServiceTargetSegment, string>>;
 }
 
@@ -329,6 +335,7 @@ export function ServiceTargetContent({
   endContent,
   flat = false,
   fitIcons = false,
+  fitAlign = 'start',
   segmentClassNames,
   children,
 }: PropsWithChildren<ServiceTargetProps>) {
@@ -407,6 +414,7 @@ export function ServiceTargetContent({
       hasHandler: hasVisibleHandler,
       isShortKey,
       withIcons: fitIcons,
+      align: fitAlign,
       withEndContent: Boolean(endContent) && !hasTrailingContent,
     });
     const chip = fit.chip({ className: chipClassName });
@@ -507,7 +515,7 @@ export function ServiceTargetContent({
           overflowVisible
           alwaysShow
         >
-          <ChipGroup variant={variant} density="fit">
+          <ChipGroup variant={variant} density="fit" className={fit.group()}>
             {fitChips.map((item, index) => (
               <Chip
                 key={item.segment}

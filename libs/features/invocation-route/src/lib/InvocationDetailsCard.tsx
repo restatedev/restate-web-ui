@@ -155,7 +155,7 @@ export function InvocationDetailsCard({
             links={false}
             density="fit"
             fitIcons
-            className="min-w-0 justify-end"
+            fitAlign="end"
             endContent={
               <Icon name={IconName.ChevronRight} size="sm" tone="subtle" />
             }
@@ -179,7 +179,7 @@ export function InvocationDetailsCard({
             links={false}
             density="fit"
             fitIcons
-            className="min-w-0 justify-end"
+            fitAlign="end"
             endContent={
               <Icon name={IconName.ChevronRight} size="sm" tone="subtle" />
             }

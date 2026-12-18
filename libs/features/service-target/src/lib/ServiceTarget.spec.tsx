@@ -503,6 +503,28 @@ describe('ServiceTarget', () => {
     expect(chips[1]?.contains(screen.getByText('end'))).toBe(true);
   });
 
+  it('aligns fit chips to the end when asked', () => {
+    const { container, rerender } = renderTarget(
+      <ServiceTarget service="Greeter" serviceType="Service" density="fit" />,
+    );
+
+    const group = () => container.querySelector('[data-chip-group]');
+    expect(group()?.getAttribute('class')).not.toContain('justify-end');
+
+    rerender(
+      <MemoryRouter>
+        <ServiceTarget
+          service="Greeter"
+          serviceType="Service"
+          density="fit"
+          fitAlign="end"
+        />
+      </MemoryRouter>,
+    );
+
+    expect(group()?.getAttribute('class')).toContain('justify-end');
+  });
+
   it('renders trailing compatibility content in its own chip', () => {
     renderTarget(
       <ServiceTarget service="Greeter" handler="greet" serviceType="Service">
