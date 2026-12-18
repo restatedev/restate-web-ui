@@ -180,44 +180,6 @@ describe('invocation V2 status composition', () => {
     ]);
   });
 
-  it('preserves an empty grouped terminal failure bucket', () => {
-    const finishedStage = summary.stageBuckets.find(
-      (stage) => stage.key === 'finished',
-    );
-    if (!finishedStage) throw new Error('Finished stage fixture is missing');
-    const groupedSummary: components['schemas']['SummaryInvocationsV2Response'] =
-      {
-        ...summary,
-        stageBuckets: [finishedStage],
-        statusBuckets: [
-          {
-            key: 'succeeded',
-            label: 'Succeeded',
-            statuses: ['succeeded'],
-            count: 100,
-            isIncluded: true,
-          },
-          {
-            key: 'failed',
-            label: 'Failed, cancelled or killed',
-            statuses: ['failed', 'cancelled', 'killed'],
-            count: 0,
-            isIncluded: true,
-          },
-        ],
-      };
-
-    expect(getInvocationStatusBreakdownV2(groupedSummary)).toEqual([
-      { name: 'succeeded', count: 100 },
-      {
-        name: 'failed',
-        label: 'Failed, cancelled or killed',
-        statuses: ['failed', 'cancelled', 'killed'],
-        count: 0,
-      },
-    ]);
-  });
-
   it('derives service stages from response-defined service buckets', () => {
     expect(getServiceInvocationStageBreakdownV2(summary, 'Checkout')).toEqual([
       { name: 'inbox', count: 100 },

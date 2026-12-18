@@ -91,10 +91,9 @@ export function StatusTree({
     value: number,
     tone: RailCountTone,
     entries: PopulationEntry[],
-    isUnknown?: boolean,
   ) => {
     const isCountPending = entries.some(isPending);
-    if (!isCountPending && (isUnknown || entries.some(isUnavailable))) {
+    if (!isCountPending && entries.some(isUnavailable)) {
       return <RailCount value="–" tone="empty" />;
     }
     return (
@@ -126,22 +125,14 @@ export function StatusTree({
 
   const statusRow = (entry: PopulationEntry) => {
     const isEmpty =
-      !isPending(entry) &&
-      !entry.isUnknown &&
-      !isUnavailable(entry) &&
-      entry.count === 0;
+      !isPending(entry) && !isUnavailable(entry) && entry.count === 0;
     return (
       <RailCheckRow
         key={entry.name}
         size="sm"
         label={entry.label ?? STATUS_LABELS[entry.name] ?? entry.name}
         title={entry.hint}
-        count={count(
-          entry.count,
-          countTone(entry.name, entry.count),
-          [entry],
-          entry.isUnknown,
-        )}
+        count={count(entry.count, countTone(entry.name, entry.count), [entry])}
         leading={<StatusBullet name={entry.name} isEmpty={isEmpty} />}
         isSelected={isChecked(entry.statuses)}
         isIndeterminate={

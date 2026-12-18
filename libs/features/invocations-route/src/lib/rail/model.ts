@@ -12,7 +12,6 @@ export type PopulationEntry = {
   label?: string;
   hint?: string;
   count: number;
-  isUnknown?: boolean;
   statuses: string[];
 };
 

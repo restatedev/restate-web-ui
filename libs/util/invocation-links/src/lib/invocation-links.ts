@@ -76,13 +76,7 @@ export function toCompletedInvocationsBucketHref(
   }: {
     start: string | Date;
     end: string | Date;
-    outcome?:
-      | 'completed'
-      | 'succeeded'
-      | 'unsuccessful'
-      | 'failed'
-      | 'cancelled'
-      | 'killed';
+    outcome?: 'completed' | 'succeeded' | 'failed' | 'cancelled' | 'killed';
     existingParams?: URLSearchParams;
   },
 ) {
@@ -90,11 +84,9 @@ export function toCompletedInvocationsBucketHref(
   const statusValues =
     outcome === 'succeeded'
       ? ['succeeded']
-      : outcome === 'unsuccessful'
-        ? FAILED_SUBSTATES
-        : outcome === 'completed'
-          ? COMPLETED_STATUSES
-          : [outcome];
+      : outcome === 'completed'
+        ? COMPLETED_STATUSES
+        : [outcome];
   params.set(
     'filter_status',
     JSON.stringify({ operation: 'IN', value: statusValues }),
