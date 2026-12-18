@@ -29,7 +29,9 @@ function getWakeUpState(
   snapshot: number,
 ): WakeUpState | undefined {
   if (!entry.isPending) {
-    return { kind: 'woke', at: entry.end ?? entry.wakeupAt };
+    return entry.resultType === 'failure'
+      ? { kind: 'didNotWake', at: entry.wakeupAt }
+      : { kind: 'woke', at: entry.end ?? entry.wakeupAt };
   }
   const { isAmbiguous, mode } = isEntryCompletionAmbiguous(entry, invocation);
   if (isAmbiguous && mode !== 'paused') {

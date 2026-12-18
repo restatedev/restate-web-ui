@@ -75,6 +75,18 @@ describe('Sleep', () => {
     ).toBe('Woke up 5m ago');
   });
 
+  it('says it never woke up when the sleep was completed with a failure', () => {
+    expect(
+      renderLabel(
+        sleepEntry({
+          isPending: false,
+          resultType: 'failure',
+          wakeupAt: at(5 * MINUTE),
+        }),
+      ),
+    ).toBe("Didn't wake up");
+  });
+
   it('counts down to an upcoming wake-up', () => {
     expect(renderLabel(sleepEntry({ wakeupAt: at(5 * MINUTE) }))).toBe(
       'Wakes up in 5m',
