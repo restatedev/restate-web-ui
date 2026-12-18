@@ -97,7 +97,7 @@ export function InvocationDeploymentCard({
             <CardRow
               label={
                 <DetailLabel icon={sdkIcon ?? IconName.Code}>
-                  {sdkIcon ? 'SDK' : `${sdkDisplayName(sdk)} SDK`}
+                  {`${sdkDisplayName(sdk)} SDK`}
                 </DetailLabel>
               }
             >

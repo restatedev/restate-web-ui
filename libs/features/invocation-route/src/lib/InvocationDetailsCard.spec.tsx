@@ -89,7 +89,7 @@ describe('InvocationDetailsCard', () => {
     ).toBeNull();
   });
 
-  it('shows the workflow chips with icons and the chevron at the row end', () => {
+  it('shows the workflow chips with icons and the chevron inside the key chip', () => {
     render(
       <MemoryRouter>
         <InvocationDetailsCard
@@ -115,7 +115,11 @@ describe('InvocationDetailsCard', () => {
     expect(row.querySelector('[data-chip] .lucide-box')).toBeTruthy();
     expect(keyChip?.querySelector('svg')).toBeTruthy();
     expect(row.textContent).toContain('StatefulWorkflow');
-    expect(row.querySelector('[data-service-target-end-content]')).toBeNull();
-    expect(row.querySelector(':scope > svg')).toBeTruthy();
+    expect(
+      keyChip?.querySelector(
+        '[data-service-target-end-content] .lucide-chevron-right',
+      ),
+    ).toBeTruthy();
+    expect(row.querySelector(':scope > svg')).toBeNull();
   });
 });

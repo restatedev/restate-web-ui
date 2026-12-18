@@ -498,8 +498,9 @@ describe('ServiceTarget', () => {
       </MemoryRouter>,
     );
 
-    expect(container.querySelectorAll('[data-chip]')).toHaveLength(2);
-    expect(screen.getByText('end')).toBeTruthy();
+    const chips = container.querySelectorAll('[data-chip]');
+    expect(chips).toHaveLength(2);
+    expect(chips[1]?.contains(screen.getByText('end'))).toBe(true);
   });
 
   it('renders trailing compatibility content in its own chip', () => {

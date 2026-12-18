@@ -90,6 +90,7 @@ const fitStyles = tv({
     scopeValue: '@max-[16rem]/chips:sr-only',
     muted: 'text-muted',
     fitIcon: '-ml-0.5 size-3 shrink-0 text-subtle',
+    endChip: '',
   },
   variants: {
     hasHandler: {
@@ -104,6 +105,10 @@ const fitStyles = tv({
       true: {},
       false: {},
     },
+    withEndContent: {
+      true: { endChip: '[&_[data-chip-text]]:pr-0' },
+      false: {},
+    },
   },
   compoundVariants: [
     {
@@ -112,6 +117,12 @@ const fitStyles = tv({
       class: {
         keyChip: 'min-w-[min(5.75rem,55%)] [&>[data-chip-root]]:flex-1',
       },
+    },
+    {
+      isShortKey: false,
+      withIcons: true,
+      withEndContent: true,
+      class: { keyChip: 'min-w-[min(7rem,60%)]' },
     },
   ],
 });
@@ -396,6 +407,7 @@ export function ServiceTargetContent({
       hasHandler: hasVisibleHandler,
       isShortKey,
       withIcons: fitIcons,
+      withEndContent: Boolean(endContent) && !hasTrailingContent,
     });
     const chip = fit.chip({ className: chipClassName });
     const fitChips: {
@@ -506,11 +518,20 @@ export function ServiceTargetContent({
                     : 'angled'
                 }
                 className={chip}
-                containerClassName={item.containerClassName}
+                containerClassName={
+                  index === fitChips.length - 1 && !hasTrailingContent
+                    ? fit.endChip({ className: item.containerClassName })
+                    : item.containerClassName
+                }
                 href={item.link?.href}
                 aria-label={item.link?.ariaLabel}
               >
-                <ChipSegment tone={item.tone}>{item.content}</ChipSegment>
+                <ChipSegment tone={item.tone}>
+                  {item.content}
+                  {!hasTrailingContent &&
+                    index === fitChips.length - 1 &&
+                    fitEndContent}
+                </ChipSegment>
               </Chip>
             ))}
             {hasTrailingContent && (
@@ -528,7 +549,6 @@ export function ServiceTargetContent({
             )}
           </ChipGroup>
         </TruncateWithTooltip>
-        {!hasTrailingContent && fitEndContent}
       </span>
     );
   }

@@ -78,7 +78,7 @@ function RelatedEntityRow({
       aria-label={ariaLabel}
       label={<DetailLabel icon={icon}>{label}</DetailLabel>}
       variant="hero"
-      className={detailLinkRowStyles()}
+      showChevron={false}
     >
       {children}
     </CardLinkRow>
@@ -160,6 +160,9 @@ export function InvocationDetailsCard({
             density="fit"
             fitIcons
             className="min-w-0 justify-end [--chip-height-sm:1.375rem]"
+            endContent={
+              <Icon name={IconName.ChevronRight} size="sm" tone="subtle" />
+            }
           />
         </RelatedEntityRow>
       )}
@@ -181,6 +184,9 @@ export function InvocationDetailsCard({
             density="fit"
             fitIcons
             className="min-w-0 justify-end [--chip-height-sm:1.375rem]"
+            endContent={
+              <Icon name={IconName.ChevronRight} size="sm" tone="subtle" />
+            }
           />
         </RelatedEntityRow>
       )}
