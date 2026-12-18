@@ -70,15 +70,6 @@ export function InvocationDeploymentCard({
           >
             <span className={detailLinkValueStyles({ hero: true })}>
               <DetailLabel icon={icon} tile>
-                {tunnelName && endpoint && (
-                  <span className="shrink-0 whitespace-nowrap">
-                    <Badge size="xs" mono>
-                      <span className="max-w-[20ch] truncate">
-                        @{tunnelName}
-                      </span>
-                    </Badge>
-                  </span>
-                )}
                 <TruncateWithTooltip
                   copyText={address}
                   tooltipContent={linkName}
@@ -94,6 +85,13 @@ export function InvocationDeploymentCard({
               </DetailLabel>
             </span>
           </CardLinkRow>
+          {tunnelName && (
+            <CardRow
+              label={<DetailLabel icon={IconName.AtSign}>Tunnel</DetailLabel>}
+            >
+              <CopyValue value={tunnelName} />
+            </CardRow>
+          )}
           {revision !== undefined && (
             <CardRow
               label={<DetailLabel icon={IconName.Box}>Revision</DetailLabel>}

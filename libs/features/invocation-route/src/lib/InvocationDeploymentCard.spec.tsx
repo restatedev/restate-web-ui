@@ -70,7 +70,7 @@ describe('InvocationDeploymentCard', () => {
       fromHttp: () => ({
         name: 'my-tunnel',
         tunnelUrl: '',
-        remoteUrl: 'http://localhost:9080/',
+        remoteUrl: 'localhost:9080',
         mode: 'standalone',
       }),
     };
@@ -79,9 +79,10 @@ describe('InvocationDeploymentCard', () => {
 
     expect(
       screen.getByRole('link', {
-        name: 'Open deployment @my-tunnel http://localhost:9080/',
+        name: 'Open deployment @my-tunnel localhost:9080',
       }),
     ).toBeTruthy();
-    expect(screen.getByText('@my-tunnel')).toBeTruthy();
+    expect(screen.getByText('Tunnel')).toBeTruthy();
+    expect(screen.getByText('my-tunnel')).toBeTruthy();
   });
 });
