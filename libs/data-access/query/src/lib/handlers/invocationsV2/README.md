@@ -252,7 +252,8 @@ exact metadata totals are not reconstructed from rounded status estimates. With
 the stage columns, the status/state branch filters and groups by
 `effective_status`, one bucket per status, and joins no state. Older servers use
 `in_flight` for Running and group the remaining raw `invoked` population as
-Ready/Yielded/Backing off, and every failed outcome as Failed. Sampled mode
+Ready/Yielded/Backing off, and split finished failures into Killed, Cancelled
+and Failed by `completion_failure`, as the status filter does. Sampled mode
 limits invocation status before the join. Each service summary bucket carries the
 breakdown already produced by the same query; VQueue-native service summary buckets use
 Inbox/Running/Suspended/Paused/Completed metadata counters.

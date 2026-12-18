@@ -18,6 +18,7 @@ import {
   invocationStatusFilterClauses,
   invocationStatusPredicate,
   invocationStatusPredicateColumns,
+  terminalStatusClause,
 } from '../list/invocationStatusFilters.js';
 import {
   invocationStatusSampleColumns,
@@ -66,14 +67,17 @@ const COARSE_STATUS_DEFINITIONS: StatusDefinition[] = [
     label: 'Ready, yielded or backing off',
     statuses: ['ready', 'yielded', 'backing-off'],
   },
-  ...(['running', 'suspended', 'paused', 'succeeded'] as const).map(
-    (status) => STATUS_DEFINITIONS[status],
-  ),
-  {
-    key: 'failed',
-    label: 'Failed, cancelled or killed',
-    statuses: ['failed', 'cancelled', 'killed'],
-  },
+  ...(
+    [
+      'running',
+      'suspended',
+      'paused',
+      'succeeded',
+      'failed',
+      'cancelled',
+      'killed',
+    ] as const
+  ).map((status) => STATUS_DEFINITIONS[status]),
 ];
 
 const EFFECTIVE_STATUS_DEFINITIONS: StatusDefinition[] = [
@@ -87,6 +91,8 @@ function statusExpression(statusAlias: string, stateAlias: string) {
           WHEN ${statusAlias}.status = 'invoked' AND ${stateAlias}.in_flight IS TRUE THEN 'running'
           WHEN ${statusAlias}.status = 'invoked' THEN 'ready-yielded-backing-off'
           WHEN ${statusAlias}.status = 'completed' AND ${statusAlias}.completion_result = 'success' THEN 'succeeded'
+          WHEN ${terminalStatusClause('killed', statusAlias)} THEN 'killed'
+          WHEN ${terminalStatusClause('cancelled', statusAlias)} THEN 'cancelled'
           WHEN ${statusAlias}.status = 'completed' THEN 'failed'
           ELSE ${statusAlias}.status
         END`;
@@ -323,7 +329,7 @@ function coarseStatusSummaryQuery(
         COUNT(1) AS count
       FROM (
         SELECT
-          ${sampleColumns(context, filters, ['id', 'target_service_name', 'status', 'completion_result'])}
+          ${sampleColumns(context, filters, ['id', 'target_service_name', 'status', 'completion_result', 'completion_failure'])}
         FROM sys_invocation_status
         LIMIT ${mode.sampleSize}
       ) sampled_invocations

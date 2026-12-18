@@ -365,6 +365,8 @@ describe('invocation summary from sys_service_stats', () => {
                 WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                 WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                 WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                 WHEN ss.status = 'completed' THEN 'failed'
                 ELSE ss.status
               END AS bucket,
@@ -379,6 +381,8 @@ describe('invocation summary from sys_service_stats', () => {
                 WHEN ss.status = 'invoked' AND sis.in_flight IS TRUE THEN 'running'
                 WHEN ss.status = 'invoked' THEN 'ready-yielded-backing-off'
                 WHEN ss.status = 'completed' AND ss.completion_result = 'success' THEN 'succeeded'
+                WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] killed')) THEN 'killed'
+                WHEN (ss.status = 'completed' AND ss.completion_result = 'failure' AND LOWER(ss.completion_failure) IN ('[409] canceled', '[409] cancelled')) THEN 'cancelled'
                 WHEN ss.status = 'completed' THEN 'failed'
                 ELSE ss.status
               END",
