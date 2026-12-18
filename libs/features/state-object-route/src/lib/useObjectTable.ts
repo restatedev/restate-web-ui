@@ -1,8 +1,8 @@
 import { isServiceStateQuery } from '@restate/data-access-admin-api-hooks';
 import type { components } from '@restate/data-access-admin-api-spec';
 import { isBatchBannerRow, useBatchTable } from '@restate/ui-table';
-import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 type BatchTableOptions = Parameters<typeof useBatchTable>[0];
 
@@ -38,11 +38,33 @@ export interface ObjectTableList extends Pick<
   refetch: () => Promise<unknown>;
 }
 
+function useStableRows<Row extends ObjectTableRow>(
+  pages: ObjectTablePage<Row>[],
+) {
+  const lastRowsRef = useRef(new Map<string, Row>());
+  const result = useMemo(
+    () =>
+      pages.map((page) => ({
+        ...page,
+        rows: page.rows.map((row) =>
+          replaceEqualDeep(lastRowsRef.current.get(row.id), row),
+        ),
+      })),
+    [pages],
+  );
+  useEffect(() => {
+    lastRowsRef.current = new Map(
+      result.flatMap(({ rows }) => rows.map((row) => [row.id, row])),
+    );
+  }, [result]);
+  return result;
+}
+
 export function useObjectTable<Row extends ObjectTableRow>(
   list: ObjectTableList,
   pages: ObjectTablePage<Row>[],
 ) {
-  const table = useBatchTable({ ...list, pages });
+  const table = useBatchTable({ ...list, pages: useStableRows(pages) });
   const { tableItems } = table;
   const rows = useMemo(
     () => tableItems.flatMap((item) => (isBatchBannerRow(item) ? [] : [item])),

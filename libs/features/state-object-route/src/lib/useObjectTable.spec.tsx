@@ -83,6 +83,18 @@ describe('useObjectTable', () => {
     });
   });
 
+  it('keeps a row as it is when a refresh brings the same object again', () => {
+    const { result, rerender } = renderTable(list(), [page(row('a'))]);
+    const [first] = result.current.rows;
+
+    rerender([page(row('new'), row('a'))]);
+    expect(result.current.rows[1]).toBe(first);
+
+    rerender([page(row('a', 'renamed'))]);
+    expect(result.current.rows[0]).not.toBe(first);
+    expect(result.current.rows[0]?.name).toBe('renamed');
+  });
+
   it('keeps the rows and reports the error when a refresh fails', () => {
     const error = new Error('unavailable');
 
