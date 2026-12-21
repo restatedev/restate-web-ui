@@ -38,6 +38,10 @@ export function useServiceContract(
   const picked = isPicked
     ? deployment.data?.services.find(({ name }) => name === service)
     : undefined;
+  const keyMismatch =
+    picked &&
+    details &&
+    (picked.ty === 'Service') !== (details.ty === 'Service');
   const { ingressUrl } = useRestateContext();
 
   const contract = useMemo(() => {
@@ -47,11 +51,11 @@ export function useServiceContract(
     if (!parsed || !isPicked) {
       return parsed;
     }
-    if (!picked || !details) {
+    if (!picked || !details || keyMismatch) {
       return undefined;
     }
     return contractForHandlers(parsed, picked.handlers, details.handlers);
-  }, [data, details, isPicked, picked]);
+  }, [data, details, isPicked, keyMismatch, picked]);
   const handlerKinds = useMemo(
     () =>
       new Map<string, RestateHandlerKind | undefined>(
@@ -65,10 +69,14 @@ export function useServiceContract(
 
   return {
     contract,
-    serviceType: details?.ty as RestateServiceType | undefined,
+    serviceType: (picked ?? details)?.ty as RestateServiceType | undefined,
     handlerKinds,
     ingressUrl: ingressUrl || contract?.serverUrl || '',
-    error: error ?? (isPicked ? (deployment.error ?? detailsError) : null),
+    error: keyMismatch
+      ? new Error(
+          `This deployment and Latest differ on whether ${service} requires a key. Choose another deployment.`,
+        )
+      : (error ?? (isPicked ? (deployment.error ?? detailsError) : null)),
     refetch,
     isFetching,
     isPending:

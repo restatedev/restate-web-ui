@@ -5,6 +5,9 @@ import {
   useListDeployments,
   useListDrainedDeployments,
   useListServices,
+  usePromoteDeployment,
+  useServiceDetails,
+  useServiceOpenApi,
 } from './hooks';
 
 const { fetchApi } = vi.hoisted(() => ({ fetchApi: vi.fn() }));
@@ -26,6 +29,7 @@ vi.mock('@restate/data-access-admin-api', () => ({
     queryKey: [path, method, init?.body],
     meta: {},
     queryFn: () => fetchApi(path),
+    mutationFn: () => fetchApi(path),
   }),
 }));
 
@@ -143,6 +147,43 @@ describe('service catalog refresh', () => {
       }
     },
   );
+
+  it('loads the new service and OpenAPI when Playground reopens after a promotion', async () => {
+    let revision = 1;
+    fetchApi.mockImplementation(async (path: string) => {
+      if (path === '/deployments/{deployment}/promote') {
+        revision++;
+        return { services: [{ name: 'acme.Cart' }] };
+      }
+      if (path === '/services/{service}/openapi') {
+        return { info: { version: String(revision) } };
+      }
+      return { name: 'acme.Cart', revision, handlers: [] };
+    });
+    const usePlaygroundData = () => ({
+      service: useServiceDetails('acme.Cart', { refetchOnMount: false }),
+      spec: useServiceOpenApi('acme.Cart'),
+    });
+    const first = renderHook(usePlaygroundData, { wrapper });
+    await waitFor(() =>
+      expect(first.result.current.service.data?.revision).toBe(1),
+    );
+    first.unmount();
+    const promote = renderHook(() => usePromoteDeployment('dp_2'), { wrapper });
+    await act(() =>
+      promote.result.current.mutateAsync({
+        parameters: { path: { deployment: 'dp_2' } },
+        body: { dry_run: false },
+      }),
+    );
+    const reopened = renderHook(usePlaygroundData, { wrapper });
+    await waitFor(() =>
+      expect(reopened.result.current.spec.data).toMatchObject({
+        info: { version: '2' },
+      }),
+    );
+    expect(reopened.result.current.service.data?.revision).toBe(2);
+  });
 
   it('gives every caller of useListDeployments the same data', async () => {
     fetchApi.mockImplementation(async (path: string) => {

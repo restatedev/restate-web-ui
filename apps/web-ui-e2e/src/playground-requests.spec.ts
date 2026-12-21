@@ -303,6 +303,34 @@ test.describe('playground requests', () => {
     await expect(dialog.locator('form button[type=submit]')).toBeEnabled();
   });
 
+  test('prevents a request when only one revision requires a key', async ({
+    page,
+  }) => {
+    const { latest, dialog, pick } = await openVersionPicker(page);
+    await page.route('**/deployments/dp_2', (route) =>
+      route.fulfill({
+        json: {
+          id: 'dp_2',
+          services: [
+            {
+              ...latest,
+              deployment_id: 'dp_2',
+              revision: 2,
+              ty: 'VirtualObject',
+            },
+          ],
+        },
+      }),
+    );
+    await pick('app-v2');
+    await expect(
+      dialog.getByText(/whether Orders requires a key/),
+    ).toBeVisible();
+    await expect(dialog.getByRole('form', { name: 'Invoke' })).toHaveCount(0);
+    await pick('app-v1');
+    await expect(dialog.locator('form button[type=submit]')).toBeEnabled();
+  });
+
   for (const { handler, mode, expected } of CASES) {
     test(`${handler} (${mode}) sends the expected request`, async ({
       page,

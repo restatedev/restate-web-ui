@@ -916,17 +916,7 @@ export function useRegisterDeployment(
     mutationFn,
     onSuccess(data, variables, context, meta) {
       if (!variables.body?.dry_run) {
-        data?.services.forEach((service) => {
-          const serviceName = service.name;
-          const { queryKey } = getServiceAdminApi({
-            baseUrl,
-            parameters: { path: { service: serviceName } },
-          });
-          queryCLient.invalidateQueries({
-            queryKey,
-          });
-        });
-        invalidateListServices(queryCLient, baseUrl);
+        invalidateDeploymentServices(queryCLient, baseUrl, data?.services);
         if (data?.id) {
           const details = adminApi(
             'query',
@@ -1028,17 +1018,7 @@ export function useUpdateDeployment(
     mutationFn,
     onSuccess(data, variables, context, meta) {
       if (!variables.body?.dry_run) {
-        data?.services.forEach((service) => {
-          const serviceName = service.name;
-          const { queryKey } = getServiceAdminApi({
-            baseUrl,
-            parameters: { path: { service: serviceName } },
-          });
-          queryCLient.invalidateQueries({
-            queryKey,
-          });
-        });
-        invalidateListServices(queryCLient, baseUrl);
+        invalidateDeploymentServices(queryCLient, baseUrl, data?.services);
         queryCLient.invalidateQueries({
           queryKey: adminApi('query', '/deployments', 'get', { baseUrl })
             .queryKey,
@@ -1102,6 +1082,24 @@ function getListServicesAdminApi(baseUrl: string) {
   return adminApi('query', '/services', 'get', {
     baseUrl,
   });
+}
+
+function invalidateDeploymentServices(
+  queryClient: QueryClient,
+  baseUrl: string,
+  services: { name: string }[] = [],
+) {
+  for (const { name } of services) {
+    const init = { baseUrl, parameters: { path: { service: name } } };
+    for (const { queryKey } of [
+      getServiceAdminApi(init),
+      adminApi('query', '/services/{service}/openapi', 'get', init),
+    ]) {
+      queryClient.removeQueries({ queryKey, type: 'inactive' });
+      queryClient.invalidateQueries({ queryKey });
+    }
+  }
+  invalidateListServices(queryClient, baseUrl);
 }
 
 export function invalidateListServices(
@@ -1497,21 +1495,7 @@ export function usePromoteDeployment(
     mutationFn: mutationOptions.mutationFn,
     onSuccess(data, variables, context, meta) {
       if (!variables.body?.dry_run) {
-        data?.services.forEach((service) => {
-          queryClient.invalidateQueries({
-            queryKey: getServiceAdminApi({
-              baseUrl,
-              parameters: { path: { service: service.name } },
-            }).queryKey,
-          });
-          queryClient.invalidateQueries({
-            queryKey: adminApi('query', '/services/{service}/openapi', 'get', {
-              baseUrl,
-              parameters: { path: { service: service.name } },
-            }).queryKey,
-          });
-        });
-        invalidateListServices(queryClient, baseUrl);
+        invalidateDeploymentServices(queryClient, baseUrl, data?.services);
         queryClient.invalidateQueries({
           queryKey: adminApi('query', '/query/deployments/drained', 'get', {
             baseUrl,
