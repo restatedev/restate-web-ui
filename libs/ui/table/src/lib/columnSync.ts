@@ -59,7 +59,13 @@ export function syncDataTableColumns(
         : element.firstElementChild;
       const column = cell?.getAttribute('aria-colindex');
       if (!column) return;
-      const width = widths.get(keysByIndex.get(column) ?? '');
+      const first = Number(column);
+      const span = Number(element.dataset['columnSpan'] ?? 1);
+      let width: number | undefined;
+      for (let index = first; index < first + span; index++) {
+        const columnWidth = widths.get(keysByIndex.get(String(index)) ?? '');
+        if (columnWidth !== undefined) width = (width ?? 0) + columnWidth;
+      }
       if (width !== undefined) element.style.width = `${width}px`;
     });
   dataTable

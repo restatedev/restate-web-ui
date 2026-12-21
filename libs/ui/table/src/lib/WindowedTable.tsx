@@ -591,6 +591,7 @@ function RowCells({
           key={cell.key}
           role="presentation"
           data-panel-table-cell=""
+          data-column-span={cell.colSpan ?? undefined}
           style={{ flex: 'none', width }}
         >
           {renderNode(cell)}
@@ -707,6 +708,7 @@ const StaticCell = memo(function StaticCell({
     <div
       role="presentation"
       data-panel-table-cell=""
+      data-column-span={cell.colSpan ?? undefined}
       style={{ flex: 'none', width }}
     >
       <div
