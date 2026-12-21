@@ -22,6 +22,7 @@ import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import type { ReactNode } from 'react';
 import { Skeleton } from '@restate/ui-loading';
+import { TruncateWithTooltip } from '@restate/ui-tooltip';
 
 const valueStyles = tv({
   base: 'text-xs text-tertiary tabular-nums',
@@ -41,7 +42,9 @@ const captionStyles = tv({
 function CopyValue({ value }: { value: string }) {
   return (
     <Badge size="sm" mono className="ml-1 min-w-0 py-0 pr-0 align-middle">
-      <span className="truncate">{value}</span>
+      <TruncateWithTooltip hideCopy containerClassName="min-w-0">
+        {value}
+      </TruncateWithTooltip>
       <Copy copyText={value} size="2xs" className="ml-1" />
     </Badge>
   );
@@ -99,10 +102,8 @@ export function DetailsCard({
         </CardRow>
       )}
       {deployment?.version_id && (
-        <CardRow label="Version header">
-          <CopyValue
-            value={`x-restate-deployment-version: ${deployment.version_id}`}
-          />
+        <CardRow label={<MonoLabel>x-restate-deployment-version</MonoLabel>}>
+          <CopyValue value={deployment.version_id} />
         </CardRow>
       )}
       <DeploymentProtocolRows deployment={deployment} />

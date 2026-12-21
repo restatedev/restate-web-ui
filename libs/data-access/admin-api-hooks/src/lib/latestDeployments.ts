@@ -36,15 +36,15 @@ export type LatestDeploymentsSource = {
   canGuessHighest: boolean;
 };
 
-let lastInputs:
-  | {
-      data: ListDeploymentsDataValue;
-      latestByService: ReadonlyMap<ServiceName, LatestServiceDeployment>;
-      isCatalogReady: boolean;
-      canGuessHighest: boolean;
-      result: ListDeploymentsDataValue;
-    }
-  | undefined;
+const latestCache = new WeakMap<
+  ListDeploymentsDataValue,
+  {
+    latestByService: ReadonlyMap<ServiceName, LatestServiceDeployment>;
+    isCatalogReady: boolean;
+    canGuessHighest: boolean;
+    result: ListDeploymentsDataValue;
+  }
+>();
 
 export function withLatestDeployments(
   data: ListDeploymentsDataValue | undefined,
@@ -54,26 +54,25 @@ export function withLatestDeployments(
   if (!data) {
     return data;
   }
+  const cached = latestCache.get(data);
   if (
-    lastInputs &&
-    lastInputs.data === data &&
-    lastInputs.latestByService === latestByService &&
-    lastInputs.isCatalogReady === isCatalogReady &&
-    lastInputs.canGuessHighest === canGuessHighest
+    cached &&
+    cached.latestByService === latestByService &&
+    cached.isCatalogReady === isCatalogReady &&
+    cached.canGuessHighest === canGuessHighest
   ) {
-    return lastInputs.result;
+    return cached.result;
   }
   const result = computeLatestDeployments(data, latestByService, {
     isCatalogReady,
     canGuessHighest,
   });
-  lastInputs = {
-    data,
+  latestCache.set(data, {
     latestByService,
     isCatalogReady,
     canGuessHighest,
     result,
-  };
+  });
   return result;
 }
 

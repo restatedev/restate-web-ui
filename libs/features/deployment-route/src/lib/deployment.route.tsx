@@ -155,7 +155,12 @@ function Component() {
           />
           {data?.version_id && (
             <Badge size="sm" mono className="max-w-48 shrink-0">
-              <span className="truncate">{data.version_id}</span>
+              <TruncateWithTooltip
+                copyText={data.version_id}
+                containerClassName="min-w-0"
+              >
+                {data.version_id}
+              </TruncateWithTooltip>
             </Badge>
           )}
           {isDrained !== undefined && (

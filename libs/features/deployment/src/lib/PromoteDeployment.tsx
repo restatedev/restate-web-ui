@@ -21,6 +21,7 @@ import { showSuccessNotification } from '@restate/ui-notification';
 import { PROMOTE_DEPLOYMENT_QUERY_PARAM } from './constants';
 import { deploymentName } from './deploymentLabel';
 import { Revision } from './Revision';
+import { formatList } from '@restate/util-intl';
 
 type Change = {
   service: string;
@@ -29,11 +30,6 @@ type Change = {
   fromId?: string;
   fromRevision?: number;
 };
-
-function list(names: string[]) {
-  if (names.length <= 1) return names.join('');
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-}
 
 export function promoteWording(isRollback: boolean) {
   return isRollback
@@ -91,7 +87,7 @@ export function PromoteDeployment() {
     String(deploymentId),
     {
       onSuccess() {
-        const names = list(changing.map(({ service }) => service));
+        const names = formatList(changing.map(({ service }) => service));
         showSuccessNotification(
           isRollback && wording.action === 'Roll back'
             ? `Rolled back ${names} to ${name}.`
@@ -191,9 +187,13 @@ export function PromoteDeployment() {
               <p className="text-sm text-muted">
                 In-flight invocations finish on the deployment they started on.
                 To undo,{' '}
-                {previousName
-                  ? `make ${previousName} the latest again.`
-                  : 'make the previous deployments the latest again.'}
+                {isRollback
+                  ? previousName
+                    ? `promote ${previousName} again.`
+                    : 'promote the previous deployments again.'
+                  : previousName
+                    ? `roll back to ${previousName}.`
+                    : 'roll back to the previous deployments.'}
               </p>
             </>
           )}

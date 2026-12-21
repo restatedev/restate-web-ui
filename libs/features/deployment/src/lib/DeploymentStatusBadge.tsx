@@ -6,6 +6,7 @@ import type {
   DeploymentLifecycleStatus,
 } from './lifecycle';
 import { LatestBadge } from './RoleBadges';
+import { formatList } from '@restate/util-intl';
 
 type BadgeLook = 'staged' | 'active' | 'drained';
 
@@ -58,11 +59,6 @@ const LOOKS: Record<
   drained: { look: 'drained', label: 'Drained' },
 };
 
-function list(names: string[]) {
-  if (names.length <= 1) return names.join('');
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-}
-
 export function deploymentLifecycleNote(lifecycle: DeploymentLifecycle) {
   switch (lifecycle.status) {
     case 'latest':
@@ -70,11 +66,11 @@ export function deploymentLifecycleNote(lifecycle: DeploymentLifecycle) {
         return 'New invocations of all its services run here';
       }
       return lifecycle.olderFor.length > 0
-        ? `Latest only for ${list(lifecycle.latestFor)}`
-        : `New invocations of ${list(lifecycle.latestFor)} run here`;
+        ? `Latest only for ${formatList(lifecycle.latestFor)}`
+        : `New invocations of ${formatList(lifecycle.latestFor)} run here`;
     case 'staged':
       return lifecycle.latestFor.length > 0
-        ? `Runs requests with its version header and new invocations of ${list(lifecycle.latestFor)}`
+        ? `Runs requests with its version header and new invocations of ${formatList(lifecycle.latestFor)}`
         : 'Newer than the latest, so only requests with its version header run here';
     case 'active':
       return 'Not the latest, but it still has unfinished invocations';

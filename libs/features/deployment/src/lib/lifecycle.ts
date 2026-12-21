@@ -1,9 +1,4 @@
-import { useCallback } from 'react';
-import {
-  useListDeployments,
-  useListDrainedDeployments,
-  type DeploymentRole,
-} from '@restate/data-access-admin-api-hooks';
+import type { DeploymentRole } from '@restate/data-access-admin-api-hooks';
 
 export type DeploymentLifecycleStatus =
   | 'latest'
@@ -63,39 +58,4 @@ export function getServiceLifecycle(
     },
     isDrained,
   );
-}
-
-export function useDeploymentLifecycles() {
-  const { data } = useListDeployments({ refetchOnMount: false });
-  const {
-    data: drainedDeploymentIds,
-    isPending,
-    isError,
-    fetchStatus,
-  } = useListDrainedDeployments();
-  const roles = data?.roles;
-  const getLifecycle = useCallback(
-    (deploymentId: string) =>
-      getDeploymentLifecycle(
-        roles?.get(deploymentId),
-        drainedDeploymentIds?.has(deploymentId) ?? false,
-      ),
-    [roles, drainedDeploymentIds],
-  );
-  const getServiceLifecycleOf = useCallback(
-    (deploymentId: string, service: string) =>
-      getServiceLifecycle(
-        roles?.get(deploymentId),
-        service,
-        drainedDeploymentIds?.has(deploymentId) ?? false,
-      ),
-    [roles, drainedDeploymentIds],
-  );
-  return {
-    getLifecycle,
-    getServiceLifecycle: getServiceLifecycleOf,
-    isPending: isPending && fetchStatus !== 'idle',
-    isUnavailable: isError || (isPending && fetchStatus === 'idle'),
-    isReady: Boolean(drainedDeploymentIds && roles),
-  };
 }

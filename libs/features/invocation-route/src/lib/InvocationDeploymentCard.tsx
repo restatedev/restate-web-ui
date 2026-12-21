@@ -5,6 +5,7 @@ import {
   resolveDeploymentEndpoint,
   sdkDisplayName,
   sdkIconName,
+  useDeploymentLabel,
 } from '@restate/features-deployment';
 import {
   hasGithubMetadata,
@@ -26,10 +27,7 @@ import {
   detailLinkValueStyles,
 } from './InvocationDetailsCard';
 import { MissingDeployment } from './InvocationDeployment';
-import {
-  AffinityDeploymentLink,
-  useDeploymentShortName,
-} from './AffinityDeploymentLink';
+import { AffinityDeploymentLink } from './AffinityDeploymentLink';
 import { getInvocationAffinity, type InvocationAffinity } from './affinity';
 
 const AFFINITY_LABELS: Record<InvocationAffinity['policy'], string> = {
@@ -58,7 +56,8 @@ function AffinityRow({
   affinity: InvocationAffinity;
   deploymentId: string;
 }) {
-  const name = useDeploymentShortName(affinity.deploymentId);
+  const name =
+    useDeploymentLabel(affinity.deploymentId).name ?? affinity.deploymentId;
   return (
     <CardRow
       label={
@@ -116,12 +115,13 @@ export function InvocationDeploymentCard({
   return (
     <Card intent="none">
       <CardHeader title="Deployment" icon={IconName.Blocks}>
-        {(invocation.last_attempt_deployment_id ||
-          invocation.pinned_deployment_id) && (
-          <span className="truncate text-2xs font-medium text-subtle">
-            {invocation.last_attempt_deployment_id ? 'Last attempt' : 'Pinned'}
-          </span>
-        )}
+        <span className="truncate text-2xs font-medium text-subtle">
+          {invocation.last_attempt_deployment_id
+            ? 'Last attempt'
+            : invocation.pinned_deployment_id
+              ? 'Pinned'
+              : 'Affinity'}
+        </span>
       </CardHeader>
       {data && !deployment ? (
         <MissingDeployment deploymentId={deploymentId} />

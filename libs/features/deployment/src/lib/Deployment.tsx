@@ -259,7 +259,12 @@ export function Deployment({
               mono
               className={nameChipStyles({ kind: 'version' })}
             >
-              <span className="truncate">{versionId}</span>
+              <TruncateWithTooltip
+                copyText={versionId}
+                containerClassName="min-w-0"
+              >
+                {versionId}
+              </TruncateWithTooltip>
             </Badge>
           )}
           {showEndpointCopyButton && deploymentEndpoint && (

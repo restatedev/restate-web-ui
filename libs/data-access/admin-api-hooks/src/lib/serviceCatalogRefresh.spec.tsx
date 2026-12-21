@@ -64,6 +64,43 @@ describe('service catalog refresh', () => {
     );
   }
 
+  it('gives every caller of useListDeployments the same data', async () => {
+    fetchApi.mockImplementation(async (path: string) => {
+      if (path === '/query') {
+        return {
+          rows: [
+            {
+              name: 'Greeter',
+              ty: 'service',
+              revision: 1,
+              deployment_id: 'dp_1',
+            },
+          ],
+        };
+      }
+      if (path === '/deployments') {
+        return {
+          deployments: [
+            { id: 'dp_1', services: [{ name: 'Greeter', revision: 1 }] },
+          ],
+        };
+      }
+      return { services: [] };
+    });
+
+    const { result } = renderHook(
+      () => ({ first: useListDeployments(), second: useListDeployments() }),
+      { wrapper },
+    );
+
+    await waitFor(() =>
+      expect(
+        result.current.first.data?.services.get('Greeter')?.latestDeploymentId,
+      ).toBe('dp_1'),
+    );
+    expect(result.current.second.data).toBe(result.current.first.data);
+  });
+
   it.each([
     { hook: 'useListDeployments', useList: () => useListDeployments() },
     { hook: 'useListServices', useList: () => useListServices() },

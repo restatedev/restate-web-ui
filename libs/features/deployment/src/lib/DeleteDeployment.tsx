@@ -25,11 +25,7 @@ import { Link } from '@restate/ui-link';
 import { deploymentHref } from '@restate/util-panel';
 import { useBreadcrumbs } from '@restate/ui-breadcrumbs';
 import { deploymentName } from './deploymentLabel';
-
-function listNames(names: string[]) {
-  if (names.length <= 1) return names.join('');
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-}
+import { formatList } from '@restate/util-intl';
 
 export function DeleteDeployment() {
   const formId = useId();
@@ -135,8 +131,11 @@ export function DeleteDeployment() {
               {versionId && (
                 <li>
                   Requests with{' '}
-                  <code className="whitespace-nowrap">
-                    x-restate-deployment-version: {versionId}
+                  <code className="wrap-anywhere">
+                    <span className="whitespace-nowrap">
+                      x-restate-deployment-version:
+                    </span>{' '}
+                    {versionId}
                   </code>{' '}
                   will fail with 404
                 </li>
@@ -147,13 +146,13 @@ export function DeleteDeployment() {
                     {deploymentName(data?.deployments.get(nextId), tunnel) ??
                       nextId}
                   </span>{' '}
-                  becomes the latest for {listNames([...services].sort())},
+                  becomes the latest for {formatList([...services].sort())},
                   because it has the highest revision
                 </li>
               ))}
               {leftEmpty.length > 0 && (
                 <li>
-                  {listNames(leftEmpty)}{' '}
+                  {formatList(leftEmpty)}{' '}
                   {leftEmpty.length === 1 ? 'has' : 'have'} no other deployment
                   and will be removed
                 </li>

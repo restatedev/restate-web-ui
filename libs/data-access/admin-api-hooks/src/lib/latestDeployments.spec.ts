@@ -125,6 +125,23 @@ describe('withLatestDeployments', () => {
     expect(isNewerThanLatest(result?.roles?.get('dp_v2'))).toBe(false);
   });
 
+  it('keeps a result per data object when callers alternate', () => {
+    const catalog = new Map([
+      ['Greeter', { deployment_id: 'dp_v1', revision: 2 }],
+      ['Recommendations', { deployment_id: 'dp_v2', revision: 1 }],
+    ]);
+    const otherData: ListDeploymentsDataValue = {
+      ...data,
+      deployments: new Map(data.deployments),
+    };
+
+    const first = withLatestDeployments(data, catalog, READY);
+    const other = withLatestDeployments(otherData, catalog, READY);
+
+    expect(withLatestDeployments(data, catalog, READY)).toBe(first);
+    expect(withLatestDeployments(otherData, catalog, READY)).toBe(other);
+  });
+
   it('does not change the cached data', () => {
     withLatestDeployments(
       data,

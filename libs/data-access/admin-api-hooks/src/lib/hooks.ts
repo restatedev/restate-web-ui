@@ -257,7 +257,16 @@ const SERVICE_CATALOG_TYPES: Record<string, Service['ty']> = {
 
 const EMPTY_SERVICE_SUMMARIES = new Map<string, ServiceSummary>();
 
+const serviceCatalogCache = new WeakMap<
+  ServiceCatalogRow[],
+  Map<string, ServiceSummary>
+>();
+
 function serviceCatalogSelector(rows: ServiceCatalogRow[]) {
+  const cached = serviceCatalogCache.get(rows);
+  if (cached) {
+    return cached;
+  }
   const services = new Map<string, ServiceSummary>();
   for (const row of rows) {
     const ty = row.ty ? SERVICE_CATALOG_TYPES[row.ty] : undefined;
@@ -270,6 +279,7 @@ function serviceCatalogSelector(rows: ServiceCatalogRow[]) {
       deployment_id: row.deployment_id,
     });
   }
+  serviceCatalogCache.set(rows, services);
   return services;
 }
 
@@ -1437,6 +1447,12 @@ export function usePromoteDeployment(
         data?.services.forEach((service) => {
           queryClient.invalidateQueries({
             queryKey: getServiceAdminApi({
+              baseUrl,
+              parameters: { path: { service: service.name } },
+            }).queryKey,
+          });
+          queryClient.invalidateQueries({
+            queryKey: adminApi('query', '/services/{service}/openapi', 'get', {
               baseUrl,
               parameters: { path: { service: service.name } },
             }).queryKey,

@@ -4,14 +4,10 @@ import { useRestateContext } from '@restate/features-restate-context';
 import { FormFieldCheckbox, FormFieldInput } from '@restate/ui-form-field';
 import { RestateError } from '@restate/util-errors';
 import { useRegisterDeploymentContext } from './Context';
+import { formatList } from '@restate/util-intl';
 
 export const VERSION_ID_PATTERN =
   '(?!dp_)(?=.*[A-Za-z0-9])[A-Za-z0-9._\\-]{1,256}';
-
-function list(names: string[]) {
-  if (names.length <= 1) return names.join('');
-  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-}
 
 export function useCanSetVersion() {
   const { adminApiVersion } = useRestateContext();
@@ -93,6 +89,9 @@ export function VersionFields() {
               ? `${versionId} is already used by another deployment. Pick another ID, or delete that deployment first`
               : versionError.message;
           }
+          if (errors.validationDetails.valueMissing && existingVersionId) {
+            return `Version IDs can't be removed. Keep ${existingVersionId} or enter a new one`;
+          }
           if (errors.validationDetails.patternMismatch) {
             return versionId.startsWith('dp_')
               ? "Version IDs can't start with dp_"
@@ -140,7 +139,7 @@ export function VersionFields() {
               ? 'New invocations of its services run on it right away'
               : `${staysStaged ? 'It stays staged.' : "It'll be staged."} New invocations still run on the current latest${
                   soloServices.length > 0
-                    ? `, except for ${list(soloServices)}, which no other deployment serves`
+                    ? `, except for ${formatList(soloServices)}, which no other deployment serves`
                     : '. Requests with its version header run here'
                 }`}
           </span>

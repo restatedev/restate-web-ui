@@ -5,6 +5,7 @@ import { Badge } from '@restate/ui-badge';
 import { FormFieldSelect } from '@restate/ui-form-field';
 import { Icon, IconName } from '@restate/ui-icons';
 import { ListBoxItem } from '@restate/ui-listbox';
+import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 import { resolveDeploymentEndpoint } from './deploymentLabel';
 import { useDeploymentPairs } from './LatestRevisionDeployment';
@@ -17,17 +18,13 @@ const optionStyles = tv({
     name: 'flex min-w-0 flex-auto items-center gap-1.5',
     iconBox: 'h-6 w-6 shrink-0 rounded-md border bg-surface shadow-xs',
     icon: 'h-full w-full p-1',
-    address: 'min-w-0 truncate',
+    address: 'min-w-0',
     chip: 'max-w-[24ch] min-w-0 shrink-0 rounded-sm py-0.5',
     chipIcon: 'mr-0.5 shrink-0',
-    chipText: 'min-w-0 truncate',
+    chipText: 'min-w-0',
     revision: 'bg-surface',
   },
 });
-
-export function useHasDeploymentChoice(serviceName: string) {
-  return useDeploymentPairs(serviceName).pairs.length > 1;
-}
 
 function DeploymentOption({
   deploymentId,
@@ -59,13 +56,25 @@ function DeploymentOption({
               size="xs"
               className={styles.chipIcon()}
             />
-            <span className={styles.chipText()}>{tunnelName}</span>
+            <TruncateWithTooltip
+              hideCopy
+              containerClassName={styles.chipText()}
+            >
+              {tunnelName}
+            </TruncateWithTooltip>
           </Badge>
         )}
-        <span className={styles.address()}>{endpoint ?? deploymentId}</span>
+        <TruncateWithTooltip hideCopy containerClassName={styles.address()}>
+          {endpoint ?? deploymentId}
+        </TruncateWithTooltip>
         {deployment?.version_id && (
           <Badge size="xs" mono className={styles.chip()}>
-            <span className={styles.chipText()}>{deployment.version_id}</span>
+            <TruncateWithTooltip
+              hideCopy
+              containerClassName={styles.chipText()}
+            >
+              {deployment.version_id}
+            </TruncateWithTooltip>
           </Badge>
         )}
       </span>

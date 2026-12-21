@@ -36,10 +36,16 @@ export function getAffinityFailure(
     | 'invoked_by'
     | 'last_failure'
     | 'completion_failure'
+    | 'pinned_deployment_id'
+    | 'last_attempt_deployment_id'
   >,
 ): InvocationAffinity | undefined {
   const affinity = getInvocationAffinity(invocation);
-  if (affinity?.policy !== 'required') {
+  if (
+    affinity?.policy !== 'required' ||
+    invocation?.pinned_deployment_id === affinity.deploymentId ||
+    invocation?.last_attempt_deployment_id === affinity.deploymentId
+  ) {
     return undefined;
   }
   const message = invocation?.last_failure ?? invocation?.completion_failure;

@@ -52,6 +52,19 @@ describe('getAffinityFailure', () => {
     });
   });
 
+  it('skips an invocation that ran on its deployment and got the error of its call', () => {
+    expect(
+      getAffinityFailure({
+        affinity_policy: 'required',
+        affinity_deployment_id: 'dp_12oo0ATdMe4kpXlsKt2H5pT',
+        invoked_by: 'ingress',
+        pinned_deployment_id: 'dp_12oo0ATdMe4kpXlsKt2H5pT',
+        last_attempt_deployment_id: 'dp_12oo0ATdMe4kpXlsKt2H5pT',
+        completion_failure: FAILURE,
+      }),
+    ).toBeUndefined();
+  });
+
   it('skips a caller that only got the error of its call', () => {
     expect(
       getAffinityFailure({
