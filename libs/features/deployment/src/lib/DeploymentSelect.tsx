@@ -3,7 +3,7 @@ import { useListDeployments } from '@restate/data-access-admin-api-hooks';
 import { useRestateContext } from '@restate/features-restate-context';
 import { Badge } from '@restate/ui-badge';
 import { FormFieldSelect } from '@restate/ui-form-field';
-import { Icon } from '@restate/ui-icons';
+import { Icon, IconName } from '@restate/ui-icons';
 import { ListBoxItem } from '@restate/ui-listbox';
 import { tv } from '@restate/util-styles';
 import { resolveDeploymentEndpoint } from './deploymentLabel';
@@ -18,7 +18,9 @@ const optionStyles = tv({
     iconBox: 'h-6 w-6 shrink-0 rounded-md border bg-surface shadow-xs',
     icon: 'h-full w-full p-1',
     address: 'min-w-0 truncate',
-    version: 'max-w-[24ch] min-w-0 shrink-0 truncate rounded-sm py-0.5',
+    chip: 'max-w-[24ch] min-w-0 shrink-0 rounded-sm py-0.5',
+    chipIcon: 'mr-0.5 shrink-0',
+    chipText: 'min-w-0 truncate',
     revision: 'bg-surface',
   },
 });
@@ -43,7 +45,6 @@ function DeploymentOption({
     deployment,
     tunnel,
   );
-  const address = endpoint ?? deploymentId;
   const styles = optionStyles();
   return (
     <span className={styles.base()}>
@@ -51,12 +52,20 @@ function DeploymentOption({
         <span className={styles.iconBox()}>
           <Icon name={icon} tone="subtle" className={styles.icon()} />
         </span>
-        <span className={styles.address()}>
-          {tunnelName ? `@${tunnelName} ${address}` : address}
-        </span>
+        {tunnelName && (
+          <Badge size="xs" mono className={styles.chip()}>
+            <Icon
+              name={IconName.AtSign}
+              size="xs"
+              className={styles.chipIcon()}
+            />
+            <span className={styles.chipText()}>{tunnelName}</span>
+          </Badge>
+        )}
+        <span className={styles.address()}>{endpoint ?? deploymentId}</span>
         {deployment?.version_id && (
-          <Badge size="xs" mono className={styles.version()}>
-            {deployment.version_id}
+          <Badge size="xs" mono className={styles.chip()}>
+            <span className={styles.chipText()}>{deployment.version_id}</span>
           </Badge>
         )}
       </span>
