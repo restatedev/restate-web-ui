@@ -9,7 +9,7 @@ function Component() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <ListPageHeader icon={IconName.VirtualObject} title="Virtual Objects">
-        Stateful entities, one per key, updated one call at a time.{' '}
+        Stateful entities, one per key, updated by one invocation at a time.{' '}
         <Link
           href="https://docs.restate.dev/foundations/services#virtual-object"
           variant="secondary"
