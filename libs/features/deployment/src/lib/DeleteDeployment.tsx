@@ -39,7 +39,9 @@ export function DeleteDeployment() {
   const [deploymentEndpoint, setDeploymentEndpoint] = useState(
     getEndpoint(deployment),
   );
-  const { OnboardingGuide, baseUrl, tunnel } = useRestateContext();
+  const { OnboardingGuide, baseUrl, tunnel, adminApiVersion } =
+    useRestateContext();
+  const canPinDeployment = (adminApiVersion ?? 0) >= 6;
   const versionId = deployment?.version_id ?? undefined;
   const nextLatest = new Map<string, string[]>();
   const leftEmpty: string[] = [];
@@ -126,7 +128,10 @@ export function DeleteDeployment() {
               </TruncateWithTooltip>
             </code>
           </p>
-          {(versionId || nextLatest.size > 0 || leftEmpty.length > 0) && (
+          {(versionId ||
+            nextLatest.size > 0 ||
+            leftEmpty.length > 0 ||
+            canPinDeployment) && (
             <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
               {versionId && (
                 <li>
@@ -155,6 +160,12 @@ export function DeleteDeployment() {
                   {formatList(leftEmpty)}{' '}
                   {leftEmpty.length === 1 ? 'has' : 'have'} no other deployment
                   and will be removed
+                </li>
+              )}
+              {canPinDeployment && (
+                <li>
+                  Invocations that must run on it and haven&apos;t started yet
+                  won&apos;t be able to run
                 </li>
               )}
             </ul>

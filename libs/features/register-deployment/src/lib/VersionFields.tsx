@@ -78,6 +78,8 @@ export function VersionFields() {
           .every((id) => id === existing?.id)
       );
     });
+  const isOnlyDeployment =
+    soloServices.length > 0 && soloServices.length === (services ?? []).length;
 
   return (
     <div className="flex flex-col gap-4">
@@ -113,18 +115,31 @@ export function VersionFields() {
           <>
             <span slot="title">Version ID</span>
             <span slot="description" className="block text-0.5xs leading-5">
-              {existingVersionId
-                ? `A new ID renames this deployment. Requests with x-restate-deployment-version: ${existingVersionId} will then fail with 404`
-                : 'Optional. A unique ID, like greeter-v2. Use it in the version header to run requests on this deployment'}
+              {existingVersionId ? (
+                <>
+                  A new ID renames this deployment. Requests with{' '}
+                  <code className="wrap-anywhere">
+                    <span className="whitespace-nowrap">
+                      x-restate-deployment-version:
+                    </span>{' '}
+                    {existingVersionId}
+                  </code>{' '}
+                  will then fail with 404
+                </>
+              ) : (
+                'Optional. A unique ID, like greeter-v2. Use it in the version header to run requests on this deployment'
+              )}
             </span>
           </>
         }
       />
-      {staysLatest ? (
+      {staysLatest || isOnlyDeployment ? (
         <>
           <input type="hidden" name="latest" value="true" />
           <p className="text-0.5xs leading-5 text-muted">
-            It's the latest and stays the latest
+            {staysLatest
+              ? "It's the latest and stays the latest"
+              : "It'll be the latest, since no other deployment serves its services"}
           </p>
         </>
       ) : (
