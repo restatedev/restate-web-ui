@@ -12,6 +12,8 @@ import { ErrorBanner } from '@restate/ui-error';
 import { FormFieldInput } from '@restate/ui-form-field';
 import { FormEvent, useId, useState } from 'react';
 import { getEndpoint } from '@restate/data-access-admin-api-spec';
+import { useFeatures } from '@restate/data-access-admin-api';
+import { INVOCATION_AFFINITY_COLUMNS_FEATURE } from '@restate/data-access-query';
 import {
   useDeleteDeployment,
   useListDeployments,
@@ -27,6 +29,20 @@ import { useBreadcrumbs } from '@restate/ui-breadcrumbs';
 import { deploymentName } from './deploymentLabel';
 import { formatList } from '@restate/util-intl';
 
+export function useDeploymentAffinityWarning(count = 1) {
+  const { adminApiVersion } = useRestateContext();
+  const features = useFeatures();
+  if (
+    (adminApiVersion ?? 0) < 6 &&
+    !features.has(INVOCATION_AFFINITY_COLUMNS_FEATURE)
+  ) {
+    return null;
+  }
+  return count === 1
+    ? 'Invocations that require or prefer this deployment may never start'
+    : 'Invocations that require or prefer one of these deployments may never start';
+}
+
 export function DeleteDeployment() {
   const formId = useId();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -39,9 +55,8 @@ export function DeleteDeployment() {
   const [deploymentEndpoint, setDeploymentEndpoint] = useState(
     getEndpoint(deployment),
   );
-  const { OnboardingGuide, baseUrl, tunnel, adminApiVersion } =
-    useRestateContext();
-  const canPinDeployment = (adminApiVersion ?? 0) >= 6;
+  const { OnboardingGuide, baseUrl, tunnel } = useRestateContext();
+  const affinityWarning = useDeploymentAffinityWarning();
   const versionId = deployment?.version_id ?? undefined;
   const nextLatest = new Map<string, string[]>();
   const leftEmpty: string[] = [];
@@ -131,7 +146,7 @@ export function DeleteDeployment() {
           {(versionId ||
             nextLatest.size > 0 ||
             leftEmpty.length > 0 ||
-            canPinDeployment) && (
+            affinityWarning) && (
             <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
               {versionId && (
                 <li>
@@ -162,12 +177,7 @@ export function DeleteDeployment() {
                   and will be removed
                 </li>
               )}
-              {canPinDeployment && (
-                <li>
-                  Invocations that must run on it and haven&apos;t started yet
-                  won&apos;t be able to run
-                </li>
-              )}
+              {affinityWarning && <li>{affinityWarning}</li>}
             </ul>
           )}
           <Callout intent="warning" className="mt-4">

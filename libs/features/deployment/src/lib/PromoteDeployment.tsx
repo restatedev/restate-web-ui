@@ -1,12 +1,9 @@
-import { useEffect, useId, type FormEvent } from 'react';
+import { useId, type FormEvent } from 'react';
 import { Form, useSearchParams } from 'react-router';
-import { useQueryClient } from '@tanstack/react-query';
 import {
-  invalidateListServices,
   useListDeployments,
   usePromoteDeployment,
 } from '@restate/data-access-admin-api-hooks';
-import { useAdminBaseUrl } from '@restate/data-access-admin-api';
 import { useRestateContext } from '@restate/features-restate-context';
 import { Button, SubmitButton } from '@restate/ui-button';
 import {
@@ -46,9 +43,12 @@ export function promoteWording(isRollback: boolean) {
       };
 }
 
-export function usePromoteChanges(deploymentId?: string | null) {
-  const { data, isPending, isLatestPending } = useListDeployments({
-    refetchOnMount: false,
+export function usePromoteChanges(
+  deploymentId?: string | null,
+  { refetchOnMount = false }: { refetchOnMount?: false | 'always' } = {},
+) {
+  const { data, isPending, isLatestPending, error } = useListDeployments({
+    refetchOnMount,
   });
   const deployment = deploymentId
     ? data?.deployments.get(deploymentId)
@@ -71,7 +71,7 @@ export function usePromoteChanges(deploymentId?: string | null) {
   const isRollback =
     changing.length > 0 &&
     changing.every(({ direction }) => direction === 'back');
-  const isReady = Boolean(data?.roles);
+  const isReady = Boolean(deployment && data?.roles && !error);
   const isLoading = !isReady && (isPending || isLatestPending);
   return {
     deployment,
@@ -81,16 +81,29 @@ export function usePromoteChanges(deploymentId?: string | null) {
     isRollback,
     isReady,
     isLoading,
+    error,
   };
 }
 
 export function PromoteDeployment() {
-  const formId = useId();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const deploymentId = searchParams.get(PROMOTE_DEPLOYMENT_QUERY_PARAM);
+  return (
+    <QueryDialog query={PROMOTE_DEPLOYMENT_QUERY_PARAM}>
+      {deploymentId && (
+        <PromoteDeploymentContent
+          key={deploymentId}
+          deploymentId={deploymentId}
+        />
+      )}
+    </QueryDialog>
+  );
+}
+
+function PromoteDeploymentContent({ deploymentId }: { deploymentId: string }) {
+  const formId = useId();
+  const [, setSearchParams] = useSearchParams();
   const { tunnel } = useRestateContext();
-  const baseUrl = useAdminBaseUrl();
-  const queryClient = useQueryClient();
   const {
     deployment,
     data,
@@ -99,35 +112,27 @@ export function PromoteDeployment() {
     isRollback,
     isReady,
     isLoading,
-  } = usePromoteChanges(deploymentId);
+    error: loadError,
+  } = usePromoteChanges(deploymentId, { refetchOnMount: 'always' });
   const wording = promoteWording(isRollback);
-  const name = deploymentName(deployment, tunnel) ?? String(deploymentId);
-  const { mutate, isPending, error } = usePromoteDeployment(
-    String(deploymentId),
-    {
-      onSuccess() {
-        const names = formatList(changing.map(({ service }) => service));
-        showSuccessNotification(
-          isRollback && wording.action === 'Roll back'
-            ? `Rolled back ${names} to ${name}.`
-            : `${name} is now the latest for ${names}.`,
-        );
-        setSearchParams(
-          (old) => {
-            old.delete(PROMOTE_DEPLOYMENT_QUERY_PARAM);
-            return old;
-          },
-          { preventScrollReset: true },
-        );
-      },
+  const name = deploymentName(deployment, tunnel) ?? deploymentId;
+  const { mutate, isPending, error } = usePromoteDeployment(deploymentId, {
+    onSuccess() {
+      const names = formatList(changing.map(({ service }) => service));
+      showSuccessNotification(
+        isRollback && wording.action === 'Roll back'
+          ? `Rolled back ${names} to ${name}.`
+          : `${name} is now the latest for ${names}.`,
+      );
+      setSearchParams(
+        (old) => {
+          old.delete(PROMOTE_DEPLOYMENT_QUERY_PARAM);
+          return old;
+        },
+        { preventScrollReset: true },
+      );
     },
-  );
-
-  useEffect(() => {
-    if (deploymentId) {
-      void invalidateListServices(queryClient, baseUrl);
-    }
-  }, [deploymentId, queryClient, baseUrl]);
+  });
 
   const previousIds = Array.from(
     new Set(changing.map(({ fromId }) => fromId).filter(Boolean)),
@@ -145,113 +150,112 @@ export function PromoteDeployment() {
   const nameOf = (id?: string) =>
     id ? (deploymentName(data?.deployments.get(id), tunnel) ?? id) : '';
 
+  const canSubmit = isReady && changing.length > 0 && !isPending;
   const submitHandler = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!canSubmit) {
+      return;
+    }
     mutate({
-      parameters: { path: { deployment: String(deploymentId) } },
+      parameters: { path: { deployment: deploymentId } },
       body: { dry_run: false },
     });
   };
 
-  const isNoop = Boolean(deployment) && isReady && changing.length === 0;
+  const isNoop = isReady && changing.length === 0;
 
   return (
-    <QueryDialog query={PROMOTE_DEPLOYMENT_QUERY_PARAM}>
-      <DialogContent className="max-w-lg">
-        <div className="flex flex-col gap-3">
-          <DialogTitle>
-            {isNoop ? `${name} is already the latest` : wording.title(name)}
-          </DialogTitle>
-          {isNoop ? (
+    <DialogContent className="max-w-lg">
+      <div className="flex flex-col gap-3">
+        <DialogTitle>
+          {isNoop ? `${name} is already the latest` : wording.title(name)}
+        </DialogTitle>
+        {isNoop ? (
+          <p className="text-sm text-muted">
+            New invocations of all its services already run on it.
+          </p>
+        ) : isLoading ? (
+          <p className="text-sm text-muted">Loading deployment changes…</p>
+        ) : loadError ? (
+          <ErrorBanner error={loadError} />
+        ) : !isReady ? (
+          <p className="text-sm text-muted">
+            This deployment is no longer registered.
+          </p>
+        ) : (
+          <>
             <p className="text-sm text-muted">
-              New invocations of all its services already run on it.
+              New invocations of these services will run on {name}
+              {isRollback ? ' again' : ''}:
             </p>
-          ) : !isReady ? (
-            <>
-              <p className="text-sm text-muted">
-                New invocations of all its services will run on {name}.
-              </p>
-              {!isLoading && (
-                <p className="text-sm text-muted">
-                  Couldn&apos;t load the current latest deployments, so the
-                  changes can&apos;t be listed.
-                </p>
-              )}
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-muted">
-                New invocations of these services will run on {name}
-                {isRollback ? ' again' : ''}:
-              </p>
-              <ul className="flex flex-col divide-y divide-default rounded-xl border bg-surface px-3">
-                {changes.map((change) => (
-                  <li
-                    key={change.service}
-                    className="flex min-w-0 items-center gap-3 py-2"
+            <ul className="flex flex-col divide-y divide-default rounded-xl border bg-surface px-3">
+              {changes.map((change) => (
+                <li
+                  key={change.service}
+                  className="flex min-w-0 items-center gap-3 py-2"
+                >
+                  <span className="max-w-[60%] shrink-0 truncate text-sm font-medium text-secondary">
+                    {change.service}
+                  </span>
+                  <span className="ml-auto flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                    {change.direction === 'none' ? (
+                      'already the latest'
+                    ) : (
+                      <>
+                        <TruncateWithTooltip
+                          hideCopy
+                          containerClassName="min-w-0"
+                        >
+                          {change.direction === 'back' ? 'back from' : 'from'}{' '}
+                          {nameOf(change.fromId)}
+                        </TruncateWithTooltip>
+                        {change.fromRevision !== undefined && (
+                          <Revision revision={change.fromRevision} />
+                        )}
+                      </>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-sm text-muted">
+              In-flight invocations finish on the deployment they started on.
+              {previousName &&
+                (isRollback
+                  ? ` To undo, promote ${previousName} again.`
+                  : ` To undo, roll back to ${previousName}.`)}
+            </p>
+          </>
+        )}
+        <Form id={formId} onSubmit={submitHandler}>
+          <DialogFooter>
+            <div className="flex flex-col gap-2">
+              {error && <ErrorBanner errors={[error]} />}
+              <div className="flex gap-2">
+                <DialogClose>
+                  <Button
+                    variant="secondary"
+                    className="flex-auto"
+                    disabled={isPending}
                   >
-                    <span className="max-w-[60%] shrink-0 truncate text-sm font-medium text-secondary">
-                      {change.service}
-                    </span>
-                    <span className="ml-auto flex min-w-0 items-center gap-1.5 text-xs text-muted">
-                      {change.direction === 'none' ? (
-                        'already the latest'
-                      ) : (
-                        <>
-                          <TruncateWithTooltip
-                            hideCopy
-                            containerClassName="min-w-0"
-                          >
-                            {change.direction === 'back' ? 'back from' : 'from'}{' '}
-                            {nameOf(change.fromId)}
-                          </TruncateWithTooltip>
-                          {change.fromRevision !== undefined && (
-                            <Revision revision={change.fromRevision} />
-                          )}
-                        </>
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <p className="text-sm text-muted">
-                In-flight invocations finish on the deployment they started on.
-                {previousName &&
-                  (isRollback
-                    ? ` To undo, promote ${previousName} again.`
-                    : ` To undo, roll back to ${previousName}.`)}
-              </p>
-            </>
-          )}
-          <Form id={formId} onSubmit={submitHandler}>
-            <DialogFooter>
-              <div className="flex flex-col gap-2">
-                {error && <ErrorBanner errors={[error]} />}
-                <div className="flex gap-2">
-                  <DialogClose>
-                    <Button
-                      variant="secondary"
-                      className="flex-auto"
-                      disabled={isPending}
-                    >
-                      {isNoop ? 'Close' : 'Cancel'}
-                    </Button>
-                  </DialogClose>
-                  {!isNoop && (
-                    <SubmitButton
-                      form={formId}
-                      className="flex-auto"
-                      disabled={!deployment}
-                    >
-                      {wording.action}
-                    </SubmitButton>
-                  )}
-                </div>
+                    {isNoop ? 'Close' : 'Cancel'}
+                  </Button>
+                </DialogClose>
+                {!isNoop && (
+                  <SubmitButton
+                    form={formId}
+                    className="flex-auto"
+                    disabled={!canSubmit}
+                    isPending={isPending}
+                  >
+                    {wording.action}
+                  </SubmitButton>
+                )}
               </div>
-            </DialogFooter>
-          </Form>
-        </div>
-      </DialogContent>
-    </QueryDialog>
+            </div>
+          </DialogFooter>
+        </Form>
+      </div>
+    </DialogContent>
   );
 }

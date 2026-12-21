@@ -104,7 +104,7 @@ function computeLatestDeployments(
       !canGuessHighest &&
       serverRevision !== undefined &&
       serverDeploymentId !== undefined &&
-      serviceData.revisionsSet.has(serverRevision);
+      serviceData.deployments[serverRevision]?.includes(serverDeploymentId);
     if (!isKnown && !canGuessHighest) {
       isComplete = false;
       services.set(serviceName, serviceData);

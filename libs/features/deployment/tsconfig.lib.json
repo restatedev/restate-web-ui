@@ -38,9 +38,6 @@
   "include": ["src/**/*.js", "src/**/*.jsx", "src/**/*.ts", "src/**/*.tsx"],
   "references": [
     {
-      "path": "../../data-access/admin-api/tsconfig.lib.json"
-    },
-    {
       "path": "../../ui/dropdown/tsconfig.lib.json"
     },
     {
@@ -87,6 +84,12 @@
     },
     {
       "path": "../../data-access/admin-api-hooks/tsconfig.lib.json"
+    },
+    {
+      "path": "../../data-access/query/tsconfig.lib.json"
+    },
+    {
+      "path": "../../data-access/admin-api/tsconfig.lib.json"
     },
     {
       "path": "../../data-access/admin-api-spec/tsconfig.lib.json"

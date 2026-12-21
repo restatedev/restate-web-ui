@@ -68,55 +68,81 @@ describe('service catalog refresh', () => {
     );
   }
 
-  it('keeps the cleanup list pending until the catalog is fetched again', async () => {
-    let gate: Promise<void> = Promise.resolve();
-    let latest = { revision: 3, deployment_id: 'dp_3' };
-    fetchApi.mockImplementation(async (path: string) => {
-      if (path === '/query') {
-        await gate;
-        return { rows: [{ name: 'Greeter', ty: 'service', ...latest }] };
-      }
-      if (path === '/deployments') {
-        return {
-          deployments: [1, 2, 3].map((revision) => ({
-            id: `dp_${revision}`,
-            services: [{ name: 'Greeter', revision }],
-          })),
-        };
-      }
-      if (path === '/query/deployments/drained') {
-        return { deployment_ids: ['dp_2', 'dp_3'] };
-      }
-      return { services: [] };
-    });
+  it.each(['catalog', 'fallback', 'failure'])(
+    'waits for fresh latest revisions before cleanup (%s)',
+    async (source) => {
+      let gate: Promise<void> = Promise.resolve();
+      let latest = { revision: 3, deployment_id: 'dp_3' };
+      fetchApi.mockImplementation(async (path: string) => {
+        if (path === '/query') {
+          if (source !== 'catalog' && latest.revision === 1) {
+            throw new Error('Catalog unavailable');
+          }
+          await gate;
+          return { rows: [{ name: 'Greeter', ty: 'service', ...latest }] };
+        }
+        if (path === '/services') {
+          await gate;
+          if (source === 'failure') {
+            throw new Error('Services unavailable');
+          }
+          return {
+            services: [
+              { name: 'Greeter', ty: 'Service', handlers: [], ...latest },
+            ],
+          };
+        }
+        if (path === '/deployments') {
+          return {
+            deployments: [1, 2, 3].map((revision) => ({
+              id: `dp_${revision}`,
+              services: [{ name: 'Greeter', revision }],
+            })),
+          };
+        }
+        if (path === '/query/deployments/drained') {
+          return { deployment_ids: ['dp_2', 'dp_3'] };
+        }
+        return { services: [] };
+      });
 
-    const warmUp = renderHook(() => useListDeployments(), { wrapper });
-    await waitFor(() =>
-      expect(warmUp.result.current.data?.roles).toBeDefined(),
-    );
-    warmUp.unmount();
+      const warmUp = renderHook(() => useListDeployments(), { wrapper });
+      await waitFor(() =>
+        expect(warmUp.result.current.data?.roles).toBeDefined(),
+      );
+      warmUp.unmount();
 
-    latest = { revision: 1, deployment_id: 'dp_1' };
-    let release = () => undefined as void;
-    gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const { result } = renderHook(
-      () => useListDrainedDeployments({ refetchOnMount: 'always' }),
-      { wrapper },
-    );
-    await waitFor(() =>
-      expect(
-        client.getQueryData(['/query/deployments/drained', 'get', undefined]),
-      ).toBeDefined(),
-    );
-    expect(result.current.isPending).toBe(true);
-    expect(result.current.data).toBeUndefined();
+      client.setQueryData(['/services', 'get', undefined], {
+        services: [{ name: 'Greeter', ty: 'Service', handlers: [], ...latest }],
+      });
+      latest = { revision: 1, deployment_id: 'dp_1' };
+      let release = () => undefined as void;
+      gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const { result } = renderHook(
+        () => useListDrainedDeployments({ refetchOnMount: 'always' }),
+        { wrapper },
+      );
+      await waitFor(() =>
+        expect(
+          client.getQueryData(['/query/deployments/drained', 'get', undefined]),
+        ).toBeDefined(),
+      );
+      expect(result.current.isPending).toBe(true);
+      expect(result.current.data).toBeUndefined();
 
-    await act(async () => release());
-    await waitFor(() => expect(result.current.isPending).toBe(false));
-    expect(Array.from(result.current.data ?? [])).toEqual([]);
-  });
+      await act(async () => release());
+      await waitFor(() => expect(result.current.isPending).toBe(false));
+      if (source === 'failure') {
+        expect(result.current.error?.message).toBe('Services unavailable');
+        expect(result.current.data).toBeUndefined();
+      } else {
+        expect(result.current.error).toBeNull();
+        expect(result.current.data).toEqual(new Set());
+      }
+    },
+  );
 
   it('gives every caller of useListDeployments the same data', async () => {
     fetchApi.mockImplementation(async (path: string) => {

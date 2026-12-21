@@ -25,6 +25,7 @@ vi.mock('@restate/data-access-admin-api-hooks', () => ({
 }));
 
 vi.mock('@restate/features-deployment', () => ({
+  useDeploymentAffinityWarning: () => null,
   Deployment: ({ deploymentId }: { deploymentId: string }) => (
     <div>{deploymentId}</div>
   ),

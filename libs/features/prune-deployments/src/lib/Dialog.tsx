@@ -2,7 +2,10 @@ import {
   useListDeployments,
   useListDrainedDeployments,
 } from '@restate/data-access-admin-api-hooks';
-import { Deployment } from '@restate/features-deployment';
+import {
+  Deployment,
+  useDeploymentAffinityWarning,
+} from '@restate/features-deployment';
 import { Callout } from '@restate/ui-callout';
 import { Button, SubmitButton } from '@restate/ui-button';
 import {
@@ -27,7 +30,6 @@ import {
 import { PruneDeploymentsProgressBar } from './PruneDeploymentsProgressBar';
 import { useDeleteDeployments } from './useDeleteDeployments';
 import { Skeleton } from '@restate/ui-loading';
-import { useRestateContext } from '@restate/features-restate-context';
 
 const INITIAL_VISIBLE_DEPLOYMENTS = 25;
 const VISIBLE_DEPLOYMENTS_STEP = 25;
@@ -184,8 +186,6 @@ function DeleteDeploymentsDialogContent({
   onSuccessClose: VoidFunction;
 }) {
   const queryClient = useQueryClient();
-  const { adminApiVersion } = useRestateContext();
-  const canPinDeployment = (adminApiVersion ?? 0) >= 6;
   const {
     data: drainedDeploymentIds = new Set(),
     isPending: isDrainedPending,
@@ -209,6 +209,9 @@ function DeleteDeploymentsDialogContent({
   const availableDeploymentIds = isSelectedMode
     ? selectedDeploymentIds
     : Array.from(drainedDeploymentIds);
+  const affinityWarning = useDeploymentAffinityWarning(
+    availableDeploymentIds.length,
+  );
   const isLoading = isDrainedPending || isDeploymentsPending;
   const loadError = drainedDeploymentsError ?? deploymentsError;
   const activeDeploymentIds = isSelectedMode
@@ -228,6 +231,9 @@ function DeleteDeploymentsDialogContent({
 
   const submitHandler = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!canSubmit) {
+      return;
+    }
     const result = await deleteDeployments.mutateAsync(availableDeploymentIds);
 
     await Promise.all([
@@ -300,7 +306,7 @@ function DeleteDeploymentsDialogContent({
                   )}{' '}
                   This removes the deployment registrations from Restate.
                 </p>
-                {(namedCount > 0 || canPinDeployment) && (
+                {(namedCount > 0 || affinityWarning) && (
                   <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
                     {namedCount > 0 && (
                       <li>
@@ -313,15 +319,7 @@ function DeleteDeploymentsDialogContent({
                         will fail with 404
                       </li>
                     )}
-                    {canPinDeployment && (
-                      <li>
-                        Invocations that must run on{' '}
-                        {availableDeploymentIds.length === 1
-                          ? 'it'
-                          : 'one of them'}{' '}
-                        and haven&apos;t started yet won&apos;t be able to run
-                      </li>
-                    )}
+                    {affinityWarning && <li>{affinityWarning}</li>}
                   </ul>
                 )}
                 {activeDeploymentIds.length > 0 && (

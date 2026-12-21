@@ -363,16 +363,20 @@ export function useServiceCatalog({
     select: serviceCatalogSelector,
     refetchOnMount,
   });
-  const fullServices = useListServices({ enabled: catalog.isError });
-  const data =
-    catalog.data ?? (fullServices.isSuccess ? fullServices.data : undefined);
+  const fullServices = useListServices({
+    enabled: catalog.isError,
+    refetchOnMount,
+  });
+  const source = catalog.isError ? fullServices : catalog;
+  const isPending =
+    source.isPending ||
+    (refetchOnMount === 'always' && !source.isFetchedAfterMount);
 
   return {
-    data: data ?? EMPTY_SERVICE_SUMMARIES,
-    isPending: !data && !(catalog.isError && fullServices.isError),
-    isSuccess: Boolean(data),
-    error: catalog.isError ? fullServices.error : null,
-    isFetchedAfterMount: catalog.isFetchedAfterMount,
+    data: source.data ?? EMPTY_SERVICE_SUMMARIES,
+    isPending,
+    isSuccess: source.isSuccess && !isPending,
+    error: isPending ? null : source.error,
   };
 }
 
@@ -380,13 +384,14 @@ export function useListDeployments(options?: ListDeploymentsOptions) {
   const apiEnabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
   const queryOptions = getListDeploymentsQueryOptions(baseUrl, options);
+  const needsFreshData = options?.refetchOnMount === 'always';
   const {
     data: latestByService,
     isPending: isCatalogPending,
     isSuccess: isCatalogReady,
-    isFetchedAfterMount: isLatestFetchedAfterMount,
+    error: catalogError,
   } = useServiceCatalog({
-    refetchOnMount: options?.refetchOnMount === 'always' ? 'always' : undefined,
+    refetchOnMount: needsFreshData ? 'always' : undefined,
   });
   const { adminApiVersion } = useRestateContext();
   const canGuessHighest = adminApiVersion !== undefined && adminApiVersion < 6;
@@ -399,14 +404,27 @@ export function useListDeployments(options?: ListDeploymentsOptions) {
     isCatalogReady,
     canGuessHighest,
   });
+  const isLatestPending = !canGuessHighest && isCatalogPending;
+  const isPending =
+    results.isPending ||
+    !apiEnabled ||
+    (needsFreshData && (!results.isFetchedAfterMount || isLatestPending));
+  const error =
+    results.error ??
+    (needsFreshData && !isPending && !data?.roles
+      ? (catalogError ??
+        new Error(
+          'Could not determine the latest deployments. Reopen this dialog to try again.',
+        ))
+      : null);
 
   return {
     ...results,
-    data,
+    data: needsFreshData && (isPending || error) ? undefined : data,
     queryKey: queryOptions.queryKey,
-    isPending: results.isPending || !apiEnabled,
-    isLatestPending: isCatalogPending,
-    isLatestFetchedAfterMount,
+    isPending,
+    isLatestPending,
+    error,
   };
 }
 
@@ -479,8 +497,7 @@ export function useListDrainedDeployments(
     data: deployments,
     isPending: isDeploymentsPending,
     isLatestPending,
-    isFetchedAfterMount: isDeploymentsFresh,
-    isLatestFetchedAfterMount: isLatestFresh,
+    error: deploymentsError,
   } = useListDeployments({
     enabled: options?.enabled !== false,
     refetchOnMount: needsFreshData ? 'always' : undefined,
@@ -496,18 +513,18 @@ export function useListDrainedDeployments(
       ),
     );
   }, [results.data, deployments?.roles]);
-  const isStale =
-    needsFreshData &&
-    !(results.isFetchedAfterMount && isDeploymentsFresh && isLatestFresh);
+  const isPending =
+    results.isPending ||
+    isDeploymentsPending ||
+    (!deployments?.roles && isLatestPending) ||
+    (needsFreshData && !results.isFetchedAfterMount);
+  const error = results.error ?? deploymentsError;
 
   return {
     ...results,
-    data: isStale ? undefined : data,
-    isPending:
-      results.isPending ||
-      isDeploymentsPending ||
-      (!deployments?.roles && isLatestPending) ||
-      isStale,
+    data: needsFreshData && (isPending || error) ? undefined : data,
+    isPending,
+    error,
     queryKey: queryOptions.queryKey,
   };
 }

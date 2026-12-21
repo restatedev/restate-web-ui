@@ -112,6 +112,18 @@ describe('withLatestDeployments', () => {
     expect(result?.roles).toBeUndefined();
   });
 
+  it('rejects a catalog revision that belongs to a different deployment', () => {
+    const result = withLatestDeployments(
+      data,
+      new Map([
+        ['Greeter', { deployment_id: 'dp_other', revision: 2 }],
+        ['Recommendations', { deployment_id: 'dp_v2', revision: 1 }],
+      ]),
+      READY,
+    );
+    expect(result?.roles).toBeUndefined();
+  });
+
   it('uses the highest revision on servers without promote', () => {
     const result = withLatestDeployments(data, new Map(), {
       isCatalogReady: false,
