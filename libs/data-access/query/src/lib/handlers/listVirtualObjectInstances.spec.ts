@@ -18,19 +18,19 @@ function createContext(
   return { context: { query, features } as unknown as QueryContext, query };
 }
 
-const lockHolders = (services: string, condition = '') =>
-  `SELECT id FROM sys_vqueues WHERE stage = 'inbox' AND has_lock = true${condition} AND target_service_name IN (${services})`;
+const RANK =
+  'CASE WHEN num_running > 0 THEN 5 WHEN num_inbox > 0 AND holder_backs_off = 1 THEN 4 WHEN num_paused > 0 THEN 3 WHEN num_suspended > 0 THEN 2 WHEN num_inbox > 0 THEN 1 ELSE 0 END';
 
-const rankOf = (services: string) =>
-  `CASE WHEN num_running > 0 THEN 5 WHEN num_inbox > 0 AND id IN (${lockHolders(services, " AND status = 'backing-off'")}) THEN 4 WHEN num_paused > 0 THEN 3 WHEN num_suspended > 0 THEN 2 WHEN num_inbox > 0 THEN 1 ELSE 0 END`;
+const INBOX =
+  'num_inbox - CASE WHEN num_inbox > 0 AND holder_queue_id IS NOT NULL THEN 1 ELSE 0 END AS inbox';
 
-const inboxOf = (services: string) =>
-  `num_inbox - CASE WHEN num_inbox > 0 AND id IN (${lockHolders(services)}) THEN 1 ELSE 0 END AS inbox`;
+const lockHolders = (services: string) =>
+  `SELECT id AS holder_queue_id, MAX(CASE WHEN status = 'backing-off' THEN 1 ELSE 0 END) AS holder_backs_off FROM sys_vqueues WHERE stage = 'inbox' AND has_lock = true AND target_service_name IN (${services}) GROUP BY id`;
 
 const vqueueRows = ({
   services,
-  rank = rankOf(services),
-  inbox = inboxOf(services),
+  rank = RANK,
+  inbox = INBOX,
   columns = '',
   conditions = '',
   limitKey = '',
@@ -43,6 +43,7 @@ const vqueueRows = ({
   limitKey?: string;
 }) => `SELECT lock_name, scope, ${limitKey}${rank} AS status_rank, ${inbox}, last_enqueued_at${columns}
       FROM sys_vqueue_meta
+      LEFT JOIN (${lockHolders(services)}) ON id = holder_queue_id
       WHERE service_name IN (${services})
         AND lock_name IS NOT NULL
         AND num_inbox + num_running + num_suspended + num_paused + num_finished > 0${conditions}`;
@@ -566,7 +567,7 @@ describe('listVirtualObjectInstances', () => {
     expect(last.nextCursor).toBeUndefined();
   });
 
-  it('reads the lock holders that wait in the inbox in the same query', async () => {
+  it('joins the lock holders that wait in the inbox in the same query', async () => {
     const queuesSql = async (features: Set<string>) => {
       const { context, query } = createContext({}, features);
       await listVirtualObjectInstances.call(context, { services: ['Cart'] });
@@ -576,14 +577,12 @@ describe('listVirtualObjectInstances', () => {
     const onV2 = await queuesSql(new Set([QUERY_ENGINE_V2_DEFAULT_FEATURE]));
 
     expect(withoutTargetColumns).toContain(
-      "AND id IN (SELECT id FROM sys_vqueues WHERE stage = 'inbox' AND has_lock = true AND status = 'backing-off') THEN 4",
-    );
-    expect(withoutTargetColumns).toContain(
-      "AND id IN (SELECT id FROM sys_vqueues WHERE stage = 'inbox' AND has_lock = true) THEN 1 ELSE 0 END AS inbox",
+      "LEFT JOIN (SELECT id AS holder_queue_id, MAX(CASE WHEN status = 'backing-off' THEN 1 ELSE 0 END) AS holder_backs_off FROM sys_vqueues WHERE stage = 'inbox' AND has_lock = true GROUP BY id) ON id = holder_queue_id",
     );
     expect(onV2).toContain(
-      "AND id IN (SELECT vqueue_id FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND has_lock = true AND status = 'backing-off') THEN 4",
+      "LEFT JOIN (SELECT vqueue_id AS holder_queue_id, MAX(CASE WHEN status = 'backing-off' THEN 1 ELSE 0 END) AS holder_backs_off FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND has_lock = true GROUP BY vqueue_id) ON id = holder_queue_id",
     );
+    expect(withoutTargetColumns).not.toMatch(/\bIN \(SELECT/);
   });
 
   it('sends no query without services', async () => {
