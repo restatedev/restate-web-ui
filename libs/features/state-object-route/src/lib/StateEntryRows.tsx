@@ -38,7 +38,6 @@ export interface StateEntryRowsProps {
   serviceKey: string;
   scope?: string;
   columns: PanelTableColumn[];
-  onFilter?: (stateKey: string, value: string) => void;
 }
 
 export function StateEntryRows({
@@ -47,7 +46,6 @@ export function StateEntryRows({
   serviceKey,
   scope,
   columns,
-  onFilter,
 }: StateEntryRowsProps) {
   const s = styles();
   const setEditState = useEditStateContext();
@@ -96,7 +94,6 @@ export function StateEntryRows({
         object,
         columns,
         codecOptions,
-        onFilter,
         query.dataUpdatedAt,
         query.error,
         query.hasNextPage,
@@ -132,10 +129,6 @@ export function StateEntryRows({
                         row={object}
                         codecOptions={codecOptions}
                         serviceName={service}
-                        onFilter={
-                          onFilter &&
-                          ((value) => onFilter(row.entry.name, value))
-                        }
                         onEdit={() =>
                           setEditState({
                             isEditing: true,

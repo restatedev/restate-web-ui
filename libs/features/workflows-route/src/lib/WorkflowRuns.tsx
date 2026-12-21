@@ -26,7 +26,6 @@ import {
   StateRowKey,
   useServiceNav,
   useStatusNav,
-  withStateValueFilter,
   writeObjectFilters,
 } from '@restate/features-state-object-route';
 import {
@@ -294,11 +293,6 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
       }),
     [baseUrl, searchString],
   );
-  const filterByValue = useCallback(
-    (stateKey: string, value: string) =>
-      applyFilters(withStateValueFilter(committedFilters, stateKey, value)),
-    [applyFilters, committedFilters],
-  );
   const findRuns = useFindWorkflowRuns();
   const [isOpening, setIsOpening] = useState(false);
   const openRequestRef = useRef(0);
@@ -483,7 +477,6 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                           serviceKey={row.key}
                           scope={row.scope}
                           columns={tableColumns}
-                          onFilter={filterByValue}
                         />
                       );
                     }}

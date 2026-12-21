@@ -8,10 +8,6 @@ import { ErrorBanner } from '@restate/ui-error';
 import { DropdownItem, DropdownSection } from '@restate/ui-dropdown';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Spinner, Skeleton } from '@restate/ui-loading';
-import {
-  base64ToUint8Array,
-  uint8ArrayToUtf8OrByteArray,
-} from '@restate/util-binary';
 import { formatBytes } from '@restate/util-intl';
 import {
   Popover,
@@ -1012,22 +1008,6 @@ function StateEntryCell({
   return <Cell />;
 }
 
-const MAX_FILTER_VALUE_LENGTH = 200;
-
-function toFilterValue(base64Value?: string) {
-  if (!base64Value) return undefined;
-  const text = uint8ArrayToUtf8OrByteArray(base64ToUint8Array(base64Value));
-  if (typeof text !== 'string') return undefined;
-  let value = text;
-  try {
-    const parsed: unknown = JSON.parse(text);
-    if (typeof parsed === 'string') value = parsed;
-  } catch {
-    value = text;
-  }
-  return value && value.length <= MAX_FILTER_VALUE_LENGTH ? value : undefined;
-}
-
 export function StateValuePreview({
   name,
   value,
@@ -1035,7 +1015,6 @@ export function StateValuePreview({
   row,
   codecOptions,
   serviceName,
-  onFilter,
   onEdit,
 }: {
   name: string;
@@ -1044,7 +1023,6 @@ export function StateValuePreview({
   row: StateObjectRecord;
   codecOptions?: RestateCodecOptions;
   serviceName: string;
-  onFilter?: (value: string) => void;
   onEdit: VoidFunction;
 }) {
   const portalId = useId();
@@ -1068,8 +1046,6 @@ export function StateValuePreview({
   }, [name, valueQuery.data]);
   const resolvedValue = value ?? fetchedValue;
   const isValueLoaded = resolvedValue !== undefined;
-  const filterValue =
-    onFilter && isOpen ? toFilterValue(resolvedValue) : undefined;
   const stateCodecOptions = {
     ...codecOptions,
     key: row.key,
@@ -1118,15 +1094,6 @@ export function StateValuePreview({
                 </TruncateWithTooltip>
               </span>
               <Portal id={portalId} className="mr-1 ml-auto shrink-0" />
-              {onFilter && filterValue !== undefined && (
-                <PopoverButton
-                  onClick={() => onFilter(filterValue)}
-                  variant="secondary"
-                  className="flex shrink-0 items-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-normal"
-                >
-                  Filter by this value
-                </PopoverButton>
-              )}
               <PopoverButton
                 onClick={onEdit}
                 variant="secondary"

@@ -49,19 +49,6 @@ export function createStateFilter(
   );
 }
 
-export function withStateValueFilter(
-  clauses: QueryClause<QueryClauseType>[],
-  stateKey: string,
-  value: string,
-) {
-  return [
-    ...clauses.filter(
-      ({ type, fieldValue }) => type !== 'KEY_VALUE' || fieldValue !== stateKey,
-    ),
-    createStateFilter(stateKey, { operation: 'EQUALS', value }),
-  ];
-}
-
 export function readStateFilters(searchParams: URLSearchParams) {
   return Array.from(searchParams).flatMap(([param, value]) => {
     const stateKey = param.slice(STATE_FILTER_PREFIX.length);

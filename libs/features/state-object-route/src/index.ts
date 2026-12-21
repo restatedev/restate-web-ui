@@ -20,7 +20,6 @@ export {
   stateFilterSchema,
   toIdentityFilterItems,
   toStateFilterItems,
-  withStateValueFilter,
 } from './lib/stateFilters';
 export {
   getFilteredObject,

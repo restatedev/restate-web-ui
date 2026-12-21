@@ -21,7 +21,6 @@ import {
   StateRowKey,
   useServiceNav,
   useStatusNav,
-  withStateValueFilter,
   writeObjectFilters,
 } from '@restate/features-state-object-route';
 import {
@@ -302,11 +301,6 @@ export function VirtualObjectInstances({
       }),
     [baseUrl, searchString],
   );
-  const filterByValue = useCallback(
-    (stateKey: string, value: string) =>
-      applyFilters(withStateValueFilter(committedFilters, stateKey, value)),
-    [applyFilters, committedFilters],
-  );
   const findObjects = useFindVirtualObjects();
   const [isOpening, setIsOpening] = useState(false);
   const openRequestRef = useRef(0);
@@ -491,7 +485,6 @@ export function VirtualObjectInstances({
                           serviceKey={row.key}
                           scope={row.scope}
                           columns={tableColumns}
-                          onFilter={filterByValue}
                         />
                       );
                     }}
