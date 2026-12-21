@@ -26,10 +26,7 @@ function resolveCodecDeployment(
   }
 
   const serviceData = listDeployments?.services.get(service);
-  const latestRevision = serviceData?.sortedRevisions[0];
-  const fallback = latestRevision
-    ? serviceData?.deployments[latestRevision]?.[0]
-    : undefined;
+  const fallback = serviceData?.latestDeploymentId;
 
   if (!fallback) {
     return { deploymentId, didFallback: false };

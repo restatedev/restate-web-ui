@@ -1,48 +1,87 @@
 import { useMemo } from 'react';
 import {
+  useDeploymentDetails,
   useServiceDetails,
   useServiceOpenApi,
 } from '@restate/data-access-admin-api-hooks';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
+  contractForHandlers,
   parseServiceContract,
   type OpenApiDocument,
   type RestateHandlerKind,
   type RestateServiceType,
 } from '@restate/util-openapi';
 
-export function useServiceContract(service?: string | null) {
+export function useServiceContract(
+  service?: string | null,
+  deploymentId?: string,
+) {
   const enabled = typeof service === 'string' && service.length > 0;
   const { data, error, refetch, isFetching, isPending } = useServiceOpenApi(
     String(service),
     { enabled },
   );
-  const { data: details } = useServiceDetails(String(service), {
+  const {
+    data: details,
+    error: detailsError,
+    isPending: detailsPending,
+  } = useServiceDetails(String(service), {
     enabled,
     refetchOnMount: false,
   });
+  const isPicked = enabled && Boolean(deploymentId);
+  const deployment = useDeploymentDetails(String(deploymentId), {
+    enabled: isPicked,
+    refetchOnMount: false,
+  });
+  const picked = isPicked
+    ? deployment.data?.services.find(({ name }) => name === service)
+    : undefined;
+  const keyMismatch =
+    picked &&
+    details &&
+    (picked.ty === 'Service') !== (details.ty === 'Service');
   const { ingressUrl } = useRestateContext();
 
-  const contract = useMemo(
-    () => (data ? parseServiceContract(data as OpenApiDocument) : undefined),
-    [data],
-  );
+  const contract = useMemo(() => {
+    const parsed = data
+      ? parseServiceContract(data as OpenApiDocument)
+      : undefined;
+    if (!parsed || !isPicked) {
+      return parsed;
+    }
+    if (!picked || !details || keyMismatch || deployment.error) {
+      return undefined;
+    }
+    return contractForHandlers(parsed, picked.handlers, details.handlers);
+  }, [data, details, isPicked, keyMismatch, picked, deployment.error]);
   const handlerKinds = useMemo(
     () =>
       new Map<string, RestateHandlerKind | undefined>(
-        details?.handlers.map(({ name, ty }) => [name, ty ?? undefined]) ?? [],
+        (picked ?? details)?.handlers.map(({ name, ty }) => [
+          name,
+          ty ?? undefined,
+        ]) ?? [],
       ),
-    [details],
+    [details, picked],
   );
 
   return {
     contract,
-    serviceType: details?.ty as RestateServiceType | undefined,
+    deploymentVersionId: deployment.data?.version_id,
+    serviceType: (picked ?? details)?.ty as RestateServiceType | undefined,
     handlerKinds,
     ingressUrl: ingressUrl || contract?.serverUrl || '',
-    error,
+    error: keyMismatch
+      ? new Error(
+          `This deployment and Latest differ on whether ${service} requires a key. Choose another deployment.`,
+        )
+      : (error ?? (isPicked ? (deployment.error ?? detailsError) : null)),
     refetch,
     isFetching,
-    isPending: enabled && isPending,
+    isPending:
+      (enabled && isPending) ||
+      (isPicked && (deployment.isPending || detailsPending)),
   };
 }

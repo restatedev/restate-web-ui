@@ -19,6 +19,7 @@ import {
   HandlerRail,
   HandlerSwitcher,
   LoadingState,
+  type PickedDeployment,
   SchemaView,
   targetStyles,
   TOOL_LABEL,
@@ -29,6 +30,7 @@ import {
   AdvancedFields,
   AdvancedToggle,
   ApiKeyField,
+  DeploymentField,
   InputField,
   isRunMode,
   KeyFields,
@@ -42,6 +44,7 @@ import { Hint, runHint } from './floating';
 import { RunResult } from './outcome';
 import { useHandlerRun, useOperationRun } from './useHandlerRun';
 import { Heading } from '@restate/ui-heading';
+import { DeploymentSelect } from '@restate/features-deployment';
 
 export interface PlaygroundProps {
   service: string;
@@ -59,12 +62,33 @@ export function Playground(props: PlaygroundProps) {
     props.onSelect,
   );
   const { contract, handler, tool } = loaded;
-  if (!contract || (!handler && !tool)) {
+  if (loaded.isUnavailable || !contract || (!handler && !tool)) {
     return (
       <LoadingState
         error={loaded.error}
         isPending={loaded.isPending}
         actions={props.headerActions}
+        empty={
+          loaded.deployment && (
+            <>
+              {!loaded.error && (
+                <p className="wrap-anywhere">
+                  {loaded.isUnavailable
+                    ? `The selected deployment is no longer available for ${props.service}.`
+                    : `${loaded.deployment.version} has no ${props.service} handlers to run.`}
+                </p>
+              )}
+              <div className="w-full max-w-xs text-left">
+                <DeploymentSelect
+                  serviceName={props.service}
+                  value={loaded.deployment.id}
+                  onChange={loaded.setDeploymentId}
+                  label="Deployment"
+                />
+              </div>
+            </>
+          )
+        }
       />
     );
   }
@@ -105,7 +129,7 @@ export function Playground(props: PlaygroundProps) {
         />
       ) : handler ? (
         <Workspace
-          key={handler.name}
+          key={`${props.service}\n${handler.name}\n${loaded.deployment?.id ?? ''}`}
           contract={contract}
           handler={handler}
           handlerKinds={loaded.handlerKinds}
@@ -116,6 +140,8 @@ export function Playground(props: PlaygroundProps) {
           showDescription={props.scroll !== 'page' || !showRail}
           onSelect={loaded.select}
           headerActions={props.headerActions}
+          deployment={loaded.deployment}
+          onDeploymentChange={loaded.setDeploymentId}
         />
       ) : null}
     </div>
@@ -271,6 +297,8 @@ function Workspace({
   showDescription,
   onSelect,
   headerActions,
+  deployment,
+  onDeploymentChange,
 }: {
   contract: ServiceContract;
   handler: ContractHandler;
@@ -282,6 +310,8 @@ function Workspace({
   showDescription: boolean;
   onSelect: (name: string) => void;
   headerActions?: ReactNode;
+  deployment?: PickedDeployment;
+  onDeploymentChange: (deploymentId?: string) => void;
 }) {
   const run = useHandlerRun({
     service: contract.name,
@@ -289,6 +319,7 @@ function Workspace({
     handler,
     ingressUrl,
     serviceType,
+    deployment,
   });
   const [view, setView] = useState<View>('invoke');
   const tabsId = useId();
@@ -385,6 +416,11 @@ function Workspace({
                 );
               }}
             >
+              <DeploymentField
+                run={run}
+                value={deployment?.id}
+                onChange={onDeploymentChange}
+              />
               <KeyFields run={run} />
               {run.hasInput ? (
                 <InputField run={run} maxHeight={isEmbedded ? Infinity : 320} />

@@ -59,10 +59,18 @@ export const VQUEUE_TARGET_COLUMNS = [
   'limit_key',
 ] as const;
 
+export const INVOCATION_AFFINITY_COLUMNS_FEATURE =
+  'sys_invocation.affinity_columns';
+
+export const INVOCATION_AFFINITY_COLUMNS = [
+  'affinity_policy',
+  'affinity_deployment_id',
+] as const;
+
 const sqlColumnList = (columns: readonly string[]) =>
   columns.map((column) => `'${column}'`).join(', ');
 
-export const SERVER_COLUMNS_QUERY = `SELECT table_name, column_name FROM information_schema.columns WHERE (table_name = 'sys_invocation_status' AND column_name IN (${sqlColumnList(INVOCATION_STAGE_COLUMNS)})) OR (table_name = 'sys_vqueues' AND column_name IN (${sqlColumnList(VQUEUE_TARGET_COLUMNS)}))`;
+export const SERVER_COLUMNS_QUERY = `SELECT table_name, column_name FROM information_schema.columns WHERE (table_name = 'sys_invocation_status' AND column_name IN (${sqlColumnList(INVOCATION_STAGE_COLUMNS)})) OR (table_name = 'sys_vqueues' AND column_name IN (${sqlColumnList(VQUEUE_TARGET_COLUMNS)})) OR (table_name = 'sys_invocation' AND column_name IN (${sqlColumnList(INVOCATION_AFFINITY_COLUMNS)}))`;
 
 function hasColumns(
   rows: unknown,
@@ -86,6 +94,10 @@ export function hasVqueueTargetColumns(rows: unknown): boolean {
   return hasColumns(rows, 'sys_vqueues', VQUEUE_TARGET_COLUMNS);
 }
 
+export function hasInvocationAffinityColumns(rows: unknown): boolean {
+  return hasColumns(rows, 'sys_invocation', INVOCATION_AFFINITY_COLUMNS);
+}
+
 export function usesInvocationStageColumns(context: {
   features: ReadonlySet<string>;
 }) {
@@ -96,6 +108,12 @@ export function usesVqueueTargetColumns(context: {
   features: ReadonlySet<string>;
 }) {
   return context.features.has(VQUEUE_TARGET_COLUMNS_FEATURE);
+}
+
+export function usesInvocationAffinityColumns(context: {
+  features: ReadonlySet<string>;
+}) {
+  return context.features.has(INVOCATION_AFFINITY_COLUMNS_FEATURE);
 }
 
 export function usesQueryEngineV2(context: { features: ReadonlySet<string> }) {

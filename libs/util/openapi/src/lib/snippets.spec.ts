@@ -143,6 +143,19 @@ describe.each(Object.entries(CLIENTS))('%s SDK client', (_, toClient) => {
     expect(toClient(scopedServiceCall)).toMatchSnapshot();
   });
 
+  it('sends the version header to run on a picked deployment', () => {
+    const snippet = toClient({
+      ...workflowCall,
+      deploymentVersion: 'signup-v2',
+    });
+
+    expect(snippet).toContain('x-restate-deployment-version');
+    expect(snippet).toContain('signup-v2');
+    expect(toClient(workflowCall)).not.toContain(
+      'x-restate-deployment-version',
+    );
+  });
+
   it('has no snippet for attach, output, non-JSON or file bodies', () => {
     expect(toClient({ ...objectSend, mode: 'attach' })).toBeUndefined();
     expect(

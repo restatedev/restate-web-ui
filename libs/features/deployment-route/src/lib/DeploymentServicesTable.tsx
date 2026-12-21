@@ -1,15 +1,21 @@
 import { useListDeployments } from '@restate/data-access-admin-api-hooks';
 import type { Service } from '@restate/data-access-admin-api-spec';
-import { Revision } from '@restate/features-deployment';
+import {
+  LatestBadge,
+  Revision,
+  StagedBadge,
+  VersionId,
+  useDeploymentLabel,
+} from '@restate/features-deployment';
 import { useRestateContext } from '@restate/features-restate-context';
 import { ServiceType } from '@restate/features-service';
 import { ServiceTarget } from '@restate/features-service-target';
-import { Badge } from '@restate/ui-badge';
 import { EmptyState } from '@restate/ui-empty-state';
 import { IconName } from '@restate/ui-icons';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
 import { serviceHref } from '@restate/util-panel';
 import { useMemo } from 'react';
+import { TruncateWithTooltip } from '@restate/ui-tooltip';
 
 type ColumnId = 'service' | 'revision';
 interface ServiceRow {
@@ -17,12 +23,47 @@ interface ServiceRow {
   service: Service;
   revision?: number;
   latestRevision?: number;
+  latestDeploymentId?: string;
 }
 
 const COLUMNS = [
   { id: 'service', name: 'Service', isRowHeader: true, minWidth: 320 },
-  { id: 'revision', name: 'Revision', width: 220 },
+  { id: 'revision', name: 'Revision', width: 340 },
 ] satisfies PanelTableColumn<ColumnId>[];
+
+function LatestNote({
+  prefix,
+  deploymentId,
+  revision,
+}: {
+  prefix: string;
+  deploymentId?: string;
+  revision: number;
+}) {
+  const { name, versionId } = useDeploymentLabel(deploymentId);
+  if (!name) {
+    return (
+      <span className="truncate text-2xs text-muted">
+        {prefix} rev. {revision}
+      </span>
+    );
+  }
+  return (
+    <span className="flex min-w-0 text-2xs whitespace-nowrap text-muted">
+      <span className="shrink-0">{prefix}</span>
+      {versionId ? (
+        <span className="ml-1 min-w-0 font-mono">
+          <VersionId value={versionId} hideCopy />
+        </span>
+      ) : (
+        <TruncateWithTooltip hideCopy containerClassName="ml-1 min-w-0">
+          {name}
+        </TruncateWithTooltip>
+      )}
+      <span className="shrink-0">, rev. {revision}</span>
+    </span>
+  );
+}
 
 export function DeploymentServicesTable({
   deploymentId,
@@ -44,7 +85,9 @@ export function DeploymentServicesTable({
       service,
       revision: served?.find(({ name }) => name === service.name)?.revision,
       latestRevision: deploymentsData?.services.get(service.name)
-        ?.sortedRevisions[0],
+        ?.latestRevision,
+      latestDeploymentId: deploymentsData?.services.get(service.name)
+        ?.latestDeploymentId,
     }));
   }, [deploymentId, deploymentsData, services]);
 
@@ -95,9 +138,13 @@ export function DeploymentServicesTable({
             </Cell>
           );
         }
+        const isLatest =
+          row.revision !== undefined && row.revision === row.latestRevision;
+        const isNewer =
+          row.revision !== undefined &&
+          row.latestRevision !== undefined &&
+          row.revision > row.latestRevision;
         if (column.id === 'revision') {
-          const isLatest =
-            row.revision !== undefined && row.revision === row.latestRevision;
           return (
             <Cell>
               <div className="flex min-w-0 items-center gap-1.5">
@@ -105,13 +152,24 @@ export function DeploymentServicesTable({
                   <Revision revision={row.revision} />
                 )}
                 {isLatest ? (
-                  <Badge size="xs" intent="info">
-                    Latest
-                  </Badge>
+                  <LatestBadge />
+                ) : isNewer ? (
+                  <>
+                    <StagedBadge />
+                    {row.latestRevision !== undefined && (
+                      <LatestNote
+                        prefix="latest is"
+                        deploymentId={row.latestDeploymentId}
+                        revision={row.latestRevision}
+                      />
+                    )}
+                  </>
                 ) : row.latestRevision !== undefined ? (
-                  <span className="truncate text-2xs text-muted">
-                    superseded by rev. {row.latestRevision}
-                  </span>
+                  <LatestNote
+                    prefix="superseded by"
+                    deploymentId={row.latestDeploymentId}
+                    revision={row.latestRevision}
+                  />
                 ) : null}
               </div>
             </Cell>

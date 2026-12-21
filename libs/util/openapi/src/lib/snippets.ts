@@ -1,6 +1,6 @@
 import { minifyJson } from './json.js';
 import { isJsonContentType, type PlaygroundRequest } from './request.js';
-import type { HandlerMode } from './types.js';
+import { DEPLOYMENT_VERSION_HEADER, type HandlerMode } from './types.js';
 
 function shellQuote(value: string) {
   return `'${value.replace(/'/g, `'\\''`)}'`;
@@ -188,6 +188,7 @@ export interface RestateClientSnippetInput {
   hasFileBody?: boolean;
   bodyContentType?: string;
   authorization?: string;
+  deploymentVersion?: string;
 }
 
 type ClientTarget = 'service' | 'object' | 'workflow';
@@ -204,7 +205,24 @@ interface ClientCall {
   idempotencyKey?: string;
   limitKey?: string;
   delayMs?: number;
+  deploymentVersion?: string;
   input?: { ok: true; value: unknown } | { ok: false; text: string };
+}
+
+function connectionHeaders(call: ClientCall): [string, string][] {
+  return [
+    ...(call.token
+      ? [['Authorization', `Bearer ${call.token}`] as [string, string]]
+      : []),
+    ...(call.deploymentVersion
+      ? [
+          [DEPLOYMENT_VERSION_HEADER, call.deploymentVersion] as [
+            string,
+            string,
+          ],
+        ]
+      : []),
+  ];
 }
 
 function clientCall(input: RestateClientSnippetInput): ClientCall | undefined {
@@ -238,6 +256,7 @@ function clientCall(input: RestateClientSnippetInput): ClientCall | undefined {
     idempotencyKey: input.idempotencyKey || undefined,
     limitKey: isScoped ? input.limitKey || undefined : undefined,
     delayMs: isSend ? input.delayMs : undefined,
+    deploymentVersion: input.deploymentVersion || undefined,
     input: parsed
       ? parsed.ok
         ? parsed
@@ -301,8 +320,14 @@ export function toTypeScriptClient(input: RestateClientSnippetInput) {
       `opts: clients.rpc.${call.isSend ? 'sendOpts' : 'opts'}({ ${options.join(', ')} })`,
     );
   }
-  const connect = call.token
-    ? `{\n  url: ${jsString(call.ingressUrl)},\n  headers: { Authorization: ${jsString(`Bearer ${call.token}`)} },\n}`
+  const headers = connectionHeaders(call)
+    .map(
+      ([name, value]) =>
+        `${/^[A-Za-z_$][\w$]*$/.test(name) ? name : jsString(name)}: ${jsString(value)}`,
+    )
+    .join(', ');
+  const connect = headers
+    ? `{\n  url: ${jsString(call.ingressUrl)},\n  headers: { ${headers} },\n}`
     : `{ url: ${jsString(call.ingressUrl)} }`;
   return [
     "import * as clients from '@restatedev/restate-sdk-clients';",
@@ -346,13 +371,19 @@ export function toJavaClient(input: RestateClientSnippetInput) {
       : []),
     ...(call.limitKey ? [`.limitKey(${quoted(call.limitKey)})`] : []),
   ].join('\n                ');
-  const connect = call.token
-    ? `Client.connect(\n            ${quoted(call.ingressUrl)},\n            RequestOptions.builder().header("Authorization", ${quoted(`Bearer ${call.token}`)}).build());`
-    : `Client.connect(${quoted(call.ingressUrl)});`;
+  const headers = connectionHeaders(call);
+  const connect =
+    headers.length > 0
+      ? `Client.connect(\n            ${quoted(call.ingressUrl)},\n            RequestOptions.builder()${headers
+          .map(([name, value]) => `.header(${quoted(name)}, ${quoted(value)})`)
+          .join('')}.build());`
+      : `Client.connect(${quoted(call.ingressUrl)});`;
   const lines = [
     '// implementation("dev.restate:client:2.11.0")',
     'import dev.restate.client.Client;',
-    ...(call.token ? ['import dev.restate.client.RequestOptions;'] : []),
+    ...(headers.length > 0
+      ? ['import dev.restate.client.RequestOptions;']
+      : []),
     'import dev.restate.common.Request;',
     'import dev.restate.common.Target;',
     'import dev.restate.serde.Serde;',
@@ -435,6 +466,11 @@ export function toGoClient(input: RestateClientSnippetInput) {
     ...(call.delayMs !== undefined
       ? [`restate.WithDelay(${goDuration(call.delayMs)})`]
       : []),
+    ...(call.deploymentVersion
+      ? [
+          `restate.WithHeaders(map[string]string{${quoted(DEPLOYMENT_VERSION_HEADER)}: ${quoted(call.deploymentVersion)}})`,
+        ]
+      : []),
   ];
   const args = ['context.Background()', 'input', ...options].join(', ');
   const usesRestate =
@@ -500,8 +536,11 @@ export function toPythonClient(input: RestateClientSnippetInput) {
       : []),
     ...(call.input ? ['headers={"Content-Type": "application/json"}'] : []),
   ];
-  const connect = call.token
-    ? `restate.create_client(\n        ${quoted(call.ingressUrl)},\n        headers={"Authorization": ${quoted(`Bearer ${call.token}`)}},\n    )`
+  const headers = connectionHeaders(call)
+    .map(([name, value]) => `${quoted(name)}: ${quoted(value)}`)
+    .join(', ');
+  const connect = headers
+    ? `restate.create_client(\n        ${quoted(call.ingressUrl)},\n        headers={${headers}},\n    )`
     : `restate.create_client(${quoted(call.ingressUrl)})`;
   return [
     '# pip install "restate-sdk[client]"',

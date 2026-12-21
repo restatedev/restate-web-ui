@@ -2,7 +2,10 @@ import {
   useListDeployments,
   useListDrainedDeployments,
 } from '@restate/data-access-admin-api-hooks';
-import { Deployment } from '@restate/features-deployment';
+import {
+  Deployment,
+  useDeploymentAffinityWarning,
+} from '@restate/features-deployment';
 import { Callout } from '@restate/ui-callout';
 import { Button, SubmitButton } from '@restate/ui-button';
 import {
@@ -192,6 +195,7 @@ function DeleteDeploymentsDialogContent({
     refetchOnMount: 'always',
   });
   const {
+    data: deploymentsData,
     isPending: isDeploymentsPending,
     error: deploymentsError,
     queryKey: deploymentsQueryKey,
@@ -205,6 +209,9 @@ function DeleteDeploymentsDialogContent({
   const availableDeploymentIds = isSelectedMode
     ? selectedDeploymentIds
     : Array.from(drainedDeploymentIds);
+  const affinityWarning = useDeploymentAffinityWarning(
+    availableDeploymentIds.length,
+  );
   const isLoading = isDrainedPending || isDeploymentsPending;
   const loadError = drainedDeploymentsError ?? deploymentsError;
   const activeDeploymentIds = isSelectedMode
@@ -212,6 +219,10 @@ function DeleteDeploymentsDialogContent({
         (deploymentId) => !drainedDeploymentIds.has(deploymentId),
       )
     : [];
+  const namedCount = availableDeploymentIds.filter(
+    (deploymentId) =>
+      deploymentsData?.deployments.get(deploymentId)?.version_id,
+  ).length;
   const run = deleteDeployments.progress;
   const isRunning = deleteDeployments.isPending;
   const total = run ? run.deploymentIds.length : availableDeploymentIds.length;
@@ -220,6 +231,9 @@ function DeleteDeploymentsDialogContent({
 
   const submitHandler = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!canSubmit) {
+      return;
+    }
     const result = await deleteDeployments.mutateAsync(availableDeploymentIds);
 
     await Promise.all([
@@ -284,23 +298,42 @@ function DeleteDeploymentsDialogContent({
                   ) : (
                     <>
                       {formatPlurals(availableDeploymentIds.length, {
-                        one: 'This drained deployment is',
-                        other: `These ${formatNumber(availableDeploymentIds.length)} drained deployments are`,
+                        one: "This drained deployment isn't the latest for any service, and no unfinished invocation has started on it.",
+                        other: `These ${formatNumber(availableDeploymentIds.length)} drained deployments aren't the latest for any service, and no unfinished invocation has started on them.`,
                       })}{' '}
-                      no longer serving traffic. Review the list below and
-                      confirm if you want to proceed.
+                      Review the list below and confirm if you want to proceed.
                     </>
                   )}{' '}
                   This removes the deployment registrations from Restate.
                 </p>
+                {(namedCount > 0 || affinityWarning) && (
+                  <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
+                    {namedCount > 0 && (
+                      <li>
+                        Requests with the version header of{' '}
+                        {namedCount === 1
+                          ? availableDeploymentIds.length === 1
+                            ? 'this deployment'
+                            : 'one of them'
+                          : `${formatNumber(namedCount)} of them`}{' '}
+                        will fail with 404
+                      </li>
+                    )}
+                    {affinityWarning && <li>{affinityWarning}</li>}
+                  </ul>
+                )}
                 {activeDeploymentIds.length > 0 && (
-                  <Callout intent="warning" title="Active deployments selected">
+                  <Callout
+                    intent="warning"
+                    title="Deployments that aren't drained"
+                  >
                     {formatNumber(activeDeploymentIds.length)} selected{' '}
                     {formatPlurals(activeDeploymentIds.length, {
                       one: 'deployment is',
                       other: 'deployments are',
                     })}{' '}
-                    active and may still be serving traffic. Deleting{' '}
+                    the latest for a service, newer than the latest, or still
+                    have unfinished invocations. Deleting{' '}
                     {activeDeploymentIds.length === 1 ? 'it' : 'them'} might
                     break in-flight invocations. Use caution.{' '}
                     <Link

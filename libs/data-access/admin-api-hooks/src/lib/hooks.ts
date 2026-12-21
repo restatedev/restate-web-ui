@@ -31,7 +31,6 @@ import {
 import { useAdminBaseUrl } from '@restate/data-access-admin-api';
 import type {
   DeploymentId,
-  Revision,
   ServiceName,
   Deployment,
   FilterItem,
@@ -52,6 +51,12 @@ import {
   type InvocationListCursor,
 } from './invocationListPages';
 import { useAPIStatus } from '@restate/data-access-admin-api';
+import {
+  isUnusedDeployment,
+  withLatestDeployments,
+  type ListDeploymentsDataValue,
+  type ListDeploymentsServiceData,
+} from './latestDeployments';
 import { useRestateContext } from '@restate/features-restate-context';
 import { base64ToUint8Array } from '@restate/util-binary';
 import { getAuthToken } from '@restate/util-api-config';
@@ -109,19 +114,7 @@ function invalidateLimitsQueries(queryClient: QueryClient) {
   });
 }
 
-type ListDeploymentsServiceData = {
-  deployments: Record<Revision, DeploymentId[]>;
-  sortedRevisions: number[];
-  revisionsSet: Set<number>;
-};
-
-export type ListDeploymentsData =
-  | {
-      services: Map<ServiceName, ListDeploymentsServiceData>;
-      deployments: Map<DeploymentId, Deployment>;
-      sortedServiceNames: ServiceName[];
-    }
-  | undefined;
+export type ListDeploymentsData = ListDeploymentsDataValue | undefined;
 
 export type ListDeploymentsOptions = Omit<
   UseQueryOptions<ListDeploymentsData, RestateError | Error>,
@@ -264,7 +257,16 @@ const SERVICE_CATALOG_TYPES: Record<string, Service['ty']> = {
 
 const EMPTY_SERVICE_SUMMARIES = new Map<string, ServiceSummary>();
 
+const serviceCatalogCache = new WeakMap<
+  ServiceCatalogRow[],
+  Map<string, ServiceSummary>
+>();
+
 function serviceCatalogSelector(rows: ServiceCatalogRow[]) {
+  const cached = serviceCatalogCache.get(rows);
+  if (cached) {
+    return cached;
+  }
   const services = new Map<string, ServiceSummary>();
   for (const row of rows) {
     const ty = row.ty ? SERVICE_CATALOG_TYPES[row.ty] : undefined;
@@ -277,6 +279,7 @@ function serviceCatalogSelector(rows: ServiceCatalogRow[]) {
       deployment_id: row.deployment_id,
     });
   }
+  serviceCatalogCache.set(rows, services);
   return services;
 }
 
@@ -304,12 +307,22 @@ function invalidateServiceCatalog(queryClient: QueryClient, baseUrl: string) {
   ]);
 }
 
+const SERVICE_CATALOG_STALE_TIME = 10_000;
+
+function shouldRefreshCatalogOnMount({ state }: Query<ServiceCatalogRow[]>) {
+  return (
+    state.status !== 'error' ||
+    Date.now() - state.errorUpdatedAt >= SERVICE_CATALOG_STALE_TIME
+  );
+}
+
 function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
   select,
   notifyOnChangeProps,
+  refetchOnMount,
 }: Pick<
   UseQueryOptions<ServiceCatalogRow[], Error, TData>,
-  'select' | 'notifyOnChangeProps'
+  'select' | 'notifyOnChangeProps' | 'refetchOnMount'
 > = {}) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
@@ -318,7 +331,7 @@ function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
 
   return useQuery<ServiceCatalogRow[], Error, TData>({
     ...queryOptions,
-    staleTime: 10_000,
+    staleTime: SERVICE_CATALOG_STALE_TIME,
     meta: { ...queryOptions.meta, ...getOverviewRefreshMeta() },
     queryFn: async (...args: Parameters<typeof queryFn>) => {
       const previous = queryClient.getQueryData<ServiceCatalogRow[]>(
@@ -343,6 +356,8 @@ function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
     },
     select,
     notifyOnChangeProps,
+    refetchOnMount: refetchOnMount ?? shouldRefreshCatalogOnMount,
+    retryOnMount: refetchOnMount === 'always' || shouldRefreshCatalogOnMount,
     enabled,
   });
 }
@@ -351,16 +366,27 @@ function useServiceCatalogRefresh() {
   useServiceCatalogQuery({ notifyOnChangeProps: [] });
 }
 
-export function useServiceCatalog() {
-  const catalog = useServiceCatalogQuery({ select: serviceCatalogSelector });
-  const fullServices = useListServices({ enabled: catalog.isError });
-  const data =
-    catalog.data ?? (fullServices.isSuccess ? fullServices.data : undefined);
+export function useServiceCatalog({
+  refetchOnMount,
+}: { refetchOnMount?: 'always' } = {}) {
+  const catalog = useServiceCatalogQuery({
+    select: serviceCatalogSelector,
+    refetchOnMount,
+  });
+  const fullServices = useListServices({
+    enabled: catalog.isError,
+    refetchOnMount,
+  });
+  const source = catalog.isError ? fullServices : catalog;
+  const isPending =
+    source.isPending ||
+    (refetchOnMount === 'always' && !source.isFetchedAfterMount);
 
   return {
-    data: data ?? EMPTY_SERVICE_SUMMARIES,
-    isPending: !data && !(catalog.isError && fullServices.isError),
-    error: catalog.isError ? fullServices.error : null,
+    data: source.data ?? EMPTY_SERVICE_SUMMARIES,
+    isPending,
+    isSuccess: source.isSuccess && !isPending,
+    error: isPending ? null : source.error,
   };
 }
 
@@ -368,17 +394,47 @@ export function useListDeployments(options?: ListDeploymentsOptions) {
   const apiEnabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
   const queryOptions = getListDeploymentsQueryOptions(baseUrl, options);
-  useServiceCatalogRefresh();
+  const needsFreshData = options?.refetchOnMount === 'always';
+  const {
+    data: latestByService,
+    isPending: isCatalogPending,
+    isSuccess: isCatalogReady,
+    error: catalogError,
+  } = useServiceCatalog({
+    refetchOnMount: needsFreshData ? 'always' : undefined,
+  });
+  const { adminApiVersion } = useRestateContext();
+  const canGuessHighest = adminApiVersion !== undefined && adminApiVersion < 6;
 
   const results = useQuery<ListDeploymentsData>({
     ...queryOptions,
     enabled: queryOptions.enabled !== false && apiEnabled,
   });
+  const data = withLatestDeployments(results.data, latestByService, {
+    isCatalogReady,
+    canGuessHighest,
+  });
+  const isLatestPending = !canGuessHighest && isCatalogPending;
+  const isPending =
+    results.isPending ||
+    !apiEnabled ||
+    (needsFreshData && (!results.isFetchedAfterMount || isLatestPending));
+  const error =
+    results.error ??
+    (needsFreshData && !isPending && !data?.roles
+      ? (catalogError ??
+        new Error(
+          'Could not determine the latest deployments. Reopen this dialog to try again.',
+        ))
+      : null);
 
   return {
     ...results,
+    data: needsFreshData && (isPending || error) ? undefined : data,
     queryKey: queryOptions.queryKey,
-    isPending: results.isPending || !apiEnabled,
+    isPending,
+    isLatestPending,
+    error,
   };
 }
 
@@ -446,9 +502,39 @@ export function useListDrainedDeployments(
     select: listDrainedDeploymentsSelector,
     enabled: options?.enabled !== false && enabled,
   });
+  const needsFreshData = options?.refetchOnMount === 'always';
+  const {
+    data: deployments,
+    isPending: isDeploymentsPending,
+    isLatestPending,
+    error: deploymentsError,
+  } = useListDeployments({
+    enabled: options?.enabled !== false,
+    refetchOnMount: needsFreshData ? 'always' : undefined,
+  });
+  const data = useMemo(() => {
+    if (!results.data || !deployments?.roles) {
+      return undefined;
+    }
+    const roles = deployments.roles;
+    return new Set(
+      Array.from(results.data).filter((id) =>
+        isUnusedDeployment(roles.get(id)),
+      ),
+    );
+  }, [results.data, deployments?.roles]);
+  const isPending =
+    results.isPending ||
+    isDeploymentsPending ||
+    (!deployments?.roles && isLatestPending) ||
+    (needsFreshData && !results.isFetchedAfterMount);
+  const error = results.error ?? deploymentsError;
 
   return {
     ...results,
+    data: needsFreshData && (isPending || error) ? undefined : data,
+    isPending,
+    error,
     queryKey: queryOptions.queryKey,
   };
 }
@@ -840,17 +926,24 @@ export function useRegisterDeployment(
     mutationFn,
     onSuccess(data, variables, context, meta) {
       if (!variables.body?.dry_run) {
-        data?.services.forEach((service) => {
-          const serviceName = service.name;
-          const { queryKey } = getServiceAdminApi({
-            baseUrl,
-            parameters: { path: { service: serviceName } },
+        invalidateDeploymentServices(queryCLient, baseUrl, data?.services);
+        if (data?.id) {
+          const details = adminApi(
+            'query',
+            '/deployments/{deployment}',
+            'get',
+            {
+              baseUrl,
+              resolvedPath: `/deployments/${data.id}`,
+              parameters: { path: { deployment: data.id } },
+            },
+          );
+          queryCLient.removeQueries({
+            queryKey: details.queryKey,
+            type: 'inactive',
           });
-          queryCLient.invalidateQueries({
-            queryKey,
-          });
-        });
-        invalidateListServices(queryCLient, baseUrl);
+          queryCLient.invalidateQueries({ queryKey: details.queryKey });
+        }
       }
       return onSuccess?.(data, variables, context, meta);
     },
@@ -935,17 +1028,7 @@ export function useUpdateDeployment(
     mutationFn,
     onSuccess(data, variables, context, meta) {
       if (!variables.body?.dry_run) {
-        data?.services.forEach((service) => {
-          const serviceName = service.name;
-          const { queryKey } = getServiceAdminApi({
-            baseUrl,
-            parameters: { path: { service: serviceName } },
-          });
-          queryCLient.invalidateQueries({
-            queryKey,
-          });
-        });
-        invalidateListServices(queryCLient, baseUrl);
+        invalidateDeploymentServices(queryCLient, baseUrl, data?.services);
         queryCLient.invalidateQueries({
           queryKey: adminApi('query', '/deployments', 'get', { baseUrl })
             .queryKey,
@@ -1009,6 +1092,24 @@ function getListServicesAdminApi(baseUrl: string) {
   return adminApi('query', '/services', 'get', {
     baseUrl,
   });
+}
+
+function invalidateDeploymentServices(
+  queryClient: QueryClient,
+  baseUrl: string,
+  services: { name: string }[] = [],
+) {
+  for (const { name } of services) {
+    const init = { baseUrl, parameters: { path: { service: name } } };
+    for (const { queryKey } of [
+      getServiceAdminApi(init),
+      adminApi('query', '/services/{service}/openapi', 'get', init),
+    ]) {
+      queryClient.removeQueries({ queryKey, type: 'inactive' });
+      queryClient.invalidateQueries({ queryKey });
+    }
+  }
+  invalidateListServices(queryClient, baseUrl);
 }
 
 export function invalidateListServices(
@@ -1375,6 +1476,43 @@ export function useDeleteDeployment(
       invalidateListServices(queryClient, baseUrl);
       options?.onSuccess?.(data, variables, context, meta);
       queryClient.removeQueries({ queryKey: [`/deployments/${deployment}`] });
+    },
+  });
+}
+
+export function usePromoteDeployment(
+  deployment: string,
+  options?: Omit<
+    HookMutationOptions<'/deployments/{deployment}/promote', 'post'>,
+    'mutationFn' | 'mutationKey' | 'onSettled'
+  >,
+) {
+  const baseUrl = useAdminBaseUrl();
+  const queryClient = useQueryClient();
+  const mutationOptions = adminApi(
+    'mutate',
+    '/deployments/{deployment}/promote',
+    'post',
+    {
+      baseUrl,
+      resolvedPath: `/deployments/${deployment}/promote`,
+    },
+  );
+
+  return useMutation({
+    ...mutationOptions,
+    ...options,
+    mutationFn: mutationOptions.mutationFn,
+    onSuccess(data, variables, context, meta) {
+      if (!variables.body?.dry_run) {
+        invalidateDeploymentServices(queryClient, baseUrl, data?.services);
+        queryClient.invalidateQueries({
+          queryKey: adminApi('query', '/query/deployments/drained', 'get', {
+            baseUrl,
+          }).queryKey,
+        });
+      }
+      options?.onSuccess?.(data, variables, context, meta);
     },
   });
 }

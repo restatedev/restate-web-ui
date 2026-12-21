@@ -11,18 +11,23 @@ import { Icon, IconName } from '@restate/ui-icons';
 import { useListDeployments } from '@restate/data-access-admin-api-hooks';
 import { Deployment } from './Deployment';
 import { Revision } from './Revision';
+import { ServiceRevisionLabel } from './ServiceRevisionLabel';
 import { deploymentHref } from '@restate/util-panel';
 import { useRestateContext } from '@restate/features-restate-context';
 
-function useDeploymentPairs(serviceName: string) {
+export function useDeploymentPairs(serviceName: string) {
   const { data } = useListDeployments({ refetchOnMount: false });
   const serviceData = data?.services.get(serviceName);
-  if (!serviceData) return [];
+  if (!serviceData) return { pairs: [], latest: undefined };
 
-  const { sortedRevisions, deployments } = serviceData;
-  return sortedRevisions.flatMap((rev) =>
+  const { sortedRevisions, deployments, latestDeploymentId } = serviceData;
+  const pairs = sortedRevisions.flatMap((rev) =>
     (deployments[rev] ?? []).map((id) => ({ id, revision: rev })),
   );
+  return {
+    pairs,
+    latest: pairs.find(({ id }) => id === latestDeploymentId),
+  };
 }
 
 export function LatestRevisionDeployment({
@@ -30,8 +35,7 @@ export function LatestRevisionDeployment({
 }: {
   serviceName: string;
 }) {
-  const pairs = useDeploymentPairs(serviceName);
-  const latest = pairs[0];
+  const { latest } = useDeploymentPairs(serviceName);
   if (!latest) return null;
 
   return (
@@ -45,8 +49,7 @@ export function LatestRevisionDeployment({
 
 export function AllRevisions({ serviceName }: { serviceName: string }) {
   const { baseUrl } = useRestateContext();
-  const pairs = useDeploymentPairs(serviceName);
-  const latest = pairs[0];
+  const { pairs, latest } = useDeploymentPairs(serviceName);
   if (!latest) return null;
 
   return (
@@ -69,12 +72,18 @@ export function AllRevisions({ serviceName }: { serviceName: string }) {
                 href={deploymentHref(baseUrl, { deployment: id })}
                 value={id}
               >
-                <Deployment
-                  deploymentId={id}
-                  revision={revision}
-                  showLink={false}
-                  className="[&_.badge]:bg-tint-subtle [&>*]:text-inherit"
-                />
+                <div className="flex min-w-0 flex-auto items-center gap-1.5">
+                  <Deployment
+                    deploymentId={id}
+                    showLink={false}
+                    className="min-w-0 flex-auto [&_.badge]:bg-tint-subtle [&>*]:text-inherit"
+                  />
+                  <ServiceRevisionLabel
+                    deploymentId={id}
+                    service={serviceName}
+                  />
+                  <Revision revision={revision} className="text-inherit" />
+                </div>
               </DropdownItem>
             ))}
           </DropdownMenu>

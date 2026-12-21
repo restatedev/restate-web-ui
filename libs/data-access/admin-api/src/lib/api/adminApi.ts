@@ -45,7 +45,13 @@ export type OperationBody<
   Method extends SupportedMethods<Path>,
 > = paths[Path][Method] extends { requestBody: { content: infer Content } }
   ? Content[keyof Content]
-  : never;
+  : paths[Path][Method] extends {
+        requestBody?: { content: infer Content } | undefined;
+      }
+    ? [Content] extends [never]
+      ? never
+      : Content[keyof Content] | undefined
+    : never;
 
 export type DefaultOperationData<
   Path extends keyof paths,

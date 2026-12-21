@@ -31,8 +31,11 @@ export interface QuickRunProps {
 
 export function QuickRun({ service, handler, onOpenFull }: QuickRunProps) {
   const [selected, setSelected] = useState(handler);
-  const loaded = useServiceHandler(service, selected, (next) =>
-    setSelected(next),
+  const loaded = useServiceHandler(
+    service,
+    selected,
+    (next) => setSelected(next),
+    { canPickDeployment: false },
   );
   const { contract } = loaded;
   const current = loaded.handler;

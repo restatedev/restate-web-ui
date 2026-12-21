@@ -3,19 +3,17 @@ import {
   type Deployment,
 } from '@restate/data-access-admin-api-spec';
 import type { SortDescriptor } from 'react-aria-components';
-
-export type DeploymentStatus = 'active' | 'drained';
+import {
+  DEPLOYMENT_LIFECYCLE_ORDER,
+  type DeploymentLifecycle,
+} from '@restate/features-deployment';
 
 export type OverviewDeployment = Deployment & {
-  status: DeploymentStatus;
+  status: DeploymentLifecycle['status'];
+  lifecycle: DeploymentLifecycle;
 };
 
 export type OverviewDeploymentService = OverviewDeployment['services'][number];
-
-const deploymentStatusOrder: Record<DeploymentStatus, number> = {
-  active: 0,
-  drained: 1,
-};
 
 export function sortDeployments(
   deployments: OverviewDeployment[],
@@ -34,7 +32,8 @@ export function sortDeployments(
       case 'status':
         return (
           modifier *
-          (deploymentStatusOrder[a.status] - deploymentStatusOrder[b.status])
+          (DEPLOYMENT_LIFECYCLE_ORDER[a.status] -
+            DEPLOYMENT_LIFECYCLE_ORDER[b.status])
         );
       case 'invocations':
         return (
@@ -60,5 +59,5 @@ export function sortDeploymentServices(services: OverviewDeploymentService[]) {
 }
 
 function getDeploymentLabel(deployment: Deployment) {
-  return getEndpoint(deployment) ?? deployment.id;
+  return deployment.version_id ?? getEndpoint(deployment) ?? deployment.id;
 }

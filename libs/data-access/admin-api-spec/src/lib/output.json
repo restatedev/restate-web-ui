@@ -150,7 +150,7 @@
           {
             "name": "deployment",
             "in": "path",
-            "description": "Deployment identifier",
+            "description": "Deployment id or deployment version id",
             "required": true,
             "schema": {
               "type": "string"
@@ -194,7 +194,7 @@
           {
             "name": "deployment",
             "in": "path",
-            "description": "Deployment identifier",
+            "description": "Deployment id or deployment version id",
             "required": true,
             "schema": {
               "type": "string"
@@ -250,7 +250,7 @@
           {
             "name": "deployment",
             "in": "path",
-            "description": "Deployment identifier",
+            "description": "Deployment id or deployment version id",
             "required": true,
             "schema": {
               "type": "string"
@@ -270,6 +270,68 @@
         "responses": {
           "200": {
             "description": "Deployment updated successfully. Address and invocation options are updated. Service schemas are only updated if overwrite was set to true.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DetailedDeploymentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
+    },
+    "/deployments/{deployment}/promote": {
+      "post": {
+        "tags": ["deployment"],
+        "summary": "Promote deployment",
+        "description": "Makes the deployment the latest for all the services it serves, so that new invocations of\nthose services run on it. Promote an older deployment to roll back. Promoting a deployment\nthat already is the latest has no effect.",
+        "operationId": "promote_deployment",
+        "parameters": [
+          {
+            "name": "deployment",
+            "in": "path",
+            "description": "Deployment id or deployment version id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PromoteDeploymentRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The deployment is the latest for all the services it serves, or would be with `dry_run`",
             "content": {
               "application/json": {
                 "schema": {
@@ -6093,6 +6155,10 @@
             "type": "string",
             "format": "uri",
             "description": "# Deployment URI\n\nURI used to invoke this service deployment."
+          },
+          "version_id": {
+            "type": ["string", "null"],
+            "description": "# Deployment version id\n\nUser provided version id of this deployment, unique across deployments."
           }
         }
       },
@@ -6192,6 +6258,10 @@
             "type": "string",
             "format": "uri",
             "description": "# Deployment URI\n\nURI used to invoke this service deployment."
+          },
+          "version_id": {
+            "type": ["string", "null"],
+            "description": "# Deployment version id\n\nUser provided version id of this deployment, unique across deployments."
           }
         }
       },
@@ -6329,6 +6399,10 @@
           "type": {
             "$ref": "#/components/schemas/LambdaDeploymentType",
             "description": "# Type\n\nDeployment type discriminator, always `lambda`."
+          },
+          "version_id": {
+            "type": ["string", "null"],
+            "description": "# Deployment version id\n\nUser provided version id of this deployment, unique across deployments."
           }
         }
       },
@@ -6421,6 +6495,10 @@
           "type": {
             "$ref": "#/components/schemas/LambdaDeploymentType",
             "description": "# Type\n\nDeployment type discriminator, always `lambda`."
+          },
+          "version_id": {
+            "type": ["string", "null"],
+            "description": "# Deployment version id\n\nUser provided version id of this deployment, unique across deployments."
           }
         }
       },
@@ -6682,6 +6760,10 @@
                 "description": "# Force\n\nIf `true`, it overrides, if existing, any deployment using the same `uri`.\nBeware that this can lead inflight invocations to an unrecoverable error state.\n\nWhen set to `true`, it implies `breaking = true`.\n\nSee the [versioning documentation](https://docs.restate.dev/services/versioning) for more information.",
                 "default": true
               },
+              "latest": {
+                "type": ["boolean", "null"],
+                "description": "# Latest\n\nIf `false`, the deployment doesn't become the latest for the services it serves:\nnew invocations keep using the current latest deployment, unless they're sent with the\n`x-restate-deployment-version` ingress header. Make it the latest later with\n`POST /deployments/{deployment}/promote`.\n\nDefaults to `true`. Available since Admin API V6."
+              },
               "metadata": {
                 "type": "object",
                 "description": "# Metadata\n\nDeployment metadata.",
@@ -6700,6 +6782,10 @@
               "use_http_11": {
                 "type": "boolean",
                 "description": "# Use http1.1\n\nIf `true`, discovery will be attempted using a client that defaults to HTTP1.1\ninstead of a prior-knowledge HTTP2 client. HTTP2 may still be used for TLS servers\nthat advertise HTTP2 support via ALPN. HTTP1.1 deployments will only work in\nrequest-response mode.\n"
+              },
+              "version_id": {
+                "type": ["string", "null"],
+                "description": "# Deployment version id\n\nUser provided version id of this deployment. It must be unique across deployments,\n1 to 100 ASCII letters, digits, `.`, `_` or `-`, with at least one letter or digit, and\nmust not start with `dp_`.\n\nThe version id can be used wherever a deployment id is accepted, and in the\n`x-restate-deployment-version` ingress header to send requests to this deployment.\n\nAvailable since Admin API V6."
               }
             }
           },
@@ -6741,6 +6827,10 @@
                 "description": "# Force\n\nIf `true`, it overrides, if existing, any deployment using the same `uri`.\nBeware that this can lead inflight invocations to an unrecoverable error state.\n\nThis implies `breaking = true`.\n\nSee the [versioning documentation](https://docs.restate.dev/services/versioning) for more information.",
                 "default": true
               },
+              "latest": {
+                "type": ["boolean", "null"],
+                "description": "# Latest\n\nIf `false`, the deployment doesn't become the latest for the services it serves:\nnew invocations keep using the current latest deployment, unless they're sent with the\n`x-restate-deployment-version` ingress header. Make it the latest later with\n`POST /deployments/{deployment}/promote`.\n\nDefaults to `true`. Available since Admin API V6."
+              },
               "metadata": {
                 "type": "object",
                 "description": "# Metadata\n\nDeployment metadata.",
@@ -6750,6 +6840,10 @@
                 "propertyNames": {
                   "type": "string"
                 }
+              },
+              "version_id": {
+                "type": ["string", "null"],
+                "description": "# Deployment version id\n\nUser provided version id of this deployment. It must be unique across deployments,\n1 to 100 ASCII letters, digits, `.`, `_` or `-`, with at least one letter or digit, and\nmust not start with `dp_`.\n\nThe version id can be used wherever a deployment id is accepted, and in the\n`x-restate-deployment-version` ingress header to send requests to this deployment.\n\nAvailable since Admin API V6."
               }
             }
           }
@@ -6788,6 +6882,10 @@
             "items": {
               "$ref": "#/components/schemas/ServiceMetadata"
             }
+          },
+          "version_id": {
+            "type": ["string", "null"],
+            "description": "# Deployment version id\n\nUser provided version id of this deployment, unique across deployments."
           }
         }
       },
@@ -7297,6 +7395,16 @@
           "version": {
             "type": "string",
             "description": "# Admin server version\n\nVersion of the admin server"
+          }
+        }
+      },
+      "PromoteDeploymentRequest": {
+        "type": "object",
+        "description": "Promote deployment request. The body is optional: without it, the deployment is promoted.\n\nAvailable since Admin API V6.",
+        "properties": {
+          "dry_run": {
+            "type": "boolean",
+            "description": "# Dry-run mode\n\nIf `true`, the deployment is not promoted. This is useful to check that the promotion\nwould succeed before doing it."
           }
         }
       },
@@ -12731,6 +12839,13 @@
           "pinned_deployment_id": {
             "type": "string"
           },
+          "affinity_policy": {
+            "type": "string",
+            "enum": ["none", "preferred", "required"]
+          },
+          "affinity_deployment_id": {
+            "type": "string"
+          },
           "trace_id": {
             "type": "string"
           },
@@ -12957,6 +13072,13 @@
             "type": "string"
           },
           "pinned_deployment_id": {
+            "type": "string"
+          },
+          "affinity_policy": {
+            "type": "string",
+            "enum": ["none", "preferred", "required"]
+          },
+          "affinity_deployment_id": {
             "type": "string"
           },
           "trace_id": {

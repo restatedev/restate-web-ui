@@ -53,6 +53,7 @@ type UpdateEndpointAction = {
     | 'endpoint'
     | 'isLambda'
     | 'isDuplicate'
+    | 'duplicateDeploymentId'
     | 'isTunnel'
     | 'isCloudRun'
     | 'tunnelName'
@@ -75,7 +76,11 @@ type UpdateServicesActions = {
   type: 'UpdateServicesActions';
   payload: Pick<
     DeploymentRegistrationContextInterface,
-    'services' | 'sdk_version' | 'min_protocol_version' | 'max_protocol_version'
+    | 'services'
+    | 'sdk_version'
+    | 'min_protocol_version'
+    | 'max_protocol_version'
+    | 'dryRunDeploymentId'
   >;
 };
 type UpdateShouldForce = {
@@ -131,6 +136,8 @@ interface DeploymentRegistrationContextInterface {
   }>;
   isPending?: boolean;
   isDuplicate?: boolean;
+  duplicateDeploymentId?: string;
+  dryRunDeploymentId?: string;
   shouldForce?: boolean;
   shouldAllowBreakingChange?: boolean;
   services?: adminApi.components['schemas']['ServiceMetadata'][];
@@ -166,6 +173,8 @@ type State = Pick<
   | 'useHttp11'
   | 'shouldForce'
   | 'isDuplicate'
+  | 'duplicateDeploymentId'
+  | 'dryRunDeploymentId'
   | 'shouldAllowBreakingChange'
   | 'mode'
 >;
@@ -231,6 +240,13 @@ const initialState: (args: {
     : isLambda
       ? String(endpoint)
       : addProtocol(String(endpoint));
+  const duplicate = endpoint
+    ? args?.deployments?.find(
+        (deployment) =>
+          withoutTrailingSlash(getEndpoint(deployment)) ===
+          withoutTrailingSlash(resolvedEndpoint),
+      )
+    : undefined;
   return {
     stage: 'endpoint',
     isLambda: false,
@@ -244,12 +260,8 @@ const initialState: (args: {
     ...(isEndpointValid && {
       endpoint: resolvedEndpoint,
       isLambda,
-      isDuplicate: args?.deployments?.some(
-        (deployment) =>
-          endpoint &&
-          withoutTrailingSlash(getEndpoint(deployment)) ===
-            withoutTrailingSlash(resolvedEndpoint),
-      ),
+      isDuplicate: Boolean(duplicate),
+      duplicateDeploymentId: duplicate?.id,
       isTunnel,
       isCloudRun:
         !isLambda && !isTunnel && isCloudRunEndpoint(resolvedEndpoint),
@@ -358,12 +370,14 @@ export function DeploymentRegistrationState({
       min_protocol_version,
       max_protocol_version,
       sdk_version,
+      dryRunDeploymentId,
     }: Pick<
       DeploymentRegistrationContextInterface,
       | 'services'
       | 'sdk_version'
       | 'min_protocol_version'
       | 'max_protocol_version'
+      | 'dryRunDeploymentId'
     >) => {
       dispatch({
         type: 'UpdateServicesActions',
@@ -372,6 +386,7 @@ export function DeploymentRegistrationState({
           min_protocol_version,
           max_protocol_version,
           sdk_version,
+          dryRunDeploymentId,
         },
       });
     },
@@ -402,20 +417,29 @@ export function DeploymentRegistrationState({
     !tunnel?.fromHttp(state.endpoint);
   const register = useRegisterDeployment({
     retryWithHttp1,
-    onSuccess(data) {
+    onSuccess(data, variables) {
       updateServices({
         services: data?.services,
         max_protocol_version: data?.max_protocol_version,
         min_protocol_version: data?.min_protocol_version,
         sdk_version: data?.sdk_version,
+        dryRunDeploymentId: data?.id,
       });
 
       if (state.stage === 'confirm') {
         refetch();
         close?.();
+        const isStaged =
+          variables?.body && 'latest' in variables.body
+            ? variables.body.latest === false
+            : false;
         showSuccessNotification(
           <>
-            <code>{data?.id}</code> has been successfully registered.
+            <code className="wrap-anywhere">
+              {data?.version_id ?? data?.id}
+            </code>{' '}
+            has been successfully registered.
+            {isStaged ? " It's staged." : ''}
           </>,
         );
       } else {
@@ -485,9 +509,9 @@ export function DeploymentRegistrationState({
         isResettingRef.current = true;
         formRef.current?.reset();
       }
-      const isDuplicate = Array.from(
+      const duplicate = Array.from(
         listDeployments?.deployments.values() ?? [],
-      ).some(
+      ).find(
         (deployment) =>
           withoutTrailingSlash(getEndpoint(deployment)) ===
           withoutTrailingSlash(resolvedEndpoint),
@@ -508,7 +532,8 @@ export function DeploymentRegistrationState({
           isLambda: value.isLambda,
           isCloudRun,
           endpoint: value.endpoint,
-          isDuplicate,
+          isDuplicate: Boolean(duplicate),
+          duplicateDeploymentId: duplicate?.id,
           tunnelName: value.tunnelName,
           tunnelMode: value.tunnelMode,
         },
@@ -564,6 +589,16 @@ export function DeploymentRegistrationState({
     const auth = isGoogleIdTokenAuthAvailable
       ? toAuthBody(googleAuth)
       : undefined;
+
+    const formData = new FormData(event.currentTarget);
+    const versionId = String(formData.get('version_id') ?? '').trim();
+    const versionFields =
+      state.stage === 'confirm' && formData.has('version_id')
+        ? {
+            ...(versionId ? { version_id: versionId } : {}),
+            latest: formData.get('latest') === 'true',
+          }
+        : {};
 
     if (action === FIX_HTTP_ACTION) {
       updateUseHttp11Arn(true);
@@ -642,6 +677,7 @@ export function DeploymentRegistrationState({
           additional_headers,
           breaking: Boolean(shouldAllowBreakingChange),
           metadata,
+          ...versionFields,
         },
       });
     }
@@ -709,6 +745,8 @@ export function useRegisterDeploymentContext() {
     error,
     isPending,
     isDuplicate,
+    duplicateDeploymentId,
+    dryRunDeploymentId,
     max_protocol_version,
     min_protocol_version,
     sdk_version,
@@ -744,6 +782,9 @@ export function useRegisterDeploymentContext() {
     error instanceof RestateError && error.restateCode === 'META0014';
   const isBreakingChangeError =
     error instanceof RestateError && error.restateCode === 'META0006';
+  const isVersionIdError =
+    error instanceof RestateError &&
+    (error.restateCode === 'META0018' || error.restateCode === 'META0019');
   const isInProcessTunnel = isTunnel && tunnelMode === 'in-process';
   const isServiceNotConnectedError =
     error instanceof RestateError &&
@@ -757,6 +798,8 @@ export function useRegisterDeploymentContext() {
     isConfirm,
     isLambda,
     isDuplicate,
+    duplicateDeploymentId,
+    dryRunDeploymentId,
     endpoint,
     goToAdvanced,
     goToConfirm,
@@ -789,6 +832,7 @@ export function useRegisterDeploymentContext() {
     targetType: getTargetType(endpoint, tunnelName),
     isHttp1Error,
     isBreakingChangeError,
+    isVersionIdError,
     isServiceNotConnectedError,
     updateShouldAllowBreakingChange,
     shouldAllowBreakingChange,

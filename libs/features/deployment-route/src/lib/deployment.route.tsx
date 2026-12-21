@@ -5,7 +5,9 @@ import {
 } from '@restate/data-access-admin-api-hooks';
 import {
   DeploymentStatusBadge,
+  getDeploymentLifecycle,
   MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION,
+  VersionId,
   resolveDeploymentEndpoint,
 } from '@restate/features-deployment';
 import { DeploymentActions } from '@restate/features-register-deployment';
@@ -152,10 +154,19 @@ function Component() {
             tunnelName={tunnelName}
             isPending={isPending}
           />
+          {data?.version_id && (
+            <Badge size="sm" mono className="max-w-48 min-w-0">
+              <VersionId value={data.version_id} />
+            </Badge>
+          )}
           {isDrained !== undefined && (
             <DeploymentStatusBadge
-              status={isDrained ? 'drained' : 'active'}
+              lifecycle={getDeploymentLifecycle(
+                deploymentsData?.roles?.get(deploymentId),
+                isDrained,
+              )}
               className="shrink-0"
+              showLatest
             />
           )}
         </Header>

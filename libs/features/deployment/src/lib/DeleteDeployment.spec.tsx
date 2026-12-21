@@ -4,14 +4,35 @@ import {
 } from '@restate/ui-breadcrumbs';
 import { IconName } from '@restate/ui-icons';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  render,
+  renderHook,
+  screen,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
-import { DeleteDeployment } from './DeleteDeployment';
+import {
+  DeleteDeployment,
+  useDeploymentAffinityWarning,
+} from './DeleteDeployment';
+
+const server = vi.hoisted(() => ({
+  adminApiVersion: 5,
+  features: new Set<string>(),
+}));
+
+vi.mock('@restate/data-access-admin-api', () => ({
+  useFeatures: () => server.features,
+}));
 
 vi.mock('@restate/features-restate-context', () => ({
-  useRestateContext: () => ({ baseUrl: '/env' }),
+  useRestateContext: () => ({
+    baseUrl: '/env',
+    adminApiVersion: server.adminApiVersion,
+  }),
 }));
 
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
@@ -29,7 +50,26 @@ vi.mock('@restate/data-access-admin-api-hooks', () => ({
 
 afterEach(() => {
   cleanup();
+  server.adminApiVersion = 5;
+  server.features.clear();
   sessionStorage.clear();
+});
+
+it('warns for both affinity policies on servers with affinity columns or version routing', () => {
+  const { result, rerender } = renderHook(
+    (count) => useDeploymentAffinityWarning(count),
+    { initialProps: 1 },
+  );
+  expect(result.current).toBeNull();
+  server.features.add('sys_invocation.affinity_columns');
+  rerender(1);
+  expect(result.current).toContain('require or prefer this deployment');
+  server.features.clear();
+  server.adminApiVersion = 6;
+  rerender(2);
+  expect(result.current).toContain(
+    'require or prefer one of these deployments',
+  );
 });
 
 const pages: PageDefinition[] = [

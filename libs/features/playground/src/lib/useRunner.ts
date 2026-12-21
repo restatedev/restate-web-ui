@@ -49,6 +49,7 @@ export function useRunner({
   fetcher,
   draftName,
   apiKey,
+  deploymentVersion,
 }: {
   service: string;
   contract: ServiceContract;
@@ -57,6 +58,7 @@ export function useRunner({
   fetcher: typeof fetch;
   draftName: string;
   apiKey?: string;
+  deploymentVersion?: string;
 }) {
   const document = contract.document;
   const body = operation.body;
@@ -111,8 +113,10 @@ export function useRunner({
   );
 
   const parameterValue = (parameter: ContractParameter) =>
-    draft.parameters[parameterField(parameter)] ??
-    initialParameterValue(scope, parameter);
+    parameter.role === 'deploymentVersion'
+      ? (deploymentVersion ?? '')
+      : (draft.parameters[parameterField(parameter)] ??
+        initialParameterValue(scope, parameter));
 
   const roleValue = (role: ParameterRole) => {
     const parameter = parameters.find((candidate) => candidate.role === role);

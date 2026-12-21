@@ -8425,6 +8425,13 @@
           "pinned_deployment_id": {
             "type": "string"
           },
+          "affinity_policy": {
+            "type": "string",
+            "enum": ["none", "preferred", "required"]
+          },
+          "affinity_deployment_id": {
+            "type": "string"
+          },
           "trace_id": {
             "type": "string"
           },
@@ -8651,6 +8658,13 @@
             "type": "string"
           },
           "pinned_deployment_id": {
+            "type": "string"
+          },
+          "affinity_policy": {
+            "type": "string",
+            "enum": ["none", "preferred", "required"]
+          },
+          "affinity_deployment_id": {
             "type": "string"
           },
           "trace_id": {

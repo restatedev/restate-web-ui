@@ -17,3 +17,9 @@ export {
   useBatchResumeInvocations,
   useBatchRestateAsNewInvocations,
 } from './lib/batchHooks';
+export {
+  isNewerThanLatest,
+  type DeploymentRole,
+  type ListDeploymentsServiceData,
+  type ListDeploymentsDataValue,
+} from './lib/latestDeployments';

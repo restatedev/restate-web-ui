@@ -89,6 +89,7 @@ type RestateContext = {
   healthFailure?: HealthFailure;
   healthError?: Error;
   version?: string;
+  adminApiVersion?: number;
   isVersionGte?: (version: string) => boolean;
   ingressUrl: string;
   baseUrl: string;
@@ -274,6 +275,7 @@ function InternalRestateContextProvider({
     <InternalRestateContext.Provider
       value={{
         version,
+        adminApiVersion: data?.max_admin_api_version,
         status,
         healthFailure,
         healthError,

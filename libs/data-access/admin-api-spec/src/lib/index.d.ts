@@ -87,6 +87,28 @@ export interface paths {
     patch: operations['update_deployment'];
     trace?: never;
   };
+  '/deployments/{deployment}/promote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Promote deployment
+     * @description Makes the deployment the latest for all the services it serves, so that new invocations of
+     *     those services run on it. Promote an older deployment to roll back. Promoting a deployment
+     *     that already is the latest has no effect.
+     */
+    post: operations['promote_deployment'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/health': {
     parameters: {
       query?: never;
@@ -1931,6 +1953,12 @@ export interface components {
        *     URI used to invoke this service deployment.
        */
       uri: string;
+      /**
+       * @description # Deployment version id
+       *
+       *     User provided version id of this deployment, unique across deployments.
+       */
+      version_id?: string | null;
     };
     /**
      * @description Discriminator value for HTTP deployments.
@@ -2015,6 +2043,12 @@ export interface components {
        *     URI used to invoke this service deployment.
        */
       uri: string;
+      /**
+       * @description # Deployment version id
+       *
+       *     User provided version id of this deployment, unique across deployments.
+       */
+      version_id?: string | null;
     };
     InvocationId: string;
     /**
@@ -2133,6 +2167,12 @@ export interface components {
        * @enum {string}
        */
       type: 'lambda';
+      /**
+       * @description # Deployment version id
+       *
+       *     User provided version id of this deployment, unique across deployments.
+       */
+      version_id?: string | null;
     };
     /**
      * @description Discriminator value for Lambda deployments.
@@ -2210,6 +2250,12 @@ export interface components {
        * @enum {string}
        */
       type: 'lambda';
+      /**
+       * @description # Deployment version id
+       *
+       *     User provided version id of this deployment, unique across deployments.
+       */
+      version_id?: string | null;
     };
     /** @description List of all registered deployments */
     ListDeploymentsResponse: {
@@ -2424,6 +2470,17 @@ export interface components {
            */
           force: boolean | null;
           /**
+           * @description # Latest
+           *
+           *     If `false`, the deployment doesn't become the latest for the services it serves:
+           *     new invocations keep using the current latest deployment, unless they're sent with the
+           *     `x-restate-deployment-version` ingress header. Make it the latest later with
+           *     `POST /deployments/{deployment}/promote`.
+           *
+           *     Defaults to `true`. Available since Admin API V6.
+           */
+          latest?: boolean | null;
+          /**
            * @description # Metadata
            *
            *     Deployment metadata.
@@ -2447,6 +2504,19 @@ export interface components {
            *     request-response mode.
            */
           use_http_11?: boolean;
+          /**
+           * @description # Deployment version id
+           *
+           *     User provided version id of this deployment. It must be unique across deployments,
+           *     1 to 100 ASCII letters, digits, `.`, `_` or `-`, with at least one letter or digit, and
+           *     must not start with `dp_`.
+           *
+           *     The version id can be used wherever a deployment id is accepted, and in the
+           *     `x-restate-deployment-version` ingress header to send requests to this deployment.
+           *
+           *     Available since Admin API V6.
+           */
+          version_id?: string | null;
         }
       | {
           additional_headers?:
@@ -2494,6 +2564,17 @@ export interface components {
            */
           force: boolean | null;
           /**
+           * @description # Latest
+           *
+           *     If `false`, the deployment doesn't become the latest for the services it serves:
+           *     new invocations keep using the current latest deployment, unless they're sent with the
+           *     `x-restate-deployment-version` ingress header. Make it the latest later with
+           *     `POST /deployments/{deployment}/promote`.
+           *
+           *     Defaults to `true`. Available since Admin API V6.
+           */
+          latest?: boolean | null;
+          /**
            * @description # Metadata
            *
            *     Deployment metadata.
@@ -2501,6 +2582,19 @@ export interface components {
           metadata?: {
             [key: string]: string;
           };
+          /**
+           * @description # Deployment version id
+           *
+           *     User provided version id of this deployment. It must be unique across deployments,
+           *     1 to 100 ASCII letters, digits, `.`, `_` or `-`, with at least one letter or digit, and
+           *     must not start with `dp_`.
+           *
+           *     The version id can be used wherever a deployment id is accepted, and in the
+           *     `x-restate-deployment-version` ingress header to send requests to this deployment.
+           *
+           *     Available since Admin API V6.
+           */
+          version_id?: string | null;
         };
     RegisterDeploymentResponse: {
       id: components['schemas']['DeploymentId'];
@@ -2531,6 +2625,12 @@ export interface components {
        */
       sdk_version?: string | null;
       services: components['schemas']['ServiceMetadata'][];
+      /**
+       * @description # Deployment version id
+       *
+       *     User provided version id of this deployment, unique across deployments.
+       */
+      version_id?: string | null;
     };
     /** @description The invocation was restarted as new. */
     RestartAsNewInvocationResponse: {
@@ -2993,6 +3093,20 @@ export interface components {
        *     Version of the admin server
        */
       version: string;
+    };
+    /**
+     * @description Promote deployment request. The body is optional: without it, the deployment is promoted.
+     *
+     *     Available since Admin API V6.
+     */
+    PromoteDeploymentRequest: {
+      /**
+       * @description # Dry-run mode
+       *
+       *     If `true`, the deployment is not promoted. This is useful to check that the promotion
+       *     would succeed before doing it.
+       */
+      dry_run?: boolean;
     };
     ListDrainedDeploymentsResponse: {
       deployment_ids: components['schemas']['DeploymentId'][];
@@ -5054,6 +5168,9 @@ export interface components {
       invoked_by_id?: string;
       invoked_by_target?: string;
       pinned_deployment_id?: string;
+      /** @enum {string} */
+      affinity_policy?: 'none' | 'preferred' | 'required';
+      affinity_deployment_id?: string;
       trace_id?: string;
       idempotency_key?: string;
       /** Format: uint32 */
@@ -5146,6 +5263,9 @@ export interface components {
       invoked_by_id?: string;
       invoked_by_target?: string;
       pinned_deployment_id?: string;
+      /** @enum {string} */
+      affinity_policy?: 'none' | 'preferred' | 'required';
+      affinity_deployment_id?: string;
       trace_id?: string;
       idempotency_key?: string;
       /** Format: uint32 */
@@ -5390,7 +5510,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description Deployment identifier */
+        /** @description Deployment id or deployment version id */
         deployment: string;
       };
       cookie?: never;
@@ -5421,7 +5541,7 @@ export interface operations {
       };
       header?: never;
       path: {
-        /** @description Deployment identifier */
+        /** @description Deployment id or deployment version id */
         deployment: string;
       };
       cookie?: never;
@@ -5456,7 +5576,7 @@ export interface operations {
       query?: never;
       header?: never;
       path: {
-        /** @description Deployment identifier */
+        /** @description Deployment id or deployment version id */
         deployment: string;
       };
       cookie?: never;
@@ -5468,6 +5588,40 @@ export interface operations {
     };
     responses: {
       /** @description Deployment updated successfully. Address and invocation options are updated. Service schemas are only updated if overwrite was set to true. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DetailedDeploymentResponse'];
+        };
+      };
+      400: components['responses']['BadRequest'];
+      404: components['responses']['NotFound'];
+      405: components['responses']['MethodNotAllowed'];
+      409: components['responses']['Conflict'];
+      500: components['responses']['InternalServerError'];
+    };
+  };
+  promote_deployment: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Deployment id or deployment version id */
+        deployment: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        'application/json':
+          | components['schemas']['PromoteDeploymentRequest']
+          | null;
+      };
+    };
+    responses: {
+      /** @description The deployment is the latest for all the services it serves, or would be with `dry_run` */
       200: {
         headers: {
           [name: string]: unknown;

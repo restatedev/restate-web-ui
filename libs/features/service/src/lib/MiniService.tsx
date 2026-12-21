@@ -16,10 +16,12 @@ export function MiniService({
   className,
   service,
   showLink = true,
+  showRevision = true,
 }: {
   className?: string;
   service: Pick<Service, 'name' | 'revision'>;
   showLink?: boolean;
+  showRevision?: boolean;
 }) {
   const linkRef = useRef<HTMLAnchorElement>(null);
   const { baseUrl } = useRestateContext();
@@ -38,7 +40,9 @@ export function MiniService({
         ) : (
           service.name
         )}
-        <Revision revision={service.revision} className="z-2 ml-auto" />
+        {showRevision && (
+          <Revision revision={service.revision} className="z-2 ml-auto" />
+        )}
       </div>
       {showLink && (
         <Link

@@ -12,13 +12,19 @@ import { useApiKey, useRemembered } from './sessionState';
 import { editorSchemas } from './request';
 import { usePlaygroundFetcher } from './usePlaygroundFetcher';
 import { useRunner } from './useRunner';
+import type { PickedDeployment } from './Frame';
 
 function isAdvancedParameter(parameter: ContractParameter) {
   return (
     !parameter.required &&
     parameter.role !== undefined &&
-    parameter.role !== 'key'
+    parameter.role !== 'key' &&
+    parameter.role !== 'deploymentVersion'
   );
+}
+
+function isFormParameter(parameter: ContractParameter) {
+  return parameter.role !== 'deploymentVersion';
 }
 
 function isScopeParameter(parameter: ContractParameter) {
@@ -33,6 +39,7 @@ export function useOperationRun({
   serviceType,
   draftName,
   handlerName,
+  deployment,
 }: {
   service: string;
   contract: ServiceContract;
@@ -41,8 +48,9 @@ export function useOperationRun({
   serviceType?: RestateServiceType;
   draftName: string;
   handlerName?: string;
+  deployment?: PickedDeployment;
 }) {
-  const fetcher = usePlaygroundFetcher(service, handlerName);
+  const fetcher = usePlaygroundFetcher(service, handlerName, deployment?.id);
   const [apiKeyState, setApiKeyState] = useApiKey(ingressUrl);
   const apiKey = apiKeyState.isVisible ? apiKeyState.value : '';
   const runner = useRunner({
@@ -53,6 +61,7 @@ export function useOperationRun({
     fetcher,
     draftName,
     apiKey,
+    deploymentVersion: deployment?.version,
   });
   const schemas = useMemo(
     () => editorSchemas(service, contract),
@@ -76,8 +85,14 @@ export function useOperationRun({
     isInputOptional: isOptionalUntypedBody(operation),
     mainParameters: runner.parameters.filter(
       (parameter) =>
-        !isAdvancedParameter(parameter) && !isScopeParameter(parameter),
+        isFormParameter(parameter) &&
+        !isAdvancedParameter(parameter) &&
+        !isScopeParameter(parameter),
     ),
+    canPickDeployment: runner.parameters.some(
+      (parameter) => parameter.role === 'deploymentVersion',
+    ),
+    deploymentVersion: deployment?.version,
     advancedParameters,
     scopeParameters: runner.parameters.filter(isScopeParameter),
     filledOptions:
@@ -101,12 +116,14 @@ export function useHandlerRun({
   handler,
   ingressUrl,
   serviceType,
+  deployment,
 }: {
   service: string;
   contract: ServiceContract;
   handler: ContractHandler;
   ingressUrl: string;
   serviceType?: RestateServiceType;
+  deployment?: PickedDeployment;
 }) {
   const availableModes = (['send', 'call', 'attach', 'output'] as const).filter(
     (mode) => handler.modes[mode],
@@ -143,6 +160,7 @@ export function useHandlerRun({
     serviceType,
     draftName: handler.name,
     handlerName: handler.name,
+    deployment,
   });
 
   return {

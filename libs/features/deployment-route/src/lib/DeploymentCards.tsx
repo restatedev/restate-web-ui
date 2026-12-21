@@ -1,4 +1,5 @@
 import type { DetailedDeployment } from '@restate/data-access-admin-api-spec';
+import { CopyableVersionId } from '@restate/features-deployment';
 import {
   isHttpDeployment,
   isLambdaDeployment,
@@ -22,6 +23,7 @@ import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import type { ReactNode } from 'react';
 import { Skeleton } from '@restate/ui-loading';
+import { InlineTooltip, TruncateWithTooltip } from '@restate/ui-tooltip';
 
 const valueStyles = tv({
   base: 'text-xs text-tertiary tabular-nums',
@@ -41,7 +43,9 @@ const captionStyles = tv({
 function CopyValue({ value }: { value: string }) {
   return (
     <Badge size="sm" mono className="ml-1 min-w-0 py-0 pr-0 align-middle">
-      <span className="truncate">{value}</span>
+      <TruncateWithTooltip hideCopy containerClassName="min-w-0">
+        {value}
+      </TruncateWithTooltip>
       <Copy copyText={value} size="2xs" className="ml-1" />
     </Badge>
   );
@@ -96,6 +100,23 @@ export function DetailsCard({
       ) : (
         <CardRow>
           <Skeleton shape="pill" className="h-4 w-32" />
+        </CardRow>
+      )}
+      {deployment?.version_id && (
+        <CardRow
+          label={
+            <span className="flex items-center gap-1">
+              Version ID
+              <InlineTooltip
+                variant="indicator-button"
+                title="Version header"
+                description={`Requests with x-restate-deployment-version: ${deployment.version_id} run on this deployment.`}
+                className="text-subtle"
+              />
+            </span>
+          }
+        >
+          <CopyableVersionId value={deployment.version_id} />
         </CardRow>
       )}
       <DeploymentProtocolRows deployment={deployment} />

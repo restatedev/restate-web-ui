@@ -6,3 +6,4 @@ export * from './lib/json.js';
 export * from './lib/request.js';
 export * from './lib/snippets.js';
 export * from './lib/schema-tree.js';
+export * from './lib/deployment.js';

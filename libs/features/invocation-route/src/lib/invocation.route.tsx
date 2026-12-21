@@ -44,6 +44,8 @@ import { useInvocationsRecent } from '@restate/util-sidebar-nav';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { CardGrid } from '@restate/ui-card';
 import { Skeleton } from '@restate/ui-loading';
+import { AffinityErrorNote } from './AffinityErrorNote';
+import { getAffinityFailure } from './affinity';
 
 const lastFailureContainer = tv({
   base: 'z-20 min-w-0 origin-bottom-right rounded-2xl p-0',
@@ -160,6 +162,7 @@ function Component() {
     !['killed', 'cancelled'].includes(String(journalAndInvocationData?.status));
 
   const isFailed = !!journalAndInvocationData?.completion_failure;
+  const affinityFailure = getAffinityFailure(journalAndInvocationData);
 
   const { OnboardingGuide } = useRestateContext();
 
@@ -274,6 +277,12 @@ function Component() {
                   >
                     {codeErrorKind && (
                       <LastErrorKindNote kind={codeErrorKind} />
+                    )}
+                    {affinityFailure && journalAndInvocationData && (
+                      <AffinityErrorNote
+                        invocation={journalAndInvocationData}
+                        affinity={affinityFailure}
+                      />
                     )}
                   </ErrorBanner>
                 </Section>

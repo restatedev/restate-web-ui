@@ -32,13 +32,53 @@ import { statusText } from './status';
 import { SegmentedControl } from '@restate/ui-tabs';
 import { useServiceContract } from './useServiceContract';
 import type { HandlerRun, OperationRun } from './useHandlerRun';
+import { useListDeployments } from '@restate/data-access-admin-api-hooks';
+import { useRemembered } from './sessionState';
+
+export interface PickedDeployment {
+  id: string;
+  version: string;
+}
+
+function usePickedDeployment(service: string, canPickDeployment: boolean) {
+  const [remembered, setDeploymentId] = useRemembered<string | undefined>(
+    `deployment\n${service}`,
+    () => undefined,
+  );
+  const { data, isPending, error } = useListDeployments({
+    refetchOnMount: false,
+  });
+  const id = canPickDeployment ? remembered : undefined;
+  const deployment = id ? data?.deployments.get(id) : undefined;
+  const isUnavailable = Boolean(
+    id && !deployment?.services.some(({ name }) => name === service),
+  );
+  return {
+    id,
+    version: deployment?.version_id,
+    setDeploymentId,
+    isUnavailable,
+    isPending,
+    error,
+  };
+}
 
 export function useServiceHandler(
   service: string,
   handlerName: string | null | undefined,
   onSelect: (handler: string, isHandler: boolean) => void,
+  { canPickDeployment = true }: { canPickDeployment?: boolean } = {},
 ) {
-  const loaded = useServiceContract(service);
+  const picked = usePickedDeployment(service, canPickDeployment);
+  const { id, version, setDeploymentId, isUnavailable } = picked;
+  const loaded = useServiceContract(isUnavailable ? undefined : service, id);
+  const deployment = id
+    ? {
+        id,
+        version:
+          version && version === loaded.deploymentVersionId ? version : id,
+      }
+    : undefined;
   const [selected, setSelected] = useState(handlerName);
   const [urlName, setUrlName] = useState(handlerName);
   if (urlName !== handlerName) {
@@ -62,32 +102,51 @@ export function useServiceHandler(
       ),
     );
   };
-  return { ...loaded, handler, tool, select };
+  return {
+    ...loaded,
+    isPending: isUnavailable ? picked.isPending : loaded.isPending,
+    error: isUnavailable ? picked.error : loaded.error,
+    isUnavailable,
+    handler,
+    tool,
+    select,
+    deployment,
+    setDeploymentId,
+  };
 }
 
 export function LoadingState({
   error,
   isPending,
   actions,
+  empty,
 }: {
   error?: Error | null;
   isPending: boolean;
   actions?: ReactNode;
+  empty?: ReactNode;
 }) {
   return (
     <div className="flex h-full min-h-40 flex-col">
       {actions && (
         <div className="flex justify-end gap-2 px-4 pt-4">{actions}</div>
       )}
-      {error ? (
+      {error && (
         <div className="p-4">
           <ErrorBanner errors={[error]} />
         </div>
-      ) : (
-        <div className="flex flex-auto items-center justify-center gap-2 text-sm text-muted">
-          {isPending && <Spinner size="md" />}
-          {isPending ? 'Loading…' : 'This service has no handlers to run.'}
+      )}
+      {!isPending && empty ? (
+        <div className="flex flex-auto flex-col items-center justify-center gap-3 p-4 text-center text-sm text-muted">
+          {empty}
         </div>
+      ) : (
+        !error && (
+          <div className="flex flex-auto items-center justify-center gap-2 text-sm text-muted">
+            {isPending && <Spinner size="md" />}
+            {isPending ? 'Loading…' : 'This service has no handlers to run.'}
+          </div>
+        )
       )}
     </div>
   );
@@ -254,7 +313,8 @@ const switcherLabelStyles = tv({
 });
 
 function downloadSpec(contract: ServiceContract) {
-  const blob = new Blob([JSON.stringify(contract.document, null, 2)], {
+  const documentToDownload = contract.latestDocument ?? contract.document;
+  const blob = new Blob([JSON.stringify(documentToDownload, null, 2)], {
     type: 'application/json',
   });
   const url = URL.createObjectURL(blob);
@@ -296,6 +356,7 @@ export function handlerClient(
         : undefined,
     hasFileBody: runner.draft.bodyMode === 'file',
     bodyContentType: operation.body?.contentType,
+    deploymentVersion: run.deploymentVersion,
     authorization:
       run.requiresApiKey || run.apiKeyState.isVisible
         ? `Bearer ${API_KEY_PLACEHOLDER}`
@@ -319,7 +380,9 @@ export function CodeView({
         onClick={() => downloadSpec(contract)}
       >
         <Icon name={IconName.Download} size="sm" />
-        Download OpenAPI
+        {contract.latestDocument
+          ? 'Download OpenAPI for Latest'
+          : 'Download OpenAPI'}
       </button>
       <CodeSamples samples={{ request: runner.sampleRequest, client }} />
     </div>

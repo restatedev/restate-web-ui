@@ -6,6 +6,7 @@ import {
   Revision as ServiceRevision,
 } from '@restate/data-access-admin-api-spec';
 import { resolveDeploymentEndpoint } from './deploymentLabel';
+import { VersionId } from './VersionId';
 import { Revision } from './Revision';
 import { deploymentHref } from '@restate/util-panel';
 import { Link } from '@restate/ui-link';
@@ -76,6 +77,16 @@ const bodyStyles = tv({
   },
 });
 
+const nameChipStyles = tv({
+  base: 'relative z-[2] shrink-0 translate-y-px rounded-sm py-0.5 text-[0.9em] leading-3 text-current',
+  variants: {
+    kind: {
+      tunnel: 'max-w-fit cursor-default',
+      version: 'max-w-[24ch] min-w-0 shrink',
+    },
+  },
+});
+
 const endpointStyles = tv({
   base: 'min-w-0 flex-auto basis-full',
   variants: {
@@ -83,9 +94,14 @@ const endpointStyles = tv({
       secondary: '',
       primary: 'text-base font-medium text-secondary',
     },
+    hasVersionChip: {
+      true: 'flex-initial basis-auto',
+      false: '',
+    },
   },
   defaultVariants: {
     variant: 'secondary',
+    hasVersionChip: false,
   },
 });
 
@@ -118,6 +134,7 @@ export function Deployment({
   });
   const deployment = deploymentId ? deployments?.get(deploymentId) : undefined;
   const linkRef = useRef<HTMLAnchorElement>(null);
+  const versionId = deployment?.version_id ?? undefined;
 
   const isDeprecated = Boolean(
     deployment &&
@@ -215,14 +232,19 @@ export function Deployment({
               <Badge
                 size="xs"
                 mono
-                className="relative z-[2] max-w-fit shrink-0 translate-y-px cursor-default rounded-sm py-0.5 text-[0.9em] leading-3 text-current"
+                className={nameChipStyles({ kind: 'tunnel' })}
               >
                 <Icon name={IconName.AtSign} size="xs" className="mr-0.5" />
                 <div className="max-w-[20ch] truncate">{tunnelName}</div>
               </Badge>
             </HoverTooltip>
           )}
-          <div className={endpointStyles({ variant })}>
+          <div
+            className={endpointStyles({
+              variant,
+              hasVersionChip: Boolean(versionId),
+            })}
+          >
             <TruncateWithTooltip
               copyText={deploymentEndpoint}
               triggerRef={linkRef}
@@ -232,6 +254,15 @@ export function Deployment({
               {showEndpoint ? deploymentEndpoint : deploymentId}
             </TruncateWithTooltip>
           </div>
+          {versionId && (
+            <Badge
+              size="xs"
+              mono
+              className={nameChipStyles({ kind: 'version' })}
+            >
+              <VersionId value={versionId} />
+            </Badge>
+          )}
           {showEndpointCopyButton && deploymentEndpoint && (
             <Copy
               copyText={deploymentEndpoint}

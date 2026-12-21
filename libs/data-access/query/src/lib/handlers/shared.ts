@@ -1,7 +1,11 @@
 import ky, { HTTPError, NetworkError, TimeoutError } from 'ky';
 import type { QueryId } from '../queryDefinitions.js';
 import { RESTATE_FEATURES_HEADER } from '../getFeatures.js';
-import { UI_FEATURES_HEADER } from '../uiFeatures.js';
+import {
+  INVOCATION_AFFINITY_COLUMNS,
+  UI_FEATURES_HEADER,
+  usesInvocationAffinityColumns,
+} from '../uiFeatures.js';
 import {
   QUERY_CLIENT,
   QUERY_CLIENT_HEADER,
@@ -108,6 +112,14 @@ export const SYS_INVOCATION_SELECT_COLUMNS = [
   ...SYS_INVOCATION_LIST_SELECT_COLUMNS,
   ...SYS_INVOCATION_DETAIL_COLUMNS,
 ] as const;
+
+export function invocationSelectColumns(context: {
+  features: ReadonlySet<string>;
+}): readonly string[] {
+  return usesInvocationAffinityColumns(context)
+    ? [...SYS_INVOCATION_SELECT_COLUMNS, ...INVOCATION_AFFINITY_COLUMNS]
+    : SYS_INVOCATION_SELECT_COLUMNS;
+}
 
 export type QueryContext = {
   query: (sql: string, id: QueryId) => Promise<{ rows: any[] }>;

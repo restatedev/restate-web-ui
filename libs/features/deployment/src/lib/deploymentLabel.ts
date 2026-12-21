@@ -56,8 +56,22 @@ export function useDeploymentLabel(deploymentId?: DeploymentId) {
     ? data?.deployments.get(deploymentId)
     : undefined;
 
+  const resolved = resolveDeploymentEndpoint(deployment, tunnel);
   return {
-    ...resolveDeploymentEndpoint(deployment, tunnel),
+    ...resolved,
+    name: deployment?.version_id ?? resolved.label ?? deploymentId,
+    versionId: deployment?.version_id ?? undefined,
     isPending: !deployment && isPending,
   };
+}
+
+export function deploymentName(
+  deployment: Deployment | undefined,
+  tunnel: Tunnel,
+) {
+  return (
+    deployment?.version_id ??
+    resolveDeploymentEndpoint(deployment, tunnel).label ??
+    deployment?.id
+  );
 }

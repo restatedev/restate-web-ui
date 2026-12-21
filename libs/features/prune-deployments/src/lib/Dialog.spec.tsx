@@ -25,6 +25,7 @@ vi.mock('@restate/data-access-admin-api-hooks', () => ({
 }));
 
 vi.mock('@restate/features-deployment', () => ({
+  useDeploymentAffinityWarning: () => null,
   Deployment: ({ deploymentId }: { deploymentId: string }) => (
     <div>{deploymentId}</div>
   ),
@@ -99,7 +100,9 @@ describe('PruneDrainedDeploymentsDialog', () => {
     render(<RouterProvider router={router} />);
 
     expect(
-      screen.getByText(/1 selected deployment is active/).textContent,
-    ).toContain('Active deployments selected: 1 selected deployment is active');
+      screen.getByText(/1 selected deployment is the latest/).textContent,
+    ).toContain(
+      "Deployments that aren't drained: 1 selected deployment is the latest for a service",
+    );
   });
 });

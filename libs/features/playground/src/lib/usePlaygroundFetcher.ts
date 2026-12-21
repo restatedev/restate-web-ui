@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   invalidateInvocationQueries,
+  useDeploymentDetails,
   useServiceDetails,
 } from '@restate/data-access-admin-api-hooks';
 import {
@@ -11,13 +12,35 @@ import {
 
 const INVALIDATION_DELAYS = [2_000, 4_000, 8_000, 16_000, 32_000];
 
-export function usePlaygroundFetcher(service: string, handlerName?: string) {
-  const resolvedServiceOptions = useResolvedCodecOptions({
-    service: { value: { name: service } },
-  });
+export function usePlaygroundFetcher(
+  service: string,
+  handlerName?: string,
+  deploymentId?: string,
+) {
   const { data: serviceDetails } = useServiceDetails(service, {
     refetchOnMount: false,
   });
+  const { data: deployment } = useDeploymentDetails(String(deploymentId), {
+    enabled: Boolean(deploymentId),
+    refetchOnMount: false,
+  });
+  const picked = deploymentId
+    ? deployment?.services.find(({ name }) => name === service)
+    : undefined;
+  const handlers = (deploymentId ? picked : serviceDetails)?.handlers;
+  const codecOptions = useMemo(
+    () => ({
+      service: {
+        value: {
+          name: service,
+          metadata: deploymentId ? (picked?.metadata ?? {}) : undefined,
+        },
+      },
+      ...(deploymentId ? { deploymentId: { value: deploymentId } } : {}),
+    }),
+    [deploymentId, picked?.metadata, service],
+  );
+  const resolvedServiceOptions = useResolvedCodecOptions(codecOptions);
   const queryClient = useQueryClient();
   const { createFetcherWithCodec } = useCodecRuntime();
 
@@ -29,12 +52,13 @@ export function usePlaygroundFetcher(service: string, handlerName?: string) {
             return undefined;
           }
           const handler = handlerName
-            ? serviceDetails?.handlers.find(({ name }) => name === handlerName)
+            ? handlers?.find(({ name }) => name === handlerName)
             : undefined;
-          const { deploymentId: _deploymentId, ...rest } =
+          const { deploymentId: pickedDeploymentId, ...rest } =
             resolvedServiceOptions;
           return {
             ...rest,
+            ...(deploymentId ? { deploymentId: pickedDeploymentId } : {}),
             handler: handler ? { value: handler } : undefined,
           };
         },
@@ -59,10 +83,11 @@ export function usePlaygroundFetcher(service: string, handlerName?: string) {
       ),
     [
       createFetcherWithCodec,
+      deploymentId,
       handlerName,
+      handlers,
       queryClient,
       resolvedServiceOptions,
-      serviceDetails,
     ],
   );
 }

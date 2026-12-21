@@ -121,6 +121,7 @@ import {
   Sun,
   Moon,
   Monitor,
+  Magnet,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { tv } from '@restate/util-styles';
@@ -299,6 +300,7 @@ export const enum IconName {
   Moon = 'Moon',
   Monitor = 'Monitor',
   SidebarPanel = 'SidebarPanel',
+  Affinity = 'Affinity',
 }
 export type IconSize = '2xs' | 'xs' | 'sm' | 'md' | 'lg';
 
@@ -470,6 +472,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   [IconName.Moon]: Moon,
   [IconName.Monitor]: Monitor,
   [IconName.SidebarPanel]: SidebarPanel,
+  [IconName.Affinity]: Magnet,
 };
 
 export const ICON_NAMES = Object.keys(ICONS) as IconName[];
