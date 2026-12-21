@@ -9,8 +9,7 @@ function Component() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <ListPageHeader icon={IconName.Workflow} title="Workflows">
-        Every run, in progress or finished. Open one to see its progress,
-        interactions and state.{' '}
+        Multi-step processes that keep their progress, one per workflow ID.{' '}
         <Link
           href="https://docs.restate.dev/foundations/services#workflow"
           variant="secondary"
