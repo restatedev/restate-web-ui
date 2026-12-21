@@ -18,7 +18,7 @@ import {
   ALL_STATUSES,
   expandedRowIds,
   getFilteredObject,
-  preferFilteredScope,
+  getScopeFilters,
   readStatus,
   SERVICE_QUERY_PARAM,
   SORT_ORDER_QUERY_PARAM,
@@ -310,12 +310,12 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
       openRequestRef.current += 1;
       const request = openRequestRef.current;
       setIsOpening(true);
-      void findRuns(shownServices, input.trim())
+      void findRuns(shownServices, input.trim(), getScopeFilters(filters))
         .catch(() => [])
         .then((matches) => {
           if (request !== openRequestRef.current) return;
           setIsOpening(false);
-          const [match, ...others] = preferFilteredScope(matches, filters);
+          const [match, ...others] = matches;
           if (match && others.length === 0) {
             navigate(rowHref(match));
           } else {

@@ -27,7 +27,7 @@ export {
 } from './lib/stateFilters';
 export {
   getFilteredObject,
-  preferFilteredScope,
+  getScopeFilters,
   writeObjectFilters,
 } from './lib/objectFilters';
 export {

@@ -1,7 +1,7 @@
 import {
   createStateFilter,
   getFilteredObject,
-  preferFilteredScope,
+  getScopeFilters,
   STATUS_QUERY_PARAM,
   writeObjectFilters,
 } from '@restate/features-state-object-route';
@@ -58,18 +58,16 @@ describe('Virtual Object filters', () => {
     expect(getFilteredObject(['acme.Cart'], [])).toBeUndefined();
   });
 
-  it('prefers the filtered scope when a key exists in several', () => {
-    const unscoped = { service: 'acme.Cart', key: 'sam' };
-    const eu = { ...unscoped, scope: 'eu' };
-    const us = { ...unscoped, scope: 'us' };
-    const { filters } = toVirtualObjectFilters([scopeFilter('eu')]);
-
-    expect(preferFilteredScope([unscoped, eu, us], filters)).toEqual([eu]);
-    expect(preferFilteredScope([unscoped, us], filters)).toEqual([
-      unscoped,
-      us,
+  it('looks a key up only in the filtered scope', () => {
+    const key = createVirtualObjectKeyFilter('sam');
+    const { filters } = toVirtualObjectFilters([
+      ...(key ? [key] : []),
+      scopeFilter('eu'),
     ]);
-    expect(preferFilteredScope([unscoped, eu], [])).toEqual([unscoped, eu]);
+
+    expect(getScopeFilters(filters)).toEqual([
+      { field: 'scope', type: 'STRING', operation: 'EQUALS', value: 'eu' },
+    ]);
   });
 
   it('maps a scope equality clause', () => {

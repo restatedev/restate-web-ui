@@ -1911,6 +1911,7 @@ export function useFindVirtualObjects() {
     async (
       services: string[],
       key: string,
+      filters: components['schemas']['VirtualObjectInstanceFilterItem'][] = [],
     ): Promise<components['schemas']['VirtualObjectIdentity'][]> => {
       const response = await queryClient.fetchQuery({
         ...adminApi('query', '/query/virtual-objects', 'post', {
@@ -1919,6 +1920,7 @@ export function useFindVirtualObjects() {
             services,
             filters: [
               { field: 'key', type: 'STRING', operation: 'EQUALS', value: key },
+              ...filters,
             ],
           },
         }),
@@ -1954,6 +1956,7 @@ export function useFindWorkflowRuns() {
     async (
       services: string[],
       id: string,
+      filters: components['schemas']['WorkflowRunFilterItem'][] = [],
     ): Promise<components['schemas']['VirtualObjectIdentity'][]> => {
       const response = await queryClient.fetchQuery({
         ...adminApi('query', '/query/workflows', 'post', {
@@ -1962,6 +1965,7 @@ export function useFindWorkflowRuns() {
             services,
             filters: [
               { field: 'id', type: 'STRING', operation: 'EQUALS', value: id },
+              ...filters,
             ],
           },
         }),

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, renderHook } from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
-import { useFindVirtualObjects } from './hooks';
+import { useFindVirtualObjects, useFindWorkflowRuns } from './hooks';
 
 const { fetchApi } = vi.hoisted(() => ({ fetchApi: vi.fn() }));
 
@@ -66,6 +66,38 @@ describe('useFindVirtualObjects', () => {
           operation: 'EQUALS',
           value: 'cart.1',
         },
+      ],
+    });
+  });
+
+  it('looks the key up only in the filtered scope', async () => {
+    fetchApi.mockResolvedValue({ rows: [] });
+    const scope = {
+      field: 'scope',
+      type: 'STRING',
+      operation: 'EQUALS',
+      value: 'eu',
+    } as const;
+    const { result } = renderHook(
+      () => ({ objects: useFindVirtualObjects(), runs: useFindWorkflowRuns() }),
+      { wrapper },
+    );
+
+    await result.current.objects(['acme.Cart'], 'sam', [scope]);
+    await result.current.runs(['Signup'], 'sam', [scope]);
+
+    expect(fetchApi).toHaveBeenCalledWith('/query/virtual-objects', {
+      services: ['acme.Cart'],
+      filters: [
+        { field: 'key', type: 'STRING', operation: 'EQUALS', value: 'sam' },
+        scope,
+      ],
+    });
+    expect(fetchApi).toHaveBeenCalledWith('/query/workflows', {
+      services: ['Signup'],
+      filters: [
+        { field: 'id', type: 'STRING', operation: 'EQUALS', value: 'sam' },
+        scope,
       ],
     });
   });

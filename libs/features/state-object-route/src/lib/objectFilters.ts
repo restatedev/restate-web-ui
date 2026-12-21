@@ -39,13 +39,10 @@ function getFilterValue(
   )?.value;
 }
 
-export function preferFilteredScope(
-  objects: ObjectIdentity[],
-  filters: IdentityFilter[],
+export function getScopeFilters<Filter extends IdentityFilter>(
+  filters: Filter[],
 ) {
-  const scope = getFilterValue(filters, 'scope', ['EQUALS']);
-  const inScope = objects.filter((object) => object.scope === scope);
-  return scope && inScope.length > 0 ? inScope : objects;
+  return filters.filter(({ field }) => field === 'scope');
 }
 
 export function getFilteredObject(
