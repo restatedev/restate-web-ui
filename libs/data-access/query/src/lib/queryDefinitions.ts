@@ -427,7 +427,7 @@ export const QUERY_DEFINITIONS = {
   },
   'virtual-objects/queues': {
     description:
-      'List one page of virtual object instances with their status and inbox size from VQueue metadata (Virtual Objects list). Reads each VQueue once. A lock holder that waits in the inbox, because it backs off or waits to resume, comes from a LEFT JOIN with the inbox entries that hold a lock, one row per VQueue: it makes the status Backing off and doesn’t count in the inbox. DataFusion 55 (Restate 1.8.0 and 1.8.1) can’t run IN (SELECT …) inside a CASE. The join has no limit and takes as long as that subquery: 95–130 ms on V1 and 120–210 ms on V2 on 49,000 VQueues with 2,500 such holders. With the default sort it joins only the page; a status or inbox sort makes V1 hold the matching VQueues in memory (7.3 MB for 49,000) and V2 the lock holders (200 KB). A VQueue with a limit key comes first: then an instance can have several, and `virtual-objects/instances` lists them instead. A list of more than 1,000 names is inside a CASE, because planning a long IN list as point reads takes longer than reading the table. Text filters use LOWER(…) LIKE, because ILIKE takes about three times as long.',
+      'List one page of virtual object instances with their status and inbox size from VQueue metadata (Virtual Objects list). Reads each VQueue once. A lock holder that waits in the inbox, because it backs off or waits to resume, comes from a LEFT JOIN with the inbox entries that hold a lock, one row per VQueue: it makes the status Backing off and doesn’t count in the inbox. DataFusion 55 (Restate 1.8.0 and 1.8.1) can’t run IN (SELECT …) inside a CASE. The join has no limit and takes as long as that subquery: 95–130 ms on V1 and 120–210 ms on V2 on 49,000 VQueues with 2,500 such holders. With the default sort it joins only the page; a status or inbox sort makes V1 hold the matching VQueues in memory (7.3 MB for 49,000) and V2 the lock holders (200 KB). A VQueue with a limit key comes first: then an instance can have several, and `virtual-objects/instances` lists them instead. Above 50 scope groups the list uses (scope, lock_name) IN (…) and checks unscoped names separately. This keeps long OR chains from overflowing the DataFusion planner’s stack. A list of more than 1,000 names is inside a CASE, because planning a long IN list as point reads takes longer than reading the table. Text filters use LOWER(…) LIKE, because ILIKE takes about three times as long.',
     shape:
       "SELECT * FROM (SELECT lock_name, scope, limit_key, CASE <status rank from num_* and holder_backs_off>, num_inbox - <1 if holder_queue_id IS NOT NULL>, last_enqueued_at FROM sys_vqueue_meta LEFT JOIN (SELECT <id (V1) | vqueue_id (V2)> AS holder_queue_id, MAX(<1 if backing off>) AS holder_backs_off FROM <sys_vqueues (V1) | sys_vqueue_entry_status (V2)> WHERE stage = 'inbox' AND has_lock = true [AND target_service_name IN (…)] GROUP BY <queue id>) ON id = holder_queue_id WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <scope and lock_name list> | CASE WHEN <scope and lock_name list> THEN 1 ELSE 0 END = 1] [AND <filters>]) [WHERE limit_key IS NOT NULL OR ([status_rank = ?] [AND <cursor>])] ORDER BY limit_key IS NULL, last_enqueued_at|inbox ASC|DESC NULLS LAST, lock_name, scope LIMIT 251 | 1000 with more than 5,000 state filter matches",
     tables: ['sys_vqueue_meta', 'sys_vqueues', 'sys_vqueue_entry_status'],
@@ -467,7 +467,7 @@ export const QUERY_DEFINITIONS = {
   },
   'virtual-objects/lock-holders': {
     description:
-      'Find which invocations hold the locks of the listed virtual object instances.',
+      'Find which invocations hold the locks of the listed virtual object instances. Uses the same scope and lock name lookup as virtual-objects/queues.',
     shape:
       'SELECT lock_name, scope, acquired_by FROM sys_locks WHERE acquired_by IS NOT NULL AND <scope and lock_name list>',
     tables: ['sys_locks'],
@@ -481,9 +481,9 @@ export const QUERY_DEFINITIONS = {
   },
   'virtual-objects/sample-with-state': {
     description:
-      'Find which of the first 1,000 instances match the state filters (Virtual Objects list). Used when more than 5,000 objects match: then a page often fits in this sample.',
+      'Find which of the first 1,000 instances match the state filters (Virtual Objects list). Used when more than 5,000 objects match: then a page often fits in this sample. Above 50 scope and service groups it matches pairs of scope and full object name, with a separate check for unscoped names.',
     shape:
-      "SELECT lock_name, scope FROM (SELECT concat(service_name, '/', service_key) AS lock_name, scope FROM state WHERE service_name IN (…) AND <any state filter> AND <scope and service_key list> [AND <filters>]) GROUP BY lock_name, scope [HAVING <matches every filter>]",
+      "SELECT lock_name, scope FROM (SELECT concat(service_name, '/', service_key) AS lock_name, scope FROM state WHERE service_name IN (…) AND <any state filter> AND <scope and service_key groups | service_key IN (…) and scope and object name pairs> [AND <filters>]) GROUP BY lock_name, scope [HAVING <matches every filter>]",
     tables: ['state'],
   },
   'virtual-objects/first-objects-with-state': {
@@ -495,9 +495,9 @@ export const QUERY_DEFINITIONS = {
   },
   'virtual-objects/retained-objects': {
     description:
-      'Find which of up to 5,000 objects with state have a VQueue. The others are past retention (Virtual Objects list).',
+      'Find which of up to 5,000 objects with state have a VQueue using the same scope and lock name lookup as virtual-objects/queues. The others are past retention (Virtual Objects list).',
     shape:
-      'SELECT lock_name, scope FROM sys_vqueue_meta WHERE <some num_* > 0> AND <scope and lock_name list>',
+      'SELECT lock_name, scope FROM sys_vqueue_meta WHERE <some num_* > 0> AND <scope and lock_name list> | CASE WHEN <scope and lock_name list> THEN 1 ELSE 0 END = 1',
     tables: ['sys_vqueue_meta'],
   },
   'virtual-objects/past-retention': {

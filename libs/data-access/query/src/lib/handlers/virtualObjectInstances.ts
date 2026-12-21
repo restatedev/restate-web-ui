@@ -96,40 +96,76 @@ function anyOf(conditions: string[]) {
 }
 
 const MAX_POINT_READS = 1_000;
+const MAX_OR_BRANCHES = 50;
+const STATE_LOCK_NAME = "concat(service_name, '/', service_key)";
+
+function objectPairsCondition(
+  objects: VirtualObjectIdentity[],
+  lockName: string,
+) {
+  const unscoped: string[] = [];
+  const pairs: string[] = [];
+  for (const object of objects) {
+    const name = lockNameOf(object);
+    if (object.scope === undefined) {
+      unscoped.push(name);
+    } else {
+      pairs.push(`(${quoteSqlString(object.scope)}, ${quoteSqlString(name)})`);
+    }
+  }
+  const conditions: string[] = [];
+  if (unscoped.length) {
+    conditions.push(
+      `(scope IS NULL AND ${lockName} IN (${quotedList(unscoped)}))`,
+    );
+  }
+  if (pairs.length) {
+    conditions.push(`(scope, ${lockName}) IN (${pairs.join(', ')})`);
+  }
+  return anyOf(conditions);
+}
 
 export function lockNamesCondition(objects: VirtualObjectIdentity[]) {
-  const condition = anyOf(
-    Array.from(
-      groupByScope(objects),
-      ([scope, group]) =>
-        `(${scopeCondition(scope)} AND lock_name IN (${quotedList(group.map(lockNameOf))}))`,
-    ),
-  );
+  const groups = groupByScope(objects);
+  const condition =
+    groups.size > MAX_OR_BRANCHES
+      ? objectPairsCondition(objects, 'lock_name')
+      : anyOf(
+          Array.from(
+            groups,
+            ([scope, group]) =>
+              `(${scopeCondition(scope)} AND lock_name IN (${quotedList(group.map(lockNameOf))}))`,
+          ),
+        );
   return objects.length > MAX_POINT_READS
     ? `CASE WHEN ${condition} THEN 1 ELSE 0 END = 1`
     : condition;
 }
 
 export function stateObjectsCondition(objects: VirtualObjectIdentity[]) {
-  const scopes = Array.from(groupByScope(objects).keys());
-  const exactObjects = anyOf(
-    Array.from(groupByScope(objects), ([scope, group]) => {
-      const keysByService = new Map<string, string[]>();
-      for (const { service, key } of group) {
-        const keys = keysByService.get(service);
-        if (keys) keys.push(key);
-        else keysByService.set(service, [key]);
-      }
-      return Array.from(
-        keysByService,
-        ([service, keys]) =>
-          `(service_name = ${quoteSqlString(service)}${scopes.length > 1 ? ` AND ${scopeCondition(scope)}` : ''} AND service_key IN (${quotedList(keys)}))`,
+  const groups = groupByScope(objects);
+  const serviceKeys = `service_key IN (${quotedList(objects.map(({ key }) => key))})`;
+  const exactObjects: string[] = [];
+  for (const [scope, group] of groups) {
+    const keysByService = new Map<string, string[]>();
+    for (const { service, key } of group) {
+      const keys = keysByService.get(service);
+      if (keys) keys.push(key);
+      else keysByService.set(service, [key]);
+    }
+    if (exactObjects.length + keysByService.size > MAX_OR_BRANCHES) {
+      return `${serviceKeys}
+          AND ${objectPairsCondition(objects, STATE_LOCK_NAME)}`;
+    }
+    for (const [service, keys] of keysByService) {
+      exactObjects.push(
+        `(service_name = ${quoteSqlString(service)}${groups.size > 1 ? ` AND ${scopeCondition(scope)}` : ''} AND service_key IN (${quotedList(keys)}))`,
       );
-    }).flat(),
-  );
-  return `${anyOf(scopes.map(scopeCondition))}
-          AND service_key IN (${quotedList(objects.map(({ key }) => key))})
-          AND ${exactObjects}`;
+    }
+  }
+  return `${anyOf(Array.from(groups.keys(), scopeCondition))}
+          AND ${serviceKeys}
+          AND ${anyOf(exactObjects)}`;
 }
 
 export const STATUS_BY_RANK: VirtualObjectStatus[] = [
@@ -184,7 +220,7 @@ function stateRows(
         .join(' + ')
     : stateFilterBit(0);
   return `SELECT ${[
-    "concat(service_name, '/', service_key) AS lock_name",
+    `${STATE_LOCK_NAME} AS lock_name`,
     'scope',
     ...columns,
     `${source} AS source`,
@@ -311,7 +347,7 @@ export function objectsWithStateQuery(
     objects,
   }: { cursor?: VirtualObjectIdentity; objects?: VirtualObjectIdentity[] } = {},
 ) {
-  const condition = `${objects ? `\n        AND ${stateObjectsCondition(objects)}` : ''}${afterObject("concat(service_name, '/', service_key)", cursor)}`;
+  const condition = `${objects ? `\n        AND ${stateObjectsCondition(objects)}` : ''}${afterObject(STATE_LOCK_NAME, cursor)}`;
   return `SELECT lock_name, scope
     FROM (
       ${stateRows(population, [], condition)}
@@ -334,7 +370,7 @@ export function pastRetentionObjectsQuery(
     FROM (
       ${vqueueRows(population, [`${LISTED_ROW} AS source`], afterObject('lock_name', cursor))}
       UNION ALL
-      ${stateRows(population, [], afterObject("concat(service_name, '/', service_key)", cursor))}
+      ${stateRows(population, [], afterObject(STATE_LOCK_NAME, cursor))}
     )
     GROUP BY lock_name, scope
     HAVING ${matchesEveryStateFilter(population)}`;

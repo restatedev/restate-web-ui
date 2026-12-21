@@ -294,6 +294,86 @@ describe('listVirtualObjectInstances', () => {
       expect(idsOf(query)).not.toContain('virtual-objects/instances');
     });
 
+    it('matches exact scope and lock name pairs across many scopes', async () => {
+      const scoped = Array.from({ length: 3_200 }, (_, index) =>
+        object(`acme.Cart/item'${index % 2}`, `tenant.${index}`),
+      );
+      const { context, query } = createContext({
+        'virtual-objects/objects-with-state': [
+          object('acme.Cart/a'),
+          ...scoped,
+        ],
+      });
+
+      await listVirtualObjectInstances.call(context, {
+        services: ['acme.Cart'],
+        status: 'idle',
+        stateFilters: [stateFilter('status', 'open')],
+      });
+
+      const pairs = scoped
+        .map(
+          (_, index) => `('tenant.${index}', 'acme.Cart/item''${index % 2}')`,
+        )
+        .join(', ');
+      const condition = `CASE WHEN ((scope IS NULL AND lock_name IN ('acme.Cart/a')) OR (scope, lock_name) IN (${pairs})) THEN 1 ELSE 0 END = 1`;
+      expect(sqlOf(query)['virtual-objects/queues']).toContain(
+        queues({
+          services: "'acme.Cart'",
+          conditions: `\n        AND ${condition}`,
+        }),
+      );
+      expect(sqlOf(query)['virtual-objects/retained-objects'])
+        .toBe(`SELECT lock_name, scope
+    FROM sys_vqueue_meta
+    WHERE num_inbox + num_running + num_suspended + num_paused + num_finished > 0
+      AND ${condition}`);
+    });
+
+    it.each([
+      [1, 51],
+      [51, 1],
+      [10, 6],
+    ])(
+      'bounds the sample lookup across %i services and %i scopes',
+      async (numServices, numScopes) => {
+        const services = Array.from(
+          { length: numServices },
+          (_, i) => `acme.Cart${i}`,
+        );
+        const scopes = Array.from(
+          { length: numScopes },
+          (_, i) => `tenant.${i}`,
+        );
+        const { context, query } = createContext({
+          'virtual-objects/objects-with-state': manyObjects(5_001),
+          'virtual-objects/queues': services.flatMap((service) =>
+            scopes.map((scope) => instanceRow(`${service}/item`, { scope })),
+          ),
+        });
+
+        await listVirtualObjectInstances.call(context, {
+          services,
+          stateFilters: [stateFilter('status', 'open')],
+        });
+
+        const pairs = services.flatMap((name) =>
+          scopes.map((scope) => `('${scope}', '${name}/item')`),
+        );
+        expect(sqlOf(query)['virtual-objects/sample-with-state'])
+          .toBe(`SELECT lock_name, scope
+    FROM (
+      SELECT concat(service_name, '/', service_key) AS lock_name, scope, 2 AS source
+      FROM state
+      WHERE service_name IN (${services.map((name) => `'${name}'`).join(', ')})
+        AND key = 'status' AND value_utf8 IN ('open', '"open"')
+        AND service_key IN ('item')
+          AND (scope, concat(service_name, '/', service_key)) IN (${pairs.join(', ')})
+    )
+    GROUP BY lock_name, scope`);
+      },
+    );
+
     it('stops when no object matches', async () => {
       const { context, query } = createContext({});
 
