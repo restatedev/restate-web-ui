@@ -185,6 +185,33 @@ describe('service catalog refresh', () => {
     expect(reopened.result.current.service.data?.revision).toBe(2);
   });
 
+  it('does not retry a failed catalog for each row but refreshes for a new dialog', async () => {
+    const list = renderHook(() => useListDeployments(), { wrapper });
+    await waitFor(() => expect(list.result.current.data?.roles).toBeDefined());
+    fetchApi.mockImplementation(async (path: string) => {
+      if (path === '/query') {
+        throw new Error('Catalog unavailable');
+      }
+      return path === '/deployments' ? { deployments: [] } : { services: [] };
+    });
+    const requests = () =>
+      fetchApi.mock.calls.filter(([path]) => path === '/query').length;
+    await act(() => client.refetchQueries({ queryKey: ['/query'] }));
+    await waitFor(() => expect(fetchApi).toHaveBeenCalledWith('/services'));
+    const before = requests();
+    renderHook(() => useListDeployments({ refetchOnMount: false }), {
+      wrapper,
+    });
+    expect(requests()).toBe(before);
+    const dialog = renderHook(
+      () => useListDeployments({ refetchOnMount: 'always' }),
+      { wrapper },
+    );
+    await waitFor(() => expect(dialog.result.current.isPending).toBe(false));
+    expect(requests()).toBe(before + 1);
+    expect(dialog.result.current.error).toBeNull();
+  });
+
   it('gives every caller of useListDeployments the same data', async () => {
     fetchApi.mockImplementation(async (path: string) => {
       if (path === '/query') {

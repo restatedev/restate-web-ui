@@ -307,6 +307,15 @@ function invalidateServiceCatalog(queryClient: QueryClient, baseUrl: string) {
   ]);
 }
 
+const SERVICE_CATALOG_STALE_TIME = 10_000;
+
+function shouldRefreshCatalogOnMount({ state }: Query<ServiceCatalogRow[]>) {
+  return (
+    state.status !== 'error' ||
+    Date.now() - state.errorUpdatedAt >= SERVICE_CATALOG_STALE_TIME
+  );
+}
+
 function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
   select,
   notifyOnChangeProps,
@@ -322,7 +331,7 @@ function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
 
   return useQuery<ServiceCatalogRow[], Error, TData>({
     ...queryOptions,
-    staleTime: 10_000,
+    staleTime: SERVICE_CATALOG_STALE_TIME,
     meta: { ...queryOptions.meta, ...getOverviewRefreshMeta() },
     queryFn: async (...args: Parameters<typeof queryFn>) => {
       const previous = queryClient.getQueryData<ServiceCatalogRow[]>(
@@ -347,7 +356,8 @@ function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
     },
     select,
     notifyOnChangeProps,
-    ...(refetchOnMount === undefined ? {} : { refetchOnMount }),
+    refetchOnMount: refetchOnMount ?? shouldRefreshCatalogOnMount,
+    retryOnMount: refetchOnMount === 'always' || shouldRefreshCatalogOnMount,
     enabled,
   });
 }
