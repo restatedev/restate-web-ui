@@ -121,7 +121,7 @@ const COLUMNS = [
     id: 'identity',
     name: 'Workflow run',
     isRowHeader: true,
-    defaultWidth: 232,
+    defaultWidth: '1fr',
     minWidth: 180,
   },
   {
@@ -162,7 +162,7 @@ function getColumns(showsService: boolean, hasLimitKeys: boolean) {
   return COLUMNS.filter(({ id }) => hasLimitKeys || id !== 'limit_key').map(
     (column): PanelTableColumn<ColumnId> =>
       showsService && column.id === 'identity'
-        ? { ...column, defaultWidth: 284 }
+        ? { ...column, minWidth: 240 }
         : column,
   );
 }
@@ -359,7 +359,7 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
     () => getColumns(showsService, hasLimitKeys),
     [hasLimitKeys, showsService],
   );
-  const columnSet = `workflow-runs${showsService ? '-all' : ''}${hasLimitKeys ? '-limit-key' : ''}`;
+  const columnSet = `workflow-runs${showsService ? '-all' : ''}`;
 
   const toolbar = toolbarStyles();
   const s = tableStyles();

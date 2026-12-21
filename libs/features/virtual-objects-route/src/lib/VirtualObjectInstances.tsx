@@ -119,8 +119,8 @@ const COLUMNS: PanelTableColumn<ColumnId>[] = [
   {
     id: 'last_enqueued_at',
     name: 'Last activity',
-    defaultWidth: 112,
-    minWidth: 108,
+    defaultWidth: 128,
+    minWidth: 120,
     allowsSorting: true,
     preferredSortDirection: 'descending',
   },
@@ -137,9 +137,19 @@ const COLUMNS_WITHOUT_STATUS = new Set<ColumnId>(['key', 'actions']);
 function getColumns(showsService: boolean, tracksStatus: boolean) {
   return COLUMNS.filter(
     ({ id }) => tracksStatus || COLUMNS_WITHOUT_STATUS.has(id),
-  ).map((column) =>
-    showsService && column.id === 'key' ? { ...column, minWidth: 220 } : column,
-  );
+  ).map((column): PanelTableColumn<ColumnId> => {
+    if (column.id === 'key') {
+      return {
+        ...column,
+        ...(showsService && { minWidth: 220 }),
+        ...(!tracksStatus && { defaultWidth: 320 }),
+      };
+    }
+    if (column.id === 'actions' && !tracksStatus) {
+      return { ...column, width: undefined, defaultWidth: '1fr', minWidth: 40 };
+    }
+    return column;
+  });
 }
 
 const SORT_ITEMS: SortMenuItem<VirtualObjectSort['field']>[] = [

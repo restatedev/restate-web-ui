@@ -8,10 +8,6 @@ import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.j
 import type { SysInvocationStatusSourcePlan } from './types.js';
 import { readsInvocationStageIndexes } from '../../../uiFeatures.js';
 
-/**
- * Says whether the selected statuses split the stored `invoked` status, so only
- * VQueue entries can tell them apart.
- */
 export function requiresVqueueStatuses(
   statuses: InvocationStatusV2[] | undefined,
   features: ReadonlySet<string> = new Set(),
