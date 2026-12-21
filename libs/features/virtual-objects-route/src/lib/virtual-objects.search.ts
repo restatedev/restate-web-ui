@@ -22,13 +22,22 @@ export const VIRTUAL_OBJECT_STATUSES = [
 
 export const VIRTUAL_OBJECT_SORT_FIELDS = [
   { id: 'last_enqueued_at', label: 'Last activity' },
-  { id: 'inbox', label: 'Inbox' },
-] as const satisfies { id: VirtualObjectSort['field']; label: string }[];
+  { id: 'inbox', label: 'Inbox', order: 'DESC' },
+] as const satisfies {
+  id: VirtualObjectSort['field'];
+  label: string;
+  order?: VirtualObjectSort['order'];
+}[];
 
 const DEFAULT_SORT: VirtualObjectSort = {
   field: 'last_enqueued_at',
   order: 'DESC',
 };
+
+function withAllowedOrder(sort: VirtualObjectSort): VirtualObjectSort {
+  const item = VIRTUAL_OBJECT_SORT_FIELDS.find(({ id }) => id === sort.field);
+  return item && 'order' in item ? { ...sort, order: item.order } : sort;
+}
 
 export function toVirtualObjectSort(
   descriptor: SortDescriptor | undefined,
@@ -37,7 +46,10 @@ export function toVirtualObjectSort(
     ({ id }) => id === descriptor?.column,
   )?.id;
   return descriptor && field
-    ? { field, order: descriptor.direction === 'ascending' ? 'ASC' : 'DESC' }
+    ? withAllowedOrder({
+        field,
+        order: descriptor.direction === 'ascending' ? 'ASC' : 'DESC',
+      })
     : DEFAULT_SORT;
 }
 
@@ -45,7 +57,7 @@ export function readVirtualObjectSort(
   searchParams: URLSearchParams,
 ): VirtualObjectSort {
   const field = searchParams.get(SORT_FIELD_QUERY_PARAM);
-  return {
+  return withAllowedOrder({
     field:
       VIRTUAL_OBJECT_SORT_FIELDS.find(({ id }) => id === field)?.id ??
       DEFAULT_SORT.field,
@@ -53,13 +65,14 @@ export function readVirtualObjectSort(
       searchParams.get(SORT_ORDER_QUERY_PARAM) === 'ASC'
         ? 'ASC'
         : DEFAULT_SORT.order,
-  };
+  });
 }
 
 export function withVirtualObjectSort(
   searchParams: URLSearchParams,
-  { field, order }: VirtualObjectSort,
+  sort: VirtualObjectSort,
 ) {
+  const { field, order } = withAllowedOrder(sort);
   const next = new URLSearchParams(searchParams);
   next.set(SORT_FIELD_QUERY_PARAM, field);
   next.set(SORT_ORDER_QUERY_PARAM, order);

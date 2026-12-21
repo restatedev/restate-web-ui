@@ -516,9 +516,9 @@ describe('listVirtualObjectInstances', () => {
       `(last_enqueued_at < '2026-12-16T10:00:00.000Z' OR (last_enqueued_at = '2026-12-16T10:00:00.000Z' AND (lock_name > 'Cart/9' OR (lock_name = 'Cart/9' AND scope IS NOT NULL))) OR last_enqueued_at IS NULL)`,
     ],
     [
-      { field: 'inbox', order: 'ASC' } as const,
+      { field: 'inbox', order: 'DESC' } as const,
       { service: 'Cart', key: '9', scope: 'eu', inbox: 3 },
-      `(inbox > 3 OR (inbox = 3 AND (lock_name > 'Cart/9' OR (lock_name = 'Cart/9' AND scope > 'eu'))) OR inbox IS NULL)`,
+      `(inbox < 3 OR (inbox = 3 AND (lock_name > 'Cart/9' OR (lock_name = 'Cart/9' AND scope > 'eu'))) OR inbox IS NULL)`,
     ],
     [
       { field: 'last_enqueued_at', order: 'ASC' } as const,
@@ -613,6 +613,10 @@ describe('listVirtualObjectInstances', () => {
       services: ['Cart'],
       sort: { field: 'lock_name' as 'inbox', order: 'ASC' },
     });
+    const ascendingInbox = await listVirtualObjectInstances.call(context, {
+      services: ['Cart'],
+      sort: { field: 'inbox', order: 'ASC' },
+    });
 
     expect([badFilter.status, await badFilter.text()]).toEqual([
       400,
@@ -621,6 +625,10 @@ describe('listVirtualObjectInstances', () => {
     expect([badSort.status, await badSort.text()]).toEqual([
       400,
       'Unsupported sort field: lock_name',
+    ]);
+    expect([ascendingInbox.status, await ascendingInbox.text()]).toEqual([
+      400,
+      'The inbox sorts only in descending order',
     ]);
   });
 });

@@ -239,6 +239,11 @@ export async function listVirtualObjectInstances(
       status: 400,
     });
   }
+  if (args.sort?.field === 'inbox' && args.sort.order === 'ASC') {
+    return new Response('The inbox sorts only in descending order', {
+      status: 400,
+    });
+  }
   if (population.services.length === 0) {
     return Response.json({ rows: [] } satisfies ListResponse);
   }

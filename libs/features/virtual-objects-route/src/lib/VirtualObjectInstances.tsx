@@ -114,6 +114,7 @@ const COLUMNS: PanelTableColumn<ColumnId>[] = [
     minWidth: 64,
     allowsSorting: true,
     preferredSortDirection: 'descending',
+    sortDirections: ['descending'],
   },
   {
     id: 'last_enqueued_at',

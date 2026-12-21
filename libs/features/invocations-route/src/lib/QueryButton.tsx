@@ -96,6 +96,7 @@ export interface SortMenuItem<Field extends string> {
   label: string;
   isDisabled?: boolean;
   note?: ReactNode;
+  order?: SortMenuOrder;
 }
 
 export function SortMenu<Field extends string>({
@@ -116,6 +117,8 @@ export function SortMenu<Field extends string>({
   onOrderChange: (order: SortMenuOrder) => void;
 }) {
   const isNone = noneId !== undefined && field === noneId;
+  const fixedOrder = items.find((item) => item.id === field)?.order;
+  const shownOrder = fixedOrder ?? order;
   return (
     <Dropdown>
       <DropdownTrigger>
@@ -130,7 +133,9 @@ export function SortMenu<Field extends string>({
               <Icon name={IconName.Minus} size="sm" />
             ) : (
               <Icon
-                name={order === 'ASC' ? IconName.ArrowUp : IconName.ArrowDown}
+                name={
+                  shownOrder === 'ASC' ? IconName.ArrowUp : IconName.ArrowDown
+                }
                 size="sm"
               />
             )
@@ -157,7 +162,7 @@ export function SortMenu<Field extends string>({
             ))}
           </DropdownMenu>
         </DropdownSection>
-        {!isNone && (
+        {!isNone && !fixedOrder && (
           <DropdownSection>
             <DropdownMenu
               selectable
