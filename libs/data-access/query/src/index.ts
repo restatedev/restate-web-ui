@@ -22,6 +22,7 @@ export {
   UI_FEATURES_HEADER,
   usesStatsTables,
   VQUEUE_TARGET_COLUMNS_FEATURE,
+  VQUEUES_DISABLED_FEATURE,
   withUiFeatures,
   readsInvocationEntryIndexes,
 } from './lib/uiFeatures.js';

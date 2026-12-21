@@ -51,6 +51,11 @@ without stage indexes) is requested without the handler filter, so the plan
 reads the entries instead of best-effort candidates, and other handlers are
 dropped from the page. With an ID, scope or state filter it stays best-effort:
 `/query/workflows` then reads up to 5 pages until one has a run.
+If the queue lookup exceeds 100,000 queues, Workflows retries from the same
+cursor using invocation status and checks the matched entries by ID.
+When the server explicitly reports `vqueues: false`, Workflows starts with
+invocation status and checks the live status in `sys_invocation` by ID.
+The list leaves out runs that no longer match the selected status.
 
 The metadata branch runs `COUNT(*)` over the same queue predicates with
 `LIMIT 100,001` in parallel. Reaching the sentinel returns

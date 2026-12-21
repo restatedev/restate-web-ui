@@ -532,7 +532,7 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                           }
                           onClearFilters={clearFilters}
                         >
-                          {filteredRun && (
+                          {!loadMoreState && filteredRun && (
                             <Link
                               variant="secondary-button"
                               href={rowHref(filteredRun)}

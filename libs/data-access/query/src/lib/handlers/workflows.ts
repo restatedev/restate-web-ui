@@ -4,6 +4,7 @@ import type {
   components,
 } from '@restate/data-access-admin-api-spec';
 import { convertInvocationV2, durationBetween } from '../convertInvocation.js';
+import { VQUEUES_DISABLED_FEATURE } from '../uiFeatures.js';
 import { fetchVqueueStatuses } from './vqueue.js';
 import {
   SYS_INVOCATION_LIST_SELECT_COLUMNS,
@@ -50,6 +51,12 @@ async function getWorkflowHandlers(
   const serviceMetadata = await context.adminApi<Service>(
     `/services/${encodeURIComponent(service)}`,
   );
+  return workflowHandlers(serviceMetadata);
+}
+
+function workflowHandlers(
+  serviceMetadata: Service,
+): WorkflowHandlers | undefined {
   if (serviceMetadata.ty !== 'Workflow') return undefined;
   const run = serviceMetadata.handlers.find(
     (handler) => handler.ty === 'Workflow',
@@ -125,13 +132,25 @@ async function hydrateInvocations(
 }
 
 async function getRunHandlers(context: QueryContext, services: string[]) {
-  const handlers = await Promise.all(
-    services.map(async (service) => {
-      const workflow = await getWorkflowHandlers(context, service);
-      return workflow ? [[service, workflow.run] as const] : [];
-    }),
-  );
-  return new Map(handlers.flat());
+  const handlers = new Map<string, string>();
+  const [first] = services;
+  if (!first) return handlers;
+  if (services.length === 1) {
+    const workflow = await getWorkflowHandlers(context, first);
+    if (workflow) handlers.set(first, workflow.run);
+    return handlers;
+  }
+  const catalog =
+    await context.adminApi<components['schemas']['ListServicesResponse']>(
+      '/services',
+    );
+  const selected = new Set(services);
+  for (const service of catalog.services) {
+    if (!selected.has(service.name)) continue;
+    const workflow = workflowHandlers(service);
+    if (workflow) handlers.set(service.name, workflow.run);
+  }
+  return handlers;
 }
 
 function runsWithState(services: string[], stateConditions: string[]) {
@@ -186,9 +205,12 @@ export async function listWorkflowRuns(
     id: 'ss.target_service_key',
     scope: 'ss.scope',
   });
-  const isNarrowed = conditions.length + stateConditions.length > 0;
-  const readPage = async (cursor: ListWorkflowRunsArgs['after']) => {
-    const list = await readInvocationListV2(
+  const needsVqueueStatus = requiresVqueueStatuses(statuses, this.features);
+  let useInvocationStatus =
+    conditions.length + stateConditions.length > 0 ||
+    this.features.has(VQUEUES_DISABLED_FEATURE);
+  const readList = (cursor: ListWorkflowRunsArgs['after']) =>
+    readInvocationListV2(
       this,
       {
         filters: [
@@ -198,7 +220,7 @@ export async function listWorkflowRuns(
             operation: 'IN',
             value: workflows,
           },
-          ...(!isNarrowed && requiresVqueueStatuses(statuses, this.features)
+          ...(!useInvocationStatus && needsVqueueStatus
             ? []
             : [
                 {
@@ -222,7 +244,7 @@ export async function listWorkflowRuns(
         sort: { field: 'created_at', order },
         after: cursor,
       },
-      isNarrowed
+      useInvocationStatus
         ? {
             conditions,
             ...(stateConditions.length > 0
@@ -231,13 +253,23 @@ export async function listWorkflowRuns(
           }
         : undefined,
     );
+  const readPage = async (cursor: ListWorkflowRunsArgs['after']) => {
+    let list = await readList(cursor);
+    if (!('error' in list) && list.partial?.reason === 'vqueue-limit') {
+      useInvocationStatus = true;
+      list = await readList(cursor);
+    }
     if ('error' in list) return list;
+    const changed = new Set(list.statusChangedInvocationIds);
     return {
       limit: list.limit,
       next: list.next,
       rows: list.rows.filter(
         (row): row is InvocationV2 =>
           'target_handler_name' in row &&
+          row.target_service_ty === 'workflow' &&
+          row.target_service_key != null &&
+          !changed.has(row.id) &&
           runHandlers.get(row.target_service_name) === row.target_handler_name,
       ),
     };

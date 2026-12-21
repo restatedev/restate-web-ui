@@ -70,6 +70,31 @@ describe('Virtual Object filters', () => {
     ]);
   });
 
+  it.each(['key', 'id'] as const)(
+    'only offers to open a %s in an unambiguous scope',
+    (field) => {
+      const open = (operation: string, value?: string) =>
+        getFilteredObject(
+          ['acme.Cart'],
+          [
+            { field, operation: 'EQUALS', value: 'cart.1' },
+            { field: 'scope', operation, value },
+          ],
+          field,
+        );
+
+      expect(open('IS NOT NULL')).toBeUndefined();
+      expect(open('CONTAINS', 'eu')).toBeUndefined();
+      expect(open('NOT_EQUALS', 'us')).toBeUndefined();
+      expect(open('IS NULL')).toEqual({ service: 'acme.Cart', key: 'cart.1' });
+      expect(open('EQUALS', 'eu.1')).toEqual({
+        service: 'acme.Cart',
+        key: 'cart.1',
+        scope: 'eu.1',
+      });
+    },
+  );
+
   it('maps a scope equality clause', () => {
     expect(toVirtualObjectFilters([scopeFilter('tenant-a')]).filters).toEqual([
       {

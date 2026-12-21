@@ -1926,6 +1926,7 @@ export function useFindVirtualObjects() {
         }),
         staleTime: 0,
       });
+      if (response?.isIncomplete || response?.nextCursor) return [];
       return response?.rows ?? [];
     },
     [baseUrl, queryClient],
@@ -1971,6 +1972,7 @@ export function useFindWorkflowRuns() {
         }),
         staleTime: 0,
       });
+      if (response?.next) return [];
       return (response?.rows ?? []).map(
         ({ target_service_name, target_service_key, scope }) => ({
           service: target_service_name,

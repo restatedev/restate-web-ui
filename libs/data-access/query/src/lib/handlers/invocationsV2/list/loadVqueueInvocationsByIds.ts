@@ -1,6 +1,7 @@
 import type { RawInvocation } from '@restate/data-access-admin-api-spec';
 import { convertInvocationV2 } from '../../../convertInvocation.js';
 import { getInvocationStatusFromVqueue } from '../../../invocationStatuses.js';
+import { VQUEUES_DISABLED_FEATURE } from '../../../uiFeatures.js';
 import { toVqueueEntry } from '../../virtualObjectEntries.js';
 import { entryTablesSupportFilters } from './transitionSort.js';
 import { isInvocationId, type QueryContext } from '../../shared.js';
@@ -54,6 +55,7 @@ export async function loadVqueueInvocationsByIds(
       ? sort
       : undefined;
   const vqueueSort = sort && !invocationSort ? sort : undefined;
+  const usesVqueues = !context.features.has(VQUEUES_DISABLED_FEATURE);
   const [{ rows: invocationRows }, { rows: vqueueRows }] = await Promise.all([
     invocationIds.length > 0
       ? queryInvocationRowsByIds(
@@ -63,7 +65,9 @@ export async function loadVqueueInvocationsByIds(
           invocationSort,
         )
       : { rows: [] },
-    queryVqueueEntryStatusRowsByIds(context, ids, filters, vqueueSort),
+    usesVqueues
+      ? queryVqueueEntryStatusRowsByIds(context, ids, filters, vqueueSort)
+      : { rows: [] },
   ]);
   const rawInvocations = invocationRows as RawInvocation[];
   const vqueueEntries = vqueueRows as VqueueRow[];
@@ -129,11 +133,14 @@ export async function loadVqueueInvocationsByIds(
       if (!candidate.matchedStatusAtSelection) continue;
       statusChangedInvocationIds.push(id);
     }
-    const requiresVqueue =
-      candidate.requiresVqueueEntry ||
-      (candidate.refinesStatusFromVqueue &&
-        STATUSES_RESOLVED_FROM_VQUEUE.has(invocation.status));
-    if (requiresVqueue && !vqueue) continue;
+    if (
+      usesVqueues &&
+      !vqueue &&
+      candidate.refinesStatusFromVqueue &&
+      STATUSES_RESOLVED_FROM_VQUEUE.has(invocation.status)
+    ) {
+      continue;
+    }
     rows.push(invocation);
   }
   return { rows, statusChangedInvocationIds, sortValues };

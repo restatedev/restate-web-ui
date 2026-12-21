@@ -4,7 +4,10 @@ import type {
 } from '@restate/data-access-admin-api-spec';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { query as queryRouter } from '../query.js';
-import { VQUEUE_TARGET_COLUMNS_FEATURE } from '../uiFeatures.js';
+import {
+  VQUEUE_TARGET_COLUMNS_FEATURE,
+  VQUEUES_DISABLED_FEATURE,
+} from '../uiFeatures.js';
 import type { QueryContext } from './shared.js';
 import {
   getWorkflowRun,
@@ -49,8 +52,12 @@ function createContext(
 ) {
   const query = vi.fn(async (sql: string) => ({ rows: responder(sql) }));
   const adminApiOwner: Pick<QueryContext, 'adminApi'> = {
-    adminApi: async <T>(path: string) =>
-      (services[path.replace('/services/', '')] ?? workflowService) as T,
+    adminApi: async <T>(path: string) => {
+      if (path === '/services') {
+        return { services: [workflowService, ...Object.values(services)] } as T;
+      }
+      return (services[path.replace('/services/', '')] ?? workflowService) as T;
+    },
   };
   const adminApi = vi.spyOn(adminApiOwner, 'adminApi');
   const context: QueryContext = {
@@ -75,17 +82,17 @@ describe('Workflow query handlers', () => {
   }
 
   it('lists the runs of every requested service, newest first', async () => {
-    const { adminApi, context, query } = createContext(() => []);
+    const { adminApi, context, query } = createContext(() => [], {
+      'acme.Signup': { ...workflowService, name: 'acme.Signup' },
+      Other: { ...workflowService, name: 'Other' },
+    });
 
     const response = await listWorkflowRuns.call(context, {
-      services: ['OrderWorkflow', 'acme.Signup'],
+      services: ['OrderWorkflow', 'acme.Signup', 'Removed'],
     });
 
     expect(await response.json()).toEqual({ rows: [], limit: 250 });
-    expect(adminApi.mock.calls).toEqual([
-      ['/services/OrderWorkflow'],
-      ['/services/acme.Signup'],
-    ]);
+    expect(adminApi.mock.calls).toEqual([['/services']]);
     expect(listedSql(query)).toMatchInlineSnapshot(`
       [
         "SELECT
@@ -170,6 +177,92 @@ describe('Workflow query handlers', () => {
             LIMIT 250",
       ]
     `);
+  });
+
+  it('filters live runs by invocation status when the server disabled VQueues', async () => {
+    const rows = [
+      invocation('inv_retry', 'run', { status: 'backing-off' }),
+      invocation('inv_running', 'run', { status: 'running' }),
+    ];
+    const { context, query } = createContext((sql) => {
+      if (sql.includes('FROM sys_invocation_status')) return rows;
+      if (sql.includes('FROM sys_invocation i')) return rows;
+      return [];
+    });
+    context.features.add(VQUEUES_DISABLED_FEATURE);
+
+    for (const status of ['running', 'backing-off'] as const) {
+      const response = await listWorkflowRuns.call(context, {
+        services: ['OrderWorkflow'],
+        statuses: [status],
+      });
+      expect((await response.json()).rows).toEqual([
+        expect.objectContaining({ status }),
+      ]);
+    }
+
+    expect(query.mock.calls.every(([sql]) => !sql.includes('sys_vqueue'))).toBe(
+      true,
+    );
+    expect(listedSql(query)[0]).toMatchInlineSnapshot(`
+      "SELECT
+              ss.id AS id,
+              ss.created_at AS created_at
+            FROM sys_invocation_status ss
+            WHERE ss.status IN ('invoked')
+              AND ss.target_service_name IN ('OrderWorkflow')
+              AND ss.target_handler_name IN ('run')
+            ORDER BY ss.created_at DESC NULLS LAST
+            LIMIT 500"
+    `);
+  });
+
+  it('retries the same page from invocation status when the queue search was truncated', async () => {
+    const run = invocation('inv_missed', 'run');
+    const { context, query } = createContext((sql) => {
+      if (sql.includes('AS queue_count')) return [{ queue_count: 100001 }];
+      if (sql.includes('FROM sys_invocation_status')) return [run];
+      if (sql.includes('FROM sys_invocation i')) return [run];
+      if (sql.includes('FROM sys_vqueue_entry_status')) {
+        return [{ entry_id: run.id, stage: 'inbox', status: 'backing-off' }];
+      }
+      return [];
+    });
+
+    const response = await listWorkflowRuns.call(context, {
+      services: ['OrderWorkflow'],
+      statuses: ['backing-off'],
+      after: { value: '2026-07-30T00:00:00.000Z', ids: ['inv_previous'] },
+    });
+
+    expect((await response.json()).rows).toEqual([
+      expect.objectContaining({ id: run.id, status: 'backing-off' }),
+    ]);
+    expect(listedSql(query)[0]).toContain(
+      "ss.created_at <= '2026-07-30T00:00:00.000Z'",
+    );
+  });
+
+  it('excludes a run that finishes while loading the Running list', async () => {
+    const run = invocation('inv_done', 'run', {
+      status: 'completed',
+      completion_result: 'success',
+    });
+    const { context } = createContext((sql) => {
+      if (sql.includes('FROM sys_vqueues')) return [run];
+      if (sql.includes('FROM sys_invocation i')) return [run];
+      if (sql.includes('FROM sys_vqueue_entry_status')) {
+        return [{ entry_id: run.id, stage: 'finished', status: 'succeeded' }];
+      }
+      return [];
+    });
+    context.features.add(VQUEUE_TARGET_COLUMNS_FEATURE);
+
+    const response = await listWorkflowRuns.call(context, {
+      services: ['OrderWorkflow'],
+      statuses: ['running'],
+    });
+    expect(await response.json()).toEqual({ rows: [], limit: 250 });
   });
 
   it('looks further when the first runs turn out to have another status', async () => {
@@ -393,7 +486,9 @@ describe('Workflow query handlers', () => {
     const shared = { id: 'inv_shared', created_at: '2026-07-29T10:00:01.000Z' };
     const { context } = createContext(
       (sql) => {
-        if (sql.includes('FROM sys_invocation_status')) return [run, shared];
+        if (sql.includes('FROM sys_invocation_status')) {
+          return [run, shared, { id: 'inv_old' }, { id: 'inv_no_key' }];
+        }
         if (/FROM sys_invocation\s/.test(sql)) {
           return [
             invocation(run.id, 'run', {
@@ -407,6 +502,10 @@ describe('Workflow query handlers', () => {
               ...shared,
               target_service_name: 'acme.Signup',
             }),
+            invocation('inv_old', 'run', {
+              target_service_ty: 'virtual_object',
+            }),
+            invocation('inv_no_key', 'run', { target_service_key: undefined }),
           ];
         }
         return sql.includes('FROM sys_vqueue_entry_status')

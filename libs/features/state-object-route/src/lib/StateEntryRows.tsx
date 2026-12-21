@@ -79,11 +79,13 @@ export function StateEntryRows({
           : undefined;
   const rows: StateEntryRow[] = [
     ...(entries ?? []).map((entry) => ({
-      id: `${rowId}\x00${entry.name}`,
+      id: JSON.stringify([rowId, 'entry', entry.name]),
       kind: 'entry' as const,
       entry,
     })),
-    ...(status ? [{ id: `${rowId}\x00__${status}__`, kind: status }] : []),
+    ...(status
+      ? [{ id: JSON.stringify([rowId, 'status', status]), kind: status }]
+      : []),
   ];
   const [nameColumn, ...otherColumns] = columns;
 

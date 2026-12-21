@@ -13,6 +13,7 @@ import {
   STATS_SERVER_FEATURE,
   STATS_TABLES_QUERY_ENGINE_FEATURE,
   VQUEUE_TARGET_COLUMNS_FEATURE,
+  VQUEUES_DISABLED_FEATURE,
 } from '@restate/data-access-query';
 import { isQueryEngine, type QueryEngine } from '@restate/util-feature-flag';
 import { adminApi } from './adminApi';
@@ -65,6 +66,9 @@ export function getEnabledFeatures(
 ): string[] {
   const features = [
     ...getServerFeatures(meta),
+    ...(meta?.features?.['vqueues'] === false
+      ? [VQUEUES_DISABLED_FEATURE]
+      : []),
     ...(meta?.invocation_stage_columns
       ? [INVOCATION_STAGE_COLUMNS_FEATURE]
       : []),

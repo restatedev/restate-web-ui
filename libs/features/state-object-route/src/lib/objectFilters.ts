@@ -52,7 +52,17 @@ export function getFilteredObject(
 ): ObjectIdentity | undefined {
   const [service, ...others] = services;
   const key = getFilterValue(filters, keyField, ['EQUALS', 'CONTAINS']);
-  const scope = getFilterValue(filters, 'scope', ['EQUALS']);
+  const [scopeFilter, ...otherScopes] = getScopeFilters(filters);
+  if (
+    otherScopes.length > 0 ||
+    (scopeFilter &&
+      scopeFilter.operation !== 'EQUALS' &&
+      scopeFilter.operation !== 'IS NULL')
+  ) {
+    return undefined;
+  }
+  const scope =
+    scopeFilter?.operation === 'EQUALS' ? scopeFilter.value : undefined;
   return service && others.length === 0 && key
     ? { service, key, ...(scope ? { scope } : {}) }
     : undefined;

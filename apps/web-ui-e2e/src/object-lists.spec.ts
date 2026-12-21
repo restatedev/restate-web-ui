@@ -1,6 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 
-async function mockEmptyServer(page: Page, service: string, type: string) {
+async function mockObjectServer(
+  page: Page,
+  service: string,
+  type: string,
+  results: Record<string, unknown[]> = {},
+) {
   await page.route('**/health', (route) => route.fulfill({ status: 200 }));
   await page.route('**/version', (route) =>
     route.fulfill({
@@ -23,7 +28,7 @@ async function mockEmptyServer(page: Page, service: string, type: string) {
               deployment_id: 'dp_13SAcBGvJqWPnKgcR1ZKT2A',
             },
           ]
-        : [];
+        : (results[name ?? ''] ?? []);
     return route.fulfill({ json: { rows } });
   });
 }
@@ -31,7 +36,7 @@ async function mockEmptyServer(page: Page, service: string, type: string) {
 test('an old State link opens Virtual Objects, which keeps its columns without rows', async ({
   page,
 }) => {
-  await mockEmptyServer(page, 'counter', 'virtual_object');
+  await mockObjectServer(page, 'counter', 'virtual_object');
   const filter = new URLSearchParams({
     sysFilter_service_key: JSON.stringify({
       operation: 'EQUALS',
@@ -62,8 +67,34 @@ test('an old State link opens Virtual Objects, which keeps its columns without r
   );
 });
 
+test('arrow keys move between an object and its expanded state', async ({
+  page,
+}) => {
+  await mockObjectServer(page, 'acme.Cart', 'virtual_object', {
+    'virtual-objects/first-objects-with-state': [
+      { lock_name: 'acme.Cart/cart.1' },
+    ],
+    'state/entries-page': [{ key: 'total', value_length: 1, value: '31' }],
+  });
+  await page.route('**/services/acme.Cart', (route) =>
+    route.fulfill({
+      json: { name: 'acme.Cart', ty: 'VirtualObject', handlers: [] },
+    }),
+  );
+  await page.goto('/ui/virtual-objects?service=acme.Cart');
+  const object = page.getByRole('row').filter({ hasText: 'cart.1' });
+  const entry = page.getByRole('row').filter({ hasText: 'total' });
+  await object.getByRole('button', { name: 'Show state' }).click();
+  await expect(entry).toBeVisible();
+  await object.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(entry).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(object).toBeFocused();
+});
+
 test('Workflows says when no run has the picked status', async ({ page }) => {
-  await mockEmptyServer(page, 'signup', 'workflow');
+  await mockObjectServer(page, 'signup', 'workflow');
   await page.route('**/services/signup', (route) =>
     route.fulfill({
       json: {
