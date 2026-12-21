@@ -5,7 +5,6 @@ import {
   getPastRetentionObjects,
 } from './pastRetentionObjects.js';
 import {
-  getWaitingLockHolders,
   identityFromLockName,
   instancesQuery,
   lockNameOf,
@@ -16,6 +15,7 @@ import {
   quotedList,
   STATUS_BY_RANK,
   virtualObjectIdentityId,
+  waitingLockHolderQueries,
   type VirtualObjectIdentity,
   type VirtualObjectPopulation,
 } from './virtualObjectInstances.js';
@@ -110,7 +110,7 @@ async function getRetainedPage(
   { status, sort = DEFAULT_SORT, cursor }: ListVirtualObjectInstancesArgs,
   objects?: VirtualObjectIdentity[],
 ): Promise<RetainedPage> {
-  const waitingLockHolders = await getWaitingLockHolders(context, population);
+  const waitingLockHolders = waitingLockHolderQueries(context, population);
   const conditions = [
     ...(status ? [`status_rank = ${STATUS_BY_RANK.indexOf(status)}`] : []),
     ...(cursor ? [cursorCondition(sort, cursor)] : []),

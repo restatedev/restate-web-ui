@@ -11,7 +11,7 @@ import {
   parseStateFilters,
   stateFilterBit,
 } from './stateFilters.js';
-import { columnAs, vqueueEntriesTable } from './vqueue.js';
+import { vqueueEntriesTable } from './vqueue.js';
 import { usesVqueueTargetColumns } from '../uiFeatures.js';
 
 export type VirtualObjectIdentity =
@@ -29,11 +29,9 @@ export interface VirtualObjectPopulation {
 }
 
 export interface WaitingLockHolders {
-  backingOffVqueueIds: string[];
-  otherVqueueIds: string[];
+  backingOff: string;
+  any: string;
 }
-
-const MAX_WAITING_LOCK_HOLDERS = 10_000;
 
 export function quotedList(values: Iterable<string>) {
   return Array.from(new Set(values), quoteSqlString).join(', ');
@@ -208,47 +206,30 @@ function matchesEveryStateFilter(
   return hasRowsFrom([...sources, ...stateSources]);
 }
 
-export async function getWaitingLockHolders(
+export function waitingLockHolderQueries(
   context: QueryContext,
   { services }: VirtualObjectPopulation,
-): Promise<WaitingLockHolders> {
+): WaitingLockHolders {
   const entries = vqueueEntriesTable(context.features);
   const serviceClause = usesVqueueTargetColumns(context)
-    ? `\n      AND target_service_name IN (${quotedList(services)})`
+    ? ` AND target_service_name IN (${quotedList(services)})`
     : '';
-  const { rows } = await context.query(
-    `SELECT ${columnAs(entries.queueId, 'id')}, status
-    FROM ${entries.table}
-    WHERE stage = 'inbox'
-      AND has_lock = true${serviceClause}
-    LIMIT ${MAX_WAITING_LOCK_HOLDERS}`,
-    'virtual-objects/waiting-lock-holders',
-  );
-  const idsWhere = (isBackingOff: boolean) =>
-    rows
-      .filter(({ status }) => (status === 'backing-off') === isBackingOff)
-      .map(({ id }) => String(id));
+  const select = (condition: string) =>
+    `SELECT ${entries.queueId} FROM ${entries.table} WHERE stage = 'inbox' AND has_lock = true${condition}${serviceClause}`;
   return {
-    backingOffVqueueIds: idsWhere(true),
-    otherVqueueIds: idsWhere(false),
+    backingOff: select(" AND status = 'backing-off'"),
+    any: select(''),
   };
 }
 
-function holdsLockInInbox(vqueueIds: string[]) {
-  return `num_inbox > 0 AND id IN (${quotedList(vqueueIds)})`;
+function holdsLockInInbox(queueIds: string) {
+  return `num_inbox > 0 AND id IN (${queueIds})`;
 }
 
-function statusRankColumn({ backingOffVqueueIds }: WaitingLockHolders) {
+function statusRankColumn({ backingOff }: WaitingLockHolders) {
   const conditions: [string, VirtualObjectStatus][] = [
     ['num_running > 0', 'running'],
-    ...(backingOffVqueueIds.length
-      ? [
-          [holdsLockInInbox(backingOffVqueueIds), 'backing-off'] satisfies [
-            string,
-            VirtualObjectStatus,
-          ],
-        ]
-      : []),
+    [holdsLockInInbox(backingOff), 'backing-off'],
     ['num_paused > 0', 'paused'],
     ['num_suspended > 0', 'suspended'],
     ['num_inbox > 0', 'queued'],
@@ -261,14 +242,8 @@ function statusRankColumn({ backingOffVqueueIds }: WaitingLockHolders) {
     .join(' ')} ELSE ${STATUS_BY_RANK.indexOf('idle')} END AS status_rank`;
 }
 
-function inboxColumn({
-  backingOffVqueueIds,
-  otherVqueueIds,
-}: WaitingLockHolders) {
-  const vqueueIds = [...backingOffVqueueIds, ...otherVqueueIds];
-  return vqueueIds.length
-    ? `num_inbox - CASE WHEN ${holdsLockInInbox(vqueueIds)} THEN 1 ELSE 0 END AS inbox`
-    : 'num_inbox AS inbox';
+function inboxColumn({ any }: WaitingLockHolders) {
+  return `num_inbox - CASE WHEN ${holdsLockInInbox(any)} THEN 1 ELSE 0 END AS inbox`;
 }
 
 function groupByObject(rows: string[], having = '') {

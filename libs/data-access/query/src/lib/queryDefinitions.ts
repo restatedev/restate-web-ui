@@ -427,17 +427,22 @@ export const QUERY_DEFINITIONS = {
   },
   'virtual-objects/queues': {
     description:
-      'List one page of virtual object instances with their status and inbox size from VQueue metadata (Virtual Objects list). Reads each VQueue once. A VQueue with a limit key comes first: then an instance can have several, and `virtual-objects/instances` lists them instead. A list of more than 1,000 names is inside a CASE, because planning a long IN list as point reads takes longer than reading the table. Text filters use LOWER(…) LIKE, because ILIKE takes about three times as long.',
+      'List one page of virtual object instances with their status and inbox size from VQueue metadata (Virtual Objects list). Reads each VQueue once. A lock holder that waits in the inbox, because it backs off or waits to resume, comes from a subquery: it makes the status Backing off and doesn’t count in the inbox. A subquery has no limit and is faster than a list of the queue ids (110–150 ms against 155–260 ms on 49,000 VQueues with 2,500 such holders, V1 and V2). A VQueue with a limit key comes first: then an instance can have several, and `virtual-objects/instances` lists them instead. A list of more than 1,000 names is inside a CASE, because planning a long IN list as point reads takes longer than reading the table. Text filters use LOWER(…) LIKE, because ILIKE takes about three times as long.',
     shape:
-      'SELECT * FROM (SELECT lock_name, scope, limit_key, CASE <status rank from num_*>, <inbox>, last_enqueued_at FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <scope and lock_name list> | CASE WHEN <scope and lock_name list> THEN 1 ELSE 0 END = 1] [AND <filters>]) [WHERE limit_key IS NOT NULL OR ([status_rank = ?] [AND <cursor>])] ORDER BY limit_key IS NULL, last_enqueued_at|inbox ASC|DESC NULLS LAST, lock_name, scope LIMIT 251 | 1000 with more than 5,000 state filter matches',
-    tables: ['sys_vqueue_meta'],
+      "SELECT * FROM (SELECT lock_name, scope, limit_key, CASE <status rank from num_* and id IN (SELECT id FROM <sys_vqueues (V1) | sys_vqueue_entry_status with vqueue_id (V2)> WHERE stage = 'inbox' AND has_lock = true [AND status = 'backing-off'] [AND target_service_name IN (…)])>, num_inbox - <1 if the lock holder waits in the inbox>, last_enqueued_at FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <scope and lock_name list> | CASE WHEN <scope and lock_name list> THEN 1 ELSE 0 END = 1] [AND <filters>]) [WHERE limit_key IS NOT NULL OR ([status_rank = ?] [AND <cursor>])] ORDER BY limit_key IS NULL, last_enqueued_at|inbox ASC|DESC NULLS LAST, lock_name, scope LIMIT 251 | 1000 with more than 5,000 state filter matches",
+    tables: ['sys_vqueue_meta', 'sys_vqueues', 'sys_vqueue_entry_status'],
   },
   'virtual-objects/instances': {
     description:
       'List one page of virtual object instances when some have several VQueues because of limit keys, or when state filters match more than 5,000 objects but few of the first ones (Virtual Objects list). Only scoped instances can have several VQueues, so the others need no GROUP BY.',
     shape:
-      "SELECT * FROM (SELECT lock_name, scope, CASE <status rank from num_*>, <inbox>, last_enqueued_at FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <filters>] AND scope IS NULL UNION ALL SELECT lock_name, scope, MAX(status_rank), SUM(inbox), MAX(last_enqueued_at) FROM sys_vqueue_meta WHERE <the same> AND scope IS NOT NULL GROUP BY lock_name, scope | with state filters: SELECT … FROM (SELECT lock_name, scope, CASE <status rank from num_*>, <inbox>, last_enqueued_at FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <filters>] UNION ALL SELECT concat(service_name, '/', service_key), scope, 0, … FROM state WHERE service_name IN (…) AND <any state filter> [AND <filters>]) GROUP BY lock_name, scope HAVING <has a VQueue and matches every filter>) [WHERE [status_rank = ?] [AND <cursor>]] ORDER BY last_enqueued_at|inbox ASC|DESC NULLS LAST, lock_name, scope LIMIT 251",
-    tables: ['sys_vqueue_meta', 'state'],
+      "SELECT * FROM (SELECT lock_name, scope, CASE <status rank from num_* and id IN (SELECT id FROM <sys_vqueues (V1) | sys_vqueue_entry_status with vqueue_id (V2)> WHERE stage = 'inbox' AND has_lock = true [AND status = 'backing-off'] [AND target_service_name IN (…)])>, num_inbox - <1 if the lock holder waits in the inbox>, last_enqueued_at FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <filters>] AND scope IS NULL UNION ALL SELECT lock_name, scope, MAX(status_rank), SUM(inbox), MAX(last_enqueued_at) FROM sys_vqueue_meta WHERE <the same> AND scope IS NOT NULL GROUP BY lock_name, scope | with state filters: SELECT … FROM (SELECT lock_name, scope, CASE <status rank from num_* and id IN (SELECT id FROM <sys_vqueues (V1) | sys_vqueue_entry_status with vqueue_id (V2)> WHERE stage = 'inbox' AND has_lock = true [AND status = 'backing-off'] [AND target_service_name IN (…)])>, num_inbox - <1 if the lock holder waits in the inbox>, last_enqueued_at FROM sys_vqueue_meta WHERE service_name IN (…) AND lock_name IS NOT NULL AND <some num_* > 0> [AND <filters>] UNION ALL SELECT concat(service_name, '/', service_key), scope, 0, … FROM state WHERE service_name IN (…) AND <any state filter> [AND <filters>]) GROUP BY lock_name, scope HAVING <has a VQueue and matches every filter>) [WHERE [status_rank = ?] [AND <cursor>]] ORDER BY last_enqueued_at|inbox ASC|DESC NULLS LAST, lock_name, scope LIMIT 251",
+    tables: [
+      'sys_vqueue_meta',
+      'sys_vqueues',
+      'sys_vqueue_entry_status',
+      'state',
+    ],
   },
   'virtual-objects/inbox-count': {
     description:
@@ -536,13 +541,6 @@ export const QUERY_DEFINITIONS = {
     shape:
       'SELECT id FROM sys_vqueue_meta WHERE service_name = ? AND lock_name = ? AND scope … LIMIT 1',
     tables: ['sys_vqueue_meta'],
-  },
-  'virtual-objects/waiting-lock-holders': {
-    description:
-      'Find the VQueues whose lock holder is back in the inbox, because it backs off or waits to resume, so the Virtual Objects list can show the right status and inbox size.',
-    shape:
-      "SELECT id, status FROM sys_vqueues WHERE stage = 'inbox' AND has_lock = true [AND target_service_name IN (…)] LIMIT 10000 | V2: the same from sys_vqueue_entry_status with vqueue_id",
-    tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
   },
   'vqueues/entry-details': {
     description:
