@@ -24,6 +24,12 @@ import { Callout } from '@restate/ui-callout';
 import { Link } from '@restate/ui-link';
 import { deploymentHref } from '@restate/util-panel';
 import { useBreadcrumbs } from '@restate/ui-breadcrumbs';
+import { deploymentName } from './deploymentLabel';
+
+function listNames(names: string[]) {
+  if (names.length <= 1) return names.join('');
+  return `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
 
 export function DeleteDeployment() {
   const formId = useId();
@@ -37,7 +43,24 @@ export function DeleteDeployment() {
   const [deploymentEndpoint, setDeploymentEndpoint] = useState(
     getEndpoint(deployment),
   );
-  const { OnboardingGuide, baseUrl } = useRestateContext();
+  const { OnboardingGuide, baseUrl, tunnel } = useRestateContext();
+  const versionId = deployment?.version_id ?? undefined;
+  const nextLatest = new Map<string, string[]>();
+  const leftEmpty: string[] = [];
+  for (const { name } of deployment?.services ?? []) {
+    const serviceData = data?.services.get(name);
+    if (!serviceData || serviceData.latestDeploymentId !== deploymentId) {
+      continue;
+    }
+    const nextId = serviceData.sortedRevisions
+      .flatMap((revision) => serviceData.deployments[revision] ?? [])
+      .find((id) => id !== deploymentId);
+    if (!nextId) {
+      leftEmpty.push(name);
+      continue;
+    }
+    nextLatest.set(nextId, [...(nextLatest.get(nextId) ?? []), name]);
+  }
   const location = useLocation();
   const navigate = useNavigate();
   const [origin] = useBreadcrumbs();
@@ -100,9 +123,43 @@ export function DeleteDeployment() {
           <p className="text-sm text-muted">
             Are you sure you want to delete this deployment?
             <code className="my-1 block max-w-fit rounded-md bg-danger-subtle p-0.5 text-danger-strong ring-danger/10">
-              <TruncateWithTooltip>{deploymentEndpoint}</TruncateWithTooltip>
+              <TruncateWithTooltip>
+                {versionId
+                  ? `${versionId} · ${deploymentEndpoint}`
+                  : deploymentEndpoint}
+              </TruncateWithTooltip>
             </code>
           </p>
+          {(versionId || nextLatest.size > 0 || leftEmpty.length > 0) && (
+            <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
+              {versionId && (
+                <li>
+                  Requests with{' '}
+                  <code className="whitespace-nowrap">
+                    x-restate-deployment-version: {versionId}
+                  </code>{' '}
+                  will fail with 404
+                </li>
+              )}
+              {Array.from(nextLatest).map(([nextId, services]) => (
+                <li key={nextId}>
+                  <span className="font-medium text-secondary">
+                    {deploymentName(data?.deployments.get(nextId), tunnel) ??
+                      nextId}
+                  </span>{' '}
+                  becomes the latest for {listNames([...services].sort())},
+                  because it has the highest revision
+                </li>
+              ))}
+              {leftEmpty.length > 0 && (
+                <li>
+                  {listNames(leftEmpty)}{' '}
+                  {leftEmpty.length === 1 ? 'has' : 'have'} no other deployment
+                  and will be removed
+                </li>
+              )}
+            </ul>
+          )}
           <Callout intent="warning" className="mt-4">
             This might break in-flight invocations, use with{' '}
             <span className="font-medium">caution</span>.{' '}

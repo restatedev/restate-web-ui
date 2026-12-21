@@ -164,6 +164,35 @@ describe('parseServiceContract', () => {
     expect(contract.otherOperations.map(({ id }) => id)).toEqual(['health']);
   });
 
+  it('reads the version header as its own parameter role', () => {
+    const contract = parseServiceContract({
+      openapi: '3.1.0',
+      info: { title: 'Greeter' },
+      paths: {
+        '/restate/call/Greeter/greet': {
+          post: {
+            operationId: 'greet',
+            parameters: [
+              {
+                name: 'x-restate-deployment-version',
+                in: 'header',
+                required: false,
+                schema: { type: 'string' },
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    expect(
+      contract.handlers[0]?.modes.call?.parameters.map(({ name, role }) => [
+        name,
+        role,
+      ]),
+    ).toEqual([['x-restate-deployment-version', 'deploymentVersion']]);
+  });
+
   it('handles service names with dots', () => {
     const contract = parseServiceContract({
       openapi: '3.1.0',

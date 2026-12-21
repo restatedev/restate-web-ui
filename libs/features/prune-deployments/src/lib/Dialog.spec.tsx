@@ -99,7 +99,9 @@ describe('PruneDrainedDeploymentsDialog', () => {
     render(<RouterProvider router={router} />);
 
     expect(
-      screen.getByText(/1 selected deployment is active/).textContent,
-    ).toContain('Active deployments selected: 1 selected deployment is active');
+      screen.getByText(/1 selected deployment is the latest/).textContent,
+    ).toContain(
+      "Deployments that aren't drained: 1 selected deployment is the latest for a service",
+    );
   });
 });

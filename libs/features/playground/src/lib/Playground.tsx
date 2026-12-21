@@ -19,6 +19,7 @@ import {
   HandlerRail,
   HandlerSwitcher,
   LoadingState,
+  type PickedDeployment,
   SchemaView,
   targetStyles,
   TOOL_LABEL,
@@ -29,6 +30,7 @@ import {
   AdvancedFields,
   AdvancedToggle,
   ApiKeyField,
+  DeploymentField,
   InputField,
   isRunMode,
   KeyFields,
@@ -116,6 +118,8 @@ export function Playground(props: PlaygroundProps) {
           showDescription={props.scroll !== 'page' || !showRail}
           onSelect={loaded.select}
           headerActions={props.headerActions}
+          deployment={loaded.deployment}
+          onDeploymentChange={loaded.setDeploymentId}
         />
       ) : null}
     </div>
@@ -271,6 +275,8 @@ function Workspace({
   showDescription,
   onSelect,
   headerActions,
+  deployment,
+  onDeploymentChange,
 }: {
   contract: ServiceContract;
   handler: ContractHandler;
@@ -282,6 +288,8 @@ function Workspace({
   showDescription: boolean;
   onSelect: (name: string) => void;
   headerActions?: ReactNode;
+  deployment?: PickedDeployment;
+  onDeploymentChange: (deploymentId?: string) => void;
 }) {
   const run = useHandlerRun({
     service: contract.name,
@@ -289,6 +297,7 @@ function Workspace({
     handler,
     ingressUrl,
     serviceType,
+    deployment,
   });
   const [view, setView] = useState<View>('invoke');
   const tabsId = useId();
@@ -385,6 +394,11 @@ function Workspace({
                 );
               }}
             >
+              <DeploymentField
+                run={run}
+                value={deployment?.id}
+                onChange={onDeploymentChange}
+              />
               <KeyFields run={run} />
               {run.hasInput ? (
                 <InputField run={run} maxHeight={isEmbedded ? Infinity : 320} />

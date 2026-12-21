@@ -1,17 +1,22 @@
 import { useMemo } from 'react';
 import {
+  useDeploymentDetails,
   useServiceDetails,
   useServiceOpenApi,
 } from '@restate/data-access-admin-api-hooks';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
+  contractForHandlers,
   parseServiceContract,
   type OpenApiDocument,
   type RestateHandlerKind,
   type RestateServiceType,
 } from '@restate/util-openapi';
 
-export function useServiceContract(service?: string | null) {
+export function useServiceContract(
+  service?: string | null,
+  deploymentId?: string,
+) {
   const enabled = typeof service === 'string' && service.length > 0;
   const { data, error, refetch, isFetching, isPending } = useServiceOpenApi(
     String(service),
@@ -21,18 +26,39 @@ export function useServiceContract(service?: string | null) {
     enabled,
     refetchOnMount: false,
   });
+  const isPicked = enabled && Boolean(deploymentId);
+  const deployment = useDeploymentDetails(String(deploymentId), {
+    enabled: isPicked,
+    refetchOnMount: false,
+  });
+  const picked = isPicked
+    ? deployment.data?.services.find(({ name }) => name === service)
+    : undefined;
   const { ingressUrl } = useRestateContext();
 
-  const contract = useMemo(
-    () => (data ? parseServiceContract(data as OpenApiDocument) : undefined),
-    [data],
-  );
+  const contract = useMemo(() => {
+    const parsed = data
+      ? parseServiceContract(data as OpenApiDocument)
+      : undefined;
+    if (!parsed || !isPicked) {
+      return parsed;
+    }
+    if (!deployment.data || !details) {
+      return undefined;
+    }
+    return picked
+      ? contractForHandlers(parsed, picked.handlers, details.handlers)
+      : parsed;
+  }, [data, deployment.data, details, isPicked, picked]);
   const handlerKinds = useMemo(
     () =>
       new Map<string, RestateHandlerKind | undefined>(
-        details?.handlers.map(({ name, ty }) => [name, ty ?? undefined]) ?? [],
+        (picked ?? details)?.handlers.map(({ name, ty }) => [
+          name,
+          ty ?? undefined,
+        ]) ?? [],
       ),
-    [details],
+    [details, picked],
   );
 
   return {
@@ -40,9 +66,9 @@ export function useServiceContract(service?: string | null) {
     serviceType: details?.ty as RestateServiceType | undefined,
     handlerKinds,
     ingressUrl: ingressUrl || contract?.serverUrl || '',
-    error,
+    error: error ?? (isPicked ? deployment.error : null),
     refetch,
     isFetching,
-    isPending: enabled && isPending,
+    isPending: (enabled && isPending) || (isPicked && deployment.isPending),
   };
 }

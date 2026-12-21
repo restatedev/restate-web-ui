@@ -5,10 +5,11 @@ import {
 import {
   Deployment,
   DeploymentStatusBadge,
+  getServiceLifecycle,
+  LatestBadge,
   Revision,
 } from '@restate/features-deployment';
 import { useRestateContext } from '@restate/features-restate-context';
-import { Badge } from '@restate/ui-badge';
 import { EmptyState } from '@restate/ui-empty-state';
 import { IconName } from '@restate/ui-icons';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
@@ -55,12 +56,12 @@ export function ServiceDeploymentsTable({ service }: { service: string }) {
     if (!serviceDeployments) {
       return [];
     }
-    return serviceDeployments.sortedRevisions.flatMap((revision, index) =>
+    return serviceDeployments.sortedRevisions.flatMap((revision) =>
       (serviceDeployments.deployments[revision] ?? []).map((deploymentId) => ({
         id: `${revision}:${deploymentId}`,
         deploymentId,
         revision,
-        isLatest: index === 0,
+        isLatest: deploymentId === serviceDeployments.latestDeploymentId,
       })),
     );
   }, [data, service]);
@@ -107,11 +108,7 @@ export function ServiceDeploymentsTable({ service }: { service: string }) {
             <Cell>
               <div className="flex items-center gap-1.5">
                 <Revision revision={row.revision} />
-                {row.isLatest && (
-                  <Badge size="xs" intent="info">
-                    Latest
-                  </Badge>
-                )}
+                {row.isLatest && <LatestBadge />}
               </div>
             </Cell>
           );
@@ -121,11 +118,11 @@ export function ServiceDeploymentsTable({ service }: { service: string }) {
             <Cell>
               {drainedDeploymentIds ? (
                 <DeploymentStatusBadge
-                  status={
-                    drainedDeploymentIds.has(row.deploymentId)
-                      ? 'drained'
-                      : 'active'
-                  }
+                  lifecycle={getServiceLifecycle(
+                    data?.roles?.get(row.deploymentId),
+                    service,
+                    drainedDeploymentIds.has(row.deploymentId),
+                  )}
                 />
               ) : isStatusPending ? (
                 <Skeleton shape="pill" className="block h-5 w-16" />

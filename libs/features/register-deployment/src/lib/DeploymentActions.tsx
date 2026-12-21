@@ -1,4 +1,10 @@
-import { DELETE_DEPLOYMENT_QUERY_PARAM } from '@restate/features-deployment';
+import {
+  DELETE_DEPLOYMENT_QUERY_PARAM,
+  PROMOTE_DEPLOYMENT_QUERY_PARAM,
+  usePromoteChanges,
+  promoteWording,
+} from '@restate/features-deployment';
+import { useRestateContext } from '@restate/features-restate-context';
 import { DropdownItem } from '@restate/ui-dropdown';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
@@ -34,13 +40,39 @@ export function DeploymentActions({
 }) {
   const updateHref = `?${UPDATE_DEPLOYMENT_QUERY}=${deploymentId}`;
   const deleteHref = `?${DELETE_DEPLOYMENT_QUERY_PARAM}=${deploymentId}`;
-  const primaryAction = {
-    href: updateHref,
-    label: 'Update',
-    icon: IconName.Pencil,
-    destructive: false,
-  };
+  const promoteHref = `?${PROMOTE_DEPLOYMENT_QUERY_PARAM}=${deploymentId}`;
+  const { adminApiVersion } = useRestateContext();
+  const canPromote = (adminApiVersion ?? 0) >= 6;
+  const { changing, changes, isRollback, isReady } = usePromoteChanges(
+    canPromote ? deploymentId : undefined,
+  );
+  const wording = promoteWording(isRollback);
   const isHeader = variant === 'header';
+  const hasForward = changing.some(({ direction }) => direction === 'forward');
+  const primaryAction =
+    canPromote && isHeader && hasForward
+      ? {
+          href: promoteHref,
+          label: wording.action,
+          icon: IconName.ArrowUp,
+          destructive: false,
+        }
+      : {
+          href: updateHref,
+          label: 'Update',
+          icon: IconName.Pencil,
+          destructive: false,
+        };
+  const promoteDescription =
+    changing.length === 0
+      ? 'Already the latest for all its services'
+      : isRollback
+        ? 'New invocations go back to it'
+        : changes.length === 1
+          ? 'New invocations of its service run on it'
+          : changing.length === changes.length
+            ? `New invocations of its ${changes.length} services run on it`
+            : `New invocations of ${changing.length} of its services run on it`;
 
   return (
     <SplitButton
@@ -56,6 +88,23 @@ export function DeploymentActions({
             )}
             Update
           </DropdownItem>
+          {canPromote && isReady && changes.length > 0 && (
+            <DropdownItem href={promoteHref} isDisabled={changing.length === 0}>
+              {isHeader && (
+                <Icon
+                  name={isRollback ? IconName.History : IconName.ArrowUp}
+                  size="sm"
+                  tone="dimmed"
+                />
+              )}
+              <div className="flex flex-col gap-0.5 whitespace-normal">
+                <span>{wording.menu}</span>
+                <span className="text-xs font-normal opacity-70">
+                  {promoteDescription}
+                </span>
+              </div>
+            </DropdownItem>
+          )}
           <DropdownItem href={deleteHref} destructive>
             {isHeader && <Icon name={IconName.Trash} size="sm" tone="dimmed" />}
             Delete

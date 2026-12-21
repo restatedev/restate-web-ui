@@ -32,13 +32,46 @@ import { statusText } from './status';
 import { SegmentedControl } from '@restate/ui-tabs';
 import { useServiceContract } from './useServiceContract';
 import type { HandlerRun, OperationRun } from './useHandlerRun';
+import { useListDeployments } from '@restate/data-access-admin-api-hooks';
+import { useRemembered } from './sessionState';
+
+export interface PickedDeployment {
+  id: string;
+  version: string;
+}
+
+function usePickedDeployment(service: string) {
+  const [remembered, setDeploymentId] = useRemembered<string | undefined>(
+    `deployment\n${service}`,
+    () => undefined,
+  );
+  const { data } = useListDeployments({ refetchOnMount: false });
+  const serviceData = data?.services.get(service);
+  const isPickable = Boolean(
+    remembered &&
+    serviceData &&
+    remembered !== serviceData.latestDeploymentId &&
+    Object.values(serviceData.deployments).some((ids) =>
+      ids.includes(remembered),
+    ),
+  );
+  const deployment: PickedDeployment | undefined =
+    isPickable && remembered
+      ? {
+          id: remembered,
+          version: data?.deployments.get(remembered)?.version_id ?? remembered,
+        }
+      : undefined;
+  return [deployment, setDeploymentId] as const;
+}
 
 export function useServiceHandler(
   service: string,
   handlerName: string | null | undefined,
   onSelect: (handler: string, isHandler: boolean) => void,
 ) {
-  const loaded = useServiceContract(service);
+  const [deployment, setDeploymentId] = usePickedDeployment(service);
+  const loaded = useServiceContract(service, deployment?.id);
   const [selected, setSelected] = useState(handlerName);
   const [urlName, setUrlName] = useState(handlerName);
   if (urlName !== handlerName) {
@@ -62,7 +95,7 @@ export function useServiceHandler(
       ),
     );
   };
-  return { ...loaded, handler, tool, select };
+  return { ...loaded, handler, tool, select, deployment, setDeploymentId };
 }
 
 export function LoadingState({
@@ -296,6 +329,7 @@ export function handlerClient(
         : undefined,
     hasFileBody: runner.draft.bodyMode === 'file',
     bodyContentType: operation.body?.contentType,
+    deploymentVersion: run.deploymentVersion,
     authorization:
       run.requiresApiKey || run.apiKeyState.isVisible
         ? `Bearer ${API_KEY_PLACEHOLDER}`

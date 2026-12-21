@@ -5,6 +5,7 @@ import {
 } from '@restate/data-access-admin-api-hooks';
 import {
   DeploymentStatusBadge,
+  getDeploymentLifecycle,
   MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION,
   resolveDeploymentEndpoint,
 } from '@restate/features-deployment';
@@ -152,10 +153,19 @@ function Component() {
             tunnelName={tunnelName}
             isPending={isPending}
           />
+          {data?.version_id && (
+            <Badge size="sm" mono className="max-w-48 shrink-0">
+              <span className="truncate">{data.version_id}</span>
+            </Badge>
+          )}
           {isDrained !== undefined && (
             <DeploymentStatusBadge
-              status={isDrained ? 'drained' : 'active'}
+              lifecycle={getDeploymentLifecycle(
+                deploymentsData?.roles?.get(deploymentId),
+                isDrained,
+              )}
               className="shrink-0"
+              showLatest
             />
           )}
         </Header>

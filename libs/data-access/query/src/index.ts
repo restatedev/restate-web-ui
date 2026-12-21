@@ -10,9 +10,11 @@ export {
 } from './lib/handlers/invocationsV2/list/transitionSort.js';
 export { canSummarizeInvocationsFromStats } from './lib/handlers/invocationsV2/summary/statsSources.js';
 export {
+  hasInvocationAffinityColumns,
   hasInvocationStageColumns,
   hasVqueueTargetColumns,
   INDEXES_V1_UI_FEATURE,
+  INVOCATION_AFFINITY_COLUMNS_FEATURE,
   INVOCATION_STAGE_COLUMNS_FEATURE,
   QUERY_ENGINE_V2_DEFAULT_FEATURE,
   SERVER_COLUMNS_QUERY,

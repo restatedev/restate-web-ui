@@ -5,8 +5,10 @@ import type {
   UseQueryOptions,
 } from '@tanstack/react-query';
 import {
+  hasInvocationAffinityColumns,
   hasInvocationStageColumns,
   hasVqueueTargetColumns,
+  INVOCATION_AFFINITY_COLUMNS_FEATURE,
   INVOCATION_STAGE_COLUMNS_FEATURE,
   QUERY_ENGINE_V2_DEFAULT_FEATURE,
   SERVER_COLUMNS_QUERY,
@@ -29,6 +31,7 @@ export interface MetaSnapshot {
   query_engine?: { default_engine?: string; stats_tables?: boolean };
   invocation_stage_columns?: boolean;
   vqueue_target_columns?: boolean;
+  invocation_affinity_columns?: boolean;
 }
 
 function resolveBaseUrl(baseUrl: string): string {
@@ -69,6 +72,9 @@ export function getEnabledFeatures(
       ? [INVOCATION_STAGE_COLUMNS_FEATURE]
       : []),
     ...(meta?.vqueue_target_columns ? [VQUEUE_TARGET_COLUMNS_FEATURE] : []),
+    ...(meta?.invocation_affinity_columns
+      ? [INVOCATION_AFFINITY_COLUMNS_FEATURE]
+      : []),
   ];
   if (!queryEngine || !getServerQueryEngine(meta)) {
     return features;
@@ -156,7 +162,12 @@ export function setMetaPersister(p: MetaPersisterFn): void {
 async function fetchServerColumns(
   baseUrl: string,
 ): Promise<
-  Pick<MetaSnapshot, 'invocation_stage_columns' | 'vqueue_target_columns'>
+  Pick<
+    MetaSnapshot,
+    | 'invocation_stage_columns'
+    | 'vqueue_target_columns'
+    | 'invocation_affinity_columns'
+  >
 > {
   try {
     const data = await getQueryClient().ensureQueryData(
@@ -169,6 +180,7 @@ async function fetchServerColumns(
     return {
       invocation_stage_columns: hasInvocationStageColumns(data?.rows),
       vqueue_target_columns: hasVqueueTargetColumns(data?.rows),
+      invocation_affinity_columns: hasInvocationAffinityColumns(data?.rows),
     };
   } catch {
     return {};

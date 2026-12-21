@@ -17,6 +17,8 @@ import { BodyEditor } from './BodyEditor';
 import { SegmentedControl } from '@restate/ui-tabs';
 import { bodyModelUri, isTextContentType, randomId } from './request';
 import { InfoPeek, Peek } from './floating';
+import { DeploymentSelect } from '@restate/features-deployment';
+import { DEPLOYMENT_VERSION_HEADER } from '@restate/util-openapi';
 import type { BaseMode, HandlerRun, OperationRun } from './useHandlerRun';
 
 const FIELD_LABEL: Partial<Record<string, string>> = {
@@ -129,6 +131,38 @@ function ParamField({
       {error && (
         <p id={errorId} className="text-xs text-danger">
           {error === 'Required' ? `${label} is required` : error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function DeploymentField({
+  run,
+  value,
+  onChange,
+}: {
+  run: HandlerRun;
+  value?: string;
+  onChange: (deploymentId?: string) => void;
+}) {
+  if (!run.canPickDeployment) {
+    return null;
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <DeploymentSelect
+        serviceName={run.service}
+        value={value}
+        onChange={onChange}
+        label="Deployment"
+      />
+      {run.deploymentVersion && (
+        <p className="text-xs text-muted">
+          Runs here through the version header{' '}
+          <Mono>
+            {DEPLOYMENT_VERSION_HEADER}: {run.deploymentVersion}
+          </Mono>
         </p>
       )}
     </div>

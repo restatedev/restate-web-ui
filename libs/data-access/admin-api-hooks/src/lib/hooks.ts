@@ -31,7 +31,6 @@ import {
 import { useAdminBaseUrl } from '@restate/data-access-admin-api';
 import type {
   DeploymentId,
-  Revision,
   ServiceName,
   Deployment,
   FilterItem,
@@ -52,6 +51,12 @@ import {
   type InvocationListCursor,
 } from './invocationListPages';
 import { useAPIStatus } from '@restate/data-access-admin-api';
+import {
+  isNewerThanLatest,
+  withLatestDeployments,
+  type ListDeploymentsDataValue,
+  type ListDeploymentsServiceData,
+} from './latestDeployments';
 import { useRestateContext } from '@restate/features-restate-context';
 import { base64ToUint8Array } from '@restate/util-binary';
 import { getAuthToken } from '@restate/util-api-config';
@@ -109,19 +114,7 @@ function invalidateLimitsQueries(queryClient: QueryClient) {
   });
 }
 
-type ListDeploymentsServiceData = {
-  deployments: Record<Revision, DeploymentId[]>;
-  sortedRevisions: number[];
-  revisionsSet: Set<number>;
-};
-
-export type ListDeploymentsData =
-  | {
-      services: Map<ServiceName, ListDeploymentsServiceData>;
-      deployments: Map<DeploymentId, Deployment>;
-      sortedServiceNames: ServiceName[];
-    }
-  | undefined;
+export type ListDeploymentsData = ListDeploymentsDataValue | undefined;
 
 export type ListDeploymentsOptions = Omit<
   UseQueryOptions<ListDeploymentsData, RestateError | Error>,
@@ -360,6 +353,7 @@ export function useServiceCatalog() {
   return {
     data: data ?? EMPTY_SERVICE_SUMMARIES,
     isPending: !data && !(catalog.isError && fullServices.isError),
+    isSuccess: Boolean(data),
     error: catalog.isError ? fullServices.error : null,
   };
 }
@@ -368,17 +362,29 @@ export function useListDeployments(options?: ListDeploymentsOptions) {
   const apiEnabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
   const queryOptions = getListDeploymentsQueryOptions(baseUrl, options);
-  useServiceCatalogRefresh();
+  const {
+    data: latestByService,
+    isPending: isCatalogPending,
+    isSuccess: isCatalogReady,
+  } = useServiceCatalog();
+  const { adminApiVersion } = useRestateContext();
+  const canGuessHighest = adminApiVersion !== undefined && adminApiVersion < 6;
 
   const results = useQuery<ListDeploymentsData>({
     ...queryOptions,
     enabled: queryOptions.enabled !== false && apiEnabled,
   });
+  const data = withLatestDeployments(results.data, latestByService, {
+    isCatalogReady,
+    canGuessHighest,
+  });
 
   return {
     ...results,
+    data,
     queryKey: queryOptions.queryKey,
     isPending: results.isPending || !apiEnabled,
+    isLatestPending: isCatalogPending,
   };
 }
 
@@ -446,9 +452,33 @@ export function useListDrainedDeployments(
     select: listDrainedDeploymentsSelector,
     enabled: options?.enabled !== false && enabled,
   });
+  const {
+    data: deployments,
+    isPending: isDeploymentsPending,
+    isLatestPending,
+  } = useListDeployments({
+    enabled: options?.enabled !== false,
+    refetchOnMount: options?.refetchOnMount === 'always' ? 'always' : undefined,
+  });
+  const data = useMemo(() => {
+    if (!results.data || !deployments?.roles) {
+      return undefined;
+    }
+    const roles = deployments.roles;
+    return new Set(
+      Array.from(results.data).filter(
+        (id) => !isNewerThanLatest(roles.get(id)),
+      ),
+    );
+  }, [results.data, deployments?.roles]);
 
   return {
     ...results,
+    data,
+    isPending:
+      results.isPending ||
+      isDeploymentsPending ||
+      (!deployments?.roles && isLatestPending),
     queryKey: queryOptions.queryKey,
   };
 }
@@ -1375,6 +1405,51 @@ export function useDeleteDeployment(
       invalidateListServices(queryClient, baseUrl);
       options?.onSuccess?.(data, variables, context, meta);
       queryClient.removeQueries({ queryKey: [`/deployments/${deployment}`] });
+    },
+  });
+}
+
+export function usePromoteDeployment(
+  deployment: string,
+  options?: Omit<
+    HookMutationOptions<'/deployments/{deployment}/promote', 'post'>,
+    'mutationFn' | 'mutationKey' | 'onSettled'
+  >,
+) {
+  const baseUrl = useAdminBaseUrl();
+  const queryClient = useQueryClient();
+  const mutationOptions = adminApi(
+    'mutate',
+    '/deployments/{deployment}/promote',
+    'post',
+    {
+      baseUrl,
+      resolvedPath: `/deployments/${deployment}/promote`,
+    },
+  );
+
+  return useMutation({
+    ...mutationOptions,
+    ...options,
+    mutationFn: mutationOptions.mutationFn,
+    onSuccess(data, variables, context, meta) {
+      if (!variables.body?.dry_run) {
+        data?.services.forEach((service) => {
+          queryClient.invalidateQueries({
+            queryKey: getServiceAdminApi({
+              baseUrl,
+              parameters: { path: { service: service.name } },
+            }).queryKey,
+          });
+        });
+        invalidateListServices(queryClient, baseUrl);
+        queryClient.invalidateQueries({
+          queryKey: adminApi('query', '/query/deployments/drained', 'get', {
+            baseUrl,
+          }).queryKey,
+        });
+      }
+      options?.onSuccess?.(data, variables, context, meta);
     },
   });
 }

@@ -6,3 +6,8 @@ export * from './lib/SDK';
 export * from './lib/constants';
 export * from './lib/DeploymentStatusBadge';
 export * from './lib/deploymentLabel';
+export * from './lib/lifecycle';
+export * from './lib/PromoteDeployment';
+export * from './lib/ServiceRevisionLabel';
+export * from './lib/RoleBadges';
+export * from './lib/DeploymentSelect';

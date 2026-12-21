@@ -28,6 +28,7 @@ import { FocusScope, useFocusManager } from 'react-aria';
 import { addProtocol, parseTunnelEndpoint } from './utils';
 import { Helper } from './Helper';
 import { OverrideWarning } from './OverrideWarnning';
+import { VersionFields } from './VersionFields';
 import { OverrideBreaking } from './OverrideBreaking';
 import { Metadata } from './Metadata';
 import { Link } from '@restate/ui-link';
@@ -145,6 +146,7 @@ export function RegistrationForm() {
         >
           <DeploymentProtocolCheck />
           <RegisterDeploymentResults />
+          <VersionFields />
         </Container>
       )}
       {OnboardingGuide && (

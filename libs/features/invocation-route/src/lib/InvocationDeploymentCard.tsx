@@ -14,7 +14,11 @@ import { useRestateContext } from '@restate/features-restate-context';
 import { Badge } from '@restate/ui-badge';
 import { Card, CardHeader, CardLinkRow, CardRow } from '@restate/ui-card';
 import { IconName } from '@restate/ui-icons';
-import { TruncateMiddle, TruncateWithTooltip } from '@restate/ui-tooltip';
+import {
+  InlineTooltip,
+  TruncateMiddle,
+  TruncateWithTooltip,
+} from '@restate/ui-tooltip';
 import { deploymentHref } from '@restate/util-panel';
 import {
   CopyValue,
@@ -22,6 +26,60 @@ import {
   detailLinkValueStyles,
 } from './InvocationDetailsCard';
 import { MissingDeployment } from './InvocationDeployment';
+import {
+  AffinityDeploymentLink,
+  useDeploymentShortName,
+} from './AffinityDeploymentLink';
+import { getInvocationAffinity, type InvocationAffinity } from './affinity';
+
+const AFFINITY_LABELS: Record<InvocationAffinity['policy'], string> = {
+  required: 'Required',
+  preferred: 'Preferred',
+};
+
+function affinityHint({ policy, source }: InvocationAffinity, name: string) {
+  if (source === 'header') {
+    return `Sent with the version header, so it runs only on ${name}.`;
+  }
+  if (source === 'caller') {
+    return policy === 'required'
+      ? `Its caller runs on ${name} and requires its calls to run there too.`
+      : `Its caller runs on ${name}, so it runs there when ${name} serves the handler, otherwise on the latest.`;
+  }
+  return policy === 'required'
+    ? `It runs only on ${name}.`
+    : `It runs on ${name} when ${name} serves the handler, otherwise on the latest.`;
+}
+
+function AffinityRow({
+  affinity,
+  deploymentId,
+}: {
+  affinity: InvocationAffinity;
+  deploymentId: string;
+}) {
+  const name = useDeploymentShortName(affinity.deploymentId);
+  return (
+    <CardRow
+      label={
+        <DetailLabel icon={IconName.Affinity}>
+          <InlineTooltip description={affinityHint(affinity, name)}>
+            Affinity
+          </InlineTooltip>
+        </DetailLabel>
+      }
+    >
+      <span className="flex min-w-0 items-center gap-1.5">
+        {affinity.deploymentId !== deploymentId && (
+          <span className="min-w-0 truncate text-xs">
+            <AffinityDeploymentLink deploymentId={affinity.deploymentId} />
+          </span>
+        )}
+        <Badge size="sm">{AFFINITY_LABELS[affinity.policy]}</Badge>
+      </span>
+    </CardRow>
+  );
+}
 
 export function InvocationDeploymentCard({
   invocation,
@@ -30,8 +88,11 @@ export function InvocationDeploymentCard({
 }) {
   const { data } = useListDeployments();
   const { tunnel, baseUrl } = useRestateContext();
+  const affinity = getInvocationAffinity(invocation);
   const deploymentId =
-    invocation?.last_attempt_deployment_id ?? invocation?.pinned_deployment_id;
+    invocation?.last_attempt_deployment_id ??
+    invocation?.pinned_deployment_id ??
+    affinity?.deploymentId;
   const deployment = deploymentId
     ? data?.deployments.get(deploymentId)
     : undefined;
@@ -55,9 +116,12 @@ export function InvocationDeploymentCard({
   return (
     <Card intent="none">
       <CardHeader title="Deployment" icon={IconName.Blocks}>
-        <span className="truncate text-2xs font-medium text-subtle">
-          {invocation.last_attempt_deployment_id ? 'Last attempt' : 'Pinned'}
-        </span>
+        {(invocation.last_attempt_deployment_id ||
+          invocation.pinned_deployment_id) && (
+          <span className="truncate text-2xs font-medium text-subtle">
+            {invocation.last_attempt_deployment_id ? 'Last attempt' : 'Pinned'}
+          </span>
+        )}
       </CardHeader>
       {data && !deployment ? (
         <MissingDeployment deploymentId={deploymentId} />
@@ -91,6 +155,18 @@ export function InvocationDeploymentCard({
             >
               <CopyValue value={tunnelName} />
             </CardRow>
+          )}
+          {deployment?.version_id && (
+            <CardRow
+              label={
+                <DetailLabel icon={IconName.Bookmark}>Version ID</DetailLabel>
+              }
+            >
+              <CopyValue value={deployment.version_id} />
+            </CardRow>
+          )}
+          {affinity && (
+            <AffinityRow affinity={affinity} deploymentId={deploymentId} />
           )}
           {revision !== undefined && (
             <CardRow

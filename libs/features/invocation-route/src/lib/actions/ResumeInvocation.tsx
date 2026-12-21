@@ -84,7 +84,7 @@ function ResumeInvocationContent() {
           deployments.map(({ revision, deployment }) => {
             const isCurrent =
               deployment?.id === invocation?.pinned_deployment_id;
-            const isLatest = service?.sortedRevisions.at(0) === revision;
+            const isLatest = service?.latestRevision === revision;
 
             if (!invocation.pinned_deployment_id && !isLatest) {
               return null;

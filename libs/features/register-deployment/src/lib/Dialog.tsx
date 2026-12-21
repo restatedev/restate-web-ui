@@ -52,6 +52,7 @@ function RegisterDeploymentFooter({
     isHttp1Error,
     endpoint,
     isBreakingChangeError,
+    isVersionIdError,
     isServiceNotConnectedError,
     tunnelName,
   } = useRegisterDeploymentContext();
@@ -61,6 +62,7 @@ function RegisterDeploymentFooter({
         {error &&
           !isHttp1Error &&
           !isBreakingChangeError &&
+          !isVersionIdError &&
           !isServiceNotConnectedError && <ErrorBanner error={error} />}
         {error && isServiceNotConnectedError && (
           <ServiceNotConnected

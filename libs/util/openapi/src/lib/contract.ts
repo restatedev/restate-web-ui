@@ -1,5 +1,6 @@
 import { isObject, resolveRef } from './refs.js';
 import {
+  DEPLOYMENT_VERSION_HEADER,
   HANDLER_MODES,
   INVOCATION_TOOLS,
   type ContractBody,
@@ -95,6 +96,7 @@ function parameterRole(
   if (location === 'header') {
     if (lower === 'idempotency-key') return 'idempotencyKey';
     if (lower === 'x-restate-limit-key') return 'limitKey';
+    if (lower === DEPLOYMENT_VERSION_HEADER) return 'deploymentVersion';
   }
   if (location === 'query' && name === 'delay') {
     return 'delay';

@@ -11,7 +11,10 @@ vi.mock('@restate/features-restate-context', async (importOriginal) => ({
   useRestateContext: () => ({ baseUrl: '', tunnel: context.tunnel }),
 }));
 
-const deployments = vi.hoisted(() => ({ uri: '' }));
+const deployments = vi.hoisted(() => ({
+  uri: '',
+  versionId: undefined as string | undefined,
+}));
 vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('@restate/data-access-admin-api-hooks')
@@ -24,6 +27,7 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
           {
             id: 'dp_1',
             uri: deployments.uri,
+            version_id: deployments.versionId,
             services: [{ name: 'Greeter', revision: 2 }],
           },
         ],
@@ -39,10 +43,10 @@ const invocation = {
   last_attempt_server: 'restate-sdk-typescript/1.18.2',
 } as Invocation;
 
-function renderCard() {
+function renderCard(overrides: Partial<Invocation> = {}) {
   render(
     <MemoryRouter>
-      <InvocationDeploymentCard invocation={invocation} />
+      <InvocationDeploymentCard invocation={{ ...invocation, ...overrides }} />
     </MemoryRouter>,
   );
 }
@@ -61,6 +65,44 @@ describe('InvocationDeploymentCard', () => {
     expect(screen.getByText('TypeScript SDK')).toBeTruthy();
     expect(screen.getByText('1.18.2')).toBeTruthy();
     expect(screen.getByText('2')).toBeTruthy();
+  });
+
+  it('shows the version ID and the affinity set by the version header', () => {
+    context.tunnel = undefined;
+    deployments.uri = 'http://localhost:9080/';
+    deployments.versionId = 'greeter-v2';
+    renderCard({
+      invoked_by: 'ingress',
+      affinity_policy: 'required',
+      affinity_deployment_id: 'dp_1',
+    });
+
+    expect(screen.getByText('Version ID')).toBeTruthy();
+    expect(screen.getByText('greeter-v2')).toBeTruthy();
+    expect(screen.getByText('Affinity')).toBeTruthy();
+    expect(screen.getByText('Required')).toBeTruthy();
+    deployments.versionId = undefined;
+  });
+
+  it('shows the deployment an invocation must run on before any attempt', () => {
+    context.tunnel = undefined;
+    deployments.uri = 'http://localhost:9080/';
+    renderCard({
+      last_attempt_deployment_id: undefined,
+      last_attempt_server: undefined,
+      invoked_by: 'service',
+      affinity_policy: 'required',
+      affinity_deployment_id: 'dp_1',
+    });
+
+    expect(screen.queryByText('Last attempt')).toBeNull();
+    expect(screen.queryByText('Pinned')).toBeNull();
+    expect(
+      screen.getByRole('link', {
+        name: 'Open deployment http://localhost:9080/',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByText('Required')).toBeTruthy();
   });
 
   it('names the tunnel of a tunnel deployment', () => {

@@ -5,6 +5,9 @@ import {
 import {
   Deployment,
   DeploymentStatusBadge,
+  getDeploymentLifecycle,
+  Revision,
+  ServiceRevisionLabel,
 } from '@restate/features-deployment';
 import {
   DELETE_SELECTED_DEPLOYMENTS_QUERY,
@@ -16,7 +19,11 @@ import {
   getOverviewRefreshMeta,
   useFeatures,
 } from '@restate/data-access-admin-api';
-import { useSummaryInvocationsV2 } from '@restate/data-access-admin-api-hooks';
+import {
+  useListDeployments,
+  useSummaryInvocationsV2,
+  type DeploymentRole,
+} from '@restate/data-access-admin-api-hooks';
 import { usesStatsTables } from '@restate/data-access-query';
 import {
   buildStatusEntries,
@@ -87,9 +94,9 @@ const COLUMNS: PanelTableColumn<DeploymentColumn>[] = [
     id: 'status',
     name: 'Status',
     allowsSorting: true,
-    defaultWidth: 120,
-    minWidth: 100,
-    maxWidth: 140,
+    defaultWidth: 150,
+    minWidth: 140,
+    maxWidth: 170,
   },
   {
     id: 'services',
@@ -133,12 +140,14 @@ function includesFilter(value: string | null | undefined, filter: string) {
 export function getDeploymentTableRows({
   deploymentsMap,
   drainedDeploymentIds,
+  roles,
   filter,
   sortDescriptor,
   invocationCounts,
 }: {
   deploymentsMap?: Map<string, DeploymentMetadata>;
   drainedDeploymentIds: Set<string>;
+  roles?: Map<string, DeploymentRole>;
   filter: string;
   sortDescriptor: Parameters<typeof sortDeployments>[1];
   invocationCounts?: Map<string, number>;
@@ -146,14 +155,18 @@ export function getDeploymentTableRows({
   const normalizedFilter = filter.trim().toLowerCase();
   const deployments: OverviewDeployment[] = Array.from(
     deploymentsMap?.values() ?? [],
-  ).map((deployment) => ({
-    ...deployment,
-    status: drainedDeploymentIds.has(deployment.id) ? 'drained' : 'active',
-  }));
+  ).map((deployment) => {
+    const lifecycle = getDeploymentLifecycle(
+      roles?.get(deployment.id),
+      drainedDeploymentIds.has(deployment.id),
+    );
+    return { ...deployment, status: lifecycle.status, lifecycle };
+  });
   const filtered = normalizedFilter
     ? deployments.filter(
         (deployment) =>
           includesFilter(deployment.id, normalizedFilter) ||
+          includesFilter(deployment.version_id, normalizedFilter) ||
           includesFilter(getEndpoint(deployment), normalizedFilter) ||
           deployment.services.some((service) =>
             includesFilter(service.name, normalizedFilter),
@@ -202,11 +215,22 @@ function DeploymentServices({
                 href={serviceHref(baseUrl, { service: service.name })}
                 value={service.name}
               >
-                <MiniService
-                  service={service}
-                  showLink={false}
-                  className="flex-auto [&_*:not(svg)]:text-inherit [&_.badge]:bg-tint-subtle"
-                />
+                <div className="flex min-w-0 flex-auto items-center gap-1.5">
+                  <MiniService
+                    service={service}
+                    showLink={false}
+                    showRevision={false}
+                    className="min-w-0 flex-auto [&_*:not(svg)]:text-inherit [&_.badge]:bg-tint-subtle"
+                  />
+                  <ServiceRevisionLabel
+                    deploymentId={deployment.id}
+                    service={service.name}
+                  />
+                  <Revision
+                    revision={service.revision}
+                    className="text-inherit"
+                  />
+                </div>
               </DropdownItem>
             ))}
           </DropdownMenu>
@@ -287,11 +311,16 @@ export function DeploymentsTable() {
         : COLUMNS.filter(({ id }) => id !== 'invocations'),
     [deploymentInvocations.isEnabled],
   );
+  const { data: listedDeployments } = useListDeployments({
+    refetchOnMount: false,
+  });
+  const roles = listedDeployments?.roles;
   const deployments = useMemo(
     () =>
       getDeploymentTableRows({
         deploymentsMap,
         drainedDeploymentIds,
+        roles,
         filter,
         sortDescriptor: resolvedDeploymentSortDescriptor,
         invocationCounts,
@@ -299,6 +328,7 @@ export function DeploymentsTable() {
     [
       deploymentsMap,
       drainedDeploymentIds,
+      roles,
       filter,
       resolvedDeploymentSortDescriptor,
       invocationCounts,
@@ -417,7 +447,10 @@ export function DeploymentsTable() {
                 {isDeploymentStatusLoading ? (
                   <Skeleton shape="pill" className="block h-6 w-20 shrink-0" />
                 ) : (
-                  <DeploymentStatusBadge status={deployment.status} />
+                  <DeploymentStatusBadge
+                    lifecycle={deployment.lifecycle}
+                    showLatest
+                  />
                 )}
               </Cell>
             );

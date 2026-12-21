@@ -29,13 +29,16 @@ export type HttpMethod =
 
 export type ParameterLocation = 'path' | 'query' | 'header' | 'cookie';
 
+export const DEPLOYMENT_VERSION_HEADER = 'x-restate-deployment-version';
+
 export type ParameterRole =
   | 'key'
   | 'scope'
   | 'idempotencyKey'
   | 'limitKey'
   | 'delay'
-  | 'invocationId';
+  | 'invocationId'
+  | 'deploymentVersion';
 
 export interface ContractParameter {
   name: string;

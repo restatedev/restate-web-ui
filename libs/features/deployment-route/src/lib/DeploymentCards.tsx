@@ -98,6 +98,13 @@ export function DetailsCard({
           <Skeleton shape="pill" className="h-4 w-32" />
         </CardRow>
       )}
+      {deployment?.version_id && (
+        <CardRow label="Version header">
+          <CopyValue
+            value={`x-restate-deployment-version: ${deployment.version_id}`}
+          />
+        </CardRow>
+      )}
       <DeploymentProtocolRows deployment={deployment} />
       {deployment && isLambdaDeployment(deployment) && (
         <>

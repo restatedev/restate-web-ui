@@ -38,7 +38,13 @@
   "include": ["src/**/*.js", "src/**/*.jsx", "src/**/*.ts", "src/**/*.tsx"],
   "references": [
     {
+      "path": "../../data-access/admin-api/tsconfig.lib.json"
+    },
+    {
       "path": "../../ui/dropdown/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/listbox/tsconfig.lib.json"
     },
     {
       "path": "../options/tsconfig.lib.json"
@@ -54,12 +60,6 @@
     },
     {
       "path": "../../util/styles/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/icons/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/breadcrumbs/tsconfig.lib.json"
     },
     {
       "path": "../../util/panel/tsconfig.lib.json"
@@ -99,6 +99,12 @@
     },
     {
       "path": "../../ui/dialog/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/icons/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/breadcrumbs/tsconfig.lib.json"
     }
   ]
 }

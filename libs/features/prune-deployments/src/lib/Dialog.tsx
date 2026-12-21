@@ -192,6 +192,7 @@ function DeleteDeploymentsDialogContent({
     refetchOnMount: 'always',
   });
   const {
+    data: deploymentsData,
     isPending: isDeploymentsPending,
     error: deploymentsError,
     queryKey: deploymentsQueryKey,
@@ -212,6 +213,10 @@ function DeleteDeploymentsDialogContent({
         (deploymentId) => !drainedDeploymentIds.has(deploymentId),
       )
     : [];
+  const namedCount = availableDeploymentIds.filter(
+    (deploymentId) =>
+      deploymentsData?.deployments.get(deploymentId)?.version_id,
+  ).length;
   const run = deleteDeployments.progress;
   const isRunning = deleteDeployments.isPending;
   const total = run ? run.deploymentIds.length : availableDeploymentIds.length;
@@ -284,23 +289,38 @@ function DeleteDeploymentsDialogContent({
                   ) : (
                     <>
                       {formatPlurals(availableDeploymentIds.length, {
-                        one: 'This drained deployment is',
-                        other: `These ${formatNumber(availableDeploymentIds.length)} drained deployments are`,
+                        one: "This drained deployment isn't the latest for any service and has no unfinished invocations.",
+                        other: `These ${formatNumber(availableDeploymentIds.length)} drained deployments aren't the latest for any service and have no unfinished invocations.`,
                       })}{' '}
-                      no longer serving traffic. Review the list below and
-                      confirm if you want to proceed.
+                      Review the list below and confirm if you want to proceed.
                     </>
                   )}{' '}
                   This removes the deployment registrations from Restate.
+                  {namedCount > 0 && (
+                    <>
+                      {' '}
+                      Requests with the version header of{' '}
+                      {namedCount === 1
+                        ? availableDeploymentIds.length === 1
+                          ? 'this deployment'
+                          : 'one of them'
+                        : `${formatNumber(namedCount)} of them`}{' '}
+                      will fail with 404.
+                    </>
+                  )}
                 </p>
                 {activeDeploymentIds.length > 0 && (
-                  <Callout intent="warning" title="Active deployments selected">
+                  <Callout
+                    intent="warning"
+                    title="Deployments that aren't drained"
+                  >
                     {formatNumber(activeDeploymentIds.length)} selected{' '}
                     {formatPlurals(activeDeploymentIds.length, {
                       one: 'deployment is',
                       other: 'deployments are',
                     })}{' '}
-                    active and may still be serving traffic. Deleting{' '}
+                    the latest for a service, newer than the latest, or still
+                    have unfinished invocations. Deleting{' '}
                     {activeDeploymentIds.length === 1 ? 'it' : 'them'} might
                     break in-flight invocations. Use caution.{' '}
                     <Link
