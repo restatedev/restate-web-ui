@@ -27,15 +27,13 @@ import { Link } from '@restate/ui-link';
 import { deploymentHref } from '@restate/util-panel';
 import { useBreadcrumbs } from '@restate/ui-breadcrumbs';
 import { deploymentName } from './deploymentLabel';
+import { useSupportsDeploymentVersions } from './useSupportsDeploymentVersions';
 import { formatList } from '@restate/util-intl';
 
 export function useDeploymentAffinityWarning(count = 1) {
-  const { adminApiVersion } = useRestateContext();
+  const supportsVersions = useSupportsDeploymentVersions();
   const features = useFeatures();
-  if (
-    (adminApiVersion ?? 0) < 6 &&
-    !features.has(INVOCATION_AFFINITY_COLUMNS_FEATURE)
-  ) {
+  if (!supportsVersions && !features.has(INVOCATION_AFFINITY_COLUMNS_FEATURE)) {
     return null;
   }
   return count === 1

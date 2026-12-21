@@ -6,6 +6,7 @@ import type {
   DeploymentLifecycleStatus,
 } from './lifecycle';
 import { LatestBadge } from './RoleBadges';
+import { useSupportsDeploymentVersions } from './useSupportsDeploymentVersions';
 import { formatList } from '@restate/util-intl';
 
 type BadgeLook = 'staged' | 'active' | 'drained';
@@ -99,6 +100,7 @@ export function DeploymentStatusBadge({
   className?: string;
   showLatest?: boolean;
 }) {
+  const supportsVersions = useSupportsDeploymentVersions();
   const { look, label } = LOOKS[lifecycle.status];
   const note = deploymentLifecycleNote(lifecycle);
   const badge = (
@@ -109,7 +111,7 @@ export function DeploymentStatusBadge({
       </Badge>
     </HoverTooltip>
   );
-  if (!showLatest || lifecycle.status !== 'latest') {
+  if (!showLatest || !supportsVersions || lifecycle.status !== 'latest') {
     return badge;
   }
   return (

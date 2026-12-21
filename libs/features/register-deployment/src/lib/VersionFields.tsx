@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useListDeployments } from '@restate/data-access-admin-api-hooks';
-import { useRestateContext } from '@restate/features-restate-context';
+import { useSupportsDeploymentVersions } from '@restate/features-deployment';
 import { FormFieldCheckbox, FormFieldInput } from '@restate/ui-form-field';
 import { RestateError } from '@restate/util-errors';
 import { useRegisterDeploymentContext } from './Context';
@@ -10,9 +10,9 @@ export const VERSION_ID_PATTERN =
   '(?!dp_)(?=.*[A-Za-z0-9])[A-Za-z0-9._\\-]{1,256}';
 
 export function useCanSetVersion() {
-  const { adminApiVersion } = useRestateContext();
+  const supportsVersions = useSupportsDeploymentVersions();
   const { isRegister } = useRegisterDeploymentContext();
-  return isRegister && (adminApiVersion ?? 0) >= 6;
+  return isRegister && supportsVersions;
 }
 
 export function VersionFields() {

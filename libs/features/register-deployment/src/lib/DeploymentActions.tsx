@@ -3,8 +3,8 @@ import {
   PROMOTE_DEPLOYMENT_QUERY_PARAM,
   usePromoteChanges,
   promoteWording,
+  useSupportsDeploymentVersions,
 } from '@restate/features-deployment';
-import { useRestateContext } from '@restate/features-restate-context';
 import { DropdownItem } from '@restate/ui-dropdown';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
@@ -41,8 +41,7 @@ export function DeploymentActions({
   const updateHref = `?${UPDATE_DEPLOYMENT_QUERY}=${deploymentId}`;
   const deleteHref = `?${DELETE_DEPLOYMENT_QUERY_PARAM}=${deploymentId}`;
   const promoteHref = `?${PROMOTE_DEPLOYMENT_QUERY_PARAM}=${deploymentId}`;
-  const { adminApiVersion } = useRestateContext();
-  const canPromote = (adminApiVersion ?? 0) >= 6;
+  const canPromote = useSupportsDeploymentVersions();
   const { changing, changes, isRollback, isReady } = usePromoteChanges(
     canPromote ? deploymentId : undefined,
   );

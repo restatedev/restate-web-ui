@@ -8,7 +8,11 @@ vi.mock('@restate/features-restate-context', async (importOriginal) => ({
   ...(await importOriginal<
     typeof import('@restate/features-restate-context')
   >()),
-  useRestateContext: () => ({ baseUrl: '', tunnel: context.tunnel }),
+  useRestateContext: () => ({
+    baseUrl: '',
+    tunnel: context.tunnel,
+    adminApiVersion: 6,
+  }),
 }));
 
 vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({

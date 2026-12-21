@@ -11,3 +11,4 @@ export * from './lib/PromoteDeployment';
 export * from './lib/ServiceRevisionLabel';
 export * from './lib/RoleBadges';
 export * from './lib/DeploymentSelect';
+export * from './lib/useSupportsDeploymentVersions';
