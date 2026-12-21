@@ -1,7 +1,11 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
-import { useListDeployments, useListServices } from './hooks';
+import {
+  useListDeployments,
+  useListDrainedDeployments,
+  useListServices,
+} from './hooks';
 
 const { fetchApi } = vi.hoisted(() => ({ fetchApi: vi.fn() }));
 
@@ -63,6 +67,56 @@ describe('service catalog refresh', () => {
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
   }
+
+  it('keeps the cleanup list pending until the catalog is fetched again', async () => {
+    let gate: Promise<void> = Promise.resolve();
+    let latest = { revision: 3, deployment_id: 'dp_3' };
+    fetchApi.mockImplementation(async (path: string) => {
+      if (path === '/query') {
+        await gate;
+        return { rows: [{ name: 'Greeter', ty: 'service', ...latest }] };
+      }
+      if (path === '/deployments') {
+        return {
+          deployments: [1, 2, 3].map((revision) => ({
+            id: `dp_${revision}`,
+            services: [{ name: 'Greeter', revision }],
+          })),
+        };
+      }
+      if (path === '/query/deployments/drained') {
+        return { deployment_ids: ['dp_2', 'dp_3'] };
+      }
+      return { services: [] };
+    });
+
+    const warmUp = renderHook(() => useListDeployments(), { wrapper });
+    await waitFor(() =>
+      expect(warmUp.result.current.data?.roles).toBeDefined(),
+    );
+    warmUp.unmount();
+
+    latest = { revision: 1, deployment_id: 'dp_1' };
+    let release = () => undefined as void;
+    gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { result } = renderHook(
+      () => useListDrainedDeployments({ refetchOnMount: 'always' }),
+      { wrapper },
+    );
+    await waitFor(() =>
+      expect(
+        client.getQueryData(['/query/deployments/drained', 'get', undefined]),
+      ).toBeDefined(),
+    );
+    expect(result.current.isPending).toBe(true);
+    expect(result.current.data).toBeUndefined();
+
+    await act(async () => release());
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+    expect(Array.from(result.current.data ?? [])).toEqual([]);
+  });
 
   it('gives every caller of useListDeployments the same data', async () => {
     fetchApi.mockImplementation(async (path: string) => {

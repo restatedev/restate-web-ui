@@ -104,7 +104,8 @@ function RecentTooltip({
 }
 
 function DeploymentRecentLabel({ deploymentId }: { deploymentId: string }) {
-  const { label, endpoint, isPending } = useDeploymentLabel(deploymentId);
+  const { label, versionId, endpoint, isPending } =
+    useDeploymentLabel(deploymentId);
 
   if (isPending) {
     return <Skeleton className="h-3 w-24" />;
@@ -113,7 +114,7 @@ function DeploymentRecentLabel({ deploymentId }: { deploymentId: string }) {
     <RecentTooltip full={endpoint ?? deploymentId}>
       <span className="flex min-w-0 flex-auto items-center">
         <span className="min-w-0 flex-1 truncate font-mono">
-          {label ?? <TruncateMiddle text={deploymentId} />}
+          {versionId ?? label ?? <TruncateMiddle text={deploymentId} />}
         </span>
       </span>
     </RecentTooltip>

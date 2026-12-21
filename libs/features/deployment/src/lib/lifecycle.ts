@@ -12,6 +12,7 @@ export type DeploymentLifecycle = {
   newerFor: string[];
   olderFor: string[];
   servicesCount: number;
+  latestElsewhere?: string[];
 };
 
 export const DEPLOYMENT_LIFECYCLE_ORDER: Record<
@@ -50,12 +51,15 @@ export function getServiceLifecycle(
 ): DeploymentLifecycle {
   const inService = (names?: string[]) =>
     names?.includes(service) ? [service] : [];
-  return getDeploymentLifecycle(
-    role && {
-      latestFor: inService(role.latestFor),
-      newerFor: inService(role.newerFor),
-      olderFor: inService(role.olderFor),
-    },
-    isDrained,
-  );
+  return {
+    ...getDeploymentLifecycle(
+      role && {
+        latestFor: inService(role.latestFor),
+        newerFor: inService(role.newerFor),
+        olderFor: inService(role.olderFor),
+      },
+      isDrained,
+    ),
+    latestElsewhere: role?.latestFor.filter((name) => name !== service) ?? [],
+  };
 }

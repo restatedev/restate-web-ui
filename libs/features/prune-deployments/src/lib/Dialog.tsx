@@ -27,6 +27,7 @@ import {
 import { PruneDeploymentsProgressBar } from './PruneDeploymentsProgressBar';
 import { useDeleteDeployments } from './useDeleteDeployments';
 import { Skeleton } from '@restate/ui-loading';
+import { useRestateContext } from '@restate/features-restate-context';
 
 const INITIAL_VISIBLE_DEPLOYMENTS = 25;
 const VISIBLE_DEPLOYMENTS_STEP = 25;
@@ -183,6 +184,8 @@ function DeleteDeploymentsDialogContent({
   onSuccessClose: VoidFunction;
 }) {
   const queryClient = useQueryClient();
+  const { adminApiVersion } = useRestateContext();
+  const canPinDeployment = (adminApiVersion ?? 0) >= 6;
   const {
     data: drainedDeploymentIds = new Set(),
     isPending: isDrainedPending,
@@ -296,19 +299,31 @@ function DeleteDeploymentsDialogContent({
                     </>
                   )}{' '}
                   This removes the deployment registrations from Restate.
-                  {namedCount > 0 && (
-                    <>
-                      {' '}
-                      Requests with the version header of{' '}
-                      {namedCount === 1
-                        ? availableDeploymentIds.length === 1
-                          ? 'this deployment'
-                          : 'one of them'
-                        : `${formatNumber(namedCount)} of them`}{' '}
-                      will fail with 404.
-                    </>
-                  )}
                 </p>
+                {(namedCount > 0 || canPinDeployment) && (
+                  <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
+                    {namedCount > 0 && (
+                      <li>
+                        Requests with the version header of{' '}
+                        {namedCount === 1
+                          ? availableDeploymentIds.length === 1
+                            ? 'this deployment'
+                            : 'one of them'
+                          : `${formatNumber(namedCount)} of them`}{' '}
+                        will fail with 404
+                      </li>
+                    )}
+                    {canPinDeployment && (
+                      <li>
+                        Invocations that must run on{' '}
+                        {availableDeploymentIds.length === 1
+                          ? 'it'
+                          : 'one of them'}{' '}
+                        and haven&apos;t started yet won&apos;t be able to run
+                      </li>
+                    )}
+                  </ul>
+                )}
                 {activeDeploymentIds.length > 0 && (
                   <Callout
                     intent="warning"

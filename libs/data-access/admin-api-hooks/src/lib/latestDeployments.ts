@@ -101,6 +101,7 @@ function computeLatestDeployments(
     const serverRevision = fromServer?.revision ?? undefined;
     const serverDeploymentId = fromServer?.deployment_id ?? undefined;
     const isKnown =
+      !canGuessHighest &&
       serverRevision !== undefined &&
       serverDeploymentId !== undefined &&
       serviceData.revisionsSet.has(serverRevision);
@@ -146,4 +147,10 @@ function computeLatestDeployments(
 
 export function isNewerThanLatest(role?: DeploymentRole) {
   return Boolean(role && role.newerFor.length > 0);
+}
+
+export function isUnusedDeployment(role?: DeploymentRole) {
+  return Boolean(
+    role && role.latestFor.length === 0 && role.newerFor.length === 0,
+  );
 }

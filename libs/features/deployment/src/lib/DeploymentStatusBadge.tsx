@@ -73,7 +73,9 @@ export function deploymentLifecycleNote(lifecycle: DeploymentLifecycle) {
         ? `Runs requests with its version header and new invocations of ${formatList(lifecycle.latestFor)}`
         : 'Newer than the latest, so only requests with its version header run here';
     case 'active':
-      return 'Not the latest, but it still has unfinished invocations';
+      return lifecycle.latestElsewhere?.length
+        ? `Not the latest for ${formatList(lifecycle.olderFor)}, but the latest for ${formatList(lifecycle.latestElsewhere)}`
+        : 'Not the latest, but it still has unfinished invocations';
     case 'drained':
       return 'Not the latest and has no unfinished invocations';
   }

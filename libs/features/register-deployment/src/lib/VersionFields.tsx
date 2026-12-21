@@ -16,20 +16,28 @@ export function useCanSetVersion() {
 }
 
 export function VersionFields() {
-  const { isPending, error, services, duplicateDeploymentId, shouldForce } =
+  const { isPending, error, services, dryRunDeploymentId, shouldForce } =
     useRegisterDeploymentContext();
   const { data } = useListDeployments({ refetchOnMount: false });
-  const isOverride = Boolean(shouldForce && duplicateDeploymentId);
-  const existing = isOverride
-    ? data?.deployments.get(String(duplicateDeploymentId))
-    : undefined;
+  const existing =
+    shouldForce && dryRunDeploymentId
+      ? data?.deployments.get(dryRunDeploymentId)
+      : undefined;
+  const isOverride = Boolean(existing);
   const existingVersionId = existing?.version_id ?? undefined;
   const existingRole = existing ? data?.roles?.get(existing.id) : undefined;
+  const movingServices = (services ?? [])
+    .map(({ name }) => name)
+    .filter((name) => {
+      const latestId = data?.services.get(name)?.latestDeploymentId;
+      return latestId !== undefined && latestId !== existing?.id;
+    });
   const staysLatest = Boolean(
     existingRole &&
     existingRole.latestFor.length > 0 &&
     existingRole.newerFor.length === 0 &&
-    existingRole.olderFor.length === 0,
+    existingRole.olderFor.length === 0 &&
+    movingServices.length === 0,
   );
   const staysStaged = Boolean(existingRole && existingRole.newerFor.length > 0);
   const [typedVersionId, setVersionId] = useState<string>();
@@ -137,11 +145,17 @@ export function VersionFields() {
           >
             {isLatest
               ? 'New invocations of its services run on it right away'
-              : `${staysStaged ? 'It stays staged.' : "It'll be staged."} New invocations still run on the current latest${
-                  soloServices.length > 0
-                    ? `, except for ${formatList(soloServices)}, which no other deployment serves`
-                    : '. Requests with its version header run here'
-                }`}
+              : existingRole && existingRole.latestFor.length > 0
+                ? `It stays the latest for ${formatList(existingRole.latestFor)}${
+                    movingServices.length > 0
+                      ? `. New invocations of ${formatList(movingServices)} still run on the current latest`
+                      : ''
+                  }`
+                : `${staysStaged ? 'It stays staged.' : "It'll be staged."} New invocations still run on the current latest${
+                    soloServices.length > 0
+                      ? `, except for ${formatList(soloServices)}, which no other deployment serves`
+                      : '. Requests with its version header run here'
+                  }`}
           </span>
         </FormFieldCheckbox>
       )}

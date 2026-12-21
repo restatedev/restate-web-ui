@@ -76,7 +76,11 @@ type UpdateServicesActions = {
   type: 'UpdateServicesActions';
   payload: Pick<
     DeploymentRegistrationContextInterface,
-    'services' | 'sdk_version' | 'min_protocol_version' | 'max_protocol_version'
+    | 'services'
+    | 'sdk_version'
+    | 'min_protocol_version'
+    | 'max_protocol_version'
+    | 'dryRunDeploymentId'
   >;
 };
 type UpdateShouldForce = {
@@ -133,6 +137,7 @@ interface DeploymentRegistrationContextInterface {
   isPending?: boolean;
   isDuplicate?: boolean;
   duplicateDeploymentId?: string;
+  dryRunDeploymentId?: string;
   shouldForce?: boolean;
   shouldAllowBreakingChange?: boolean;
   services?: adminApi.components['schemas']['ServiceMetadata'][];
@@ -169,6 +174,7 @@ type State = Pick<
   | 'shouldForce'
   | 'isDuplicate'
   | 'duplicateDeploymentId'
+  | 'dryRunDeploymentId'
   | 'shouldAllowBreakingChange'
   | 'mode'
 >;
@@ -364,12 +370,14 @@ export function DeploymentRegistrationState({
       min_protocol_version,
       max_protocol_version,
       sdk_version,
+      dryRunDeploymentId,
     }: Pick<
       DeploymentRegistrationContextInterface,
       | 'services'
       | 'sdk_version'
       | 'min_protocol_version'
       | 'max_protocol_version'
+      | 'dryRunDeploymentId'
     >) => {
       dispatch({
         type: 'UpdateServicesActions',
@@ -378,6 +386,7 @@ export function DeploymentRegistrationState({
           min_protocol_version,
           max_protocol_version,
           sdk_version,
+          dryRunDeploymentId,
         },
       });
     },
@@ -414,6 +423,7 @@ export function DeploymentRegistrationState({
         max_protocol_version: data?.max_protocol_version,
         min_protocol_version: data?.min_protocol_version,
         sdk_version: data?.sdk_version,
+        dryRunDeploymentId: data?.id,
       });
 
       if (state.stage === 'confirm') {
@@ -734,6 +744,7 @@ export function useRegisterDeploymentContext() {
     isPending,
     isDuplicate,
     duplicateDeploymentId,
+    dryRunDeploymentId,
     max_protocol_version,
     min_protocol_version,
     sdk_version,
@@ -786,6 +797,7 @@ export function useRegisterDeploymentContext() {
     isLambda,
     isDuplicate,
     duplicateDeploymentId,
+    dryRunDeploymentId,
     endpoint,
     goToAdvanced,
     goToConfirm,

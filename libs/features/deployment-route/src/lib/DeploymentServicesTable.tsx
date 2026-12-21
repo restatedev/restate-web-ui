@@ -14,6 +14,7 @@ import { IconName } from '@restate/ui-icons';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
 import { serviceHref } from '@restate/util-panel';
 import { useMemo } from 'react';
+import { TruncateWithTooltip } from '@restate/ui-tooltip';
 
 type ColumnId = 'service' | 'revision';
 interface ServiceRow {
@@ -39,9 +40,20 @@ function LatestNote({
   revision: number;
 }) {
   const { name } = useDeploymentLabel(deploymentId);
+  if (!name) {
+    return (
+      <span className="truncate text-2xs text-muted">
+        {prefix} rev. {revision}
+      </span>
+    );
+  }
   return (
-    <span className="truncate text-2xs text-muted">
-      {prefix} {name ? `${name}, ` : ''}rev. {revision}
+    <span className="flex min-w-0 text-2xs whitespace-nowrap text-muted">
+      <span className="shrink-0">{prefix}</span>
+      <TruncateWithTooltip hideCopy containerClassName="ml-1 min-w-0">
+        {name}
+      </TruncateWithTooltip>
+      <span className="shrink-0">, rev. {revision}</span>
     </span>
   );
 }

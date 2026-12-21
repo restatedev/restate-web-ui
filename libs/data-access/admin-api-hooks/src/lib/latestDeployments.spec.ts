@@ -125,6 +125,23 @@ describe('withLatestDeployments', () => {
     expect(isNewerThanLatest(result?.roles?.get('dp_v2'))).toBe(false);
   });
 
+  it('ignores a stale catalog on servers without promote', () => {
+    const result = withLatestDeployments(
+      data,
+      new Map([
+        ['Greeter', { deployment_id: 'dp_v1', revision: 2 }],
+        ['Recommendations', { deployment_id: 'dp_v2', revision: 1 }],
+      ]),
+      { isCatalogReady: true, canGuessHighest: true },
+    );
+
+    expect(result?.services.get('Greeter')).toMatchObject({
+      latestRevision: 3,
+      latestDeploymentId: 'dp_v2',
+    });
+    expect(isNewerThanLatest(result?.roles?.get('dp_v2'))).toBe(false);
+  });
+
   it('keeps a result per data object when callers alternate', () => {
     const catalog = new Map([
       ['Greeter', { deployment_id: 'dp_v1', revision: 2 }],

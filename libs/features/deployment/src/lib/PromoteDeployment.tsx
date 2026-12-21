@@ -21,6 +21,7 @@ import { showSuccessNotification } from '@restate/ui-notification';
 import { PROMOTE_DEPLOYMENT_QUERY_PARAM } from './constants';
 import { deploymentName } from './deploymentLabel';
 import { Revision } from './Revision';
+import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import { formatList } from '@restate/util-intl';
 
 type Change = {
@@ -46,7 +47,9 @@ export function promoteWording(isRollback: boolean) {
 }
 
 export function usePromoteChanges(deploymentId?: string | null) {
-  const { data } = useListDeployments({ refetchOnMount: false });
+  const { data, isPending, isLatestPending } = useListDeployments({
+    refetchOnMount: false,
+  });
   const deployment = deploymentId
     ? data?.deployments.get(deploymentId)
     : undefined;
@@ -69,7 +72,16 @@ export function usePromoteChanges(deploymentId?: string | null) {
     changing.length > 0 &&
     changing.every(({ direction }) => direction === 'back');
   const isReady = Boolean(data?.roles);
-  return { deployment, data, changes, changing, isRollback, isReady };
+  const isLoading = !isReady && (isPending || isLatestPending);
+  return {
+    deployment,
+    data,
+    changes,
+    changing,
+    isRollback,
+    isReady,
+    isLoading,
+  };
 }
 
 export function PromoteDeployment() {
@@ -79,8 +91,15 @@ export function PromoteDeployment() {
   const { tunnel } = useRestateContext();
   const baseUrl = useAdminBaseUrl();
   const queryClient = useQueryClient();
-  const { deployment, data, changes, changing, isRollback, isReady } =
-    usePromoteChanges(deploymentId);
+  const {
+    deployment,
+    data,
+    changes,
+    changing,
+    isRollback,
+    isReady,
+    isLoading,
+  } = usePromoteChanges(deploymentId);
   const wording = promoteWording(isRollback);
   const name = deploymentName(deployment, tunnel) ?? String(deploymentId);
   const { mutate, isPending, error } = usePromoteDeployment(
@@ -113,8 +132,14 @@ export function PromoteDeployment() {
   const previousIds = Array.from(
     new Set(changing.map(({ fromId }) => fromId).filter(Boolean)),
   ) as string[];
-  const previousName =
+  const previousRole =
     previousIds.length === 1
+      ? data?.roles?.get(previousIds[0] ?? '')
+      : undefined;
+  const previousName =
+    previousRole &&
+    previousRole.olderFor.length === 0 &&
+    previousRole.newerFor.length === 0
       ? deploymentName(data?.deployments.get(previousIds[0] ?? ''), tunnel)
       : undefined;
   const nameOf = (id?: string) =>
@@ -146,10 +171,12 @@ export function PromoteDeployment() {
               <p className="text-sm text-muted">
                 New invocations of all its services will run on {name}.
               </p>
-              <p className="text-sm text-muted">
-                Couldn&apos;t load the current latest deployments, so the
-                changes can&apos;t be listed.
-              </p>
+              {!isLoading && (
+                <p className="text-sm text-muted">
+                  Couldn&apos;t load the current latest deployments, so the
+                  changes can&apos;t be listed.
+                </p>
+              )}
             </>
           ) : (
             <>
@@ -163,7 +190,7 @@ export function PromoteDeployment() {
                     key={change.service}
                     className="flex min-w-0 items-center gap-3 py-2"
                   >
-                    <span className="min-w-0 truncate text-sm font-medium text-secondary">
+                    <span className="max-w-[60%] shrink-0 truncate text-sm font-medium text-secondary">
                       {change.service}
                     </span>
                     <span className="ml-auto flex min-w-0 items-center gap-1.5 text-xs text-muted">
@@ -171,10 +198,13 @@ export function PromoteDeployment() {
                         'already the latest'
                       ) : (
                         <>
-                          <span className="truncate">
+                          <TruncateWithTooltip
+                            hideCopy
+                            containerClassName="min-w-0"
+                          >
                             {change.direction === 'back' ? 'back from' : 'from'}{' '}
                             {nameOf(change.fromId)}
-                          </span>
+                          </TruncateWithTooltip>
                           {change.fromRevision !== undefined && (
                             <Revision revision={change.fromRevision} />
                           )}
@@ -186,14 +216,10 @@ export function PromoteDeployment() {
               </ul>
               <p className="text-sm text-muted">
                 In-flight invocations finish on the deployment they started on.
-                To undo,{' '}
-                {isRollback
-                  ? previousName
-                    ? `promote ${previousName} again.`
-                    : 'promote the previous deployments again.'
-                  : previousName
-                    ? `roll back to ${previousName}.`
-                    : 'roll back to the previous deployments.'}
+                {previousName &&
+                  (isRollback
+                    ? ` To undo, promote ${previousName} again.`
+                    : ` To undo, roll back to ${previousName}.`)}
               </p>
             </>
           )}

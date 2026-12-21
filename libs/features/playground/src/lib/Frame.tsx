@@ -69,8 +69,10 @@ export function useServiceHandler(
   service: string,
   handlerName: string | null | undefined,
   onSelect: (handler: string, isHandler: boolean) => void,
+  { canPickDeployment = true }: { canPickDeployment?: boolean } = {},
 ) {
-  const [deployment, setDeploymentId] = usePickedDeployment(service);
+  const [picked, setDeploymentId] = usePickedDeployment(service);
+  const deployment = canPickDeployment ? picked : undefined;
   const loaded = useServiceContract(service, deployment?.id);
   const [selected, setSelected] = useState(handlerName);
   const [urlName, setUrlName] = useState(handlerName);
@@ -102,10 +104,12 @@ export function LoadingState({
   error,
   isPending,
   actions,
+  empty,
 }: {
   error?: Error | null;
   isPending: boolean;
   actions?: ReactNode;
+  empty?: ReactNode;
 }) {
   return (
     <div className="flex h-full min-h-40 flex-col">
@@ -115,6 +119,10 @@ export function LoadingState({
       {error ? (
         <div className="p-4">
           <ErrorBanner errors={[error]} />
+        </div>
+      ) : !isPending && empty ? (
+        <div className="flex flex-auto flex-col items-center justify-center gap-3 p-4 text-center text-sm text-muted">
+          {empty}
         </div>
       ) : (
         <div className="flex flex-auto items-center justify-center gap-2 text-sm text-muted">

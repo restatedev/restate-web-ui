@@ -44,6 +44,7 @@ import { Hint, runHint } from './floating';
 import { RunResult } from './outcome';
 import { useHandlerRun, useOperationRun } from './useHandlerRun';
 import { Heading } from '@restate/ui-heading';
+import { DeploymentSelect } from '@restate/features-deployment';
 
 export interface PlaygroundProps {
   service: string;
@@ -67,6 +68,24 @@ export function Playground(props: PlaygroundProps) {
         error={loaded.error}
         isPending={loaded.isPending}
         actions={props.headerActions}
+        empty={
+          loaded.deployment && (
+            <>
+              <p>
+                {loaded.deployment.version} has no {props.service} handlers to
+                run.
+              </p>
+              <div className="w-full max-w-xs text-left">
+                <DeploymentSelect
+                  serviceName={props.service}
+                  value={loaded.deployment.id}
+                  onChange={loaded.setDeploymentId}
+                  label="Deployment"
+                />
+              </div>
+            </>
+          )
+        }
       />
     );
   }

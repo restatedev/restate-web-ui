@@ -22,7 +22,7 @@ import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import type { ReactNode } from 'react';
 import { Skeleton } from '@restate/ui-loading';
-import { TruncateWithTooltip } from '@restate/ui-tooltip';
+import { InlineTooltip, TruncateWithTooltip } from '@restate/ui-tooltip';
 
 const valueStyles = tv({
   base: 'text-xs text-tertiary tabular-nums',
@@ -102,7 +102,19 @@ export function DetailsCard({
         </CardRow>
       )}
       {deployment?.version_id && (
-        <CardRow label={<MonoLabel>x-restate-deployment-version</MonoLabel>}>
+        <CardRow
+          label={
+            <span className="flex items-center gap-1">
+              Version ID
+              <InlineTooltip
+                variant="indicator-button"
+                title="Version header"
+                description={`Requests with x-restate-deployment-version: ${deployment.version_id} run on this deployment.`}
+                className="text-subtle"
+              />
+            </span>
+          }
+        >
           <CopyValue value={deployment.version_id} />
         </CardRow>
       )}

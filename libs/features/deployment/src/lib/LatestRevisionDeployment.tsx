@@ -26,7 +26,7 @@ export function useDeploymentPairs(serviceName: string) {
   );
   return {
     pairs,
-    latest: pairs.find(({ id }) => id === latestDeploymentId) ?? pairs[0],
+    latest: pairs.find(({ id }) => id === latestDeploymentId),
   };
 }
 
