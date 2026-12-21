@@ -39,6 +39,7 @@ import {
   type QueryClauseSchema,
 } from '@restate/ui-filter-builder';
 import { IconName } from '@restate/ui-icons';
+import { Link } from '@restate/ui-link';
 import { ListPageHeader } from '@restate/ui-layout';
 import {
   VQueueStageSummaryBar,
@@ -251,7 +252,15 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <ListPageHeader icon={IconName.Invocation} title="Invocations">
           Browse invocations and their journals in{' '}
-          <span className="font-mono">{scope}</span>.
+          <span className="font-mono">{scope}</span>.{' '}
+          <Link
+            href="https://docs.restate.dev/services/invocation/managing-invocations"
+            variant="secondary"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Learn more
+          </Link>
         </ListPageHeader>
         <ContentPanel>
           <ContentPanelToolbar variant="search" wrap>
