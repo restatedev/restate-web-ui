@@ -2,14 +2,14 @@ import { expect, test, type Page } from '@playwright/test';
 
 const uri = 'http://localhost:9080/';
 
-async function mockDeployments(page: Page, count = 1) {
+async function mockDeployments(page: Page, count = 1, adminApiVersion = 5) {
   await page.route('**/health', (route) => route.fulfill({ status: 200 }));
   await page.route('**/version', (route) =>
     route.fulfill({
       json: {
         version: '1.8.1',
         min_admin_api_version: 2,
-        max_admin_api_version: 5,
+        max_admin_api_version: adminApiVersion,
         features: {},
       },
     }),
@@ -39,6 +39,50 @@ async function openDeployments(page: Page, count = 1) {
   await mockDeployments(page, count);
   await page.goto('/ui/overview?view=deployments');
 }
+
+test('rejects a 101-character version ID without silently shortening it', async ({
+  page,
+}) => {
+  await mockDeployments(page, 0, 6);
+  const registered: string[] = [];
+  await page.route('**/deployments', async (route) => {
+    if (route.request().method() !== 'POST') {
+      return route.fallback();
+    }
+    const body = route.request().postDataJSON();
+    if (!body.dry_run) {
+      registered.push(body.version_id);
+    }
+    await route.fulfill({
+      json: {
+        id: 'dp_1',
+        type: 'http',
+        uri,
+        version_id: body.version_id,
+        min_protocol_version: 5,
+        max_protocol_version: 8,
+        services: [
+          { name: 'Orders', ty: 'Service', revision: 1, handlers: [] },
+        ],
+      },
+    });
+  });
+  await page.goto('/ui/overview?register-deployment=true');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByPlaceholder('http://localhost:9080').fill(uri);
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  const version = 'orders.'.padEnd(93, 'v') + 'a4d5e6f';
+  const input = dialog.locator('input[name=version_id]');
+  const confirm = dialog.getByRole('button', { name: 'Confirm' });
+  await input.fill(version + 'x');
+  await expect(input).toHaveValue(version + 'x');
+  await confirm.click();
+  await expect(dialog.getByText(/up to 100 characters/)).toBeVisible();
+  expect(registered).toHaveLength(0);
+  await input.fill(version);
+  await confirm.click();
+  await expect.poll(() => registered).toEqual([version]);
+});
 
 test('filtering out a deployment permanently clears its selection', async ({
   page,

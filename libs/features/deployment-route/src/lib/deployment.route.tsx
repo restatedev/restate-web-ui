@@ -7,6 +7,7 @@ import {
   DeploymentStatusBadge,
   getDeploymentLifecycle,
   MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION,
+  VersionId,
   resolveDeploymentEndpoint,
 } from '@restate/features-deployment';
 import { DeploymentActions } from '@restate/features-register-deployment';
@@ -154,13 +155,8 @@ function Component() {
             isPending={isPending}
           />
           {data?.version_id && (
-            <Badge size="sm" mono className="max-w-48 shrink-0">
-              <TruncateWithTooltip
-                copyText={data.version_id}
-                containerClassName="min-w-0"
-              >
-                {data.version_id}
-              </TruncateWithTooltip>
+            <Badge size="sm" mono className="max-w-48 min-w-0">
+              <VersionId value={data.version_id} />
             </Badge>
           )}
           {isDrained !== undefined && (

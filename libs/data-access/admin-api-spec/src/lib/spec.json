@@ -3034,7 +3034,7 @@
               },
               "version_id": {
                 "type": ["string", "null"],
-                "description": "# Deployment version id\n\nUser provided version id of this deployment. It must be unique across deployments,\n1 to 256 ASCII letters, digits, `.`, `_` or `-`, with at least one letter or digit, and\nmust not start with `dp_`.\n\nThe version id can be used wherever a deployment id is accepted, and in the\n`x-restate-deployment-version` ingress header to send requests to this deployment.\n\nAvailable since Admin API V6."
+                "description": "# Deployment version id\n\nUser provided version id of this deployment. It must be unique across deployments,\n1 to 100 ASCII letters, digits, `.`, `_` or `-`, with at least one letter or digit, and\nmust not start with `dp_`.\n\nThe version id can be used wherever a deployment id is accepted, and in the\n`x-restate-deployment-version` ingress header to send requests to this deployment.\n\nAvailable since Admin API V6."
               }
             }
           },
@@ -3092,7 +3092,7 @@
               },
               "version_id": {
                 "type": ["string", "null"],
-                "description": "# Deployment version id\n\nUser provided version id of this deployment. It must be unique across deployments,\n1 to 256 ASCII letters, digits, `.`, `_` or `-`, with at least one letter or digit, and\nmust not start with `dp_`.\n\nThe version id can be used wherever a deployment id is accepted, and in the\n`x-restate-deployment-version` ingress header to send requests to this deployment.\n\nAvailable since Admin API V6."
+                "description": "# Deployment version id\n\nUser provided version id of this deployment. It must be unique across deployments,\n1 to 100 ASCII letters, digits, `.`, `_` or `-`, with at least one letter or digit, and\nmust not start with `dp_`.\n\nThe version id can be used wherever a deployment id is accepted, and in the\n`x-restate-deployment-version` ingress header to send requests to this deployment.\n\nAvailable since Admin API V6."
               }
             }
           }

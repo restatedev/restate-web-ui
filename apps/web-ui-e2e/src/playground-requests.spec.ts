@@ -68,7 +68,16 @@ async function mockServer(page: Page, adminApiVersion = 5) {
   return captured;
 }
 
-async function openVersionPicker(page: Page) {
+async function openVersionPicker(
+  page: Page,
+  {
+    stagedVersion = 'app-v2',
+    currentVersion = stagedVersion,
+  }: {
+    stagedVersion?: string;
+    currentVersion?: string;
+  } = {},
+) {
   const captured = await mockServer(page, 6);
   const latest = {
     ...JSON.parse(readFileSync(SERVICE_FIXTURE, 'utf8')),
@@ -89,17 +98,31 @@ async function openVersionPicker(page: Page) {
   await page.route('**/services/Orders', (route) =>
     route.fulfill({ json: latest }),
   );
+  const revisions = [1, 2];
+  await page.route('**/deployments/dp_2', (route) =>
+    route.fulfill({
+      json: {
+        id: 'dp_2',
+        version_id: currentVersion,
+        services: [{ ...latest, deployment_id: 'dp_2', revision: 2 }],
+      },
+    }),
+  );
   await page.route(/\/query(\?|$)/, (route) =>
     route.fulfill({
       json: {
         rows: route.request().url().includes('service-catalog')
           ? [
               {
+                id: 'dp_1',
                 name: 'Orders',
                 ty: 'service',
                 revision: 1,
                 deployment_id: 'dp_1',
               },
+              ...revisions
+                .slice(1)
+                .map((revision) => ({ id: `dp_${revision}` })),
             ]
           : [],
       },
@@ -108,9 +131,9 @@ async function openVersionPicker(page: Page) {
   await page.route('**/deployments', (route) =>
     route.fulfill({
       json: {
-        deployments: [1, 2].map((revision) => ({
+        deployments: revisions.map((revision) => ({
           id: `dp_${revision}`,
-          version_id: `app-v${revision}`,
+          version_id: revision === 1 ? 'app-v1' : stagedVersion,
           type: 'http',
           uri: `http://localhost:908${revision}/`,
           created_at: new Date().toISOString(),
@@ -129,7 +152,7 @@ async function openVersionPicker(page: Page) {
     await picker.click();
     await page.getByRole('option', { name: new RegExp(version) }).click();
   };
-  return { latest, captured, dialog, pick, spec };
+  return { latest, captured, dialog, pick, spec, revisions };
 }
 
 async function sendWithPlayground(page: Page, handler: string, mode: string) {
@@ -242,6 +265,48 @@ const CASES = [
 test.describe('playground requests', () => {
   test.describe.configure({ timeout: 120_000 });
 
+  test('requires an explicit choice when the selected deployment disappears', async ({
+    page,
+  }) => {
+    const version = 'orders-'.padEnd(93, 'a') + 'b15ce42';
+    const { captured, dialog, pick, revisions } = await openVersionPicker(
+      page,
+      { stagedVersion: version },
+    );
+    await pick('b15ce42');
+    await dialog.getByRole('button', { name: 'Dock to the side' }).click();
+    const form = page.getByRole('form', { name: 'Invoke' });
+    const picker = form.getByRole('button', { name: /Deployment/ });
+    await expect(picker).toBeVisible();
+    await expect(picker).toContainText(version);
+    const suffix = picker.getByText('b15ce42', { exact: true });
+    await expect(suffix).toBeInViewport();
+    await suffix.hover();
+    await expect(
+      page.locator('code').and(page.getByText(version, { exact: true })),
+    ).toBeVisible();
+    await form.locator('button[type=submit]').click();
+    await expect.poll(() => captured.length).toBe(1);
+    expect(captured[0]?.headers['x-restate-deployment-version']).toBe(version);
+
+    revisions.pop();
+    await page.getByRole('button', { name: 'Refresh overview' }).press('Enter');
+    await expect(
+      page.getByText(/selected deployment is no longer available/),
+    ).toBeVisible();
+    await expect(form).toHaveCount(0);
+    await page.keyboard.press('Control+Enter');
+    await page.getByRole('button', { name: /Choose a deployment/ }).click();
+    await page.getByRole('option', { name: /app-v1/ }).click();
+    await expect(form).toBeVisible();
+    expect(captured).toHaveLength(1);
+    await form.locator('button[type=submit]').click();
+    await expect.poll(() => captured.length).toBe(2);
+    expect(
+      captured[1]?.headers['x-restate-deployment-version'],
+    ).toBeUndefined();
+  });
+
   test('uses the selected service codec and clears its result when switching back to Latest', async ({
     page,
   }) => {
@@ -251,6 +316,7 @@ test.describe('playground requests', () => {
       route.fulfill({
         json: {
           id: 'dp_2',
+          version_id: 'app-v2',
           services: [
             {
               ...latest,
@@ -285,6 +351,18 @@ test.describe('playground requests', () => {
     await dialog.getByRole('tab', { name: 'Invoke' }).click();
     await pick('app-v1');
     await expect(dialog.getByText('Succeeded', { exact: true })).toHaveCount(0);
+  });
+
+  test('uses the deployment ID if the version ID changed since the list loaded', async ({
+    page,
+  }) => {
+    const { captured, dialog, pick } = await openVersionPicker(page, {
+      currentVersion: 'renamed-v2',
+    });
+    await pick('app-v2');
+    await dialog.locator('form button[type=submit]').click();
+    await expect.poll(() => captured.length).toBe(1);
+    expect(captured[0]?.headers['x-restate-deployment-version']).toBe('dp_2');
   });
 
   test('keeps the picker available after deployment details fail to load', async ({

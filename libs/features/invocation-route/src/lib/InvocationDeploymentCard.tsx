@@ -1,6 +1,7 @@
 import type { Invocation } from '@restate/data-access-admin-api-spec';
 import { useListDeployments } from '@restate/data-access-admin-api-hooks';
 import {
+  CopyableVersionId,
   getSDKVersion,
   resolveDeploymentEndpoint,
   sdkDisplayName,
@@ -162,7 +163,7 @@ export function InvocationDeploymentCard({
                 <DetailLabel icon={IconName.Bookmark}>Version ID</DetailLabel>
               }
             >
-              <CopyValue value={deployment.version_id} />
+              <CopyableVersionId value={deployment.version_id} />
             </CardRow>
           )}
           {affinity && (

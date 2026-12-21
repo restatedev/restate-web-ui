@@ -40,29 +40,27 @@ export interface PickedDeployment {
   version: string;
 }
 
-function usePickedDeployment(service: string) {
+function usePickedDeployment(service: string, canPickDeployment: boolean) {
   const [remembered, setDeploymentId] = useRemembered<string | undefined>(
     `deployment\n${service}`,
     () => undefined,
   );
-  const { data } = useListDeployments({ refetchOnMount: false });
-  const serviceData = data?.services.get(service);
-  const isPickable = Boolean(
-    remembered &&
-    serviceData &&
-    remembered !== serviceData.latestDeploymentId &&
-    Object.values(serviceData.deployments).some((ids) =>
-      ids.includes(remembered),
-    ),
+  const { data, isPending, error } = useListDeployments({
+    refetchOnMount: false,
+  });
+  const id = canPickDeployment ? remembered : undefined;
+  const deployment = id ? data?.deployments.get(id) : undefined;
+  const isUnavailable = Boolean(
+    id && !deployment?.services.some(({ name }) => name === service),
   );
-  const deployment: PickedDeployment | undefined =
-    isPickable && remembered
-      ? {
-          id: remembered,
-          version: data?.deployments.get(remembered)?.version_id ?? remembered,
-        }
-      : undefined;
-  return [deployment, setDeploymentId] as const;
+  return {
+    id,
+    version: deployment?.version_id,
+    setDeploymentId,
+    isUnavailable,
+    isPending,
+    error,
+  };
 }
 
 export function useServiceHandler(
@@ -71,9 +69,16 @@ export function useServiceHandler(
   onSelect: (handler: string, isHandler: boolean) => void,
   { canPickDeployment = true }: { canPickDeployment?: boolean } = {},
 ) {
-  const [picked, setDeploymentId] = usePickedDeployment(service);
-  const deployment = canPickDeployment ? picked : undefined;
-  const loaded = useServiceContract(service, deployment?.id);
+  const picked = usePickedDeployment(service, canPickDeployment);
+  const { id, version, setDeploymentId, isUnavailable } = picked;
+  const loaded = useServiceContract(isUnavailable ? undefined : service, id);
+  const deployment = id
+    ? {
+        id,
+        version:
+          version && version === loaded.deploymentVersionId ? version : id,
+      }
+    : undefined;
   const [selected, setSelected] = useState(handlerName);
   const [urlName, setUrlName] = useState(handlerName);
   if (urlName !== handlerName) {
@@ -97,7 +102,17 @@ export function useServiceHandler(
       ),
     );
   };
-  return { ...loaded, handler, tool, select, deployment, setDeploymentId };
+  return {
+    ...loaded,
+    isPending: isUnavailable ? picked.isPending : loaded.isPending,
+    error: isUnavailable ? picked.error : loaded.error,
+    isUnavailable,
+    handler,
+    tool,
+    select,
+    deployment,
+    setDeploymentId,
+  };
 }
 
 export function LoadingState({

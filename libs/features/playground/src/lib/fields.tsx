@@ -17,7 +17,7 @@ import { BodyEditor } from './BodyEditor';
 import { SegmentedControl } from '@restate/ui-tabs';
 import { bodyModelUri, isTextContentType, randomId } from './request';
 import { InfoPeek, Peek } from './floating';
-import { DeploymentSelect } from '@restate/features-deployment';
+import { DeploymentSelect, VersionId } from '@restate/features-deployment';
 import { DEPLOYMENT_VERSION_HEADER } from '@restate/util-openapi';
 import type { BaseMode, HandlerRun, OperationRun } from './useHandlerRun';
 
@@ -158,12 +158,13 @@ export function DeploymentField({
         label="Deployment"
       />
       {run.deploymentVersion && (
-        <p className="text-xs text-muted">
-          Runs here through the version header{' '}
-          <Mono>
-            {DEPLOYMENT_VERSION_HEADER}: {run.deploymentVersion}
-          </Mono>
-        </p>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-1 text-xs text-muted">
+          <span>Runs here through the version header</span>
+          <code className="flex max-w-full min-w-0 items-center gap-1">
+            <span className="shrink-0">{DEPLOYMENT_VERSION_HEADER}:</span>
+            <VersionId value={run.deploymentVersion} />
+          </code>
+        </div>
       )}
     </div>
   );

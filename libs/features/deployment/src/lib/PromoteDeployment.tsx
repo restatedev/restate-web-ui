@@ -18,7 +18,7 @@ import { showSuccessNotification } from '@restate/ui-notification';
 import { PROMOTE_DEPLOYMENT_QUERY_PARAM } from './constants';
 import { deploymentName } from './deploymentLabel';
 import { Revision } from './Revision';
-import { TruncateWithTooltip } from '@restate/ui-tooltip';
+import { TruncateMiddle, TruncateWithTooltip } from '@restate/ui-tooltip';
 import { formatList } from '@restate/util-intl';
 
 type Change = {
@@ -163,12 +163,24 @@ function PromoteDeploymentContent({ deploymentId }: { deploymentId: string }) {
   };
 
   const isNoop = isReady && changing.length === 0;
+  const title = isNoop ? `${name} is already the latest` : wording.title(name);
 
   return (
     <DialogContent className="max-w-lg">
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 wrap-anywhere">
         <DialogTitle>
-          {isNoop ? `${name} is already the latest` : wording.title(name)}
+          {deployment?.version_id && !isNoop ? (
+            <TruncateWithTooltip tooltipContent={title} hideCopy>
+              <TruncateMiddle
+                text={title}
+                end={8}
+                monospace={false}
+                className="flex"
+              />
+            </TruncateWithTooltip>
+          ) : (
+            title
+          )}
         </DialogTitle>
         {isNoop ? (
           <p className="text-sm text-muted">
@@ -202,12 +214,21 @@ function PromoteDeploymentContent({ deploymentId }: { deploymentId: string }) {
                       'already the latest'
                     ) : (
                       <>
+                        <span className="shrink-0">
+                          {change.direction === 'back' ? 'back from' : 'from'}
+                        </span>
                         <TruncateWithTooltip
                           hideCopy
                           containerClassName="min-w-0"
+                          tooltipContent={nameOf(change.fromId)}
                         >
-                          {change.direction === 'back' ? 'back from' : 'from'}{' '}
-                          {nameOf(change.fromId)}
+                          <TruncateMiddle
+                            text={nameOf(change.fromId)}
+                            start={4}
+                            end={7}
+                            monospace={false}
+                            className="flex"
+                          />
                         </TruncateWithTooltip>
                         {change.fromRevision !== undefined && (
                           <Revision revision={change.fromRevision} />

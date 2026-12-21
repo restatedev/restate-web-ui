@@ -4,6 +4,7 @@ import {
   LatestBadge,
   Revision,
   StagedBadge,
+  VersionId,
   useDeploymentLabel,
 } from '@restate/features-deployment';
 import { useRestateContext } from '@restate/features-restate-context';
@@ -39,7 +40,7 @@ function LatestNote({
   deploymentId?: string;
   revision: number;
 }) {
-  const { name } = useDeploymentLabel(deploymentId);
+  const { name, versionId } = useDeploymentLabel(deploymentId);
   if (!name) {
     return (
       <span className="truncate text-2xs text-muted">
@@ -50,9 +51,15 @@ function LatestNote({
   return (
     <span className="flex min-w-0 text-2xs whitespace-nowrap text-muted">
       <span className="shrink-0">{prefix}</span>
-      <TruncateWithTooltip hideCopy containerClassName="ml-1 min-w-0">
-        {name}
-      </TruncateWithTooltip>
+      {versionId ? (
+        <span className="ml-1 min-w-0 font-mono">
+          <VersionId value={versionId} hideCopy />
+        </span>
+      ) : (
+        <TruncateWithTooltip hideCopy containerClassName="ml-1 min-w-0">
+          {name}
+        </TruncateWithTooltip>
+      )}
       <span className="shrink-0">, rev. {revision}</span>
     </span>
   );

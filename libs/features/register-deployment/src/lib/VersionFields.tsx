@@ -6,8 +6,8 @@ import { RestateError } from '@restate/util-errors';
 import { useRegisterDeploymentContext } from './Context';
 import { formatList } from '@restate/util-intl';
 
-export const VERSION_ID_PATTERN =
-  '(?!dp_)(?=.*[A-Za-z0-9])[A-Za-z0-9._\\-]{1,256}';
+const VERSION_ID_MAX_LENGTH = 100;
+export const VERSION_ID_PATTERN = `(?!dp_)(?=.*[A-Za-z0-9])[A-Za-z0-9._\\-]{1,${VERSION_ID_MAX_LENGTH}}`;
 
 export function useCanSetVersion() {
   const supportsVersions = useSupportsDeploymentVersions();
@@ -43,6 +43,7 @@ export function VersionFields() {
   const [typedVersionId, setVersionId] = useState<string>();
   const [checkedLatest, setIsLatest] = useState<boolean>();
   const versionId = typedVersionId ?? existingVersionId ?? '';
+  const tooLong = versionId.length > VERSION_ID_MAX_LENGTH;
   const isLatest = checkedLatest ?? !isOverride;
   const [errorVersionId, setErrorVersionId] = useState<string>();
   const canSetVersion = useCanSetVersion();
@@ -89,25 +90,27 @@ export function VersionFields() {
         onChange={setVersionId}
         disabled={isPending}
         pattern={VERSION_ID_PATTERN}
-        maxLength={256}
         required={Boolean(existingVersionId)}
         placeholder="e.g. greeter-v2"
-        isInvalid={showServerError || undefined}
+        isInvalid={tooLong || showServerError || undefined}
         errorMessage={(errors) => {
+          if (tooLong) {
+            return `Version IDs can have up to ${VERSION_ID_MAX_LENGTH} characters. You entered ${versionId.length}.`;
+          }
           if (showServerError && versionError) {
             return versionError.restateCode === 'META0019'
-              ? `${versionId} is already used by another deployment. Pick another ID, or delete that deployment first`
+              ? 'Another deployment already uses this version ID. Pick another ID, or delete that deployment first'
               : versionError.message;
           }
           if (errors.validationDetails.valueMissing && existingVersionId) {
-            return `Version IDs can't be removed. Keep ${existingVersionId} or enter a new one`;
+            return "Version IDs can't be removed. Keep the current ID or enter a new one";
           }
           if (errors.validationDetails.patternMismatch) {
             return versionId.startsWith('dp_')
               ? "Version IDs can't start with dp_"
               : /^[._-]+$/.test(versionId)
                 ? 'Use at least one letter or digit'
-                : 'Use up to 256 letters, digits, dots, dashes and underscores';
+                : 'Use only letters, digits, dots, dashes and underscores';
           }
           return errors.validationErrors;
         }}

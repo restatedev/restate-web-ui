@@ -51,11 +51,11 @@ export function useServiceContract(
     if (!parsed || !isPicked) {
       return parsed;
     }
-    if (!picked || !details || keyMismatch) {
+    if (!picked || !details || keyMismatch || deployment.error) {
       return undefined;
     }
     return contractForHandlers(parsed, picked.handlers, details.handlers);
-  }, [data, details, isPicked, keyMismatch, picked]);
+  }, [data, details, isPicked, keyMismatch, picked, deployment.error]);
   const handlerKinds = useMemo(
     () =>
       new Map<string, RestateHandlerKind | undefined>(
@@ -69,6 +69,7 @@ export function useServiceContract(
 
   return {
     contract,
+    deploymentVersionId: deployment.data?.version_id,
     serviceType: (picked ?? details)?.ty as RestateServiceType | undefined,
     handlerKinds,
     ingressUrl: ingressUrl || contract?.serverUrl || '',

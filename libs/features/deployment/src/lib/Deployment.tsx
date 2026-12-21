@@ -6,6 +6,7 @@ import {
   Revision as ServiceRevision,
 } from '@restate/data-access-admin-api-spec';
 import { resolveDeploymentEndpoint } from './deploymentLabel';
+import { VersionId } from './VersionId';
 import { Revision } from './Revision';
 import { deploymentHref } from '@restate/util-panel';
 import { Link } from '@restate/ui-link';
@@ -81,7 +82,7 @@ const nameChipStyles = tv({
   variants: {
     kind: {
       tunnel: 'max-w-fit cursor-default',
-      version: 'max-w-[24ch]',
+      version: 'max-w-[24ch] min-w-0 shrink',
     },
   },
 });
@@ -259,12 +260,7 @@ export function Deployment({
               mono
               className={nameChipStyles({ kind: 'version' })}
             >
-              <TruncateWithTooltip
-                copyText={versionId}
-                containerClassName="min-w-0"
-              >
-                {versionId}
-              </TruncateWithTooltip>
+              <VersionId value={versionId} />
             </Badge>
           )}
           {showEndpointCopyButton && deploymentEndpoint && (

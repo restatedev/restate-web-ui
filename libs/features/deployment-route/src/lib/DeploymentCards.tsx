@@ -1,4 +1,5 @@
 import type { DetailedDeployment } from '@restate/data-access-admin-api-spec';
+import { CopyableVersionId } from '@restate/features-deployment';
 import {
   isHttpDeployment,
   isLambdaDeployment,
@@ -115,7 +116,7 @@ export function DetailsCard({
             </span>
           }
         >
-          <CopyValue value={deployment.version_id} />
+          <CopyableVersionId value={deployment.version_id} />
         </CardRow>
       )}
       <DeploymentProtocolRows deployment={deployment} />

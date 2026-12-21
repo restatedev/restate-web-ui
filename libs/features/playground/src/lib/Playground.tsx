@@ -62,7 +62,7 @@ export function Playground(props: PlaygroundProps) {
     props.onSelect,
   );
   const { contract, handler, tool } = loaded;
-  if (!contract || (!handler && !tool)) {
+  if (loaded.isUnavailable || !contract || (!handler && !tool)) {
     return (
       <LoadingState
         error={loaded.error}
@@ -72,9 +72,10 @@ export function Playground(props: PlaygroundProps) {
           loaded.deployment && (
             <>
               {!loaded.error && (
-                <p>
-                  {loaded.deployment.version} has no {props.service} handlers to
-                  run.
+                <p className="wrap-anywhere">
+                  {loaded.isUnavailable
+                    ? `The selected deployment is no longer available for ${props.service}.`
+                    : `${loaded.deployment.version} has no ${props.service} handlers to run.`}
                 </p>
               )}
               <div className="w-full max-w-xs text-left">

@@ -28,6 +28,7 @@ import { deploymentHref } from '@restate/util-panel';
 import { useBreadcrumbs } from '@restate/ui-breadcrumbs';
 import { deploymentName } from './deploymentLabel';
 import { useSupportsDeploymentVersions } from './useSupportsDeploymentVersions';
+import { VersionId } from './VersionId';
 import { formatList } from '@restate/util-intl';
 
 export function useDeploymentAffinityWarning(count = 1) {
@@ -133,11 +134,15 @@ export function DeleteDeployment() {
           <DialogTitle>Confirm Deployment deletion</DialogTitle>
           <p className="text-sm text-muted">
             Are you sure you want to delete this deployment?
-            <code className="my-1 block max-w-fit rounded-md bg-danger-subtle p-0.5 text-danger-strong ring-danger/10">
-              <TruncateWithTooltip>
-                {versionId
-                  ? `${versionId} · ${deploymentEndpoint}`
-                  : deploymentEndpoint}
+            <code className="my-1 flex w-fit max-w-full items-center gap-1 rounded-md bg-danger-subtle p-0.5 text-danger-strong ring-danger/10">
+              {versionId && (
+                <>
+                  <VersionId value={versionId} />
+                  <span>·</span>
+                </>
+              )}
+              <TruncateWithTooltip containerClassName="max-w-1/2 min-w-0 shrink-0 only:max-w-full">
+                {deploymentEndpoint}
               </TruncateWithTooltip>
             </code>
           </p>
@@ -145,7 +150,7 @@ export function DeleteDeployment() {
             nextLatest.size > 0 ||
             leftEmpty.length > 0 ||
             affinityWarning) && (
-            <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
+            <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-sm wrap-anywhere text-muted">
               {versionId && (
                 <li>
                   Requests with{' '}

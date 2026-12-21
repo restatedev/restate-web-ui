@@ -11,18 +11,24 @@ import { resolveDeploymentEndpoint } from './deploymentLabel';
 import { useDeploymentPairs } from './LatestRevisionDeployment';
 import { Revision } from './Revision';
 import { ServiceRevisionLabel } from './ServiceRevisionLabel';
+import { VersionId } from './VersionId';
 
 const optionStyles = tv({
   slots: {
-    base: 'flex min-w-0 flex-auto items-center gap-1.5',
+    base: '@container/option flex min-w-0 flex-auto items-center gap-1.5',
     name: 'flex min-w-0 flex-auto items-center gap-1.5',
     iconBox: 'h-6 w-6 shrink-0 rounded-md border bg-surface shadow-xs',
     icon: 'h-full w-full p-1',
     address: 'min-w-0',
-    chip: 'max-w-[24ch] min-w-0 shrink-0 rounded-sm py-0.5',
+    chip: 'max-w-[24ch] min-w-0 rounded-sm py-0.5',
     chipIcon: 'mr-0.5 shrink-0',
     chipText: 'min-w-0',
     revision: 'bg-surface',
+  },
+  variants: {
+    hasVersion: {
+      true: { address: '@max-sm/option:hidden' },
+    },
   },
 });
 
@@ -42,7 +48,7 @@ function DeploymentOption({
     deployment,
     tunnel,
   );
-  const styles = optionStyles();
+  const styles = optionStyles({ hasVersion: Boolean(deployment?.version_id) });
   return (
     <span className={styles.base()}>
       <span className={styles.name()}>
@@ -69,12 +75,7 @@ function DeploymentOption({
         </TruncateWithTooltip>
         {deployment?.version_id && (
           <Badge size="xs" mono className={styles.chip()}>
-            <TruncateWithTooltip
-              hideCopy
-              containerClassName={styles.chipText()}
-            >
-              {deployment.version_id}
-            </TruncateWithTooltip>
+            <VersionId value={deployment.version_id} hideCopy />
           </Badge>
         )}
       </span>
@@ -98,17 +99,18 @@ export function DeploymentSelect({
   className?: string;
 }) {
   const { pairs, latest } = useDeploymentPairs(serviceName);
-  if (!latest || pairs.length < 2) {
+  const unavailable =
+    value !== undefined && !pairs.some(({ id }) => id === value);
+  if (!latest || (pairs.length < 2 && !unavailable)) {
     return null;
   }
-  const selected = pairs.some(({ id }) => id === value) ? value : latest.id;
   return (
     <FormFieldSelect
       label={label}
-      placeholder="Deployment"
-      selectedKey={selected}
+      placeholder={unavailable ? 'Choose a deployment' : 'Deployment'}
+      selectedKey={unavailable ? null : (value ?? latest.id)}
       onSelectionChange={(key) =>
-        onChange(key === null || key === latest.id ? undefined : String(key))
+        key !== null && onChange(key === latest.id ? undefined : String(key))
       }
       className={className}
     >
