@@ -143,6 +143,7 @@ import { Kotlin } from './custom-icons/Kotlin';
 import { Typescript } from './custom-icons/Typescript';
 import { Rust } from './custom-icons/Rust';
 import { Python } from './custom-icons/Python';
+import { Ruby } from './custom-icons/Ruby';
 import { Tunnel } from './custom-icons/Tunnel';
 import { Connect } from './custom-icons/Connect';
 import { CloudRun } from './custom-icons/CloudRun';
@@ -206,6 +207,7 @@ export const enum IconName {
   Java = 'Java',
   Python = 'Python',
   Kotlin = 'Kotlin',
+  Ruby = 'Ruby',
   Ellipsis = 'Ellipsis',
   Slack = 'Slack',
   Maximize = 'Maximize',
@@ -378,6 +380,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   [IconName.Python]: Python,
   [IconName.Ellipsis]: Ellipsis,
   [IconName.Kotlin]: Kotlin,
+  [IconName.Ruby]: Ruby,
   [IconName.Slack]: Slack,
   [IconName.Maximize]: Maximize2,
   [IconName.Minimize]: Minimize2,

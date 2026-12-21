@@ -4,7 +4,7 @@ import { HoverTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 
 const RESTATE_SDK_REGEXP =
-  /restate-sdk-(?<sdk>[typescript|go|kotlin|java|rust|python]+)\/(?<version>[\d\\.]+)?/;
+  /restate-sdk-(?<sdk>[a-z]+)\/v?(?<version>\d+(?:\.\d+)*)?/;
 export function getSDKVersion(value: Invocation['last_attempt_server'] = '') {
   if (!value) {
     return {};
@@ -27,6 +27,7 @@ const langStyles = tv({
       rust: 'py-0.5',
       python: 'py-1',
       java: '-mt-2',
+      ruby: 'p-0.5',
     },
   },
 });
@@ -37,6 +38,7 @@ const LANG_ICONS = {
   python: IconName.Python,
   java: IconName.Java,
   kotlin: IconName.Kotlin,
+  ruby: IconName.Ruby,
 } as const;
 
 type Lang = keyof typeof LANG_ICONS;
@@ -48,10 +50,11 @@ const SDK_NAMES: Record<string, string> = {
   java: 'Java',
   rust: 'Rust',
   python: 'Python',
+  ruby: 'Ruby',
 };
 
 export function sdkDisplayName(sdk: string) {
-  return SDK_NAMES[sdk] ?? sdk;
+  return SDK_NAMES[sdk] ?? sdk.charAt(0).toUpperCase() + sdk.slice(1);
 }
 
 export function sdkIconName(sdk?: string) {
@@ -67,15 +70,16 @@ function LanguageIcon({
   lang: string;
   className?: string;
 }) {
-  if (Object.keys(LANG_ICONS).includes(lang)) {
-    return (
-      <Icon
-        name={LANG_ICONS[lang as Lang]}
-        className={langStyles({ lang: lang as Lang, className })}
-      />
-    );
-  }
-  return null;
+  const iconName = sdkIconName(lang);
+  return (
+    <Icon
+      name={iconName ?? IconName.Code}
+      className={langStyles({
+        lang: iconName ? (lang as Lang) : undefined,
+        className,
+      })}
+    />
+  );
 }
 
 const sdkStyles = tv({
