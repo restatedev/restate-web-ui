@@ -1,3 +1,4 @@
+import { StateMovedNotice } from '@restate/features-state-object-route';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { stateRedirect } from './state-redirect.route';
@@ -72,5 +73,41 @@ describe('stateRedirect', () => {
     services.current = [{ name: 'acme.Signup', ty: 'Workflow' }];
 
     expect(redirect('/state')).toBe('/env/workflows');
+  });
+
+  it('tells people who come from the State page where it went', () => {
+    render(
+      <MemoryRouter initialEntries={['/state/acme.Cart']}>
+        <Routes>
+          <Route
+            path="/state/:virtualObject"
+            element={<stateRedirect.Component />}
+          />
+          <Route
+            path="*"
+            element={
+              <>
+                <StateMovedNotice />
+                <Location />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByText(/The State page is now part of Virtual Objects/),
+    ).toBeTruthy();
+  });
+
+  it('shows no notice on a normal visit', () => {
+    render(
+      <MemoryRouter initialEntries={['/env/virtual-objects']}>
+        <StateMovedNotice />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText(/The State page/)).toBeNull();
   });
 });

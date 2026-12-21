@@ -1,3 +1,4 @@
+import { StateMovedNotice } from '@restate/features-state-object-route';
 import { ContentPanel } from '@restate/ui-content-panel';
 import { IconName } from '@restate/ui-icons';
 import { ListPageHeader } from '@restate/ui-layout';
@@ -8,8 +9,7 @@ function Component() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <ListPageHeader icon={IconName.VirtualObject} title="Virtual Objects">
-        Every object, busy or idle. Open one to see its state, its inbox and who
-        holds its lock.{' '}
+        Stateful entities, one per key. Writes to a key run one at a time.{' '}
         <Link
           href="https://docs.restate.dev/foundations/services#virtual-object"
           variant="secondary"
@@ -19,6 +19,7 @@ function Component() {
           Learn more
         </Link>
       </ListPageHeader>
+      <StateMovedNotice className="mx-4 mb-2 max-w-[88ch]" />
       <ContentPanel>
         <VirtualObjectInstances />
       </ContentPanel>

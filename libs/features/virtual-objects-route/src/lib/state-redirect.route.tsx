@@ -1,6 +1,9 @@
 import { useServiceCatalog } from '@restate/data-access-admin-api-hooks';
 import { useRestateContext } from '@restate/features-restate-context';
-import { SERVICE_QUERY_PARAM } from '@restate/features-state-object-route';
+import {
+  movedFromStateNavigation,
+  SERVICE_QUERY_PARAM,
+} from '@restate/features-state-object-route';
 import { getHrefWithQueryParams } from '@restate/ui-link';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { Navigate, useParams, useSearchParams } from 'react-router';
@@ -35,6 +38,7 @@ function Component() {
         searchParams,
       })}
       replace
+      state={movedFromStateNavigation}
     />
   );
 }

@@ -1,6 +1,10 @@
 export { StateStatsCard } from './lib/StateStatsCard';
 export { StateEntriesTable } from './lib/StateObjectTable';
 export {
+  movedFromStateNavigation,
+  StateMovedNotice,
+} from './lib/StateMovedNotice';
+export {
   KeyedServiceState,
   type KeyedServiceStateIdentity,
 } from './lib/KeyedServiceState';

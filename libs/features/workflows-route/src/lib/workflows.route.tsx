@@ -1,3 +1,4 @@
+import { StateMovedNotice } from '@restate/features-state-object-route';
 import { ContentPanel } from '@restate/ui-content-panel';
 import { IconName } from '@restate/ui-icons';
 import { ListPageHeader } from '@restate/ui-layout';
@@ -19,6 +20,7 @@ function Component() {
           Learn more
         </Link>
       </ListPageHeader>
+      <StateMovedNotice className="mx-4 mb-2 max-w-[88ch]" />
       <ContentPanel>
         <WorkflowRuns />
       </ContentPanel>
