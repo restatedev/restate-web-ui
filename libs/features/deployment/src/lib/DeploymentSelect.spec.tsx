@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DeploymentSelect } from './DeploymentSelect';
 
 const context = vi.hoisted(() => ({ tunnel: undefined as unknown }));
@@ -55,7 +55,14 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   }),
 }));
 
+const originalScrollTo = Element.prototype.scrollTo;
+
+beforeEach(() => {
+  Element.prototype.scrollTo = vi.fn();
+});
+
 afterEach(() => {
+  Element.prototype.scrollTo = originalScrollTo;
   context.tunnel = undefined;
 });
 

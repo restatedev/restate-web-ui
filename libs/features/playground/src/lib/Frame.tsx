@@ -116,19 +116,22 @@ export function LoadingState({
       {actions && (
         <div className="flex justify-end gap-2 px-4 pt-4">{actions}</div>
       )}
-      {error ? (
+      {error && (
         <div className="p-4">
           <ErrorBanner errors={[error]} />
         </div>
-      ) : !isPending && empty ? (
+      )}
+      {!isPending && empty ? (
         <div className="flex flex-auto flex-col items-center justify-center gap-3 p-4 text-center text-sm text-muted">
           {empty}
         </div>
       ) : (
-        <div className="flex flex-auto items-center justify-center gap-2 text-sm text-muted">
-          {isPending && <Spinner size="md" />}
-          {isPending ? 'Loading…' : 'This service has no handlers to run.'}
-        </div>
+        !error && (
+          <div className="flex flex-auto items-center justify-center gap-2 text-sm text-muted">
+            {isPending && <Spinner size="md" />}
+            {isPending ? 'Loading…' : 'This service has no handlers to run.'}
+          </div>
+        )
       )}
     </div>
   );
@@ -295,7 +298,8 @@ const switcherLabelStyles = tv({
 });
 
 function downloadSpec(contract: ServiceContract) {
-  const blob = new Blob([JSON.stringify(contract.document, null, 2)], {
+  const documentToDownload = contract.latestDocument ?? contract.document;
+  const blob = new Blob([JSON.stringify(documentToDownload, null, 2)], {
     type: 'application/json',
   });
   const url = URL.createObjectURL(blob);
@@ -361,7 +365,9 @@ export function CodeView({
         onClick={() => downloadSpec(contract)}
       >
         <Icon name={IconName.Download} size="sm" />
-        Download OpenAPI
+        {contract.latestDocument
+          ? 'Download OpenAPI for Latest'
+          : 'Download OpenAPI'}
       </button>
       <CodeSamples samples={{ request: runner.sampleRequest, client }} />
     </div>

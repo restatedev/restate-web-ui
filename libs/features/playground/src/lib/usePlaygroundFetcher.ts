@@ -17,14 +17,6 @@ export function usePlaygroundFetcher(
   handlerName?: string,
   deploymentId?: string,
 ) {
-  const codecOptions = useMemo(
-    () => ({
-      service: { value: { name: service } },
-      ...(deploymentId ? { deploymentId: { value: deploymentId } } : {}),
-    }),
-    [deploymentId, service],
-  );
-  const resolvedServiceOptions = useResolvedCodecOptions(codecOptions);
   const { data: serviceDetails } = useServiceDetails(service, {
     refetchOnMount: false,
   });
@@ -32,9 +24,23 @@ export function usePlaygroundFetcher(
     enabled: Boolean(deploymentId),
     refetchOnMount: false,
   });
-  const handlers = deploymentId
-    ? deployment?.services.find(({ name }) => name === service)?.handlers
-    : serviceDetails?.handlers;
+  const picked = deploymentId
+    ? deployment?.services.find(({ name }) => name === service)
+    : undefined;
+  const handlers = (deploymentId ? picked : serviceDetails)?.handlers;
+  const codecOptions = useMemo(
+    () => ({
+      service: {
+        value: {
+          name: service,
+          metadata: deploymentId ? (picked?.metadata ?? {}) : undefined,
+        },
+      },
+      ...(deploymentId ? { deploymentId: { value: deploymentId } } : {}),
+    }),
+    [deploymentId, picked?.metadata, service],
+  );
+  const resolvedServiceOptions = useResolvedCodecOptions(codecOptions);
   const queryClient = useQueryClient();
   const { createFetcherWithCodec } = useCodecRuntime();
 

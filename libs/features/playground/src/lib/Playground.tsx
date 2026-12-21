@@ -71,10 +71,12 @@ export function Playground(props: PlaygroundProps) {
         empty={
           loaded.deployment && (
             <>
-              <p>
-                {loaded.deployment.version} has no {props.service} handlers to
-                run.
-              </p>
+              {!loaded.error && (
+                <p>
+                  {loaded.deployment.version} has no {props.service} handlers to
+                  run.
+                </p>
+              )}
               <div className="w-full max-w-xs text-left">
                 <DeploymentSelect
                   serviceName={props.service}
@@ -126,7 +128,7 @@ export function Playground(props: PlaygroundProps) {
         />
       ) : handler ? (
         <Workspace
-          key={handler.name}
+          key={`${props.service}\n${handler.name}\n${loaded.deployment?.id ?? ''}`}
           contract={contract}
           handler={handler}
           handlerKinds={loaded.handlerKinds}

@@ -201,8 +201,13 @@ export function contractForHandlers(
       return source ? [rebuildHandler(source, handler, schemas)] : [];
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+  const selected = {
+    ...contract,
+    handlers: next,
+    latestDocument: contract.document,
+  };
   if (Object.keys(schemas).length === 0) {
-    return { ...contract, handlers: next };
+    return selected;
   }
   const components = isObject(contract.document.components)
     ? contract.document.components
@@ -211,8 +216,7 @@ export function contractForHandlers(
     ? components['schemas']
     : {};
   return {
-    ...contract,
-    handlers: next,
+    ...selected,
     schemas: { ...contract.schemas, ...schemas },
     document: {
       ...contract.document,

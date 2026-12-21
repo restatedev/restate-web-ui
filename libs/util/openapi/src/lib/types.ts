@@ -127,4 +127,5 @@ export interface ServiceContract {
   otherOperations: ContractOperation[];
   schemas: Record<string, JsonSchema>;
   document: OpenApiDocument;
+  latestDocument?: OpenApiDocument;
 }

@@ -22,7 +22,11 @@ export function useServiceContract(
     String(service),
     { enabled },
   );
-  const { data: details } = useServiceDetails(String(service), {
+  const {
+    data: details,
+    error: detailsError,
+    isPending: detailsPending,
+  } = useServiceDetails(String(service), {
     enabled,
     refetchOnMount: false,
   });
@@ -43,13 +47,11 @@ export function useServiceContract(
     if (!parsed || !isPicked) {
       return parsed;
     }
-    if (!deployment.data || !details) {
+    if (!picked || !details) {
       return undefined;
     }
-    return picked
-      ? contractForHandlers(parsed, picked.handlers, details.handlers)
-      : parsed;
-  }, [data, deployment.data, details, isPicked, picked]);
+    return contractForHandlers(parsed, picked.handlers, details.handlers);
+  }, [data, details, isPicked, picked]);
   const handlerKinds = useMemo(
     () =>
       new Map<string, RestateHandlerKind | undefined>(
@@ -66,9 +68,11 @@ export function useServiceContract(
     serviceType: details?.ty as RestateServiceType | undefined,
     handlerKinds,
     ingressUrl: ingressUrl || contract?.serverUrl || '',
-    error: error ?? (isPicked ? deployment.error : null),
+    error: error ?? (isPicked ? (deployment.error ?? detailsError) : null),
     refetch,
     isFetching,
-    isPending: (enabled && isPending) || (isPicked && deployment.isPending),
+    isPending:
+      (enabled && isPending) ||
+      (isPicked && (deployment.isPending || detailsPending)),
   };
 }

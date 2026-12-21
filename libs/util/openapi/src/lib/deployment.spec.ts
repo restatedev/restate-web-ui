@@ -34,7 +34,10 @@ describe('contractForHandlers', () => {
   });
 
   it('adds a handler that only the picked deployment serves', () => {
-    const next = contractForHandlers(greeter(), [greetFormal, greet], [greet]);
+    const contract = greeter();
+    const next = contractForHandlers(contract, [greetFormal, greet], [greet]);
+    expect(next.latestDocument).toBe(contract.document);
+    expect(next.latestDocument).toEqual(greeter().document);
     const handler = next.handlers.find(({ name }) => name === 'greetFormal');
 
     expect(next.handlers.map(({ name }) => name)).toEqual([
