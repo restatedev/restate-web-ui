@@ -138,9 +138,7 @@ function getColumns(showsService: boolean, tracksStatus: boolean) {
   return COLUMNS.filter(
     ({ id }) => tracksStatus || COLUMNS_WITHOUT_STATUS.has(id),
   ).map((column) =>
-    showsService && column.id === 'key'
-      ? { ...column, minWidth: 220 }
-      : column,
+    showsService && column.id === 'key' ? { ...column, minWidth: 220 } : column,
   );
 }
 
