@@ -19,6 +19,6 @@ export function useAgeFromNow(date: string) {
     const step = ageStep(age);
     const timeout = setTimeout(() => setNow(Date.now()), step - (age % step));
     return () => clearTimeout(timeout);
-  }, [age]);
+  }, [age, now]);
   return age;
 }

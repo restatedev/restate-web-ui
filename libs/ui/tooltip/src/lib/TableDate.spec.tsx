@@ -64,14 +64,21 @@ describe('TableDate', () => {
     expect(ages()).toEqual(['13m ago', '2m ago']);
   });
 
-  it('says "just now" when the date is ahead of the browser clock', () => {
+  it('says "just now" until the browser clock passes the date, then advances', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const { container } = render(
       <TableDate
-        value={new Date(Date.now() + 5 * MINUTE).toISOString()}
+        value={new Date(Date.now() + 30_000).toISOString()}
         tooltipTitle="Deployed at"
         live
       />,
     );
+    for (let step = 0; step < 3; step++) {
+      expect(container.textContent).toBe('just now');
+      act(() => vi.advanceTimersByTime(10_000));
+    }
     expect(container.textContent).toBe('just now');
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(container.textContent).toBe('10s ago');
   });
 });
