@@ -870,6 +870,8 @@ describe('getProblems', () => {
         })[0]?.details;
 
       expect(details(3)).toEqual(['All paused in the last hour']);
+      expect(details(85)).toEqual(['All paused in the last hour']);
+      expect(details(95)).toContain('only on the latest deployment');
       expect(details(100)).toEqual([
         'All paused in the last hour',
         'only on the latest deployment',
@@ -1461,7 +1463,7 @@ describe('getProblems', () => {
     });
 
     it('does not count new work as waiting because of one old run', () => {
-      const atWait = (minutes: number) =>
+      const kinds = (waiting: ReturnType<typeof waitingFor> | undefined) =>
         rows({
           attention: attention({
             handlers: [
@@ -1476,7 +1478,11 @@ describe('getProblems', () => {
               }),
             ],
           }),
-          waiting: waitingFor({
+          waiting,
+        }).map(({ kind }) => kind);
+      const atWait = (minutes: number) =>
+        kinds(
+          waitingFor({
             Shipments: [
               {
                 blockedOn: 'unknown',
@@ -1485,10 +1491,12 @@ describe('getProblems', () => {
               },
             ],
           }),
-        }).map(({ kind }) => kind);
+        );
 
       expect(atWait(1)).not.toContain('stopped');
       expect(atWait(6)).toContain('stopped');
+      expect(kinds(waitingFor({}))).not.toContain('stopped');
+      expect(kinds(undefined)).toContain('stopped');
     });
 
     it('still reports due work that nothing completes when the usual pace is unknown', () => {

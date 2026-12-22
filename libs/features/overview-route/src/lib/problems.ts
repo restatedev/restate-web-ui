@@ -622,7 +622,7 @@ function addStoppedHandlers(
       ...item,
       due: Math.max(0, item.due - (wait?.blocked ?? 0)),
     };
-    const dueSince = wait?.oldestDueAt ?? item.runningSince;
+    const dueSince = waiting ? wait?.oldestDueAt : item.runningSince;
     if (!isStopped(handler, dueSince, attention)) continue;
     const { due, running, lastCompletedAt } = handler;
     const completedBefore = Math.max(

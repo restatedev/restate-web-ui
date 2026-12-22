@@ -402,7 +402,7 @@ behind it. The Overview merges this with `waiting` into one row per cause
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `problems`    | `sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND entry_kind = 'invocation' GROUP BY service, handler, status, bucket`                                        |
 | `retries`     | `sys_invocation_state WHERE retry_count >= 5 AND last_failure IS NOT NULL LIMIT 1000` `→` `sys_vqueue_entry_status WHERE entry_id IN (...) AND stage = 'running'`                  |
-| `running`     | `sys_vqueue_entry_status WHERE stage = 'running' AND entry_kind = 'invocation' GROUP BY service, handler`, with the number that started 15 or more minutes ago                     |
+| `running`     | `sys_vqueue_entry_status WHERE stage = 'running' AND entry_kind = 'invocation' GROUP BY service, handler`, with the number per age of the current attempt                          |
 | `stats`       | `sys_service_stats WHERE kind = 'invocation' GROUP BY service_name, handler, status`                                                                                               |
 | `completions` | `sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ... AND transitioned_at < asOf GROUP BY service, handler, status, bucket`   |
 | `deployments` | `sys_deployment_stats GROUP BY deployment_id, service_name, status` `‖` `GET /deployments`                                                                                         |
@@ -442,7 +442,9 @@ behind it. The Overview merges this with `waiting` into one row per cause
   tries again from now when it finds fewer than 20 runs; for a handler that
   still completes, the other way round. It runs for up to 10 handlers: first
   those that complete little now, and among them those that completed most before.
-  A missing `usualRunMs` means unknown, not zero.
+  A missing `usualRunMs` means unknown, not zero. A run includes the time it was
+  suspended or backing off, because the server keeps no duration per attempt, so
+  a handler that usually sleeps for an hour shows a stall hours later.
 - `deployments` returns unregistered deployments and the versions of services
   with a failing handler.
 

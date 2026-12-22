@@ -531,7 +531,8 @@ describe('attentionInvocationsV2', () => {
     );
     expect(await readsUsualRun({ running_0: 3 }, { count: 2 })).toBe(true);
     expect(await readsUsualRun({ running_1: 1 })).toBe(true);
-    expect(await readsUsualRun({ running_1: 1 }, {}, 5)).toBe(false);
+    expect(await readsUsualRun({ running_1: 1 }, { count: 5 }, 5)).toBe(false);
+    expect(await readsUsualRun({ running_1: 1 }, {}, 0)).toBe(true);
   });
 
   it('compares the handlers that lost most first, and keeps what it could read', async () => {

@@ -322,7 +322,7 @@ function isSilent(
 
 function needsUsualRun(handler: AttentionHandler, now: number) {
   return (
-    handler.retainedCompleted >= MIN_COMPLETIONS &&
+    Math.max(handler.completed, handler.retainedCompleted) >= MIN_COMPLETIONS &&
     (runsLongerThan(handler, LONG_RUNNING_MS) ||
       (isSilent(handler, now) && runsLongerThan(handler, SILENCE_MS)))
   );
