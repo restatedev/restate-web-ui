@@ -115,6 +115,18 @@ describe('useOverviewData', () => {
     expect(getRenders()).toBe(before);
   });
 
+  it('renders again when a refresh changes the polling interval', async () => {
+    const { result, getRenders } = await renderOverviewData();
+    current = summary(3_000, 5);
+    await refreshSummary();
+    expect(result.current.overviewRefetchInterval()).toBe(30_000);
+    const before = getRenders();
+    current = summary(2, 5);
+    await refreshSummary();
+    expect(result.current.overviewRefetchInterval()).toBe(10_000);
+    expect(getRenders()).toBeGreaterThan(before);
+  });
+
   it('shows new counts after a refresh', async () => {
     const { result } = await renderOverviewData();
     current = summary(2, 6);

@@ -107,6 +107,14 @@ export function useOverviewData({
     refetchOnMount: false,
     refetchOnWindowFocus: false,
     ...SUMMARY_RENDER_OPTIONS,
+    select: (data) =>
+      data && {
+        ...data,
+        queryDurationMs: getOverviewRefetchInterval(
+          data.queryDurationMs,
+          isSummaryFromStats,
+        ),
+      },
     meta: getOverviewRefreshMeta(),
   });
   const inboxCount = getInvocationSummaryStageCount(summary.data, 'inbox');
