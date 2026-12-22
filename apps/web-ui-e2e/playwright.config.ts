@@ -25,12 +25,15 @@ export default defineConfig({
     trace: 'retain-on-failure',
     video: 'retain-on-failure',
   },
-  /* Run your local dev server before starting the tests */
+  /* Test a production build: a cold dev server bundles dependencies as pages
+   * load and reloads them in the middle of a test. Playwright runs it without
+   * Nx, which would wait for the server to exit before starting the tests. */
   webServer: {
-    command: 'pnpm exec nx serve web-ui',
+    command: `NODE_ENV=production ../../node_modules/.bin/react-router build && exec ../../node_modules/.bin/vite preview --port=${port} --strictPort`,
     reuseExistingServer: !process.env.CI,
-    cwd: workspaceRoot,
+    cwd: `${workspaceRoot}/apps/web-ui`,
     url: `http://localhost:${port}/ui/`,
+    timeout: 120_000,
   },
   projects: [
     {
