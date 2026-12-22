@@ -133,7 +133,7 @@ describe('Deployment filter', () => {
             ) v
             WHERE v.entry_kind = 'invocation'
               AND v.stage = 'running'
-              AND (v.deployment IN ('dp_1') OR v.entry_id IN ('inv_1'))"
+              AND (v.deployment IN ('dp_1') OR (v.deployment IS NULL AND v.entry_id IN ('inv_1')))"
     `);
   });
 
