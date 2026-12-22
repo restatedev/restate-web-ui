@@ -25,6 +25,7 @@ import type { RunOutcome } from './run';
 
 const EXIT_MS = 140;
 const RESULTS_AREA = '[data-console-results-area]';
+const RECORD_SPACE = '--record-space';
 const FILTER_FROM = 13;
 const RECORD_OPEN = 'data-record-open';
 
@@ -84,8 +85,11 @@ export function createRecordStore() {
   };
   return {
     get: () => current,
-    isOpen: (index: number) =>
-      current !== null && !current.isClosing && current.index === index,
+    isOpen: (outcome: RunOutcome, index: number) =>
+      current !== null &&
+      !current.isClosing &&
+      current.outcome === outcome &&
+      current.index === index,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
@@ -130,28 +134,27 @@ function reserveSpace(panel: HTMLElement) {
   const area = document.querySelector<HTMLElement>(RESULTS_AREA);
   if (!(dock instanceof HTMLElement) || !area) return;
   const extra = Math.max(0, panel.offsetHeight - dock.offsetHeight);
-  area.style.paddingBottom = `${extra}px`;
+  area.style.setProperty(RECORD_SPACE, `${extra}px`);
 }
 
 function releaseSpace() {
   const area = document.querySelector<HTMLElement>(RESULTS_AREA);
-  if (!area?.style.paddingBottom) return;
-  const extra = parseFloat(area.style.paddingBottom) || 0;
+  if (!area) return;
+  const extra = parseFloat(area.style.getPropertyValue(RECORD_SPACE)) || 0;
   const below =
     document.documentElement.scrollHeight -
     (window.scrollY + window.innerHeight);
-  if (below >= extra) area.style.paddingBottom = '';
+  if (below >= extra) area.style.removeProperty(RECORD_SPACE);
 }
 
-function revealRow(index: number, panel: HTMLElement, smooth: boolean) {
+export function revealRow(index: number, above: number, smooth: boolean) {
   const row = document.querySelector(`[data-console-row="${index}"]`);
-  const dock = panel.offsetParent;
-  if (!row || !dock) return;
+  if (!row) return;
   const rect = row.getBoundingClientRect();
   const header = document.querySelector(
     '[data-console-results] [role="columnheader"]',
   );
-  const bottom = dock.getBoundingClientRect().bottom - panel.offsetHeight - 8;
+  const bottom = above - 8;
   const top = (header?.getBoundingClientRect().bottom ?? 0) + 8;
   const delta =
     rect.bottom > bottom
@@ -162,6 +165,13 @@ function revealRow(index: number, panel: HTMLElement, smooth: boolean) {
   if (delta !== 0) {
     window.scrollBy({ top: delta, behavior: smooth ? 'smooth' : 'instant' });
   }
+}
+
+function getPanelTop(panel: HTMLElement) {
+  const dock = panel.offsetParent;
+  return dock
+    ? dock.getBoundingClientRect().bottom - panel.offsetHeight
+    : window.innerHeight;
 }
 
 function isEmptyValue(value: unknown) {
@@ -296,7 +306,7 @@ function RecordPanel({
     if (!panel) return;
     height.attach(panel, () => {
       reserveSpace(panel);
-      revealRow(latest.current.index, panel, false);
+      revealRow(latest.current.index, getPanelTop(panel), false);
     });
     return () => height.attach(null);
   }, [height]);
@@ -305,7 +315,7 @@ function RecordPanel({
     const panel = ref.current;
     if (!panel) return;
     if (isFirst.current) reserveSpace(panel);
-    revealRow(index, panel, isFirst.current);
+    revealRow(index, getPanelTop(panel), isFirst.current);
     isFirst.current = false;
   }, [index]);
 

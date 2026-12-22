@@ -429,6 +429,15 @@ function plainRowTarget(event: MouseEvent | PointerEvent) {
   return target.closest<HTMLElement>('[data-console-row]');
 }
 
+function hasSelectionInside(element: Element) {
+  const selection = window.getSelection();
+  return (
+    selection !== null &&
+    !selection.isCollapsed &&
+    element.contains(selection.anchorNode)
+  );
+}
+
 function skipTablePress(event: PointerEvent) {
   if (event.pointerType === 'touch') return;
   if (plainRowTarget(event)) event.stopPropagation();
@@ -485,6 +494,7 @@ function openColumn(rowCount: number): PanelTableColumn {
 }
 
 interface OpenRowContextValue {
+  outcome?: RunOutcome;
   onOpenRow?: (index: number) => void;
   records?: RecordStore;
 }
@@ -494,8 +504,9 @@ const OpenRowContext = createContext<OpenRowContextValue>({});
 const neverChanges = () => () => undefined;
 
 function OpenRowCell({ index }: { index: number }) {
-  const { onOpenRow, records } = use(OpenRowContext);
-  const getIsOpen = () => records?.isOpen(index) ?? false;
+  const { outcome, onOpenRow, records } = use(OpenRowContext);
+  const getIsOpen = () =>
+    outcome !== undefined && records?.isOpen(outcome, index) === true;
   const isOpen = useSyncExternalStore(
     records?.subscribe ?? neverChanges,
     getIsOpen,
@@ -581,8 +592,8 @@ const ResultTable = memo(function ResultTable({
     [outcome.columns, outcome.rows, hasOpen, rowCount],
   );
   const openRowContext = useMemo(
-    () => ({ onOpenRow, records }),
-    [onOpenRow, records],
+    () => ({ outcome, onOpenRow, records }),
+    [outcome, onOpenRow, records],
   );
   const onRowAction = useMemo(
     () => (onOpenRow ? (key: Key) => onOpenRow(Number(key)) : undefined),
@@ -596,7 +607,7 @@ const ResultTable = memo(function ResultTable({
             if (!row || event.detail === 0) return;
             event.stopPropagation();
             if (event.detail > 1) return;
-            if (window.getSelection()?.isCollapsed === false) return;
+            if (hasSelectionInside(event.currentTarget)) return;
             onOpenRow(Number(row.dataset['consoleRow']));
           }
         : undefined,

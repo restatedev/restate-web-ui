@@ -37,7 +37,7 @@ import type { TargetListener } from './editorTypes';
 import { SaveQueryButton } from './SavedQueries';
 import { StartPage } from './StartPage';
 import type { SqlFix } from './errors';
-import { RecordLayer, createRecordStore } from './RecordPanel';
+import { RecordLayer, createRecordStore, revealRow } from './RecordPanel';
 import { Results, ResultsBar, shownOutcome } from './Results';
 import type { RunMode } from './run';
 import { CopyAsMenu, RunBlock, useRunShortcut } from './RunControls';
@@ -60,7 +60,7 @@ const styles = tv({
     page: 'flex min-h-0 flex-1 flex-col',
     main: 'flex min-h-[calc(100dvh-var(--cp-toolbar-height,0px)+var(--cp-toolbar-tuck,0px))] min-w-0 flex-col',
     results:
-      'flex min-w-0 flex-1 flex-col pb-6 [&_[data-panel-table-body-scroll]_:focus]:scroll-mb-[calc(var(--console-dock-height,0px)+0.5rem)]',
+      'flex min-w-0 flex-1 flex-col pb-[calc(1.5rem+var(--record-space,0px))] [&_[data-panel-table-body-scroll]_:focus]:scroll-mb-[calc(var(--console-dock-height,0px)+0.5rem)]',
     dock: 'group/dock sticky bottom-0 z-30 flex flex-col border-t border-default bg-surface shadow-[0_-12px_32px_-24px_--theme(--box-shadow-color-default/30%)] data-[record-open]:pointer-events-none data-[record-open]:border-transparent data-[record-open]:bg-transparent data-[record-open]:shadow-none',
     header:
       'flex h-11 shrink-0 items-stretch bg-subtle transition-[opacity,visibility] duration-150 group-data-[record-open]/dock:invisible group-data-[record-open]/dock:opacity-0',
@@ -199,6 +199,8 @@ function Console({
         `[data-console-results] [data-console-row="${index}"]`,
       );
       if (row) {
+        const dock = document.querySelector('[data-console-dock]');
+        if (dock) revealRow(index, dock.getBoundingClientRect().top, false);
         row.focus({ preventScroll: true });
         return;
       }
@@ -211,7 +213,7 @@ function Console({
     (index: number) => {
       const outcome = shownRef.current;
       if (!outcome) return;
-      if (records.isOpen(index)) records.close();
+      if (records.isOpen(outcome, index)) records.close();
       else records.open(outcome, index);
     },
     [records],
@@ -235,10 +237,11 @@ function Console({
   }, []);
   const onFix = useCallback(
     (fix: SqlFix) => {
+      records.clear();
       applyFix(fix);
       setIsEdited(false);
     },
-    [applyFix],
+    [applyFix, records],
   );
   const onQueryTable = useCallback(
     (table: string) => {

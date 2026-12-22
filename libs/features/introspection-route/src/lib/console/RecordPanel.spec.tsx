@@ -35,7 +35,7 @@ describe('RecordLayer', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Close row' }));
-    expect(store.isOpen(1)).toBe(false);
+    expect(store.isOpen(outcome, 1)).toBe(false);
     act(() => vi.runAllTimers());
     expect(screen.queryByRole('region')).toBeNull();
     expect(onClosed).toHaveBeenCalledWith(1);
@@ -52,7 +52,7 @@ describe('RecordLayer', () => {
 
     fireEvent.keyDown(separator, { key: 'Home' });
     expect(getHeight()).toBe('160px');
-    expect(store.isOpen(0)).toBe(true);
+    expect(store.isOpen(outcome, 0)).toBe(true);
 
     unmount();
     render(<RecordLayer store={store} shown={outcome} />);
@@ -81,15 +81,16 @@ describe('RecordLayer', () => {
 
   it('knows which row is open while moving and closing', () => {
     const store = createRecordStore();
-    expect(store.isOpen(0)).toBe(false);
+    expect(store.isOpen(outcome, 0)).toBe(false);
     store.open(outcome, 0);
-    expect(store.isOpen(0)).toBe(true);
+    expect(store.isOpen(outcome, 0)).toBe(true);
     store.move(1);
-    expect(store.isOpen(0)).toBe(false);
-    expect(store.isOpen(1)).toBe(true);
+    expect(store.isOpen(outcome, 0)).toBe(false);
+    expect(store.isOpen(outcome, 1)).toBe(true);
     store.close();
-    expect(store.isOpen(1)).toBe(false);
+    expect(store.isOpen(outcome, 1)).toBe(false);
     store.open(outcome, 1);
-    expect(store.isOpen(1)).toBe(true);
+    expect(store.isOpen(outcome, 1)).toBe(true);
+    expect(store.isOpen({ ...outcome }, 1)).toBe(false);
   });
 });

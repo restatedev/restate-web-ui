@@ -92,7 +92,7 @@ const runBlockStyles = tv({
     spinner: 'col-start-1 row-start-1',
   },
   variants: {
-    isBusy: { true: { label: 'invisible' }, false: {} },
+    isBusy: { true: { label: 'opacity-0' }, false: {} },
     state: {
       ready: {
         root: 'border-accent',
