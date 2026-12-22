@@ -230,6 +230,7 @@ export function PanelTable<T extends { id: string }, C extends string = string>(
           ...value.props,
           sortDescriptor: props.sortDescriptor,
           onSortChange: props.onSortChange,
+          columnSelection: props.columnSelection,
           selectedKeys: props.selectedKeys,
           onSelectionChange: undefined,
           toolbar: props.toolbar,

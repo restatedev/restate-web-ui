@@ -2781,6 +2781,32 @@ describe('PanelTable while loading', () => {
     expect(isBlocked('carts')).toBe(false);
   });
 
+  it('sends a column change to the current list, not to the old one', () => {
+    const changeOrders = vi.fn();
+    const changeCarts = vi.fn();
+    const columnSelection = (onChange: typeof changeOrders) => ({
+      options: [...columns, { id: 'size', name: 'Size' }],
+      selected: ['name'],
+      onChange: (keys: Iterable<unknown>) => onChange([...keys]),
+    });
+    const { rerender } = render(
+      table(['orders'], { columnSelection: columnSelection(changeOrders) }),
+      { wrapper: MemoryRouter },
+    );
+
+    rerender(
+      table([], {
+        columnSelection: columnSelection(changeCarts),
+        isLoading: true,
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Columns' }));
+    wait(100);
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Size' }));
+    expect(changeCarts).toHaveBeenCalledWith(['name', 'size']);
+    expect(changeOrders).not.toHaveBeenCalled();
+  });
+
   it('mounts a row again when another list has the same key', () => {
     const { rerender } = render(table(['a'], { listKey: 'orders' }));
     const row = screen.getByText('a');
