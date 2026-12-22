@@ -8459,6 +8459,8 @@ export interface operations {
             vqueueSnapshot?: components['schemas']['VqueueSnapshotResponse'];
             journal?: {
               version?: number;
+              /** @description Whether every row counted in the invocation's journal_size was read, including rows that entries leaves out. */
+              isComplete?: boolean;
               entries?: components['schemas']['JournalEntryV2'][];
             };
           };

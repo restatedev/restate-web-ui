@@ -389,4 +389,92 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
     expect(count(/from sys_journal_events where/i)).toBe(1);
     expect(count(/FROM sys_vqueue_entry_status/)).toBe(1);
   });
+
+  describe('isComplete', () => {
+    const completed = (journal_size: number) =>
+      invocationRow({
+        status: 'completed',
+        completion_result: 'success',
+        completed_at: at(10),
+        journal_size,
+      });
+    const output = (index: number) =>
+      row(index, 'Command: Output', { Command: { Output: {} } });
+    const getInvocationOutput = row(1, 'Command: GetInvocationOutput', {
+      Command: { GetInvocationOutput: {} },
+    });
+    const isComplete = async () =>
+      JSON.parse((await poll()).text).journal.isComplete;
+
+    it('counts rows that have no entry in the response', async () => {
+      const { text } = await start({
+        invocation: completed(3),
+        rows: [input(), getInvocationOutput, output(2)],
+        events: [],
+      });
+      const { entries, isComplete } = JSON.parse(text).journal;
+
+      expect(
+        entries.filter(
+          ({ category }: { category?: string }) => category === 'command',
+        ),
+      ).toHaveLength(2);
+      expect(isComplete).toBe(true);
+    });
+
+    it('waits for the last rows when the invocation completes between polls', async () => {
+      const server: Server = {
+        invocation: invocationRow({ journal_size: 1 }),
+        rows: [input()],
+        events: [],
+      };
+      await start(server);
+      server.invocation = completed(3);
+      server.rows.push(run(1, 1));
+      expect(await isComplete()).toBe(false);
+      server.rows.push(output(2));
+      expect(await isComplete()).toBe(true);
+      expect(journalQueries()).toEqual([TAIL, FULL]);
+    });
+
+    it('reads a tail that completes the cached journal', async () => {
+      const server: Server = {
+        invocation: invocationRow({ journal_size: 1 }),
+        rows: [input()],
+        events: [],
+      };
+      await start(server);
+      server.invocation = completed(3);
+      server.rows.push(getInvocationOutput, output(2));
+
+      expect(await isComplete()).toBe(true);
+      expect(journalQueries()).toEqual([TAIL]);
+    });
+
+    it('is true for a purged journal', async () => {
+      const server: Server = {
+        invocation: invocationRow({ journal_size: 1 }),
+        rows: [input()],
+        events: [],
+      };
+      await start(server);
+      server.invocation = completed(0);
+      server.rows = [];
+
+      expect(await isComplete()).toBe(true);
+    });
+
+    it('is true for a V1 journal, whose commands the server does not count', async () => {
+      const { text } = await start({
+        invocation: { ...completed(2), journal_commands_size: 1 },
+        rows: [
+          { ...input(), entry_type: 'Input', version: 1 },
+          { ...run(1, 1), entry_type: 'Run', version: 1 },
+        ],
+        events: [],
+      });
+
+      expect(JSON.parse(text).journal.isComplete).toBe(true);
+    });
+  });
 });

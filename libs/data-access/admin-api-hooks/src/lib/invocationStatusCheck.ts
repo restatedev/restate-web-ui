@@ -8,10 +8,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import {
   getInvocationStatusDetailsQueryKey,
   isCompletedInvocationStatus,
+  MAX_STATUS_CHECK_MISSES,
   type InvocationStatusDetailsData,
 } from './hooks';
 
-const MAX_STATUS_CHECK_MISSES = 3;
 const STATUS_CHECK_FLUSH_MS = 1_000;
 const STATUS_CHECK_MIN_INTERVAL_MS = 250;
 const STATUS_CHECK_RETRY_MS = 10_000;

@@ -8,11 +8,12 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, type PropsWithChildren } from 'react';
 import {
+  isMissingInvocation,
   useGetInvocationStatusDetails,
   useWarmInvocationStatusDetails,
 } from './hooks';
 
-type Statuses = { invocations: Record<string, { status: string }> };
+type Statuses = { invocations: Record<string, { status?: string }> };
 
 const { fetchStatuses, onAbort, suspended } = vi.hoisted(() => {
   const suspended = (invocationIds: string[]): Statuses => ({
@@ -377,5 +378,48 @@ describe('useWarmInvocationStatusDetails', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(fetchStatuses).toHaveBeenCalledTimes(calls);
     expect(calls).toBeLessThanOrEqual(2);
+  });
+
+  it('counts an invocation as missing after three empty answers, until it is found', async () => {
+    fetchStatuses.mockImplementation((invocationIds) => ({
+      invocations: Object.fromEntries(
+        invocationIds.map((id) => [
+          id,
+          id === 'inv_done' ? { status: 'succeeded' } : {},
+        ]),
+      ),
+    }));
+    const { result } = render(['inv_done', 'inv_purged']);
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    const ask = async () => (await act(() => result.current.refetch())).data;
+
+    expect(isMissingInvocation(await ask(), 'inv_purged')).toBe(false);
+    const afterThree = await ask();
+    expect(fetchStatuses).toHaveBeenCalledTimes(3);
+    expect(isMissingInvocation(afterThree, 'inv_purged')).toBe(true);
+    expect(isMissingInvocation(afterThree, 'inv_done')).toBe(false);
+
+    fetchStatuses.mockImplementation(suspended);
+    const found = await ask();
+    expect(fetchStatuses).toHaveBeenLastCalledWith(['inv_purged']);
+    expect(found?.invocations['inv_purged']?.status).toBe('suspended');
+    expect(isMissingInvocation(found, 'inv_purged')).toBe(false);
+  });
+
+  it('stops a poll that waits for missing invocations', async () => {
+    fetchStatuses.mockImplementation((invocationIds) => ({
+      invocations: Object.fromEntries(invocationIds.map((id) => [id, {}])),
+    }));
+    renderHook(
+      () =>
+        useWarmInvocationStatusDetails(['inv_purged'], 'inv_parent', {
+          refetchInterval: ({ state }) =>
+            isMissingInvocation(state.data, 'inv_purged') ? false : 10,
+        }),
+      { wrapper },
+    );
+    await waitFor(() => expect(fetchStatuses).toHaveBeenCalledTimes(3));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(fetchStatuses).toHaveBeenCalledTimes(3);
   });
 });

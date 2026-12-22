@@ -166,4 +166,35 @@ describe('TenantInvocation', () => {
     expect(screen.queryByTestId('journal')).toBeNull();
     expect(screen.getByText('Invocation not found.')).toBeTruthy();
   });
+
+  it('polls until the invocation is completed, slowly after an error', () => {
+    hooks.journal.mockReturnValue({ isPending: true, dataUpdatedAt: 0 });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider
+          router={createMemoryRouter([
+            {
+              path: '*',
+              element: (
+                <AriaRouter>
+                  <TenantInvocation scope="acme team" invocationId="inv-acme" />
+                </AriaRouter>
+              ),
+            },
+          ])}
+        />
+      </QueryClientProvider>,
+    );
+    const { refetchInterval } = hooks.journal.mock.lastCall?.[1] ?? {};
+    const running = { data: {}, status: 'success', error: null };
+    const failed = { ...running, status: 'error', error: new Error('failed') };
+    const completed = { data: { completed_at: '2026-09-14T08:00:02Z' } };
+
+    expect(refetchInterval({ state: running })).toBe(1_000);
+    expect(refetchInterval({ state: failed })).toBe(10_000);
+    expect(refetchInterval({ state: { ...running, ...completed } })).toBe(
+      false,
+    );
+    expect(refetchInterval({ state: { ...failed, ...completed } })).toBe(false);
+  });
 });

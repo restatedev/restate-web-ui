@@ -1,6 +1,9 @@
 import { TenantServiceTarget } from './TenantServiceTarget';
 import type { TenantInvocationsProps } from './TenantInvocations';
-import { useGetInvocationJournalWithInvocationV2 } from '@restate/data-access-admin-api-hooks';
+import {
+  getPollInterval,
+  useGetInvocationJournalWithInvocationV2,
+} from '@restate/data-access-admin-api-hooks';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
   InvocationStatusHeader,
@@ -57,8 +60,8 @@ function TenantInvocationContent({ invocationId }: { invocationId: string }) {
         retry: false,
         staleTime: 0,
         refetchInterval: (query) =>
-          query.state.status === 'success' && !query.state.data?.completed_at
-            ? 1000
+          query.state.data && !query.state.data.completed_at
+            ? getPollInterval(query.state, 1000)
             : false,
       },
       false,
