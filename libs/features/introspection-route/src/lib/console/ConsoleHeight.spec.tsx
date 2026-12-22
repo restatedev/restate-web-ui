@@ -32,6 +32,16 @@ describe('createRecordHeight', () => {
     expect(onResize).toHaveBeenCalledTimes(1);
   });
 
+  it('follows the window again once the default height is back', () => {
+    const height = createRecordHeight();
+    height.set(472);
+    height.save();
+    height.set(448);
+    height.save();
+    resizeWindow(500);
+    expect(height.get()).toBe(260);
+  });
+
   it('leaves room for the table header and a row', () => {
     const height = createRecordHeight();
     resizeWindow(720);

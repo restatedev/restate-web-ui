@@ -60,8 +60,9 @@ function createHeight({
     return chosen === null ? defaultHeight() : clamp(chosen);
   };
   const save = () => {
+    if (chosen === defaultHeight()) chosen = null;
     try {
-      if (!chosen || chosen === defaultHeight()) {
+      if (!chosen) {
         window.localStorage.removeItem(storageKey);
       } else {
         window.localStorage.setItem(storageKey, String(chosen));

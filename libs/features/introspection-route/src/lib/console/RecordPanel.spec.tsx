@@ -64,6 +64,40 @@ describe('RecordLayer', () => {
     expect(getHeight()).toBe(initial);
   });
 
+  it('follows the open row on resize only while the row is on screen', () => {
+    const initialHeight = window.innerHeight;
+    const row = document.createElement('div');
+    row.dataset['consoleRow'] = '0';
+    document.body.append(row);
+    const placeRow = (top: number) => {
+      row.getBoundingClientRect = () => new DOMRect(0, top, 100, 40);
+    };
+    const resizeWindow = (height: number) => {
+      window.innerHeight = height;
+      fireEvent(window, new Event('resize'));
+    };
+    window.innerHeight = 900;
+    placeRow(400);
+    const store = createRecordStore();
+    render(<RecordLayer store={store} shown={outcome} />);
+    act(() => store.open(outcome, 0));
+
+    resizeWindow(400);
+    expect(window.scrollBy).toHaveBeenCalledExactlyOnceWith({
+      top: 48,
+      behavior: 'instant',
+    });
+
+    placeRow(-500);
+    resizeWindow(300);
+    placeRow(700);
+    resizeWindow(350);
+    expect(window.scrollBy).toHaveBeenCalledTimes(1);
+
+    row.remove();
+    window.innerHeight = initialHeight;
+  });
+
   it('links invocation ids, but not canonical ids', () => {
     const id = 'inv_18cx8m8ncFOM6d69099obI7DZNDIG1ex2x';
     const canonicalId = `${id}_1131574`;

@@ -147,23 +147,32 @@ function releaseSpace() {
   if (below >= extra) area.style.removeProperty(RECORD_SPACE);
 }
 
-export function revealRow(index: number, above: number, smooth: boolean) {
+function getRowBounds(index: number) {
   const row = document.querySelector(`[data-console-row="${index}"]`);
-  if (!row) return;
-  const rect = row.getBoundingClientRect();
+  if (!row) return null;
   const header = document.querySelector(
     '[data-console-results] [role="columnheader"]',
   );
+  const { top, bottom, height } = row.getBoundingClientRect();
+  const headerBottom = header?.getBoundingClientRect().bottom ?? 0;
+  return { top, bottom, height, headerBottom };
+}
+
+function isRowShown(index: number, above: number) {
+  const row = getRowBounds(index);
+  return row !== null && row.bottom > row.headerBottom && row.top < above;
+}
+
+export function revealRow(index: number, above: number, smooth: boolean) {
+  const row = getRowBounds(index);
+  if (!row) return;
   const bottom = above - 8;
-  const top = Math.min(
-    (header?.getBoundingClientRect().bottom ?? 0) + 8,
-    bottom - rect.height,
-  );
+  const top = Math.min(row.headerBottom + 8, bottom - row.height);
   const delta =
-    rect.bottom > bottom
-      ? rect.bottom - bottom
-      : rect.top < top
-        ? rect.top - top
+    row.bottom > bottom
+      ? row.bottom - bottom
+      : row.top < top
+        ? row.top - top
         : 0;
   if (delta !== 0) {
     window.scrollBy({ top: delta, behavior: smooth ? 'smooth' : 'instant' });
@@ -246,6 +255,7 @@ function RecordPanel({
   const id = useId();
   const ref = useRef<HTMLElement>(null);
   const isFirst = useRef(true);
+  const panelTop = useRef(0);
   const [filter, setFilter] = useState('');
   const row = outcome.rows[index];
   const count = outcome.rows.length;
@@ -307,8 +317,11 @@ function RecordPanel({
     const panel = ref.current;
     if (!panel) return;
     height.attach(panel, () => {
+      const { index } = latest.current;
+      const wasShown = isRowShown(index, panelTop.current);
       reserveSpace(panel);
-      revealRow(latest.current.index, getPanelTop(panel), false);
+      panelTop.current = getPanelTop(panel);
+      if (wasShown) revealRow(index, panelTop.current, false);
     });
     reserveSpace(panel);
     return () => {
@@ -320,7 +333,8 @@ function RecordPanel({
   useLayoutEffect(() => {
     const panel = ref.current;
     if (!panel) return;
-    revealRow(index, getPanelTop(panel), isFirst.current);
+    panelTop.current = getPanelTop(panel);
+    revealRow(index, panelTop.current, isFirst.current);
     isFirst.current = false;
   }, [index]);
 
