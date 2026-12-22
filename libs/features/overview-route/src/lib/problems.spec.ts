@@ -819,6 +819,26 @@ describe('getProblems', () => {
         ).toMatchObject([row]);
       });
 
+      it('leaves out rates that count other handlers of the service', () => {
+        expect(
+          broken(
+            {},
+            {
+              latest: { failed: 10, succeeded: 5 },
+              earlier: { succeeded: 3_000 },
+            },
+          ),
+        ).toMatchObject([
+          {
+            severity: 'high',
+            details: [
+              '1% of 1,010 failed in the last hour',
+              'mostly on the latest deployment',
+            ],
+          },
+        ]);
+      });
+
       it('does not blame it for the usual failures of another handler', () => {
         const failing = (
           name: string,

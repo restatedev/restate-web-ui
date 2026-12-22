@@ -381,7 +381,12 @@ function compareRegressions(
     if (!sides) return undefined;
     regressions.set(handler.service, sides);
   }
-  return getDeploymentRates([...regressions.values()]);
+  const sides = [...regressions.values()];
+  const isFromOtherHandlers =
+    sum(handlers, ({ retainedCompleted }) => retainedCompleted) <
+    sum(sides, ({ latest, earlier }) => latest.total + earlier.total) *
+      NEARLY_ALL;
+  return { rates: isFromOtherHandlers ? undefined : getDeploymentRates(sides) };
 }
 
 function compareDeployments(
@@ -566,22 +571,24 @@ function getCompletionProblems(
         kind: 'failing',
         severity: isRaised ? 'high' : 'low',
         title: cause ? getCauseTitle(cause) : 'Failed invocations',
-        details: regression
+        details: regression?.rates
           ? [
-              `${formatPercentageWithoutFraction(regression.rate)} failed on the latest deployment, ${formatPercentageWithoutFraction(regression.earlierRate)} before`,
+              `${formatPercentageWithoutFraction(regression.rates.rate)} failed on the latest deployment, ${formatPercentageWithoutFraction(regression.rates.earlierRate)} before`,
               `${formatPercentageWithoutFraction(rate)} of ${formatNumber(total.completed)} in the last ${window}`,
             ]
           : [
               `${formatPercentageWithoutFraction(rate)} of ${formatNumber(total.completed)} failed in the last ${window}`,
-              ...(byDeployment
-                ? [
-                    byDeployment.earlierRate === 0
-                      ? 'only on the latest deployment'
-                      : `${formatPercentageWithoutFraction(byDeployment.rate)} on the latest deployment, ${formatPercentageWithoutFraction(byDeployment.earlierRate)} on earlier ones`,
-                  ]
-                : earlierRate !== undefined
-                  ? [`${formatPercentageWithoutFraction(earlierRate)} before`]
-                  : []),
+              ...(regression
+                ? ['mostly on the latest deployment']
+                : byDeployment
+                  ? [
+                      byDeployment.earlierRate === 0
+                        ? 'only on the latest deployment'
+                        : `${formatPercentageWithoutFraction(byDeployment.rate)} on the latest deployment, ${formatPercentageWithoutFraction(byDeployment.earlierRate)} on earlier ones`,
+                    ]
+                  : earlierRate !== undefined
+                    ? [`${formatPercentageWithoutFraction(earlierRate)} before`]
+                    : []),
             ],
         count,
         blocked: 0,
