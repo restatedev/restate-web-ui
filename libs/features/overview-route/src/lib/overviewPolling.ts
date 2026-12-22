@@ -1,3 +1,5 @@
+import type { HookQueryOptions } from '@restate/data-access-admin-api';
+
 const MIN_OVERVIEW_REFETCH_INTERVAL = 10_000;
 const MIN_STATS_OVERVIEW_REFETCH_INTERVAL = 4_000;
 const MAX_OVERVIEW_REFETCH_INTERVAL = 60_000;
@@ -21,3 +23,11 @@ export function getOverviewRefetchInterval(
     ),
   );
 }
+
+export const SUMMARY_RENDER_OPTIONS: Pick<
+  HookQueryOptions<'/query/v2/invocations/summary', 'post'>,
+  'select' | 'notifyOnChangeProps'
+> = {
+  select: (data) => data && { ...data, queryDurationMs: 0 },
+  notifyOnChangeProps: ['data', 'error', 'isPlaceholderData', 'status'],
+};

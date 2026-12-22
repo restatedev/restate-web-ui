@@ -56,6 +56,7 @@ import { useSearchParams } from 'react-router';
 import { useOverviewContext } from './OverviewContext';
 import { NotCompletedInvocationsCell } from './NotCompletedInvocationsCell';
 import { OVERVIEW_ROW_WAVE } from './overviewWave';
+import { SUMMARY_RENDER_OPTIONS } from './overviewPolling';
 import { getNotCompletedInvocationCount } from './ServicesTable';
 import {
   type OverviewDeployment,
@@ -240,7 +241,7 @@ function DeploymentServices({
   );
 }
 
-function useDeploymentStageCounts() {
+export function useDeploymentStageCounts() {
   const { overviewRefetchInterval } = useOverviewContext();
   const isEnabled = usesStatsTables({ features: useFeatures() });
   const summary = useSummaryInvocationsV2(
@@ -259,6 +260,7 @@ function useDeploymentStageCounts() {
       enabled: isEnabled,
       refetchInterval: overviewRefetchInterval,
       refetchOnWindowFocus: false,
+      ...SUMMARY_RENDER_OPTIONS,
       meta: getOverviewRefreshMeta(),
     },
   );

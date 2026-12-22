@@ -63,6 +63,5 @@ export function useCompletionChart() {
     sublabel: model.sublabel,
     isEmpty: !range.isLoading && !range.isError && model.total === 0,
     href: model.href,
-    isSummaryBreakdownLoading: isCompletedBreakdownLoading,
   };
 }

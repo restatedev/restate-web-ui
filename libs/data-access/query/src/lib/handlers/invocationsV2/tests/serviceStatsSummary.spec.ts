@@ -74,6 +74,26 @@ describe('invocation summary from sys_service_stats', () => {
     );
   }
 
+  it('returns the same buckets whatever order the server sends the rows in', async () => {
+    const summarize = async (rows: StatsRow[]) => {
+      harness.setResponder((sql) =>
+        sql.includes('FROM sys_service_stats') ? rows : [],
+      );
+      const response = await harness.post(
+        '/v2/invocations/summary',
+        { mode: { type: 'exact' }, view: 'all' },
+        INDEX_HEADERS,
+      );
+      const { stageBuckets, statusBuckets, serviceBuckets } =
+        (await response.json()) as SummaryResponse;
+      return { stageBuckets, statusBuckets, serviceBuckets };
+    };
+
+    expect(await summarize(STATS_ROWS.toReversed())).toEqual(
+      await summarize(STATS_ROWS),
+    );
+  });
+
   it('builds every bucket from one exact stats query', async () => {
     respondWithStats();
 
