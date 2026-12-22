@@ -1,7 +1,4 @@
 import { defineConfig, devices } from '@playwright/test';
-import { nxE2EPreset } from '@nx/playwright/preset';
-
-import { workspaceRoot } from '@nx/devkit';
 
 // For CI, you may want to set BASE_URL to the deployed application.
 const port = process.env['UI_PORT'] || 4300;
@@ -17,7 +14,13 @@ const baseURL = process.env['BASE_URL'] || `http://localhost:${port}`;
  * See https://playwright.dev/docs/test-configuration.
  */
 export default defineConfig({
-  ...nxE2EPreset(import.meta.filename, { testDir: './src' }),
+  testDir: './src',
+  outputDir: 'test-output/playwright/output',
+  reporter: [['html', { outputFolder: 'test-output/playwright/report' }]],
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 2 : 0,
+  workers: process.env.CI ? 1 : undefined,
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     baseURL,
@@ -26,12 +29,11 @@ export default defineConfig({
     video: 'retain-on-failure',
   },
   /* Test a production build: a cold dev server bundles dependencies as pages
-   * load and reloads them in the middle of a test. Playwright runs it without
-   * Nx, which would wait for the server to exit before starting the tests. */
+   * load and reloads them in the middle of a test. */
   webServer: {
     command: `NODE_ENV=production ../../node_modules/.bin/react-router build && exec ../../node_modules/.bin/vite preview --port=${port} --strictPort`,
     reuseExistingServer: !process.env.CI,
-    cwd: `${workspaceRoot}/apps/web-ui`,
+    cwd: '../web-ui',
     url: `http://localhost:${port}/ui/`,
     timeout: 120_000,
   },

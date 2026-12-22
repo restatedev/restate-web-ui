@@ -1,10 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y"],
-  "jsPlugins": [
-    "@nx/oxlint/boundaries-plugin",
-    "./tools/oxlint-plugin-restate.js"
-  ],
+  "jsPlugins": ["./tools/oxlint-plugin-restate.js"],
   "categories": {
     "correctness": "error"
   },
@@ -13,19 +10,22 @@
   },
   "ignorePatterns": ["**/.react-router/**", "apps/web-ui/public/**"],
   "rules": {
-    "@nx/enforce-module-boundaries": [
-      "error",
-      {
-        "enforceBuildableLibDependency": true,
-        "depConstraints": [
-          { "sourceTag": "*", "onlyDependOnLibsWithTags": ["*"] }
-        ]
-      }
-    ],
     "restate/no-classname-template-literal": "error",
     "restate/no-palette-colors": "error",
     "restate/no-slow-has-variants": "error",
-    "restate/ui-layer-imports": "error",
+    "restate/lib-boundaries": [
+      "error",
+      {
+        "exceptions": {
+          "data-access-admin-api-hooks": ["features-restate-context"],
+          "data-access-query": ["features-service-protocol"],
+          "ui-dialog": ["features-user-preference"],
+          "ui-issue-banner": ["features-system-health"],
+          "util-invocation-links": ["data-access-admin-api-spec"],
+          "util-sidebar-nav": ["*"]
+        }
+      }
+    ],
     "restate/icon-button-label": "error",
     "no-case-declarations": "error",
     "no-empty": "error",

@@ -1,3 +1,6 @@
+import { globSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+
 const PALETTE =
   'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
 const UTILITY =
@@ -32,15 +35,66 @@ function findLiteralColor(value) {
 const SLOW_HAS_VARIANT =
   /((?:\b(?:group|peer)-(?:not-)?has-[\w-]*(?:\[\S*?\])?(?:\/[\w-]+)?)|\[&\S*?:has\(\S*?\)[_>+~]+\*\S*?\]):/;
 
-const UI_LAYER_EXCEPTIONS = {
-  dialog: ['@restate/features-user-preference'],
-  'issue-banner': ['@restate/features-system-health'],
+const LAYERS = {
+  util: ['util'],
+  ui: ['ui', 'util'],
+  'data-access': ['data-access', 'util'],
+  features: ['features', 'data-access', 'ui', 'util'],
 };
+const IMPORTED_LIB =
+  /(?:from|import)\s*\(?\s*['"]@restate\/((?:util|ui|data-access|features)-[^'"/]+)/g;
 
-function uiLibOf(filename) {
-  return filename
-    .replaceAll('\\', '/')
-    .match(/\/libs\/ui\/([^/]+)\/src\//)?.[1];
+function projectOf(path) {
+  const [, root, folder, type, name] =
+    path.match(/^(.*?\/)((?:cloud-)?(?:libs|apps))\/([^/]+)(?:\/([^/]+))?/) ??
+    [];
+  if (!root) return;
+  return folder.endsWith('apps')
+    ? { dir: `${root}${folder}/${type}` }
+    : {
+        dir: `${root}${folder}/${type}/${name}`,
+        libs: `${root}${folder}`,
+        lib: `${type}-${name}`,
+      };
+}
+
+const layerOf = (lib) =>
+  Object.keys(LAYERS).find((layer) => lib.startsWith(`${layer}-`));
+
+const graphs = new Map();
+
+function graphOf(libs) {
+  let graph = graphs.get(libs);
+  if (!graph) {
+    const imports = new Map();
+    for (const file of globSync('*/*/src/**/{*,.client/*,.server/*}.{ts,tsx}', {
+      cwd: libs,
+    })) {
+      const { lib } = projectOf(`${libs}/${file}`);
+      const targets = imports.get(lib) ?? new Set();
+      imports.set(lib, targets);
+      const code = readFileSync(`${libs}/${file}`, 'utf8');
+      for (const [, target] of code.matchAll(IMPORTED_LIB)) targets.add(target);
+    }
+    graph = { imports, paths: new Map() };
+    graphs.set(libs, graph);
+  }
+  return graph;
+}
+
+function pathsFrom(libs, start) {
+  const { imports, paths } = graphOf(libs);
+  let found = paths.get(start);
+  if (!found) {
+    found = new Map([[start, [start]]]);
+    for (const [lib, path] of found) {
+      for (const next of imports.get(lib) ?? []) {
+        if (!found.has(next)) found.set(next, [...path, next]);
+      }
+    }
+    paths.set(start, found);
+  }
+  return found;
 }
 
 function attributeOf(node, name) {
@@ -150,30 +204,65 @@ export default {
         };
       },
     },
-    'ui-layer-imports': {
+    'lib-boundaries': {
       meta: {
         type: 'problem',
+        schema: [{ type: 'object' }],
         messages: {
           layer:
-            '{{source}} is a {{layer}} lib. libs/ui takes plain props and imports only ui and util libs; see DESIGN.md.',
+            '{{from}} cannot import {{to}}: {{layer}} libs import only {{allowed}} libs.',
+          cycle: 'This import closes a cycle: {{path}}.',
+          relative:
+            '{{source}} is in another project. Import it by its package name.',
+          self: 'Import files of the same lib by a relative path.',
         },
       },
       create(context) {
-        const lib = uiLibOf(context.filename ?? context.getFilename());
-        if (!lib) return {};
-        return {
-          ImportDeclaration(node) {
-            const source = node.source.value;
-            const layer = source.match(
-              /^@restate\/(features|data-access)-/,
-            )?.[1];
-            if (!layer || UI_LAYER_EXCEPTIONS[lib]?.includes(source)) return;
-            context.report({
-              node,
-              messageId: 'layer',
-              data: { source, layer },
+        const filename = (context.filename ?? context.getFilename()).replaceAll(
+          '\\',
+          '/',
+        );
+        const project = projectOf(filename);
+        if (!project) return {};
+        const { lib: from, libs, dir } = project;
+        const exceptions = context.options?.[0]?.exceptions?.[from] ?? [];
+
+        const check = ({ source: node }) => {
+          const source = node?.value;
+          if (typeof source !== 'string') return;
+          const report = (messageId, data) =>
+            context.report({ node, messageId, data });
+
+          if (source.startsWith('.')) {
+            const target = projectOf(resolve(dirname(filename), source));
+            if (target && target.dir !== dir) report('relative', { source });
+            return;
+          }
+          const to = source.match(/^@restate\/([^/]+)/)?.[1];
+          if (!from || !to || !layerOf(to)) return;
+          if (to === from) return report('self');
+
+          const allowed = LAYERS[layerOf(from)];
+          if (
+            !allowed.includes(layerOf(to)) &&
+            !exceptions.includes(to) &&
+            !exceptions.includes('*')
+          ) {
+            report('layer', {
+              from,
+              to,
+              layer: layerOf(from),
+              allowed: allowed.join(', '),
             });
-          },
+          }
+          const path = pathsFrom(libs, to).get(from);
+          if (path) report('cycle', { path: [from, ...path].join(' → ') });
+        };
+        return {
+          ImportDeclaration: check,
+          ImportExpression: check,
+          ExportAllDeclaration: check,
+          ExportNamedDeclaration: check,
         };
       },
     },
