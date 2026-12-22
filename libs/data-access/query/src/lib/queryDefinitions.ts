@@ -406,12 +406,6 @@ export const QUERY_DEFINITIONS = {
       'SELECT deployment_id, service_name, stage, status, num_entries FROM sys_deployment_stats WHERE deployment_id IN (…) [AND <service filters>]',
     tables: ['sys_deployment_stats'],
   },
-  'stats/service-types': {
-    description:
-      'Find the services that are virtual objects now, to add up their service stats.',
-    shape: 'SELECT name, ty FROM sys_service',
-    tables: ['sys_service'],
-  },
   'stats/services': {
     description:
       'Read entry counts per service, handler, stage, and status from the service stats table.',
@@ -421,9 +415,9 @@ export const QUERY_DEFINITIONS = {
   },
   'stats/virtual-objects': {
     description:
-      'Add up entries per service, handler, stage, and status from the virtual object stats table: for summaries with a scope or key filter, and for services that were virtual objects before.',
+      'Add up entries per service, handler, stage, and status from the virtual object stats table, for a virtual object type filter.',
     shape:
-      'SELECT service_name, handler, kind, stage, status, SUM(num_entries) FROM sys_virtual_object_stats WHERE <service/scope/key/handler filters> GROUP BY service_name, handler, kind, stage, status',
+      'SELECT service_name, handler, kind, stage, status, SUM(num_entries) FROM sys_virtual_object_stats [WHERE <service/scope/key/handler filters>] GROUP BY service_name, handler, kind, stage, status',
     tables: ['sys_virtual_object_stats'],
   },
   'virtual-objects/queues': {

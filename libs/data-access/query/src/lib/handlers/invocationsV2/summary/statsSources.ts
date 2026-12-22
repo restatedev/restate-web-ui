@@ -5,7 +5,6 @@ import {
   DEPLOYMENT_STATS,
   SERVICE_STATS,
   VIRTUAL_OBJECT_STATS,
-  keyClauses,
   selectFromIndex,
   sumEntriesFromStats,
   type IndexTable,
@@ -77,11 +76,6 @@ function pinnedValues(filters: InvocationFilterV2[], field: string) {
   return values?.filter((value): value is string => typeof value === 'string');
 }
 
-const SERVICE_STATS_COLUMNS = {
-  target_service_name: 'service_name',
-  target_handler_name: 'handler',
-} as const;
-
 const VIRTUAL_OBJECT_STATS_COLUMNS = {
   target_service_ty: null,
   target_service_name: 'service_name',
@@ -90,68 +84,16 @@ const VIRTUAL_OBJECT_STATS_COLUMNS = {
   target_handler_name: 'handler',
 } as const;
 
-const SERVICE_STATS_SOURCE = statsSource({
-  table: SERVICE_STATS,
-  id: 'stats/services',
-  columns: SERVICE_STATS_COLUMNS,
-  isPinned: () => true,
-});
-
-function selectsOnlyVirtualObjects(filters: InvocationFilterV2[]) {
-  const types = pinnedValues(filters, 'target_service_ty');
-  return types?.length === 1 && types[0] === 'virtual_object';
-}
-
-function sumVirtualObjectStats(
-  context: QueryContext,
-  where: ReturnType<
-    typeof statsWhere<'service_name' | 'scope' | 'key' | 'handler'>
-  >,
-) {
-  return sumEntriesFromStats(context, VIRTUAL_OBJECT_STATS, {
-    by: ['service_name', 'handler', 'kind', 'stage', 'status'],
-    where,
-    id: 'stats/virtual-objects',
-  });
-}
-
-async function selectVirtualObjectServiceStats(
-  context: QueryContext,
-  filters: InvocationFilterV2[],
-) {
-  const [statsRows, registered] = await Promise.all([
-    SERVICE_STATS_SOURCE.select(context, filters),
-    context.query('SELECT name, ty FROM sys_service', 'stats/service-types'),
-  ]);
-  const virtualObjects = new Set(
-    (registered.rows as { name: string; ty: string }[])
-      .filter(({ ty }) => ty === 'virtual_object')
-      .map(({ name }) => name),
-  );
-  const otherServices = [
-    ...new Set(
-      statsRows
-        .map(({ service_name }) => service_name)
-        .filter((service) => !virtualObjects.has(service)),
-    ),
-  ];
-  if (otherServices.length === 0) return statsRows;
-  const where = statsWhere(VIRTUAL_OBJECT_STATS_COLUMNS, filters);
-  const formerVirtualObjectRows = await sumVirtualObjectStats(context, {
-    ...where,
-    service_name: [
-      ...(where.service_name ?? []),
-      ...keyClauses(['service_name'], [otherServices]),
-    ],
-  });
-  return [
-    ...statsRows.filter(({ service_name }) => virtualObjects.has(service_name)),
-    ...formerVirtualObjectRows,
-  ];
-}
-
 const STATS_SOURCES = [
-  SERVICE_STATS_SOURCE,
+  statsSource({
+    table: SERVICE_STATS,
+    id: 'stats/services',
+    columns: {
+      target_service_name: 'service_name',
+      target_handler_name: 'handler',
+    },
+    isPinned: () => true,
+  }),
   statsSource({
     table: DEPLOYMENT_STATS,
     id: 'stats/deployments',
@@ -159,18 +101,17 @@ const STATS_SOURCES = [
     isPinned: (filters) => pinnedValues(filters, 'deployment') !== undefined,
   }),
   {
-    columns: { ...SERVICE_STATS_COLUMNS, target_service_ty: null },
-    isPinned: selectsOnlyVirtualObjects,
-    select: selectVirtualObjectServiceStats,
-  },
-  {
     columns: VIRTUAL_OBJECT_STATS_COLUMNS,
-    isPinned: selectsOnlyVirtualObjects,
+    isPinned: (filters: InvocationFilterV2[]) => {
+      const types = pinnedValues(filters, 'target_service_ty');
+      return types?.length === 1 && types[0] === 'virtual_object';
+    },
     select: (context: QueryContext, filters: InvocationFilterV2[]) =>
-      sumVirtualObjectStats(
-        context,
-        statsWhere(VIRTUAL_OBJECT_STATS_COLUMNS, filters),
-      ),
+      sumEntriesFromStats(context, VIRTUAL_OBJECT_STATS, {
+        by: ['service_name', 'handler', 'kind', 'stage', 'status'],
+        where: statsWhere(VIRTUAL_OBJECT_STATS_COLUMNS, filters),
+        id: 'stats/virtual-objects',
+      }),
   },
 ];
 

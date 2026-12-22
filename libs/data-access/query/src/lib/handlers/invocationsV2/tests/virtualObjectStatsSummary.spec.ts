@@ -127,33 +127,8 @@ describe('invocation summary from sys_virtual_object_stats', () => {
     `);
   });
 
-  it('counts virtual objects from service stats, and former ones from object stats', async () => {
-    const statsRow = (service_name: string, num_entries: number) => ({
-      service_name,
-      handler: 'run',
-      kind: 'invocation',
-      stage: 'finished',
-      status: 'succeeded',
-      num_entries,
-    });
-    harness.setResponder((sql) => {
-      if (sql.includes('FROM sys_service_stats')) {
-        return [
-          statsRow('Counter', 10),
-          statsRow('Greeter', 10),
-          statsRow('NowAService', 10),
-          statsRow('RemovedObject', 10),
-        ];
-      }
-      if (sql.includes('FROM sys_service')) {
-        return [
-          { name: 'Counter', ty: 'virtual_object' },
-          { name: 'Greeter', ty: 'service' },
-          { name: 'NowAService', ty: 'service' },
-        ];
-      }
-      return [statsRow('NowAService', 4), statsRow('RemovedObject', 10)];
-    });
+  it('sums all virtual objects from object stats, because a service can change its type', async () => {
+    respondWithStats();
 
     const response = await harness.post(
       '/v2/invocations/summary',
@@ -163,20 +138,11 @@ describe('invocation summary from sys_virtual_object_stats', () => {
     const body = (await response.json()) as SummaryResponse;
 
     expect(body.mode).toBe('exact');
-    expect(body.total).toBe(24);
-    expect(body.serviceBuckets.map(({ service }) => service).sort()).toEqual([
-      'Counter',
-      'NowAService',
-      'RemovedObject',
-    ]);
+    expect(body.total).toBe(15);
     expect(harness.sql).toMatchInlineSnapshot(`
       [
-        "SELECT service_name, handler, kind, stage, status, num_entries
-      FROM sys_service_stats",
-        "SELECT name, ty FROM sys_service",
         "SELECT service_name, handler, kind, stage, status, SUM(num_entries) AS num_entries
       FROM sys_virtual_object_stats
-      WHERE service_name IN ('Greeter', 'NowAService', 'RemovedObject')
       GROUP BY service_name, handler, kind, stage, status",
       ]
     `);

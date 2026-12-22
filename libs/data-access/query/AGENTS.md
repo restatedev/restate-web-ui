@@ -54,7 +54,7 @@ Find the IDs with one narrow query, then read the details by ID. Send separate q
 
 - **At most about 1,000 IDs in one `IN`.** On 1.8.2, planning 8,000 takes 1-4 s. `chunkIds` splits them into parallel queries, which are faster.
 - **Use `IN (SELECT …)` only with a `LIMIT` inside,** and only in `WHERE`: 1.8.1 can't plan it in `SELECT` or `CASE`. On 1.8.1 never put it on a `LIMIT` sample of `sys_vqueues`, because the server stalls.
-- **Aggregate on the server.** `sys_virtual_object_stats` has a row per object and handler: reading it to add up one number downloaded 65 MB. `sys_service_stats` had the same answer in 5 rows.
+- **Aggregate on the server.** `sys_virtual_object_stats` has a row per object and handler: adding them up in the browser downloaded 65 MB, `SUM(…) GROUP BY` returns 5 rows in 0.3 s. `sys_service_stats` is faster but has no service type, and a service can change its type.
 - **Lists read `entry_lite_json`, never `entry_json`,** which holds whole inputs and outputs. Load a payload when the user opens it.
 - **Every poll needs an end.** Stop when the call is finished, also when an ID is gone or a row can't be shown, and slow down after an error instead of stopping.
 
