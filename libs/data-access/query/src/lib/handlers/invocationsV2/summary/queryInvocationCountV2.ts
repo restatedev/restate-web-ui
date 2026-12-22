@@ -1,5 +1,4 @@
 import type { QueryContext } from '../../shared.js';
-import { vqueueEntriesTable } from '../../vqueue.js';
 import {
   type InvocationFilterV2,
   type ResolvedInvocationModeV2,
@@ -63,7 +62,14 @@ async function queryCountFromSysVqueues(
   query: SysVqueuesQueryPlan,
   mode: ResolvedInvocationModeV2,
 ): Promise<InvocationCountResult> {
-  const entries = vqueueEntriesTable(context.features);
+  const { entries, ...entryFilters } = await queryEntryFilterClauses(
+    context,
+    mode,
+    query.filters,
+    query.statuses,
+    'v',
+    context.features,
+  );
   const semiJoin = invocationStatusSemiJoin(
     query.invocationStatusFilters,
     query.statuses,
@@ -72,14 +78,6 @@ async function queryCountFromSysVqueues(
     invocationStatusSampleSize(context, mode),
   );
   const readMode = semiJoinReadMode(context, mode, semiJoin);
-  const entryFilters = await queryEntryFilterClauses(
-    context,
-    query.filters,
-    query.statuses,
-    entries.table,
-    'v',
-    context.features,
-  );
   const clauses = [
     INVOCATION_ENTRIES,
     ...vqueueStatusPredicates(query.statuses, 'v'),
@@ -125,7 +123,13 @@ async function queryCountFromSysVqueueMetaAndSysVqueues(
     query.statuses,
     'vm',
   );
-  const entries = vqueueEntriesTable(context.features);
+  const { entries, ...entryFilters } = await queryEntryFilterClauses(
+    context,
+    mode,
+    query.filters,
+    query.statuses,
+    'v',
+  );
   const queueId = `v.${entries.queueId}`;
   const unboundedSemiJoin = vqueueMetaSemiJoin(queueId, queuePredicates);
   const readMode = semiJoinReadMode(context, mode, unboundedSemiJoin);
@@ -133,13 +137,6 @@ async function queryCountFromSysVqueueMetaAndSysVqueues(
   const semiJoin = boundsQueues
     ? vqueueMetaSemiJoin(queueId, queuePredicates, VQUEUE_SERVICE_QUEUE_LIMIT)
     : unboundedSemiJoin;
-  const entryFilters = await queryEntryFilterClauses(
-    context,
-    query.filters,
-    query.statuses,
-    entries.table,
-    'v',
-  );
   const entryPredicates = [
     INVOCATION_ENTRIES,
     ...vqueueStatusPredicates(query.statuses, 'v'),

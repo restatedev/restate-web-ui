@@ -13,7 +13,7 @@ const VQUEUES = {
   runAt: 'run_at',
 } as const;
 
-const VQUEUE_ENTRY_STATUS = {
+export const VQUEUE_ENTRY_STATUS = {
   table: 'sys_vqueue_entry_status',
   queueId: 'vqueue_id',
   runAt: 'next_at',

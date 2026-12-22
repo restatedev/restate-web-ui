@@ -1,5 +1,4 @@
 import type { QueryContext } from '../../shared.js';
-import { vqueueEntriesTable } from '../../vqueue.js';
 import {
   INVOCATIONS_V2_LIMIT,
   sortBoundClauses,
@@ -40,7 +39,14 @@ export async function queryCandidatesFromSysVqueues(
   rows: InvocationCandidateRow[];
   partial?: VqueueListPartialResult;
 }> {
-  const entries = vqueueEntriesTable(context.features);
+  const { entries, ...entryFilters } = await queryEntryFilterClauses(
+    context,
+    mode,
+    query.filters,
+    query.statuses,
+    'v',
+    context.features,
+  );
   const statusPredicates = vqueueStatusPredicates(query.statuses, 'v');
   const sortColumn = query.sort
     ? vqueueColumnForSort(query.sort.field, 'v', entries.table)
@@ -53,14 +59,6 @@ export async function queryCandidatesFromSysVqueues(
     invocationStatusSampleSize(context, mode),
   );
   const readMode = semiJoinReadMode(context, mode, semiJoin);
-  const entryFilters = await queryEntryFilterClauses(
-    context,
-    query.filters,
-    query.statuses,
-    entries.table,
-    'v',
-    context.features,
-  );
   const clauses = [
     ...statusPredicates,
     ...entryFilters.clauses,

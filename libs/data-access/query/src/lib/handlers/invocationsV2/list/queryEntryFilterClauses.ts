@@ -1,10 +1,15 @@
 import { INVOCATION_STATUS_DEFINITIONS } from '../../../invocationStatuses.js';
 import { chunkIds, type QueryContext } from '../../shared.js';
-import type { VqueueEntriesTable } from '../../vqueue.js';
+import {
+  VQUEUE_ENTRY_STATUS,
+  vqueueEntriesTable,
+  type VqueueEntriesTable,
+} from '../../vqueue.js';
 import {
   sqlStringList,
   type InvocationFilterV2,
   type InvocationStatusV2,
+  type ResolvedInvocationModeV2,
 } from '../shared.js';
 import type { VqueueListPartialResult } from './types.js';
 import { vqueueFilterClauses } from './vqueueFilters.js';
@@ -12,6 +17,7 @@ import { vqueueFilterClauses } from './vqueueFilters.js';
 const FIRST_ATTEMPT_LIMIT = 5_000;
 
 type EntryFilterClauses = {
+  entries: VqueueEntriesTable;
   clauses: string[];
   requiredColumns: string[];
   partial?: VqueueListPartialResult;
@@ -79,39 +85,38 @@ async function queryFirstAttemptIdsOnDeployment(
   return results.flatMap(({ rows }) => rows.map(({ entry_id }) => entry_id));
 }
 
-/**
- * Returns the entry predicates of a list, count or summary. On V1,
- * sys_vqueues has no deployment for running calls in their first attempt, so
- * a deployment filter looks those few up by ID in sys_vqueue_entry_status.
- * Scanning that table instead would read every finished call.
- */
 export async function queryEntryFilterClauses(
   context: QueryContext,
+  mode: ResolvedInvocationModeV2,
   filters: InvocationFilterV2[],
   statuses: readonly InvocationStatusV2[] | undefined,
-  table: VqueueEntriesTable['table'],
   alias: string,
   features?: ReadonlySet<string>,
 ): Promise<EntryFilterClauses> {
+  const entries = vqueueEntriesTable(context.features);
+  const readFrom = (source: VqueueEntriesTable) => ({
+    entries: source,
+    clauses: vqueueFilterClauses(filters, source.table, alias, features),
+    requiredColumns: [],
+  });
   if (
-    table !== 'sys_vqueues' ||
+    entries.table !== 'sys_vqueues' ||
     !filters.some(({ field }) => field === 'deployment') ||
     !readsRunningStage(statuses)
   ) {
-    return {
-      clauses: vqueueFilterClauses(filters, table, alias, features),
-      requiredColumns: [],
-    };
+    return readFrom(entries);
   }
 
   const firstAttemptIds = await queryFirstAttemptIds(context);
   const isCapped = firstAttemptIds.length > FIRST_ATTEMPT_LIMIT;
+  if (isCapped && mode.type === 'exact') return readFrom(VQUEUE_ENTRY_STATUS);
+
   const ids = firstAttemptIds.slice(0, FIRST_ATTEMPT_LIMIT);
   const clauses = await Promise.all(
     filters.map(async (filter) => {
       const filterClauses = vqueueFilterClauses(
         [filter],
-        table,
+        entries.table,
         alias,
         features,
       );
@@ -134,6 +139,7 @@ export async function queryEntryFilterClauses(
     }),
   );
   return {
+    entries,
     clauses: clauses.flat(),
     requiredColumns: ['entry_id'],
     ...(isCapped && {

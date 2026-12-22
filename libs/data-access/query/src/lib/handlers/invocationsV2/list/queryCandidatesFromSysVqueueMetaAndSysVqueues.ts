@@ -1,5 +1,4 @@
 import type { QueryContext } from '../../shared.js';
-import { vqueueEntriesTable } from '../../vqueue.js';
 import {
   INVOCATIONS_V2_LIMIT,
   sortBoundClauses,
@@ -45,7 +44,13 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
     query.statuses,
     'vm',
   );
-  const entries = vqueueEntriesTable(context.features);
+  const { entries, ...entryFilters } = await queryEntryFilterClauses(
+    context,
+    mode,
+    query.filters,
+    query.statuses,
+    'v',
+  );
   const semiJoin = vqueueMetaSemiJoin(
     `v.${entries.queueId}`,
     queuePredicates,
@@ -56,13 +61,6 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
   const sortColumn = query.sort
     ? vqueueColumnForSort(query.sort.field, 'v', entries.table)
     : undefined;
-  const entryFilters = await queryEntryFilterClauses(
-    context,
-    query.filters,
-    query.statuses,
-    entries.table,
-    'v',
-  );
   const entryPredicates = [
     ...statusPredicates,
     ...entryFilters.clauses,

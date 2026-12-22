@@ -52,7 +52,7 @@ Find the IDs with one narrow query, then read the details by ID. Send separate q
   | `sys_vqueue_meta`                        | `id`; `scope`                        | `scope IS NULL` + `lock_name`  |
   | `state`, `sys_promise`                   | `scope`; `scope IS NULL` + key       |                                |
 
-- **At most about 1,000 IDs in one `IN`.** On 1.8.2, planning 8,000 takes 1-4 s. `chunkIds` splits them into parallel queries, which are faster.
+- **At most about 1,000 IDs in one `IN` that finds rows by ID.** On 1.8.2, planning 8,000 takes 1-4 s. `chunkIds` splits them into parallel queries, which are faster. Beside a stage scan (`… OR entry_id IN (…)`) the list is only a filter: 5,000 IDs take 20 ms.
 - **Use `IN (SELECT …)` only with a `LIMIT` inside,** and only in `WHERE`: 1.8.1 can't plan it in `SELECT` or `CASE`. On 1.8.1 never put it on a `LIMIT` sample of `sys_vqueues`, because the server stalls: put the sample inside the subquery.
 - **Keep the bound when you change the table.** Partial scan reads at most 1M rows. A fix that switched such a query to an exact read made it grow with the whole history again, and a lab as big as the sample didn't show it. Compare with a sample much smaller than the table.
 - **Aggregate on the server.** `sys_virtual_object_stats` has a row per object and handler: adding them up in the browser downloaded 65 MB, `SUM(…) GROUP BY` returns 5 rows in 0.3 s. `sys_service_stats` is faster but has no service type, and a service can change its type.
