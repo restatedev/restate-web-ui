@@ -5,8 +5,8 @@
 - **Dev**: `pnpm nx serve web-ui` serves `localhost:4300/ui/` and proxies the admin API to a Restate server on `localhost:9070`. Set `UI_PORT` and `ADMIN_PROXY_TARGET` to change them. The target also sets `MIMALLOC_PURGE_DELAY`, `ROLLDOWN_WORKER_THREADS` and `RAYON_NUM_THREADS`, so Rolldown gives back the memory of its first dependency pre-bundle (rolldown/rolldown#9330), and `MallocSpaceEfficient`, so macOS malloc gives back the memory the dev server frees. They override the shell; change them in `apps/web-ui/project.json`. Its command also puts `--conditions=development` in front of the shell's `NODE_OPTIONS`, so `react-router dev` runs in its first process instead of restarting itself into a second one
 - **Worktrees**: each git worktree needs its own `pnpm install` and its own `UI_PORT`, e.g. `UI_PORT=4301 pnpm nx serve web-ui`. Several worktrees can share one Restate server
 - **Build**: `pnpm nx build web-ui`
-- **Test**: `pnpm nx test <project>` (e.g., `pnpm nx test @restate/ui-button`), add `--watch` for watch mode. Lib projects are named after their package; the apps are `web-ui` and `web-ui-e2e`
-- **Single test**: `pnpm nx test <project> --testFile=<file>` or use vitest filtering
+- **Test**: `pnpm vitest run` runs every unit test, as CI does (there in three shards). Add a path to run less, e.g. `pnpm vitest run libs/ui/button` or a single spec file, and `--watch` instead of `run` for watch mode
+- **Test one project through Nx**: `pnpm nx test <project>` (e.g., `pnpm nx test @restate/ui-button`). Lib projects are named after their package; the apps are `web-ui` and `web-ui-e2e`
 - **Lint**: `pnpm nx lint <project>`
 - **Typecheck**: `pnpm nx typecheck <project>` (e.g., `pnpm nx typecheck web-ui`); every project runs `tsc --build tsconfig.json`, covering its runtime and spec configs, after the declarations of the projects it depends on are emitted (into each lib's `dist/`)
 - **Sync project references**: `pnpm nx sync` (CI runs `pnpm nx sync:check`)
