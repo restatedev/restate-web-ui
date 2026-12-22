@@ -17,6 +17,7 @@ import { Link } from '@restate/ui-link';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Section } from '@restate/ui-section';
 import { Actions } from './actions';
+import { hasRemovedJournal } from './JournalRemovedMessage';
 import { JournalV2 } from './JournalV2';
 import { LAST_FAILURE_HASH } from './journalLineLinks';
 import { findOwnPauseOrRetry } from './problemRows';
@@ -248,6 +249,11 @@ function Component() {
             // matches. md:contents keeps the children as flex items at md+.
             <div className="contents">
               <Anchor
+                key={
+                  hasRemovedJournal(journalAndInvocationData)
+                    ? 'journal-removed'
+                    : 'journal'
+                }
                 invocation={journalAndInvocationData}
                 hasLastFailure={Boolean(lastError)}
               />

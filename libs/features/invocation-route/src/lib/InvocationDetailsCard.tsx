@@ -1,7 +1,9 @@
+import { useListSubscriptions } from '@restate/data-access-admin-api-hooks';
 import type {
   Invocation,
   VqueueSnapshot,
 } from '@restate/data-access-admin-api-spec';
+import { InvocationId } from '@restate/features-invocation-ui';
 import { useRestateContext } from '@restate/features-restate-context';
 import {
   getServiceTargetEntityLink,
@@ -12,6 +14,7 @@ import { Badge } from '@restate/ui-badge';
 import { Card, CardHeader, CardLinkRow, CardRow } from '@restate/ui-card';
 import { Copy } from '@restate/ui-copy';
 import { Icon, IconName } from '@restate/ui-icons';
+import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 import type { ReactNode } from 'react';
 
@@ -27,7 +30,7 @@ export const detailLinkValueStyles = tv({
 export function CopyValue({ value }: { value: string }) {
   return (
     <Badge size="sm" mono className="ml-1 min-w-0 py-0 pr-0 align-middle">
-      <span className="truncate">{value}</span>
+      <TruncateWithTooltip hideCopy>{value}</TruncateWithTooltip>
       <Copy copyText={value} size="2xs" className="ml-1" />
     </Badge>
   );
@@ -101,6 +104,21 @@ function RelatedEntityRow({
   );
 }
 
+function SubscriptionRow({ subscriptionId }: { subscriptionId: string }) {
+  const { data } = useListSubscriptions({ refetchOnMount: false });
+  const source =
+    data?.subscriptions?.find(({ id }) => id === subscriptionId)?.source ??
+    subscriptionId;
+
+  return (
+    <CardRow
+      label={<DetailLabel icon={IconName.Radio}>Subscription</DetailLabel>}
+    >
+      <CopyValue value={source} />
+    </CardRow>
+  );
+}
+
 export function InvocationDetailsCard({
   invocation,
   vqueueSnapshot,
@@ -130,6 +148,14 @@ export function InvocationDetailsCard({
   const isWorkflow =
     invocation.target_service_ty === 'workflow' &&
     typeof serviceKey === 'string';
+  const restartedFrom =
+    invocation.invoked_by === 'restart_as_new'
+      ? invocation.restarted_from
+      : undefined;
+  const subscriptionId =
+    invocation.invoked_by === 'subscription'
+      ? invocation.invoked_by_subscription_id
+      : undefined;
   const entityLink =
     typeof serviceKey === 'string'
       ? getServiceTargetEntityLink({
@@ -145,6 +171,8 @@ export function InvocationDetailsCard({
     !(
       isVirtualObject ||
       isWorkflow ||
+      restartedFrom ||
+      subscriptionId ||
       restateVersion ||
       idempotencyId ||
       vqueueId ||
@@ -206,6 +234,22 @@ export function InvocationDetailsCard({
           />
         </RelatedEntityRow>
       )}
+      {restartedFrom && (
+        <CardRow
+          label={
+            <DetailLabel icon={IconName.Restart}>Restarted from</DetailLabel>
+          }
+        >
+          <InvocationId
+            id={restartedFrom}
+            size="md"
+            truncateInMiddle
+            popover={false}
+            className="max-w-full min-w-0"
+          />
+        </CardRow>
+      )}
+      {subscriptionId && <SubscriptionRow subscriptionId={subscriptionId} />}
       {vqueueId && (
         <CardLinkRow
           href={`${baseUrl}/flow-control/vqueues/${vqueueId}`}

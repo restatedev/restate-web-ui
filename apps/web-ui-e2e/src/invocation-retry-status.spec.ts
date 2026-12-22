@@ -233,3 +233,62 @@ test('keeps the linked journal command in view when returning to a cached invoca
   await page.goBack();
   await expectLinkedRowVisible();
 });
+
+test('drops the failure line when a refresh finds the journal removed', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const invocation = await mockAdminApi(page);
+  const start = Date.parse(invocation.running_at);
+  const completedAt = new Date(start + 1_000).toISOString();
+  let journal = Array.from({ length: 80 }, (_, index) => ({
+    id: INVOCATION_ID,
+    index,
+    appended_at: new Date(start + index).toISOString(),
+    entry_type: index ? 'Command: SetState' : 'Command: Input',
+    version: 2,
+    entry_lite_json: JSON.stringify({
+      Command: index ? { SetState: { key: 'step' } } : { Input: {} },
+    }),
+  }));
+  await page.route(/\/query(\?|$)/, async (route) => {
+    const { query } = route.request().postDataJSON() as { query: string };
+    let rows: Record<string, unknown>[] = [];
+    if (/from sys_invocation where id/i.test(query)) {
+      rows = [
+        {
+          ...invocation,
+          vqueue_id: undefined,
+          retry_count: 0,
+          status: 'completed',
+          modified_at: completedAt,
+          completed_at: completedAt,
+          completion_result: 'failure',
+          completion_failure: '[500] order rejected',
+          journal_retention: 'PT86400S',
+          completion_retention: 'PT604800S',
+          journal_size: journal.length,
+          journal_commands_size: journal.length,
+        },
+      ];
+    } else if (/from sys_journal where id/i.test(query)) {
+      rows = journal;
+    }
+    await route.fulfill({ json: { rows } });
+  });
+
+  await page.goto(`/ui/invocations/${INVOCATION_ID}`);
+  const line = page.locator(
+    '[data-failure-anchor-root] [style*="visibility: visible"]',
+  );
+  await expect(line).toHaveCount(1, { timeout: 30_000 });
+  await page.evaluate(() => window.scrollTo(0, 1_500));
+
+  journal = [];
+  await page.getByRole('button', { name: 'Refresh journal' }).click();
+
+  await expect(
+    page.getByRole('heading', { name: 'Journal is no longer stored' }),
+  ).toBeInViewport();
+  await expect(line).toHaveCount(0);
+});

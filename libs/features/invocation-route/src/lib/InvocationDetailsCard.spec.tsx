@@ -3,6 +3,16 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { InvocationDetailsCard } from './InvocationDetailsCard';
 
+const subscriptions = vi.hoisted(() => ({
+  list: [] as { id: string; source: string }[],
+}));
+vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@restate/data-access-admin-api-hooks')
+  >()),
+  useListSubscriptions: () => ({ data: { subscriptions: subscriptions.list } }),
+}));
+
 const invocation: Invocation = {
   id: 'inv-details',
   created_at: '2026-01-01T00:00:00.000Z',
@@ -121,5 +131,51 @@ describe('InvocationDetailsCard', () => {
       ),
     ).toBeTruthy();
     expect(row.querySelector(':scope > svg')).toBeNull();
+  });
+
+  it('links a restarted invocation to the original one', () => {
+    render(
+      <MemoryRouter>
+        <InvocationDetailsCard
+          invocation={{
+            ...invocation,
+            vqueue_id: undefined,
+            invoked_by: 'restart_as_new',
+            restarted_from: 'inv_original',
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Restarted from')).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'inv_original' }).getAttribute('href'),
+    ).toMatch(/^\/invocations\/inv_original\b/);
+  });
+
+  it.each([
+    [
+      'the source',
+      [{ id: 'sub_1', source: 'kafka://store/orders' }],
+      'kafka://store/orders',
+    ],
+    ['the ID when the subscription is gone', [], 'sub_1'],
+  ])('names the subscription by %s', (_, list, expected) => {
+    subscriptions.list = list;
+    render(
+      <MemoryRouter>
+        <InvocationDetailsCard
+          invocation={{
+            ...invocation,
+            vqueue_id: undefined,
+            invoked_by: 'subscription',
+            invoked_by_subscription_id: 'sub_1',
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Subscription')).toBeTruthy();
+    expect(screen.getByText(expected)).toBeTruthy();
   });
 });
