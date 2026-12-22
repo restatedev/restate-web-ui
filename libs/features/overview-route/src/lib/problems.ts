@@ -148,6 +148,16 @@ function groupBy<T>(items: Iterable<T>, key: (item: T) => string) {
   return groups;
 }
 
+export function formatCount({
+  count,
+  countIsPartial,
+}: {
+  count: number;
+  countIsPartial?: boolean;
+}) {
+  return `${formatNumber(count)}${countIsPartial ? '+' : ''}`;
+}
+
 function plural(count: number, one: string, other = `${one}s`) {
   return `${formatNumber(count)} ${formatPlurals(count, { one, other })}`;
 }
@@ -184,7 +194,11 @@ function getMainCause(causes: Cause[]) {
     : undefined;
 }
 
-function getMergeKey(item: Target & { causes: Cause[] }) {
+function getMergeKey(
+  item: Target & { causes: Cause[] },
+  errorsAreAvailable: boolean,
+) {
+  if (item.causes.length === 0 && errorsAreAvailable) return '';
   const cause = getMainCause(item.causes);
   return cause?.message && cause.restateCode !== 'RT0016'
     ? cause.key
@@ -194,8 +208,12 @@ function getMergeKey(item: Target & { causes: Cause[] }) {
 function groupByCause<T extends Target & { causes: Cause[] }>(
   items: T[],
   selectable: Target[],
+  { unavailable }: Attention,
 ): T[][] {
-  return [...groupBy(items, getMergeKey).values()].flatMap((members) => {
+  const groups = groupBy(items, (item) =>
+    getMergeKey(item, !unavailable?.includes('errors')),
+  );
+  return [...groups.values()].flatMap((members) => {
     const keys = new Set(members.map(targetKey));
     const services = new Set(members.map(({ service }) => service));
     const handlers = new Set(members.map(({ handler }) => handler));
@@ -326,11 +344,12 @@ function getFailingProblems(
         group.causes.every(({ restateCode }) => restateCode === 'RT0011')
       ),
   );
-  return groupByCause(groups, selectable).map((members): Problem => {
+  return groupByCause(groups, selectable, attention).map((members): Problem => {
     const targets = toTargets(members);
     const causes = mergeCauses(members);
     const [cause] = causes;
     const count = sum(members, (member) => member.count);
+    const countIsPartial = members.some((member) => member.countIsPartial);
     const recent = sum(members, (member) => member.recent ?? 0);
     const isMismatch = cause?.restateCode === 'RT0016';
     const isOnLatest = [
@@ -349,7 +368,7 @@ function getFailingProblems(
         : kind === 'backing-off'
           ? ['Backing off']
           : [
-              `Retrying without backing off, ${formatNumber(count)} of ${formatNumber(Math.max(running, count))} running`,
+              `Retrying without backing off, ${formatCount({ count, countIsPartial })} of ${formatNumber(Math.max(running, count))} running`,
             ];
     if (isOnLatest && kind !== 'retrying')
       details.push('only on the latest deployment');
@@ -361,10 +380,10 @@ function getFailingProblems(
           ? 'high'
           : 'medium',
       isStale: kind === 'paused' && recent === 0,
-      title: cause ? getCauseTitle(cause) : 'No error recorded',
+      title: cause ? getCauseTitle(cause) : 'No error details',
       details,
       count,
-      countIsPartial: members.some((member) => member.countIsPartial),
+      countIsPartial,
       blocked: 0,
       targets,
       causes,
@@ -416,6 +435,7 @@ function getCompletionProblems(
           : !change.isRaised && change.rate >= 0.1 && handler.failed >= 5;
       }),
       selectable,
+      attention,
     ).map((members): Problem => {
       const failures = members.map((member) => ({
         ...member,
@@ -746,10 +766,12 @@ function addCapacityWaits(
       }),
     );
     const usesSlots = resource === 'invoker-concurrency';
-    const retrying = problems.find(
-      ({ kind, count: retries }) =>
-        usesSlots && kind === 'retrying' && retries * 2 >= total,
-    );
+    const retrying =
+      usesSlots && (attention?.retryingWithoutBackoff ?? 0) * 2 >= total
+        ? problems
+            .filter(({ kind }) => kind === 'retrying')
+            .sort((a, b) => b.count - a.count)[0]
+        : undefined;
     if (retrying) {
       retrying.severity = 'high';
       retrying.blocked += count;

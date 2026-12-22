@@ -7,9 +7,11 @@ const MAX_MESSAGE_LENGTH = 300;
 const HTML = /<(?:!doctype html|html)[\s>]/i;
 const HTML_TITLE = /<title[^>]*>([^<]+)<\/title>/i;
 const UUID = /\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/g;
-const WORD_WITH_DIGIT = /(\b(?:http|status|code)\W{1,2})?\b\w*\d\w*\b/g;
+const WORD_WITH_DIGIT =
+  /(\b(?:http(?:\/\d(?:\.\d)?)?|status(?:[ _]?code)?|code|errno|error|returned|response)\W{1,3})?\b\w*\d\w*\b/g;
+const ERROR_NUMBER = /^(?:code|errno|error[ #]+$)/;
 const CALLED_URL = /'(https?:\/\/[^']+)'/;
-const HTTP_STATUS = /^[1-5]\d\d$/;
+const HTTP_STATUS = /^[345]\d\d$/;
 const CODES_WITH_ONE_CAUSE = new Set(['RT0001', 'RT0016']);
 
 export function summarizeErrorMessage(message: string) {
@@ -35,8 +37,12 @@ export function getCauseKey({
     .toLowerCase()
     .replace(UUID, '#')
     .replace(WORD_WITH_DIGIT, (match, prefix: string | undefined) => {
-      const word = match.slice(prefix?.length ?? 0);
-      return prefix && HTTP_STATUS.test(word) ? match : `${prefix ?? ''}#`;
+      if (!prefix) return '#';
+      const word = match.slice(prefix.length);
+      const isCode =
+        HTTP_STATUS.test(word) ||
+        (ERROR_NUMBER.test(prefix) && /^\d+$/.test(word));
+      return isCode ? match : `${prefix}#`;
     });
   return [restateCode ?? '', code ?? '', text].join(' ').trim();
 }

@@ -354,9 +354,9 @@ Sampled is the default mode. Time bounds are applied before `LIMIT S`.
 
 The new Overview requires V2, entry indexes and stats tables. `attention`,
 `waiting` and `completed-timeline` take no part in each other's results and
-refresh while the page is visible: every ten times the duration of the last
-read, at least 10 seconds and at most five minutes apart. A failed read retries
-after a minute. Every read is limited by an index, a stats table or a cap, so
+refresh while the page is visible, ten times the duration of the last read apart
+and at least 10 seconds. After a failed check the next read comes a minute later;
+a failed chart waits for its next window. Every read is limited by an index, a stats table or a cap, so
 the size of the retained history does not decide its cost.
 
 Independent SQL reads can observe slightly different states. Retention and
@@ -398,15 +398,15 @@ Returns what fails, retries, runs and completes per handler, with the errors
 behind it. The Overview merges this with `waiting` into one row per cause
 (`getProblems` in `@restate/features-overview-route`).
 
-| Check         | Query shape                                                                                                                                                    |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `problems`    | `sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND entry_kind = 'invocation' GROUP BY service, handler, status, bucket`                    |
-| `retries`     | `sys_invocation_state WHERE retry_count >= 5 LIMIT 1000` `→` `sys_vqueue_entry_status WHERE entry_id IN (...) AND stage = 'running'`                           |
-| `running`     | `sys_vqueue_entry_status WHERE stage = 'running' AND entry_kind = 'invocation' GROUP BY service, handler`, with the number that started 15 or more minutes ago |
-| `stats`       | `sys_service_stats WHERE kind = 'invocation' GROUP BY service_name, handler, status`                                                                           |
-| `completions` | `sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ... GROUP BY service, handler, status, bucket`          |
-| `deployments` | `sys_deployment_stats GROUP BY deployment_id, service_name, status` `‖` `GET /deployments`                                                                     |
-| `errors`      | First and last event time by ID in `sys_journal_events` `→` the events at those times by ID; for failed completions, `sys_invocation_status WHERE id IN (...)` |
+| Check         | Query shape                                                                                                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `problems`    | `sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND entry_kind = 'invocation' GROUP BY service, handler, status, bucket`                                         |
+| `retries`     | `sys_invocation_state WHERE retry_count >= 5 AND last_failure IS NOT NULL LIMIT 1000` `→` `sys_vqueue_entry_status WHERE entry_id IN (...) AND stage = 'running'`                   |
+| `running`     | `sys_vqueue_entry_status WHERE stage = 'running' AND entry_kind = 'invocation' GROUP BY service, handler`, with the number that started 15 or more minutes ago                      |
+| `stats`       | `sys_service_stats WHERE kind = 'invocation' GROUP BY service_name, handler, status`                                                                                                |
+| `completions` | `sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ... GROUP BY service, handler, status, bucket`                               |
+| `deployments` | `sys_deployment_stats GROUP BY deployment_id, service_name, status` `‖` `GET /deployments`                                                                                          |
+| `errors`      | First and last event time by ID and journal position in `sys_journal_events` `→` the events at those times by ID; for failed completions, `sys_invocation_status WHERE id IN (...)` |
 
 - `bucket` is the last character of the entry ID modulo 16. Each bucket returns
   its count and its latest entry ID, so one scan gives exact counts and up to 16
@@ -417,11 +417,13 @@ behind it. The Overview merges this with `waiting` into one row per cause
 - Selecting `transitioned_at` without `created_at` or `deployment` lets the
   status transition index serve the `problems` read. For a backing-off
   invocation it is the time of the latest retry, so the start of the problem
-  comes from the first event in its journal.
+  comes from the first event at the latest journal position with an event.
+  Errors at earlier positions belong to steps that later succeeded.
 - Retries shorter than the yield threshold (2 seconds by default) stay in the
   invoker. They keep their concurrency slot and never reach `backing-off`, so
-  they are read from `sys_invocation_state`. `retries` sets `countIsPartial`
-  when it reaches its limit.
+  they are read from `sys_invocation_state`. A healthy attempt after
+  earlier failures has no `last_failure` and is left out. At the limit, `retries`
+  sets `countIsPartial` and `retryingWithoutBackoff` comes from a separate count.
 - `completions` covers the last hour, or 30, 15 or 5 minutes when an hour would
   hold more than 250,000 completions. With more than that retained, the span of
   the latest 2,000 completions gives the rate. `completedSince` returns the

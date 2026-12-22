@@ -3862,6 +3862,8 @@ export interface components {
       completedSince?: string;
       /** @description Unfinished invocations that are failing now. */
       groups: components['schemas']['AttentionInvocationsGroupV2'][];
+      /** @description How many invocations retry without backing off, also when their groups are partial. */
+      retryingWithoutBackoff?: number;
       /** @description Handlers with due, running or recently failed invocations. */
       handlers: components['schemas']['AttentionInvocationsHandlerV2'][];
       /** @description Invocations per deployment of the services with problems, and of unregistered deployments. */

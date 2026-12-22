@@ -19,6 +19,7 @@ import { useOverviewContext } from './OverviewContext';
 import {
   COLLAPSED_ROWS,
   EXPANDED_PAGE_SIZE,
+  formatCount,
   getCauseTitle,
   getProblemHref,
   getVisibleProblems,
@@ -173,7 +174,7 @@ function ProblemRow({ problem, asOf }: { problem: Problem; asOf?: string }) {
     (date.toDateString() === reference.toDateString()
       ? formatShortTime(date)
       : formatShortDate(date, reference));
-  const count = `${formatNumber(problem.count)}${problem.countIsPartial ? '+' : ''}`;
+  const count = formatCount(problem);
   const targetName = main ? getTargetName(main) : '';
   const moreTargets =
     otherTargets.length > 0 ? `+${formatNumber(otherTargets.length)}` : '';
@@ -211,14 +212,14 @@ function ProblemRow({ problem, asOf }: { problem: Problem; asOf?: string }) {
               </>
             )}
             {cause && (
-              <>
+              <span className="whitespace-nowrap">
                 {' · '}
                 <Link
                   href={`${baseUrl}/invocations/${encodeURIComponent(cause.invocationId)}`}
                 >
                   Example
                 </Link>
-              </>
+              </span>
             )}
           </span>
         </span>

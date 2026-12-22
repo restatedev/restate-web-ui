@@ -263,9 +263,16 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/attention-fast-retries': {
     description:
-      'Find invocations that failed at least five attempts in a row without a backoff of 2 s, so they keep their running slot. Only the invoker knows about them.',
+      'Find invocations on their fifth or later attempt whose latest attempt failed, retried without a backoff of 2 s. They keep their running slot, and only the invoker knows about them.',
     shape:
-      'SELECT id, last_failure_error_code, substr(last_failure, 1, 1000) FROM sys_invocation_state WHERE retry_count >= 5 LIMIT 1000',
+      'SELECT id, last_failure_error_code, substr(last_failure, 1, 1000) FROM sys_invocation_state WHERE retry_count >= 5 AND last_failure IS NOT NULL LIMIT 1000',
+    tables: ['sys_invocation_state'],
+  },
+  'invocations-v2/attention-fast-retry-count': {
+    description:
+      'Count all invocations in fast retries when more than 1,000 were found.',
+    shape:
+      'SELECT COUNT(1) FROM sys_invocation_state WHERE retry_count >= 5 AND last_failure IS NOT NULL',
     tables: ['sys_invocation_state'],
   },
   'invocations-v2/attention-fast-retry-entries': {
@@ -311,9 +318,9 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/attention-error-times': {
     description:
-      'Find when up to 400 paused and backing-off invocations first and last recorded an error. Reads only times, since a long-retrying invocation can keep tens of thousands of error events.',
+      'Find when up to 400 paused and backing-off invocations first and last recorded an error at each journal position. Reads only times, since a long-retrying invocation can keep tens of thousands of error events.',
     shape:
-      "SELECT id, MIN(appended_at), MAX(appended_at) FROM sys_journal_events WHERE id IN (…) AND event_type IN ('Paused', 'TransientError') GROUP BY id",
+      "SELECT id, after_journal_entry_index, MIN(appended_at), MAX(appended_at) FROM sys_journal_events WHERE id IN (…) AND event_type IN ('Paused', 'TransientError') GROUP BY id, after_journal_entry_index",
     tables: ['sys_journal_events'],
   },
   'invocations-v2/attention-errors': {

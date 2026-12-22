@@ -9344,6 +9344,10 @@
               "$ref": "#/components/schemas/AttentionInvocationsGroupV2"
             }
           },
+          "retryingWithoutBackoff": {
+            "type": "integer",
+            "description": "How many invocations retry without backing off, also when their groups are partial."
+          },
           "handlers": {
             "type": "array",
             "description": "Handlers with due, running or recently failed invocations.",

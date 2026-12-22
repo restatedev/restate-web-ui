@@ -34,7 +34,7 @@ const HOUR_MS = 60 * MINUTE_MS;
 const LONG_RUNNING_MS = 15 * MINUTE_MS;
 const SAMPLE_BUCKETS = 16;
 const MAX_ERROR_SAMPLES = 400;
-const FAST_RETRY_ATTEMPTS = 5;
+const FAST_RETRIES = 'retry_count >= 5 AND last_failure IS NOT NULL';
 const MAX_FAST_RETRIES = 1_000;
 const MAX_COMPLETIONS = 250_000;
 const PROBED_COMPLETIONS = 2_000;
@@ -140,13 +140,23 @@ async function queryProblems(
   return [...groups.values()];
 }
 
+async function countFastRetries(context: QueryContext) {
+  const { rows } = (await context.query(
+    `SELECT COUNT(1) AS count
+      FROM sys_invocation_state
+      WHERE ${FAST_RETRIES}`,
+    'invocations-v2/attention-fast-retry-count',
+  )) as { rows: Row[] };
+  return countValue(rows[0]?.count);
+}
+
 async function queryFastRetries(
   context: QueryContext,
-): Promise<AttentionGroup[]> {
+): Promise<{ groups: AttentionGroup[]; total: number }> {
   const { rows: attempts } = (await context.query(
     `SELECT id, last_failure_error_code, substr(last_failure, 1, 1000) AS last_failure
       FROM sys_invocation_state
-      WHERE retry_count >= ${FAST_RETRY_ATTEMPTS}
+      WHERE ${FAST_RETRIES}
       LIMIT ${MAX_FAST_RETRIES}`,
     'invocations-v2/attention-fast-retries',
   )) as { rows: Row[] };
@@ -156,13 +166,17 @@ async function queryFastRetries(
       return id ? [[id, row] as const] : [];
     }),
   );
-  if (failures.size === 0) return [];
-  const { rows } = (await context.query(
-    `SELECT entry_id, target_service_name AS service_name, target_handler_name AS handler, transitioned_at
-      FROM sys_vqueue_entry_status
-      WHERE entry_id IN (${sqlStringList([...failures.keys()])}) AND stage = 'running'`,
-    'invocations-v2/attention-fast-retry-entries',
-  )) as { rows: Row[] };
+  if (failures.size === 0) return { groups: [], total: 0 };
+  const isPartial = attempts.length === MAX_FAST_RETRIES;
+  const [{ rows }, total] = await Promise.all([
+    context.query(
+      `SELECT entry_id, target_service_name AS service_name, target_handler_name AS handler, transitioned_at
+        FROM sys_vqueue_entry_status
+        WHERE entry_id IN (${sqlStringList([...failures.keys()])}) AND stage = 'running'`,
+      'invocations-v2/attention-fast-retry-entries',
+    ) as Promise<{ rows: Row[] }>,
+    isPartial ? countFastRetries(context) : undefined,
+  ]);
   const groups = new Map<string, AttentionGroup & { errors: SampledError[] }>();
   for (const row of rows) {
     const handler = target(row);
@@ -191,11 +205,14 @@ async function queryFastRetries(
     });
     groups.set(key, group);
   }
-  return [...groups.values()].map(({ errors, ...group }) => ({
-    ...group,
-    causes: groupErrorCauses(errors),
-    ...(attempts.length === MAX_FAST_RETRIES && { countIsPartial: true }),
-  }));
+  return {
+    groups: [...groups.values()].map(({ errors, ...group }) => ({
+      ...group,
+      causes: groupErrorCauses(errors),
+      ...(isPartial && { countIsPartial: true }),
+    })),
+    total: total ?? rows.length,
+  };
 }
 
 async function queryRunning(context: QueryContext, now: number) {
@@ -392,15 +409,19 @@ async function queryJournalErrors(context: QueryContext, ids: string[]) {
   if (ids.length === 0) return errors;
   const where = `id IN (${sqlStringList(ids)}) AND event_type IN ('Paused', 'TransientError')`;
   const { rows: times } = (await context.query(
-    `SELECT id, MIN(appended_at) AS first_at, MAX(appended_at) AS last_at
+    `SELECT id, after_journal_entry_index, MIN(appended_at) AS first_at, MAX(appended_at) AS last_at
       FROM sys_journal_events
       WHERE ${where}
-      GROUP BY id`,
+      GROUP BY id, after_journal_entry_index`,
     'invocations-v2/attention-error-times',
   )) as { rows: Row[] };
-  const timesById = new Map(times.map((row) => [row.id, row]));
+  const timesById = new Map<unknown, Row>();
+  for (const row of times) {
+    const lastAt = String(timesById.get(row.id)?.last_at ?? '');
+    if (String(row.last_at ?? '') > lastAt) timesById.set(row.id, row);
+  }
   const lastTimes = new Set(
-    times.flatMap(({ last_at }) => stringValue(last_at) ?? []),
+    [...timesById.values()].map(({ last_at }) => String(last_at)),
   );
   if (lastTimes.size === 0) return errors;
   const { rows } = (await context.query(
@@ -532,7 +553,7 @@ export async function attentionInvocationsV2(
   ]);
   const groups = [
     ...(problems ?? []).map((group) => withCauses(group, journalErrors)),
-    ...(fastRetries ?? []),
+    ...(fastRetries?.groups ?? []),
   ].sort(compareTargets);
   const relevantServices = new Set([
     ...groups.map(({ service }) => service),
@@ -544,6 +565,7 @@ export async function attentionInvocationsV2(
       completedSince: new Date(now - completions.window).toISOString(),
     }),
     groups,
+    ...(fastRetries && { retryingWithoutBackoff: fastRetries.total }),
     handlers: handlers
       .map((handler) => withCauses(handler, completionFailures))
       .sort(compareTargets),

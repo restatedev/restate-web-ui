@@ -25,19 +25,14 @@ export function getOverviewRefetchInterval(
 }
 
 const MIN_PROBLEMS_REFETCH_INTERVAL = 10_000;
-const MAX_PROBLEMS_REFETCH_INTERVAL = 5 * 60_000;
 
 export function getProblemsRefetchInterval(
   fetchDuration: number | undefined,
-  error?: unknown,
+  hasError: boolean,
 ) {
-  if (error) return MAX_OVERVIEW_REFETCH_INTERVAL;
-  return Math.min(
-    MAX_PROBLEMS_REFETCH_INTERVAL,
-    Math.max(
-      MIN_PROBLEMS_REFETCH_INTERVAL,
-      (fetchDuration ?? 0) * OVERVIEW_REFETCH_DURATION_MULTIPLIER,
-    ),
+  return Math.max(
+    hasError ? MAX_OVERVIEW_REFETCH_INTERVAL : MIN_PROBLEMS_REFETCH_INTERVAL,
+    (fetchDuration ?? 0) * OVERVIEW_REFETCH_DURATION_MULTIPLIER,
   );
 }
 

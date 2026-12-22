@@ -29,7 +29,8 @@ export function useCompletedTimeline(asOf: string, enabled: boolean) {
       enabled,
       placeholderData: keepPreviousData,
       refetchInterval: ({ state }) =>
-        getProblemsRefetchInterval(state.data?.queryDurationMs, state.error),
+        !state.error &&
+        getProblemsRefetchInterval(state.data?.queryDurationMs, false),
       refetchOnWindowFocus: false,
       retry: false,
       meta: getOverviewRefreshMeta(),

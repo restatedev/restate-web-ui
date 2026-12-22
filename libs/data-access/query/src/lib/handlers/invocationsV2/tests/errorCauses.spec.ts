@@ -40,6 +40,8 @@ describe('getCauseKey', () => {
       'Rate limit exceeded, retry after 191s (request req_d0c5adb8-9b2)',
       'Rate limit exceeded, retry after 7s (request req_1f486f44-ee8)',
     ],
+    ['Error: 17 rows are invalid', 'Error: 18 rows are invalid'],
+    ['returned 12 rows', 'returned 120 rows'],
     ['Timeout calling acme.Billing', 'timeout calling ACME.billing'],
   ])('treats changing IDs, numbers and case as one cause', (a, b) => {
     expect(getCauseKey(error(a))).toBe(getCauseKey(error(b)));
@@ -47,6 +49,12 @@ describe('getCauseKey', () => {
 
   it.each([
     ['HTTP 500 from api', 'HTTP 503 from api'],
+    ['HTTP/1.1 404 for /orders', 'HTTP/1.1 503 for /orders'],
+    ['GET /orders returned 404', 'GET /orders returned 500'],
+    ['Unexpected response: 401', 'Unexpected response: 503'],
+    ['{"statusCode": 404}', '{"statusCode": 503}'],
+    ['Error 1045 (28000): denied', 'Error 1062 (23000): denied'],
+    ['errno: -111', 'errno: -104'],
     ['Unknown column orders', 'Unknown column items'],
     ['', 'No error'],
   ])('keeps %j and %j apart', (a, b) => {

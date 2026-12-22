@@ -242,6 +242,19 @@ describe('getProblems', () => {
     ).toHaveLength(2);
   });
 
+  it('puts handlers whose errors were not read into one row, unless the errors failed to load', () => {
+    const groups = Array.from({ length: 30 }, (_, index) =>
+      group('paused', `Tenant${index}/sync`, 1, []),
+    );
+
+    expect(rows({ attention: attention({ groups }) })).toMatchObject([
+      { title: 'No error details', count: 30 },
+    ]);
+    expect(
+      rows({ attention: attention({ groups, unavailable: ['errors'] }) }),
+    ).toHaveLength(30);
+  });
+
   it('names invocations that keep the slots others wait for', () => {
     expect(
       rows({
@@ -249,6 +262,7 @@ describe('getProblems', () => {
           groups: [
             group('retrying', 'Webhooks/process', 36, [cause('HTTP 429')]),
           ],
+          retryingWithoutBackoff: 36,
           handlers: [
             handler('Webhooks/process', { running: 36 }),
             handler('Reports/build', { running: 4 }),
@@ -272,6 +286,37 @@ describe('getProblems', () => {
         targets: ['Webhooks/process'],
       },
     ]);
+  });
+
+  it('uses the full number of retries when only some were read', () => {
+    const problems = (retryingWithoutBackoff: number) =>
+      rows({
+        attention: attention({
+          groups: [
+            group('retrying', 'Webhooks/process', 900, [cause('HTTP 429')], {
+              countIsPartial: true,
+            }),
+            group('retrying', 'Reports/build', 100, [cause('timeout')], {
+              countIsPartial: true,
+            }),
+          ],
+          retryingWithoutBackoff,
+          handlers: [
+            handler('Webhooks/process', { running: 20_000 }),
+            handler('Reports/build', { running: 4_000 }),
+          ],
+        }),
+        waiting: waitingFor({
+          Orders: [{ blockedOn: 'invoker-concurrency', invocations: 120 }],
+        }),
+      }).map(({ kind, details }) => [kind, ...details]);
+
+    expect(problems(24_000)[0]).toEqual([
+      'retrying',
+      'Retrying without backing off, 900+ of 24,000 running',
+      '120 waiting for a free slot in 1 service',
+    ]);
+    expect(problems(1_100)[0]?.[0]).toBe('capacity');
   });
 
   it('names the busiest handler when no retries explain the missing slots', () => {

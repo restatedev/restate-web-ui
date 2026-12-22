@@ -134,12 +134,18 @@ export function useOverviewData({
   const attention = useAttentionInvocationsV2({
     ...problemsQueryOptions,
     refetchInterval: ({ state }) =>
-      getProblemsRefetchInterval(state.data?.queryDurationMs, state.error),
+      getProblemsRefetchInterval(
+        state.data?.queryDurationMs,
+        Boolean(state.error ?? state.data?.unavailable),
+      ),
   });
   const waiting = useWaitingInvocationsV2({
     ...problemsQueryOptions,
     refetchInterval: ({ state }) =>
-      getProblemsRefetchInterval(state.data?.queryDurationMs, state.error),
+      getProblemsRefetchInterval(
+        state.data?.queryDurationMs,
+        Boolean(state.error ?? state.data?.blockedIsUnavailable),
+      ),
   });
   const attentionUnavailable = [
     ...(attention.data?.unavailable ?? []),

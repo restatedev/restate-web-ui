@@ -72,6 +72,7 @@ describe('attentionInvocationsV2', () => {
       asOf,
       completedSince: hourAgo,
       groups: [],
+      retryingWithoutBackoff: 0,
       handlers: [],
       deployments: [],
       queryDurationMs: 0,
@@ -88,7 +89,7 @@ describe('attentionInvocationsV2', () => {
       "SELECT target_service_name AS service_name, target_handler_name AS handler, status, ascii(right(entry_id, 1)) % 16 AS bucket, COUNT(1) AS count, SUM(CASE WHEN transitioned_at >= '2026-01-01T01:00:00.000Z' THEN 1 ELSE 0 END) AS recent, MIN(transitioned_at) AS oldest_at, first_value(entry_id ORDER BY transitioned_at DESC, entry_id) AS sample_id FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND entry_kind = 'invocation' GROUP BY target_service_name, target_handler_name, status, bucket",
     ]);
     expect(sql('fast-retries')).toEqual([
-      'SELECT id, last_failure_error_code, substr(last_failure, 1, 1000) AS last_failure FROM sys_invocation_state WHERE retry_count >= 5 LIMIT 1000',
+      'SELECT id, last_failure_error_code, substr(last_failure, 1, 1000) AS last_failure FROM sys_invocation_state WHERE retry_count >= 5 AND last_failure IS NOT NULL LIMIT 1000',
     ]);
     expect(sql('running')).toEqual([
       "SELECT target_service_name AS service_name, target_handler_name AS handler, COUNT(1) AS running, SUM(CASE WHEN transitioned_at <= '2026-01-01T01:45:00.000Z' THEN 1 ELSE 0 END) AS running_long, MIN(transitioned_at) AS running_since FROM sys_vqueue_entry_status WHERE stage = 'running' AND entry_kind = 'invocation' GROUP BY target_service_name, target_handler_name",
@@ -172,7 +173,7 @@ describe('attentionInvocationsV2', () => {
       },
     ]);
     expect(sql('error-times')).toEqual([
-      "SELECT id, MIN(appended_at) AS first_at, MAX(appended_at) AS last_at FROM sys_journal_events WHERE id IN ('inv_a', 'inv_b', 'inv_c') AND event_type IN ('Paused', 'TransientError') GROUP BY id",
+      "SELECT id, after_journal_entry_index, MIN(appended_at) AS first_at, MAX(appended_at) AS last_at FROM sys_journal_events WHERE id IN ('inv_a', 'inv_b', 'inv_c') AND event_type IN ('Paused', 'TransientError') GROUP BY id, after_journal_entry_index",
     ]);
     expect(sql('errors')).toEqual([
       "SELECT id, appended_at, event_json FROM sys_journal_events WHERE id IN ('inv_a', 'inv_b', 'inv_c') AND event_type IN ('Paused', 'TransientError') AND appended_at IN ('2026-01-01T01:55:00.000Z')",
@@ -224,6 +225,47 @@ describe('attentionInvocationsV2', () => {
     ]);
   });
 
+  it('starts the problem at the current journal position, not at an error it recovered from', async () => {
+    const { context } = contextWith({
+      'invocations-v2/attention-problems': [
+        {
+          ...billing,
+          status: 'backing-off',
+          count: 1,
+          sample_id: 'inv_1',
+        },
+      ],
+      'invocations-v2/attention-error-times': [
+        {
+          id: 'inv_1',
+          after_journal_entry_index: 4,
+          first_at: hourAgo,
+          last_at: recently,
+        },
+        {
+          id: 'inv_1',
+          after_journal_entry_index: 1,
+          first_at: longAgo,
+          last_at: longAgo,
+        },
+      ],
+      'invocations-v2/attention-errors': [
+        {
+          id: 'inv_1',
+          appended_at: recently,
+          event_json: JSON.stringify({
+            ty: 'TransientError',
+            error_message: 'still failing',
+          }),
+        },
+      ],
+    });
+
+    expect((await attention(context)).groups[0]?.causes).toMatchObject([
+      { message: 'still failing', firstAt: hourAgo },
+    ]);
+  });
+
   it('finds retries that never leave the running stage', async () => {
     const { context, sql } = contextWith({
       'invocations-v2/attention-fast-retries': [
@@ -267,8 +309,9 @@ describe('attentionInvocationsV2', () => {
     ]);
   });
 
-  it('marks fast retries as partial at the read limit', async () => {
-    const { context } = contextWith({
+  it('counts all fast retries when it reads only some of them', async () => {
+    const { context, sql } = contextWith({
+      'invocations-v2/attention-fast-retry-count': [{ count: '24000' }],
       'invocations-v2/attention-fast-retries': Array.from(
         { length: 1_000 },
         (_, index) => ({ id: `inv_${index}`, last_failure: 'x' }),
@@ -278,10 +321,12 @@ describe('attentionInvocationsV2', () => {
       ],
     });
 
-    expect((await attention(context)).groups[0]).toMatchObject({
-      count: 1,
-      countIsPartial: true,
-    });
+    const data = await attention(context);
+    expect(data.groups[0]).toMatchObject({ count: 1, countIsPartial: true });
+    expect(data.retryingWithoutBackoff).toBe(24_000);
+    expect(sql('fast-retry-count')).toEqual([
+      'SELECT COUNT(1) AS count FROM sys_invocation_state WHERE retry_count >= 5 AND last_failure IS NOT NULL',
+    ]);
   });
 
   it('compares recent completions with what each handler has due, running and retained', async () => {
