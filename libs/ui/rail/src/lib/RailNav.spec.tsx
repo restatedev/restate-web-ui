@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { RailNav, type RailNavGroup } from './RailNav';
+import { RailNav, RailNavPicker, type RailNavGroup } from './RailNav';
 
 function groupOf(count: number): RailNavGroup {
   return {
@@ -207,5 +207,44 @@ describe('RailNav', () => {
       expect(shownLabels()).toContain('Running');
       expect(shownLabels()).not.toContain('Paused');
     });
+  });
+});
+
+describe('RailNavPicker', () => {
+  it('checks an “all” item whose id is empty', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <RailNavPicker
+          aria-label="Service"
+          selectedId=""
+          groups={[
+            {
+              id: 'services',
+              title: 'Services',
+              items: [
+                { id: '', label: 'All services', href: '?' },
+                { id: 'Cart', label: 'Cart', href: '?service=Cart' },
+              ],
+            },
+          ]}
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      screen.getByRole('button', { name: 'Service: All services' }),
+    );
+
+    expect(
+      screen
+        .getByRole('menuitemradio', { name: 'All services' })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(
+      screen
+        .getByRole('menuitemradio', { name: 'Cart' })
+        .getAttribute('aria-checked'),
+    ).toBe('false');
   });
 });

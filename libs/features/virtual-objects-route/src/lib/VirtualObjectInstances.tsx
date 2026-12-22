@@ -97,7 +97,7 @@ const COLUMNS: PanelTableColumn<ColumnId>[] = [
     id: 'key',
     name: 'Key',
     isRowHeader: true,
-    defaultWidth: '1fr',
+    defaultWidth: '2fr',
     minWidth: 150,
   },
   {

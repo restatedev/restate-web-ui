@@ -65,9 +65,6 @@
       "path": "../invocations-route/tsconfig.lib.json"
     },
     {
-      "path": "../invocation-route/tsconfig.lib.json"
-    },
-    {
       "path": "../../data-access/admin-api-hooks/tsconfig.lib.json"
     },
     {
@@ -78,6 +75,12 @@
     },
     {
       "path": "../../util/snapshot-time/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/dropdown/tsconfig.lib.json"
+    },
+    {
+      "path": "../invocation-route/tsconfig.lib.json"
     },
     {
       "path": "../../util/panel/tsconfig.lib.json"

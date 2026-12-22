@@ -44,8 +44,10 @@ export {
 } from './lib/objectListNav';
 export { StateEntryRows, type StateEntryRowsProps } from './lib/StateEntryRows';
 export {
+  StateMenuItems,
   StateRowActions,
   type StateRowActionsProps,
+  useStateAction,
 } from './lib/StateRowActions';
 export {
   expandedRowIds,

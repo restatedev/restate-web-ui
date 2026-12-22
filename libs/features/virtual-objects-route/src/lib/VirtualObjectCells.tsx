@@ -54,7 +54,7 @@ export function LastActivityContent({ row }: { row: VirtualObjectRow }) {
     );
   }
   return row.isPastRetention ? (
-    <HoverTooltip content="Restate has no invocations of this object on record. Its state stays until you delete it.">
+    <HoverTooltip content="Restate has no exclusive handler invocations of this object on record. Its state stays until you delete it.">
       <span className={s.pastRetention()}>Past retention</span>
     </HoverTooltip>
   ) : (

@@ -28,12 +28,7 @@ export function StateRowKey({ children }: StateRowKeyProps) {
   const s = styles();
   return (
     <div className={s.root()}>
-      <Button
-        slot="chevron"
-        variant="icon"
-        aria-label="Show state"
-        className={s.chevron()}
-      >
+      <Button slot="chevron" variant="icon" className={s.chevron()}>
         <Icon name={IconName.ChevronRight} className={s.chevronIcon()} />
       </Button>
       <div className={s.content()}>{children}</div>

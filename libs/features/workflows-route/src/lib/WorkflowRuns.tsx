@@ -2,7 +2,6 @@ import {
   useFindWorkflowRuns,
   useServiceCatalog,
 } from '@restate/data-access-admin-api-hooks';
-import { Actions } from '@restate/features-invocation-route';
 import {
   INVOCATION_TABLE_COLUMN_CONFIG,
   InvocationTableCell,
@@ -72,6 +71,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Key } from 'react-aria-components';
 import { Form, useNavigate, useSearchParams } from 'react-router';
 import { useWorkflowRunList } from './useWorkflowRunList';
+import { WorkflowRunActions } from './WorkflowRunActions';
 import {
   createWorkflowIdFilter,
   readWorkflowFilters,
@@ -120,7 +120,7 @@ const COLUMNS = [
     id: 'identity',
     name: 'Workflow run',
     isRowHeader: true,
-    defaultWidth: '1fr',
+    defaultWidth: '2fr',
     minWidth: 180,
   },
   {
@@ -574,7 +574,7 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                         case 'actions':
                           return (
                             <Cell align="top" overflow="visible">
-                              <Actions invocation={invocation} />
+                              <WorkflowRunActions row={row} />
                             </Cell>
                           );
                         case 'identity':

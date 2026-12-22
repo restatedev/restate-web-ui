@@ -362,7 +362,7 @@ export function RailNavPicker({
           <DropdownSection key={group.id} title={group.title}>
             <DropdownMenu
               selectable
-              selectedItems={selectedId ? [selectedId] : []}
+              selectedItems={selectedId === undefined ? [] : [selectedId]}
               onSelect={onSelect}
             >
               {group.items.map((item) => (

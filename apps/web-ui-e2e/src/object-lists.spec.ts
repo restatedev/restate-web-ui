@@ -84,7 +84,7 @@ test('arrow keys move between an object and its expanded state', async ({
   await page.goto('/ui/virtual-objects?service=acme.Cart');
   const object = page.getByRole('row').filter({ hasText: 'cart.1' });
   const entry = page.getByRole('row').filter({ hasText: 'total' });
-  await object.getByRole('button', { name: 'Show state' }).click();
+  await object.getByRole('button', { name: /^Expand/ }).click();
   await expect(entry).toBeVisible();
   await object.focus();
   await page.keyboard.press('ArrowDown');
