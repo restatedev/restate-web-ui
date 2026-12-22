@@ -2,7 +2,7 @@ import type { SidebarLocation, SidebarSubItem } from '@restate/ui-layout';
 import { SidebarNavItem } from '@restate/ui-layout';
 import { Scope } from '@restate/features-vqueue-ui';
 import { IconName } from '@restate/ui-icons';
-import { HoverTooltip } from '@restate/ui-tooltip';
+import { HoverTooltip, TruncateMiddle } from '@restate/ui-tooltip';
 import {
   formatWorkflowRunIdentity,
   workflowRunHref,
@@ -79,8 +79,8 @@ function WorkflowRunSidebarLabel({
         )}
         <span className="min-w-0 flex-1 truncate">{identity.service}</span>
         <span className="shrink-0 text-subtle">/</span>
-        <span className="max-w-24 shrink-0 truncate font-mono">
-          {identity.id}
+        <span className="flex max-w-24 shrink-0 font-mono">
+          <TruncateMiddle text={identity.id} start={4} end={5} />
         </span>
       </span>
     </HoverTooltip>

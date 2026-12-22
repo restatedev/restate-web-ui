@@ -66,4 +66,20 @@ describe('VirtualObjectInstanceTarget', () => {
     ).toBe('/objects/Counter/user-1');
     expect(container.querySelectorAll('.lucide-chevron-right')).toHaveLength(2);
   });
+
+  it('keeps the end of a long key', () => {
+    render(
+      <MemoryRouter>
+        <VirtualObjectInstanceTarget
+          identity={{
+            service: 'Counter',
+            key: '7714f07a-5fce-46d5-979e-a6ba8b655411',
+          }}
+          density="tight"
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('55411')).toBeTruthy();
+  });
 });

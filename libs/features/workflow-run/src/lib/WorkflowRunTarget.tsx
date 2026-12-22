@@ -9,6 +9,7 @@ import {
 import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
 import {
+  TruncateMiddle,
   TruncateTooltipTrigger,
   TruncateWithTooltip,
 } from '@restate/ui-tooltip';
@@ -151,7 +152,13 @@ export function WorkflowRunTarget({
             className={workflowId()}
           >
             <Icon name={IconName.Workflow} className={icon()} />
-            <TruncateTooltipTrigger>{id || <>&nbsp;</>}</TruncateTooltipTrigger>
+            {id ? (
+              <span className="flex min-w-0">
+                <TruncateMiddle text={id} monospace={showService} />
+              </span>
+            ) : (
+              <>&nbsp;</>
+            )}
             {href && (
               <Icon
                 name={IconName.ChevronRight}
