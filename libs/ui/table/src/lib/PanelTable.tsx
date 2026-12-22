@@ -505,9 +505,14 @@ function PanelTableView<
     measureWidths,
   ]);
 
-  const [rowsKey, setRowsKey] = useState(listKey);
-  if (!isLoading && rowsKey !== listKey) {
-    setRowsKey(listKey);
+  const [bodyState, setBodyState] = useState({ listKey, isHeld, key: 0 });
+  if (bodyState.listKey !== listKey || bodyState.isHeld !== isHeld) {
+    const hasLoadedNewList = bodyState.isHeld && bodyState.listKey !== listKey;
+    setBodyState({
+      listKey,
+      isHeld,
+      key: hasLoadedNewList ? bodyState.key + 1 : bodyState.key,
+    });
   }
 
   const shownListKey = useRef(listKey);
@@ -809,7 +814,7 @@ function PanelTableView<
   const dataTable = (
     <AriaTable
       aria-label={ariaLabel}
-      key={bodyKey ?? rowsKey}
+      key={bodyKey ?? bodyState.key}
       selectionMode={selectionMode}
       selectedKeys={selectedKeys}
       disabledKeys={disabledKeys}
@@ -857,7 +862,7 @@ function PanelTableView<
         dataTable
       ) : (
         <FlatTable
-          key={bodyKey ?? rowsKey}
+          key={bodyKey ?? bodyState.key}
           aria-label={ariaLabel}
           items={items}
           columns={columns}

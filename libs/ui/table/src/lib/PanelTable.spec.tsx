@@ -2771,6 +2771,17 @@ describe('PanelTable while loading', () => {
     expect(screen.getByText('a')).not.toBe(row);
   });
 
+  it('changes the rows in place when the other list needs no load, so Back can restore the scroll position', () => {
+    const { rerender } = render(table(['a'], { listKey: 'orders' }));
+    const row = screen.getByText('a');
+    rerender(table(['a'], { listKey: 'carts' }));
+    expect(screen.getByText('a')).toBe(row);
+
+    rerender(table(['a'], { listKey: 'carts', isLoading: true }));
+    rerender(table(['a'], { listKey: 'carts' }));
+    expect(screen.getByText('a')).toBe(row);
+  });
+
   it('keeps the empty state between two empty lists', () => {
     const { rerender } = render(table([]));
     const empty = screen.getByText('Nothing here');
