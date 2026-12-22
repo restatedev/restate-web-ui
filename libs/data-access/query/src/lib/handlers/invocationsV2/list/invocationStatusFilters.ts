@@ -230,18 +230,7 @@ export function fieldFilterClause(
     source.type === 'invocation' ? 'sys_invocation' : 'sys_invocation_status';
   const tableField = getInvocationListFieldOnTable(filter.field, table);
   if (!tableField) return undefined;
-  const column = `${source.alias}.${tableField.column}`;
-  const clause = filterToSql(filter, column);
-  if (
-    filter.field === 'deployment' &&
-    clause &&
-    (filter.operation === 'NOT_EQUALS' || filter.operation === 'NOT_IN')
-  ) {
-    // SQL excludes NULL from negative comparisons. A NULL deployment means
-    // "not pinned", so it should match NOT_EQUALS and NOT_IN filters.
-    return `(${clause} OR ${column} IS NULL)`;
-  }
-  return clause;
+  return filterToSql(filter, `${source.alias}.${tableField.column}`);
 }
 
 export function invocationStatusColumnName(field: InvocationListField) {

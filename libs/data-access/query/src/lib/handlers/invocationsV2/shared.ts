@@ -213,6 +213,20 @@ export function sqlStringList(values: string[]): string {
   return values.map(sqlString).join(', ');
 }
 
+const FIELDS_THAT_ALWAYS_HAVE_A_VALUE = new Set([
+  'target_service_name',
+  'target_service_ty',
+  'target_handler_name',
+  'invoked_by',
+  'stage',
+]);
+
+function orIsNull(clause: string, filter: FilterItem, column: string) {
+  return FIELDS_THAT_ALWAYS_HAVE_A_VALUE.has(filter.field)
+    ? clause
+    : `(${clause} OR ${column} IS NULL)`;
+}
+
 export function filterToSql(
   filter: FilterItem,
   column: string,
@@ -222,11 +236,19 @@ export function filterToSql(
       case 'EQUALS':
         return `${column} = ${sqlString(filter.value ?? '')}`;
       case 'NOT_EQUALS':
-        return `${column} != ${sqlString(filter.value ?? '')}`;
+        return orIsNull(
+          `${column} != ${sqlString(filter.value ?? '')}`,
+          filter,
+          column,
+        );
       case 'CONTAINS':
         return `${column} LIKE ${sqlString(`%${filter.value ?? ''}%`)}`;
       case 'NOT_CONTAINS':
-        return `${column} NOT LIKE ${sqlString(`%${filter.value ?? ''}%`)}`;
+        return orIsNull(
+          `${column} NOT LIKE ${sqlString(`%${filter.value ?? ''}%`)}`,
+          filter,
+          column,
+        );
       case 'IS NULL':
         return `${column} IS NULL`;
       case 'IS NOT NULL':
@@ -237,7 +259,10 @@ export function filterToSql(
     if (filter.value.length === 0) {
       return filter.operation === 'IN' ? 'FALSE' : 'TRUE';
     }
-    return `${column} ${filter.operation === 'IN' ? 'IN' : 'NOT IN'} (${sqlStringList(filter.value)})`;
+    const values = sqlStringList(filter.value);
+    return filter.operation === 'IN'
+      ? `${column} IN (${values})`
+      : orIsNull(`${column} NOT IN (${values})`, filter, column);
   }
   if (filter.type === 'NUMBER') {
     const operator = {

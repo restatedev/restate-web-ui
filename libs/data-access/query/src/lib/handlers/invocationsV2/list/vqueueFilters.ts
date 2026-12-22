@@ -107,18 +107,8 @@ export function vqueueFilterClauses(
       features,
     );
     if (!tableField) return [];
-    const column = `${alias}.${tableField.column}`;
-    const clause = filterToSql(filter, column);
-    if (!clause) return [];
-    if (
-      filter.field === 'deployment' &&
-      (filter.operation === 'NOT_IN' || filter.operation === 'NOT_EQUALS')
-    ) {
-      // SQL excludes NULL from negative comparisons. A NULL deployment means
-      // "not pinned", so it should match NOT_EQUALS and NOT_IN filters.
-      return [`(${clause} OR ${column} IS NULL)`];
-    }
-    return [clause];
+    const clause = filterToSql(filter, `${alias}.${tableField.column}`);
+    return clause ? [clause] : [];
   });
 }
 

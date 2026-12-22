@@ -141,6 +141,10 @@ every partition. `transitioned_at` requires the complete selected population to
 come from VQueues, unless the server has the stage columns below; otherwise it
 is rejected for invocation-owned filters.
 
+"Is not" and "does not contain" keep invocations without a value: SQL drops
+NULL from `!=`, `NOT IN` and `NOT LIKE`, so `filterToSql` adds
+`OR <column> IS NULL` unless every invocation has the field.
+
 ### Bulk actions
 
 Batch actions with an ID filter hydrate the IDs and recheck all predicates.
