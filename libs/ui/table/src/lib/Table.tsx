@@ -261,13 +261,14 @@ export function TableBody<T extends object>({
   emptyPlaceholder,
   numOfRows,
   hasLoadingLeadingCell,
+  areLoadingRowsHidden,
   ...props
 }: TableBodyProps<T>) {
   return (
     <AriaTableBody
       {...props}
       {...tableBodyKeyProps}
-      dependencies={[...dependencies, error, isLoading]}
+      dependencies={[...dependencies, error, isLoading, areLoadingRowsHidden]}
       renderEmptyState={() => {
         return (
           <div
@@ -285,6 +286,7 @@ export function TableBody<T extends object>({
           loadingColumns={loadingColumns}
           numOfRows={numOfRows}
           hasLoadingLeadingCell={hasLoadingLeadingCell}
+          areLoadingRowsHidden={areLoadingRowsHidden}
         />
       ) : (
         children

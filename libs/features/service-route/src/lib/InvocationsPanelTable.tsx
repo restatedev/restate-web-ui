@@ -140,6 +140,7 @@ export function InvocationsPanelTable({
           setSortParams(invocationSortFromHeader(descriptor))
         }
         items={tableItems}
+        listKey={JSON.stringify(list.queryKey)}
         isLoading={list.isPending || isRefreshing}
         error={error}
         numOfRows={6}

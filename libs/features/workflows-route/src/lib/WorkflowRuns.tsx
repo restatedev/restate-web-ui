@@ -447,7 +447,6 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
               <SnapshotTimeProvider lastSnapshot={list.dataUpdatedAt}>
                 <InvocationTableLookContext.Provider value="compact">
                   <PanelTable
-                    key={columnSet}
                     aria-label="Workflow runs"
                     columns={columns}
                     columnWidthsStorageKey={`${columnSet}-user-col-widths-v3`}
@@ -461,6 +460,7 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                       )
                     }
                     items={tableItems}
+                    listKey={JSON.stringify(list.queryKey)}
                     disabledKeys={list.bannerIds}
                     rowDataAttributes={list.rowDataAttributes}
                     allowColumnSelection
@@ -558,6 +558,25 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                         />
                       )
                     }
+                    footer={
+                      (rows.length > 0 || loadMoreState) && (
+                        <div role="status" className={s.footer()}>
+                          <span>
+                            <span className={s.footerCount()}>
+                              {formatNumber(rows.length)}
+                            </span>{' '}
+                            {rows.length === 1 ? 'run' : 'runs'}
+                            {loadMoreState && ' loaded'}
+                          </span>
+                          {loadMoreState && (
+                            <LoadMoreButton
+                              state={loadMoreState}
+                              onLoadMore={loadNextPage}
+                            />
+                          )}
+                        </div>
+                      )
+                    }
                     renderCell={(row, column) => {
                       if (isBatchBannerRow(row)) {
                         return (
@@ -604,23 +623,6 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                   />
                 </InvocationTableLookContext.Provider>
               </SnapshotTimeProvider>
-              {(rows.length > 0 || loadMoreState) && (
-                <div role="status" className={s.footer()}>
-                  <span>
-                    <span className={s.footerCount()}>
-                      {formatNumber(rows.length)}
-                    </span>{' '}
-                    {rows.length === 1 ? 'run' : 'runs'}
-                    {loadMoreState && ' loaded'}
-                  </span>
-                  {loadMoreState && (
-                    <LoadMoreButton
-                      state={loadMoreState}
-                      onLoadMore={loadNextPage}
-                    />
-                  )}
-                </div>
-              )}
             </ContentPanelSection>
           </RailMain>
         </RailLayout>

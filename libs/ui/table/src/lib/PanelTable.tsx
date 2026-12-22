@@ -5,6 +5,7 @@ import {
   ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -25,6 +26,11 @@ import type {
   Key,
   SortDescriptor,
 } from 'react-aria-components';
+import { useHeldWhileLoading } from '@restate/ui-loading';
+import {
+  SnapshotTimeProvider,
+  useSnapshotTime,
+} from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
 import {
   createPath,
@@ -107,6 +113,7 @@ export interface PanelTableProps<
   getRowHref?: (id: Key) => To | undefined;
   columns: PanelTableColumn<TColId>[];
   items: T[];
+  listKey?: string;
   isLoading?: boolean;
   error?: Error | null;
   numOfRows?: number;
@@ -130,6 +137,7 @@ export interface PanelTableProps<
   bodyHeadingHeight?: number;
   bodyContainerClassName?: string;
   caption?: ReactNode;
+  footer?: ReactNode;
 }
 
 const SELECTION_WIDTH = 36;
@@ -189,18 +197,50 @@ const styles = tv({
   },
 });
 
+type PanelTableViewProps<
+  T extends { id: string },
+  C extends string,
+> = PanelTableProps<T, C> & {
+  areLoadingRowsHidden: boolean;
+  isHeld: boolean;
+};
+
 export function PanelTable<T extends { id: string }, C extends string = string>(
   props: PanelTableProps<T, C>,
 ) {
-  const { getRowHref, columnWidthsStorageKey } = props;
-  return getRowHref ? (
-    <RoutedTable
-      key={columnWidthsStorageKey}
-      {...props}
-      getRowHref={getRowHref}
-    />
-  ) : (
-    <PanelTableView key={columnWidthsStorageKey} {...props} />
+  const snapshotTime = useSnapshotTime();
+  const { value, isHeld, isSlow } = useHeldWhileLoading(
+    { props, snapshotTime },
+    Boolean(props.isLoading),
+  );
+  const viewProps: PanelTableViewProps<T, C> = {
+    ...(isHeld
+      ? {
+          ...value.props,
+          sortDescriptor: props.sortDescriptor,
+          onSortChange: props.onSortChange,
+          selectedKeys: props.selectedKeys,
+          onSelectionChange: undefined,
+          toolbar: props.toolbar,
+        }
+      : props),
+    areLoadingRowsHidden: !isSlow,
+    isHeld,
+  };
+  const { getRowHref, columnWidthsStorageKey } = viewProps;
+
+  return (
+    <SnapshotTimeProvider lastSnapshot={value.snapshotTime}>
+      {getRowHref ? (
+        <RoutedTable
+          key={columnWidthsStorageKey}
+          {...viewProps}
+          getRowHref={getRowHref}
+        />
+      ) : (
+        <PanelTableView key={columnWidthsStorageKey} {...viewProps} />
+      )}
+    </SnapshotTimeProvider>
   );
 }
 
@@ -208,7 +248,7 @@ function RoutedTable<T extends { id: string }, C extends string>({
   getRowHref,
   onRowAction,
   ...props
-}: PanelTableProps<T, C> & { getRowHref: (id: Key) => To | undefined }) {
+}: PanelTableViewProps<T, C> & { getRowHref: (id: Key) => To | undefined }) {
   const navigate = useNavigate();
   const base = useHref('/');
   const { pathname } = useLocation();
@@ -267,6 +307,7 @@ function PanelTableView<
   columnSelection,
   captureModifier,
   items,
+  listKey,
   renderCell,
   renderChildRows,
   canExpandRow,
@@ -288,6 +329,8 @@ function PanelTableView<
   defaultExpandedKeys,
   onExpandedChange,
   isLoading,
+  areLoadingRowsHidden,
+  isHeld,
   error,
   numOfRows,
   emptyPlaceholder,
@@ -301,8 +344,9 @@ function PanelTableView<
   bodyHeadingHeight = 36,
   bodyContainerClassName,
   caption,
+  footer,
   ...ariaProps
-}: PanelTableProps<T, TColId> & {
+}: PanelTableViewProps<T, TColId> & {
   captureModifier?: (event: React.MouseEvent | React.KeyboardEvent) => void;
 }) {
   const localSelection = allowColumnSelection && !columnSelection;
@@ -460,6 +504,25 @@ function PanelTableView<
     headerColumns,
     measureWidths,
   ]);
+
+  const [rowsKey, setRowsKey] = useState(listKey);
+  if (!isLoading && rowsKey !== listKey) {
+    setRowsKey(listKey);
+  }
+
+  const shownListKey = useRef(listKey);
+  useLayoutEffect(() => {
+    if (shownListKey.current === listKey) return;
+    shownListKey.current = listKey;
+    if (!stickyHeaderScrollEl || !dataTableScrollEl) return;
+    const hiddenHeight =
+      stickyHeaderScrollEl.getBoundingClientRect().bottom -
+      dataTableScrollEl.getBoundingClientRect().top -
+      bodyHeadingHeight;
+    if (hiddenHeight > 0) {
+      window.scrollBy({ top: -hiddenHeight, behavior: 'instant' });
+    }
+  }, [listKey, stickyHeaderScrollEl, dataTableScrollEl, bodyHeadingHeight]);
 
   const resizeStartWidths = useRef<Map<Key, number>>(new Map());
 
@@ -746,7 +809,7 @@ function PanelTableView<
   const dataTable = (
     <AriaTable
       aria-label={ariaLabel}
-      key={bodyKey}
+      key={bodyKey ?? rowsKey}
       selectionMode={selectionMode}
       selectedKeys={selectedKeys}
       disabledKeys={disabledKeys}
@@ -775,6 +838,7 @@ function PanelTableView<
         numOfRows={numOfRows}
         emptyPlaceholder={emptyPlaceholder}
         hasLoadingLeadingCell
+        areLoadingRowsHidden={areLoadingRowsHidden}
       >
         {renderBodyRow}
       </TableBody>
@@ -793,7 +857,7 @@ function PanelTableView<
         dataTable
       ) : (
         <FlatTable
-          key={bodyKey}
+          key={bodyKey ?? rowsKey}
           aria-label={ariaLabel}
           items={items}
           columns={columns}
@@ -893,7 +957,9 @@ function PanelTableView<
           </AriaToolbar>
         </div>
       )}
-      {caption}
+      <div className="contents" inert={isHeld}>
+        {caption}
+      </div>
       <ScrollEdgeFades
         scrollElement={scrollEdgesElement}
         contentKey={columnWidths}
@@ -901,6 +967,7 @@ function PanelTableView<
         <div
           ref={setDataTableScrollEl}
           data-panel-table-body-scroll
+          inert={isHeld}
           onClickCapture={captureModifier}
           onPointerDownCapture={captureModifier}
           onKeyDownCapture={captureModifier}
@@ -914,6 +981,9 @@ function PanelTableView<
           )}
         </div>
       </ScrollEdgeFades>
+      <div className="contents" inert={isHeld}>
+        {!(isLoading && areLoadingRowsHidden) && footer}
+      </div>
     </>
   );
 }

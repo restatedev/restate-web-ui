@@ -62,6 +62,9 @@
       "path": "../../util/styles/tsconfig.lib.json"
     },
     {
+      "path": "../../util/snapshot-time/tsconfig.lib.json"
+    },
+    {
       "path": "../../util/intl/tsconfig.lib.json"
     },
     {

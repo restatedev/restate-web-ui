@@ -461,7 +461,6 @@ export function VirtualObjectInstances({
               <SnapshotTimeProvider lastSnapshot={list.dataUpdatedAt}>
                 <InvocationTableLookContext.Provider value="compact">
                   <PanelTable
-                    key={columnSet}
                     aria-label="Virtual Objects"
                     columns={columns}
                     columnWidthsStorageKey={`${columnSet}-user-col-widths-v3`}
@@ -470,6 +469,7 @@ export function VirtualObjectInstances({
                       changeSort(toVirtualObjectSort(descriptor))
                     }
                     items={tableItems}
+                    listKey={JSON.stringify(list.queryKey)}
                     disabledKeys={list.bannerIds}
                     rowDataAttributes={list.rowDataAttributes}
                     allowColumnSelection
@@ -559,6 +559,37 @@ export function VirtualObjectInstances({
                         />
                       )
                     }
+                    footer={
+                      rows.length > 0 && (
+                        <div role="status" className={s.footer()}>
+                          {(error || list.isIncomplete) && (
+                            <span className={s.loadError()}>
+                              Couldn’t load all instances
+                              <Button
+                                variant="secondary"
+                                size="xs"
+                                onClick={() => void refetch()}
+                              >
+                                Retry
+                              </Button>
+                            </span>
+                          )}
+                          <span>
+                            <span className={s.footerCount()}>
+                              {formatNumber(rows.length)}
+                            </span>{' '}
+                            {rows.length === 1 ? 'instance' : 'instances'}
+                            {loadMoreState && ' loaded'}
+                          </span>
+                          {loadMoreState && (
+                            <LoadMoreButton
+                              state={loadMoreState}
+                              onLoadMore={loadNextPage}
+                            />
+                          )}
+                        </div>
+                      )
+                    }
                     renderCell={(row, column) => {
                       if (isBatchBannerRow(row)) {
                         return (
@@ -624,35 +655,6 @@ export function VirtualObjectInstances({
                   />
                 </InvocationTableLookContext.Provider>
               </SnapshotTimeProvider>
-              {rows.length > 0 && (
-                <div role="status" className={s.footer()}>
-                  {(error || list.isIncomplete) && (
-                    <span className={s.loadError()}>
-                      Couldn’t load all instances
-                      <Button
-                        variant="secondary"
-                        size="xs"
-                        onClick={() => void refetch()}
-                      >
-                        Retry
-                      </Button>
-                    </span>
-                  )}
-                  <span>
-                    <span className={s.footerCount()}>
-                      {formatNumber(rows.length)}
-                    </span>{' '}
-                    {rows.length === 1 ? 'instance' : 'instances'}
-                    {loadMoreState && ' loaded'}
-                  </span>
-                  {loadMoreState && (
-                    <LoadMoreButton
-                      state={loadMoreState}
-                      onLoadMore={loadNextPage}
-                    />
-                  )}
-                </div>
-              )}
             </ContentPanelSection>
           </RailMain>
         </RailLayout>
