@@ -129,6 +129,10 @@ import {
 } from './referencedInvocations';
 import { Retention } from '@restate/features-invocation-ui';
 import {
+  hasRemovedJournal,
+  JournalRemovedMessage,
+} from './JournalRemovedMessage';
+import {
   COMPACT_DETAIL,
   useJournalDetail,
   type JournalDetail,
@@ -590,14 +594,7 @@ export function JournalV2({
   const shownProblemRows = journalProblems.navigableRows;
   const activeProblemIndex = journalProblems.activeProblemIndex;
   const activeProblemPosition = journalProblems.activeProblemPosition;
-  // The server returns an empty `entries` array when the journal has been
-  // purged (or was never written). Detect this once everything has loaded so
-  // we can surface a "Journal was purged" message instead of an empty pane.
-  const isJournalEmpty =
-    !isPending[invocationId] &&
-    !invocationApiError &&
-    Boolean(journalAndInvocationData) &&
-    (journalAndInvocationData?.journal?.entries?.length ?? 0) === 0;
+  const isJournalRemoved = hasRemovedJournal(journalAndInvocationData);
 
   const rowKeys = useMemo(
     () => getRowKeys(entriesWithoutInput),
@@ -1049,30 +1046,34 @@ export function JournalV2({
             >
               {withTimeline && (
                 <ContentPanelToolbar variant="split" className="relative">
-                  <JournalProblemsBar
-                    isProblemsOnly={journalProblems.isProblemsOnly}
-                    onModeChange={journalProblems.setProblemsOnly}
-                    problemTotal={journalProblems.problemTotal}
-                    problemStats={journalProblems.problemStats}
-                    find={journalProblems.findText}
-                    onFindChange={journalProblems.setFindText}
-                    matchCount={journalProblems.matchCount}
-                    navigableTotal={shownProblemRows.length}
-                    announcement={journalProblems.announcement}
-                    checkProgress={journalProblems.childCheck.progress}
-                    checkLimit={journalProblems.childCheck.limit}
-                    onPrevious={goToPreviousProblem}
-                    onNext={goToNextProblem}
-                  />
-                  <div className="z-10 ml-auto flex flex-row items-center justify-end gap-1 self-end rounded-lg bg-linear-to-l from-canvas via-canvas to-canvas/5 max-md:pb-1 md:pl-10">
-                    <JournalDetailToggle
-                      availableCategories={journalDetail.availableCategories}
-                      selectedCategories={journalDetail.selectedCategories}
-                      isCompact={journalDetail.isCompact}
-                      onCompact={journalDetail.setCompact}
-                      onDetailed={journalDetail.setDetailed}
-                      onChange={journalDetail.setSelection}
+                  {!isJournalRemoved && (
+                    <JournalProblemsBar
+                      isProblemsOnly={journalProblems.isProblemsOnly}
+                      onModeChange={journalProblems.setProblemsOnly}
+                      problemTotal={journalProblems.problemTotal}
+                      problemStats={journalProblems.problemStats}
+                      find={journalProblems.findText}
+                      onFindChange={journalProblems.setFindText}
+                      matchCount={journalProblems.matchCount}
+                      navigableTotal={shownProblemRows.length}
+                      announcement={journalProblems.announcement}
+                      checkProgress={journalProblems.childCheck.progress}
+                      checkLimit={journalProblems.childCheck.limit}
+                      onPrevious={goToPreviousProblem}
+                      onNext={goToNextProblem}
                     />
+                  )}
+                  <div className="z-10 ml-auto flex flex-row items-center justify-end gap-1 self-end rounded-lg bg-linear-to-l from-canvas via-canvas to-canvas/5 max-md:pb-1 md:pl-10">
+                    {!isJournalRemoved && (
+                      <JournalDetailToggle
+                        availableCategories={journalDetail.availableCategories}
+                        selectedCategories={journalDetail.selectedCategories}
+                        isCompact={journalDetail.isCompact}
+                        onCompact={journalDetail.setCompact}
+                        onDetailed={journalDetail.setDetailed}
+                        onChange={journalDetail.setSelection}
+                      />
+                    )}
                     <ZoomControlsPortalTarget className="hidden md:flex" />
                     {breakCount > 0 && (
                       <CollapseIdleTimeToggle
@@ -1176,8 +1177,10 @@ export function JournalV2({
                   ref={journalRef}
                   className="relative flex min-h-0 flex-1 flex-col"
                 >
-                  {isJournalEmpty ? (
-                    <JournalPurgedMessage />
+                  {isJournalRemoved ? (
+                    <JournalRemovedMessage
+                      invocation={journalAndInvocationData}
+                    />
                   ) : (
                     <div className="relative isolate flex min-h-0 flex-1 flex-col font-mono text-0.5xs">
                       <div
@@ -1313,7 +1316,7 @@ export function JournalV2({
                     isEnabled={
                       isLive &&
                       !areAllInvocationsCompleted &&
-                      !isJournalEmpty &&
+                      !isJournalRemoved &&
                       hasJournalRows &&
                       !journalProblems.isProblemsOnly &&
                       !journalProblems.findText.trim()
@@ -2000,21 +2003,6 @@ const TimelineRow = memo(function TimelineRow({
     </div>
   );
 });
-
-function JournalPurgedMessage() {
-  return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-12 text-center">
-      <Icon name={IconName.Trash} size="lg" tone="subtle" />
-      <div className="text-sm font-medium text-secondary">
-        Journal was purged
-      </div>
-      <div className="max-w-md text-xs text-muted">
-        Entries for this invocation are no longer available — the journal
-        retention has elapsed or it was cleared.
-      </div>
-    </div>
-  );
-}
 
 const hiddenEntriesChipStyles = tv({
   base: 'inline-flex shrink-0 cursor-help items-center gap-1 rounded-md bg-tint px-1.5 py-0.5 font-sans text-xs font-normal text-muted tabular-nums',

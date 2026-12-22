@@ -51,12 +51,6 @@
       "path": "../../util/errors/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/empty-state/tsconfig.lib.json"
-    },
-    {
-      "path": "../../ui/breadcrumbs/tsconfig.lib.json"
-    },
-    {
       "path": "../../ui/section/tsconfig.lib.json"
     },
     {
@@ -66,7 +60,7 @@
       "path": "../../ui/form-field/tsconfig.lib.json"
     },
     {
-      "path": "../../util/panel/tsconfig.lib.json"
+      "path": "../../ui/breadcrumbs/tsconfig.lib.json"
     },
     {
       "path": "../../ui/notification/tsconfig.lib.json"
@@ -84,13 +78,19 @@
       "path": "../../util/render-window/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/content-panel/tsconfig.lib.json"
-    },
-    {
       "path": "../../ui/error/tsconfig.lib.json"
     },
     {
-      "path": "../../ui/link/tsconfig.lib.json"
+      "path": "../../ui/empty-state/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/content-panel/tsconfig.lib.json"
+    },
+    {
+      "path": "../explainers/tsconfig.lib.json"
+    },
+    {
+      "path": "../service-protocol/tsconfig.lib.json"
     },
     {
       "path": "../../ui/keyboard/tsconfig.lib.json"
@@ -111,19 +111,13 @@
       "path": "../vqueue-ui/tsconfig.lib.json"
     },
     {
-      "path": "../restate-context/tsconfig.lib.json"
+      "path": "../options/tsconfig.lib.json"
     },
     {
       "path": "../../ui/copy/tsconfig.lib.json"
     },
     {
       "path": "../../ui/badge/tsconfig.lib.json"
-    },
-    {
-      "path": "../options/tsconfig.lib.json"
-    },
-    {
-      "path": "../deployment/tsconfig.lib.json"
     },
     {
       "path": "../../ui/card/tsconfig.lib.json"
@@ -166,6 +160,18 @@
     },
     {
       "path": "../../data-access/admin-api-spec/tsconfig.lib.json"
+    },
+    {
+      "path": "../../util/panel/tsconfig.lib.json"
+    },
+    {
+      "path": "../../ui/link/tsconfig.lib.json"
+    },
+    {
+      "path": "../restate-context/tsconfig.lib.json"
+    },
+    {
+      "path": "../deployment/tsconfig.lib.json"
     },
     {
       "path": "../../ui/editor/tsconfig.lib.json"
