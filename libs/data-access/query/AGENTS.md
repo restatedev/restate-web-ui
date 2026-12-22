@@ -41,7 +41,7 @@ Find the IDs with one narrow query, then read the details by ID. Send separate q
 ## Slow queries
 
 - **List the stages you want.** `stage != 'finished'` reads all finished calls too.
-- **`ORDER BY … LIMIT 25` still reads everything that matches,** unless a V2 index has that order. On V2 the index helps only when enough rows match: a filter on a column outside the index (idempotency key, caller, service type) that matches almost nothing walks the whole index, 8-10 s.
+- **`ORDER BY … LIMIT 25` still reads everything that matches,** unless a V2 index has that order. On V2 the index helps only when enough rows match: a filter on a column outside the index (idempotency key, caller, service type) that matches almost nothing walks the whole index, 5-11 s. `ORDER BY CAST(created_at AS BIGINT)` scans the table instead, 0.3 s: use it only for filters that always match few rows.
 - **Pin the partition when you know the ID, or the scope or key.** These conditions narrow a scan:
 
   | Table                                    | V1                                   | V2 also                        |
@@ -51,9 +51,9 @@ Find the IDs with one narrow query, then read the details by ID. Send separate q
   | `sys_vqueue_meta`                        | `id`; `scope`                        | `scope IS NULL` + `lock_name`  |
   | `state`, `sys_promise`                   | `scope`; `scope IS NULL` + key       |                                |
 
-- **At most about 1,000 IDs in one `IN`.** On 1.8.2, planning 8,000 takes 1-4 s. Several smaller queries in parallel are faster.
+- **At most about 1,000 IDs in one `IN`.** On 1.8.2, planning 8,000 takes 1-4 s. `chunkIds` splits them into parallel queries, which are faster.
 - **Use `IN (SELECT …)` only with a `LIMIT` inside,** and only in `WHERE`: 1.8.1 can't plan it in `SELECT` or `CASE`. On 1.8.1 never put it on a `LIMIT` sample of `sys_vqueues`, because the server stalls.
-- **Aggregate on the server.** `sys_virtual_object_stats` has a row per object and handler: reading it to add up one number downloaded 65 MB.
+- **Aggregate on the server.** `sys_virtual_object_stats` has a row per object and handler: reading it to add up one number downloaded 65 MB. `sys_service_stats` had the same answer in 5 rows.
 - **Lists read `entry_lite_json`, never `entry_json`,** which holds whole inputs and outputs. Load a payload when the user opens it.
 - **Every poll needs an end.** Stop when the call is finished, also when an ID is gone or a row can't be shown, and slow down after an error instead of stopping.
 

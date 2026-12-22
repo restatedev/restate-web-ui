@@ -482,6 +482,42 @@ describe('VQueue queries on servers whose entries name their target', () => {
     `);
   });
 
+  it('scans for filters that match few finished rows instead of walking the V2 index', async () => {
+    const orderBy = async (
+      filters: Record<string, unknown>[],
+      requestHeaders: Record<string, string>,
+    ) => {
+      sql.length = 0;
+      await post(
+        '/v2/invocations',
+        { filters, sort: CREATED_SORT },
+        requestHeaders,
+      );
+      return sql[0]?.match(/ORDER BY .*/)?.[0];
+    };
+    const key = filter('idempotency_key', 'order-1');
+    const byScan = 'ORDER BY CAST(ss.created_at AS BIGINT) DESC NULLS LAST';
+    const byIndex = 'ORDER BY ss.created_at DESC NULLS LAST';
+
+    expect(await orderBy([key], V2_HEADERS)).toBe(byScan);
+    expect(await orderBy([filter('invoked_by_id', 'inv_1')], V2_HEADERS)).toBe(
+      byScan,
+    );
+    expect(
+      await orderBy([key, statuses(['running', 'failed'])], V2_HEADERS),
+    ).toBe(byScan);
+    expect(await orderBy([key, statuses(['running'])], V2_HEADERS)).toBe(
+      byIndex,
+    );
+    expect(await orderBy([key], V1_HEADERS)).toBe(byIndex);
+    expect(
+      await orderBy(
+        [{ ...key, operation: 'IS NOT NULL', value: undefined }],
+        V2_HEADERS,
+      ),
+    ).toBe(byIndex);
+  });
+
   const scopedSummary = async (
     scopeFilter: Record<string, unknown>,
     requestHeaders: Record<string, string>,

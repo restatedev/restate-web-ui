@@ -6,9 +6,10 @@ import {
   SERVICE_STATS,
   VIRTUAL_OBJECT_STATS,
   selectFromIndex,
+  sumEntriesFromStats,
   type IndexTable,
 } from '../../indexes/index.js';
-import type { QueryContext } from '../../shared.js';
+import { quoteSqlString, type QueryContext } from '../../shared.js';
 import { filterToSql, type InvocationFilterV2 } from '../shared.js';
 import {
   countStatsRows,
@@ -75,37 +76,89 @@ function pinnedValues(filters: InvocationFilterV2[], field: string) {
   return values?.filter((value): value is string => typeof value === 'string');
 }
 
+const SERVICE_STATS_COLUMNS = {
+  target_service_name: 'service_name',
+  target_handler_name: 'handler',
+} as const;
+
+const VIRTUAL_OBJECT_STATS_COLUMNS = {
+  target_service_ty: null,
+  target_service_name: 'service_name',
+  scope: 'scope',
+  target_service_key: 'key',
+  target_handler_name: 'handler',
+} as const;
+
+const SERVICE_STATS_SOURCE = statsSource({
+  table: SERVICE_STATS,
+  id: 'stats/services',
+  columns: SERVICE_STATS_COLUMNS,
+  isPinned: () => true,
+});
+
+function selectsOnlyVirtualObjects(filters: InvocationFilterV2[]) {
+  const types = pinnedValues(filters, 'target_service_ty');
+  return types?.length === 1 && types[0] === 'virtual_object';
+}
+
+async function selectVirtualObjectServiceStats(
+  context: QueryContext,
+  filters: InvocationFilterV2[],
+) {
+  const [statsRows, registered] = await Promise.all([
+    SERVICE_STATS_SOURCE.select(context, filters),
+    context.query('SELECT name, ty FROM sys_service', 'stats/service-types'),
+  ]);
+  const types = new Map(
+    (registered.rows as { name: string; ty: string }[]).map(({ name, ty }) => [
+      name,
+      ty,
+    ]),
+  );
+  const unregistered = [
+    ...new Set(
+      statsRows
+        .map(({ service_name }) => service_name)
+        .filter((service) => !types.has(service)),
+    ),
+  ];
+  if (unregistered.length > 0) {
+    const { rows } = await context.query(
+      `SELECT DISTINCT service_name FROM sys_virtual_object_stats WHERE service_name IN (${unregistered.map(quoteSqlString).join(', ')})`,
+      'stats/unregistered-virtual-objects',
+    );
+    for (const { service_name } of rows as { service_name: string }[]) {
+      types.set(service_name, 'virtual_object');
+    }
+  }
+  return statsRows.filter(
+    ({ service_name }) => types.get(service_name) === 'virtual_object',
+  );
+}
+
 const STATS_SOURCES = [
-  statsSource({
-    table: SERVICE_STATS,
-    id: 'stats/services',
-    columns: {
-      target_service_name: 'service_name',
-      target_handler_name: 'handler',
-    },
-    isPinned: () => true,
-  }),
+  SERVICE_STATS_SOURCE,
   statsSource({
     table: DEPLOYMENT_STATS,
     id: 'stats/deployments',
     columns: DEPLOYMENT_STATS_COLUMNS,
     isPinned: (filters) => pinnedValues(filters, 'deployment') !== undefined,
   }),
-  statsSource({
-    table: VIRTUAL_OBJECT_STATS,
-    id: 'stats/virtual-objects',
-    columns: {
-      target_service_ty: null,
-      target_service_name: 'service_name',
-      scope: 'scope',
-      target_service_key: 'key',
-      target_handler_name: 'handler',
-    },
-    isPinned: (filters) => {
-      const types = pinnedValues(filters, 'target_service_ty');
-      return types?.length === 1 && types[0] === 'virtual_object';
-    },
-  }),
+  {
+    columns: { ...SERVICE_STATS_COLUMNS, target_service_ty: null },
+    isPinned: selectsOnlyVirtualObjects,
+    select: selectVirtualObjectServiceStats,
+  },
+  {
+    columns: VIRTUAL_OBJECT_STATS_COLUMNS,
+    isPinned: selectsOnlyVirtualObjects,
+    select: (context: QueryContext, filters: InvocationFilterV2[]) =>
+      sumEntriesFromStats(context, VIRTUAL_OBJECT_STATS, {
+        by: ['service_name', 'handler', 'stage', 'status'],
+        where: statsWhere(VIRTUAL_OBJECT_STATS_COLUMNS, filters),
+        id: 'stats/virtual-objects',
+      }),
+  },
 ];
 
 type AnyStatsSource = (typeof STATS_SOURCES)[number];

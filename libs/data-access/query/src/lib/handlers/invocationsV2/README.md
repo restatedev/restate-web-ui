@@ -212,6 +212,14 @@ with `idempotency_key`) reads `sys_invocation_status WHERE effective_status IN
 Elsewhere the metadata subquery is faster (70-290 ms against 440-690 ms at
 1.57M invocations), so that scan is only the fallback.
 
+V2 finds the newest rows by walking an index in sort order and fetches each
+record to check a filter the index lacks. An idempotency key or caller ID
+matches few rows, so that walk reads the whole index: 5–11 s at 1.57M
+invocations. For these two filters the list sorts by `CAST(<sort> AS BIGINT)`,
+which V2 answers with a table scan in about 0.3 s. Filters that match many rows
+keep the index, and so do live statuses, whose index range is short (90 ms
+against 408 ms).
+
 `transitioned_at` then also sorts invocation-owned filters. It reads an index
 only with a status or stage condition, so the UI offers it only for views with
 a status filter. The list keeps `created_at`, so picking another status doesn't
@@ -330,7 +338,7 @@ Sampled is the default mode. Time bounds are applied before `LIMIT S`.
 
 ## Point APIs
 
-All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists are split into queries of at most 10,000 IDs (about 420 KB of SQL), so no `/query` body reaches the admin API's 2 MB limit.
+All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists are split into queries of at most 1,000 IDs: 1.8.2 plans long lists in quadratic time, so 8,000 IDs in one query took 0.8 s on V1 and 2.8–4.8 s on V2, and split 0.1–0.3 s.
 
 | API                                | Query shape                                                                           |
 | ---------------------------------- | ------------------------------------------------------------------------------------- |

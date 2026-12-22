@@ -34,10 +34,7 @@ const ROWS = [
   ['add', 'finished', 'succeeded', 9],
 ].map(([handler, stage, status, num_entries]) => ({
   service_name: 'Counter',
-  scope: null,
-  key: 'hot',
   handler,
-  kind: 'invocation',
   stage,
   status,
   num_entries,
@@ -47,6 +44,7 @@ type SummaryResponse = {
   mode: string;
   total: number;
   stageBuckets: { key: string; count: number }[];
+  serviceBuckets: { service: string }[];
 };
 
 describe('invocation summary from sys_virtual_object_stats', () => {
@@ -85,11 +83,12 @@ describe('invocation summary from sys_virtual_object_stats', () => {
     expect(body.total).toBe(5);
     expect(harness.sql).toMatchInlineSnapshot(`
       [
-        "SELECT service_name, scope, key, handler, kind, stage, status, num_entries
+        "SELECT service_name, handler, stage, status, SUM(num_entries) AS num_entries
       FROM sys_virtual_object_stats
       WHERE service_name = 'Counter'
         AND scope IS NULL
-        AND key = 'hot'",
+        AND key = 'hot'
+      GROUP BY service_name, handler, stage, status",
       ]
     `);
   });
@@ -118,11 +117,57 @@ describe('invocation summary from sys_virtual_object_stats', () => {
     ).toEqual({ inbox: 5, running: 1, suspended: 0, paused: 0, finished: 9 });
     expect(harness.sql).toMatchInlineSnapshot(`
       [
-        "SELECT service_name, scope, key, handler, kind, stage, status, num_entries
+        "SELECT service_name, handler, stage, status, SUM(num_entries) AS num_entries
       FROM sys_virtual_object_stats
       WHERE service_name = 'Counter'
         AND scope = 'a'
-        AND key = 'hot'",
+        AND key = 'hot'
+      GROUP BY service_name, handler, stage, status",
+      ]
+    `);
+  });
+
+  it('counts all virtual objects from the smaller service stats', async () => {
+    harness.setResponder((sql) => {
+      if (sql.includes('FROM sys_service_stats')) {
+        return ['Counter', 'Greeter', 'RemovedObject', 'RemovedService'].map(
+          (service_name) => ({
+            service_name,
+            handler: 'run',
+            stage: 'finished',
+            status: 'succeeded',
+            num_entries: 10,
+          }),
+        );
+      }
+      if (sql.includes('FROM sys_service')) {
+        return [
+          { name: 'Counter', ty: 'virtual_object' },
+          { name: 'Greeter', ty: 'service' },
+        ];
+      }
+      return [{ service_name: 'RemovedObject' }];
+    });
+
+    const response = await harness.post(
+      '/v2/invocations/summary',
+      { view: 'all', filters: OBJECT_FILTERS.slice(0, 1) },
+      INDEX_HEADERS,
+    );
+    const body = (await response.json()) as SummaryResponse;
+
+    expect(body.mode).toBe('exact');
+    expect(body.total).toBe(20);
+    expect(body.serviceBuckets.map(({ service }) => service)).toEqual([
+      'Counter',
+      'RemovedObject',
+    ]);
+    expect(harness.sql).toMatchInlineSnapshot(`
+      [
+        "SELECT service_name, handler, kind, stage, status, num_entries
+      FROM sys_service_stats",
+        "SELECT name, ty FROM sys_service",
+        "SELECT DISTINCT service_name FROM sys_virtual_object_stats WHERE service_name IN ('RemovedObject', 'RemovedService')",
       ]
     `);
   });

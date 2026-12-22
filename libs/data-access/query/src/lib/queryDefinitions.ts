@@ -188,7 +188,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Select terminal-status invocation candidates from the status table within a VQueue-planned invocations list. Workflow runs with a state filter start from the matching state: joined the other way round, the runs are kept in memory and big environments fail.',
     shape:
-      'SELECT id[, <sort>] FROM sys_invocation_status WHERE <status predicate> [AND <filters>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)] | Workflow runs with a state filter read FROM (SELECT service_name, service_key, scope FROM state WHERE service_name IN (…) AND (<key = ? AND value_utf8 filter> [OR …]) [GROUP BY service_name, service_key, scope HAVING BOOL_OR(<filter>) AND …]) JOIN sys_invocation_status ON <service, key and scope>',
+      'SELECT id[, <sort>] FROM sys_invocation_status WHERE <status predicate> [AND <filters>] [AND <sort> <=|>= ?] [ORDER BY <sort | CAST(<sort> AS BIGINT) on V2 with an idempotency key or caller ID> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)] | Workflow runs with a state filter read FROM (SELECT service_name, service_key, scope FROM state WHERE service_name IN (…) AND (<key = ? AND value_utf8 filter> [OR …]) [GROUP BY service_name, service_key, scope HAVING BOOL_OR(<filter>) AND …]) JOIN sys_invocation_status ON <service, key and scope>',
     tables: ['sys_invocation_status', 'state'],
   },
   'invocations-v2/candidates-from-vqueue-meta': {
@@ -406,6 +406,12 @@ export const QUERY_DEFINITIONS = {
       'SELECT deployment_id, service_name, stage, status, num_entries FROM sys_deployment_stats WHERE deployment_id IN (…) [AND <service filters>]',
     tables: ['sys_deployment_stats'],
   },
+  'stats/service-types': {
+    description:
+      'Read the type of every registered service, to add up the service stats of virtual objects only.',
+    shape: 'SELECT name, ty FROM sys_service',
+    tables: ['sys_service'],
+  },
   'stats/services': {
     description:
       'Read entry counts per service, handler, stage, and status from the service stats table.',
@@ -413,11 +419,18 @@ export const QUERY_DEFINITIONS = {
       'SELECT service_name, handler, kind, stage, status, num_entries FROM sys_service_stats [WHERE <service/handler filters>]',
     tables: ['sys_service_stats'],
   },
+  'stats/unregistered-virtual-objects': {
+    description:
+      'Find which services with stats, but without a deployment, are virtual objects.',
+    shape:
+      'SELECT DISTINCT service_name FROM sys_virtual_object_stats WHERE service_name IN (…)',
+    tables: ['sys_virtual_object_stats'],
+  },
   'stats/virtual-objects': {
     description:
-      'Read entry counts per virtual object, handler, stage, and status from the virtual object stats table for virtual-object-scoped summaries.',
+      'Add up entries per service, handler, stage, and status from the virtual object stats table for summaries with a scope or key filter.',
     shape:
-      'SELECT service_name, scope, key, handler, kind, stage, status, num_entries FROM sys_virtual_object_stats [WHERE <service/scope/key/handler filters>]',
+      'SELECT service_name, handler, stage, status, SUM(num_entries) FROM sys_virtual_object_stats WHERE <service/scope/key/handler filters> GROUP BY service_name, handler, stage, status',
     tables: ['sys_virtual_object_stats'],
   },
   'virtual-objects/queues': {
