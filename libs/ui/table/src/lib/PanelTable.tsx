@@ -3,6 +3,7 @@ import {
   CSSProperties,
   ReactElement,
   ReactNode,
+  RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -203,11 +204,13 @@ type PanelTableViewProps<
 > = PanelTableProps<T, C> & {
   areLoadingRowsHidden: boolean;
   isHeld: boolean;
+  shownListKey: RefObject<string | undefined>;
 };
 
 export function PanelTable<T extends { id: string }, C extends string = string>(
   props: PanelTableProps<T, C>,
 ) {
+  const shownListKey = useRef(props.listKey);
   const snapshotTime = useSnapshotTime();
   const { value, isHeld, isSlow } = useHeldWhileLoading(
     { props, snapshotTime },
@@ -226,6 +229,7 @@ export function PanelTable<T extends { id: string }, C extends string = string>(
       : props),
     areLoadingRowsHidden: !isSlow,
     isHeld,
+    shownListKey,
   };
   const { getRowHref, columnWidthsStorageKey } = viewProps;
 
@@ -331,6 +335,7 @@ function PanelTableView<
   isLoading,
   areLoadingRowsHidden,
   isHeld,
+  shownListKey,
   error,
   numOfRows,
   emptyPlaceholder,
@@ -515,11 +520,10 @@ function PanelTableView<
     });
   }
 
-  const shownListKey = useRef(listKey);
   useLayoutEffect(() => {
+    if (!stickyHeaderScrollEl || !dataTableScrollEl) return;
     if (shownListKey.current === listKey) return;
     shownListKey.current = listKey;
-    if (!stickyHeaderScrollEl || !dataTableScrollEl) return;
     const hiddenHeight =
       stickyHeaderScrollEl.getBoundingClientRect().bottom -
       dataTableScrollEl.getBoundingClientRect().top -
@@ -527,7 +531,13 @@ function PanelTableView<
     if (hiddenHeight > 0) {
       window.scrollBy({ top: -hiddenHeight, behavior: 'instant' });
     }
-  }, [listKey, stickyHeaderScrollEl, dataTableScrollEl, bodyHeadingHeight]);
+  }, [
+    listKey,
+    shownListKey,
+    stickyHeaderScrollEl,
+    dataTableScrollEl,
+    bodyHeadingHeight,
+  ]);
 
   const resizeStartWidths = useRef<Map<Key, number>>(new Map());
 

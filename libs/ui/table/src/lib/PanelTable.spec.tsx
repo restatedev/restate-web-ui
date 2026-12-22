@@ -2847,6 +2847,20 @@ describe('PanelTable while loading', () => {
       expect(window.scrollBy).toHaveBeenCalledTimes(2);
     });
 
+    it('starts a new list at its first row when its columns change too', () => {
+      const all = { listKey: 'all', columnWidthsStorageKey: 'all' };
+      const one = { listKey: 'one', columnWidthsStorageKey: 'one' };
+      const { rerender } = render(table(['orders'], all));
+
+      rerender(table(['carts'], one));
+      expect(window.scrollBy).toHaveBeenCalledTimes(1);
+
+      rerender(table([], { ...all, isLoading: true }));
+      expect(window.scrollBy).toHaveBeenCalledTimes(1);
+      rerender(table(['orders'], all));
+      expect(window.scrollBy).toHaveBeenCalledTimes(2);
+    });
+
     it('keeps the place when the same list refreshes', () => {
       const { rerender } = render(table(['orders'], { listKey: 'orders' }));
 
