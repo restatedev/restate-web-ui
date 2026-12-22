@@ -25,6 +25,7 @@ import {
 import { queryEntryFilterClauses } from '../list/queryEntryFilterClauses.js';
 import {
   invocationStatusSampleSize,
+  invocationStatusSemiJoinMode,
   readModeOfSources,
   semiJoinReadMode,
 } from '../list/semiJoinReadMode.js';
@@ -60,10 +61,16 @@ type CountableSourcePlan = Exclude<
 async function queryCountFromSysVqueues(
   context: QueryContext,
   query: SysVqueuesQueryPlan,
-  mode: ResolvedInvocationModeV2,
+  requestedMode: ResolvedInvocationModeV2,
 ): Promise<InvocationCountResult> {
+  const mode = invocationStatusSemiJoinMode(
+    context,
+    requestedMode,
+    query.invocationStatusFilters,
+  );
   const { entries, ...entryFilters } = await queryEntryFilterClauses(
     context,
+    mode,
     query.filters,
     query.statuses,
     context.features,
@@ -107,6 +114,7 @@ async function queryCountFromSysVqueues(
   return {
     count: Number(rows[0]?.count ?? 0),
     isPartial: mode.type === 'sampled' || Boolean(partial),
+    mode,
   };
 }
 
@@ -120,14 +128,15 @@ async function queryCountFromSysVqueueMetaAndSysVqueues(
     query.statuses,
     'vm',
   );
+  const readMode = semiJoinReadMode(context, mode, true);
   const { entries, ...entryFilters } = await queryEntryFilterClauses(
     context,
+    readMode,
     query.filters,
     query.statuses,
   );
   const queueId = `v.${entries.queueId}`;
   const unboundedSemiJoin = vqueueMetaSemiJoin(queueId, queuePredicates);
-  const readMode = semiJoinReadMode(context, mode, unboundedSemiJoin);
   const boundsQueues = readMode.type !== mode.type;
   const semiJoin = boundsQueues
     ? vqueueMetaSemiJoin(queueId, queuePredicates, VQUEUE_SERVICE_QUEUE_LIMIT)

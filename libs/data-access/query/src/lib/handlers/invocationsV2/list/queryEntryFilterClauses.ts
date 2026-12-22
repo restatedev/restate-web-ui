@@ -9,6 +9,7 @@ import {
   sqlStringList,
   type InvocationFilterV2,
   type InvocationStatusV2,
+  type ResolvedInvocationModeV2,
 } from '../shared.js';
 import { vqueueFilterClauses } from './vqueueFilters.js';
 
@@ -60,6 +61,7 @@ async function queryFirstAttemptIds(
 
 export async function queryEntryFilterClauses(
   context: QueryContext,
+  mode: ResolvedInvocationModeV2,
   filters: InvocationFilterV2[],
   statuses: readonly InvocationStatusV2[] | undefined,
   features?: ReadonlySet<string>,
@@ -70,7 +72,7 @@ export async function queryEntryFilterClauses(
       vqueueFilterClauses([filter], entries.table, 'v', features).map(
         (clause) =>
           ids.length > 0 && filter.field === 'deployment'
-            ? `(${clause} OR v.entry_id IN (${sqlStringList(ids)}))`
+            ? `(${clause} OR (v.deployment IS NULL AND v.entry_id IN (${sqlStringList(ids)})))`
             : clause,
       ),
     ),
@@ -88,6 +90,7 @@ export async function queryEntryFilterClauses(
     return clausesOn(entries);
   }
   const canLookUp =
+    mode.type === 'sampled' &&
     deployments.length === 1 &&
     (deployment.operation === 'IN' || deployment.operation === 'EQUALS');
   const ids = canLookUp

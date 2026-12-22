@@ -202,7 +202,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Select invocation candidates for the invocations list directly from VQueue entries (preferred source).',
     shape:
-      'SELECT entry_id[, <sort>] FROM <sys_vqueue_entry_status (V2, or a deployment filter without the ID lookup) | sys_vqueues (V1)> [WHERE <stage/status> AND <filters> [AND entry_id IN (SELECT id FROM <sys_invocation_status | sampled, entries without target columns: (SELECT … FROM sys_invocation_status LIMIT 1000000)> WHERE <filters only it has> LIMIT 100000)] [AND <sort> <=|>= ?]] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
+      'SELECT entry_id[, <sort>] FROM <sys_vqueue_entry_status (V2, or a deployment filter without the ID lookup) | sys_vqueues (V1)> [WHERE <stage/status> AND <filters> [AND entry_id IN (SELECT id FROM <sys_invocation_status | sampled, entries without target columns, no scope or key pins a partition: (SELECT … FROM sys_invocation_status LIMIT 1000000)> WHERE <filters only it has> LIMIT 100000)] [AND <sort> <=|>= ?]] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_invocation_status'],
   },
   'invocations-v2/count-from-status-and-state': {
@@ -230,7 +230,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Count invocations matching the current filters directly from VQueue entries. Leaves state mutations out.',
     shape:
-      "SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2, or a deployment filter without the ID lookup) | sys_vqueues (V1)> WHERE entry_kind = 'invocation' [AND <stage/status>] [AND <filters>] [AND entry_id IN (SELECT id FROM <sys_invocation_status | sampled, entries without target columns: (SELECT … FROM sys_invocation_status LIMIT 1000000)> WHERE <filters only it has> LIMIT 100000)] [sampled: FROM (… LIMIT 1000000)]",
+      "SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2, or a deployment filter without the ID lookup) | sys_vqueues (V1)> WHERE entry_kind = 'invocation' [AND <stage/status>] [AND <filters>] [AND entry_id IN (SELECT id FROM <sys_invocation_status | sampled, entries without target columns, no scope or key pins a partition: (SELECT … FROM sys_invocation_status LIMIT 1000000)> WHERE <filters only it has> LIMIT 100000)] [sampled: FROM (… LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_invocation_status'],
   },
   'invocations-v2/finished-breakdown-from-vqueues': {
@@ -249,7 +249,7 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/first-attempt-entries': {
     description:
-      'Find running calls whose VQueue entry has no deployment yet, so that a deployment filter can look them up by ID on engine V1.',
+      'Find running calls whose VQueue entry has no deployment yet, so that a partial scan with a deployment filter can look them up by ID on engine V1.',
     shape:
       "SELECT entry_id FROM sys_vqueues WHERE stage = 'running' AND deployment IS NULL LIMIT 5001",
     tables: ['sys_vqueues'],
@@ -319,7 +319,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Count invocations per stage, status and service from VQueue entries when a summary filter exists only there, such as Backoffs.',
     shape:
-      'SELECT stage, status [, target_service_name], COUNT(1) FROM <sys_vqueue_entry_status (V2, or a deployment filter without the ID lookup) | sys_vqueues (V1)> WHERE [<stage/status pin> AND] <entry filters> [AND entry_id IN (SELECT id FROM <sys_invocation_status | sampled, entries without target columns: (SELECT … FROM sys_invocation_status LIMIT 1000000)> WHERE <filters only it has> LIMIT 100000)] GROUP BY stage, status [, target_service_name] [sampled: FROM (SELECT <columns> FROM … [WHERE <stage pin>] LIMIT 1000000)]',
+      'SELECT stage, status [, target_service_name], COUNT(1) FROM <sys_vqueue_entry_status (V2, or a deployment filter without the ID lookup) | sys_vqueues (V1)> WHERE [<stage/status pin> AND] <entry filters> [AND entry_id IN (SELECT id FROM <sys_invocation_status | sampled, entries without target columns, no scope or key pins a partition: (SELECT … FROM sys_invocation_status LIMIT 1000000)> WHERE <filters only it has> LIMIT 100000)] GROUP BY stage, status [, target_service_name] [sampled: FROM (SELECT <columns> FROM … [WHERE <stage pin>] LIMIT 1000000)]',
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_invocation_status'],
   },
   'invocations-v2/summary-vqueue-finished': {

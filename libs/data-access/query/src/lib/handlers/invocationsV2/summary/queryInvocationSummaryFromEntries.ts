@@ -23,6 +23,7 @@ import {
 import { queryEntryFilterClauses } from '../list/queryEntryFilterClauses.js';
 import {
   invocationStatusSampleSize,
+  invocationStatusSemiJoinMode,
   semiJoinReadMode,
 } from '../list/semiJoinReadMode.js';
 import {
@@ -59,10 +60,11 @@ function addCount<Key>(counts: Map<Key, number>, key: Key, count: number) {
 
 export async function queryInvocationSummaryFromEntries(
   context: QueryContext,
-  mode: ResolvedInvocationModeV2,
+  requestedMode: ResolvedInvocationModeV2,
   filters: InvocationFilterV2[],
   view: 'all' | 'stages' | 'live-stages' | 'breakdowns',
 ): Promise<InvocationSummaryQueryResult> {
+  const mode = invocationStatusSemiJoinMode(context, requestedMode, filters);
   const stages =
     view === 'live-stages' ? LIVE_STAGES : INVOCATION_SUMMARY_STAGES;
   const selection = resolveInvocationStatusSelection(filters);
@@ -78,6 +80,7 @@ export async function queryInvocationSummaryFromEntries(
     statuses ?? (view === 'live-stages' ? LIVE_INVOCATION_STATUSES : undefined);
   const { entries, ...entryFilters } = await queryEntryFilterClauses(
     context,
+    mode,
     filters,
     readStatuses,
     context.features,
@@ -217,5 +220,6 @@ export async function queryInvocationSummaryFromEntries(
           : left.service.localeCompare(right.service),
       ),
     isPartial: countsArePartial || !groupsByService,
+    mode,
   };
 }

@@ -44,8 +44,10 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
     query.statuses,
     'vm',
   );
+  const readMode = semiJoinReadMode(context, mode, true);
   const { entries, clauses: filterClauses } = await queryEntryFilterClauses(
     context,
+    readMode,
     query.filters,
     query.statuses,
   );
@@ -54,7 +56,6 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
     queuePredicates,
     VQUEUE_SERVICE_QUEUE_LIMIT,
   );
-  const readMode = semiJoinReadMode(context, mode, semiJoin);
   const statusPredicates = vqueueStatusPredicates(query.statuses, 'v');
   const sortColumn = query.sort
     ? vqueueColumnForSort(query.sort.field, 'v', entries.table)

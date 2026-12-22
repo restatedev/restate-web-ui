@@ -11,6 +11,7 @@ import {
 import { queryEntryFilterClauses } from './queryEntryFilterClauses.js';
 import {
   invocationStatusSampleSize,
+  invocationStatusSemiJoinMode,
   semiJoinReadMode,
 } from './semiJoinReadMode.js';
 import type {
@@ -33,14 +34,21 @@ import {
 export async function queryCandidatesFromSysVqueues(
   context: QueryContext,
   query: SysVqueuesQueryPlan,
-  mode: ResolvedInvocationModeV2,
+  requestedMode: ResolvedInvocationModeV2,
   limit = INVOCATIONS_V2_LIMIT,
 ): Promise<{
   rows: InvocationCandidateRow[];
   partial?: VqueueListPartialResult;
+  mode: ResolvedInvocationModeV2;
 }> {
+  const mode = invocationStatusSemiJoinMode(
+    context,
+    requestedMode,
+    query.invocationStatusFilters,
+  );
   const { entries, clauses: filterClauses } = await queryEntryFilterClauses(
     context,
+    mode,
     query.filters,
     query.statuses,
     context.features,
@@ -88,7 +96,7 @@ export async function queryCandidatesFromSysVqueues(
 
   if (mode.type === 'sampled') {
     const { rows } = await candidatesPromise;
-    return { rows };
+    return { rows, mode };
   }
 
   const [candidates, partial] = await Promise.all([
@@ -99,5 +107,5 @@ export async function queryCandidatesFromSysVqueues(
       query.statuses,
     ),
   ]);
-  return { rows: candidates.rows, ...(partial && { partial }) };
+  return { rows: candidates.rows, mode, ...(partial && { partial }) };
 }

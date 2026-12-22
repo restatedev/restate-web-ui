@@ -97,12 +97,14 @@ scans the whole stage instead of `LIMIT S` rows.
 and the physical column names per table.
 
 V1 fills `sys_vqueues.deployment` only when an entry leaves the running stage,
-so a running call in its first attempt has NULL there. When "deployment is X"
-reads the running stage, `queryEntryFilterClauses` selects those entries (at most
-5,000), looks them up by ID in `sys_vqueue_entry_status`, and adds the matches:
-`(v.deployment IN (…) OR v.entry_id IN (…))`. "Is not", or more first attempts,
-reads `sys_vqueue_entry_status` instead: the same rows, but V1 can't skip its
-finished entries. The drained deployments query reads that table too.
+so a running call in its first attempt has NULL there. An exact read of the
+running stage therefore filters `sys_vqueue_entry_status`, in one query: a call
+can move to another deployment between two. V1 can't skip the finished entries of
+that table, so for "deployment is X" a partial scan reads `sys_vqueues` instead.
+`queryEntryFilterClauses` selects the first attempts (at most 5,000), looks them
+up by ID in `sys_vqueue_entry_status`, and adds the matches:
+`(v.deployment IN (…) OR (v.deployment IS NULL AND v.entry_id IN (…)))`. The
+drained deployments query reads `sys_vqueue_entry_status` too.
 
 Backoffs (`num_errors`) counts how often an entry went back to the inbox after
 a transient error, the invocation page's Backoffs plus a backoff in progress.
@@ -136,7 +138,9 @@ query on the server until the client disconnects, so there a partial list, count
 or summary reads the entries of the picked stages in full and samples inside the
 subquery instead:
 `FROM (SELECT id, … FROM sys_invocation_status LIMIT S) ss`
-(`invocationStatusSampleSize`). On labs with 216k and 274k invocations, the list, count and summary took
+(`invocationStatusSampleSize`). A scope, or a key with no scope, narrows
+`sys_invocation_status` to one partition, so there nothing is sampled
+(`invocationStatusSemiJoinMode`): a sample of all partitions can miss the object. On labs with 216k and 274k invocations, the list, count and summary took
 46–80 ms at the median, and counts matched a join wherever the result wasn't
 partial.
 

@@ -1,13 +1,38 @@
 import { usesVqueueTargetColumns } from '../../../uiFeatures.js';
 import type { QueryContext } from '../../shared.js';
-import type { ResolvedInvocationModeV2 } from '../shared.js';
+import type {
+  InvocationFilterV2,
+  ResolvedInvocationModeV2,
+} from '../shared.js';
 
 export function semiJoinReadMode(
   context: QueryContext,
   mode: ResolvedInvocationModeV2,
-  semiJoin: string | undefined,
+  semiJoin: string | boolean | undefined,
 ): ResolvedInvocationModeV2 {
   return semiJoin && !usesVqueueTargetColumns(context)
+    ? { type: 'exact' }
+    : mode;
+}
+
+function pinPartition(filters: InvocationFilterV2[]) {
+  const has = (field: string, ...operations: string[]) =>
+    filters.some(
+      (filter) =>
+        filter.field === field && operations.includes(filter.operation),
+    );
+  return (
+    has('scope', 'EQUALS', 'IN') ||
+    (has('scope', 'IS', 'IS NULL') && has('target_service_key', 'EQUALS', 'IN'))
+  );
+}
+
+export function invocationStatusSemiJoinMode(
+  context: QueryContext,
+  mode: ResolvedInvocationModeV2,
+  filters: InvocationFilterV2[] = [],
+): ResolvedInvocationModeV2 {
+  return !usesVqueueTargetColumns(context) && pinPartition(filters)
     ? { type: 'exact' }
     : mode;
 }

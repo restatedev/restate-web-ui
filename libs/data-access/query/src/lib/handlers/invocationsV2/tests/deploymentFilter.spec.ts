@@ -23,6 +23,7 @@ const deployment = (operation: 'IN' | 'NOT_IN') => ({
   value: ['dp_1'],
 });
 const COUNT = { mode: { type: 'exact' }, view: 'count' };
+const SAMPLED = { type: 'sampled', sampleSize: 1_000_000 };
 
 describe('Deployment filter', () => {
   const { sql, post, setResponder } = createInvocationV2QueryTestHarness();
@@ -43,12 +44,12 @@ describe('Deployment filter', () => {
     ['1.8.1', []],
     ['1.8.2 on V1', V1_FEATURES],
   ])(
-    'looks up running calls in their first attempt by ID on %s',
+    'looks up running calls in their first attempt by ID for a partial list on %s',
     async (_, features) => {
       respondWithFirstAttempts(['inv_1', 'inv_2'], ['inv_1']);
       await post(
         '/v2/invocations',
-        { filters: [deployment('IN'), statuses('running')] },
+        { filters: [deployment('IN'), statuses('running')], mode: SAMPLED },
         headers(features),
       );
 
@@ -65,9 +66,17 @@ describe('Deployment filter', () => {
                 AND v.deployment IN ('dp_1')",
           "SELECT
                 v.entry_id AS id
-              FROM sys_vqueues v
+              FROM (
+                  SELECT
+                    entry_id,
+                    stage,
+                    deployment
+                  FROM sys_vqueues v
+                  WHERE v.stage = 'running'
+                  LIMIT 1000000
+                ) v
               WHERE v.stage = 'running'
-                AND (v.deployment IN ('dp_1') OR v.entry_id IN ('inv_1'))
+                AND (v.deployment IN ('dp_1') OR (v.deployment IS NULL AND v.entry_id IN ('inv_1')))
               LIMIT 250",
         ]
       `);
@@ -103,7 +112,7 @@ describe('Deployment filter', () => {
       '/v2/invocations/summary',
       {
         filters: [deployment('IN'), statuses('running')],
-        mode: { type: 'sampled', sampleSize: 1_000_000 },
+        mode: SAMPLED,
         view: 'count',
       },
       headers([]),
@@ -129,26 +138,57 @@ describe('Deployment filter', () => {
   });
 
   it.each([
-    ['is not', 'NOT_IN', ['inv_1']],
+    ['exact', { filters: [deployment('IN'), statuses('running')] }],
     [
-      'is, with more than 5,000 first attempts',
-      'IN',
-      Array.from({ length: 5_001 }, (_, index) => `inv_${index}`),
+      'exact because of a service on 1.8.1',
+      {
+        filters: [
+          deployment('IN'),
+          { ...statuses('Payments'), field: 'target_service_name' },
+          statuses('running'),
+        ],
+        mode: SAMPLED,
+      },
     ],
-  ] as const)(
-    'reads entry status on V1 when the deployment %s',
-    async (_, operation, firstAttempts) => {
-      respondWithFirstAttempts([...firstAttempts], ['inv_1']);
+    [
+      '"is not"',
+      {
+        filters: [deployment('NOT_IN'), statuses('running')],
+        mode: SAMPLED,
+      },
+    ],
+  ])(
+    'filters entry status in one read on V1 when the request is %s',
+    async (_, body) => {
+      respondWithFirstAttempts(['inv_1'], ['inv_1']);
+      await post('/v2/invocations', body, headers([]));
       await post(
         '/v2/invocations/summary',
-        { filters: [deployment(operation), statuses('running')], ...COUNT },
+        { mode: { type: 'exact' }, ...body, view: 'count' },
         headers([]),
       );
 
-      expect(lastStatement()).toContain('FROM sys_vqueue_entry_status v');
-      expect(lastStatement()).not.toContain('entry_id');
+      const entryReads = sql.filter((statement) => statement.includes(' v\n'));
+      expect(entryReads).toHaveLength(2);
+      for (const statement of entryReads) {
+        expect(statement).toContain('FROM sys_vqueue_entry_status v');
+        expect(statement).toContain('v.deployment');
+      }
     },
   );
+
+  it('reads entry status when more calls are in their first attempt than it looks up', async () => {
+    const ids = Array.from({ length: 5_001 }, (_, index) => `inv_${index}`);
+    respondWithFirstAttempts(ids, []);
+    await post(
+      '/v2/invocations',
+      { filters: [deployment('IN'), statuses('running')], mode: SAMPLED },
+      headers([]),
+    );
+
+    expect(sql).toHaveLength(2);
+    expect(lastStatement()).toContain('FROM sys_vqueue_entry_status');
+  });
 
   it('reads the deployment from entry status on V2', async () => {
     await post(

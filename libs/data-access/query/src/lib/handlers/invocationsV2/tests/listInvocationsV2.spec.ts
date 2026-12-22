@@ -1942,6 +1942,41 @@ describe('POST /query/v2/invocations', () => {
       });
     });
 
+    it.each([
+      ['a key without a scope', { type: 'STRING', operation: 'IS NULL' }],
+      ['a scope', { type: 'STRING', operation: 'EQUALS', value: 'team-a' }],
+    ])('does not sample one object on 1.8.1, with %s', async (_, scope) => {
+      const filters = [
+        {
+          field: 'target_service_key',
+          type: 'STRING',
+          operation: 'EQUALS',
+          value: 'cart-1',
+        },
+        { field: 'scope', ...scope },
+        {
+          field: 'status',
+          type: 'STRING_LIST',
+          operation: 'IN',
+          value: ['backing-off'],
+        },
+      ];
+      const mode = { type: 'sampled', sampleSize: 1_000_000 };
+      const responses = [
+        await post('/v2/invocations', { filters, mode }),
+        await post('/v2/invocations/summary', { filters, mode, view: 'count' }),
+      ];
+
+      expect(sql.join()).toContain('FROM sys_invocation_status ss');
+      expect(sql.join()).not.toContain('LIMIT 1000000');
+      for (const response of responses) {
+        expect(await response.json()).toMatchObject({
+          mode: 'exact',
+          isPartial: false,
+        });
+      }
+    });
+
     it('reads entries exactly before a service semi-join when entries lack target columns', async () => {
       const response = await post('/v2/invocations', {
         filters: [

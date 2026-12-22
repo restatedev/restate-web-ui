@@ -29,12 +29,13 @@ Find the IDs with one narrow query, then read the details by ID. Send separate q
 ## Wrong results
 
 - **`sys_invocation_status.status` is too coarse for live calls.** `invoked` means ready, running or backing off. Taking the newest 500 `invoked` rows and checking them afterwards showed an empty "Held up" list while 20,000 calls matched. Filter by the exact status in SQL: `effective_status`, or the entry's `stage` and `status`.
-- **On V1, `sys_vqueues.deployment` is NULL during a call's first attempt.** A deployment with running calls looked drained. Filter with `queryEntryFilterClauses`, which looks those calls up by ID in `sys_vqueue_entry_status`. Scanning that table on V1 reads all finished calls too.
+- **On V1, `sys_vqueues.deployment` is NULL during a call's first attempt.** A deployment with running calls looked drained. Filter with `queryEntryFilterClauses`: an exact read uses `sys_vqueue_entry_status`, which on V1 reads all finished calls too, and a partial scan looks those calls up by ID.
+- **An exact answer comes from one query.** Between two, a call can finish, or resume on another deployment: the count said 0 while calls ran, and Kill could take a call that never matched.
 - **`!=`, `NOT IN` and `NOT LIKE` drop NULL.** "Caller is not X" showed nothing, because calls from outside have no caller. Add `OR <column> IS NULL` for every column that can be empty.
 - **`LIMIT` without `ORDER BY` promises no order.** On V2, selecting one more column switched the index and returned 25 other rows. Sort, or select only what the index holds and check the order.
 - **Sort by enough columns.** `run_at` has whole seconds, so a queue's order is `has_lock DESC, run_at, sequence_number`.
 - **`sys_scheduler` and `sys_invocation_state` can miss rows.** They live in memory of the partition leader, and without a leader they return nothing and no error. Never conclude from them that something doesn't exist.
-- **Don't sample when the filter names one queue, one object or IDs.** The sample can miss all of it: the bulk dialog said 0 for a queue with 6,720 calls, and the exact count took 17 ms.
+- **Don't sample when the filter names one queue, one object or IDs.** The sample can miss all of it: the bulk dialog said 0 for a queue with 6,720 calls, and the exact count took 17 ms. A sample inside a subquery also reads every partition: 1M rows and 0 calls for an object with 40, instead of 41 rows.
 - **Queue entries are not only calls.** An edit of an object's state waits in the same queue as a `mut_…` entry, and bulk actions skip it. Add `entry_kind = 'invocation'` when you count calls. In the stats tables the column is `kind`.
 - **Say when a result is partial.** If a bound or a sample can cut it, return `isPartial`.
 - **A bulk action takes exactly what the page shows:** every match, also past a bound, and nothing else. "Cancel all" in an object's inbox also took the running call and calls of shared handlers, because its filter named the key and not the queue.
