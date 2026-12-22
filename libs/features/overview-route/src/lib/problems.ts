@@ -20,8 +20,6 @@ import { formatOldestWait, getOldestDueAt } from './waitingTimes';
 type Attention = components['schemas']['AttentionInvocationsV2Response'];
 type AttentionGroup = components['schemas']['AttentionInvocationsGroupV2'];
 type AttentionHandler = components['schemas']['AttentionInvocationsHandlerV2'];
-type AttentionDeployment =
-  components['schemas']['AttentionInvocationsDeploymentV2'];
 type Cause = components['schemas']['AttentionInvocationsCauseV2'];
 type Waiting = components['schemas']['WaitingInvocationsV2Response'];
 type Wait = components['schemas']['WaitingInvocationsBlockedV2'];
@@ -289,7 +287,7 @@ function getDeploymentSides(
     side.total += affected + (byStatus.succeeded ?? 0);
   }
   const isFromOtherHandlers =
-    count < (latest.affected + earlier.affected) * 0.9;
+    earlier.affected > 0 && count < (latest.affected + earlier.affected) * 0.9;
   if (isFromOtherHandlers || latest.affected < 3 || earlier.total < MIN_HISTORY)
     return undefined;
   const rate = latest.affected / latest.total;

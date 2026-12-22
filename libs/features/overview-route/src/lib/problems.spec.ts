@@ -729,6 +729,13 @@ describe('getProblems', () => {
       });
     });
 
+    it('blames the latest deployment for each of the errors it brought', () => {
+      expect(paused(50, { paused: 100 }, { succeeded: 1_000 })).toMatchObject({
+        severity: 'high',
+        details: ['Paused in the last hour', 'only on the latest deployment'],
+      });
+    });
+
     it('compares each service only with its own earlier deployments', () => {
       const deployment = (
         id: string,

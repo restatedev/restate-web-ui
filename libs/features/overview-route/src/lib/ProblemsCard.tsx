@@ -113,11 +113,11 @@ const rowStyles = tv({
     detail: 'text-2xs wrap-anywhere text-muted',
     wide: 'hidden min-w-0 @min-[59rem]/problems:block',
     narrow: 'text-2xs wrap-anywhere text-muted @min-[59rem]/problems:hidden',
-    target: 'flex min-w-0 items-center gap-1 text-2xs text-muted',
+    target: 'flex min-w-0 items-center gap-2.5 text-2xs text-muted',
     time: 'flex flex-col items-end text-2xs text-muted tabular-nums',
     date: 'relative z-10',
     action: 'hidden w-full justify-center @min-[36rem]/problems:flex',
-    more: 'inline-block shrink-0 rounded-xs p-0 text-2xs font-normal whitespace-nowrap text-muted underline decoration-faint decoration-dashed decoration-from-font underline-offset-[0.2em]',
+    more: '-mx-1.5 -my-1 inline-flex shrink-0 whitespace-nowrap',
     count: 'justify-self-end',
   },
 });
@@ -143,7 +143,7 @@ function MoreList({
   return (
     <Tooltip>
       <TooltipTrigger>
-        <Button variant="icon" className={more()}>
+        <Button variant="ghost" size="xs" className={more()}>
           {label}
         </Button>
       </TooltipTrigger>
