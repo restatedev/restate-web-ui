@@ -265,6 +265,12 @@ function ProblemsSummary({
       tone: 'warning',
     },
     {
+      count: stats.unrecovered,
+      one: 'step never recovered',
+      many: 'steps never recovered',
+      tone: 'warning',
+    },
+    {
       count: stats.recovered,
       one: 'recovered step',
       many: 'recovered steps',

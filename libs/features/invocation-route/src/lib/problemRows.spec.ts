@@ -14,6 +14,7 @@ import {
   getProblemStats,
   getRecoveredRows,
   getRetriedCommands,
+  getRetriedTone,
   getRowProblem,
   insertRetryRows,
 } from './problemRows';
@@ -480,14 +481,12 @@ describe('getProblemStats', () => {
       statuses,
       nothingCompleted,
     );
-    const recovered = getRecoveredRows(
-      kindByRow,
-      rows,
-      journal.inheritedRetryRows,
-    );
+    const recovered = getRecoveredRows(kindByRow, rows, journal.childRetryRows);
 
     expect([...recovered]).toEqual([1]);
-    expect(getProblemStats(kindByRow, rows, statuses, recovered)).toEqual({
+    expect(
+      getProblemStats(kindByRow, rows, statuses, recovered, nothingCompleted),
+    ).toEqual({
       failed: 1,
       failedChildren: 1,
       backingOffChildren: 0,
@@ -495,7 +494,65 @@ describe('getProblemStats', () => {
       retrying: 1,
       paused: 0,
       recovered: 1,
+      unrecovered: 0,
       waiting: 1,
+    });
+  });
+
+  it('says a step never recovered when its invocation ended first', () => {
+    const entriesByInvocation = {
+      [ROOT]: [
+        command(1, { isPending: true }),
+        command(2, { isPending: true }),
+        command(3),
+        transientError(4, 1, 'flaky'),
+        pausedEvent(5, 2),
+        transientError(6, 3, 'flaky'),
+      ],
+    };
+    const rows = entriesByInvocation[ROOT]
+      .slice(0, 3)
+      .map((entry) => row(entry));
+    const getTones = (completed: ReadonlySet<string>) => {
+      const journal = findJournalProblems(
+        rows,
+        getRetriedCommands(entriesByInvocation),
+        completed,
+        entriesByInvocation,
+        getPausedCommands(entriesByInvocation, () => false),
+      );
+      const recovered = getRecoveredRows(
+        journal.kindByRow,
+        rows,
+        journal.childRetryRows,
+      );
+      return {
+        tones: rows.map((value, index) =>
+          getRetriedTone(value, recovered.has(index), completed),
+        ),
+        stats: getProblemStats(
+          journal.kindByRow,
+          rows,
+          {},
+          recovered,
+          completed,
+        ),
+      };
+    };
+
+    const live = getTones(nothingCompleted);
+    expect(live.tones).toEqual(['warning', 'warning', 'neutral']);
+    expect(live.stats).toMatchObject({
+      retrying: 2,
+      unrecovered: 0,
+      recovered: 1,
+    });
+    const ended = getTones(new Set([ROOT]));
+    expect(ended.tones).toEqual(['unrecovered', 'unrecovered', 'neutral']);
+    expect(ended.stats).toMatchObject({
+      retrying: 0,
+      unrecovered: 2,
+      recovered: 1,
     });
   });
 
@@ -522,7 +579,7 @@ describe('getProblemStats', () => {
     const journal = findJournalProblems(rows, retried, nothingCompleted);
 
     expect([
-      ...getRecoveredRows(journal.kindByRow, rows, journal.inheritedRetryRows),
+      ...getRecoveredRows(journal.kindByRow, rows, journal.childRetryRows),
     ]).toEqual([0]);
   });
 });
@@ -600,7 +657,7 @@ describe('paused invocations', () => {
 
     expect(problems.kindByRow.get(1)).toBe('retried');
     expect([
-      ...getRecoveredRows(problems.kindByRow, rows, journal.inheritedRetryRows),
+      ...getRecoveredRows(problems.kindByRow, rows, journal.childRetryRows),
     ]).toEqual([1]);
   });
 });
