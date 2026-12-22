@@ -441,9 +441,9 @@ export const QUERY_DEFINITIONS = {
   },
   'virtual-objects/inbox-count': {
     description:
-      'Sum a virtual object’s inbox size from its VQueue metadata for the Inbox panel.',
+      'List a virtual object’s VQueues with inbox entries for the Inbox panel. Their sizes add up to its count, and its batch actions select only invocations from these VQueues.',
     shape:
-      'SELECT SUM(num_inbox) FROM sys_vqueue_meta WHERE service_name = ? AND lock_name = ? AND scope …',
+      'SELECT id, limit_key, num_inbox FROM sys_vqueue_meta WHERE service_name = ? AND lock_name = ? AND scope … AND num_inbox > 0',
     tables: ['sys_vqueue_meta'],
   },
   'virtual-objects/lock': {

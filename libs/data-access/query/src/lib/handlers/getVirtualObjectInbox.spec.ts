@@ -58,14 +58,19 @@ function contextWith(
 function withoutInboxCountQuery(query: ReturnType<typeof vi.fn>) {
   return query.mock.calls
     .map(([statement]) => String(statement))
-    .filter((statement) => !statement.includes(' AS inbox_count'));
+    .filter((statement) => !statement.startsWith('SELECT id, limit_key'));
 }
 
 describe('Virtual Object inbox query handler', () => {
-  it('returns the exact inbox count across matching VQueues', async () => {
+  it('returns the VQueues with inbox entries and their exact total', async () => {
     const query = vi.fn(async (statement: string) => {
-      if (statement.includes('SUM(num_inbox)')) {
-        return { rows: [{ inbox_count: 35_548 }] };
+      if (statement.startsWith('SELECT id, limit_key, num_inbox')) {
+        return {
+          rows: [
+            { id: 'vq_team_a', limit_key: 'team-a', num_inbox: 35_000 },
+            { id: 'vq_no_limit', num_inbox: 548 },
+          ],
+        };
       }
       return { rows: [] };
     });
@@ -73,20 +78,25 @@ describe('Virtual Object inbox query handler', () => {
 
     const response = await getVirtualObjectInbox.call(
       context,
-      'Counter',
-      'customer-1',
+      'acme.Counter',
+      'customer.1',
       'tenant-a',
     );
 
     expect(await response.json()).toMatchObject({
+      vqueues: [
+        { id: 'vq_team_a', limitKey: 'team-a', numInbox: 35_000 },
+        { id: 'vq_no_limit', numInbox: 548 },
+      ],
       inboxCount: 35_548,
     });
     expect(query).toHaveBeenCalledWith(
-      `SELECT SUM(num_inbox) AS inbox_count
+      `SELECT id, limit_key, num_inbox
     FROM sys_vqueue_meta
-    WHERE service_name = 'Counter'
-      AND lock_name = 'Counter/customer-1'
-      AND scope = 'tenant-a'`,
+    WHERE service_name = 'acme.Counter'
+      AND lock_name = 'acme.Counter/customer.1'
+      AND scope = 'tenant-a'
+      AND num_inbox > 0`,
       'virtual-objects/inbox-count',
     );
   });
@@ -112,7 +122,7 @@ describe('Virtual Object inbox query handler', () => {
         };
       }
       if (statement.includes('FROM sys_vqueue_meta')) {
-        return { rows: [{ id: 'vq_counter_customer_1' }] };
+        return { rows: [{ id: 'vq_counter_customer_1', num_inbox: 1 }] };
       }
       if (statement.includes('FROM sys_vqueues')) {
         return {
@@ -246,6 +256,8 @@ describe('Virtual Object inbox query handler', () => {
       `);
     expect(await response.json()).toEqual({
       rows: [],
+      vqueues: [{ id: 'vq_counter_customer_1', numInbox: 1 }],
+      inboxCount: 1,
       limit: 25,
       truncated: false,
     });
@@ -421,6 +433,8 @@ describe('Virtual Object inbox query handler', () => {
           runAt: '2026-07-23T09:01:00.000Z',
         }),
       ],
+      vqueues: [],
+      inboxCount: 0,
       limit: 25,
       truncated: false,
     });
@@ -597,6 +611,8 @@ describe('Virtual Object inbox query handler', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       rows: [],
+      vqueues: [],
+      inboxCount: 0,
       limit: 25,
       truncated: false,
     });
@@ -716,6 +732,8 @@ describe('Virtual Object inbox query handler', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       rows: [],
+      vqueues: [],
+      inboxCount: 0,
       limit: 25,
       truncated: false,
     });

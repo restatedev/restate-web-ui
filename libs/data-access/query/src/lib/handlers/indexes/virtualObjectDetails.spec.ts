@@ -114,11 +114,12 @@ describe('virtual object details from entry indexes', () => {
         AND stage = 'inbox'
       ORDER BY next_at ASC, seq ASC
       LIMIT 26",
-        "SELECT SUM(num_inbox) AS inbox_count
+        "SELECT id, limit_key, num_inbox
           FROM sys_vqueue_meta
           WHERE service_name = 'Counter'
             AND lock_name = 'Counter/k'
-            AND scope IS NULL",
+            AND scope IS NULL
+            AND num_inbox > 0",
       ]
     `);
   });

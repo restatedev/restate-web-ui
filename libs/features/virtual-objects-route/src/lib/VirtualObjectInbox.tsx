@@ -48,6 +48,7 @@ type InboxColumnId = InvocationTableColumnKey | 'actions';
 
 function getInboxInvocationFilters(
   identity: VirtualObjectInstanceIdentity,
+  vqueues: InboxResponse['vqueues'] = [],
 ): FilterItem[] {
   return [
     {
@@ -84,7 +85,13 @@ function getInboxInvocationFilters(
       field: 'status',
       type: 'STRING_LIST',
       operation: 'IN',
-      value: ['scheduled', 'new', 'ready', 'yielded', 'backing-off'],
+      value: ['scheduled', 'new'],
+    },
+    {
+      field: 'vqueue_id',
+      type: 'STRING_LIST',
+      operation: 'IN',
+      value: vqueues.map(({ id }) => id),
     },
   ];
 }
@@ -326,8 +333,8 @@ export function VirtualObjectInbox({
 }) {
   const rows = useMemo(() => data?.rows ?? [], [data?.rows]);
   const inboxFilters = useMemo(
-    () => getInboxInvocationFilters(identity),
-    [identity],
+    () => getInboxInvocationFilters(identity, data?.vqueues),
+    [identity, data?.vqueues],
   );
   const inboxCount =
     data?.inboxCount ?? (!data?.truncated ? rows.length : undefined);

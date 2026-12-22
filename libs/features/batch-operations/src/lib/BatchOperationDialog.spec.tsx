@@ -134,6 +134,17 @@ function renderDialog(state: BatchState, queryClient: QueryClient) {
 }
 
 describe('BatchOperationDialog', () => {
+  it('shows a filter for a missing scope', async () => {
+    const state = killState();
+    state.params = {
+      filters: [{ field: 'scope', type: 'NULL', operation: 'IS' }],
+    };
+    renderDialog(state, new QueryClient());
+    const scope = within((await screen.findByText('scope')).parentElement!);
+    expect(scope.getByText('is')).toBeTruthy();
+    expect(scope.getByText('null')).toBeTruthy();
+  });
+
   it('omits fixed is without hiding operators missing from the schema', async () => {
     const state = killState();
     state.params = {

@@ -412,6 +412,75 @@ describe('getInvocationIds SQL', () => {
     });
   });
 
+  it('counts and selects the same inbox invocations of one Virtual Object', async () => {
+    const sql: string[] = [];
+    const context = {
+      features: new Set(),
+      query(statement: string) {
+        sql.push(statement.trim());
+        return Promise.resolve({ rows: [] });
+      },
+    } as unknown as QueryContext;
+    const filters = [
+      {
+        field: 'target_service_name',
+        type: 'STRING',
+        operation: 'EQUALS',
+        value: 'acme.Cart',
+      },
+      {
+        field: 'target_service_key',
+        type: 'STRING',
+        operation: 'EQUALS',
+        value: 'cart.1',
+      },
+      { field: 'scope', type: 'NULL', operation: 'IS' },
+      {
+        field: 'status',
+        type: 'STRING_LIST',
+        operation: 'IN',
+        value: ['scheduled', 'new'],
+      },
+      {
+        field: 'vqueue_id',
+        type: 'STRING_LIST',
+        operation: 'IN',
+        value: ['vq_cart_1'],
+      },
+    ] satisfies InvocationFilterV2[];
+
+    await summaryInvocationsV2.call(context, {
+      filters,
+      mode: { type: 'exact' },
+      view: 'count',
+    });
+    await getInvocationIds.call(context, { filters });
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              COUNT(1) AS count
+            FROM sys_invocation_status ss
+            WHERE (ss.status = 'inboxed' OR ss.status = 'scheduled')
+              AND ss.target_service_name = 'acme.Cart'
+              AND ss.target_service_key = 'cart.1'
+              AND ss.scope IS NULL
+              AND ss.vqueue_id IN ('vq_cart_1')",
+        "SELECT
+              ss.id AS id,
+              ss.created_at AS created_at
+            FROM sys_invocation_status ss
+            WHERE (ss.status = 'inboxed' OR ss.status = 'scheduled')
+              AND ss.target_service_name = 'acme.Cart'
+              AND ss.target_service_key = 'cart.1'
+              AND ss.scope IS NULL
+              AND ss.vqueue_id IN ('vq_cart_1')
+            ORDER BY ss.created_at ASC NULLS LAST
+            LIMIT 1000",
+      ]
+    `);
+  });
+
   it('skips state mutations but pages past them', async () => {
     const sql: string[] = [];
     const context = {
