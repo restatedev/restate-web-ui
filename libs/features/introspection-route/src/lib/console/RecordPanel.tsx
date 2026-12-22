@@ -158,9 +158,25 @@ function getRowBounds(index: number) {
   return { top, bottom, height, headerBottom };
 }
 
-function isRowShown(index: number, above: number) {
+interface PanelView {
+  top: number;
+  scrollY: number;
+  windowHeight: number;
+}
+
+function getPanelView(panel: HTMLElement): PanelView {
+  return {
+    top: getPanelTop(panel),
+    scrollY: window.scrollY,
+    windowHeight: window.innerHeight,
+  };
+}
+
+function wasRowShown(index: number, { top, scrollY }: PanelView) {
   const row = getRowBounds(index);
-  return row !== null && row.bottom > row.headerBottom && row.top < above;
+  if (!row) return false;
+  const scrolled = window.scrollY - scrollY;
+  return row.bottom + scrolled > row.headerBottom && row.top + scrolled < top;
 }
 
 export function revealRow(index: number, above: number, smooth: boolean) {
@@ -255,7 +271,7 @@ function RecordPanel({
   const id = useId();
   const ref = useRef<HTMLElement>(null);
   const isFirst = useRef(true);
-  const panelTop = useRef(0);
+  const view = useRef<PanelView>({ top: 0, scrollY: 0, windowHeight: 0 });
   const [filter, setFilter] = useState('');
   const row = outcome.rows[index];
   const count = outcome.rows.length;
@@ -318,13 +334,19 @@ function RecordPanel({
     if (!panel) return;
     height.attach(panel, () => {
       const { index } = latest.current;
-      const wasShown = isRowShown(index, panelTop.current);
+      const wasShown = wasRowShown(index, view.current);
       reserveSpace(panel);
-      panelTop.current = getPanelTop(panel);
-      if (wasShown) revealRow(index, panelTop.current, false);
+      if (wasShown) revealRow(index, getPanelTop(panel), false);
+      view.current = getPanelView(panel);
     });
     reserveSpace(panel);
+    const onScroll = () => {
+      const isResizePending = window.innerHeight !== view.current.windowHeight;
+      if (!isResizePending) view.current.scrollY = window.scrollY;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
     return () => {
+      window.removeEventListener('scroll', onScroll);
       height.attach(null);
       releaseSpace();
     };
@@ -333,8 +355,8 @@ function RecordPanel({
   useLayoutEffect(() => {
     const panel = ref.current;
     if (!panel) return;
-    panelTop.current = getPanelTop(panel);
-    revealRow(index, panelTop.current, isFirst.current);
+    revealRow(index, getPanelTop(panel), isFirst.current);
+    view.current = getPanelView(panel);
     isFirst.current = false;
   }, [index]);
 
