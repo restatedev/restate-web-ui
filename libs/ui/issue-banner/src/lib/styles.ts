@@ -1,7 +1,7 @@
 import { tv } from '@restate/util-styles';
 
 export const issuePingStyles = tv({
-  base: 'absolute inline-flex h-full w-full animate-ping opacity-50',
+  base: 'absolute h-full w-full animate-ping opacity-50',
   variants: {
     severity: {
       // `!` so descendant fill overrides (e.g. tabStyles' [&_svg]:fill-muted)
@@ -12,24 +12,44 @@ export const issuePingStyles = tv({
   },
 });
 
-export const issueIconStyles = tv({
-  base: 'relative inline-flex h-full w-full',
+export const issueIconFrameStyles = tv({
+  base: 'relative inline-flex shrink-0',
   variants: {
-    severity: {
-      high: 'fill-danger-emphasis text-danger',
-      low: 'fill-warning-emphasis text-warning',
+    size: {
+      xs: 'h-3 w-3',
+      sm: 'h-3.5 w-3.5',
     },
   },
 });
 
-export const issueDotStyles = tv({
-  base: 'relative inline-flex h-2 w-2 rounded-full',
+export const issueIconStyles = tv({
+  base: 'relative h-full w-full',
   variants: {
-    severity: {
-      high: 'bg-danger-strong',
-      low: 'bg-warning-strong',
-    },
+    severity: { high: '', low: '' },
+    surface: { default: '', inverse: '' },
   },
+  compoundVariants: [
+    {
+      severity: 'high',
+      surface: 'default',
+      className: 'fill-danger-emphasis! text-danger',
+    },
+    {
+      severity: 'low',
+      surface: 'default',
+      className: 'fill-warning-emphasis! text-warning',
+    },
+    {
+      severity: 'high',
+      surface: 'inverse',
+      className: 'fill-danger-vivid/25! text-danger-subtle',
+    },
+    {
+      severity: 'low',
+      surface: 'inverse',
+      className: 'fill-warning-vivid/25! text-warning-subtle',
+    },
+  ],
 });
 
 export const issueBannerStyles = tv({
@@ -65,17 +85,5 @@ export const issueButtonStyles = tv({
   },
   defaultVariants: {
     severity: 'low',
-  },
-});
-
-export const issueAlertIconStyles = tv({
-  base: 'h-3 w-3 shrink-0',
-  variants: {
-    severity: {
-      // `!` (important) so descendant fill overrides on containers like the
-      // tabs (`[&_svg]:fill-muted`) can't clobber the alert color.
-      high: 'fill-danger-strong/25! stroke-danger-strong',
-      low: 'fill-warning-strong/25! stroke-warning-strong',
-    },
   },
 });

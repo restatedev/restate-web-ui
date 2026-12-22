@@ -8,7 +8,7 @@ import {
 import { Link } from '@restate/ui-link';
 import { Icon, IconName } from '@restate/ui-icons';
 import type { IssueSeverity } from '@restate/features-system-health';
-import { issueAlertIconStyles } from '@restate/ui-issue-banner';
+import { IssueIcon } from '@restate/ui-issue-banner';
 import { tv } from '@restate/util-styles';
 import {
   STATUS_ORDER,
@@ -194,10 +194,7 @@ export function InvocationsBreakdownTooltipContent({
               </span>
               <span className="ml-auto flex items-center gap-1.5">
                 {severity && (
-                  <Icon
-                    name={IconName.TriangleAlert}
-                    className={issueAlertIconStyles({ severity })}
-                  />
+                  <IssueIcon severity={severity} surface="inverse" size="xs" />
                 )}
               </span>
               {isSampled ? (

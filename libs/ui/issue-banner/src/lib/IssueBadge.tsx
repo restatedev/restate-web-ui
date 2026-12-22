@@ -6,12 +6,8 @@ import { Link } from '@restate/ui-link';
 import { formatPlurals } from '@restate/util-intl';
 import { toServiceStatusInvocationsHref } from '@restate/util-invocation-links';
 import type { ServiceIssue } from '@restate/features-system-health';
-import {
-  issueButtonStyles,
-  issuePingStyles,
-  issueIconStyles,
-  issueDotStyles,
-} from './styles';
+import { IssueIcon } from './IssueIcon';
+import { issueButtonStyles } from './styles';
 
 export function IssueBadge({
   issues,
@@ -38,16 +34,12 @@ export function IssueBadge({
     <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger>
         <Button variant="secondary" className={issueButtonStyles({ severity })}>
-          <div className="relative mx-0.5 flex h-3 w-3 shrink-0">
-            <Icon
-              name={IconName.TriangleAlert}
-              className={issuePingStyles({ severity })}
-            />
-            <Icon
-              name={IconName.TriangleAlert}
-              className={issueIconStyles({ severity })}
-            />
-          </div>
+          <IssueIcon
+            severity={severity}
+            size="xs"
+            isPinging
+            className="mx-0.5"
+          />
           <span className="font-medium">{issues.length} </span>
           <Icon
             name={IconName.ChevronsUpDown}
@@ -78,12 +70,7 @@ export function IssueBadge({
                   : undefined);
               const content = (
                 <>
-                  <span
-                    className={issueDotStyles({
-                      severity: issue.severity,
-                      className: 'shrink-0',
-                    })}
-                  />
+                  <IssueIcon severity={issue.severity} surface="inverse" />
                   <span>{issue.label}</span>
                   {href && (
                     <Icon

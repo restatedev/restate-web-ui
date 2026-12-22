@@ -343,7 +343,7 @@ export function CompletedTimelineCard({
           )}
         </>
       ) : (
-        <div className="flex min-h-52 flex-auto flex-col gap-2 px-3 pt-2 pb-3">
+        <div className="flex flex-col gap-2 px-3 pt-2 pb-3">
           {timeline.isError ? (
             <ErrorBanner error={timeline.error} className="m-1" />
           ) : isPending ? (
@@ -351,7 +351,7 @@ export function CompletedTimelineCard({
           ) : (
             <>
               {legend}
-              <div className="min-h-44 min-w-0 flex-auto">
+              <div className="h-44 min-w-0">
                 <ResponsiveChart<CompletedTimelineRow> data={rows}>
                   <TimeXAxis
                     dataKey="start"

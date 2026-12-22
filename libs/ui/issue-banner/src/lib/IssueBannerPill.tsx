@@ -4,7 +4,8 @@ import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { ErrorBanner } from '@restate/ui-error';
 import type { IssueSeverity } from '@restate/features-system-health';
-import { issueBannerStyles, issuePingStyles, issueDotStyles } from './styles';
+import { IssueIcon } from './IssueIcon';
+import { issueBannerStyles } from './styles';
 
 export function IssueBannerPill({
   severity,
@@ -16,10 +17,7 @@ export function IssueBannerPill({
 }>) {
   const content = (
     <div className={issueBannerStyles()}>
-      <span className="relative flex h-2 w-2 shrink-0">
-        <span className={issuePingStyles({ severity })} />
-        <span className={issueDotStyles({ severity })} />
-      </span>
+      <IssueIcon severity={severity} surface="inverse" isPinging />
       <span className="min-w-0 truncate">{children}</span>
       {details && <Icon name={IconName.Info} size="sm" tone="subtle" />}
     </div>
@@ -34,10 +32,7 @@ export function IssueBannerPill({
           variant="icon"
           className={issueBannerStyles({ interactive: true })}
         >
-          <span className="relative flex h-2 w-2 shrink-0">
-            <span className={issuePingStyles({ severity })} />
-            <span className={issueDotStyles({ severity })} />
-          </span>
+          <IssueIcon severity={severity} surface="inverse" isPinging />
           <span className="min-w-0 truncate">{children}</span>
           <Icon name={IconName.Info} size="sm" tone="subtle" />
         </Button>

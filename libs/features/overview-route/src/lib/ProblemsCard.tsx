@@ -12,7 +12,7 @@ import { Button } from '@restate/ui-button';
 import { Callout } from '@restate/ui-callout';
 import { Card, CardHeader, CardRow } from '@restate/ui-card';
 import { Icon, IconName } from '@restate/ui-icons';
-import { issueIconStyles } from '@restate/ui-issue-banner';
+import { IssueIcon } from '@restate/ui-issue-banner';
 import { Link } from '@restate/ui-link';
 import { Skeleton } from '@restate/ui-loading';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
@@ -109,7 +109,6 @@ const styles = tv({
     table: 'min-w-0 [--cp-toolbar-top:0px] [--cp-toolbar-tuck:0px]',
     row: 'cursor-pointer',
     problem: 'flex min-w-0 items-center gap-2.5 pl-1',
-    severity: 'flex size-3.5 shrink-0 justify-center',
     calm: 'flex shrink-0 text-success',
     text: 'flex min-w-0 flex-auto flex-col',
     title: 'text-0.5xs leading-4.5 font-medium text-secondary',
@@ -127,7 +126,6 @@ const {
   table,
   row: rowClass,
   problem: problemClass,
-  severity: severityClass,
   calm,
   text,
   title: titleClass,
@@ -181,20 +179,9 @@ function MoreList({
 }
 
 function SeverityIcon({ severity }: { severity: Problem['severity'] }) {
-  return (
-    <span className={severityClass()}>
-      {severity === 'low' ? (
-        <Icon name={IconName.Info} size="sm" tone="subtle" />
-      ) : (
-        <Icon
-          name={IconName.TriangleAlert}
-          className={issueIconStyles({
-            severity: severity === 'high' ? 'high' : 'low',
-          })}
-        />
-      )}
-    </span>
-  );
+  if (severity === 'low')
+    return <Icon name={IconName.Info} size="sm" tone="subtle" />;
+  return <IssueIcon severity={severity === 'high' ? 'high' : 'low'} />;
 }
 
 function ProblemCell({ problem }: { problem: Problem }) {
