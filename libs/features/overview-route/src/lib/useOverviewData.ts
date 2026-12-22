@@ -28,6 +28,7 @@ import {
 import {
   getMinOverviewRefetchInterval,
   getOverviewRefetchInterval,
+  SUMMARY_RENDER_OPTIONS,
 } from './overviewPolling';
 import type { OverviewService } from './sortServices';
 import { getMetadataKeys } from './serviceGroups';
@@ -105,8 +106,7 @@ export function useOverviewData({
     },
     refetchOnMount: false,
     refetchOnWindowFocus: false,
-    select: (data) => data && { ...data, queryDurationMs: 0 },
-    notifyOnChangeProps: ['data', 'error', 'isPlaceholderData', 'status'],
+    ...SUMMARY_RENDER_OPTIONS,
     meta: getOverviewRefreshMeta(),
   });
   const inboxCount = getInvocationSummaryStageCount(summary.data, 'inbox');

@@ -439,6 +439,47 @@ function HeroGauge({
   );
 }
 
+function CompletionHero({ gaugeRef }: { gaugeRef: React.Ref<HTMLDivElement> }) {
+  const completionChart = useCompletionChart();
+  return (
+    <>
+      <HeroGauge
+        ref={gaugeRef}
+        className="col-start-2 row-start-2 mt-3 @min-[64rem]/hero:col-start-4 @min-[64rem]/hero:row-start-1 @min-[64rem]/hero:mt-0"
+        segments={completionChart.segments}
+        count={completionChart.total}
+        valueFormat={
+          completionChart.isSampled ? 'approximate-percentage' : 'count'
+        }
+        valueLabel={completionChart.successRateLabel}
+        label={completionChart.isEmpty ? 'No completed' : completionChart.label}
+        sublabel={completionChart.sublabel}
+        textOnly={completionChart.isEmpty}
+        href={completionChart.href}
+        isLoading={completionChart.isLoading}
+        isError={completionChart.isError}
+        eyebrow={
+          <CompletionTimeRangeToggle
+            value={completionChart.timeRange}
+            onChange={completionChart.setTimeRange}
+          />
+        }
+      />
+      <div className="hidden w-full min-w-0 flex-col gap-1 self-center justify-self-start @min-[64rem]/hero:col-start-5 @min-[64rem]/hero:row-start-1 @min-[64rem]/hero:flex">
+        <StatusLegend
+          items={completionChart.segments}
+          isLoading={completionChart.isLoading}
+          isError={completionChart.isRangeError}
+          orientation="vertical"
+          className="min-w-0 place-items-start"
+          isSampled={completionChart.isSampled}
+          totalCount={completionChart.total}
+        />
+      </div>
+    </>
+  );
+}
+
 function OverviewContent() {
   const {
     servicesMap,
@@ -446,6 +487,7 @@ function OverviewContent() {
     totalCount,
     serviceIssuesMap,
     isSummaryLoading,
+    isCompletedBreakdownLoading,
     breakdownMode,
     setBreakdownMode,
     isSummaryFromStats,
@@ -463,7 +505,6 @@ function OverviewContent() {
     setFilter,
     triggerManualRefresh,
   } = useOverviewContext();
-  const completionChart = useCompletionChart();
   const inFlightChart = useInFlightChart();
   const showsBreakdownMode = !isSummaryFromStats;
   const servicesCount = servicesMap?.size ?? 0;
@@ -480,7 +521,7 @@ function OverviewContent() {
   const isAdminMutating = useIsMutating(adminQueryPredicate) > 0;
   const isSummaryEmpty =
     !isSummaryLoading &&
-    !completionChart.isSummaryBreakdownLoading &&
+    !isCompletedBreakdownLoading &&
     !isSummaryError &&
     inFlightChart.allTotal === 0;
 
@@ -526,7 +567,7 @@ function OverviewContent() {
   );
   const showHeroLegends =
     isSummaryLoading ||
-    completionChart.isSummaryBreakdownLoading ||
+    isCompletedBreakdownLoading ||
     (!isSummaryError && totalCount > 0);
   const searchPlaceholder =
     mode === 'services' ? 'Search services…' : 'Search deployments…';
@@ -711,41 +752,7 @@ function OverviewContent() {
             ) : undefined
           }
         />
-        <HeroGauge
-          ref={logsRef}
-          className="col-start-2 row-start-2 mt-3 @min-[64rem]/hero:col-start-4 @min-[64rem]/hero:row-start-1 @min-[64rem]/hero:mt-0"
-          segments={completionChart.segments}
-          count={completionChart.total}
-          valueFormat={
-            completionChart.isSampled ? 'approximate-percentage' : 'count'
-          }
-          valueLabel={completionChart.successRateLabel}
-          label={
-            completionChart.isEmpty ? 'No completed' : completionChart.label
-          }
-          sublabel={completionChart.sublabel}
-          textOnly={completionChart.isEmpty}
-          href={completionChart.href}
-          isLoading={completionChart.isLoading}
-          isError={completionChart.isError}
-          eyebrow={
-            <CompletionTimeRangeToggle
-              value={completionChart.timeRange}
-              onChange={completionChart.setTimeRange}
-            />
-          }
-        />
-        <div className="hidden w-full min-w-0 flex-col gap-1 self-center justify-self-start @min-[64rem]/hero:col-start-5 @min-[64rem]/hero:row-start-1 @min-[64rem]/hero:flex">
-          <StatusLegend
-            items={completionChart.segments}
-            isLoading={completionChart.isLoading}
-            isError={completionChart.isRangeError}
-            orientation="vertical"
-            className="min-w-0 place-items-start"
-            isSampled={completionChart.isSampled}
-            totalCount={completionChart.total}
-          />
-        </div>
+        <CompletionHero gaugeRef={logsRef} />
         <div data-overview-refresh-bounce="" className={summaryStackStyles()}>
           <div className="pointer-events-auto flex items-center justify-center gap-2 whitespace-nowrap @max-[30rem]/hero:scale-90">
             {showsBreakdownMode && (
