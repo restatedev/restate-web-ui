@@ -253,7 +253,8 @@ describe('invocation summary from sys_deployment_stats', () => {
         "SELECT
               COUNT(1) AS count
             FROM sys_vqueue_entry_status v
-            WHERE v.deployment IN ('dp_1')",
+            WHERE v.entry_kind = 'invocation'
+              AND v.deployment IN ('dp_1')",
       ]
     `);
   });

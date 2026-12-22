@@ -237,7 +237,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
         "SELECT
               COUNT(1) AS count
             FROM sys_vqueues v
-            WHERE v.stage = 'running'
+            WHERE v.entry_kind = 'invocation'
+              AND v.stage = 'running'
               AND v.target_service_name IN ('Lab')",
       ]
     `);
@@ -307,6 +308,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
             FROM (
               SELECT
                 id,
+                entry_kind,
                 stage
               FROM sys_vqueues v
               WHERE v.stage = 'running'
@@ -318,6 +320,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
               WHERE vm.limit_key = 'tenant-1'
                 AND (vm.num_running > 0)
             )
+              AND v.entry_kind = 'invocation'
               AND v.stage = 'running'",
       ]
     `);

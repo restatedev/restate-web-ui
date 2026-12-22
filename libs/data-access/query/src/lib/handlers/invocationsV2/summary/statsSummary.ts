@@ -32,6 +32,7 @@ const STAGES: VqueueStage[] = [
 export type StatsRow = {
   service_name: string;
   handler?: string | null;
+  kind?: string | null;
   stage: VqueueStage;
   status: string;
   num_entries: number;

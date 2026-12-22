@@ -461,7 +461,8 @@ describe('Backoffs filter', () => {
         "SELECT
               COUNT(1) AS count
             FROM sys_vqueue_entry_status v
-            WHERE v.stage = 'running'
+            WHERE v.entry_kind = 'invocation'
+              AND v.stage = 'running'
               AND v.num_errors > 0",
       ]
     `);
@@ -558,7 +559,8 @@ describe('Backoffs filter', () => {
         "SELECT
               COUNT(1) AS count
             FROM sys_vqueue_entry_status v
-            WHERE v.stage = 'running'
+            WHERE v.entry_kind = 'invocation'
+              AND v.stage = 'running'
               AND v.num_errors > 0
               AND v.entry_id IN (
                 SELECT ss.id

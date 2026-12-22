@@ -5,11 +5,12 @@ import {
   DEPLOYMENT_STATS,
   SERVICE_STATS,
   VIRTUAL_OBJECT_STATS,
+  keyClauses,
   selectFromIndex,
   sumEntriesFromStats,
   type IndexTable,
 } from '../../indexes/index.js';
-import { quoteSqlString, type QueryContext } from '../../shared.js';
+import type { QueryContext } from '../../shared.js';
 import { filterToSql, type InvocationFilterV2 } from '../shared.js';
 import {
   countStatsRows,
@@ -101,6 +102,19 @@ function selectsOnlyVirtualObjects(filters: InvocationFilterV2[]) {
   return types?.length === 1 && types[0] === 'virtual_object';
 }
 
+function sumVirtualObjectStats(
+  context: QueryContext,
+  where: ReturnType<
+    typeof statsWhere<'service_name' | 'scope' | 'key' | 'handler'>
+  >,
+) {
+  return sumEntriesFromStats(context, VIRTUAL_OBJECT_STATS, {
+    by: ['service_name', 'handler', 'kind', 'stage', 'status'],
+    where,
+    id: 'stats/virtual-objects',
+  });
+}
+
 async function selectVirtualObjectServiceStats(
   context: QueryContext,
   filters: InvocationFilterV2[],
@@ -109,31 +123,31 @@ async function selectVirtualObjectServiceStats(
     SERVICE_STATS_SOURCE.select(context, filters),
     context.query('SELECT name, ty FROM sys_service', 'stats/service-types'),
   ]);
-  const types = new Map(
-    (registered.rows as { name: string; ty: string }[]).map(({ name, ty }) => [
-      name,
-      ty,
-    ]),
+  const virtualObjects = new Set(
+    (registered.rows as { name: string; ty: string }[])
+      .filter(({ ty }) => ty === 'virtual_object')
+      .map(({ name }) => name),
   );
-  const unregistered = [
+  const otherServices = [
     ...new Set(
       statsRows
         .map(({ service_name }) => service_name)
-        .filter((service) => !types.has(service)),
+        .filter((service) => !virtualObjects.has(service)),
     ),
   ];
-  if (unregistered.length > 0) {
-    const { rows } = await context.query(
-      `SELECT DISTINCT service_name FROM sys_virtual_object_stats WHERE service_name IN (${unregistered.map(quoteSqlString).join(', ')})`,
-      'stats/unregistered-virtual-objects',
-    );
-    for (const { service_name } of rows as { service_name: string }[]) {
-      types.set(service_name, 'virtual_object');
-    }
-  }
-  return statsRows.filter(
-    ({ service_name }) => types.get(service_name) === 'virtual_object',
-  );
+  if (otherServices.length === 0) return statsRows;
+  const where = statsWhere(VIRTUAL_OBJECT_STATS_COLUMNS, filters);
+  const formerVirtualObjectRows = await sumVirtualObjectStats(context, {
+    ...where,
+    service_name: [
+      ...(where.service_name ?? []),
+      ...keyClauses(['service_name'], [otherServices]),
+    ],
+  });
+  return [
+    ...statsRows.filter(({ service_name }) => virtualObjects.has(service_name)),
+    ...formerVirtualObjectRows,
+  ];
 }
 
 const STATS_SOURCES = [
@@ -153,11 +167,10 @@ const STATS_SOURCES = [
     columns: VIRTUAL_OBJECT_STATS_COLUMNS,
     isPinned: selectsOnlyVirtualObjects,
     select: (context: QueryContext, filters: InvocationFilterV2[]) =>
-      sumEntriesFromStats(context, VIRTUAL_OBJECT_STATS, {
-        by: ['service_name', 'handler', 'stage', 'status'],
-        where: statsWhere(VIRTUAL_OBJECT_STATS_COLUMNS, filters),
-        id: 'stats/virtual-objects',
-      }),
+      sumVirtualObjectStats(
+        context,
+        statsWhere(VIRTUAL_OBJECT_STATS_COLUMNS, filters),
+      ),
   },
 ];
 
@@ -200,7 +213,13 @@ export async function queryInvocationCountFromStats(
 ) {
   const source = findStatsSource(context, filters);
   if (!source) return undefined;
-  return countStatsRows(await queryStatsRows(context, source, filters));
+  const rows: StatsRow[] = await source.select(context, filters);
+  return countStatsRows(
+    filterStatsRows(
+      rows.filter(({ kind }) => kind !== 'state-mutation'),
+      filters,
+    ),
+  );
 }
 
 export async function queryInvocationSummaryFromStats(

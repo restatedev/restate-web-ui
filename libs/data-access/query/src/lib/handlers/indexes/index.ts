@@ -1,6 +1,7 @@
 export * from './tables.js';
 export {
   countFromIndex,
+  keyClauses,
   selectFromIndex,
   sumEntriesFromStats,
   type IndexKeys,

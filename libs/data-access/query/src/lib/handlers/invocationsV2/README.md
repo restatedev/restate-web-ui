@@ -42,7 +42,9 @@ reads at most 500 ordered IDs, point-refines them through
 `sys_vqueue_entry_status` and reports a full candidate set as partial. Only
 Workflow runs with an ID, scope or state filter need that, and batch actions
 whose semi-join reaches its bound, because it can page through every
-candidate. Don't use it for a list: the newest 500 invocations of a handler can
+candidate. Backoffs isn't on invocation status, so a Backoffs filter with a
+handler, key or type filter and finished statuses stops with an error there
+instead. Don't use it for a list: the newest 500 invocations of a handler can
 all be finished, so "Held up" showed none of 20,000 matches on 1.8.1.
 
 `POST /query/workflows` is the same list narrowed to run handlers. Its Workflow
@@ -311,7 +313,9 @@ endpoint and merges the result. A status/state response is already coarse and
 does not trigger another request. The chart always renders the response-defined
 stage and status buckets with separate stage and breakdown loading states.
 Batch dialogs request `view: 'count'`, which applies every filter and returns
-only `total`; it does not produce or group breakdown buckets.
+only `total`; it does not produce or group breakdown buckets. Entries are
+counted with `entry_kind = 'invocation'`, because batch actions skip state
+mutations.
 
 ## `POST /query/v2/invocations/inbox`
 

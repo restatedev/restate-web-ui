@@ -221,16 +221,16 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/count-from-vqueue-meta': {
     description:
-      'Count invocations matching the current filters, using queue metadata to narrow the VQueues scanned.',
+      'Count invocations matching the current filters, using queue metadata to narrow the VQueues scanned. Leaves state mutations out.',
     shape:
-      'SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2, or a deployment filter) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters> [LIMIT 100000, sampled request on entries without target columns]) [AND <stage/status>] [sampled, entries with target columns: FROM (… LIMIT 1000000)]',
+      "SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2, or a deployment filter) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters> [LIMIT 100000, sampled request on entries without target columns]) AND entry_kind = 'invocation' [AND <stage/status>] [sampled, entries with target columns: FROM (… LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'invocations-v2/count-from-vqueues': {
     description:
-      'Count invocations matching the current filters directly from VQueue entries.',
+      'Count invocations matching the current filters directly from VQueue entries. Leaves state mutations out.',
     shape:
-      'SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2, or a deployment filter) | sys_vqueues (V1)> [WHERE <stage/status> AND <filters> [AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <filters only it has> LIMIT 100000)]] [sampled: FROM (… LIMIT 1000000)]',
+      "SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2, or a deployment filter) | sys_vqueues (V1)> WHERE entry_kind = 'invocation' [AND <stage/status>] [AND <filters>] [AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <filters only it has> LIMIT 100000)] [sampled: FROM (… LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_invocation_status'],
   },
   'invocations-v2/finished-breakdown-from-vqueues': {
@@ -408,7 +408,7 @@ export const QUERY_DEFINITIONS = {
   },
   'stats/service-types': {
     description:
-      'Read the type of every registered service, to add up the service stats of virtual objects only.',
+      'Find the services that are virtual objects now, to add up their service stats.',
     shape: 'SELECT name, ty FROM sys_service',
     tables: ['sys_service'],
   },
@@ -419,18 +419,11 @@ export const QUERY_DEFINITIONS = {
       'SELECT service_name, handler, kind, stage, status, num_entries FROM sys_service_stats [WHERE <service/handler filters>]',
     tables: ['sys_service_stats'],
   },
-  'stats/unregistered-virtual-objects': {
-    description:
-      'Find which services with stats, but without a deployment, are virtual objects.',
-    shape:
-      'SELECT DISTINCT service_name FROM sys_virtual_object_stats WHERE service_name IN (…)',
-    tables: ['sys_virtual_object_stats'],
-  },
   'stats/virtual-objects': {
     description:
-      'Add up entries per service, handler, stage, and status from the virtual object stats table for summaries with a scope or key filter.',
+      'Add up entries per service, handler, stage, and status from the virtual object stats table: for summaries with a scope or key filter, and for services that were virtual objects before.',
     shape:
-      'SELECT service_name, handler, stage, status, SUM(num_entries) FROM sys_virtual_object_stats WHERE <service/scope/key/handler filters> GROUP BY service_name, handler, stage, status',
+      'SELECT service_name, handler, kind, stage, status, SUM(num_entries) FROM sys_virtual_object_stats WHERE <service/scope/key/handler filters> GROUP BY service_name, handler, kind, stage, status',
     tables: ['sys_virtual_object_stats'],
   },
   'virtual-objects/queues': {

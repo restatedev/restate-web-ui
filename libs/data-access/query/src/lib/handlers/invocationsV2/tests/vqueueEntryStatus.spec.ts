@@ -386,7 +386,8 @@ describe('VQueue entries on query engine V2', () => {
           "SELECT
                 COUNT(1) AS count
               FROM sys_vqueue_entry_status v
-              WHERE v.stage = 'running'
+              WHERE v.entry_kind = 'invocation'
+                AND v.stage = 'running'
                 AND v.deployment = 'dp_1'",
         ]
       `);
