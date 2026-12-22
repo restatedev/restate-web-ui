@@ -78,6 +78,7 @@ const LONG_WAIT_MS = 5 * MINUTE_MS;
 const CAPACITY_WAIT_MS = MINUTE_MS;
 const SILENCE_MS = 5 * MINUTE_MS;
 const UNKNOWN_PACE_MS = 15 * MINUTE_MS;
+const NEARLY_ALL = 0.9;
 const FULL_WINDOW_MS = 60 * MINUTE_MS;
 const USUAL_RUN_MS = 3 * MINUTE_MS;
 const BLIP_MS = MINUTE_MS;
@@ -287,7 +288,8 @@ function getDeploymentSides(
     side.total += affected + (byStatus.succeeded ?? 0);
   }
   const isFromOtherHandlers =
-    earlier.affected > 0 && count < (latest.affected + earlier.affected) * 0.9;
+    earlier.affected > 0 &&
+    count < (latest.affected + earlier.affected) * NEARLY_ALL;
   if (isFromOtherHandlers || latest.affected < 3 || earlier.total < MIN_HISTORY)
     return undefined;
   const rate = latest.affected / latest.total;
@@ -303,16 +305,14 @@ function compareDeployments(
   sources: ProblemSources,
 ) {
   const services = groupBy(members, ({ service }) => service);
-  const sides = [...services].flatMap(
-    ([service, items]) =>
-      getDeploymentSides(
-        service,
-        status,
-        sum(items, ({ count }) => count),
-        sources,
-      ) ?? [],
-  );
-  if (sides.length < services.size) return undefined;
+  const sides = [...services].flatMap(([service, items]) => {
+    const count = sum(items, (item) => item.count);
+    const evidence = getDeploymentSides(service, status, count, sources);
+    return evidence ? [{ ...evidence, count }] : [];
+  });
+  const covered = sum(sides, ({ count }) => count);
+  if (!covered || covered < sum(members, ({ count }) => count) * NEARLY_ALL)
+    return undefined;
   const getRate = (side: 'latest' | 'earlier') =>
     sum(sides, (item) => item[side].affected) /
     sum(sides, (item) => item[side].total);
@@ -941,14 +941,20 @@ function addWaits(
   const stopped = new Set(
     problems
       .filter(({ kind }) => kind === 'stopped')
-      .flatMap(({ targets }) => targets.map(({ service }) => service)),
+      .flatMap(({ targets }) => targets.map(targetKey)),
   );
+  const isExplained = ({ service, invocations }: ServiceWait) =>
+    sum(attention?.handlers ?? [], (handler) =>
+      handler.service === service && stopped.has(targetKey(handler))
+        ? handler.due
+        : 0,
+    ) >=
+    invocations * NEARLY_ALL;
   if (!waiting.blockedIsUnavailable && !waiting.blockedIsPartial)
     addQueueWaits(
       problems,
       waits.filter(
-        ({ blockedOn, service }) =>
-          blockedOn === 'unknown' && !stopped.has(service),
+        (wait) => wait.blockedOn === 'unknown' && !isExplained(wait),
       ),
       waiting,
       'waiting',

@@ -772,6 +772,28 @@ describe('getProblems', () => {
           details: [expect.any(String), 'only on the latest deployment'],
         },
       ]);
+      expect(
+        rows({
+          latestDeployments: new Map([['Emails', 'dp_1']]),
+          attention: attention({
+            groups: [
+              group('paused', 'Emails/send', 100, [cause('refused')]),
+              group('paused', 'Orders/confirm', 1, [cause('refused')]),
+            ],
+            deployments: [
+              deployment('dp_0', 'Emails', { succeeded: 1_000 }),
+              deployment('dp_1', 'Emails', { paused: 100 }),
+              deployment('dp_x', 'Orders', { paused: 1 }),
+            ],
+          }),
+        }),
+      ).toMatchObject([
+        {
+          severity: 'high',
+          count: 101,
+          details: [expect.any(String), 'only on the latest deployment'],
+        },
+      ]);
     });
 
     it('says when earlier deployments have some too', () => {
@@ -1079,6 +1101,24 @@ describe('getProblems', () => {
           severity: 'high',
           details: ['Backing off', '1 handler stopped completing'],
         },
+      ]);
+    });
+
+    it('keeps the due work of other handlers next to a stopped one', () => {
+      expect(
+        rows({
+          attention: attention({
+            handlers: [busy(), handler('Shipments/report', { due: 500 })],
+          }),
+          waiting: waitingFor({
+            Shipments: [
+              { blockedOn: 'unknown', invocations: 500, oldestDueAt: ago(40) },
+            ],
+          }),
+        }).map(({ kind, count }) => [kind, count]),
+      ).toEqual([
+        ['stopped', 90],
+        ['waiting', 500],
       ]);
     });
 
