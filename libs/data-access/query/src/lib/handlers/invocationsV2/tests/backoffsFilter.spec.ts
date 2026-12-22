@@ -697,7 +697,7 @@ describe('Backoffs filter', () => {
     `);
   });
 
-  it('reads the whole table before the semi-join where entries lack the target columns', async () => {
+  it('samples invocation status inside the semi-join where entries lack the target columns', async () => {
     const sampled = { type: 'sampled', sampleSize: 1_000_000 };
 
     const summary = await post(
@@ -719,19 +719,11 @@ describe('Backoffs filter', () => {
             WHERE v.num_errors > 0
               AND v.entry_id IN (
                 SELECT ss.id
-                FROM sys_invocation_status ss
+                FROM (SELECT id, status, target_service_name FROM sys_invocation_status LIMIT 1000000) ss
                 WHERE ss.target_service_name IN ('Payments')
                 LIMIT 100000
               )
             GROUP BY v.stage, v.status",
-        "SELECT
-              COUNT(1) AS invocation_count
-            FROM (
-              SELECT ss.id
-              FROM sys_invocation_status ss
-              WHERE ss.target_service_name IN ('Payments')
-              LIMIT 100001
-            ) limited_invocations",
       ]
     `);
 
@@ -754,20 +746,29 @@ describe('Backoffs filter', () => {
       },
       headers([]),
     );
-    expect(sql.some((statement) => statement.includes('LIMIT 1000000'))).toBe(
-      false,
+    const semiJoins = sql.filter((statement) =>
+      statement.includes('v.entry_id IN ('),
     );
+    expect(semiJoins).toHaveLength(2);
+    for (const statement of semiJoins) {
+      expect(statement).toContain('FROM sys_vqueues v');
+      expect(statement).toContain(
+        'FROM (SELECT id, status, target_service_key FROM sys_invocation_status LIMIT 1000000) ss',
+      );
+    }
     expect(
       sql.filter((statement) => statement.includes('AS invocation_count')),
-    ).toHaveLength(2);
+    ).toEqual([]);
     const bodies = await Promise.all(
       [summary, count, list].map((response) => response.json()),
     );
-    expect(bodies.map(({ mode, sample }) => ({ mode, sample }))).toEqual([
-      { mode: 'exact', sample: undefined },
-      { mode: 'exact', sample: undefined },
-      { mode: 'exact', sample: undefined },
-    ]);
+    for (const { mode, sample, isPartial } of bodies) {
+      expect({ mode, sample, isPartial }).toEqual({
+        mode: 'sampled',
+        sample: { sampleSize: 1_000_000 },
+        isPartial: true,
+      });
+    }
   });
 
   it('applies Backoffs to invocation IDs in the list, the count and the summary', async () => {

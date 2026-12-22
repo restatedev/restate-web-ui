@@ -6,6 +6,7 @@ import {
   type ResolvedInvocationModeV2,
   VQUEUE_SERVICE_QUEUE_LIMIT,
 } from '../shared.js';
+import { queryEntryFilterClauses } from './queryEntryFilterClauses.js';
 import { semiJoinReadMode } from './semiJoinReadMode.js';
 import type {
   InvocationCandidateRow,
@@ -14,7 +15,6 @@ import type {
 } from './types.js';
 import {
   vqueueColumnForSort,
-  vqueueFilterClauses,
   vqueueMetadataPredicates,
   vqueueSampleColumns,
   vqueueSampleStagePin,
@@ -45,7 +45,7 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
     query.statuses,
     'vm',
   );
-  const entries = vqueueEntriesTable(context.features, query.filters);
+  const entries = vqueueEntriesTable(context.features);
   const semiJoin = vqueueMetaSemiJoin(
     `v.${entries.queueId}`,
     queuePredicates,
@@ -56,9 +56,16 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
   const sortColumn = query.sort
     ? vqueueColumnForSort(query.sort.field, 'v', entries.table)
     : undefined;
+  const entryFilters = await queryEntryFilterClauses(
+    context,
+    query.filters,
+    query.statuses,
+    entries.table,
+    'v',
+  );
   const entryPredicates = [
     ...statusPredicates,
-    ...vqueueFilterClauses(query.filters, entries.table, 'v'),
+    ...entryFilters.clauses,
     ...sortBoundClauses(query, sortColumn),
   ];
   const orderBy =
@@ -90,10 +97,11 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
     return { rows, mode: readMode };
   }
 
-  const [candidates, partial] = await Promise.all([
+  const [candidates, queuesPartial] = await Promise.all([
     candidatesPromise,
     vqueueMetaSemiJoinPartial(context, queuePredicates),
   ]);
+  const partial = queuesPartial ?? entryFilters.partial;
 
   return {
     rows: candidates.rows,

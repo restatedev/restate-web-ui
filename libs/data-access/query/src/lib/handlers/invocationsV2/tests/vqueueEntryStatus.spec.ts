@@ -346,54 +346,6 @@ describe('VQueue entries on query engine V2', () => {
     `);
   });
 
-  it.each([
-    ['1.8.1', []],
-    ['1.8.2 on V1', V1_FEATURES],
-  ])(
-    'matches a deployment on entry status, which has it during the first attempt, on %s',
-    async (_, features) => {
-      const filters = [
-        {
-          field: 'deployment',
-          type: 'STRING',
-          operation: 'EQUALS',
-          value: 'dp_1',
-        },
-        {
-          field: 'status',
-          type: 'STRING_LIST',
-          operation: 'IN',
-          value: ['running'],
-        },
-      ];
-
-      await post('/v2/invocations', { filters }, headers(features));
-      await post(
-        '/v2/invocations/summary',
-        { filters, mode: { type: 'exact' }, view: 'count' },
-        headers(features),
-      );
-
-      expect(vqueuesReads()).toEqual([]);
-      expect(entryReads()).toMatchInlineSnapshot(`
-        [
-          "SELECT
-                v.entry_id AS id
-              FROM sys_vqueue_entry_status v
-              WHERE v.stage = 'running'
-                AND v.deployment = 'dp_1'
-              LIMIT 250",
-          "SELECT
-                COUNT(1) AS count
-              FROM sys_vqueue_entry_status v
-              WHERE v.entry_kind = 'invocation'
-                AND v.stage = 'running'
-                AND v.deployment = 'dp_1'",
-        ]
-      `);
-    },
-  );
-
   it('finds drained deployments from unfinished entries on V2 without stats', async () => {
     await get('/deployments/drained', headers(V2_WITHOUT_STATS));
 

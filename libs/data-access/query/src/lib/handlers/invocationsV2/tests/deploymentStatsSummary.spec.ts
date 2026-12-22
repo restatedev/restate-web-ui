@@ -250,9 +250,14 @@ describe('invocation summary from sys_deployment_stats', () => {
 
     expect(harness.sql).toMatchInlineSnapshot(`
       [
+        "SELECT v.entry_id
+            FROM sys_vqueues v
+            WHERE v.stage = 'running'
+              AND v.deployment IS NULL
+            LIMIT 5001",
         "SELECT
               COUNT(1) AS count
-            FROM sys_vqueue_entry_status v
+            FROM sys_vqueues v
             WHERE v.entry_kind = 'invocation'
               AND v.deployment IN ('dp_1')",
       ]

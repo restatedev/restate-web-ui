@@ -9,7 +9,11 @@ import {
   invocationStatusSemiJoin,
   invocationStatusSemiJoinPartial,
 } from './invocationStatusSemiJoin.js';
-import { semiJoinReadMode } from './semiJoinReadMode.js';
+import { queryEntryFilterClauses } from './queryEntryFilterClauses.js';
+import {
+  invocationStatusSampleSize,
+  semiJoinReadMode,
+} from './semiJoinReadMode.js';
 import type {
   InvocationCandidateRow,
   SysVqueuesQueryPlan,
@@ -17,7 +21,6 @@ import type {
 } from './types.js';
 import {
   vqueueColumnForSort,
-  vqueueFilterClauses,
   vqueueSampleColumns,
   vqueueSampleStagePin,
   vqueueStatusPredicates,
@@ -36,9 +39,8 @@ export async function queryCandidatesFromSysVqueues(
 ): Promise<{
   rows: InvocationCandidateRow[];
   partial?: VqueueListPartialResult;
-  mode: ResolvedInvocationModeV2;
 }> {
-  const entries = vqueueEntriesTable(context.features, query.filters);
+  const entries = vqueueEntriesTable(context.features);
   const statusPredicates = vqueueStatusPredicates(query.statuses, 'v');
   const sortColumn = query.sort
     ? vqueueColumnForSort(query.sort.field, 'v', entries.table)
@@ -48,11 +50,20 @@ export async function queryCandidatesFromSysVqueues(
     query.statuses,
     'v',
     '        ',
+    invocationStatusSampleSize(context, mode),
   );
   const readMode = semiJoinReadMode(context, mode, semiJoin);
+  const entryFilters = await queryEntryFilterClauses(
+    context,
+    query.filters,
+    query.statuses,
+    entries.table,
+    'v',
+    context.features,
+  );
   const clauses = [
     ...statusPredicates,
-    ...vqueueFilterClauses(query.filters, entries.table, 'v', context.features),
+    ...entryFilters.clauses,
     ...(semiJoin ? [semiJoin] : []),
     ...sortBoundClauses(query, sortColumn),
   ];
@@ -79,12 +90,12 @@ export async function queryCandidatesFromSysVqueues(
     'invocations-v2/candidates-from-vqueues',
   ) as Promise<{ rows: InvocationCandidateRow[] }>;
 
-  if (readMode.type === 'sampled' || !semiJoin) {
+  if (mode.type === 'sampled') {
     const { rows } = await candidatesPromise;
-    return { rows, mode: readMode };
+    return { rows };
   }
 
-  const [candidates, partial] = await Promise.all([
+  const [candidates, semiJoinPartial] = await Promise.all([
     candidatesPromise,
     invocationStatusSemiJoinPartial(
       context,
@@ -92,5 +103,6 @@ export async function queryCandidatesFromSysVqueues(
       query.statuses,
     ),
   ]);
-  return { rows: candidates.rows, mode: readMode, ...(partial && { partial }) };
+  const partial = semiJoinPartial ?? entryFilters.partial;
+  return { rows: candidates.rows, ...(partial && { partial }) };
 }

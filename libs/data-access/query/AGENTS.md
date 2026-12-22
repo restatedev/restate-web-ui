@@ -20,7 +20,7 @@ Ask `uiFeatures.ts`, never the version number. Older servers only have to keep w
 | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
 | Details of known invocations                                 | `sys_invocation WHERE id IN (…)`. Never scan it: it is a join over the whole history         |
 | The live status of known invocations                         | `sys_vqueue_entry_status WHERE entry_id IN (…)`, mapped with `getInvocationStatusFromVqueue` |
-| Live invocations                                             | `vqueueEntriesTable(features, filters)` with the stages you want                             |
+| Live invocations                                             | `vqueueEntriesTable(features)` with the stages you want                                      |
 | Filters entries don't have (key, caller, idempotency key, …) | `sys_invocation_status`. `invocationListFields.ts` says which table has which field          |
 | Counts                                                       | `sys_*_stats`, then the `num_*` counters of `sys_vqueue_meta`, then a count                  |
 
@@ -29,7 +29,7 @@ Find the IDs with one narrow query, then read the details by ID. Send separate q
 ## Wrong results
 
 - **`sys_invocation_status.status` is too coarse for live calls.** `invoked` means ready, running or backing off. Taking the newest 500 `invoked` rows and checking them afterwards showed an empty "Held up" list while 20,000 calls matched. Filter by the exact status in SQL: `effective_status`, or the entry's `stage` and `status`.
-- **On V1, `sys_vqueues.deployment` is NULL during a call's first attempt.** A deployment with running calls looked drained. Use `sys_vqueue_entry_status.deployment`.
+- **On V1, `sys_vqueues.deployment` is NULL during a call's first attempt.** A deployment with running calls looked drained. Filter with `queryEntryFilterClauses`, which looks those calls up by ID in `sys_vqueue_entry_status`. Scanning that table on V1 reads all finished calls too.
 - **`!=`, `NOT IN` and `NOT LIKE` drop NULL.** "Caller is not X" showed nothing, because calls from outside have no caller. Add `OR <column> IS NULL` for every column that can be empty.
 - **`LIMIT` without `ORDER BY` promises no order.** On V2, selecting one more column switched the index and returned 25 other rows. Sort, or select only what the index holds and check the order.
 - **Sort by enough columns.** `run_at` has whole seconds, so a queue's order is `has_lock DESC, run_at, sequence_number`.
@@ -53,7 +53,8 @@ Find the IDs with one narrow query, then read the details by ID. Send separate q
   | `state`, `sys_promise`                   | `scope`; `scope IS NULL` + key       |                                |
 
 - **At most about 1,000 IDs in one `IN`.** On 1.8.2, planning 8,000 takes 1-4 s. `chunkIds` splits them into parallel queries, which are faster.
-- **Use `IN (SELECT …)` only with a `LIMIT` inside,** and only in `WHERE`: 1.8.1 can't plan it in `SELECT` or `CASE`. On 1.8.1 never put it on a `LIMIT` sample of `sys_vqueues`, because the server stalls.
+- **Use `IN (SELECT …)` only with a `LIMIT` inside,** and only in `WHERE`: 1.8.1 can't plan it in `SELECT` or `CASE`. On 1.8.1 never put it on a `LIMIT` sample of `sys_vqueues`, because the server stalls: put the sample inside the subquery.
+- **Keep the bound when you change the table.** Partial scan reads at most 1M rows. A fix that switched such a query to an exact read made it grow with the whole history again, and a lab as big as the sample didn't show it. Compare with a sample much smaller than the table.
 - **Aggregate on the server.** `sys_virtual_object_stats` has a row per object and handler: adding them up in the browser downloaded 65 MB, `SUM(…) GROUP BY` returns 5 rows in 0.3 s. `sys_service_stats` is faster but has no service type, and a service can change its type.
 - **Lists read `entry_lite_json`, never `entry_json`,** which holds whole inputs and outputs. Load a payload when the user opens it.
 - **Every poll needs an end.** Stop when the call is finished, also when an ID is gone or a row can't be shown, and slow down after an error instead of stopping.

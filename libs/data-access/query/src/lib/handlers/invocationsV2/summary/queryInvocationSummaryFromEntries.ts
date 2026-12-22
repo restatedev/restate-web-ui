@@ -21,9 +21,12 @@ import {
   invocationStatusSemiJoinFilters,
   invocationStatusSemiJoinPartial,
 } from '../list/invocationStatusSemiJoin.js';
-import { semiJoinReadMode } from '../list/semiJoinReadMode.js';
+import { queryEntryFilterClauses } from '../list/queryEntryFilterClauses.js';
 import {
-  vqueueFilterClauses,
+  invocationStatusSampleSize,
+  semiJoinReadMode,
+} from '../list/semiJoinReadMode.js';
+import {
   vqueueSampleColumns,
   vqueueStagePredicate,
   vqueueStatusPredicates,
@@ -61,7 +64,7 @@ export async function queryInvocationSummaryFromEntries(
   filters: InvocationFilterV2[],
   view: 'all' | 'stages' | 'live-stages' | 'breakdowns',
 ): Promise<InvocationSummaryQueryResult> {
-  const entries = vqueueEntriesTable(context.features, filters);
+  const entries = vqueueEntriesTable(context.features);
   const stages =
     view === 'live-stages' ? LIVE_STAGES : INVOCATION_SUMMARY_STAGES;
   const selection = resolveInvocationStatusSelection(filters);
@@ -92,10 +95,19 @@ export async function queryInvocationSummaryFromEntries(
     readStatuses,
     'v',
     '        ',
+    invocationStatusSampleSize(context, mode),
   );
   const readMode = semiJoinReadMode(context, mode, semiJoin);
+  const entryFilters = await queryEntryFilterClauses(
+    context,
+    filters,
+    readStatuses,
+    entries.table,
+    'v',
+    context.features,
+  );
   const filterClauses = [
-    ...vqueueFilterClauses(filters, entries.table, 'v', context.features),
+    ...entryFilters.clauses,
     ...(semiJoin ? [semiJoin] : []),
   ];
   const sampleColumns = vqueueSampleColumns(filters, statuses, undefined, {
@@ -104,6 +116,7 @@ export async function queryInvocationSummaryFromEntries(
       'status',
       ...(groupsByService ? ['target_service_name'] : []),
       ...(semiJoin ? ['entry_id'] : []),
+      ...entryFilters.requiredColumns,
     ],
     features: context.features,
     table: entries.table,
@@ -138,7 +151,7 @@ export async function queryInvocationSummaryFromEntries(
     `.trim(),
       'invocations-v2/summary-vqueue-entries',
     ) as Promise<{ rows: EntryCountRow[] }>,
-    readMode.type === 'sampled'
+    mode.type === 'sampled'
       ? undefined
       : invocationStatusSemiJoinPartial(
           context,
@@ -165,7 +178,8 @@ export async function queryInvocationSummaryFromEntries(
     }
   }
 
-  const countsArePartial = readMode.type === 'sampled' || Boolean(partial);
+  const countsArePartial =
+    mode.type === 'sampled' || Boolean(partial ?? entryFilters.partial);
   const stageDefinitions = SERVICE_STAGE_BUCKETS.filter((definition) =>
     stages.some((stage) => stage === definition.key),
   );
@@ -208,6 +222,5 @@ export async function queryInvocationSummaryFromEntries(
           : left.service.localeCompare(right.service),
       ),
     isPartial: countsArePartial || !groupsByService,
-    mode: readMode,
   };
 }

@@ -12,6 +12,19 @@ export function semiJoinReadMode(
     : mode;
 }
 
+/**
+ * Where entries can't be sampled next to a semi-join, the sample moves into the
+ * subquery, so a partial read still stops after `sampleSize` invocations.
+ */
+export function invocationStatusSampleSize(
+  context: QueryContext,
+  mode: ResolvedInvocationModeV2,
+) {
+  return mode.type === 'sampled' && !usesVqueueTargetColumns(context)
+    ? mode.sampleSize
+    : undefined;
+}
+
 export function readModeOfSources(
   mode: ResolvedInvocationModeV2,
   readModes: Array<ResolvedInvocationModeV2 | undefined>,
