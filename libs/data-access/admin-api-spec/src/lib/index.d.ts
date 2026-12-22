@@ -3915,7 +3915,7 @@ export interface components {
         olderThanMs: number;
         count: number;
       }[];
-      /** @description 90% of up to 1,000 earlier invocations took at most this long from first attempt to completion. Absent when it wasn't read or fewer than 20 completed. */
+      /** @description 99% of up to 1,000 earlier invocations took at most this long from first attempt to completion. Absent when it wasn't read or fewer than 20 completed. */
       usualRunMs?: number;
       /** @description The longest of the same invocations. */
       longestRunMs?: number;

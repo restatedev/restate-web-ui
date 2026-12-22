@@ -1408,6 +1408,26 @@ describe('getProblems', () => {
       ).not.toContain('stopped');
     });
 
+    it('stays silent about the slow part of a batch', () => {
+      expect(
+        rows({
+          attention: attention({
+            handlers: [
+              handler('Imports/run', {
+                ...runs(80, 7),
+                completed: 920,
+                retainedCompleted: 3_920,
+                firstCompletedAt: ago(8),
+                lastCompletedAt: ago(7),
+                usualRunMs: 30 * 60_000,
+                longestRunMs: 30 * 60_000,
+              }),
+            ],
+          }),
+        }),
+      ).toEqual([]);
+    });
+
     it('does not blame healthy runs for one that is stuck', () => {
       const [problem] = rows({
         attention: attention({

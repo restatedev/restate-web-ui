@@ -434,14 +434,15 @@ behind it. The Overview merges this with `waiting` into one row per cause
   Cancelled and killed invocations are not counted per handler.
 - `runningByAge` counts the running invocations whose current attempt has lasted
   5, 15 and 30 minutes, 1, 3, 6 and 12 hours, and a day. `usualRunMs` and
-  `longestRunMs` are what to compare it with: 90% and the longest of up to 1,000
+  `longestRunMs` are what to compare it with: 99% and the longest of up to 1,000
   earlier runs of the handler, first attempt to completion. Without them, a
   stalled handler looks like a slow one. The lookup goes back a day through at
   most 250,000 completions of all handlers. It starts at the oldest running
   attempt, so what other handlers completed after a stall costs nothing, and
   tries again from now when it finds fewer than 20 runs; for a handler that
-  still completes, the other way round. It runs for up to 10 handlers, those that
-  complete little first. A missing `usualRunMs` means unknown, not zero.
+  still completes, the other way round. It runs for up to 10 handlers: first
+  those that complete little now, and among them those that completed most before.
+  A missing `usualRunMs` means unknown, not zero.
 - `deployments` returns unregistered deployments and the versions of services
   with a failing handler.
 

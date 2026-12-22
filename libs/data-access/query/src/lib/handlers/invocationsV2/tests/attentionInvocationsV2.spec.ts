@@ -449,7 +449,7 @@ describe('attentionInvocationsV2', () => {
   );
 
   const usualRunSql = (before: string, since: string) =>
-    `SELECT COUNT(run_ms) AS count, approx_percentile_cont(run_ms, 0.9) AS usual_run_ms, MAX(run_ms) AS longest_run_ms FROM (SELECT CAST(transitioned_at AS BIGINT) - CAST(first_attempt_at AS BIGINT) AS run_ms FROM sys_vqueue_entry_status WHERE entry_id IN (SELECT entry_id FROM (SELECT entry_id, transitioned_at, status, target_service_name, target_handler_name FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= '${since}' AND transitioned_at <= '${before}' ORDER BY transitioned_at DESC LIMIT 250000) WHERE status IN ('succeeded', 'failed') AND target_service_name = 'Emails' AND target_handler_name = 'send' ORDER BY transitioned_at DESC LIMIT 1000))`;
+    `SELECT COUNT(run_ms) AS count, approx_percentile_cont(run_ms, 0.99) AS usual_run_ms, MAX(run_ms) AS longest_run_ms FROM (SELECT CAST(transitioned_at AS BIGINT) - CAST(first_attempt_at AS BIGINT) AS run_ms FROM sys_vqueue_entry_status WHERE entry_id IN (SELECT entry_id FROM (SELECT entry_id, transitioned_at, status, target_service_name, target_handler_name FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= '${since}' AND transitioned_at <= '${before}' ORDER BY transitioned_at DESC LIMIT 250000) WHERE status IN ('succeeded', 'failed') AND target_service_name = 'Emails' AND target_handler_name = 'send' ORDER BY transitioned_at DESC LIMIT 1000))`;
   const beforeOldestRun = usualRunSql(longAgo, '2025-12-19T08:00:00.000Z');
   const beforeNow = usualRunSql(asOf, '2025-12-31T02:00:00.000Z');
 
@@ -534,35 +534,50 @@ describe('attentionInvocationsV2', () => {
     expect(await readsUsualRun({ running_1: 1 }, {}, 5)).toBe(false);
   });
 
-  it('compares handlers that complete nothing first when there are too many', async () => {
-    const names = Array.from({ length: 24 }, (_, index) => `S${index + 10}`);
-    const rowsFor = (row: Record<string, unknown>) =>
-      names.map((service_name) => ({ service_name, handler: 'run', ...row }));
-    const { context, sql } = contextWith({
-      'invocations-v2/attention-handler-stats': rowsFor({
+  it('compares the handlers that lost most first, and keeps what it could read', async () => {
+    const handlers = Array.from({ length: 24 }, (_, index) => ({
+      service_name: `S${index + 10}`,
+      handler: 'run',
+    }));
+    const { context, query } = contextWith({
+      'invocations-v2/attention-handler-stats': handlers.map((row, index) => ({
+        ...row,
         status: 'succeeded',
-        count: 500,
-      }),
-      'invocations-v2/attention-running': rowsFor({
+        count: index === 22 ? 5_000 : 100 + index,
+      })),
+      'invocations-v2/attention-running': handlers.map((row) => ({
+        ...row,
         running: 30,
         running_1: 30,
         running_since: longAgo,
-      }),
-      'invocations-v2/attention-completions': rowsFor({
-        status: 'succeeded',
-        count: 200,
-        first_at: hourAgo,
-        last_at: asOf,
-      }).slice(0, 23),
+      })),
+      'invocations-v2/attention-completions': [
+        {
+          ...handlers[23],
+          status: 'succeeded',
+          count: 200,
+          first_at: hourAgo,
+          last_at: asOf,
+        },
+      ],
       'invocations-v2/attention-usual-run': [
         { count: 100, usual_run_ms: 2_000, longest_run_ms: 2_000 },
       ],
     });
+    const answer = query.getMockImplementation();
+    query.mockImplementation(async (sql, id) => {
+      if (sql.includes("= 'S31'")) throw new Error('timeout');
+      return answer?.(sql, id) ?? { rows: [] };
+    });
 
-    await attention(context);
+    const response = await attention(context);
 
-    expect(sql('usual-run')).toHaveLength(10);
-    expect(sql('usual-run')[0]).toContain("target_service_name = 'S33'");
+    expect(
+      response.handlers
+        .filter(({ usualRunMs }) => usualRunMs !== undefined)
+        .map(({ service }) => service),
+    ).toEqual(['S23', 'S24', 'S25', 'S26', 'S27', 'S28', 'S29', 'S30', 'S32']);
+    expect(response.unavailable).toEqual(['running']);
   });
 
   it('returns unregistered deployments and the versions of failing services', async () => {

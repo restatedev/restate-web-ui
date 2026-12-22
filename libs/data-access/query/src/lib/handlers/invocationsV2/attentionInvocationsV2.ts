@@ -336,7 +336,7 @@ async function queryUsualRun(
   before: string,
 ): Promise<UsualRun | undefined> {
   const { rows } = (await context.query(
-    `SELECT COUNT(run_ms) AS count, approx_percentile_cont(run_ms, 0.9) AS usual_run_ms, MAX(run_ms) AS longest_run_ms
+    `SELECT COUNT(run_ms) AS count, approx_percentile_cont(run_ms, 0.99) AS usual_run_ms, MAX(run_ms) AS longest_run_ms
       FROM (
         SELECT CAST(transitioned_at AS BIGINT) - CAST(first_attempt_at AS BIGINT) AS run_ms
         FROM sys_vqueue_entry_status
@@ -371,6 +371,9 @@ async function queryUsualRuns(
   context: QueryContext,
   now: number,
   handlers: AttentionHandler[],
+  read: (
+    result: Promise<UsualRun | undefined>,
+  ) => Promise<UsualRun | undefined>,
 ) {
   const usualRuns = new Map<string, UsualRun>();
   await Promise.all(
@@ -379,7 +382,7 @@ async function queryUsualRuns(
       .sort(
         (a, b) =>
           Number(isSilent(b, now)) - Number(isSilent(a, now)) ||
-          (a.runningSince ?? '').localeCompare(b.runningSince ?? '') ||
+          b.retainedCompleted - a.retainedCompleted ||
           compareTargets(a, b),
       )
       .slice(0, MAX_USUAL_RUN_HANDLERS)
@@ -391,9 +394,11 @@ async function queryUsualRuns(
           completed >= MIN_COMPLETIONS
             ? [latest, runningSince]
             : [runningSince, latest];
-        const usualRun =
-          (await queryUsualRun(context, handler, first)) ??
-          (await queryUsualRun(context, handler, second));
+        const usualRun = await read(
+          queryUsualRun(context, handler, first).then(
+            (result) => result ?? queryUsualRun(context, handler, second),
+          ),
+        );
         if (usualRun) usualRuns.set(targetKey(handler), usualRun);
       }),
   );
@@ -660,7 +665,7 @@ export async function attentionInvocationsV2(
   );
   const retainedCompletions = await retainedResult;
   const [usualRuns, journalErrors, completionFailures] = await Promise.all([
-    check('running', queryUsualRuns(this, now, handlers)),
+    queryUsualRuns(this, now, handlers, (result) => check('running', result)),
     check('errors', queryJournalErrors(this, selectSampleIds(problems ?? []))),
     check(
       'errors',
@@ -692,7 +697,7 @@ export async function attentionInvocationsV2(
       .map((handler) => {
         return {
           ...withCauses(handler, completionFailures),
-          ...usualRuns?.get(targetKey(handler)),
+          ...usualRuns.get(targetKey(handler)),
         };
       })
       .sort(compareTargets),
