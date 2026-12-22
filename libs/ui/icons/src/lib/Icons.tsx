@@ -122,6 +122,12 @@ import {
   Moon,
   Monitor,
   Magnet,
+  Sigma,
+  ChartBarDecreasing,
+  Flame,
+  SearchAlert,
+  SearchX,
+  Weight,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { tv } from '@restate/util-styles';
@@ -303,6 +309,12 @@ export const enum IconName {
   Monitor = 'Monitor',
   SidebarPanel = 'SidebarPanel',
   Affinity = 'Affinity',
+  Sigma = 'Sigma',
+  ChartBarDecreasing = 'ChartBarDecreasing',
+  Flame = 'Flame',
+  SearchAlert = 'SearchAlert',
+  SearchX = 'SearchX',
+  Weight = 'Weight',
 }
 export type IconSize = '2xs' | 'xs' | 'sm' | 'md' | 'lg';
 
@@ -476,6 +488,12 @@ const ICONS: Record<IconName, LucideIcon> = {
   [IconName.Monitor]: Monitor,
   [IconName.SidebarPanel]: SidebarPanel,
   [IconName.Affinity]: Magnet,
+  [IconName.Sigma]: Sigma,
+  [IconName.ChartBarDecreasing]: ChartBarDecreasing,
+  [IconName.Flame]: Flame,
+  [IconName.SearchAlert]: SearchAlert,
+  [IconName.SearchX]: SearchX,
+  [IconName.Weight]: Weight,
 };
 
 export const ICON_NAMES = Object.keys(ICONS) as IconName[];

@@ -8,14 +8,14 @@ import { savedName, useRunHistory } from './history';
 import { toSingleLine } from './sql';
 
 const EXAMPLE_ICONS: Record<string, IconName> = {
-  'total-invocations': IconName.Gauge,
-  'backlog-by-service-key': IconName.TrendingUp,
+  'total-invocations': IconName.Sigma,
+  'backlog-by-service-key': IconName.ChartBarDecreasing,
   'oldest-pending': IconName.Hourglass,
-  'deployment-hotspots': IconName.Box,
+  'deployment-hotspots': IconName.Flame,
   'transient-errors-last-hour': IconName.TriangleAlert,
-  'search-by-error-message': IconName.Binoculars,
-  'search-by-terminal-error': IconName.CircleX,
-  'big-journal-payloads': IconName.Braces,
+  'search-by-error-message': IconName.SearchAlert,
+  'search-by-terminal-error': IconName.SearchX,
+  'big-journal-payloads': IconName.Weight,
 };
 
 const styles = tv({
@@ -77,7 +77,7 @@ export function StartPage({
                   onPress={() => onLoad(entry.sql)}
                 >
                   <span className={s.tileIcon()}>
-                    <Icon name={IconName.Bookmark} size="sm" />
+                    <Icon name={IconName.Bookmark} size="md" />
                   </span>
                   <span className={s.tileBody()}>
                     <span className={s.tileTitle()}>{savedName(entry)}</span>
@@ -106,7 +106,7 @@ export function StartPage({
                 <span className={s.tileIcon()}>
                   <Icon
                     name={EXAMPLE_ICONS[example.id] ?? IconName.Database}
-                    size="sm"
+                    size="md"
                   />
                 </span>
                 <span className={s.tileBody()}>
