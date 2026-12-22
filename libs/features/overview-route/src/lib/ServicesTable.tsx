@@ -796,7 +796,7 @@ export function ServicesTable() {
       return (
         <Cell>
           {deployedAt ? (
-            <TableDate value={deployedAt} tooltipTitle="Deployed at" />
+            <TableDate value={deployedAt} tooltipTitle="Deployed at" live />
           ) : null}
         </Cell>
       );

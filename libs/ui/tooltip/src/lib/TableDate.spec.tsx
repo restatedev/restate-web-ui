@@ -1,6 +1,12 @@
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { TableDate } from './TableDate';
+
+const MINUTE = 60_000;
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('TableDate', () => {
   it('keeps the original timestamp and the direction relative to the snapshot', () => {
@@ -21,5 +27,51 @@ describe('TableDate', () => {
     expect(times[0]?.getAttribute('datetime')).toBe(date);
     expect(times[0]?.textContent).toBe('in 5s');
     expect(times[1]?.textContent).toBe('5s ago');
+  });
+
+  it('advances from now when live, also for a date after the page loaded', () => {
+    const loadedAt = Date.now();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(loadedAt + 10 * MINUTE);
+    const { container } = render(
+      <>
+        <TableDate
+          value={new Date(loadedAt - MINUTE).toISOString()}
+          tooltipTitle="Deployed at"
+          live
+        />
+        <TableDate
+          value={new Date(loadedAt + 10 * MINUTE).toISOString()}
+          tooltipTitle="Deployed at"
+          live
+        />
+      </>,
+    );
+    const ages = () =>
+      Array.from(
+        container.querySelectorAll('time'),
+        (time) => time.textContent,
+      );
+
+    expect(ages()).toEqual(['11m ago', 'just now']);
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(ages()).toEqual(['11m ago', '10s ago']);
+    for (let step = 0; step < 5; step++) {
+      act(() => vi.advanceTimersByTime(10_000));
+    }
+    expect(ages()).toEqual(['12m ago', '1m ago']);
+    act(() => vi.advanceTimersByTime(MINUTE));
+    expect(ages()).toEqual(['13m ago', '2m ago']);
+  });
+
+  it('says "just now" when the date is ahead of the browser clock', () => {
+    const { container } = render(
+      <TableDate
+        value={new Date(Date.now() + 5 * MINUTE).toISOString()}
+        tooltipTitle="Deployed at"
+        live
+      />,
+    );
+    expect(container.textContent).toBe('just now');
   });
 });

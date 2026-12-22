@@ -504,6 +504,7 @@ export function DeploymentsTable() {
               <TableDate
                 value={deployment.created_at}
                 tooltipTitle="Registered at"
+                live
               />
             </Cell>
           );
