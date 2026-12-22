@@ -10,7 +10,3 @@ own identity, supporting information, and actions as children.
 
 - `default` — neutral page header.
 - `success`, `danger`, `warning`, `pending`, `info` — status-aware backgrounds.
-
-## Running unit tests
-
-Run `nx test header` to execute the unit tests via Vitest.

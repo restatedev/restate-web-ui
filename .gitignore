@@ -3,7 +3,6 @@
 # compiled output
 dist
 tmp
-/out-tsc
 
 # dependencies
 node_modules
@@ -38,25 +37,20 @@ testem.log
 .DS_Store
 Thumbs.db
 
-.nx/cache
-.nx/workspace-data
 /.editorconfig
 /.vscode
 /db.json
 .wrangler
-.nx
 **/playwright/.auth
 test-results
 test-output
 
 vite.config.*.timestamp*
 vitest.config.*.timestamp*
-.cursor/rules/nx-rules.mdc
-.github/instructions/nx.instructions.md
-
 .claude/worktrees
 .claude/settings.local.json
 
-out-tsc
-*.tsbuildinfo
 .vitest
+
+.nx
+out-tsc

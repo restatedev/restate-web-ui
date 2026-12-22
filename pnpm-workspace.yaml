@@ -7,10 +7,8 @@ publicHoistPattern:
 minimumReleaseAge: 4320
 
 allowBuilds:
-  '@swc/core': false
   '@tailwindcss/oxide': false
   esbuild: false
-  nx: false
   unrs-resolver: false
 
 peerDependencyRules:
@@ -19,4 +17,3 @@ peerDependencyRules:
 
 overrides:
   dompurify@<3.5.0: ^3.5.0
-  'nx>undici': 7.30.0

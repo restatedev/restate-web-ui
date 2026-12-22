@@ -6,17 +6,17 @@ This application is for Restate Web UI, developed using [`Remix`](https://remix.
 
 ```sh
 # Run Web UI app in dev mode (proxies the admin API to localhost:9070)
-pnpm nx serve web-ui
+pnpm dev
 
 # Build Web UI app in prod mode
-pnpm nx build web-ui
+pnpm build
 
 # Start the Web UI app in prod mode (proxies the admin API to localhost:9070)
-pnpm nx start web-ui
+pnpm preview
 
 # Run unit tests for Web UI app
-pnpm nx test web-ui
+pnpm test apps/web-ui
 
 # Run end-to-end tests for Web UI app
-pnpm nx e2e web-ui-e2e
+pnpm e2e
 ```

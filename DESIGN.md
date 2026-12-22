@@ -47,7 +47,7 @@ apps/web-ui and Cloud  routes and pages
 - Each `libs/ui/<name>` is a package, `@restate/ui-<name>`, imported by package name.
 - `libs/ui` takes plain props and doesn't import `@restate/features-*` or `@restate/data-access-*`. Two old imports break this (`ui-issue-banner` → `features-system-health`, `ui-dialog` → `features-user-preference`); lint (`no-restricted-imports`) rejects any other.
 - The whole theme lives in `@restate/util-styles/theme.css`: role colors, the `text-3xs`, `text-2xs` and `text-0.5xs` sizes, the fonts, the keyframes, the `3xl` breakpoint and the `@tall:` variant. An app imports it once after `tailwindcss`; its own stylesheet keeps only page-level rules.
-- Storybook shows every shared component with its variants and states, in both themes: `pnpm nx serve storybook`, stories in `apps/storybook/src`. Three libs draw nothing themselves and have no stories: `focus` (the focus ring style), `portal` (moves content into a slot elsewhere on the page) and `timeline-zoom` (the journal timeline's zoom hooks). `query-builder` shows through the filter stories, since `filter-builder` is built on it. The dev server shows the color tokens at `/ui/design-system`.
+- Storybook shows every shared component with its variants and states, in both themes: `pnpm storybook`, stories in `apps/storybook/src`. Three libs draw nothing themselves and have no stories: `focus` (the focus ring style), `portal` (moves content into a slot elsewhere on the page) and `timeline-zoom` (the journal timeline's zoom hooks). `query-builder` shows through the filter stories, since `filter-builder` is built on it. The dev server shows the color tokens at `/ui/design-system`.
 
 ## Colors
 
@@ -440,7 +440,7 @@ axe on every story and on the main pages (November 2026) still reports these. Th
 
 - **Start in the feature lib.** Move a component to `libs/ui` when a second feature needs it, and make it generic then: plain props, no feature data.
 - **`libs/ui` stays generic:** no data fetching, no imports from features or data-access, no Restate entities beyond their types.
-- **One lib per component family,** `@restate/ui-<name>`, created with the Nx generator as `AGENTS.md` describes.
+- **One lib per component family,** `@restate/ui-<name>`, created with `pnpm new-lib` as `AGENTS.md` describes.
 
 ### Checklist for a new or changed component
 
@@ -457,4 +457,4 @@ axe on every story and on the main pages (November 2026) still reports these. Th
 Two CI checks keep this file true:
 
 - **The restyle count can't go up.** The Static Analyzis job counts the calls that restyle a shared component through a literal `className` string (`pnpm run design-system-report`) and compares the total with the merge base. A change that raises it fails and names the components; add a prop or a variant instead. A change that removes as many restyles as it adds passes. Computed values, such as a `tv()` call or a conditional, aren't counted, so reviewers check those. Locally: `pnpm run design-system-report --base origin/main`. An app that uses these libs from another repo runs it from its own root with its folders, which replace the defaults: `node <this repo>/scripts/design-system-report.mjs --base origin/main <folders>`.
-- **Every story renders.** The Unit tests job renders each story in jsdom, runs its `play` function and checks the result with axe (`pnpm nx test storybook`). jsdom has no layout: color contrast isn't checked, and a story whose `play` needs real sizes takes `tags: ['!test']`. An [open finding](#open-findings)'s axe rule is skipped only in the story files where it still fires (`OPEN_FINDINGS` in `apps/storybook/stories.spec.tsx`); when you close a finding, remove its entries there so it can't come back.
+- **Every story renders.** The Unit tests job renders each story in jsdom, runs its `play` function and checks the result with axe (`pnpm test apps/storybook`). jsdom has no layout: color contrast isn't checked, and a story whose `play` needs real sizes takes `tags: ['!test']`. An [open finding](#open-findings)'s axe rule is skipped only in the story files where it still fires (`OPEN_FINDINGS` in `apps/storybook/stories.spec.tsx`); when you close a finding, remove its entries there so it can't come back.

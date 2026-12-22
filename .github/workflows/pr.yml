@@ -39,7 +39,6 @@ jobs:
         with:
           require-lockfile: true
       - run: pnpm lint
-      - run: pnpm nx sync:check
       - run: pnpm typecheck
       - run: pnpm format:check
       - run: pnpm audit --ignore-registry-errors --prod --audit-level high
