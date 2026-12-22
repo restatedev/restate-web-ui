@@ -4,6 +4,7 @@ import {
   isInvocationQuery,
   isServiceStateQuery,
   isStateQuery,
+  isObjectListQuery,
 } from './queryMatchers';
 
 async function cachedQuery(path: string, pathParams: Record<string, string>) {
@@ -62,7 +63,17 @@ describe('isStateQuery', () => {
 
     expect(isServiceStateQuery(entries, 'Counter')).toBe(true);
     expect(isServiceStateQuery(entries, 'CounterTwo')).toBe(false);
+    expect(isServiceStateQuery(entries)).toBe(true);
+    expect(isServiceStateQuery(objectStats)).toBe(false);
     expect(isServiceStateQuery(objectStats, 'Counter')).toBe(false);
+  });
+
+  it('matches the lists that show the state of every object', async () => {
+    for (const path of ['/query/virtual-objects', '/query/workflows']) {
+      const query = await cachedQuery(path, {});
+      expect(isStateQuery(query, 'Counter', 'a'), path).toBe(true);
+      expect(isObjectListQuery(query), path).toBe(true);
+    }
   });
 
   it('ignores other query handlers', async () => {

@@ -108,6 +108,43 @@ export const ServiceList: Story = {
   },
 };
 
+export const NestedItems: Story = {
+  args: {
+    variant: 'filter',
+    groups: [
+      {
+        id: 'status',
+        title: 'Status',
+        items: [
+          { id: 'all', label: 'All statuses', href: '?' },
+          {
+            id: 'completed',
+            label: 'Completed',
+            href: '?status=completed',
+          },
+          ...['Succeeded', 'Failed', 'Cancelled'].map((label) => ({
+            id: label,
+            label,
+            href: `?status=${label}`,
+            isNested: true,
+          })),
+        ],
+      },
+    ],
+    selectedId: 'Failed',
+  },
+  render: (args) => (
+    <RailLayout>
+      <Rail aria-label="Filters" resizeLabel="Resize filters">
+        <RailNav {...args} />
+      </Rail>
+      <RailMain>
+        <Placeholder />
+      </RailMain>
+    </RailLayout>
+  ),
+};
+
 export const Loading: Story = {
   args: {
     groups: [{ id: 'virtual-objects', title: 'Virtual Objects', items: [] }],

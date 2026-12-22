@@ -146,7 +146,6 @@ type BoundHandlers = {
   ) => Promise<Response>;
   listDrainedDeployments: () => Promise<Response>;
   listVirtualObjectInstances: (
-    service: string,
     args: ListVirtualObjectInstancesArgs,
   ) => Promise<Response>;
   getVirtualObjectLock: (
@@ -169,10 +168,7 @@ type BoundHandlers = {
     key: string,
     scope?: string,
   ) => Promise<Response>;
-  listWorkflowRuns: (
-    service: string,
-    args: ListWorkflowRunsArgs,
-  ) => Promise<Response>;
+  listWorkflowRuns: (args: ListWorkflowRunsArgs) => Promise<Response>;
   getWorkflowRun: (
     service: string,
     workflowId: string,
@@ -344,10 +340,7 @@ export const routes = createRoutes('/query', {
     get: { method: 'GET', pattern: '/v2/invocations/:invocationId' },
   },
   virtualObjects: {
-    instances: {
-      method: 'POST',
-      pattern: '/virtual-objects/*service/instances',
-    },
+    instances: { method: 'POST', pattern: '/virtual-objects' },
     lock: {
       method: 'GET',
       pattern: '/virtual-objects/*service/instances/*key/lock',
@@ -366,16 +359,14 @@ export const routes = createRoutes('/query', {
     },
   },
   workflows: {
-    runs: {
-      list: { method: 'POST', pattern: '/workflows/*service/runs' },
-      get: {
-        method: 'GET',
-        pattern: '/workflows/*service/runs/*workflowId',
-      },
-      stats: {
-        method: 'GET',
-        pattern: '/workflows/*service/runs/*workflowId/stats',
-      },
+    list: { method: 'POST', pattern: '/workflows' },
+    get: {
+      method: 'GET',
+      pattern: '/workflows/*service/runs/*workflowId',
+    },
+    stats: {
+      method: 'GET',
+      pattern: '/workflows/*service/runs/*workflowId/stats',
     },
   },
   services: {
@@ -540,7 +531,7 @@ router.map(routes.virtualObjects, {
     async instances(ctx) {
       const { listVirtualObjectInstances } = ctx.get(handlersKey);
       const body = (await ctx.request.json()) as ListVirtualObjectInstancesArgs;
-      return listVirtualObjectInstances(ctx.params.service, body);
+      return listVirtualObjectInstances(body);
     },
     async lock(ctx) {
       const { getVirtualObjectLock } = ctx.get(handlersKey);
@@ -585,12 +576,12 @@ router.map(routes.virtualObjects, {
   },
 });
 
-router.map(routes.workflows.runs, {
+router.map(routes.workflows, {
   actions: {
     async list(ctx) {
       const { listWorkflowRuns } = ctx.get(handlersKey);
       const body = (await ctx.request.json()) as ListWorkflowRunsArgs;
-      return listWorkflowRuns(ctx.params.service, body);
+      return listWorkflowRuns(body);
     },
     async get(ctx) {
       const { getWorkflowRun } = ctx.get(handlersKey);

@@ -1,5 +1,10 @@
 export * from './lib/invocations.route';
 export {
+  SortMenu,
+  type SortMenuItem,
+  type SortMenuOrder,
+} from './lib/QueryButton';
+export {
   FilterChip as ClauseChip,
   FilterShortcutTrigger as FiltersTrigger,
 } from '@restate/ui-filter-builder';

@@ -4,7 +4,7 @@ import type {
   components,
 } from '@restate/data-access-admin-api-spec';
 import { convertInvocationV2, durationBetween } from '../convertInvocation.js';
-import { nextInvocationListCursor } from './invocationsV2/list/invocationListCursor.js';
+import { VQUEUES_DISABLED_FEATURE } from '../uiFeatures.js';
 import { fetchVqueueStatuses } from './vqueue.js';
 import {
   SYS_INVOCATION_LIST_SELECT_COLUMNS,
@@ -14,19 +14,20 @@ import {
 } from './shared.js';
 import {
   parseStructuredStringFilters,
-  structuredStringFilterClause,
+  structuredStringFilterConditions,
 } from './structuredStringFilters.js';
-import { readsInvocationEntryIndexes } from '../uiFeatures.js';
+import { parseStateFilters } from './stateFilters.js';
+import { requiresVqueueStatuses } from './invocationsV2/list/createQueryPlanFromSysInvocationStatus.js';
+import { readInvocationListV2 } from './invocationsV2/listInvocationsV2.js';
+import { INVOCATIONS_V2_LIMIT } from './invocationsV2/shared.js';
+import { quotedList } from './virtualObjectInstances.js';
 
-const WORKFLOW_RUN_LIMIT = 250;
-const INDEXED_FILTER_WORKFLOW_RUN_LIMIT = 50;
 const RECENT_INVOCATION_LIMIT = 50;
 const RECENT_INVOCATION_QUERY_LIMIT = RECENT_INVOCATION_LIMIT + 1;
-const MAX_SEARCH_LENGTH = 256;
+const EMPTY_PAGE_READ_LIMIT = 5;
 
 export type ListWorkflowRunsArgs =
   components['schemas']['ListWorkflowRunsRequest'];
-type WorkflowRunSummary = components['schemas']['WorkflowRunSummary'];
 type InvocationV2 = components['schemas']['InvocationV2'];
 type ListWorkflowRunsResponse =
   components['schemas']['ListWorkflowRunsResponse'];
@@ -50,21 +51,18 @@ async function getWorkflowHandlers(
   const serviceMetadata = await context.adminApi<Service>(
     `/services/${encodeURIComponent(service)}`,
   );
+  return workflowHandlers(serviceMetadata);
+}
+
+function workflowHandlers(
+  serviceMetadata: Service,
+): WorkflowHandlers | undefined {
   if (serviceMetadata.ty !== 'Workflow') return undefined;
   const run = serviceMetadata.handlers.find(
     (handler) => handler.ty === 'Workflow',
   )?.name;
   if (!run) return undefined;
   return { run };
-}
-
-function searchPattern(search: string | undefined) {
-  if (!search) return undefined;
-  const escaped = search
-    .replaceAll('\\', '\\\\')
-    .replaceAll('%', '\\%')
-    .replaceAll('_', '\\_');
-  return quoteSqlString(`%${escaped}%`);
 }
 
 function workflowScopeClause(scope?: string, column = 'scope') {
@@ -133,112 +131,167 @@ async function hydrateInvocations(
   );
 }
 
+async function getRunHandlers(context: QueryContext, services: string[]) {
+  const handlers = new Map<string, string>();
+  const [first] = services;
+  if (!first) return handlers;
+  if (services.length === 1) {
+    const workflow = await getWorkflowHandlers(context, first);
+    if (workflow) handlers.set(first, workflow.run);
+    return handlers;
+  }
+  const catalog =
+    await context.adminApi<components['schemas']['ListServicesResponse']>(
+      '/services',
+    );
+  const selected = new Set(services);
+  for (const service of catalog.services) {
+    if (!selected.has(service.name)) continue;
+    const workflow = workflowHandlers(service);
+    if (workflow) handlers.set(service.name, workflow.run);
+  }
+  return handlers;
+}
+
+function runsWithState(services: string[], stateConditions: string[]) {
+  const matchesEvery =
+    stateConditions.length > 1
+      ? `
+        GROUP BY service_name, service_key, scope
+        HAVING ${stateConditions.map((condition) => `BOOL_OR(${condition})`).join(' AND ')}`
+      : '';
+  return `(
+        SELECT service_name, service_key, scope
+        FROM state
+        WHERE service_name IN (${quotedList(services)})
+          AND (${stateConditions.map((condition) => `(${condition})`).join(' OR ')})${matchesEvery}
+      ) st
+      JOIN sys_invocation_status ss
+        ON ss.target_service_name = st.service_name
+        AND ss.target_service_key = st.service_key
+        AND ss.scope IS NOT DISTINCT FROM st.scope`;
+}
+
 export async function listWorkflowRuns(
   this: QueryContext,
-  service: string,
-  args: ListWorkflowRunsArgs = {},
+  {
+    services,
+    statuses,
+    order = 'DESC',
+    filters,
+    stateFilters,
+    after,
+  }: ListWorkflowRunsArgs,
 ) {
-  const handlers = await getWorkflowHandlers(this, service);
-  if (!handlers) {
-    return notFound(`${service} is not a Workflow service.`);
-  }
-
-  const search = args.search?.trim().slice(0, MAX_SEARCH_LENGTH) || undefined;
-  const pattern = searchPattern(search);
-  const searchClause = pattern
-    ? `\n      AND (target_service_key LIKE ${pattern} OR scope LIKE ${pattern})`
-    : '';
-  const parsedFilters = parseStructuredStringFilters(args.filters, [
-    'id',
-    'scope',
-  ]);
+  const parsedFilters = parseStructuredStringFilters(filters, ['id', 'scope']);
   if (parsedFilters.error) {
     return new Response(parsedFilters.error, { status: 400 });
   }
-  const hasIdFilter = parsedFilters.filters.some(({ field }) => field === 'id');
-  const nonNullIdClause = hasIdFilter
-    ? ''
-    : '\n      AND target_service_key IS NOT NULL';
-  const filterClause = structuredStringFilterClause(parsedFilters.filters, {
-    id: 'target_service_key',
-    scope: 'scope',
+  const { stateConditions, error: stateFilterError } =
+    parseStateFilters(stateFilters);
+  if (stateFilterError) {
+    return new Response(stateFilterError, { status: 400 });
+  }
+  const runHandlers = await getRunHandlers(this, services);
+  if (runHandlers.size === 0) {
+    return Response.json({
+      rows: [],
+      limit: INVOCATIONS_V2_LIMIT,
+    } satisfies ListWorkflowRunsResponse);
+  }
+
+  const workflows = Array.from(runHandlers.keys());
+  const conditions = structuredStringFilterConditions(parsedFilters.filters, {
+    id: 'ss.target_service_key',
+    scope: 'ss.scope',
   });
-  const limit =
-    (searchClause || filterClause) && readsInvocationEntryIndexes(this)
-      ? INDEXED_FILTER_WORKFLOW_RUN_LIMIT
-      : WORKFLOW_RUN_LIMIT;
-  const { after, order = 'DESC' } = args;
-  if (order !== 'ASC' && order !== 'DESC') {
-    return new Response('Invalid workflow sort order', { status: 400 });
-  }
-  if (
-    after !== undefined &&
-    (typeof after?.value !== 'string' ||
-      !Number.isFinite(Date.parse(after.value)) ||
-      !Array.isArray(after.ids))
-  ) {
-    return new Response('Invalid workflow cursor', { status: 400 });
-  }
-  const cursorClause = after
-    ? `\n      AND created_at ${order === 'DESC' ? '<=' : '>='} ${quoteSqlString(after.value)}${
-        after.ids.length > 0
-          ? ` AND id NOT IN (${after.ids.map((id) => quoteSqlString(String(id))).join(', ')})`
-          : ''
-      }`
-    : '';
-  const { rows: candidateRows } = await this.query(
-    `SELECT id, created_at
-    FROM sys_invocation_status
-    WHERE target_service_name = ${quoteSqlString(service)}
-      AND target_service_ty = 'workflow'
-      AND target_handler_name = ${quoteSqlString(handlers.run)}${nonNullIdClause}${searchClause}${filterClause}${cursorClause}
-    ORDER BY created_at ${order} NULLS LAST
-    LIMIT ${limit + 1}`,
-    'workflows/runs-page',
-  );
-  const candidates = candidateRows.map((row) => ({ id: String(row['id']) }));
-  const truncated = candidates.length > limit;
-  const next = truncated
-    ? nextInvocationListCursor({
-        rows: candidates,
-        limit,
-        sortValues: new Map(
-          candidateRows.flatMap((row) =>
-            row['created_at'] == null
-              ? []
-              : [[String(row['id']), String(row['created_at'])] as const],
-          ),
-        ),
-        order,
-        after,
-      })
-    : undefined;
-  const ids = candidates.slice(0, limit).map(({ id }) => id);
-  const invocationsById = await hydrateInvocations(
-    this,
-    ids,
-    new Date().toISOString(),
-  );
-  const rows = ids.flatMap<WorkflowRunSummary>((invocationId) => {
-    const runInvocation = invocationsById.get(invocationId);
-    return !runInvocation || runInvocation.target_service_key === undefined
-      ? []
-      : [
+  const needsVqueueStatus = requiresVqueueStatuses(statuses, this.features);
+  let useInvocationStatus =
+    conditions.length + stateConditions.length > 0 ||
+    this.features.has(VQUEUES_DISABLED_FEATURE);
+  const readList = (cursor: ListWorkflowRunsArgs['after']) =>
+    readInvocationListV2(
+      this,
+      {
+        filters: [
           {
-            id: runInvocation.target_service_key,
-            ...(runInvocation.scope !== undefined
-              ? { scope: runInvocation.scope }
-              : {}),
-            runInvocation,
+            field: 'target_service_name',
+            type: 'STRING_LIST',
+            operation: 'IN',
+            value: workflows,
           },
-        ];
-  });
+          ...(!useInvocationStatus && needsVqueueStatus
+            ? []
+            : [
+                {
+                  field: 'target_handler_name' as const,
+                  type: 'STRING_LIST' as const,
+                  operation: 'IN' as const,
+                  value: Array.from(new Set(runHandlers.values())),
+                },
+              ]),
+          ...(statuses
+            ? [
+                {
+                  field: 'status' as const,
+                  type: 'STRING_LIST' as const,
+                  operation: 'IN' as const,
+                  value: statuses,
+                },
+              ]
+            : []),
+        ],
+        sort: { field: 'created_at', order },
+        after: cursor,
+      },
+      useInvocationStatus
+        ? {
+            conditions,
+            ...(stateConditions.length > 0
+              ? { from: runsWithState(workflows, stateConditions) }
+              : {}),
+          }
+        : undefined,
+    );
+  const readPage = async (cursor: ListWorkflowRunsArgs['after']) => {
+    let list = await readList(cursor);
+    if (!('error' in list) && list.partial?.reason === 'vqueue-limit') {
+      useInvocationStatus = true;
+      list = await readList(cursor);
+    }
+    if ('error' in list) return list;
+    const changed = new Set(list.statusChangedInvocationIds);
+    return {
+      limit: list.limit,
+      next: list.next,
+      rows: list.rows.filter(
+        (row): row is InvocationV2 =>
+          'target_handler_name' in row &&
+          row.target_service_ty === 'workflow' &&
+          row.target_service_key != null &&
+          !changed.has(row.id) &&
+          runHandlers.get(row.target_service_name) === row.target_handler_name,
+      ),
+    };
+  };
+
+  let page = await readPage(after);
+  for (
+    let reads = 1;
+    reads < EMPTY_PAGE_READ_LIMIT &&
+    !('error' in page) &&
+    page.rows.length === 0 &&
+    page.next;
+    reads += 1
+  ) {
+    page = await readPage(page.next);
+  }
+  if ('error' in page) return new Response(page.error, { status: 400 });
 
   return Response.json({
-    rows,
-    limit,
-    truncated,
-    ...(next && { next }),
+    rows: page.rows,
+    limit: page.limit,
+    ...(page.next ? { next: page.next } : {}),
   } satisfies ListWorkflowRunsResponse);
 }
 

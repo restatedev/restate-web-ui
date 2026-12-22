@@ -178,13 +178,13 @@ it('stops automatic loading when the continuation cursor does not advance', asyn
 
 it('keeps the previous workflow runs when a cursor repeats', async () => {
   const next = { id: 'run-1', createdAt: '2026-12-01T10:00:00Z' };
-  const page = { rows: [{ id: 'run-1' }], limit: 1, truncated: true, next };
+  const page = { rows: [{ id: 'run-1' }], limit: 1, next };
   fetchPage.mockResolvedValueOnce(page).mockResolvedValueOnce({
     rows: [],
     next: { createdAt: next.createdAt, id: next.id },
   });
   const { result } = renderHook(
-    () => useListWorkflowRuns('acme.Order', { order: 'DESC' }),
+    () => useListWorkflowRuns({ services: ['acme.Order'], order: 'DESC' }),
     { wrapper },
   );
   await waitFor(() => expect(result.current.hasNextPage).toBe(true));

@@ -1,10 +1,17 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import {
+  KEY_FILTER_OPERATIONS,
+  readStateFilters,
+  scopeFilterSchema,
+  stateFilterSchema,
+  toIdentityFilterItems,
+  toStateFilterItems,
+} from '@restate/features-state-object-route';
+import {
   QueryClause,
   readFilterClauses,
   type QueryClauseSchema,
   type QueryClauseType,
-  writeFilterClauses,
 } from '@restate/ui-filter-builder';
 
 type WorkflowRunFilterItem = components['schemas']['WorkflowRunFilterItem'];
@@ -12,75 +19,43 @@ type WorkflowRunFilterItem = components['schemas']['WorkflowRunFilterItem'];
 const workflowIdFilterSchema = {
   id: 'id',
   label: 'Workflow ID',
-  operations: [
-    { value: 'EQUALS', label: 'is' },
-    { value: 'CONTAINS', label: 'contains' },
-  ],
+  operations: KEY_FILTER_OPERATIONS,
   type: 'STRING',
 } satisfies QueryClauseSchema<'STRING'>;
 
-const scopeFilterSchema = {
-  id: 'scope',
-  label: 'Scope',
-  operations: [
-    { value: 'EQUALS', label: 'is' },
-    { value: 'CONTAINS', label: 'contains' },
-  ],
-  type: 'STRING',
-} satisfies QueryClauseSchema<'STRING'>;
-
-export const WORKFLOW_FILTER_SCHEMA = [
+const IDENTITY_FILTER_SCHEMA = [
   workflowIdFilterSchema,
   scopeFilterSchema,
+] satisfies QueryClauseSchema<QueryClauseType>[];
+
+export const WORKFLOW_FILTER_SCHEMA = [
+  ...IDENTITY_FILTER_SCHEMA,
+  stateFilterSchema,
 ] satisfies QueryClauseSchema<QueryClauseType>[];
 
 export function createWorkflowIdFilter(input: string) {
   const value = input.trim();
   return value
-    ? new QueryClause(workflowIdFilterSchema, {
+    ? new QueryClause<QueryClauseType>(workflowIdFilterSchema, {
         operation: 'CONTAINS',
         value,
       })
     : undefined;
 }
 
-export function readWorkflowFilters(
-  searchParams: URLSearchParams,
-  schema: QueryClauseSchema<QueryClauseType>[],
-) {
-  const clauses = readFilterClauses(searchParams, schema);
+export function readWorkflowFilters(searchParams: URLSearchParams) {
+  const clauses: QueryClause<QueryClauseType>[] = [
+    ...readFilterClauses(searchParams, IDENTITY_FILTER_SCHEMA),
+    ...readStateFilters(searchParams),
+  ];
   if (clauses.length > 0) return clauses;
   const legacyFilter = createWorkflowIdFilter(searchParams.get('q') ?? '');
   return legacyFilter ? [legacyFilter] : [];
 }
 
-export function writeWorkflowFilters(
-  searchParams: URLSearchParams,
-  clauses: QueryClause<QueryClauseType>[],
-) {
-  const next = writeFilterClauses(searchParams, clauses);
-  next.delete('q');
-  return next;
-}
-
 export function toWorkflowFilters(clauses: QueryClause<QueryClauseType>[]) {
-  return clauses.flatMap((clause) => {
-    const operation = clause.value.operation;
-    if (
-      !clause.isValid ||
-      !operation ||
-      !clause.operations.some((candidate) => candidate.value === operation) ||
-      typeof clause.value.value !== 'string'
-    ) {
-      return [];
-    }
-    return [
-      {
-        field: clause.id,
-        type: 'STRING',
-        operation,
-        value: clause.value.value,
-      } as WorkflowRunFilterItem,
-    ];
-  });
+  return {
+    filters: toIdentityFilterItems<WorkflowRunFilterItem>(clauses),
+    stateFilters: toStateFilterItems(clauses),
+  };
 }

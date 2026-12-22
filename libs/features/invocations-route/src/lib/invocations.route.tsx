@@ -968,7 +968,15 @@ function Component() {
     <SnapshotTimeProvider lastSnapshot={dataUpdate}>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <ListPageHeader icon={IconName.Invocation} title="Invocations">
-          Track requests to your handlers and inspect their journals.
+          Track requests to your handlers and inspect their journals.{' '}
+          <Link
+            href="https://docs.restate.dev/services/invocation/managing-invocations"
+            variant="secondary"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Learn more
+          </Link>
         </ListPageHeader>
         <InvocationsPanel
           leading={

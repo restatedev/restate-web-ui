@@ -143,6 +143,9 @@ export function withBatchBanners<T extends { id: string }>(
   });
   const shown = shownIds.size;
   const pageSize = loadedPages[0]?.limit ?? 250;
+  const waitsForButton =
+    state?.isAvailable && state.isPaused && !state.isBusy && !state.error;
+  if (shown === 0 && waitsForButton) return items;
   if (state?.isAvailable) {
     items.push({
       id: `__batch_${loadedPages.length}__`,
@@ -161,7 +164,7 @@ export function withBatchBanners<T extends { id: string }>(
       id: '__batch_unavailable__',
       batchBanner: { kind: 'unavailable', shown, reason: state.reason },
     });
-  } else if (loadedPages.length > 1) {
+  } else if (loadedPages.length > 1 && shown > 0) {
     items.push({ id: '__batch_end__', batchBanner: { kind: 'end', shown } });
   }
   return items;

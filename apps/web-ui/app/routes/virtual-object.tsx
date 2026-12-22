@@ -1,7 +1,3 @@
-import { virtualObject } from '@restate/features-state-object-route';
-import { MetaFunction } from 'react-router';
+import { stateRedirect } from '@restate/features-virtual-objects-route';
 
-export const meta: MetaFunction = (args) => {
-  return [{ title: `Restate - State - ${args.params.virtualObject}` }];
-};
-export default virtualObject.Component;
+export default stateRedirect.Component;

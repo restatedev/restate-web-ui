@@ -3114,24 +3114,13 @@
         }
       }
     },
-    "/query/virtual-objects/{service}/instances": {
+    "/query/virtual-objects": {
       "post": {
         "tags": ["query-virtual-objects"],
         "summary": "List virtual object instances",
-        "description": "Returns a bounded set of virtual object identities discovered from state and pending work. Pending work includes unfinished exclusive and shared invocations, plus state-mutation entries when virtual queues are available. An inactive instance without state cannot be enumerated. By default the candidate sources remain bounded and unordered. The optional backlog sort performs an exact service-wide aggregate before selecting the largest backlogs.",
+        "description": "Lists the Virtual Object instances of the given services that have a VQueue or state, one row per instance, with the status of the instance and its inbox size. A VQueue stays until the last finished exclusive invocation of the instance expires. The instances that only have state come after all others in either sort order, by service, key and scope.",
         "operationId": "list_virtual_object_instances",
         "security": [],
-        "parameters": [
-          {
-            "name": "service",
-            "in": "path",
-            "description": "Virtual object service name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3144,7 +3133,7 @@
         },
         "responses": {
           "200": {
-            "description": "Virtual object instances",
+            "description": "List virtual object instances",
             "content": {
               "application/json": {
                 "schema": {
@@ -3172,38 +3161,17 @@
                 }
               }
             }
-          },
-          "503": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
           }
         }
       }
     },
-    "/query/workflows/{service}/runs": {
+    "/query/workflows": {
       "post": {
         "tags": ["query-workflows"],
         "summary": "List Workflow runs",
-        "description": "Returns a bounded, newest-first set of retained runs for one Workflow service. Only invocations targeting the service's run handler are included; interaction invocations are excluded.",
+        "description": "Returns the retained runs of the given Workflow services, newest first, one page at a time. Only invocations of the run handlers are included; interaction invocations are excluded. Names that are not Workflow services are ignored.",
         "operationId": "list_workflow_runs",
         "security": [],
-        "parameters": [
-          {
-            "name": "service",
-            "in": "path",
-            "description": "Workflow service name",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3227,16 +3195,6 @@
           },
           "400": {
             "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The service is not a Workflow service.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7933,7 +7891,7 @@
       },
       "VirtualObjectInstanceFilterItem": {
         "type": "object",
-        "required": ["field", "type", "operation", "value"],
+        "required": ["field", "type", "operation"],
         "properties": {
           "field": {
             "type": "string",
@@ -7945,30 +7903,53 @@
           },
           "operation": {
             "type": "string",
-            "enum": ["EQUALS", "CONTAINS"]
+            "enum": [
+              "EQUALS",
+              "NOT_EQUALS",
+              "CONTAINS",
+              "NOT_CONTAINS",
+              "IS NULL",
+              "IS NOT NULL"
+            ]
           },
           "value": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 1024,
+            "description": "Required, except for IS NULL and IS NOT NULL."
           }
         }
       },
       "ListVirtualObjectInstancesRequest": {
-        "type": "object",
-        "properties": {
-          "candidates": {
-            "type": "array",
-            "maxItems": 10,
-            "description": "Known identities to force into the bounded result when they match the active search and filters. Candidates receive the same backlog and lock hydration as discovered identities.",
-            "items": {
-              "$ref": "#/components/schemas/VirtualObjectInstanceCandidate"
-            }
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VirtualObjectInstancesPopulation"
           },
-          "search": {
-            "type": "string",
-            "maxLength": 256,
-            "description": "Substring matched against the object key and scope."
+          {
+            "type": "object",
+            "properties": {
+              "status": {
+                "$ref": "#/components/schemas/VirtualObjectInstanceStatus"
+              },
+              "sort": {
+                "$ref": "#/components/schemas/VirtualObjectInstancesSort"
+              },
+              "cursor": {
+                "$ref": "#/components/schemas/VirtualObjectInstancesCursor"
+              }
+            }
+          }
+        ]
+      },
+      "VirtualObjectInstancesPopulation": {
+        "type": "object",
+        "required": ["services"],
+        "properties": {
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "filters": {
             "type": "array",
@@ -7976,98 +7957,136 @@
               "$ref": "#/components/schemas/VirtualObjectInstanceFilterItem"
             }
           },
-          "sort": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/VirtualObjectInstanceSort"
-              }
-            ],
-            "nullable": true,
-            "description": "Omit to use the default order: descending backlog when the server tracks status gauges, otherwise unordered. Send null for unordered."
+          "stateFilters": {
+            "type": "array",
+            "description": "The field is the state key. A text value also matches the same JSON string. Every filter must match.",
+            "items": {
+              "$ref": "#/components/schemas/FilterItem"
+            }
           }
         }
       },
-      "VirtualObjectInstanceCandidate": {
+      "VirtualObjectIdentity": {
         "type": "object",
-        "required": ["key"],
+        "required": ["service", "key"],
         "properties": {
-          "key": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
+          "service": {
+            "type": "string"
           },
-          "scope": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          }
-        }
-      },
-      "VirtualObjectInstanceSort": {
-        "type": "object",
-        "required": ["field", "order"],
-        "description": "Descending backlog order. Aggregates the service's backlog before applying the response limit.",
-        "properties": {
-          "field": {
-            "type": "string",
-            "enum": ["backlog"]
-          },
-          "order": {
-            "type": "string",
-            "enum": ["DESC"]
-          }
-        }
-      },
-      "VirtualObjectInstanceSummary": {
-        "type": "object",
-        "required": ["key", "backlog"],
-        "properties": {
           "key": {
             "type": "string"
           },
           "scope": {
             "type": "string",
-            "description": "Part of the virtual object identity. Omitted for an unscoped object."
-          },
-          "backlog": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Number of exclusive entries waiting for the object lock. The current lock holder and shared invocations are excluded."
-          },
-          "lockHolder": {
-            "$ref": "#/components/schemas/VirtualObjectLockHolder"
+            "description": "Part of the object identity. Omitted for an unscoped object."
           }
         }
       },
+      "VirtualObjectInstanceStatus": {
+        "type": "string",
+        "enum": [
+          "running",
+          "backing-off",
+          "paused",
+          "suspended",
+          "queued",
+          "idle"
+        ],
+        "description": "Status of the invocation that holds the object lock. `queued` when invocations wait and nothing holds the lock, `idle` when the object has no unfinished exclusive invocations. Invocations of shared handlers don't hold the lock, so they don't change the status."
+      },
+      "VirtualObjectInstancesSort": {
+        "type": "object",
+        "required": ["field", "order"],
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": ["last_enqueued_at", "inbox"]
+          },
+          "order": {
+            "type": "string",
+            "enum": ["ASC", "DESC"]
+          }
+        }
+      },
+      "VirtualObjectInstancesCursor": {
+        "description": "The last row of the previous page.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VirtualObjectIdentity"
+          },
+          {
+            "type": "object",
+            "required": ["inbox"],
+            "properties": {
+              "inbox": {
+                "type": "integer"
+              },
+              "lastEnqueuedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "isPastRetention": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "VirtualObjectInstance": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VirtualObjectIdentity"
+          },
+          {
+            "type": "object",
+            "required": ["status", "inbox"],
+            "properties": {
+              "status": {
+                "$ref": "#/components/schemas/VirtualObjectInstanceStatus"
+              },
+              "handler": {
+                "type": "string",
+                "description": "Handler of the invocation that holds the object lock."
+              },
+              "inbox": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Number of invocations and state mutations waiting for the object lock. The lock holder is excluded."
+              },
+              "lastEnqueuedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "isPastRetention": {
+                "type": "boolean",
+                "description": "The instance has state but no VQueue, because Restate retains none of its exclusive invocations."
+              }
+            }
+          }
+        ]
+      },
       "ListVirtualObjectInstancesResponse": {
         "type": "object",
-        "required": ["rows", "truncated", "sort"],
+        "required": ["rows"],
         "properties": {
           "rows": {
             "type": "array",
-            "description": "Virtual object instances, in the order described by `sort`.",
             "items": {
-              "$ref": "#/components/schemas/VirtualObjectInstanceSummary"
+              "$ref": "#/components/schemas/VirtualObjectInstance"
             }
           },
-          "truncated": {
-            "type": "boolean",
-            "description": "True when more matching identities exist than the bounded response contains."
+          "nextCursor": {
+            "$ref": "#/components/schemas/VirtualObjectInstancesCursor"
           },
-          "sort": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/VirtualObjectInstanceSort"
-              }
-            ],
-            "nullable": true,
-            "description": "The order applied to `rows`; null when unordered."
+          "isIncomplete": {
+            "type": "boolean",
+            "description": "The instances that only have state couldn't be read."
           }
         }
       },
       "WorkflowRunFilterItem": {
         "type": "object",
-        "required": ["field", "type", "operation", "value"],
+        "required": ["field", "type", "operation"],
         "properties": {
           "field": {
             "type": "string",
@@ -8079,77 +8098,84 @@
           },
           "operation": {
             "type": "string",
-            "enum": ["EQUALS", "CONTAINS"]
+            "enum": [
+              "EQUALS",
+              "NOT_EQUALS",
+              "CONTAINS",
+              "NOT_CONTAINS",
+              "IS NULL",
+              "IS NOT NULL"
+            ]
           },
           "value": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 256
+            "maxLength": 1024,
+            "description": "Required, except for IS NULL and IS NOT NULL."
           }
         }
       },
       "ListWorkflowRunsRequest": {
         "type": "object",
+        "required": ["services"],
         "properties": {
+          "services": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "statuses": {
+            "type": "array",
+            "description": "Only runs with one of these statuses. Leave it out for every status.",
+            "items": {
+              "$ref": "#/components/schemas/InvocationStatus"
+            }
+          },
           "order": {
             "type": "string",
+            "description": "Order of the creation time. Newest first by default.",
             "enum": ["ASC", "DESC"]
-          },
-          "after": {
-            "$ref": "#/components/schemas/InvocationListCursorV2",
-            "description": "The previous page's `next`."
-          },
-          "search": {
-            "type": "string",
-            "maxLength": 256,
-            "description": "Substring matched against the Workflow id and scope."
           },
           "filters": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WorkflowRunFilterItem"
             }
-          }
-        }
-      },
-      "WorkflowRunSummary": {
-        "type": "object",
-        "required": ["id", "runInvocation"],
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Workflow id."
           },
-          "scope": {
-            "type": "string",
-            "description": "Part of the Workflow identity. Omitted for an unscoped run."
+          "stateFilters": {
+            "type": "array",
+            "description": "The field is the state key. A text value also matches the same JSON string.",
+            "items": {
+              "$ref": "#/components/schemas/FilterItem"
+            }
           },
-          "runInvocation": {
-            "$ref": "#/components/schemas/InvocationV2"
+          "after": {
+            "$ref": "#/components/schemas/InvocationListCursorV2"
           }
         }
       },
       "ListWorkflowRunsResponse": {
         "type": "object",
-        "required": ["rows", "limit", "truncated"],
+        "required": ["rows", "limit"],
         "properties": {
           "rows": {
             "type": "array",
-            "description": "Workflow runs ordered by creation time.",
+            "description": "The run invocations, ordered by creation time.",
             "items": {
-              "$ref": "#/components/schemas/WorkflowRunSummary"
+              "$ref": "#/components/schemas/InvocationV2"
             }
           },
           "limit": {
             "type": "integer"
           },
           "next": {
-            "$ref": "#/components/schemas/InvocationListCursorV2",
-            "description": "Present when more runs follow; send it as `after` to load them."
-          },
-          "truncated": {
-            "type": "boolean",
-            "description": "True when more matching Workflow runs exist than the bounded response contains."
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InvocationListCursorV2"
+              }
+            ],
+            "description": "Present when more runs may follow; send it as `after` to load them."
           }
         }
       },

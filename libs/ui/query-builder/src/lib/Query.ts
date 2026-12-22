@@ -55,6 +55,7 @@ export interface QueryClauseSchema<T extends QueryClauseType> {
   operations: QueryClauseOperation[];
   type: T;
   group?: string;
+  fieldPrefix?: string;
   loadOptions?: () => Promise<QueryClauseOption[]>;
   options?: QueryClauseOption[];
   metadata?: Record<string, unknown>;
@@ -93,7 +94,9 @@ export class QueryClause<T extends QueryClauseType> {
       return this.fieldValue;
     }
     if (this.type === 'KEY_VALUE') {
-      return this.value.fieldValue || this.schema.label;
+      return this.value.fieldValue
+        ? `${this.schema.fieldPrefix ?? ''}${this.value.fieldValue}`
+        : this.schema.label;
     }
     return this.schema.label;
   }
@@ -103,7 +106,9 @@ export class QueryClause<T extends QueryClauseType> {
       return this.fieldValue;
     }
     if (this.type === 'KEY_VALUE') {
-      return this.value.fieldValue || this.schema.label;
+      return this.value.fieldValue
+        ? `${this.schema.fieldPrefix ?? ''}${this.value.fieldValue}`
+        : this.schema.label;
     }
     return this.schema.label;
   }

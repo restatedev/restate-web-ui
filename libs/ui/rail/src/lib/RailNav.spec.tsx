@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { RailNav, type RailNavGroup } from './RailNav';
+import { RailNav, RailNavPicker, type RailNavGroup } from './RailNav';
 
 function groupOf(count: number): RailNavGroup {
   return {
@@ -130,5 +130,121 @@ describe('RailNav', () => {
   it('hides groups without services', () => {
     renderNav([groupOf(2), { id: 'workflows', title: 'Workflows', items: [] }]);
     expect(screen.queryByRole('navigation', { name: 'Workflows' })).toBeNull();
+  });
+
+  describe('with nested items', () => {
+    const STATUSES: RailNavGroup[] = [
+      {
+        id: 'status',
+        title: 'Status',
+        items: [
+          { id: 'all', label: 'All statuses', href: '?' },
+          { id: 'open', label: 'Not completed', href: '?status=open' },
+          {
+            id: 'running',
+            label: 'Running',
+            href: '?status=running',
+            isNested: true,
+          },
+          {
+            id: 'paused',
+            label: 'Paused',
+            href: '?status=paused',
+            isNested: true,
+          },
+          { id: 'completed', label: 'Completed', href: '?status=completed' },
+          {
+            id: 'failed',
+            label: 'Failed',
+            href: '?status=failed',
+            isNested: true,
+          },
+        ],
+      },
+    ];
+    const statusNav = (selectedId: string) => (
+      <MemoryRouter>
+        <RailNav groups={STATUSES} selectedId={selectedId} />
+      </MemoryRouter>
+    );
+    const shownLabels = () =>
+      screen.getAllByRole('link').map(({ textContent }) => textContent);
+
+    it('keeps them closed until their parent is opened', async () => {
+      render(statusNav('all'));
+      expect(shownLabels()).toEqual([
+        'All statuses',
+        'Not completed',
+        'Completed',
+      ]);
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Expand Completed' }),
+      );
+      expect(shownLabels()).toEqual([
+        'All statuses',
+        'Not completed',
+        'Completed',
+        'Failed',
+      ]);
+    });
+
+    it('opens the parent of the selection and leaves it open', () => {
+      const { rerender } = render(statusNav('failed'));
+      expect(shownLabels()).toContain('Failed');
+      expect(shownLabels()).not.toContain('Running');
+      rerender(statusNav('open'));
+      expect(shownLabels()).toContain('Running');
+      rerender(statusNav('all'));
+      expect(shownLabels()).toContain('Running');
+      expect(shownLabels()).toContain('Failed');
+    });
+
+    it('never hides the selected item', async () => {
+      render(statusNav('running'));
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Collapse Not completed' }),
+      );
+      expect(shownLabels()).toContain('Running');
+      expect(shownLabels()).not.toContain('Paused');
+    });
+  });
+});
+
+describe('RailNavPicker', () => {
+  it('checks an “all” item whose id is empty', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <RailNavPicker
+          aria-label="Service"
+          selectedId=""
+          groups={[
+            {
+              id: 'services',
+              title: 'Services',
+              items: [
+                { id: '', label: 'All services', href: '?' },
+                { id: 'Cart', label: 'Cart', href: '?service=Cart' },
+              ],
+            },
+          ]}
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      screen.getByRole('button', { name: 'Service: All services' }),
+    );
+
+    expect(
+      screen
+        .getByRole('menuitemradio', { name: 'All services' })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(
+      screen
+        .getByRole('menuitemradio', { name: 'Cart' })
+        .getAttribute('aria-checked'),
+    ).toBe('false');
   });
 });

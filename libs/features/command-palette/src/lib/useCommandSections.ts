@@ -295,21 +295,14 @@ export function useCommandSections(
         label: 'Workflows',
         icon: IconName.Workflow,
         href: toPage(`${baseUrl}/workflows`),
-        keywords: ['runs'],
+        keywords: ['runs', 'state'],
       },
       {
         id: 'page:virtual-objects',
         label: 'Virtual Objects',
         icon: IconName.VirtualObject,
         href: toPage(`${baseUrl}/virtual-objects`),
-        keywords: ['objects', 'keys', 'instances'],
-      },
-      {
-        id: 'page:state',
-        label: 'State',
-        icon: IconName.Database,
-        href: toPage(`${baseUrl}/state`),
-        keywords: ['storage', 'kv'],
+        keywords: ['objects', 'keys', 'instances', 'state', 'storage', 'kv'],
       },
       {
         id: 'page:introspection',
@@ -373,15 +366,20 @@ export function useCommandSections(
       },
     ];
 
-    const statePages = serviceList
+    const keyedServicePages = serviceList
       .filter((service) => service.ty !== 'Service')
-      .map<Command>((service) => ({
-        id: `page:state:${service.name}`,
-        label: `State of ${service.name}`,
-        icon: IconName.Database,
-        href: toPage(`${baseUrl}/state/${encodeURIComponent(service.name)}`),
-        keywords: ['state', 'storage', 'kv'],
-      }));
+      .map<Command>((service) => {
+        const isWorkflow = service.ty === 'Workflow';
+        return {
+          id: `page:keyed-service:${service.name}`,
+          label: `${isWorkflow ? 'Runs' : 'Instances'} of ${service.name}`,
+          icon: isWorkflow ? IconName.Workflow : IconName.VirtualObject,
+          href: toPage(
+            `${baseUrl}/${isWorkflow ? 'workflows' : 'virtual-objects'}?service=${encodeURIComponent(service.name)}`,
+          ),
+          keywords: ['state', 'storage', 'kv'],
+        };
+      });
 
     const mainActions: Command[] = [
       {
@@ -472,7 +470,7 @@ export function useCommandSections(
       pages,
       invocationPages,
       flowControlPages,
-      statePages,
+      keyedServicePages,
       mainActions,
       playgroundServices,
       playgroundHandlers,
@@ -877,7 +875,7 @@ export function useCommandSections(
       section('deployments', deploymentCommands),
       section(
         'pages',
-        rank(trimmed, [...catalog.pages, ...catalog.statePages]),
+        rank(trimmed, [...catalog.pages, ...catalog.keyedServicePages]),
       ),
       section('invocations', rank(trimmed, catalog.invocationPages)),
       section('flowControl', rank(trimmed, catalog.flowControlPages)),

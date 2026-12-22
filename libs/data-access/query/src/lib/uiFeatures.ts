@@ -50,6 +50,7 @@ export const INVOCATION_STAGE_COLUMNS = [
 ] as const;
 
 export const VQUEUE_TARGET_COLUMNS_FEATURE = 'sys_vqueues.target_columns';
+export const VQUEUES_DISABLED_FEATURE = 'vqueues.disabled';
 
 export const VQUEUE_TARGET_COLUMNS = [
   'target_service_name',

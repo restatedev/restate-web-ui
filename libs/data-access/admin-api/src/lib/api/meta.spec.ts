@@ -14,6 +14,16 @@ const SERVER_V2 = {
 const OLDER_SERVER = { version: '1.8.1', features: { indexes_v1: true } };
 
 describe('getEnabledFeatures', () => {
+  it('distinguishes disabled VQueues from a server that no longer reports the flag', () => {
+    expect(getEnabledFeatures({ features: { vqueues: false } })).toEqual([
+      'vqueues.disabled',
+    ]);
+    expect(getEnabledFeatures({ features: { vqueues: true } })).toEqual([
+      'vqueues',
+    ]);
+    expect(getEnabledFeatures({ features: {} })).toEqual([]);
+  });
+
   it('keeps the server default engine without a choice', () => {
     expect(getEnabledFeatures(SERVER_V1)).not.toContain(
       'query_engine_v2_default',

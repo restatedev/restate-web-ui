@@ -81,6 +81,7 @@ export function Row<T extends { id?: string }>({
       ref={ref}
       id={id}
       {...otherProps}
+      {...{ hasChildRows: otherProps.hasChildItems }}
       {...dataAttributes}
       className={rowStyles({ className })}
     >
@@ -144,7 +145,7 @@ const cellStyles = tv({
 export type CellAlign = 'middle' | 'top' | 'bottom' | 'baseline';
 export type CellOverflow = 'hidden' | 'visible';
 
-export interface CellProps extends Pick<AriaCellProps, 'id'> {
+export interface CellProps extends Pick<AriaCellProps, 'id' | 'colSpan'> {
   align?: CellAlign;
   overflow?: CellOverflow;
   numeric?: boolean;

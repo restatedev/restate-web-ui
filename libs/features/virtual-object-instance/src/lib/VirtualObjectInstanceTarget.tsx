@@ -23,6 +23,7 @@ const targetStyles = tv({
     serviceLink:
       'inline-flex max-w-full min-w-0 no-underline transition-[filter] hover:brightness-[0.98] pressed:brightness-[0.96]',
     chip: 'max-w-full text-xs font-medium text-tertiary',
+    group: '',
     service: 'max-w-[18rem] pl-1.5 font-medium text-tertiary',
     key: 'max-w-[28rem] font-mono text-[90%] text-muted',
     serviceIcon: 'h-3.5 w-3.5 shrink-0 text-subtle',
@@ -41,6 +42,12 @@ const targetStyles = tv({
         service: 'pl-2',
       },
       false: {},
+    },
+    isTight: {
+      true: {
+        group:
+          'inline-grid auto-cols-[minmax(0,max-content)] grid-flow-col [&>*]:max-w-none!',
+      },
     },
   },
   compoundVariants: [
@@ -85,6 +92,7 @@ export function VirtualObjectInstanceTarget({
   const {
     serviceLink,
     chip,
+    group,
     service: serviceStyle,
     key: keyStyle,
     serviceIcon,
@@ -93,6 +101,7 @@ export function VirtualObjectInstanceTarget({
   } = targetStyles({
     showService,
     hasLeadingScope: hasVisibleScope,
+    isTight: resolvedDensity === 'tight',
   });
 
   const serviceChip = (
@@ -167,7 +176,7 @@ export function VirtualObjectInstanceTarget({
         density={resolvedDensity}
         href={!showService || !serviceHref ? href : undefined}
         aria-label={href ? `Virtual Object instance ${copyText}` : undefined}
-        className={containerClassName}
+        className={group({ className: containerClassName })}
       >
         {chips}
       </ChipGroup>

@@ -8,6 +8,19 @@ import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.j
 import type { SysInvocationStatusSourcePlan } from './types.js';
 import { readsInvocationStageIndexes } from '../../../uiFeatures.js';
 
+export function requiresVqueueStatuses(
+  statuses: InvocationStatusV2[] | undefined,
+  features: ReadonlySet<string> = new Set(),
+) {
+  if (!statuses || readsInvocationStageIndexes({ features })) return false;
+  const selected = Array.from(STATUSES_RESOLVED_FROM_VQUEUE).filter((status) =>
+    statuses.includes(status),
+  );
+  return (
+    selected.length > 0 && selected.length < STATUSES_RESOLVED_FROM_VQUEUE.size
+  );
+}
+
 /** Reports the statuses that invocation status can resolve without VQueue data. */
 export function createQueryPlanFromSysInvocationStatus(
   filters: InvocationFilterV2[],
@@ -33,16 +46,10 @@ export function createQueryPlanFromSysInvocationStatus(
     return { source: 'sys_invocation_status', coverage: 'none' };
   }
 
-  const selectedStatuses = statuses ? new Set(statuses) : undefined;
-  const requiresVqueueStatusResolution =
-    !readsInvocationStageIndexes({ features: features ?? new Set() }) &&
-    selectedStatuses !== undefined &&
-    [...STATUSES_RESOLVED_FROM_VQUEUE].some((status) =>
-      selectedStatuses.has(status),
-    ) &&
-    ![...STATUSES_RESOLVED_FROM_VQUEUE].every((status) =>
-      selectedStatuses.has(status),
-    );
+  const requiresVqueueStatusResolution = requiresVqueueStatuses(
+    statuses,
+    features,
+  );
   const statusesResolvedByInvocationStatus = requiresVqueueStatusResolution
     ? statuses?.filter((status) => !STATUSES_RESOLVED_FROM_VQUEUE.has(status))
     : statuses;

@@ -13,6 +13,7 @@ import { ResumeInvocation } from './ResumeInvocation';
 import { PauseInvocation } from './PauseInvocation';
 import { ActionText } from '@restate/ui-action-text';
 import { withConfirmation } from '@restate/ui-dialog';
+import type { ReactNode } from 'react';
 import { RestartWorkflow } from './RestartWorkflow';
 
 interface ActionConfig {
@@ -171,11 +172,15 @@ export function Actions({
   mini = true,
   className,
   splitClassName,
+  extraMenuItems,
+  onSelect,
 }: {
   invocation?: Invocation;
   mini?: boolean | 'md';
   className?: string;
   splitClassName?: string;
+  extraMenuItems?: ReactNode;
+  onSelect?: (key: string) => void;
 }) {
   if (!invocation) {
     return null;
@@ -187,7 +192,13 @@ export function Actions({
     <SplitButton
       mini={mini}
       className={className}
-      menus={<ActionItems invocation={invocation} />}
+      menus={
+        <>
+          <ActionItems invocation={invocation} />
+          {extraMenuItems}
+        </>
+      }
+      onSelect={onSelect}
       splitClassName={splitClassName}
     >
       {primaryAction && (

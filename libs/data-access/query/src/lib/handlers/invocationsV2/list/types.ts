@@ -28,6 +28,11 @@ export type InvocationStatusSelection =
   | { type: 'all' }
   | { type: 'selected'; statuses: Set<InvocationStatusV2> };
 
+export type InvocationStatusSource = {
+  from?: string;
+  conditions: string[];
+};
+
 type CandidateQuery = {
   filters: InvocationFilterV2[];
   statuses: InvocationStatusV2[] | undefined;
@@ -37,11 +42,13 @@ type CandidateQuery = {
 
 export type SysInvocationStatusQueryPlan = CandidateQuery & {
   source: 'sys_invocation_status';
+  invocationStatusSource?: InvocationStatusSource;
 };
 
 export type BestEffortSysInvocationStatusQueryPlan = CandidateQuery & {
   source: 'best_effort_sys_invocation_status';
   statuses: InvocationStatusV2[];
+  invocationStatusSource?: InvocationStatusSource;
 };
 
 export type SysVqueuesQueryPlan = CandidateQuery & {

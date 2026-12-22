@@ -1,17 +1,20 @@
+import {
+  createStateFilter,
+  writeObjectFilters,
+} from '@restate/features-state-object-route';
 import { QueryClause } from '@restate/ui-filter-builder';
 import {
   createWorkflowIdFilter,
   readWorkflowFilters,
   toWorkflowFilters,
   WORKFLOW_FILTER_SCHEMA,
-  writeWorkflowFilters,
 } from './workflows.filters';
 
 describe('Workflow filters', () => {
   it('creates a contains filter from direct Workflow ID input', () => {
     const clause = createWorkflowIdFilter('  order-1  ');
 
-    expect(clause && toWorkflowFilters([clause])).toEqual([
+    expect(clause && toWorkflowFilters([clause]).filters).toEqual([
       {
         field: 'id',
         type: 'STRING',
@@ -31,7 +34,7 @@ describe('Workflow filters', () => {
           operation: 'CONTAINS',
           value: 'tenant',
         }),
-      ]),
+      ]).filters,
     ).toEqual([
       {
         field: 'scope',
@@ -47,9 +50,9 @@ describe('Workflow filters', () => {
       service: 'OrderWorkflow',
       q: 'order-1',
     });
-    const clauses = readWorkflowFilters(searchParams, WORKFLOW_FILTER_SCHEMA);
+    const clauses = readWorkflowFilters(searchParams);
 
-    expect(toWorkflowFilters(clauses)).toEqual([
+    expect(toWorkflowFilters(clauses).filters).toEqual([
       {
         field: 'id',
         type: 'STRING',
@@ -58,9 +61,22 @@ describe('Workflow filters', () => {
       },
     ]);
 
-    const migrated = writeWorkflowFilters(searchParams, clauses);
+    const migrated = writeObjectFilters(searchParams, clauses);
     expect(migrated.get('service')).toBe('OrderWorkflow');
     expect(migrated.has('q')).toBe(false);
     expect(migrated.has('filter_id')).toBe(true);
+  });
+
+  it('keeps a state filter apart from the Workflow ID and scope', () => {
+    const written = writeObjectFilters(new URLSearchParams(), [
+      createStateFilter('id', { operation: 'EQUALS', value: 'done' }),
+    ]);
+
+    expect(toWorkflowFilters(readWorkflowFilters(written))).toEqual({
+      filters: [],
+      stateFilters: [
+        { field: 'id', type: 'STRING', operation: 'EQUALS', value: 'done' },
+      ],
+    });
   });
 });
