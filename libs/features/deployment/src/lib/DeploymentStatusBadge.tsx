@@ -60,22 +60,39 @@ const LOOKS: Record<
   drained: { look: 'drained', label: 'Drained' },
 };
 
+const MAX_NAMED_SERVICES = 4;
+
+function serviceNames(services: string[]) {
+  return formatList([...services].sort(), MAX_NAMED_SERVICES);
+}
+
+function stagedNote({
+  latestFor,
+  newerFor,
+  latestElsewhere,
+  isInUse,
+}: DeploymentLifecycle) {
+  if (latestFor.length > 0) {
+    return `Runs requests with its version header and new invocations of ${serviceNames(latestFor)}`;
+  }
+  const note = `Newer than the latest for ${serviceNames(newerFor)}, so only requests with its version header run here`;
+  if (latestElsewhere?.length) {
+    return `${note}. It's the latest for ${serviceNames(latestElsewhere)}.`;
+  }
+  return isInUse ? `${note}. It has unfinished invocations.` : note;
+}
+
 export function deploymentLifecycleNote(lifecycle: DeploymentLifecycle) {
   switch (lifecycle.status) {
     case 'latest':
-      if (lifecycle.servicesCount > 1 && lifecycle.olderFor.length === 0) {
-        return 'New invocations of all its services run here';
-      }
       return lifecycle.olderFor.length > 0
-        ? `Latest only for ${formatList(lifecycle.latestFor)}`
-        : `New invocations of ${formatList(lifecycle.latestFor)} run here`;
+        ? `Latest only for ${serviceNames(lifecycle.latestFor)}`
+        : `New invocations of ${serviceNames(lifecycle.latestFor)} run here`;
     case 'staged':
-      return lifecycle.latestFor.length > 0
-        ? `Runs requests with its version header and new invocations of ${formatList(lifecycle.latestFor)}`
-        : 'Newer than the latest, so only requests with its version header run here';
+      return stagedNote(lifecycle);
     case 'active':
       return lifecycle.latestElsewhere?.length
-        ? `Not the latest for ${formatList(lifecycle.olderFor)}, but the latest for ${formatList(lifecycle.latestElsewhere)}`
+        ? `Not the latest for ${serviceNames(lifecycle.olderFor)}, but the latest for ${serviceNames(lifecycle.latestElsewhere)}`
         : 'Not the latest, but it still has unfinished invocations';
     case 'drained':
       return 'Not the latest and has no unfinished invocations';
@@ -104,9 +121,12 @@ export function DeploymentStatusBadge({
   const { look, label } = LOOKS[lifecycle.status];
   const note = deploymentLifecycleNote(lifecycle);
   const badge = (
-    <HoverTooltip content={note}>
+    <HoverTooltip
+      content={note}
+      contentClassName="break-normal wrap-break-word"
+    >
       <Badge intent={INTENTS[look]} className={styles({ look, className })}>
-        <Dot look={look} />
+        <Dot look={lifecycle.isInUse ? 'active' : look} />
         {label}
       </Badge>
     </HoverTooltip>

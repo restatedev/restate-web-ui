@@ -7,7 +7,16 @@ export function LatestBadge({ note }: { note?: string }) {
       Latest
     </Badge>
   );
-  return note ? <HoverTooltip content={note}>{badge}</HoverTooltip> : badge;
+  return note ? (
+    <HoverTooltip
+      content={note}
+      contentClassName="break-normal wrap-break-word"
+    >
+      {badge}
+    </HoverTooltip>
+  ) : (
+    badge
+  );
 }
 
 export function StagedBadge() {

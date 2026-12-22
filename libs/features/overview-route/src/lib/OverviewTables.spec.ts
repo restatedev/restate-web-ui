@@ -178,7 +178,7 @@ describe('overview tables', () => {
         [first.id, first],
         [second.id, second],
       ]),
-      drainedDeploymentIds: new Set([first.id]),
+      idleDeploymentIds: new Set([first.id]),
       filter,
       sortDescriptor: { column: 'created_at', direction: 'descending' },
     });
@@ -197,7 +197,7 @@ describe('overview tables', () => {
     });
     const input = {
       deploymentsMap: new Map([[first.id, first]]),
-      drainedDeploymentIds: new Set([first.id]),
+      idleDeploymentIds: new Set([first.id]),
       sortDescriptor: {
         column: 'created_at',
         direction: 'descending',

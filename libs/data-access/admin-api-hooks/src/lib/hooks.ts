@@ -512,16 +512,20 @@ export function useListDrainedDeployments(
     enabled: options?.enabled !== false,
     refetchOnMount: needsFreshData ? 'always' : undefined,
   });
-  const data = useMemo(() => {
-    if (!results.data || !deployments?.roles) {
-      return undefined;
+  const { drainedIds, idleIds } = useMemo(() => {
+    const roles = deployments?.roles;
+    if (!results.data || !roles) {
+      return {};
     }
-    const roles = deployments.roles;
-    return new Set(
-      Array.from(results.data).filter((id) =>
-        isUnusedDeployment(roles.get(id)),
-      ),
+    const idle = Array.from(results.data).filter(
+      (id) => roles.get(id)?.latestFor.length === 0,
     );
+    return {
+      idleIds: new Set(idle),
+      drainedIds: new Set(
+        idle.filter((id) => isUnusedDeployment(roles.get(id))),
+      ),
+    };
   }, [results.data, deployments?.roles]);
   const isPending =
     results.isPending ||
@@ -529,10 +533,12 @@ export function useListDrainedDeployments(
     (!deployments?.roles && isLatestPending) ||
     (needsFreshData && !results.isFetchedAfterMount);
   const error = results.error ?? deploymentsError;
+  const isStale = needsFreshData && Boolean(isPending || error);
 
   return {
     ...results,
-    data: needsFreshData && (isPending || error) ? undefined : data,
+    data: isStale ? undefined : drainedIds,
+    idleDeploymentIds: isStale ? undefined : idleIds,
     isPending,
     error,
     queryKey: queryOptions.queryKey,

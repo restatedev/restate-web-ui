@@ -26,6 +26,9 @@ vi.mock('@restate/data-access-admin-api-hooks', () => ({
 
 vi.mock('@restate/features-deployment', () => ({
   useDeploymentAffinityWarning: () => null,
+  getDeploymentLifecycle: (role: { status: string }) => role,
+  DeploymentStatusBadge: ({ lifecycle }: { lifecycle: { status: string } }) =>
+    lifecycle.status,
   Deployment: ({ deploymentId }: { deploymentId: string }) => (
     <div>{deploymentId}</div>
   ),
@@ -69,14 +72,23 @@ describe('PruneDrainedDeploymentsDialog', () => {
     expect(useListDeploymentsMock).not.toHaveBeenCalled();
   });
 
-  it('warns when selected deployments include an active deployment', () => {
+  it('warns only about the selected deployments in use and lists them first', () => {
     useListDrainedDeploymentsMock.mockReturnValue({
       data: new Set(['dp_drained']),
+      idleDeploymentIds: new Set(['dp_drained', 'dp_staged_idle']),
       isPending: false,
       error: null,
       queryKey: ['drained-deployments'],
     });
     useListDeploymentsMock.mockReturnValue({
+      data: {
+        deployments: new Map(),
+        roles: new Map([
+          ['dp_active', { status: 'Active' }],
+          ['dp_staged_idle', { status: 'Staged' }],
+          ['dp_drained', { status: 'Drained' }],
+        ]),
+      },
       isPending: false,
       error: null,
       queryKey: ['deployments'],
@@ -88,7 +100,7 @@ describe('PruneDrainedDeploymentsDialog', () => {
           path: '/',
           element: (
             <DeleteSelectedDeploymentsDialog
-              deploymentIds={['dp_active', 'dp_drained']}
+              deploymentIds={['dp_staged_idle', 'dp_drained', 'dp_active']}
               onDeleted={vi.fn()}
             />
           ),
@@ -102,7 +114,10 @@ describe('PruneDrainedDeploymentsDialog', () => {
     expect(
       screen.getByText(/1 selected deployment is the latest/).textContent,
     ).toContain(
-      "Deployments that aren't drained: 1 selected deployment is the latest for a service",
+      'Deployments in use: 1 selected deployment is the latest for a service',
     );
+    expect(
+      screen.getAllByText(/^dp_/).map((row) => row.parentElement?.textContent),
+    ).toEqual(['dp_activeActive', 'dp_staged_idleStaged', 'dp_drainedDrained']);
   });
 });

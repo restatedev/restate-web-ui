@@ -140,14 +140,14 @@ function includesFilter(value: string | null | undefined, filter: string) {
 
 export function getDeploymentTableRows({
   deploymentsMap,
-  drainedDeploymentIds,
+  idleDeploymentIds,
   roles,
   filter,
   sortDescriptor,
   invocationCounts,
 }: {
   deploymentsMap?: Map<string, DeploymentMetadata>;
-  drainedDeploymentIds: Set<string>;
+  idleDeploymentIds?: Set<string>;
   roles?: Map<string, DeploymentRole>;
   filter: string;
   sortDescriptor: Parameters<typeof sortDeployments>[1];
@@ -159,7 +159,7 @@ export function getDeploymentTableRows({
   ).map((deployment) => {
     const lifecycle = getDeploymentLifecycle(
       roles?.get(deployment.id),
-      drainedDeploymentIds.has(deployment.id),
+      idleDeploymentIds?.has(deployment.id),
     );
     return { ...deployment, status: lifecycle.status, lifecycle };
   });
@@ -288,7 +288,7 @@ export function DeploymentsTable() {
   const {
     filter,
     deploymentsMap,
-    drainedDeploymentIds,
+    idleDeploymentIds,
     isDeploymentStatusLoading,
     isDeploymentsFetching,
     resolvedDeploymentSortDescriptor,
@@ -321,7 +321,7 @@ export function DeploymentsTable() {
     () =>
       getDeploymentTableRows({
         deploymentsMap,
-        drainedDeploymentIds,
+        idleDeploymentIds,
         roles,
         filter,
         sortDescriptor: resolvedDeploymentSortDescriptor,
@@ -329,7 +329,7 @@ export function DeploymentsTable() {
       }),
     [
       deploymentsMap,
-      drainedDeploymentIds,
+      idleDeploymentIds,
       roles,
       filter,
       resolvedDeploymentSortDescriptor,
