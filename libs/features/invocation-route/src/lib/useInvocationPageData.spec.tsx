@@ -89,6 +89,22 @@ describe('useInvocationPageData', () => {
     expect(result.current.loadError).toBeNull();
   });
 
+  it("doesn't show another invocation's error on the way back", async () => {
+    fetchInvocation.mockRejectedValueOnce(failure(500));
+    fetchInvocation.mockRejectedValueOnce(failure(503));
+    fetchInvocation.mockReturnValue(new Promise(() => undefined));
+    const { result, rerender } = render();
+    await wait(100);
+    rerender({ id: 'inv_2' });
+    await wait(100);
+    expect(result.current.loadError).toMatchObject({ status: 503 });
+
+    rerender({ id: 'inv_1' });
+    await wait(100);
+    expect(fetchInvocation).toHaveBeenCalledTimes(3);
+    expect(result.current.loadError).toBeNull();
+  });
+
   it("doesn't ask again for an invocation that doesn't exist", async () => {
     fetchInvocation.mockRejectedValue(failure(404));
     render();

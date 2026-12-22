@@ -15,11 +15,12 @@ export function useInvocationPageData(id: string | undefined) {
       state.data ? false : getPollInterval(state, FIRST_LOAD_INTERVAL_MS),
   });
   const { data, error, errorUpdateCount } = query;
-  const [lastError, setLastError] = useState(error);
-  if (error && error !== lastError) {
-    setLastError(error);
+  const [last, setLast] = useState({ id, error });
+  if (error && (error !== last.error || id !== last.id)) {
+    setLast({ id, error });
   }
-  const loadError = error ?? (errorUpdateCount > 0 ? lastError : null);
+  const loadError =
+    error ?? (errorUpdateCount > 0 && id === last.id ? last.error : null);
 
   return { ...query, loadError: data ? null : loadError };
 }
