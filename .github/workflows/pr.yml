@@ -1,6 +1,9 @@
 on:
   pull_request:
     branches: [main]
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: warp-ubuntu-latest-x64-4x
@@ -15,15 +18,17 @@ jobs:
       - run: pnpm nx affected --targets=build --base=origin/main --head=HEAD
   test:
     runs-on: warp-ubuntu-latest-x64-4x
-    name: Unit tests
+    name: Unit tests (${{ matrix.shard }}/3)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
       - uses: pnpm/setup@v3.1.2
         with:
           require-lockfile: true
-      - run: pnpm nx affected --targets=test --base=origin/main --head=HEAD --passWithNoTests --watch=false
+      - run: pnpm vitest run --shard=${{ matrix.shard }}/3
   static-analysis:
     runs-on: warp-ubuntu-latest-x64-4x
     name: Static Analyzis

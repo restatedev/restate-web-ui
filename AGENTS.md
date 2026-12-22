@@ -5,8 +5,8 @@
 - **Dev**: `pnpm nx serve web-ui` serves `localhost:4300/ui/` and proxies the admin API to a Restate server on `localhost:9070`. Set `UI_PORT` and `ADMIN_PROXY_TARGET` to change them. The target also sets `MIMALLOC_PURGE_DELAY`, `ROLLDOWN_WORKER_THREADS` and `RAYON_NUM_THREADS`, so Rolldown gives back the memory of its first dependency pre-bundle (rolldown/rolldown#9330), and `MallocSpaceEfficient`, so macOS malloc gives back the memory the dev server frees. They override the shell; change them in `apps/web-ui/project.json`. Its command also puts `--conditions=development` in front of the shell's `NODE_OPTIONS`, so `react-router dev` runs in its first process instead of restarting itself into a second one
 - **Worktrees**: each git worktree needs its own `pnpm install` and its own `UI_PORT`, e.g. `UI_PORT=4301 pnpm nx serve web-ui`. Several worktrees can share one Restate server
 - **Build**: `pnpm nx build web-ui`
-- **Test**: `pnpm nx test <project>` (e.g., `pnpm nx test @restate/ui-button`), add `--watch` for watch mode. Lib projects are named after their package; the apps are `web-ui` and `web-ui-e2e`
-- **Single test**: `pnpm nx test <project> --testFile=<file>` or use vitest filtering
+- **Test**: `pnpm vitest run` runs every unit test, as CI does (there in three shards). Add a path to run less, e.g. `pnpm vitest run libs/ui/button` or a single spec file, and `--watch` instead of `run` for watch mode. The root `vitest.config.ts` runs JS libs (the ones with a `vitest.config.mts`) in Node and all other libs in jsdom, always in UTC. It ignores everything else in a lib's own Vitest config, so import a setup file in the spec that needs it
+- **Test one project through Nx**: `pnpm nx test <project>` (e.g., `pnpm nx test @restate/ui-button`). It uses the lib's own Vitest config. Lib projects are named after their package; the apps are `web-ui` and `storybook`
 - **Lint**: `pnpm nx lint <project>`
 - **Typecheck**: `pnpm nx typecheck <project>` (e.g., `pnpm nx typecheck web-ui`); every project runs `tsc --build tsconfig.json`, covering its runtime and spec configs, after the declarations of the projects it depends on are emitted (into each lib's `dist/`)
 - **Sync project references**: `pnpm nx sync` (CI runs `pnpm nx sync:check`)
@@ -37,7 +37,7 @@ Example: `pnpm nx g @nx/react:lib libs/ui/badge --importPath=@restate/ui-badge` 
 
 - **What you get:** a `package.json` with no dependencies (they all live in the root), composite tsconfigs, a Vitest config, and a sample component or function with a spec. Replace the sample with your code in `src/`.
 - **Using it:** the package is linked into `node_modules` right away, so other libs can import it as `@restate/<type>-<NAME>`. `pnpm nx sync` adds the project references. Nx runs it automatically before tasks only in an interactive terminal; in scripts, agents and CI, run it yourself. Commit the updated tsconfigs, or CI's `nx sync:check` fails.
-- **Tests:** a lib without specs is fine, because `nx test` passes when there are no test files.
+- **Tests:** a lib without specs is fine. It adds nothing to `pnpm vitest run`, and `nx test` passes when there are no test files.
 - **JS libs use `nodenext`:** relative imports need an explicit `.js` extension (`export * from './lib/foo.js'`), and JSON imports need `with { type: 'json' }`.
 - **Generator leftovers stay:** the React generator writes a `.babelrc` and adds `@swc/helpers` to the root `package.json`, and both generators add the `test` → `^build` target default in `nx.json`. Nothing uses them, but keep them so new generations don't change shared files.
 - **Don't pass:**
