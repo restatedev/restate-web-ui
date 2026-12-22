@@ -244,11 +244,13 @@ function ProblemRow({ problem, asOf }: { problem: Problem; asOf?: string }) {
               {moreTargets && (
                 <MoreList
                   label={moreTargets}
-                  items={otherTargets.map((target) => ({
-                    id: getTargetName(target),
-                    name: getTargetName(target),
-                    count: target.count,
-                  }))}
+                  items={otherTargets
+                    .toSorted((a, b) => b.count - a.count)
+                    .map((target) => ({
+                      id: getTargetName(target),
+                      name: getTargetName(target),
+                      count: target.count,
+                    }))}
                 />
               )}
             </span>

@@ -173,7 +173,7 @@ describe('attentionInvocationsV2', () => {
       },
     ]);
     expect(sql('error-times')).toEqual([
-      "SELECT id, after_journal_entry_index, MIN(appended_at) AS first_at, MAX(appended_at) AS last_at FROM sys_journal_events WHERE id IN ('inv_a', 'inv_b', 'inv_c') AND event_type IN ('Paused', 'TransientError') GROUP BY id, after_journal_entry_index",
+      "SELECT id, COALESCE(event_json->>'related_command_index', event_json->'last_failure'->>'related_command_index', CONCAT('after ', after_journal_entry_index)) AS step, MIN(appended_at) AS first_at, MAX(appended_at) AS last_at FROM sys_journal_events WHERE id IN ('inv_a', 'inv_b', 'inv_c') AND event_type IN ('Paused', 'TransientError') GROUP BY id, step",
     ]);
     expect(sql('errors')).toEqual([
       "SELECT id, appended_at, event_json FROM sys_journal_events WHERE id IN ('inv_a', 'inv_b', 'inv_c') AND event_type IN ('Paused', 'TransientError') AND appended_at IN ('2026-01-01T01:55:00.000Z')",
@@ -238,13 +238,13 @@ describe('attentionInvocationsV2', () => {
       'invocations-v2/attention-error-times': [
         {
           id: 'inv_1',
-          after_journal_entry_index: 4,
+          step: '4',
           first_at: hourAgo,
           last_at: recently,
         },
         {
           id: 'inv_1',
-          after_journal_entry_index: 1,
+          step: '1',
           first_at: longAgo,
           last_at: longAgo,
         },

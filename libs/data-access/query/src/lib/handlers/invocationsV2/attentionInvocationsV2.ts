@@ -409,10 +409,12 @@ async function queryJournalErrors(context: QueryContext, ids: string[]) {
   if (ids.length === 0) return errors;
   const where = `id IN (${sqlStringList(ids)}) AND event_type IN ('Paused', 'TransientError')`;
   const { rows: times } = (await context.query(
-    `SELECT id, after_journal_entry_index, MIN(appended_at) AS first_at, MAX(appended_at) AS last_at
+    `SELECT id,
+        COALESCE(event_json->>'related_command_index', event_json->'last_failure'->>'related_command_index', CONCAT('after ', after_journal_entry_index)) AS step,
+        MIN(appended_at) AS first_at, MAX(appended_at) AS last_at
       FROM sys_journal_events
       WHERE ${where}
-      GROUP BY id, after_journal_entry_index`,
+      GROUP BY id, step`,
     'invocations-v2/attention-error-times',
   )) as { rows: Row[] };
   const timesById = new Map<unknown, Row>();

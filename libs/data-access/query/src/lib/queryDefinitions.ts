@@ -318,9 +318,9 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/attention-error-times': {
     description:
-      'Find when up to 400 paused and backing-off invocations first and last recorded an error at each journal position. Reads only times, since a long-retrying invocation can keep tens of thousands of error events.',
+      'Find when up to 400 paused and backing-off invocations first and last recorded an error of each command. Returns only times, since a long-retrying invocation can keep tens of thousands of error events.',
     shape:
-      "SELECT id, after_journal_entry_index, MIN(appended_at), MAX(appended_at) FROM sys_journal_events WHERE id IN (…) AND event_type IN ('Paused', 'TransientError') GROUP BY id, after_journal_entry_index",
+      "SELECT id, COALESCE(event_json->>'related_command_index', event_json->'last_failure'->>'related_command_index', CONCAT('after ', after_journal_entry_index)) AS step, MIN(appended_at), MAX(appended_at) FROM sys_journal_events WHERE id IN (…) AND event_type IN ('Paused', 'TransientError') GROUP BY id, step",
     tables: ['sys_journal_events'],
   },
   'invocations-v2/attention-errors': {

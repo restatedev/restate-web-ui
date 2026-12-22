@@ -79,6 +79,7 @@ const MINUTE_MS = 60_000;
 const LONG_WAIT_MS = 5 * MINUTE_MS;
 const CAPACITY_WAIT_MS = MINUTE_MS;
 const SILENCE_MS = 5 * MINUTE_MS;
+const UNKNOWN_PACE_MS = 15 * MINUTE_MS;
 const FULL_WINDOW_MS = 60 * MINUTE_MS;
 const USUAL_RUN_MS = 3 * MINUTE_MS;
 const BLIP_MS = MINUTE_MS;
@@ -272,31 +273,52 @@ function toTargets(members: (Target & { count: number })[]) {
     );
 }
 
-function compareDeployments(
-  members: (Target & { count: number })[],
+function getDeploymentSides(
+  service: string,
   status: string,
+  count: number,
   { attention, latestDeployments }: ProblemSources,
 ) {
-  const services = new Set(members.map(({ service }) => service));
   const latest = { affected: 0, total: 0 };
   const earlier = { affected: 0, total: 0 };
-  for (const { id, service, byStatus } of attention?.deployments ?? []) {
-    if (!services.has(service)) continue;
+  for (const { id, byStatus, ...deployment } of attention?.deployments ?? []) {
+    if (deployment.service !== service) continue;
     const side = id === latestDeployments?.get(service) ? latest : earlier;
     const affected = byStatus[status] ?? 0;
     side.affected += affected;
     side.total += affected + (byStatus.succeeded ?? 0);
   }
   const isFromOtherHandlers =
-    sum(members, ({ count }) => count) <
-    (latest.affected + earlier.affected) * 0.9;
+    count < (latest.affected + earlier.affected) * 0.9;
   if (isFromOtherHandlers || latest.affected < 3 || earlier.total < MIN_HISTORY)
     return undefined;
   const rate = latest.affected / latest.total;
   const earlierRate = earlier.affected / earlier.total;
   return rate >= earlierRate * 2 && rate - earlierRate >= 0.1
-    ? { rate, earlierRate }
+    ? { latest, earlier }
     : undefined;
+}
+
+function compareDeployments(
+  members: (Target & { count: number })[],
+  status: string,
+  sources: ProblemSources,
+) {
+  const services = groupBy(members, ({ service }) => service);
+  const sides = [...services].flatMap(
+    ([service, items]) =>
+      getDeploymentSides(
+        service,
+        status,
+        sum(items, ({ count }) => count),
+        sources,
+      ) ?? [],
+  );
+  if (sides.length < services.size) return undefined;
+  const getRate = (side: 'latest' | 'earlier') =>
+    sum(sides, (item) => item[side].affected) /
+    sum(sides, (item) => item[side].total);
+  return { rate: getRate('latest'), earlierRate: getRate('earlier') };
 }
 
 function isBlip(group: AttentionGroup, asOf: string) {
@@ -492,13 +514,16 @@ export function coversLastHour(since: string | undefined, asOf: string) {
 
 function getSilence(
   handler: AttentionHandler,
+  pendingSince: string | undefined,
   { completedSince, asOf }: Attention,
 ) {
-  if (!completedSince) return undefined;
+  if (!completedSince || !isOlderThan(pendingSince, SILENCE_MS, asOf))
+    return undefined;
   const { due, running, completed, firstCompletedAt, lastCompletedAt } =
     handler;
   if (!lastCompletedAt) {
     return coversLastHour(completedSince, asOf) &&
+      isOlderThan(pendingSince, UNKNOWN_PACE_MS, asOf) &&
       handler.retainedCompleted >= MIN_HISTORY &&
       due >= 5
       ? { silence: undefined, lastCompletedAt: undefined }
@@ -524,21 +549,34 @@ function addStoppedHandlers(
   attention: Attention,
   waiting: Waiting | undefined,
 ) {
-  const blocked = new Map(
-    waiting?.services.map(({ service, blocked: waits }) => [
-      service,
-      sum(waits, ({ blockedOn, invocations }) =>
-        blockedOn === 'unknown' ? 0 : invocations,
-      ),
-    ]),
+  const waits = new Map(
+    waiting?.services.map(({ service, blocked }) => {
+      const free = blocked.filter(({ blockedOn }) => blockedOn === 'unknown');
+      return [
+        service,
+        {
+          blocked:
+            sum(blocked, ({ invocations }) => invocations) -
+            sum(free, ({ invocations }) => invocations),
+          oldestDueAt: getOldestDueAt(
+            free.map(({ oldestDueAt }) => oldestDueAt),
+          ),
+        },
+      ];
+    }),
   );
   const absorbed = new Map<Problem, string[]>();
   for (const item of attention.handlers) {
+    const wait = waits.get(item.service);
     const handler = {
       ...item,
-      due: Math.max(0, item.due - (blocked.get(item.service) ?? 0)),
+      due: Math.max(0, item.due - (wait?.blocked ?? 0)),
     };
-    const stopped = getSilence(handler, attention);
+    const pendingSince = getOldestDueAt([
+      item.runningSince,
+      handler.due > 0 ? wait?.oldestDueAt : undefined,
+    ]);
+    const stopped = getSilence(handler, pendingSince, attention);
     if (!stopped) continue;
     const { due, running } = handler;
     const title = stopped.lastCompletedAt
@@ -767,13 +805,19 @@ function addCapacityWaits(
       }),
     );
     const usesSlots = resource === 'invoker-concurrency';
-    const retrying =
-      usesSlots && (attention?.retryingWithoutBackoff ?? 0) * 2 >= total
-        ? problems
-            .filter(({ kind }) => kind === 'retrying')
-            .sort((a, b) => b.count - a.count)[0]
-        : undefined;
-    if (retrying) {
+    const retries = usesSlots ? (attention?.retryingWithoutBackoff ?? 0) : 0;
+    const fillsSlots = retries > 0 && retries * 2 >= total;
+    const byRetries = problems
+      .filter(({ kind }) => kind === 'retrying')
+      .sort((a, b) => b.count - a.count);
+    const [retrying] = byRetries;
+    const share =
+      (retrying?.count ?? 0) /
+      Math.max(
+        1,
+        sum(byRetries, (row) => row.count),
+      );
+    if (retrying && fillsSlots && share * retries * 2 >= total) {
       retrying.severity = 'high';
       retrying.blocked += count;
       retrying.details.push(
@@ -791,11 +835,15 @@ function addCapacityWaits(
         : `Waiting for ${getVqueueGateLabel(resource)}`,
       details: [
         `${formatNumber(count)} waiting in ${plural(byService.length, 'service')}`,
-        ...(usesSlots && busiest && total
+        ...(fillsSlots
           ? [
-              `${[busiest.service, busiest.handler].filter(Boolean).join('/')} has ${formatNumber(busiest.running)} of ${formatNumber(total)} running`,
+              `${formatNumber(retries)} of ${formatNumber(total)} running retry without backing off`,
             ]
-          : []),
+          : usesSlots && busiest && total
+            ? [
+                `${[busiest.service, busiest.handler].filter(Boolean).join('/')} has ${formatNumber(busiest.running)} of ${formatNumber(total)} running`,
+              ]
+            : []),
       ],
       count,
       blocked: 0,
@@ -892,10 +940,18 @@ function addWaits(
     attention,
   );
   addQueueWaits(problems, waits.filter(isLimit), waiting, 'limit');
+  const stopped = new Set(
+    problems
+      .filter(({ kind }) => kind === 'stopped')
+      .flatMap(({ targets }) => targets.map(({ service }) => service)),
+  );
   if (!waiting.blockedIsUnavailable && !waiting.blockedIsPartial)
     addQueueWaits(
       problems,
-      waits.filter(({ blockedOn }) => blockedOn === 'unknown'),
+      waits.filter(
+        ({ blockedOn, service }) =>
+          blockedOn === 'unknown' && !stopped.has(service),
+      ),
       waiting,
       'waiting',
     );

@@ -169,9 +169,9 @@ export function CompletedTimelineCard({
 }) {
   const { baseUrl, linkParams } = useOverviewContext();
   const navigate = useNavigate();
-  const [isRequested, setIsRequested] = useState(false);
-  const isWaiting = isDeferred && !isRequested;
-  const timeline = useCompletedTimeline(asOf, !isWaiting);
+  const [isRequested, setIsRequested] = useState(!isDeferred);
+  if (!isDeferred && !isRequested) setIsRequested(true);
+  const timeline = useCompletedTimeline(asOf, isRequested);
   const [view, setView] = useState<CompletedView>('time');
   const [showsAllServices, setShowsAllServices] = useState(false);
   const [hiddenOutcomes, setHiddenOutcomes] = useState<
@@ -322,7 +322,7 @@ export function CompletedTimelineCard({
         <div className="flex min-h-52 flex-auto flex-col gap-2 px-3 pt-2 pb-3">
           {timeline.isError ? (
             <ErrorBanner error={timeline.error} className="m-1" />
-          ) : isWaiting && isPending ? (
+          ) : !isRequested ? (
             <div className="flex flex-auto flex-col items-center justify-center gap-2 px-4 text-xs text-muted">
               Reading this many completions can be slow.
               <Button

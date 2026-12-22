@@ -12,6 +12,8 @@ import {
 } from './completedTimeline';
 import { getProblemsRefetchInterval } from './overviewPolling';
 
+const FAILED_TIMELINE_REFETCH_INTERVAL = 300_000;
+
 export function useCompletedTimeline(asOf: string, enabled: boolean) {
   const [range, setRange] = useState<CompletedTimelineRange>('PT1H');
   const end = getCompletedTimelineEnd(range, Date.parse(asOf));
@@ -29,8 +31,9 @@ export function useCompletedTimeline(asOf: string, enabled: boolean) {
       enabled,
       placeholderData: keepPreviousData,
       refetchInterval: ({ state }) =>
-        !state.error &&
-        getProblemsRefetchInterval(state.data?.queryDurationMs, false),
+        state.error
+          ? FAILED_TIMELINE_REFETCH_INTERVAL
+          : getProblemsRefetchInterval(state.data?.queryDurationMs, false),
       refetchOnWindowFocus: false,
       retry: false,
       meta: getOverviewRefreshMeta(),

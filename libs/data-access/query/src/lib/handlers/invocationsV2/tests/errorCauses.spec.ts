@@ -42,6 +42,7 @@ describe('getCauseKey', () => {
     ],
     ['Error: 17 rows are invalid', 'Error: 18 rows are invalid'],
     ['returned 12 rows', 'returned 120 rows'],
+    ['Invalid code 483920', 'Invalid code 483921'],
     ['Timeout calling acme.Billing', 'timeout calling ACME.billing'],
   ])('treats changing IDs, numbers and case as one cause', (a, b) => {
     expect(getCauseKey(error(a))).toBe(getCauseKey(error(b)));
@@ -53,6 +54,8 @@ describe('getCauseKey', () => {
     ['GET /orders returned 404', 'GET /orders returned 500'],
     ['Unexpected response: 401', 'Unexpected response: 503'],
     ['{"statusCode": 404}', '{"statusCode": 503}'],
+    ['{"status": "404"}', '{"status": "503"}'],
+    ['expected 200, got 404', 'expected 200, got 500'],
     ['Error 1045 (28000): denied', 'Error 1062 (23000): denied'],
     ['errno: -111', 'errno: -104'],
     ['Unknown column orders', 'Unknown column items'],

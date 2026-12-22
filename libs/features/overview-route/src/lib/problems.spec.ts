@@ -336,6 +336,32 @@ describe('getProblems', () => {
     expect(problems(1_100)[0]?.[0]).toBe('capacity');
   });
 
+  it('keeps the slot shortage apart when many small groups retry', () => {
+    expect(
+      rows({
+        attention: attention({
+          groups: Array.from({ length: 8 }, (_, index) =>
+            group('retrying', `Tenant${index}/sync`, 3, [
+              cause(`reason ${'abcdefgh'[index]}`),
+            ]),
+          ),
+          retryingWithoutBackoff: 24,
+          handlers: [handler('Reports/build', { running: 40 })],
+        }),
+        waiting: waitingFor({
+          Orders: [{ blockedOn: 'invoker-concurrency', invocations: 120 }],
+        }),
+      })[0],
+    ).toMatchObject({
+      kind: 'capacity',
+      title: 'No free concurrency slots',
+      details: [
+        '120 waiting in 1 service',
+        '24 of 40 running retry without backing off',
+      ],
+    });
+  });
+
   it('names the busiest handler when no retries explain the missing slots', () => {
     expect(
       rows({
@@ -703,6 +729,44 @@ describe('getProblems', () => {
       });
     });
 
+    it('compares each service only with its own earlier deployments', () => {
+      const deployment = (
+        id: string,
+        service: string,
+        byStatus: Record<string, number>,
+      ) => ({ id, service, isRegistered: true, byStatus });
+      const problem = (emails: Record<string, number>[]) =>
+        rows({
+          latestDeployments: new Map([
+            ['Emails', `dp_${emails.length - 1}`],
+            ['Orders', 'dp_y'],
+          ]),
+          attention: attention({
+            groups: [
+              group('paused', 'Emails/send', 100, [cause('refused')]),
+              group('paused', 'Orders/confirm', 5, [cause('refused')]),
+            ],
+            deployments: [
+              ...emails.map((byStatus, index) =>
+                deployment(`dp_${index}`, 'Emails', byStatus),
+              ),
+              deployment('dp_x', 'Orders', { succeeded: 1_000 }),
+              deployment('dp_y', 'Orders', { paused: 5 }),
+            ],
+          }),
+        });
+
+      expect(problem([{ paused: 100, succeeded: 100 }])).toMatchObject([
+        { severity: 'medium', details: [expect.any(String)] },
+      ]);
+      expect(problem([{ succeeded: 200 }, { paused: 100 }])).toMatchObject([
+        {
+          severity: 'high',
+          details: [expect.any(String), 'only on the latest deployment'],
+        },
+      ]);
+    });
+
     it('says when earlier deployments have some too', () => {
       expect(
         paused(52, { paused: 50, succeeded: 50 }, { paused: 2, succeeded: 98 }),
@@ -893,7 +957,15 @@ describe('getProblems', () => {
         firstCompletedAt: hourAgo,
         lastCompletedAt: ago(10),
         running: 90,
+        runningSince: ago(10),
         ...overrides,
+      });
+    const dueFor = (
+      minutes: number,
+      blockedOn: Wait['blockedOn'] = 'unknown',
+    ) =>
+      waitingFor({
+        Shipments: [{ blockedOn, invocations: 20, oldestDueAt: ago(minutes) }],
       });
 
     it('shows a handler that stopped completing its work', () => {
@@ -912,6 +984,7 @@ describe('getProblems', () => {
     it.each([
       ['it was quiet for a short time', { lastCompletedAt: ago(4) }],
       ['there is no work left', { running: 2, due: 0 }],
+      ['the work has only just started', { runningSince: ago(4) }],
       [
         'it rarely completes anything',
         { completed: 19, retainedCompleted: 19 },
@@ -1008,10 +1081,14 @@ describe('getProblems', () => {
         firstCompletedAt: undefined,
         lastCompletedAt: undefined,
         running: 0,
+        runningSince: undefined,
         due: 20,
       });
       expect(
-        rows({ attention: attention({ handlers: [silent] }) }),
+        rows({
+          attention: attention({ handlers: [silent] }),
+          waiting: dueFor(20),
+        }),
       ).toMatchObject([{ title: 'No completions in the last hour' }]);
       expect(
         rows({
@@ -1019,8 +1096,15 @@ describe('getProblems', () => {
             completedSince: ago(15),
             handlers: [silent],
           }),
-        }),
-      ).toEqual([]);
+          waiting: dueFor(20),
+        }).map(({ kind }) => kind),
+      ).toEqual(['waiting']);
+      expect(
+        rows({
+          attention: attention({ handlers: [silent] }),
+          waiting: dueFor(14),
+        }).map(({ kind }) => kind),
+      ).toEqual(['waiting']);
     });
   });
 

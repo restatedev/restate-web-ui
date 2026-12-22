@@ -144,7 +144,11 @@ export function useOverviewData({
     refetchInterval: ({ state }) =>
       getProblemsRefetchInterval(
         state.data?.queryDurationMs,
-        Boolean(state.error ?? state.data?.blockedIsUnavailable),
+        Boolean(
+          state.error ??
+          state.data?.blockedIsUnavailable ??
+          state.data?.holdersIsUnavailable,
+        ),
       ),
   });
   const attentionUnavailable = [

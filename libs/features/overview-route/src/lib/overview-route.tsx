@@ -443,11 +443,12 @@ function HeroGauge({
 }
 
 function HeroCards() {
-  const { problemsAsOf, completedSince } = useOverviewContext();
+  const { problemsAsOf, completedSince, isAttentionLoading } =
+    useOverviewContext();
   return (
     <div className="relative z-30 flex w-full flex-col gap-3 px-4 @min-[108rem]/hero:px-8">
       <ProblemsCard />
-      {problemsAsOf && (
+      {problemsAsOf && !isAttentionLoading && (
         <CompletedTimelineCard
           asOf={problemsAsOf}
           isDeferred={!coversLastHour(completedSince, problemsAsOf)}
