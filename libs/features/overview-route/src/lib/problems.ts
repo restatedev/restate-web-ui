@@ -360,7 +360,11 @@ function getRegression(handler: AttentionHandler, sources: ProblemSources) {
   const { rate, earlierRate } = getDeploymentRates([sides]);
   const usual =
     (getEarlierFailureRate(handler) ?? earlierRate) * handler.completed;
-  if (failed < Math.max(usual * 2, usual + 4 * Math.sqrt(usual)))
+  const asOf = Date.parse(attention.asOf);
+  const usualSinceRelease =
+    (usual * (asOf - Date.parse(createdAt))) /
+    (asOf - Date.parse(attention.completedSince));
+  if (failed - usual < Math.max(usualSinceRelease, 4 * Math.sqrt(usual)))
     return undefined;
   const expected =
     ((earlier.affected + 1) / (earlier.total + 2)) * latest.total;
@@ -579,7 +583,7 @@ function getCompletionProblems(
           : [
               `${formatPercentageWithoutFraction(rate)} of ${formatNumber(total.completed)} failed in the last ${window}`,
               ...(regression
-                ? ['mostly on the latest deployment']
+                ? ['recent failures on the latest deployment']
                 : byDeployment
                   ? [
                       byDeployment.earlierRate === 0

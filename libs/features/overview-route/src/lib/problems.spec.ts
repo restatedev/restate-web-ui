@@ -819,6 +819,34 @@ describe('getProblems', () => {
         ).toMatchObject([row]);
       });
 
+      it('compares a handler that often fails with its usual failures since the release', () => {
+        const often = (failed: number) =>
+          broken(
+            {
+              completed: 5_000,
+              failed,
+              retainedCompleted: 100_000,
+              retainedFailed: 4_750 + failed,
+            },
+            {
+              latest: { failed: 100, succeeded: 300 },
+              earlier: { failed: 4_900, succeeded: 94_700 },
+              createdAt: ago(5),
+            },
+          );
+
+        expect(often(330)).toMatchObject([
+          {
+            severity: 'high',
+            details: [
+              '25% failed on the latest deployment, 5% before',
+              '7% of 5,000 in the last hour',
+            ],
+          },
+        ]);
+        expect(often(300)).toEqual([]);
+      });
+
       it('leaves out rates that count other handlers of the service', () => {
         expect(
           broken(
@@ -833,7 +861,7 @@ describe('getProblems', () => {
             severity: 'high',
             details: [
               '1% of 1,010 failed in the last hour',
-              'mostly on the latest deployment',
+              'recent failures on the latest deployment',
             ],
           },
         ]);
