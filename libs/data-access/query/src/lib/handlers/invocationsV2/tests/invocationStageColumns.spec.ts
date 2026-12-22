@@ -116,7 +116,7 @@ describe('invocation queries on servers with stage columns', () => {
     `);
   });
 
-  it('keeps live statuses on the bounded candidate stream', async () => {
+  it('matches live statuses by their public status when entries lack a filter', async () => {
     await post(
       '/v2/invocations',
       {
@@ -132,15 +132,15 @@ describe('invocation queries on servers with stage columns', () => {
               ss.id AS id,
               ss.transitioned_at AS transitioned_at
             FROM sys_invocation_status ss
-            WHERE ss.status IN ('invoked')
+            WHERE ss.effective_status IN ('backing-off', 'running')
               AND ss.target_handler_name = 'run'
             ORDER BY ss.transitioned_at DESC NULLS LAST
-            LIMIT 500",
+            LIMIT 250",
       ]
     `);
   });
 
-  it('picks yielded invocations by their public status on the bounded candidate stream', async () => {
+  it('matches yielded invocations by their public status', async () => {
     await post(
       '/v2/invocations',
       {
@@ -159,15 +159,15 @@ describe('invocation queries on servers with stage columns', () => {
               ss.id AS id,
               ss.transitioned_at AS transitioned_at
             FROM sys_invocation_status ss
-            WHERE ss.status IN ('inboxed', 'invoked', 'paused')
+            WHERE ss.effective_status IN ('new', 'backing-off', 'ready', 'yielded', 'paused')
               AND ss.target_handler_name = 'run'
             ORDER BY ss.transitioned_at DESC NULLS LAST
-            LIMIT 500",
+            LIMIT 250",
       ]
     `);
   });
 
-  it('leaves yielded without a status condition on older servers', async () => {
+  it('reads yielded invocations from entries on older servers', async () => {
     await post('/v2/invocations', {
       filters: [handler('run'), statuses('IN', ['ready', 'yielded'])],
       sort: { field: 'created_at', order: 'DESC' },
@@ -176,12 +176,29 @@ describe('invocation queries on servers with stage columns', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id,
-              ss.created_at AS created_at
-            FROM sys_invocation_status ss
-            WHERE ss.target_handler_name = 'run'
-            ORDER BY ss.created_at DESC NULLS LAST
-            LIMIT 500",
+              v.entry_id AS id,
+              v.created_at AS created_at
+            FROM sys_vqueues v
+            WHERE v.stage = 'inbox'
+              AND (v.stage = 'inbox' AND v.status IN ('started', 'ready', 'yielded'))
+              AND v.entry_id IN (
+                SELECT ss.id
+                FROM sys_invocation_status ss
+                WHERE ss.target_handler_name = 'run'
+                  AND ss.status <> 'completed'
+                LIMIT 100000
+              )
+            ORDER BY v.created_at DESC NULLS LAST
+            LIMIT 250",
+        "SELECT
+              COUNT(1) AS invocation_count
+            FROM (
+              SELECT ss.id
+              FROM sys_invocation_status ss
+              WHERE ss.target_handler_name = 'run'
+                AND ss.status <> 'completed'
+              LIMIT 100001
+            ) limited_invocations",
       ]
     `);
   });

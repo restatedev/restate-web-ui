@@ -17,26 +17,33 @@ invocation status rather than hiding an existing invocation.
 
 ## `POST /query/v2/invocations`
 
-| Request                                              | Candidate query                                                                                                                                                              |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ID equality/list                                     | Point-read `sys_invocation` and `sys_vqueue_entry_status`; with Backoffs, a first `sys_vqueue_entry_status` point read drops the IDs that don't match                        |
-| Request requiring invocation-status filters/sort     | `sys_invocation_status [status + filters] [ORDER BY created_at/transitioned_at] LIMIT N`                                                                                     |
-| Entire request available from VQueues                | `[stage/status-pruned] sys_vqueues [filters] [ORDER BY created_at/transitioned_at] LIMIT N`; omitted statuses means all VQueue entries                                       |
-| Granular live statuses plus queue metadata filter    | `sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service/scope/limit-key + counters LIMIT 100K) ... LIMIT N`                                                   |
-| Backoffs plus filters only invocation status has     | `sys_vqueues [stage/status] [entry filters] AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <those filters> [AND status <> 'completed'] LIMIT 100K) ... LIMIT N` |
-| Granular live statuses plus other invocation filters | Read at most 500 ordered IDs from `sys_invocation_status`, point-refine them through `sys_vqueue_entry_status`, and report a full candidate set as partial                   |
+| Request                                              | Candidate query                                                                                                                                                                                 |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ID equality/list                                     | Point-read `sys_invocation` and `sys_vqueue_entry_status`; with Backoffs, a first `sys_vqueue_entry_status` point read drops the IDs that don't match                                           |
+| Request requiring invocation-status filters/sort     | `sys_invocation_status [status + filters] [ORDER BY created_at/transitioned_at] LIMIT N`                                                                                                        |
+| Entire request available from VQueues                | `[stage/status-pruned] sys_vqueues [filters] [ORDER BY created_at/transitioned_at] LIMIT N`; omitted statuses means all VQueue entries                                                          |
+| Granular live statuses plus queue metadata filter    | `sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service/scope/limit-key + counters LIMIT 100K) ... LIMIT N`                                                                      |
+| Backoffs plus filters only invocation status has     | `sys_vqueues [stage/status] [entry filters] AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <those filters> [AND status <> 'completed'] LIMIT 100K) ... LIMIT N`                    |
+| Granular live statuses plus other invocation filters | With stage columns, `sys_invocation_status WHERE effective_status IN (...)`. Without them, the semi-join above for the live statuses, merged with `sys_invocation_status` for the finished ones |
 
 Candidate plans are named by their physical source: `sys_invocation_status`,
-best-effort `sys_invocation_status`, `sys_vqueues`, or
-`sys_vqueue_meta + sys_vqueues`. Each source independently reports `none`,
+`sys_vqueues`, or `sys_vqueue_meta + sys_vqueues`. Each source independently reports `none`,
 `partial`, or `full` after checking that its table exposes the requested
 columns. The executor takes the preferred full plan; otherwise it
 runs only enough partial plans to cover every requested status, then merges and
 deduplicates their results during common hydration.
 
 Full-plan preference is direct `sys_vqueues`, exact `sys_invocation_status`,
-bounded `sys_vqueue_meta + sys_vqueues`, `sys_vqueues` with the bounded
-`sys_invocation_status` semi-join, then best-effort `sys_invocation_status`.
+bounded `sys_vqueue_meta + sys_vqueues`, then `sys_vqueues` with the bounded
+`sys_invocation_status` semi-join. When no full plan and no set of partial
+plans covers the request, `fallbackPlan` runs: with stage columns it matches
+`effective_status` in one pass over `sys_invocation_status`. Without them it
+reads at most 500 ordered IDs, point-refines them through
+`sys_vqueue_entry_status` and reports a full candidate set as partial. Only
+Workflow runs with an ID, scope or state filter need that, and batch actions
+whose semi-join reaches its bound, because it can page through every
+candidate. Don't use it for a list: the newest 500 invocations of a handler can
+all be finished, so "Held up" showed none of 20,000 matches on 1.8.1.
 
 `POST /query/workflows` is the same list narrowed to run handlers. Its Workflow
 ID, scope and state filters go in as an `InvocationStatusSource`, which keeps
@@ -49,7 +56,8 @@ this one answered 16 tabs.
 A status that only VQueue entries know (Running, Backing off, Ready, Yielded,
 without stage indexes) is requested without the handler filter, so the plan
 reads the entries instead of best-effort candidates, and other handlers are
-dropped from the page. With an ID, scope or state filter it stays best-effort:
+dropped from the page. With an ID, scope or state filter older servers use the
+best-effort fallback:
 `/query/workflows` then reads up to 5 pages until one has a run.
 If the queue lookup exceeds 100,000 queues, Workflows retries from the same
 cursor using invocation status and checks the matched entries by ID.
@@ -186,19 +194,19 @@ When `sys_invocation_status` has `stage`, `effective_status`, `completed` and
 `sys_invocation_status.stage_columns` feature), invocation-status queries use
 the forms the server's entry indexes read:
 
-| Statuses                  | Predicate                                  |
-| ------------------------- | ------------------------------------------ |
-| Every non-terminal status | `NOT ss.completed`                         |
-| Every terminal status     | `ss.completed`                             |
-| Other exact sets          | `ss.effective_status IN (...)`             |
-| Granular live statuses    | Best-effort stream, `yielded` as `invoked` |
+| Statuses                  | Predicate                      |
+| ------------------------- | ------------------------------ |
+| Every non-terminal status | `NOT ss.completed`             |
+| Every terminal status     | `ss.completed`                 |
+| Other exact sets          | `ss.effective_status IN (...)` |
 
 On V2 with complete entry indexes, `effective_status` resolves every status,
 live ones included, so a status set that `sys_vqueues` can't serve with the
 request's filters (Running and Succeeded in one service, say, or a live status
 with `idempotency_key`) reads `sys_invocation_status WHERE effective_status IN
-(...)` once, instead of the queue metadata subquery with its queue count or the
-best-effort stream. Elsewhere that scan is slower, and the plans above stay.
+(...)` once, instead of the queue metadata subquery with its queue count.
+Elsewhere the metadata subquery is faster (70-290 ms against 440-690 ms at
+1.57M invocations), so that scan is only the fallback.
 
 `transitioned_at` then also sorts invocation-owned filters. It reads an index
 only with a status or stage condition, so the UI offers it only for views with

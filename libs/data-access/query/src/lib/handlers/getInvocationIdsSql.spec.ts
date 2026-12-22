@@ -517,7 +517,7 @@ describe('getInvocationIds SQL', () => {
     expect(entries).toEqual([]);
   });
 
-  it('moves past full reads without matching invocations', async () => {
+  it('pages through every candidate when the live semi-join reaches its bound', async () => {
     const at = (ms: number) =>
       new Date(Date.UTC(2026, 7, 20, 10) + ms).toISOString();
     const running = (from: number, to: number) =>
@@ -535,6 +535,12 @@ describe('getInvocationIds SQL', () => {
     const context = {
       features: new Set(),
       query(statement: string, id: string) {
+        if (id === 'invocations-v2/candidate-invocation-count') {
+          return Promise.resolve({ rows: [{ invocation_count: 100001 }] });
+        }
+        if (id === 'invocations-v2/candidates-from-vqueues') {
+          return Promise.resolve({ rows: [] });
+        }
         if (id !== 'invocations-v2/best-effort-candidates') {
           return Promise.resolve({
             rows: entries
@@ -590,30 +596,20 @@ describe('getInvocationIds SQL', () => {
     expect(pages).toEqual([[], ['inv_m1'], ['inv_m2'], []]);
   });
 
-  it('refines a 1000-invocation batch page in groups of 500', async () => {
+  it('reads a page of live invocations of a handler from entries', async () => {
     const sql: string[] = [];
     const context = {
       features: new Set(),
       query(statement: string, id: string) {
         sql.push(statement.trim());
-        if (id === 'invocations-v2/best-effort-candidates') {
-          return Promise.resolve({
-            rows: Array.from({ length: 1000 }, (_, index) => ({
-              id: `inv_${index}`,
-              created_at: `2026-08-20T10:${String(Math.floor(index / 60)).padStart(2, '0')}:${String(index % 60).padStart(2, '0')}.000Z`,
-              raw_status: 'invoked',
-            })),
-          });
-        }
-        const ids = [...statement.matchAll(/'inv_(\d+)'/g)].map(
-          ([, index]) => `inv_${index}`,
-        );
         return Promise.resolve({
-          rows: ids.map((entry_id) => ({
-            entry_id,
-            stage: 'inbox',
-            status: 'backing-off',
-          })),
+          rows:
+            id === 'invocations-v2/candidate-invocation-count'
+              ? [{ invocation_count: 1000 }]
+              : Array.from({ length: 1000 }, (_, index) => ({
+                  id: `inv_${index}`,
+                  created_at: `2026-08-20T10:${String(Math.floor(index / 60)).padStart(2, '0')}:${String(index % 60).padStart(2, '0')}.000Z`,
+                })),
         });
       },
     } as unknown as QueryContext;
@@ -636,31 +632,38 @@ describe('getInvocationIds SQL', () => {
       pageSize: 1000,
     });
 
-    const candidateStatusSql = (start: number) => `SELECT
-        v.entry_id,
-        v.stage,
-        v.status
-      FROM sys_vqueue_entry_status v
-      WHERE v.entry_id IN (${Array.from(
-        { length: 500 },
-        (_, index) => `'inv_${start + index}'`,
-      ).join(', ')})`;
-    expect(sql).toEqual([
-      `SELECT
-        ss.id AS id,
-        ss.created_at AS created_at
-      FROM sys_invocation_status ss
-      WHERE ss.status IN ('invoked')
-        AND ss.target_handler_name = 'run'
-      ORDER BY ss.created_at ASC NULLS LAST
-      LIMIT 1000`,
-      candidateStatusSql(0),
-      candidateStatusSql(500),
-    ]);
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              v.entry_id AS id,
+              v.created_at AS created_at
+            FROM sys_vqueues v
+            WHERE v.stage = 'inbox'
+              AND (v.stage = 'inbox' AND v.status IN ('backing-off'))
+              AND v.entry_id IN (
+                SELECT ss.id
+                FROM sys_invocation_status ss
+                WHERE ss.target_handler_name = 'run'
+                  AND ss.status <> 'completed'
+                LIMIT 100000
+              )
+            ORDER BY v.created_at ASC NULLS LAST
+            LIMIT 1000",
+        "SELECT
+              COUNT(1) AS invocation_count
+            FROM (
+              SELECT ss.id
+              FROM sys_invocation_status ss
+              WHERE ss.target_handler_name = 'run'
+                AND ss.status <> 'completed'
+              LIMIT 100001
+            ) limited_invocations",
+      ]
+    `);
     expect(result.invocationIds).toHaveLength(1000);
   });
 
-  it('retains completion fields for a terminal stored-status fallback', async () => {
+  it('selects live invocations from entries and finished ones from invocation status', async () => {
     const sql: string[] = [];
     const context = {
       features: new Set(),
@@ -691,13 +694,34 @@ describe('getInvocationIds SQL', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
+              v.entry_id AS id,
+              v.created_at AS created_at
+            FROM sys_vqueues v
+            WHERE v.stage = 'inbox'
+              AND (v.stage = 'inbox' AND v.status IN ('backing-off'))
+              AND v.entry_id IN (
+                SELECT ss.id
+                FROM sys_invocation_status ss
+                WHERE ss.target_handler_name = 'run'
+                  AND ss.status <> 'completed'
+                LIMIT 100000
+              )
+            ORDER BY v.created_at ASC NULLS LAST
+            LIMIT 1000",
+        "SELECT
+              COUNT(1) AS invocation_count
+            FROM (
+              SELECT ss.id
+              FROM sys_invocation_status ss
+              WHERE ss.target_handler_name = 'run'
+                AND ss.status <> 'completed'
+              LIMIT 100001
+            ) limited_invocations",
+        "SELECT
               ss.id AS id,
-              ss.created_at AS created_at,
-              ss.status AS raw_status,
-              ss.completion_result,
-              ss.completion_failure
+              ss.created_at AS created_at
             FROM sys_invocation_status ss
-            WHERE ss.status IN ('invoked', 'completed')
+            WHERE (ss.status = 'completed' AND ss.completion_result = 'failure' AND COALESCE(LOWER(ss.completion_failure), '') NOT IN ('[409] killed', '[409] canceled', '[409] cancelled'))
               AND ss.target_handler_name = 'run'
             ORDER BY ss.created_at ASC NULLS LAST
             LIMIT 1000",
