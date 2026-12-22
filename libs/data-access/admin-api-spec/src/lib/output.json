@@ -4142,6 +4142,10 @@
                             "version": {
                               "type": "integer"
                             },
+                            "isComplete": {
+                              "type": "boolean",
+                              "description": "Whether every row counted in the invocation's journal_size was read, including rows that entries leaves out."
+                            },
                             "entries": {
                               "type": "array",
                               "items": {

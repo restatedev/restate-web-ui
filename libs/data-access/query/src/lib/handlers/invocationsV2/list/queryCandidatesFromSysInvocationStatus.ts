@@ -1,3 +1,6 @@
+import type { FilterItem } from '@restate/data-access-admin-api-spec';
+import { TERMINAL_INVOCATION_STATUSES } from '../../../invocationStatuses.js';
+import { usesQueryEngineV2 } from '../../../uiFeatures.js';
 import type { QueryContext } from '../../shared.js';
 import {
   INVOCATIONS_V2_LIMIT,
@@ -36,6 +39,28 @@ function columnsNeededFromSample(
   return [...columns];
 }
 
+const ID_FIELDS_WITH_FEW_MATCHES = new Set([
+  'idempotency_key',
+  'invoked_by_id',
+]);
+
+function sortExpression(
+  { filters, statuses }: SysInvocationStatusQueryPlan,
+  column: string,
+  features: ReadonlySet<string>,
+) {
+  const matchesFewRows = (filters as FilterItem[]).some(
+    ({ field, operation }) =>
+      ID_FIELDS_WITH_FEW_MATCHES.has(field) && operation === 'EQUALS',
+  );
+  const readsFinished =
+    !statuses ||
+    TERMINAL_INVOCATION_STATUSES.some((status) => statuses.includes(status));
+  return matchesFewRows && readsFinished && usesQueryEngineV2({ features })
+    ? `CAST(${column} AS BIGINT)`
+    : column;
+}
+
 /**
  * Runs when the VQueue planner selects sys_invocation_status as either the
  * complete candidate source or the terminal-status half of a merged plan. It
@@ -65,9 +90,10 @@ export function queryCandidatesFromSysInvocationStatus(
   const where = clauses.length
     ? `\n      WHERE ${clauses.join('\n        AND ')}`
     : '';
-  const orderBy = query.sort
-    ? `\n      ORDER BY ${sortColumn} ${query.sort.order} NULLS LAST`
-    : '';
+  const orderBy =
+    query.sort && sortColumn
+      ? `\n      ORDER BY ${sortExpression(query, sortColumn, context.features)} ${query.sort.order} NULLS LAST`
+      : '';
   const source =
     mode.type === 'sampled'
       ? `(\n          SELECT\n            ${columnsNeededFromSample(query, context.features).join(',\n            ')}\n          FROM sys_invocation_status\n          LIMIT ${mode.sampleSize}\n        ) ss`

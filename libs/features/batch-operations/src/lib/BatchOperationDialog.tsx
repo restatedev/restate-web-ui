@@ -37,6 +37,7 @@ import {
   friendlyOperationLabel,
   toInvocationV2SummaryFilter,
 } from './deduplicateFilters';
+import { invocationCountMode } from './invocationCountMode';
 
 function toQueryClauseValue(
   filter: FilterItem,
@@ -280,9 +281,7 @@ export function BatchOperationDialog({
     {
       filters:
         summaryFilters as components['schemas']['InvocationV2FilterItem'][],
-      mode: summaryFilters.some(({ field }) => field === 'id')
-        ? { type: 'exact' }
-        : { type: 'sampled', sampleSize: 1_000_000 },
+      mode: invocationCountMode(summaryFilters),
       view: 'count',
     },
     {

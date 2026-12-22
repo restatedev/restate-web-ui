@@ -8,7 +8,6 @@ import {
 import {
   invocationStatusSemiJoin,
   invocationStatusSemiJoinPartial,
-  selectsOnlyLiveStatuses,
 } from './invocationStatusSemiJoin.js';
 import { semiJoinReadMode } from './semiJoinReadMode.js';
 import type {
@@ -39,15 +38,14 @@ export async function queryCandidatesFromSysVqueues(
   partial?: VqueueListPartialResult;
   mode: ResolvedInvocationModeV2;
 }> {
-  const entries = vqueueEntriesTable(context.features);
+  const entries = vqueueEntriesTable(context.features, query.filters);
   const statusPredicates = vqueueStatusPredicates(query.statuses, 'v');
   const sortColumn = query.sort
     ? vqueueColumnForSort(query.sort.field, 'v', entries.table)
     : undefined;
-  const onlyLive = selectsOnlyLiveStatuses(query.statuses);
   const semiJoin = invocationStatusSemiJoin(
     query.invocationStatusFilters,
-    onlyLive,
+    query.statuses,
     'v',
     '        ',
   );
@@ -91,7 +89,7 @@ export async function queryCandidatesFromSysVqueues(
     invocationStatusSemiJoinPartial(
       context,
       query.invocationStatusFilters,
-      onlyLive,
+      query.statuses,
     ),
   ]);
   return { rows: candidates.rows, mode: readMode, ...(partial && { partial }) };

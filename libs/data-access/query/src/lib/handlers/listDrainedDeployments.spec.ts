@@ -26,8 +26,8 @@ describe('listDrainedDeployments', () => {
           UNION
 
           SELECT deployment AS id
-          FROM sys_vqueues
-          WHERE stage != 'finished'
+          FROM sys_vqueue_entry_status
+          WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
             AND deployment IS NOT NULL
       )
       SELECT id

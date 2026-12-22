@@ -239,10 +239,11 @@ function journalEntriesSql(
 function journalResponseBody(
   invocation: Omit<InvocationJournalV2Response, 'journal'>,
   entriesJson: string,
+  isComplete: boolean,
   version: number | undefined,
 ) {
   const invocationJson = JSON.stringify(invocation);
-  const journalJson = `{"entries":${entriesJson}${
+  const journalJson = `{"entries":${entriesJson},"isComplete":${isComplete}${
     version === undefined ? '' : `,"version":${JSON.stringify(version)}`
   }}`;
   return invocationJson === '{}'
@@ -388,6 +389,7 @@ export async function getInvocationJournalV2(
         ...(vqueueSnapshot && { vqueueSnapshot }),
       } satisfies Omit<InvocationJournalV2Response, 'journal'>,
       entriesJson,
+      journalRows.length >= (invocation.journal_size ?? 0),
       journalRows.at(0)?.version,
     ),
     {

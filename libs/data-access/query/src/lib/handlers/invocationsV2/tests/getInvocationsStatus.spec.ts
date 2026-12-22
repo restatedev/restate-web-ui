@@ -79,10 +79,12 @@ describe('POST /query/invocations/statuses', () => {
           .filter((statement) => statement.includes(`FROM ${table} WHERE`))
           .map((statement) => statement.match(/'inv_/g)?.length);
       expect(idsPerQuery('sys_invocation')).toEqual([
-        10_000, 10_000, 10_000, 10_000, 10_000, 1,
+        ...Array.from({ length: 50 }, () => 1_000),
+        1,
       ]);
       expect(idsPerQuery('sys_vqueue_entry_status')).toEqual([
-        10_000, 10_000, 10_000, 10_000, 10_000, 1,
+        ...Array.from({ length: 50 }, () => 1_000),
+        1,
       ]);
       for (const statement of sql) {
         expect(

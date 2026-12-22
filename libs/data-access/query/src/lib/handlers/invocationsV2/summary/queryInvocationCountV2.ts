@@ -22,7 +22,6 @@ import { invocationStatusSampleColumns } from '../list/invocationStatusPlan.js';
 import {
   invocationStatusSemiJoin,
   invocationStatusSemiJoinPartial,
-  selectsOnlyLiveStatuses,
 } from '../list/invocationStatusSemiJoin.js';
 import {
   readModeOfSources,
@@ -40,6 +39,8 @@ import {
   vqueueMetaSemiJoinPartial,
 } from '../list/vqueueMetaSemiJoin.js';
 import { queryInvocationCountFromInvocationStatusAndState } from './queryInvocationSummaryFromInvocationStatusAndState.js';
+
+const INVOCATION_ENTRIES = "v.entry_kind = 'invocation'";
 
 type CountRow = {
   count?: number | string;
@@ -61,30 +62,31 @@ async function queryCountFromSysVqueues(
   query: SysVqueuesQueryPlan,
   mode: ResolvedInvocationModeV2,
 ): Promise<InvocationCountResult> {
-  const entries = vqueueEntriesTable(context.features);
-  const onlyLive = selectsOnlyLiveStatuses(query.statuses);
+  const entries = vqueueEntriesTable(context.features, query.filters);
   const semiJoin = invocationStatusSemiJoin(
     query.invocationStatusFilters,
-    onlyLive,
+    query.statuses,
     'v',
     '        ',
   );
   const readMode = semiJoinReadMode(context, mode, semiJoin);
   const clauses = [
+    INVOCATION_ENTRIES,
     ...vqueueStatusPredicates(query.statuses, 'v'),
     ...vqueueFilterClauses(query.filters, entries.table, 'v', context.features),
     ...(semiJoin ? [semiJoin] : []),
   ];
   const source =
     readMode.type === 'sampled'
-      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: semiJoin ? ['entry_id'] : [], features: context.features, table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${readMode.sampleSize}\n      ) v`
+      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: ['entry_kind', ...(semiJoin ? ['entry_id'] : [])], features: context.features, table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${readMode.sampleSize}\n      ) v`
       : `${entries.table} v`;
   const [{ rows }, partial] = await Promise.all([
     context.query(
       `
       SELECT
         COUNT(1) AS count
-      FROM ${source}${clauses.length ? `\n      WHERE ${clauses.join('\n        AND ')}` : ''}
+      FROM ${source}
+      WHERE ${clauses.join('\n        AND ')}
     `.trim(),
       'invocations-v2/count-from-vqueues',
     ) as Promise<{ rows: CountRow[] }>,
@@ -93,7 +95,7 @@ async function queryCountFromSysVqueues(
       : invocationStatusSemiJoinPartial(
           context,
           query.invocationStatusFilters,
-          onlyLive,
+          query.statuses,
         ),
   ]);
   return {
@@ -113,7 +115,7 @@ async function queryCountFromSysVqueueMetaAndSysVqueues(
     query.statuses,
     'vm',
   );
-  const entries = vqueueEntriesTable(context.features);
+  const entries = vqueueEntriesTable(context.features, query.filters);
   const queueId = `v.${entries.queueId}`;
   const unboundedSemiJoin = vqueueMetaSemiJoin(queueId, queuePredicates);
   const readMode = semiJoinReadMode(context, mode, unboundedSemiJoin);
@@ -122,12 +124,13 @@ async function queryCountFromSysVqueueMetaAndSysVqueues(
     ? vqueueMetaSemiJoin(queueId, queuePredicates, VQUEUE_SERVICE_QUEUE_LIMIT)
     : unboundedSemiJoin;
   const entryPredicates = [
+    INVOCATION_ENTRIES,
     ...vqueueStatusPredicates(query.statuses, 'v'),
     ...vqueueFilterClauses(query.filters, entries.table, 'v'),
   ];
   const source =
     readMode.type === 'sampled'
-      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: [entries.queueId], table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${readMode.sampleSize}\n      ) v`
+      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: [entries.queueId, 'entry_kind'], table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${readMode.sampleSize}\n      ) v`
       : `${entries.table} v`;
   const [{ rows }, partial] = await Promise.all([
     context.query(

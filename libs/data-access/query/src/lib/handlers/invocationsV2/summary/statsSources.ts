@@ -6,6 +6,7 @@ import {
   SERVICE_STATS,
   VIRTUAL_OBJECT_STATS,
   selectFromIndex,
+  sumEntriesFromStats,
   type IndexTable,
 } from '../../indexes/index.js';
 import type { QueryContext } from '../../shared.js';
@@ -75,6 +76,14 @@ function pinnedValues(filters: InvocationFilterV2[], field: string) {
   return values?.filter((value): value is string => typeof value === 'string');
 }
 
+const VIRTUAL_OBJECT_STATS_COLUMNS = {
+  target_service_ty: null,
+  target_service_name: 'service_name',
+  scope: 'scope',
+  target_service_key: 'key',
+  target_handler_name: 'handler',
+} as const;
+
 const STATS_SOURCES = [
   statsSource({
     table: SERVICE_STATS,
@@ -91,21 +100,19 @@ const STATS_SOURCES = [
     columns: DEPLOYMENT_STATS_COLUMNS,
     isPinned: (filters) => pinnedValues(filters, 'deployment') !== undefined,
   }),
-  statsSource({
-    table: VIRTUAL_OBJECT_STATS,
-    id: 'stats/virtual-objects',
-    columns: {
-      target_service_ty: null,
-      target_service_name: 'service_name',
-      scope: 'scope',
-      target_service_key: 'key',
-      target_handler_name: 'handler',
-    },
-    isPinned: (filters) => {
+  {
+    columns: VIRTUAL_OBJECT_STATS_COLUMNS,
+    isPinned: (filters: InvocationFilterV2[]) => {
       const types = pinnedValues(filters, 'target_service_ty');
       return types?.length === 1 && types[0] === 'virtual_object';
     },
-  }),
+    select: (context: QueryContext, filters: InvocationFilterV2[]) =>
+      sumEntriesFromStats(context, VIRTUAL_OBJECT_STATS, {
+        by: ['service_name', 'handler', 'kind', 'stage', 'status'],
+        where: statsWhere(VIRTUAL_OBJECT_STATS_COLUMNS, filters),
+        id: 'stats/virtual-objects',
+      }),
+  },
 ];
 
 type AnyStatsSource = (typeof STATS_SOURCES)[number];
@@ -147,7 +154,13 @@ export async function queryInvocationCountFromStats(
 ) {
   const source = findStatsSource(context, filters);
   if (!source) return undefined;
-  return countStatsRows(await queryStatsRows(context, source, filters));
+  const rows: StatsRow[] = await source.select(context, filters);
+  return countStatsRows(
+    filterStatsRows(
+      rows.filter(({ kind }) => kind !== 'state-mutation'),
+      filters,
+    ),
+  );
 }
 
 export async function queryInvocationSummaryFromStats(

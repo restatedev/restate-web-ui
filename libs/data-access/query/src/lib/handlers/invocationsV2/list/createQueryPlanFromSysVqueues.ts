@@ -1,13 +1,22 @@
 import {
+  STATUSES_RESOLVED_FROM_VQUEUE,
   type InvocationFilterV2,
   type InvocationSortV2,
   type InvocationStatusV2,
 } from '../shared.js';
 import { INVOCATION_STATUS_DEFINITIONS } from '../../../invocationStatuses.js';
-import { VQUEUE_TARGET_COLUMNS_FEATURE } from '../../../uiFeatures.js';
+import {
+  INVOCATION_STAGE_COLUMNS_FEATURE,
+  VQUEUES_DISABLED_FEATURE,
+  VQUEUE_TARGET_COLUMNS_FEATURE,
+} from '../../../uiFeatures.js';
 import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.js';
 import { vqueueEntriesTable } from '../../vqueue.js';
-import { invocationStatusSemiJoinFilters } from './invocationStatusSemiJoin.js';
+import { requiresVqueueStatuses } from './createQueryPlanFromSysInvocationStatus.js';
+import {
+  invocationStatusSemiJoinFilters,
+  selectsOnlyLiveStatuses,
+} from './invocationStatusSemiJoin.js';
 import type { SysVqueuesSourcePlan } from './types.js';
 
 function featuresForSelectedStages(
@@ -45,15 +54,20 @@ export function createQueryPlanFromSysVqueues(
   const filtersEntriesLack = filters.filter(
     (filter) => !entryFilters.includes(filter),
   );
+  const onlyEntriesHaveFilters = entryFilters.some(
+    (filter) =>
+      !isInvocationListFieldAvailableOnTable(
+        filter.field,
+        'sys_invocation_status',
+      ),
+  );
+  const needsEntryStatuses =
+    !features?.has(INVOCATION_STAGE_COLUMNS_FEATURE) &&
+    !features?.has(VQUEUES_DISABLED_FEATURE) &&
+    requiresVqueueStatuses(statuses, features);
   const readsInvocationStatus =
     filtersEntriesLack.length > 0 &&
-    entryFilters.some(
-      (filter) =>
-        !isInvocationListFieldAvailableOnTable(
-          filter.field,
-          'sys_invocation_status',
-        ),
-    ) &&
+    (onlyEntriesHaveFilters || needsEntryStatuses) &&
     filtersEntriesLack.every((filter) =>
       isInvocationListFieldAvailableOnTable(
         filter.field,
@@ -67,9 +81,8 @@ export function createQueryPlanFromSysVqueues(
     return { source: 'sys_vqueues', coverage: 'none' };
   }
 
-  return {
-    source: 'sys_vqueues',
-    coverage: 'full',
+  const plan = {
+    source: 'sys_vqueues' as const,
     filters: entryFilters,
     ...(readsInvocationStatus && {
       invocationStatusFilters: invocationStatusSemiJoinFilters(
@@ -77,7 +90,21 @@ export function createQueryPlanFromSysVqueues(
         filtersEntriesLack,
       ),
     }),
-    statuses,
     sort,
   };
+  if (
+    statuses &&
+    readsInvocationStatus &&
+    !onlyEntriesHaveFilters &&
+    !selectsOnlyLiveStatuses(statuses)
+  ) {
+    return {
+      ...plan,
+      coverage: 'partial',
+      statuses: statuses.filter((status) =>
+        STATUSES_RESOLVED_FROM_VQUEUE.has(status),
+      ),
+    };
+  }
+  return { ...plan, coverage: 'full', statuses };
 }

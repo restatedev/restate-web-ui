@@ -265,7 +265,9 @@ describe('/query UI table flags', () => {
     async (_, serverFeatures, queryEngine, usesStats) => {
       const [sql] = await handlerSql(serverFeatures, drained, queryEngine);
       expect(sql).toContain(
-        usesStats ? 'FROM sys_deployment_stats' : 'FROM sys_vqueues',
+        usesStats
+          ? 'FROM sys_deployment_stats'
+          : 'FROM sys_vqueue_entry_status',
       );
       expect(sql?.includes('sys_deployment_stats')).toBe(usesStats);
     },
@@ -293,8 +295,8 @@ describe('/query UI table flags', () => {
             UNION
 
             SELECT deployment AS id
-            FROM sys_vqueues
-            WHERE stage != 'finished'
+            FROM sys_vqueue_entry_status
+            WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
               AND deployment IS NOT NULL
         )
         SELECT id
@@ -320,8 +322,8 @@ describe('/query UI table flags', () => {
           UNION
 
           SELECT deployment AS id
-          FROM sys_vqueues
-          WHERE stage != 'finished'
+          FROM sys_vqueue_entry_status
+          WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
             AND deployment IS NOT NULL
       )
       SELECT id
@@ -347,8 +349,8 @@ describe('/query UI table flags', () => {
           UNION
 
           SELECT deployment AS id
-          FROM sys_vqueues
-          WHERE stage != 'finished'
+          FROM sys_vqueue_entry_status
+          WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
             AND deployment IS NOT NULL
       )
       SELECT id

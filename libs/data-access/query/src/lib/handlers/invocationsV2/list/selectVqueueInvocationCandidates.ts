@@ -46,11 +46,7 @@ export function sourcePlansToExecute(
     fullPlans.find(
       (sourcePlan) => sourcePlan.source === 'sys_vqueue_meta_and_sys_vqueues',
     ) ??
-    fullPlans.find((sourcePlan) => sourcePlan.source === 'sys_vqueues') ??
-    fullPlans.find(
-      (sourcePlan) => sourcePlan.source === 'best_effort_sys_invocation_status',
-    ) ??
-    fullPlans[0];
+    fullPlans.find((sourcePlan) => sourcePlan.source === 'sys_vqueues');
   if (fullPlan) return { sourcePlans: [fullPlan] };
 
   const requestedStatuses = new Set(
@@ -70,6 +66,10 @@ export function sourcePlansToExecute(
     if (requestedStatuses.size === 0) break;
   }
   if (requestedStatuses.size === 0) return { sourcePlans };
+
+  if (queryPlan.fallbackPlan.coverage === 'full') {
+    return { sourcePlans: [queryPlan.fallbackPlan] };
+  }
 
   if (sort?.field === 'transitioned_at') {
     return {
@@ -211,17 +211,30 @@ export async function selectVqueueInvocationCandidates(
     return { rows: [], isCapped: false, mode };
   }
 
-  const queryResults = await Promise.all(
-    selected.sourcePlans.map((sourcePlan) =>
-      queryCandidates(
-        context,
-        after ? { ...sourcePlan, after } : sourcePlan,
-        mode,
-        includeInvocationDetails,
-        limit,
+  const runSourcePlans = (
+    sourcePlans: ExecutableInvocationCandidateSourcePlan[],
+  ) =>
+    Promise.all(
+      sourcePlans.map((sourcePlan) =>
+        queryCandidates(
+          context,
+          after ? { ...sourcePlan, after } : sourcePlan,
+          mode,
+          includeInvocationDetails,
+          limit,
+        ),
       ),
-    ),
-  );
+    );
+  let queryResults = await runSourcePlans(selected.sourcePlans);
+  const { fallbackPlan } = queryPlan;
+  if (
+    includeInvocationDetails &&
+    fallbackPlan.coverage === 'full' &&
+    !selected.sourcePlans.includes(fallbackPlan) &&
+    queryResults.some(({ partial }) => partial)
+  ) {
+    queryResults = await runSourcePlans([fallbackPlan]);
+  }
   const candidatesById = new Map<string, InvocationCandidate>();
   for (const { candidates } of queryResults) {
     for (const candidate of candidates) {

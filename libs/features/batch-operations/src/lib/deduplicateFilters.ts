@@ -1,7 +1,12 @@
-import type { FilterItem } from '@restate/data-access-admin-api-spec';
+import type {
+  FilterItem,
+  FilterNullItem,
+} from '@restate/data-access-admin-api-spec';
 import type { QueryClauseOperationId } from '@restate/ui-query-builder';
 
-const OPERATION_LABELS: Record<QueryClauseOperationId, string> = {
+type FilterOperationId = QueryClauseOperationId | FilterNullItem['operation'];
+
+const OPERATION_LABELS: Record<FilterOperationId, string> = {
   EQUALS: 'is',
   NOT_EQUALS: 'is not',
   IN: 'is',
@@ -15,6 +20,8 @@ const OPERATION_LABELS: Record<QueryClauseOperationId, string> = {
   NOT_CONTAINS: 'does not contain',
   'IS NULL': 'is null',
   'IS NOT NULL': 'is not null',
+  IS: 'is null',
+  IS_NOT: 'is not null',
 };
 
 const COMPLETED_INVOCATION_STATUSES = [
@@ -24,7 +31,7 @@ const COMPLETED_INVOCATION_STATUSES = [
   'killed',
 ];
 
-export function friendlyOperationLabel(operation: QueryClauseOperationId) {
+export function friendlyOperationLabel(operation: FilterOperationId) {
   return OPERATION_LABELS[operation];
 }
 

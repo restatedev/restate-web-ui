@@ -34,10 +34,7 @@ const ROWS = [
   ['add', 'finished', 'succeeded', 9],
 ].map(([handler, stage, status, num_entries]) => ({
   service_name: 'Counter',
-  scope: null,
-  key: 'hot',
   handler,
-  kind: 'invocation',
   stage,
   status,
   num_entries,
@@ -47,6 +44,7 @@ type SummaryResponse = {
   mode: string;
   total: number;
   stageBuckets: { key: string; count: number }[];
+  serviceBuckets: { service: string }[];
 };
 
 describe('invocation summary from sys_virtual_object_stats', () => {
@@ -85,11 +83,12 @@ describe('invocation summary from sys_virtual_object_stats', () => {
     expect(body.total).toBe(5);
     expect(harness.sql).toMatchInlineSnapshot(`
       [
-        "SELECT service_name, scope, key, handler, kind, stage, status, num_entries
+        "SELECT service_name, handler, kind, stage, status, SUM(num_entries) AS num_entries
       FROM sys_virtual_object_stats
       WHERE service_name = 'Counter'
         AND scope IS NULL
-        AND key = 'hot'",
+        AND key = 'hot'
+      GROUP BY service_name, handler, kind, stage, status",
       ]
     `);
   });
@@ -118,13 +117,64 @@ describe('invocation summary from sys_virtual_object_stats', () => {
     ).toEqual({ inbox: 5, running: 1, suspended: 0, paused: 0, finished: 9 });
     expect(harness.sql).toMatchInlineSnapshot(`
       [
-        "SELECT service_name, scope, key, handler, kind, stage, status, num_entries
+        "SELECT service_name, handler, kind, stage, status, SUM(num_entries) AS num_entries
       FROM sys_virtual_object_stats
       WHERE service_name = 'Counter'
         AND scope = 'a'
-        AND key = 'hot'",
+        AND key = 'hot'
+      GROUP BY service_name, handler, kind, stage, status",
       ]
     `);
+  });
+
+  it('sums all virtual objects from object stats, because a service can change its type', async () => {
+    respondWithStats();
+
+    const response = await harness.post(
+      '/v2/invocations/summary',
+      { view: 'all', filters: OBJECT_FILTERS.slice(0, 1) },
+      INDEX_HEADERS,
+    );
+    const body = (await response.json()) as SummaryResponse;
+
+    expect(body.mode).toBe('exact');
+    expect(body.total).toBe(15);
+    expect(harness.sql).toMatchInlineSnapshot(`
+      [
+        "SELECT service_name, handler, kind, stage, status, SUM(num_entries) AS num_entries
+      FROM sys_virtual_object_stats
+      GROUP BY service_name, handler, kind, stage, status",
+      ]
+    `);
+  });
+
+  it('leaves state mutations out of the count for batch actions', async () => {
+    harness.setResponder((sql) =>
+      sql.includes('FROM sys_virtual_object_stats')
+        ? [
+            ...ROWS.map((row) => ({ ...row, kind: 'invocation' })),
+            {
+              service_name: 'Counter',
+              handler: null,
+              kind: 'state-mutation',
+              stage: 'inbox',
+              status: 'new',
+              num_entries: 3,
+            },
+          ]
+        : [],
+    );
+    const total = async (view: string) => {
+      const response = await harness.post(
+        '/v2/invocations/summary',
+        { view, filters: OBJECT_FILTERS },
+        INDEX_HEADERS,
+      );
+      return ((await response.json()) as SummaryResponse).total;
+    };
+
+    expect(await total('count')).toBe(15);
+    expect(await total('all')).toBe(18);
   });
 
   it('falls back without a virtual object service type filter', async () => {

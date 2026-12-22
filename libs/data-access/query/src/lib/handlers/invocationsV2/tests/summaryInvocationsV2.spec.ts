@@ -298,13 +298,15 @@ describe('POST /query/v2/invocations/summary', () => {
                 COUNT(1) AS count
               FROM (
                 SELECT
+                  entry_kind,
                   stage,
                   status
                 FROM sys_vqueues v
                 WHERE v.stage = 'inbox'
                 LIMIT 1000000
               ) v
-              WHERE v.stage = 'inbox'
+              WHERE v.entry_kind = 'invocation'
+                AND v.stage = 'inbox'
                 AND (v.stage = 'inbox' AND v.status IN ('backing-off'))",
         ]
       `);
@@ -361,6 +363,7 @@ describe('POST /query/v2/invocations/summary', () => {
                   AND (vm.num_inbox > 0)
                 LIMIT 100000
               )
+                AND v.entry_kind = 'invocation'
                 AND v.stage = 'inbox'
                 AND (v.stage = 'inbox' AND v.status IN ('backing-off'))",
           "SELECT
@@ -449,6 +452,7 @@ describe('POST /query/v2/invocations/summary', () => {
                 WHERE vm.service_name IN ('FlowControlUiStateService')
                   AND (vm.num_inbox > 0)
               )
+                AND v.entry_kind = 'invocation'
                 AND v.stage = 'inbox'
                 AND (v.stage = 'inbox' AND v.status IN ('backing-off'))",
         ]
@@ -1071,11 +1075,13 @@ describe('POST /query/v2/invocations/summary', () => {
                 COUNT(1) AS count
               FROM (
                 SELECT
+                  entry_kind,
                   stage
                 FROM sys_vqueues
                 LIMIT 1000000
               ) v
-              WHERE v.stage NOT IN ('finished', 'suspended')",
+              WHERE v.entry_kind = 'invocation'
+                AND v.stage NOT IN ('finished', 'suspended')",
         ]
       `);
     });

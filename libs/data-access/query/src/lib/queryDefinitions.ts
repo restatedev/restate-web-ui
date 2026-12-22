@@ -23,13 +23,8 @@ export const QUERY_DEFINITIONS = {
     description:
       'Identify deployments no longer referenced by any service or unfinished invocation, so the UI can mark them as drained.',
     shape:
-      "WITH active AS (SELECT deployment_id FROM sys_service WHERE deployment_id IS NOT NULL UNION SELECT deployment FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage != 'finished') SELECT id FROM sys_deployment EXCEPT SELECT id FROM active",
-    tables: [
-      'sys_deployment',
-      'sys_service',
-      'sys_vqueues',
-      'sys_vqueue_entry_status',
-    ],
+      "WITH active AS (SELECT deployment_id FROM sys_service WHERE deployment_id IS NOT NULL UNION SELECT deployment FROM sys_vqueue_entry_status WHERE stage IN ('inbox', 'running', 'suspended', 'paused') AND deployment IS NOT NULL) SELECT id FROM sys_deployment EXCEPT SELECT id FROM active",
+    tables: ['sys_deployment', 'sys_service', 'sys_vqueue_entry_status'],
   },
   'deployments/drained-from-stats': {
     description:
@@ -193,21 +188,21 @@ export const QUERY_DEFINITIONS = {
     description:
       'Select terminal-status invocation candidates from the status table within a VQueue-planned invocations list. Workflow runs with a state filter start from the matching state: joined the other way round, the runs are kept in memory and big environments fail.',
     shape:
-      'SELECT id[, <sort>] FROM sys_invocation_status WHERE <status predicate> [AND <filters>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)] | Workflow runs with a state filter read FROM (SELECT service_name, service_key, scope FROM state WHERE service_name IN (…) AND (<key = ? AND value_utf8 filter> [OR …]) [GROUP BY service_name, service_key, scope HAVING BOOL_OR(<filter>) AND …]) JOIN sys_invocation_status ON <service, key and scope>',
+      'SELECT id[, <sort>] FROM sys_invocation_status WHERE <status predicate> [AND <filters>] [AND <sort> <=|>= ?] [ORDER BY <sort | CAST(<sort> AS BIGINT) on V2 with an idempotency key or caller ID> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)] | Workflow runs with a state filter read FROM (SELECT service_name, service_key, scope FROM state WHERE service_name IN (…) AND (<key = ? AND value_utf8 filter> [OR …]) [GROUP BY service_name, service_key, scope HAVING BOOL_OR(<filter>) AND …]) JOIN sys_invocation_status ON <service, key and scope>',
     tables: ['sys_invocation_status', 'state'],
   },
   'invocations-v2/candidates-from-vqueue-meta': {
     description:
       'Select invocation candidates for the invocations list from VQueues bounded by queue-level metadata filters.',
     shape:
-      'SELECT entry_id[, <sort>] FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters> LIMIT 100000) [AND <stage/status>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled, entries with target columns: FROM (… LIMIT 1000000)]',
+      'SELECT entry_id[, <sort>] FROM <sys_vqueue_entry_status (V2, or a deployment filter) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters> LIMIT 100000) [AND <stage/status>] [AND <sort> <=|>= ?] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled, entries with target columns: FROM (… LIMIT 1000000)]',
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'invocations-v2/candidates-from-vqueues': {
     description:
       'Select invocation candidates for the invocations list directly from VQueue entries (preferred source).',
     shape:
-      'SELECT entry_id[, <sort>] FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> [WHERE <stage/status> AND <filters> [AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <filters only it has> LIMIT 100000)] [AND <sort> <=|>= ?]] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
+      'SELECT entry_id[, <sort>] FROM <sys_vqueue_entry_status (V2, or a deployment filter) | sys_vqueues (V1)> [WHERE <stage/status> AND <filters> [AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <filters only it has> LIMIT 100000)] [AND <sort> <=|>= ?]] [ORDER BY <sort> NULLS LAST] LIMIT ≤1000 [sampled: FROM (… LIMIT 1000000)]',
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_invocation_status'],
   },
   'invocations-v2/count-from-status-and-state': {
@@ -226,16 +221,16 @@ export const QUERY_DEFINITIONS = {
   },
   'invocations-v2/count-from-vqueue-meta': {
     description:
-      'Count invocations matching the current filters, using queue metadata to narrow the VQueues scanned.',
+      'Count invocations matching the current filters, using queue metadata to narrow the VQueues scanned. Leaves state mutations out.',
     shape:
-      'SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters> [LIMIT 100000, sampled request on entries without target columns]) [AND <stage/status>] [sampled, entries with target columns: FROM (… LIMIT 1000000)]',
+      "SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2, or a deployment filter) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE <queue filters> [LIMIT 100000, sampled request on entries without target columns]) AND entry_kind = 'invocation' [AND <stage/status>] [sampled, entries with target columns: FROM (… LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'invocations-v2/count-from-vqueues': {
     description:
-      'Count invocations matching the current filters directly from VQueue entries.',
+      'Count invocations matching the current filters directly from VQueue entries. Leaves state mutations out.',
     shape:
-      'SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> [WHERE <stage/status> AND <filters> [AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <filters only it has> LIMIT 100000)]] [sampled: FROM (… LIMIT 1000000)]',
+      "SELECT COUNT(1) FROM <sys_vqueue_entry_status (V2, or a deployment filter) | sys_vqueues (V1)> WHERE entry_kind = 'invocation' [AND <stage/status>] [AND <filters>] [AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <filters only it has> LIMIT 100000)] [sampled: FROM (… LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_invocation_status'],
   },
   'invocations-v2/finished-breakdown-from-vqueues': {
@@ -310,7 +305,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Count invocations per stage, status and service from VQueue entries when a summary filter exists only there, such as Backoffs.',
     shape:
-      'SELECT stage, status [, target_service_name], COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE [<stage/status pin> AND] <entry filters> [AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <filters only it has> LIMIT 100000)] GROUP BY stage, status [, target_service_name] [sampled: FROM (SELECT <columns> FROM … [WHERE <stage pin>] LIMIT 1000000)]',
+      'SELECT stage, status [, target_service_name], COUNT(1) FROM <sys_vqueue_entry_status (V2, or a deployment filter) | sys_vqueues (V1)> WHERE [<stage/status pin> AND] <entry filters> [AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <filters only it has> LIMIT 100000)] GROUP BY stage, status [, target_service_name] [sampled: FROM (SELECT <columns> FROM … [WHERE <stage pin>] LIMIT 1000000)]',
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_invocation_status'],
   },
   'invocations-v2/summary-vqueue-finished': {
@@ -420,9 +415,9 @@ export const QUERY_DEFINITIONS = {
   },
   'stats/virtual-objects': {
     description:
-      'Read entry counts per virtual object, handler, stage, and status from the virtual object stats table for virtual-object-scoped summaries.',
+      'Add up entries per service, handler, stage, and status from the virtual object stats table, for a virtual object type filter.',
     shape:
-      'SELECT service_name, scope, key, handler, kind, stage, status, num_entries FROM sys_virtual_object_stats [WHERE <service/scope/key/handler filters>]',
+      'SELECT service_name, handler, kind, stage, status, SUM(num_entries) FROM sys_virtual_object_stats [WHERE <service/scope/key/handler filters>] GROUP BY service_name, handler, kind, stage, status',
     tables: ['sys_virtual_object_stats'],
   },
   'virtual-objects/queues': {
@@ -446,9 +441,9 @@ export const QUERY_DEFINITIONS = {
   },
   'virtual-objects/inbox-count': {
     description:
-      'Sum a virtual object’s inbox size from its VQueue metadata for the Inbox panel.',
+      'List a virtual object’s VQueues with inbox entries for the Inbox panel. Their sizes add up to its count, and its batch actions select only invocations from these VQueues.',
     shape:
-      'SELECT SUM(num_inbox) FROM sys_vqueue_meta WHERE service_name = ? AND lock_name = ? AND scope …',
+      'SELECT id, limit_key, num_inbox FROM sys_vqueue_meta WHERE service_name = ? AND lock_name = ? AND scope … AND num_inbox > 0',
     tables: ['sys_vqueue_meta'],
   },
   'virtual-objects/lock': {
@@ -518,7 +513,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Read the earliest inbox entries across a scoped virtual object’s VQueues.',
     shape:
-      "SELECT <entry columns> FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service_name = ? AND lock_name = ? AND scope = ? AND num_inbox > 0 LIMIT 250) AND stage = 'inbox' ORDER BY run_at ASC NULLS LAST LIMIT 26",
+      "SELECT <entry columns> FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service_name = ? AND lock_name = ? AND scope = ? AND num_inbox > 0 LIMIT 250) AND stage = 'inbox' ORDER BY has_lock DESC, run_at ASC NULLS LAST, sequence_number ASC LIMIT 26",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'virtual-objects/stats-oldest-inboxed': {
@@ -625,7 +620,7 @@ export const QUERY_DEFINITIONS = {
   },
   'vqueues/stage-entries': {
     description:
-      'Fetch one stage’s entries (Inbox, Running, …) for the VQueue details tabs.',
+      'Fetch one stage’s entries (Inbox, Running, …) for the VQueue details tabs, in queue order. The order comes from the stage index, so select only columns it holds: on V2 one more column, such as deployment, returns 25 arbitrary entries. vqueues/entry-details reads the rest.',
     shape:
       'SELECT <entry columns> FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id = ? AND stage = ? LIMIT 26',
     tables: ['sys_vqueues', 'sys_vqueue_entry_status'],

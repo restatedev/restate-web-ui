@@ -129,7 +129,10 @@ describe('POST /query/v2/invocations after a cursor', () => {
     const readAt = (index: number) =>
       new Date(Date.UTC(2026, 0, 1) + (1000 - index) * 1000).toISOString();
     setResponder((statement) => {
-      if (statement.includes('FROM sys_invocation_status ss')) {
+      if (statement.includes('invocation_count')) {
+        return [{ invocation_count: 300 }];
+      }
+      if (statement.includes('FROM sys_vqueues v')) {
         return ids.map((id, index) => ({ id, created_at: readAt(index) }));
       }
       if (statement.includes('FROM sys_invocation i')) {
@@ -161,7 +164,6 @@ describe('POST /query/v2/invocations after a cursor', () => {
     });
     const body = await response.json();
 
-    expect(sql[0]).toContain('LIMIT 500');
     expect(body.rows).toHaveLength(250);
     expect(body.rows.map(({ id }: { id: string }) => id)).not.toContain(
       'inv_299',
@@ -358,7 +360,7 @@ describe('POST /query/v2/invocations after a cursor', () => {
     `);
   });
 
-  it('bounds best-effort candidates', async () => {
+  it('bounds the live entries of an invocation filter', async () => {
     await post('/v2/invocations', {
       filters: [
         status(['backing-off']),
@@ -376,14 +378,30 @@ describe('POST /query/v2/invocations after a cursor', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
-              ss.id AS id,
-              ss.created_at AS created_at
-            FROM sys_invocation_status ss
-            WHERE ss.status IN ('invoked')
-              AND ss.target_handler_name IN ('run')
-              AND ss.created_at <= '2026-01-01T00:00:05.000Z'
-            ORDER BY ss.created_at DESC NULLS LAST
-            LIMIT 500",
+              v.entry_id AS id,
+              v.created_at AS created_at
+            FROM sys_vqueues v
+            WHERE v.stage = 'inbox'
+              AND (v.stage = 'inbox' AND v.status IN ('backing-off'))
+              AND v.entry_id IN (
+                SELECT ss.id
+                FROM sys_invocation_status ss
+                WHERE ss.target_handler_name IN ('run')
+                  AND ss.status IN ('invoked')
+                LIMIT 100000
+              )
+              AND v.created_at <= '2026-01-01T00:00:05.000Z'
+            ORDER BY v.created_at DESC NULLS LAST
+            LIMIT 250",
+        "SELECT
+              COUNT(1) AS invocation_count
+            FROM (
+              SELECT ss.id
+              FROM sys_invocation_status ss
+              WHERE ss.target_handler_name IN ('run')
+                AND ss.status IN ('invoked')
+              LIMIT 100001
+            ) limited_invocations",
       ]
     `);
   });

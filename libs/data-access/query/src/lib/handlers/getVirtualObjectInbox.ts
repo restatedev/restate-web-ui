@@ -30,6 +30,8 @@ const SCOPED_VQUEUE_QUERY_LIMIT = 250;
 type VirtualObjectInboxResponse =
   components['schemas']['VirtualObjectInboxResponse'];
 type VirtualObjectLock = components['schemas']['VirtualObjectLockResponse'];
+type VirtualObjectVqueueSummary =
+  components['schemas']['VirtualObjectVqueueSummary'];
 interface ReconciledInboxLockDetails {
   lock: VirtualObjectLock;
   entryDetails: VirtualObjectEntryDetails;
@@ -47,29 +49,33 @@ interface ScopedVirtualObjectIdentity extends VirtualObjectIdentity {
 
 interface InboxResponseOptions {
   lock?: VirtualObjectLock;
-  inboxCount?: number;
+  vqueues: VirtualObjectVqueueSummary[];
 }
 
-async function queryVirtualObjectInboxCount(
+async function queryVirtualObjectInboxVqueues(
   context: QueryContext,
   service: string,
   key: string,
   scope?: string,
-) {
+): Promise<VirtualObjectVqueueSummary[]> {
   const scopeClause =
     scope === undefined ? 'scope IS NULL' : `scope = ${quoteSqlString(scope)}`;
   const { rows } = await context.query(
-    `SELECT SUM(num_inbox) AS inbox_count
+    `SELECT id, limit_key, num_inbox
     FROM sys_vqueue_meta
     WHERE service_name = ${quoteSqlString(service)}
       AND lock_name = ${quoteSqlString(`${service}/${key}`)}
-      AND ${scopeClause}`,
+      AND ${scopeClause}
+      AND num_inbox > 0`,
     'virtual-objects/inbox-count',
   );
-  const value = rows.at(0)?.['inbox_count'];
-  if (value === null) return 0;
-  const count = Number(value);
-  return Number.isSafeInteger(count) && count >= 0 ? count : undefined;
+  return (
+    rows as { id: string; limit_key?: string; num_inbox: number | string }[]
+  ).map((row) => ({
+    id: row.id,
+    ...(row.limit_key ? { limitKey: row.limit_key } : {}),
+    numInbox: Number(row.num_inbox),
+  }));
 }
 
 // Called when the request has no scope.
@@ -157,7 +163,7 @@ async function findScopedVirtualObjectInboxEntries(
       LIMIT ${SCOPED_VQUEUE_QUERY_LIMIT}
     )
       AND v.stage = 'inbox'${vqueueEntryPartitionClause(context, key, scope)}
-    ORDER BY v.${entries.runAt} ASC NULLS LAST
+    ORDER BY v.has_lock DESC, v.${entries.runAt} ASC NULLS LAST, v.sequence_number ASC
     LIMIT ${INBOX_QUERY_LIMIT}`,
     'virtual-objects/scoped-inbox-entries',
   );
@@ -255,7 +261,7 @@ function visibleInboxEntry(
 function buildInboxResponse(
   foundEntries: VirtualObjectEntryRow[],
   entryDetails: VirtualObjectEntryDetails,
-  { lock, inboxCount }: InboxResponseOptions = {},
+  { lock, vqueues }: InboxResponseOptions,
 ): VirtualObjectInboxResponse {
   const visibleEntries = foundEntries.flatMap((entryRow) => {
     const entry = visibleInboxEntry(entryRow, entryDetails);
@@ -275,10 +281,10 @@ function buildInboxResponse(
   const rows = lockHolderId
     ? visibleEntries.filter((entry) => entry.id !== lockHolderId)
     : visibleEntries;
-  const visibleInboxCount =
-    inboxCount !== undefined
-      ? Math.max(0, inboxCount - (lockHolderIsInInbox ? 1 : 0))
-      : undefined;
+  const inboxCount = vqueues.reduce(
+    (count, { numInbox }) => count + numInbox,
+    0,
+  );
   const candidateCount =
     foundEntries.length -
     (lockHolderId && foundEntries.some((entry) => entry.id === lockHolderId)
@@ -287,9 +293,8 @@ function buildInboxResponse(
 
   return {
     rows: rows.slice(0, INBOX_LIMIT),
-    ...(visibleInboxCount !== undefined
-      ? { inboxCount: visibleInboxCount }
-      : {}),
+    vqueues,
+    inboxCount: Math.max(0, inboxCount - (lockHolderIsInInbox ? 1 : 0)),
     limit: INBOX_LIMIT,
     truncated: candidateCount > INBOX_LIMIT,
   };
@@ -300,7 +305,7 @@ async function getInboxEntriesAndLockDetails(
   virtualObjectIdentity: VirtualObjectIdentity,
   foundEntries: VirtualObjectEntryRow[],
   initialLock: VirtualObjectLock,
-  inboxCount?: number,
+  vqueues: VirtualObjectVqueueSummary[],
 ): Promise<Response> {
   const entryDetails = await getVirtualObjectEntryDetails(context, [
     ...foundEntries,
@@ -316,7 +321,7 @@ async function getInboxEntriesAndLockDetails(
     ? Response.json(
         buildInboxResponse(foundEntries, reconciledLockDetails.entryDetails, {
           lock: reconciledLockDetails.lock,
-          inboxCount,
+          vqueues,
         }),
       )
     : virtualObjectSnapshotChangedResponse();
@@ -340,7 +345,7 @@ async function getScopedInboxEntriesAndLockDetails(
   virtualObjectIdentity: ScopedVirtualObjectIdentity,
   foundEntries: VirtualObjectEntryRow[],
   initialLock: VirtualObjectLock,
-  inboxCount?: number,
+  vqueues: VirtualObjectVqueueSummary[],
 ) {
   const [initialEntryDetails, refreshedLock] = await Promise.all([
     getVirtualObjectEntryDetails(context, [
@@ -375,7 +380,7 @@ async function getScopedInboxEntriesAndLockDetails(
   return Response.json(
     buildInboxResponse(foundEntries, entryDetails, {
       lock,
-      inboxCount,
+      vqueues,
     }),
   );
 }
@@ -384,7 +389,7 @@ async function findScopedInboxEntriesAndGetLockDetails(
   context: QueryContext,
   virtualObjectIdentity: ScopedVirtualObjectIdentity,
 ) {
-  const [initialLock, foundEntries, inboxCount] = await Promise.all([
+  const [initialLock, foundEntries, vqueues] = await Promise.all([
     queryVirtualObjectLock(
       context,
       virtualObjectIdentity.service,
@@ -397,7 +402,7 @@ async function findScopedInboxEntriesAndGetLockDetails(
       virtualObjectIdentity.key,
       virtualObjectIdentity.scope,
     ),
-    queryVirtualObjectInboxCount(
+    queryVirtualObjectInboxVqueues(
       context,
       virtualObjectIdentity.service,
       virtualObjectIdentity.key,
@@ -409,7 +414,7 @@ async function findScopedInboxEntriesAndGetLockDetails(
     virtualObjectIdentity,
     foundEntries,
     initialLock,
-    inboxCount,
+    vqueues,
   );
 }
 
@@ -418,7 +423,7 @@ async function findInboxEntriesAndGetLockDetails(
   virtualObjectIdentity: VirtualObjectIdentity,
   findEntries: () => Promise<VirtualObjectEntryRow[]>,
 ) {
-  const [initialLock, foundEntries, inboxCount] = await Promise.all([
+  const [initialLock, foundEntries, vqueues] = await Promise.all([
     queryVirtualObjectLock(
       context,
       virtualObjectIdentity.service,
@@ -426,7 +431,7 @@ async function findInboxEntriesAndGetLockDetails(
       virtualObjectIdentity.scope,
     ),
     findEntries(),
-    queryVirtualObjectInboxCount(
+    queryVirtualObjectInboxVqueues(
       context,
       virtualObjectIdentity.service,
       virtualObjectIdentity.key,
@@ -438,7 +443,7 @@ async function findInboxEntriesAndGetLockDetails(
     virtualObjectIdentity,
     foundEntries,
     initialLock,
-    inboxCount,
+    vqueues,
   );
 }
 

@@ -1,4 +1,3 @@
-import { useGetInvocationJournalWithInvocationV2 } from '@restate/data-access-admin-api-hooks';
 import { ErrorBanner } from '@restate/ui-error';
 import { useParams, useSearchParams } from 'react-router';
 import {
@@ -28,6 +27,7 @@ import { Copy } from '@restate/ui-copy';
 import { useEffect, useMemo, useRef } from 'react';
 import { Breadcrumbs } from '@restate/ui-breadcrumbs';
 import { useInvocationOrigin } from './useInvocationOrigin';
+import { useInvocationPageData } from './useInvocationPageData';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import { ContentPanel, ContentPanelBody } from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
@@ -87,12 +87,9 @@ function Component() {
     data: journalAndInvocationData,
     isPending,
     error,
+    loadError,
     dataUpdatedAt,
-  } = useGetInvocationJournalWithInvocationV2(String(id), {
-    refetchOnMount: true,
-    staleTime: 0,
-    enabled: Boolean(id),
-  });
+  } = useInvocationPageData(id);
 
   const showFlowControl = Boolean(journalAndInvocationData?.vqueue);
 
@@ -166,8 +163,8 @@ function Component() {
 
   const { OnboardingGuide } = useRestateContext();
 
-  if (error && !journalAndInvocationData) {
-    return <InvocationUnavailable id={id} error={error} />;
+  if (loadError) {
+    return <InvocationUnavailable id={id} error={loadError} />;
   }
 
   return (

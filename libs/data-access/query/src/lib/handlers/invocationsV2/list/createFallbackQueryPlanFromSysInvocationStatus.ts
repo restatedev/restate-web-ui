@@ -1,3 +1,4 @@
+import { usesInvocationStageColumns } from '../../../uiFeatures.js';
 import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.js';
 import {
   STATUSES_RESOLVED_FROM_VQUEUE,
@@ -5,19 +6,19 @@ import {
   type InvocationSortV2,
   type InvocationStatusV2,
 } from '../shared.js';
-import type { BestEffortSysInvocationStatusSourcePlan } from './types.js';
+import type { FallbackSourcePlan } from './types.js';
 
 /**
- * Reports whether invocation status can drive one bounded, best-effort
- * candidate set whose statuses are resolved through entry-status point
- * lookups.
+ * Reports whether invocation status can answer what no other plan covers. With
+ * stage columns it matches every status exactly. Older servers get one bounded
+ * candidate set whose statuses are resolved through entry-status point lookups.
  */
-export function createBestEffortQueryPlanFromSysInvocationStatus(
+export function createFallbackQueryPlanFromSysInvocationStatus(
   filters: InvocationFilterV2[],
   statuses: InvocationStatusV2[] | undefined,
   sort: InvocationSortV2 | undefined,
   features?: ReadonlySet<string>,
-): BestEffortSysInvocationStatusSourcePlan {
+): FallbackSourcePlan {
   if (
     !statuses?.some((status) => STATUSES_RESOLVED_FROM_VQUEUE.has(status)) ||
     filters.some(
@@ -41,7 +42,9 @@ export function createBestEffortQueryPlanFromSysInvocationStatus(
   }
 
   return {
-    source: 'best_effort_sys_invocation_status',
+    source: usesInvocationStageColumns({ features: features ?? new Set() })
+      ? 'sys_invocation_status'
+      : 'best_effort_sys_invocation_status',
     coverage: 'full',
     filters,
     statuses,

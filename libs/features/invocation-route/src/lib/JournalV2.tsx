@@ -75,7 +75,6 @@ import { ScrollableTimeline } from './ScrollableTimeline';
 import { ErrorBoundary } from './ErrorBoundry';
 import { tv } from '@restate/util-styles';
 import {
-  isCompletedInvocationStatus,
   useWarmInvocationStatusDetails,
   useGetInvocationsJournalWithInvocationsV2,
 } from '@restate/data-access-admin-api-hooks';
@@ -114,6 +113,10 @@ import {
   getInitialInvocationIds,
   getJournalScrollBounds,
 } from './journalFocus';
+import {
+  getJournalPollInterval,
+  getReferencedInvocationsPollInterval,
+} from './journalPolling';
 import { getRowKeys, getRowGroup } from './journalRowKeys';
 import {
   resolveLineTarget,
@@ -220,19 +223,6 @@ const JOURNAL_BOTTOM_PADDING_PX = 50;
 // applied while live — there the now-edge/follow window governs the right side.
 const TIMELINE_COMPLETED_END_HEADROOM_RATIO = 0.05;
 
-function hasNonCompletedReferencedInvocations(
-  invocationIds: string[],
-  invocations?: Record<
-    string,
-    components['schemas']['InvocationStatusResult'] | undefined
-  >,
-) {
-  return invocationIds.some((invocationId) => {
-    const invocation = invocations?.[invocationId];
-    return !isCompletedInvocationStatus(invocation?.status);
-  });
-}
-
 function findCommandRow(
   entries: CombinedJournalEntry[],
   invocationId: string,
@@ -249,9 +239,6 @@ function findCommandRow(
   );
 }
 
-const LIVE_REFETCH_MIN_MS = 1_000;
-const LIVE_REFETCH_MAX_MS = 10_000;
-const ENTRIES_PER_REFETCH_MS = 10;
 const MAX_ENTRIES_WITHOUT_TIMELINE = 50;
 const JOURNAL_BUFFER =
   typeof CSS !== 'undefined' && CSS.supports('-moz-appearance', 'none')
@@ -267,17 +254,6 @@ const JOURNAL_RENDER_WINDOW: RenderWindowOptions = {
   idleStep: 12,
 };
 
-type JournalInvocation = ReturnType<
-  typeof useGetInvocationsJournalWithInvocationsV2
->['data'][string];
-
-function getLiveRefetchInterval(entryCount = 0) {
-  return Math.min(
-    LIVE_REFETCH_MAX_MS,
-    Math.max(LIVE_REFETCH_MIN_MS, entryCount / ENTRIES_PER_REFETCH_MS),
-  );
-}
-
 const commandCounts = new WeakMap<JournalEntryV2[], number>();
 function countCommands(entries?: JournalEntryV2[]) {
   if (!entries) return undefined;
@@ -289,14 +265,6 @@ function countCommands(entries?: JournalEntryV2[]) {
   );
   commandCounts.set(entries, count);
   return count;
-}
-
-function hasPendingJournalUpdates(invocation?: JournalInvocation) {
-  return (
-    !invocation?.completed_at ||
-    invocation.journal_commands_size !==
-      countCommands(invocation.journal?.entries)
-  );
 }
 
 export interface JournalV2Props {
@@ -399,20 +367,10 @@ export function JournalV2({
     {
       refetchOnMount: true,
       staleTime: 0,
-      refetchInterval(query) {
-        if (
-          isLive &&
-          !isUserScrollingRef.current &&
-          query.state.status === 'success' &&
-          hasPendingJournalUpdates(query.state.data)
-        ) {
-          return getLiveRefetchInterval(
-            query.state.data?.journal?.entries?.length,
-          );
-        } else {
-          return false;
-        }
-      },
+      refetchInterval: (query) =>
+        isLive && !isUserScrollingRef.current
+          ? getJournalPollInterval(query.state)
+          : false,
       refetchIntervalInBackground: false,
       refetchOnWindowFocus: false,
     },
@@ -940,20 +898,14 @@ export function JournalV2({
   } = useWarmInvocationStatusDetails(referencedInvocationIds, invocationId, {
     refetchOnMount: true,
     staleTime: 0,
-    refetchInterval(query) {
-      if (
-        isLive &&
-        !isUserScrollingRef.current &&
-        hasNonCompletedReferencedInvocations(
-          referencedInvocationIds,
-          query.state.data?.invocations,
-        )
-      ) {
-        return 1000;
-      }
-
-      return false;
-    },
+    refetchInterval: (query) =>
+      isLive && !isUserScrollingRef.current
+        ? getReferencedInvocationsPollInterval(
+            referencedInvocationIds,
+            query.state,
+            areAllInvocationsCompleted,
+          )
+        : false,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: false,
   });

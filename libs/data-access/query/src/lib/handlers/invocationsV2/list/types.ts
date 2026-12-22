@@ -106,9 +106,14 @@ export type ExecutableInvocationCandidateSourcePlan = Exclude<
   { coverage: 'none' }
 >;
 
+export type FallbackSourcePlan =
+  | SysInvocationStatusSourcePlan
+  | BestEffortSysInvocationStatusSourcePlan;
+
 export type VqueueListQueryPlan = {
   statusSelection: InvocationStatusSelection;
   sourcePlans: InvocationCandidateSourcePlan[];
+  fallbackPlan: FallbackSourcePlan;
   error?: string;
 };
 

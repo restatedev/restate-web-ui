@@ -63,12 +63,14 @@ function buildSql({
   table,
   columns,
   where,
+  groupBy = [],
   orderBy,
   limit,
 }: {
   table: string;
   columns: readonly string[];
   where: string[];
+  groupBy?: readonly string[];
   orderBy?: string;
   limit?: number;
 }) {
@@ -76,6 +78,7 @@ function buildSql({
     `SELECT ${columns.join(', ')}`,
     `FROM ${table}`,
     where.length > 0 ? `WHERE ${where.join('\n  AND ')}` : undefined,
+    groupBy.length > 0 ? `GROUP BY ${groupBy.join(', ')}` : undefined,
     orderBy ? `ORDER BY ${orderBy}` : undefined,
     limit === undefined ? undefined : `LIMIT ${normalizeLimit(limit)}`,
   ]
@@ -124,6 +127,31 @@ export async function selectFromIndex<
     id,
   );
   return rows as Pick<Row, Column>[];
+}
+
+export async function sumEntriesFromStats<
+  Row extends { num_entries: number },
+  Key extends keyof Row & string,
+  Column extends Exclude<keyof Row, 'num_entries'> & string,
+>(
+  context: IndexQueryContext,
+  table: IndexTable<Row, Key>,
+  {
+    by,
+    where,
+    id,
+  }: { by: readonly Column[]; where?: IndexWhere<NoInfer<Key>>; id: QueryId },
+): Promise<Pick<Row, Column | 'num_entries'>[]> {
+  const { rows } = await context.query(
+    buildSql({
+      table: table.name,
+      columns: [...by, 'SUM(num_entries) AS num_entries'],
+      where: whereClauses(table, {}, where),
+      groupBy: by,
+    }),
+    id,
+  );
+  return rows as Pick<Row, Column | 'num_entries'>[];
 }
 
 export async function countFromIndex<Row, Key extends keyof Row & string>(

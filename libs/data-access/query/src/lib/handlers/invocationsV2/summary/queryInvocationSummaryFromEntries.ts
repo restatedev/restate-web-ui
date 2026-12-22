@@ -20,7 +20,6 @@ import {
   invocationStatusSemiJoin,
   invocationStatusSemiJoinFilters,
   invocationStatusSemiJoinPartial,
-  selectsOnlyLiveStatuses,
 } from '../list/invocationStatusSemiJoin.js';
 import { semiJoinReadMode } from '../list/semiJoinReadMode.js';
 import {
@@ -48,6 +47,10 @@ const LIVE_STAGES = INVOCATION_SUMMARY_STAGES.filter(
   (stage) => stage !== 'finished',
 );
 
+const LIVE_INVOCATION_STATUSES = LIVE_STAGES.flatMap(
+  getInvocationStatusesForStage,
+);
+
 function addCount<Key>(counts: Map<Key, number>, key: Key, count: number) {
   counts.set(key, (counts.get(key) ?? 0) + count);
 }
@@ -58,7 +61,7 @@ export async function queryInvocationSummaryFromEntries(
   filters: InvocationFilterV2[],
   view: 'all' | 'stages' | 'live-stages' | 'breakdowns',
 ): Promise<InvocationSummaryQueryResult> {
-  const entries = vqueueEntriesTable(context.features);
+  const entries = vqueueEntriesTable(context.features, filters);
   const stages =
     view === 'live-stages' ? LIVE_STAGES : INVOCATION_SUMMARY_STAGES;
   const selection = resolveInvocationStatusSelection(filters);
@@ -82,12 +85,11 @@ export async function queryInvocationSummaryFromEntries(
         ),
     ),
   );
-  const onlyLive = statuses
-    ? selectsOnlyLiveStatuses(statuses)
-    : view === 'live-stages';
+  const readStatuses =
+    statuses ?? (view === 'live-stages' ? LIVE_INVOCATION_STATUSES : undefined);
   const semiJoin = invocationStatusSemiJoin(
     invocationStatusFilters,
-    onlyLive,
+    readStatuses,
     'v',
     '        ',
   );
@@ -141,7 +143,7 @@ export async function queryInvocationSummaryFromEntries(
       : invocationStatusSemiJoinPartial(
           context,
           invocationStatusFilters,
-          onlyLive,
+          readStatuses,
         ),
   ]);
 

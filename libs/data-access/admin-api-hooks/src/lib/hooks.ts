@@ -1229,7 +1229,21 @@ export function isCompletedInvocationStatus(
 type InvocationStatusDetails = components['schemas']['InvocationStatusResult'];
 
 export type InvocationStatusDetailsData =
-  operations['get_invocations_statuses']['responses']['200']['content']['application/json'];
+  operations['get_invocations_statuses']['responses']['200']['content']['application/json'] & {
+    misses?: Record<string, number>;
+  };
+
+export const MAX_STATUS_CHECK_MISSES = 3;
+
+export function isMissingInvocation(
+  data: InvocationStatusDetailsData | undefined,
+  invocationId: string,
+) {
+  return (
+    !data?.invocations[invocationId]?.status &&
+    (data?.misses?.[invocationId] ?? 0) >= MAX_STATUS_CHECK_MISSES
+  );
+}
 
 export function getInvocationStatusDetailsQueryKey(
   baseUrl: string,
@@ -1321,7 +1335,7 @@ export function useWarmInvocationStatusDetails(
       };
 
       if (nonCompletedInvocationIds.length === 0) {
-        return { invocations: mergedInvocations };
+        return { ...latestData, invocations: mergedInvocations };
       }
 
       const fetchedData = (await adminApi(
@@ -1348,6 +1362,17 @@ export function useWarmInvocationStatusDetails(
         invocations: {
           ...(currentInvocations ?? mergedInvocations),
           ...fetchedData.invocations,
+        },
+        misses: {
+          ...latestData.misses,
+          ...Object.fromEntries(
+            nonCompletedInvocationIds.map((invocationId) => [
+              invocationId,
+              fetchedData.invocations[invocationId]?.status
+                ? 0
+                : (latestData.misses?.[invocationId] ?? 0) + 1,
+            ]),
+          ),
         },
       };
     },

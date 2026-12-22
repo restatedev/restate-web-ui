@@ -6,10 +6,11 @@ import {
   type InvocationStatusV2,
 } from '../shared.js';
 import { createQueryPlanFromSysInvocationStatus } from './createQueryPlanFromSysInvocationStatus.js';
-import { createBestEffortQueryPlanFromSysInvocationStatus } from './createBestEffortQueryPlanFromSysInvocationStatus.js';
+import { createFallbackQueryPlanFromSysInvocationStatus } from './createFallbackQueryPlanFromSysInvocationStatus.js';
 import { createQueryPlanFromSysVqueueMetaAndSysVqueues } from './createQueryPlanFromSysVqueueMetaAndSysVqueues.js';
 import { createQueryPlanFromSysVqueues } from './createQueryPlanFromSysVqueues.js';
 import type {
+  InvocationCandidateSourcePlan,
   InvocationStatusSelection,
   InvocationStatusSource,
   VqueueListQueryPlan,
@@ -45,8 +46,8 @@ export function resolveInvocationStatusSelection(
 
 /**
  * Collects independent coverage reports in executor preference order:
- * direct VQueues, bounded metadata plus VQueues, invocation status, and the
- * composite status-candidate/entry-status lookup.
+ * direct VQueues, bounded metadata plus VQueues, and invocation status. The
+ * fallback runs when they don't cover every requested status.
  */
 
 export function createVqueueListQueryPlan(
@@ -64,27 +65,26 @@ export function createVqueueListQueryPlan(
       ? [...statusSelection.statuses]
       : undefined;
 
-  const invocationStatusPlans = [
-    createQueryPlanFromSysInvocationStatus(
-      candidateFilters,
-      statuses,
-      sort,
-      features,
-    ),
-    createBestEffortQueryPlanFromSysInvocationStatus(
-      candidateFilters,
-      statuses,
-      sort,
-      features,
-    ),
-  ];
+  const invocationStatusPlan = createQueryPlanFromSysInvocationStatus(
+    candidateFilters,
+    statuses,
+    sort,
+    features,
+  );
+  const fallbackPlan = createFallbackQueryPlanFromSysInvocationStatus(
+    candidateFilters,
+    statuses,
+    sort,
+    features,
+  );
   if (invocationStatusSource) {
+    const withSource = <Plan extends InvocationCandidateSourcePlan>(
+      plan: Plan,
+    ) => ({ ...plan, invocationStatusSource });
     return {
       statusSelection,
-      sourcePlans: invocationStatusPlans.map((plan) => ({
-        ...plan,
-        invocationStatusSource,
-      })),
+      sourcePlans: [withSource(invocationStatusPlan)],
+      fallbackPlan: withSource(fallbackPlan),
     };
   }
 
@@ -95,8 +95,8 @@ export function createVqueueListQueryPlan(
       statuses,
       sort,
     ),
-    ...invocationStatusPlans,
+    invocationStatusPlan,
   ];
 
-  return { statusSelection, sourcePlans };
+  return { statusSelection, sourcePlans, fallbackPlan };
 }

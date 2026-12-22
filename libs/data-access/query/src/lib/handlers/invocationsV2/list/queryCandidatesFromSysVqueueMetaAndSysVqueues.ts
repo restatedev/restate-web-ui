@@ -45,7 +45,7 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
     query.statuses,
     'vm',
   );
-  const entries = vqueueEntriesTable(context.features);
+  const entries = vqueueEntriesTable(context.features, query.filters);
   const semiJoin = vqueueMetaSemiJoin(
     `v.${entries.queueId}`,
     queuePredicates,

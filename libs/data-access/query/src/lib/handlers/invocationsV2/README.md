@@ -17,26 +17,35 @@ invocation status rather than hiding an existing invocation.
 
 ## `POST /query/v2/invocations`
 
-| Request                                              | Candidate query                                                                                                                                                              |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ID equality/list                                     | Point-read `sys_invocation` and `sys_vqueue_entry_status`; with Backoffs, a first `sys_vqueue_entry_status` point read drops the IDs that don't match                        |
-| Request requiring invocation-status filters/sort     | `sys_invocation_status [status + filters] [ORDER BY created_at/transitioned_at] LIMIT N`                                                                                     |
-| Entire request available from VQueues                | `[stage/status-pruned] sys_vqueues [filters] [ORDER BY created_at/transitioned_at] LIMIT N`; omitted statuses means all VQueue entries                                       |
-| Granular live statuses plus queue metadata filter    | `sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service/scope/limit-key + counters LIMIT 100K) ... LIMIT N`                                                   |
-| Backoffs plus filters only invocation status has     | `sys_vqueues [stage/status] [entry filters] AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <those filters> [AND status <> 'completed'] LIMIT 100K) ... LIMIT N` |
-| Granular live statuses plus other invocation filters | Read at most 500 ordered IDs from `sys_invocation_status`, point-refine them through `sys_vqueue_entry_status`, and report a full candidate set as partial                   |
+| Request                                              | Candidate query                                                                                                                                                                                 |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ID equality/list                                     | Point-read `sys_invocation` and `sys_vqueue_entry_status`; with Backoffs, a first `sys_vqueue_entry_status` point read drops the IDs that don't match                                           |
+| Request requiring invocation-status filters/sort     | `sys_invocation_status [status + filters] [ORDER BY created_at/transitioned_at] LIMIT N`                                                                                                        |
+| Entire request available from VQueues                | `[stage/status-pruned] sys_vqueues [filters] [ORDER BY created_at/transitioned_at] LIMIT N`; omitted statuses means all VQueue entries                                                          |
+| Granular live statuses plus queue metadata filter    | `sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service/scope/limit-key + counters LIMIT 100K) ... LIMIT N`                                                                      |
+| Backoffs plus filters only invocation status has     | `sys_vqueues [stage/status] [entry filters] AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <those filters> [AND status IN (<stored statuses>)] LIMIT 100K) ... LIMIT N`            |
+| Granular live statuses plus other invocation filters | With stage columns, `sys_invocation_status WHERE effective_status IN (...)`. Without them, the semi-join above for the live statuses, merged with `sys_invocation_status` for the finished ones |
 
 Candidate plans are named by their physical source: `sys_invocation_status`,
-best-effort `sys_invocation_status`, `sys_vqueues`, or
-`sys_vqueue_meta + sys_vqueues`. Each source independently reports `none`,
+`sys_vqueues`, or `sys_vqueue_meta + sys_vqueues`. Each source independently reports `none`,
 `partial`, or `full` after checking that its table exposes the requested
 columns. The executor takes the preferred full plan; otherwise it
 runs only enough partial plans to cover every requested status, then merges and
 deduplicates their results during common hydration.
 
 Full-plan preference is direct `sys_vqueues`, exact `sys_invocation_status`,
-bounded `sys_vqueue_meta + sys_vqueues`, `sys_vqueues` with the bounded
-`sys_invocation_status` semi-join, then best-effort `sys_invocation_status`.
+bounded `sys_vqueue_meta + sys_vqueues`, then `sys_vqueues` with the bounded
+`sys_invocation_status` semi-join. When no full plan and no set of partial
+plans covers the request, `fallbackPlan` runs: with stage columns it matches
+`effective_status` in one pass over `sys_invocation_status`. Without them it
+reads at most 500 ordered IDs, point-refines them through
+`sys_vqueue_entry_status` and reports a full candidate set as partial. Only
+Workflow runs with an ID, scope or state filter need that, and batch actions
+whose semi-join reaches its bound, because it can page through every
+candidate. Backoffs isn't on invocation status, so a Backoffs filter with a
+handler, key or type filter and finished statuses stops with an error there
+instead. Don't use it for a list: the newest 500 invocations of a handler can
+all be finished, so "Held up" showed none of 20,000 matches on 1.8.1.
 
 `POST /query/workflows` is the same list narrowed to run handlers. Its Workflow
 ID, scope and state filters go in as an `InvocationStatusSource`, which keeps
@@ -49,7 +58,8 @@ this one answered 16 tabs.
 A status that only VQueue entries know (Running, Backing off, Ready, Yielded,
 without stage indexes) is requested without the handler filter, so the plan
 reads the entries instead of best-effort candidates, and other handlers are
-dropped from the page. With an ID, scope or state filter it stays best-effort:
+dropped from the page. With an ID, scope or state filter older servers use the
+best-effort fallback:
 `/query/workflows` then reads up to 5 pages until one has a run.
 If the queue lookup exceeds 100,000 queues, Workflows retries from the same
 cursor using invocation status and checks the matched entries by ID.
@@ -85,6 +95,13 @@ scans the whole stage instead of `LIMIT S` rows.
 `invocationListFields.ts` is the source of truth for API filter/sort exposure
 and the physical column names per table.
 
+With a deployment filter, `vqueueEntriesTable` returns `sys_vqueue_entry_status`
+on V1 too. V1 fills `sys_vqueues.deployment` only when an entry leaves the
+running stage, so a call in its first attempt has NULL there. The drained
+deployments query reads the same table for the same reason. On a lab with 1.57M
+invocations the filter took 90–140 ms for running calls and the drained query
+105–157 ms.
+
 Backoffs (`num_errors`) counts how often an entry went back to the inbox after
 a transient error, the invocation page's Backoffs plus a backoff in progress.
 Retries the invoker makes in place, under the 2 s yield threshold, aren't
@@ -105,8 +122,9 @@ The subquery also repeats the queue attributes both tables have (service,
 scope, limit key, VQueue), so Backoffs with a service and a handler reads only
 that service's invocations. Backoffs with only filters queue metadata has keeps
 the metadata semi-join. When every picked status is live, the subquery and its
-count also skip finished invocations (`ss.status <> 'completed'`), so completed
-history doesn't use up the bound. An invocation ID skips the population read,
+count also match the stored status (`ss.status IN ('invoked')` for Running and
+Backing off, `ss.status <> 'completed'` when Yielded is picked, which has no
+stored status), so other invocations don't use up the bound. An invocation ID skips the population read,
 so one point read of `sys_vqueue_entry_status` for those IDs checks Backoffs,
 and the list, the count, the summary and batch actions get only the IDs that
 match (`withIdsMatchingEntryFilters`). On 1.8.1, whose entries lack the target
@@ -125,6 +143,10 @@ shared cross-source sort. `modified_at` is a filter only: ordering by it reads
 every partition. `transitioned_at` requires the complete selected population to
 come from VQueues, unless the server has the stage columns below; otherwise it
 is rejected for invocation-owned filters.
+
+"Is not" and "does not contain" keep invocations without a value: SQL drops
+NULL from `!=`, `NOT IN` and `NOT LIKE`, so `filterToSql` adds
+`OR <column> IS NULL` unless every invocation has the field.
 
 ### Bulk actions
 
@@ -179,19 +201,27 @@ When `sys_invocation_status` has `stage`, `effective_status`, `completed` and
 `sys_invocation_status.stage_columns` feature), invocation-status queries use
 the forms the server's entry indexes read:
 
-| Statuses                  | Predicate                                  |
-| ------------------------- | ------------------------------------------ |
-| Every non-terminal status | `NOT ss.completed`                         |
-| Every terminal status     | `ss.completed`                             |
-| Other exact sets          | `ss.effective_status IN (...)`             |
-| Granular live statuses    | Best-effort stream, `yielded` as `invoked` |
+| Statuses                  | Predicate                      |
+| ------------------------- | ------------------------------ |
+| Every non-terminal status | `NOT ss.completed`             |
+| Every terminal status     | `ss.completed`                 |
+| Other exact sets          | `ss.effective_status IN (...)` |
 
 On V2 with complete entry indexes, `effective_status` resolves every status,
 live ones included, so a status set that `sys_vqueues` can't serve with the
 request's filters (Running and Succeeded in one service, say, or a live status
 with `idempotency_key`) reads `sys_invocation_status WHERE effective_status IN
-(...)` once, instead of the queue metadata subquery with its queue count or the
-best-effort stream. Elsewhere that scan is slower, and the plans above stay.
+(...)` once, instead of the queue metadata subquery with its queue count.
+Elsewhere the metadata subquery is faster (70-290 ms against 440-690 ms at
+1.57M invocations), so that scan is only the fallback.
+
+V2 finds the newest rows by walking an index in sort order and fetches each
+record to check a filter the index lacks. An idempotency key or caller ID
+matches few rows, so that walk reads the whole index: 5–11 s at 1.57M
+invocations. For these two filters the list sorts by `CAST(<sort> AS BIGINT)`,
+which V2 answers with a table scan in about 0.3 s. Filters that match many rows
+keep the index, and so do live statuses, whose index range is short (90 ms
+against 408 ms).
 
 `transitioned_at` then also sorts invocation-owned filters. It reads an index
 only with a status or stage condition, so the UI offers it only for views with
@@ -283,7 +313,9 @@ endpoint and merges the result. A status/state response is already coarse and
 does not trigger another request. The chart always renders the response-defined
 stage and status buckets with separate stage and breakdown loading states.
 Batch dialogs request `view: 'count'`, which applies every filter and returns
-only `total`; it does not produce or group breakdown buckets.
+only `total`; it does not produce or group breakdown buckets. Entries are
+counted with `entry_kind = 'invocation'`, because batch actions skip state
+mutations.
 
 ## `POST /query/v2/invocations/inbox`
 
@@ -311,7 +343,7 @@ Sampled is the default mode. Time bounds are applied before `LIMIT S`.
 
 ## Point APIs
 
-All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists are split into queries of at most 10,000 IDs (about 420 KB of SQL), so no `/query` body reaches the admin API's 2 MB limit.
+All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists are split into queries of at most 1,000 IDs: 1.8.2 plans long lists in quadratic time, so 8,000 IDs in one query took 0.8 s on V1 and 2.8–4.8 s on V2, and split 0.1–0.3 s.
 
 | API                                | Query shape                                                                           |
 | ---------------------------------- | ------------------------------------------------------------------------------------- |
