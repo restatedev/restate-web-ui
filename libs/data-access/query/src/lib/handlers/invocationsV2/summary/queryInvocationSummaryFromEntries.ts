@@ -58,7 +58,7 @@ export async function queryInvocationSummaryFromEntries(
   filters: InvocationFilterV2[],
   view: 'all' | 'stages' | 'live-stages' | 'breakdowns',
 ): Promise<InvocationSummaryQueryResult> {
-  const entries = vqueueEntriesTable(context.features);
+  const entries = vqueueEntriesTable(context.features, filters);
   const stages =
     view === 'live-stages' ? LIVE_STAGES : INVOCATION_SUMMARY_STAGES;
   const selection = resolveInvocationStatusSelection(filters);

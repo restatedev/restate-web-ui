@@ -1,11 +1,8 @@
 import type { QueryContext } from './shared.js';
 import { usesStatsTables } from '../uiFeatures.js';
 import { DEPLOYMENT_STATS } from './indexes/index.js';
-import { vqueueEntriesTable } from './vqueue.js';
 
-const vqueueDrainedDeploymentsQuery = (
-  table: string,
-) => `WITH active_deployments AS (
+const ENTRIES_DRAINED_DEPLOYMENTS_QUERY = `WITH active_deployments AS (
     SELECT deployment_id AS id
     FROM sys_service
     WHERE deployment_id IS NOT NULL
@@ -13,8 +10,8 @@ const vqueueDrainedDeploymentsQuery = (
     UNION
 
     SELECT deployment AS id
-    FROM ${table}
-    WHERE stage != 'finished'
+    FROM sys_vqueue_entry_status
+    WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
       AND deployment IS NOT NULL
 )
 SELECT id
@@ -51,10 +48,7 @@ function drainedDeploymentsQuery(context: QueryContext) {
       'deployments/drained-from-stats',
     ] as const;
   }
-  return [
-    vqueueDrainedDeploymentsQuery(vqueueEntriesTable(context.features).table),
-    'deployments/drained',
-  ] as const;
+  return [ENTRIES_DRAINED_DEPLOYMENTS_QUERY, 'deployments/drained'] as const;
 }
 
 export async function listDrainedDeployments(this: QueryContext) {

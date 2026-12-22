@@ -39,7 +39,7 @@ export async function queryCandidatesFromSysVqueues(
   partial?: VqueueListPartialResult;
   mode: ResolvedInvocationModeV2;
 }> {
-  const entries = vqueueEntriesTable(context.features);
+  const entries = vqueueEntriesTable(context.features, query.filters);
   const statusPredicates = vqueueStatusPredicates(query.statuses, 'v');
   const sortColumn = query.sort
     ? vqueueColumnForSort(query.sort.field, 'v', entries.table)

@@ -61,7 +61,7 @@ async function queryCountFromSysVqueues(
   query: SysVqueuesQueryPlan,
   mode: ResolvedInvocationModeV2,
 ): Promise<InvocationCountResult> {
-  const entries = vqueueEntriesTable(context.features);
+  const entries = vqueueEntriesTable(context.features, query.filters);
   const onlyLive = selectsOnlyLiveStatuses(query.statuses);
   const semiJoin = invocationStatusSemiJoin(
     query.invocationStatusFilters,
@@ -113,7 +113,7 @@ async function queryCountFromSysVqueueMetaAndSysVqueues(
     query.statuses,
     'vm',
   );
-  const entries = vqueueEntriesTable(context.features);
+  const entries = vqueueEntriesTable(context.features, query.filters);
   const queueId = `v.${entries.queueId}`;
   const unboundedSemiJoin = vqueueMetaSemiJoin(queueId, queuePredicates);
   const readMode = semiJoinReadMode(context, mode, unboundedSemiJoin);

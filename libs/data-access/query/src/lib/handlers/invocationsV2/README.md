@@ -85,6 +85,13 @@ scans the whole stage instead of `LIMIT S` rows.
 `invocationListFields.ts` is the source of truth for API filter/sort exposure
 and the physical column names per table.
 
+With a deployment filter, `vqueueEntriesTable` returns `sys_vqueue_entry_status`
+on V1 too. V1 fills `sys_vqueues.deployment` only when an entry leaves the
+running stage, so a call in its first attempt has NULL there. The drained
+deployments query reads the same table for the same reason. On a lab with 1.57M
+invocations the filter took 90–140 ms for running calls and the drained query
+105–157 ms.
+
 Backoffs (`num_errors`) counts how often an entry went back to the inbox after
 a transient error, the invocation page's Backoffs plus a backoff in progress.
 Retries the invoker makes in place, under the 2 s yield threshold, aren't

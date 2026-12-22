@@ -23,13 +23,8 @@ export const QUERY_DEFINITIONS = {
     description:
       'Identify deployments no longer referenced by any service or unfinished invocation, so the UI can mark them as drained.',
     shape:
-      "WITH active AS (SELECT deployment_id FROM sys_service WHERE deployment_id IS NOT NULL UNION SELECT deployment FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage != 'finished') SELECT id FROM sys_deployment EXCEPT SELECT id FROM active",
-    tables: [
-      'sys_deployment',
-      'sys_service',
-      'sys_vqueues',
-      'sys_vqueue_entry_status',
-    ],
+      "WITH active AS (SELECT deployment_id FROM sys_service WHERE deployment_id IS NOT NULL UNION SELECT deployment FROM sys_vqueue_entry_status WHERE stage IN ('inbox', 'running', 'suspended', 'paused') AND deployment IS NOT NULL) SELECT id FROM sys_deployment EXCEPT SELECT id FROM active",
+    tables: ['sys_deployment', 'sys_service', 'sys_vqueue_entry_status'],
   },
   'deployments/drained-from-stats': {
     description:
