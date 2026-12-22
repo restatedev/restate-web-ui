@@ -93,6 +93,33 @@ test('arrow keys move between an object and its expanded state', async ({
   await expect(object).toBeFocused();
 });
 
+test('a long key leaves room for the scope and the service', async ({
+  page,
+}) => {
+  const service = 'acme.CustomerOnboarding';
+  await mockObjectServer(page, service, 'virtual_object', {
+    'virtual-objects/first-objects-with-state': [
+      {
+        lock_name: `${service}/7f3c2b1e-9a4d-4c57-8f21-6b0d5e9a1c34`,
+        scope: 'tenant-northwind-eu',
+      },
+    ],
+  });
+  for (const width of [1280, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/ui/virtual-objects');
+    const chips = page
+      .getByRole('row')
+      .filter({ hasText: service })
+      .locator('[data-chip]');
+    await expect(chips).toHaveCount(3);
+    const widths = await chips.evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().width),
+    );
+    expect(Math.min(...widths)).toBeGreaterThan(50);
+  }
+});
+
 test('Workflows says when no run has the picked status', async ({ page }) => {
   await mockObjectServer(page, 'signup', 'workflow');
   await page.route('**/services/signup', (route) =>

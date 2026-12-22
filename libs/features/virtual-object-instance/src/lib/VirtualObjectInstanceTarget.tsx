@@ -23,8 +23,7 @@ const targetStyles = tv({
     serviceLink:
       'inline-flex max-w-full min-w-0 no-underline transition-[filter] hover:brightness-[0.98] pressed:brightness-[0.96]',
     chip: 'max-w-full text-xs font-medium text-tertiary',
-    serviceContainer: '',
-    scopeContainer: '',
+    group: '',
     service: 'max-w-[18rem] pl-1.5 font-medium text-tertiary',
     key: 'max-w-[28rem] font-mono text-[90%] text-muted',
     serviceIcon: 'h-3.5 w-3.5 shrink-0 text-subtle',
@@ -46,8 +45,8 @@ const targetStyles = tv({
     },
     isTight: {
       true: {
-        serviceContainer: 'max-w-28 shrink-0 xl:max-w-34 2xl:max-w-48',
-        scopeContainer: 'max-w-24 shrink-0',
+        group:
+          'inline-grid auto-cols-[minmax(0,max-content)] grid-flow-col [&>*]:max-w-none!',
       },
     },
   },
@@ -93,8 +92,7 @@ export function VirtualObjectInstanceTarget({
   const {
     serviceLink,
     chip,
-    serviceContainer,
-    scopeContainer,
+    group,
     service: serviceStyle,
     key: keyStyle,
     serviceIcon,
@@ -112,7 +110,6 @@ export function VirtualObjectInstanceTarget({
       right="angled"
       size="lg"
       className={chip({ className })}
-      containerClassName={serviceContainer()}
     >
       <ChipSegment tone="raised" className={serviceStyle()}>
         <Icon name={IconName.Box} className={serviceIcon()} />
@@ -127,12 +124,7 @@ export function VirtualObjectInstanceTarget({
   const chips = (
     <>
       {hasVisibleScope && (
-        <Scope
-          value={scope}
-          className={className}
-          containerClassName={scopeContainer()}
-          relationship="target"
-        />
+        <Scope value={scope} className={className} relationship="target" />
       )}
       {showService &&
         (serviceHref ? (
@@ -184,7 +176,7 @@ export function VirtualObjectInstanceTarget({
         density={resolvedDensity}
         href={!showService || !serviceHref ? href : undefined}
         aria-label={href ? `Virtual Object instance ${copyText}` : undefined}
-        className={containerClassName}
+        className={group({ className: containerClassName })}
       >
         {chips}
       </ChipGroup>
