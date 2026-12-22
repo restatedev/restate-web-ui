@@ -393,6 +393,7 @@ export function StateEntriesTable({
       columns={columns}
       columnWidthsStorageKey="state-entries-user-col-widths"
       items={items}
+      listKey={JSON.stringify([serviceName, serviceKey, scope])}
       isLoading={entriesQuery.isPending}
       error={entriesQuery.error}
       numOfRows={5}

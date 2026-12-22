@@ -91,6 +91,7 @@ export function useObjectTable<Row extends ObjectTableRow>(
   const hasData = list.data !== undefined;
   return {
     ...table,
+    queryKey: list.queryKey,
     rows,
     bannerIds,
     isPending: list.isPending,

@@ -258,43 +258,42 @@ export function VQueueEntriesTable({
   const label = stageLabel(stage);
 
   return (
-    <>
-      <PanelTable
-        aria-label={`${label} VQueue entries`}
-        columns={columns}
-        columnWidthsStorageKey="vqueue-entries-user-col-widths"
-        items={rows}
-        isLoading={isPending}
-        error={error}
-        numOfRows={6}
-        bodyKey={`${stage}:${isPending ? 'loading' : 'ready'}`}
-        bodyDependencies={[rows, error, stage, snapshot]}
-        getRowHref={(rowId) => {
-          const row = rows.find(({ id }) => id === String(rowId));
-          if (row?.kind === 'invocation') {
-            return `${baseUrl}/invocations/${row.id}${getSearchParams(location.search)}`;
-          }
-        }}
-        rowClassName={(entry) =>
-          rowStyles({
-            isBlocked: isVqueueEntryNextTransitionBlocked(entry, snapshot),
-          })
+    <PanelTable
+      aria-label={`${label} VQueue entries`}
+      columns={columns}
+      columnWidthsStorageKey="vqueue-entries-user-col-widths"
+      items={rows}
+      listKey={stage}
+      isLoading={isPending}
+      error={error}
+      numOfRows={6}
+      bodyKey={`${stage}:${isPending ? 'loading' : 'ready'}`}
+      bodyDependencies={[rows, error, stage, snapshot]}
+      getRowHref={(rowId) => {
+        const row = rows.find(({ id }) => id === String(rowId));
+        if (row?.kind === 'invocation') {
+          return `${baseUrl}/invocations/${row.id}${getSearchParams(location.search)}`;
         }
-        emptyPlaceholder={
-          <EmptyState
-            icon={IconName.Layers}
-            iconClassName="rotate-90"
-            title={`No ${stage} entries`}
-            description={`Entries will appear here while they are in the ${label} stage.`}
-          />
-        }
-        renderCell={(entry, column) =>
-          renderCell(entry, column, stage, snapshot)
-        }
-      />
-      {data?.truncated && (
-        <TruncatedListNotice count={rows.length} label={label + ' entries'} />
-      )}
-    </>
+      }}
+      rowClassName={(entry) =>
+        rowStyles({
+          isBlocked: isVqueueEntryNextTransitionBlocked(entry, snapshot),
+        })
+      }
+      emptyPlaceholder={
+        <EmptyState
+          icon={IconName.Layers}
+          iconClassName="rotate-90"
+          title={`No ${stage} entries`}
+          description={`Entries will appear here while they are in the ${label} stage.`}
+        />
+      }
+      renderCell={(entry, column) => renderCell(entry, column, stage, snapshot)}
+      footer={
+        data?.truncated && (
+          <TruncatedListNotice count={rows.length} label={label + ' entries'} />
+        )
+      }
+    />
   );
 }

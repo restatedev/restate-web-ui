@@ -353,6 +353,31 @@ describe('TenantInvocations', () => {
       },
     ]);
   });
+  it('clears the selection when a filter changes', async () => {
+    const user = userEvent.setup();
+    hooks.summary.mockReturnValue({ refetch: vi.fn() });
+    const rows = [invocation, { ...invocation, id: 'inv-acme-2' }];
+    hooks.list.mockImplementation((request: unknown) => ({
+      queryKey: [request],
+      data: { rows, limit: 50 },
+      dataUpdatedAt: Date.now(),
+      refetch: vi.fn(),
+    }));
+    renderInvocations('/tenants/acme/invocations?status=running');
+    const isLastRowSelected = async () => {
+      const grid = screen.getByRole('grid', { name: 'Tenant invocations' });
+      const checkbox = (await within(grid).findAllByRole('checkbox')).at(-1);
+      if (!checkbox) throw new Error('Missing row selection checkbox');
+      return { checkbox, isChecked: (checkbox as HTMLInputElement).checked };
+    };
+    await user.click((await isLastRowSelected()).checkbox);
+    expect((await isLastRowSelected()).isChecked).toBe(true);
+
+    await user.click(screen.getByRole('radio', { name: /^All statuses/ }));
+    await waitFor(async () =>
+      expect((await isLastRowSelected()).isChecked).toBe(false),
+    );
+  });
   it.each([
     [false, true],
     [true, true],

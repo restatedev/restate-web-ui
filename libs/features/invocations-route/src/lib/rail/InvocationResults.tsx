@@ -35,7 +35,7 @@ import { statusesInStages } from './model';
 import { ServiceList } from './ServiceList';
 import { StatusTree } from './StatusTree';
 import { useFilterNavigation } from './useFilterNavigation';
-import { useHeld } from './useHeld';
+import { useHeld } from '@restate/ui-loading';
 
 const styles = tv({
   slots: {

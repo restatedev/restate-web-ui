@@ -74,34 +74,23 @@ export function LimitPanelTable<T extends { id: string }, C extends string>({
   const shown = tableItems.length - disabledKeys.length;
   const truncated = pagination.data?.hasMore && !pagination.hasNextPage;
   return (
-    <>
-      <PanelTable
-        {...props}
-        allowColumnSelection
-        items={tableItems}
-        disabledKeys={disabledKeys}
-        isLoading={pagination.isFetching}
-        error={pagination.error}
-        numOfRows={numOfRows ?? Math.max(shown, 6)}
-        rowDataAttributes={rowDataAttributes}
-        getRowHref={(id) => {
-          const row = tableItems.find((item) => item.id === id);
-          return row && !isBatchBannerRow(row) ? rowHref(row) : undefined;
-        }}
-        rowClassName={rowClassName}
-        renderCell={(row, column) =>
-          isBatchBannerRow(row) ? (
-            <BatchBannerCell
-              banner={row.batchBanner}
-              hasContent={!!column.isRowHeader}
-              onLoadMore={loadNextPage}
-            />
-          ) : (
-            renderCell(row, column)
-          )
-        }
-      />
-      {!pagination.isFetching &&
+    <PanelTable
+      {...props}
+      allowColumnSelection
+      items={tableItems}
+      listKey={JSON.stringify(pagination.queryKey)}
+      disabledKeys={disabledKeys}
+      isLoading={pagination.isFetching}
+      error={pagination.error}
+      numOfRows={numOfRows ?? Math.max(shown, 6)}
+      rowDataAttributes={rowDataAttributes}
+      getRowHref={(id) => {
+        const row = tableItems.find((item) => item.id === id);
+        return row && !isBatchBannerRow(row) ? rowHref(row) : undefined;
+      }}
+      rowClassName={rowClassName}
+      footer={
+        !pagination.isFetching &&
         (truncated || loadMoreState || (pages?.length ?? 0) > 1) && (
           <div
             role="status"
@@ -130,7 +119,19 @@ export function LimitPanelTable<T extends { id: string }, C extends string>({
               </Button>
             )}
           </div>
-        )}
-    </>
+        )
+      }
+      renderCell={(row, column) =>
+        isBatchBannerRow(row) ? (
+          <BatchBannerCell
+            banner={row.batchBanner}
+            hasContent={!!column.isRowHeader}
+            onLoadMore={loadNextPage}
+          />
+        ) : (
+          renderCell(row, column)
+        )
+      }
+    />
   );
 }
