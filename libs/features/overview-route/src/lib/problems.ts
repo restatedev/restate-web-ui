@@ -259,12 +259,16 @@ function mergeCauses(members: { count: number; causes: Cause[] }[]) {
   );
 }
 
+function magnitude(count: number) {
+  return Math.floor(Math.log2(Math.max(1, count)));
+}
+
 function toTargets(members: (Target & { count: number })[]) {
   return members
     .map(({ service, handler, count }) => ({ service, handler, count }))
     .sort(
       (a, b) =>
-        b.count - a.count ||
+        magnitude(b.count) - magnitude(a.count) ||
         a.service.localeCompare(b.service) ||
         (a.handler ?? '').localeCompare(b.handler ?? ''),
     );
@@ -950,12 +954,12 @@ function getLongRunningProblems(
 }
 
 function compareProblems(a: Problem, b: Problem) {
-  const magnitude = ({ count, blocked }: Problem) =>
-    Math.floor(Math.log2(Math.max(1, count + blocked)) / 2);
+  const size = ({ count, blocked }: Problem) =>
+    Math.floor(magnitude(count + blocked) / 2);
   return (
     SEVERITIES[a.severity] - SEVERITIES[b.severity] ||
     Number(a.isStale ?? false) - Number(b.isStale ?? false) ||
-    magnitude(b) - magnitude(a) ||
+    size(b) - size(a) ||
     KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
     a.id.localeCompare(b.id)
   );

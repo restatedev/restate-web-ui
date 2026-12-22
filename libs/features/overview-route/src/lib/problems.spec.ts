@@ -192,7 +192,7 @@ describe('getProblems', () => {
         title: 'connect ECONNREFUSED 10.0.4.12:9200',
         details: ['Backing off'],
         count: 150,
-        targets: ['Search/index', 'Contacts/merge', 'Invoices/send'],
+        targets: ['Contacts/merge', 'Invoices/send', 'Search/index'],
       },
     ]);
     expect(filters(getProblems(sources)[0])).toEqual({
@@ -240,6 +240,23 @@ describe('getProblems', () => {
         }),
       }),
     ).toHaveLength(2);
+  });
+
+  it('keeps the first handler while similar counts move up and down', () => {
+    const first = (index: number, reindex: number, bulk: number) =>
+      rows({
+        attention: attention({
+          groups: [
+            group('backing-off', 'Search/index', index, [cause('refused')]),
+            group('backing-off', 'Search/reindex', reindex, [cause('refused')]),
+            group('backing-off', 'Search/warm', bulk, [cause('refused')]),
+          ],
+        }),
+      })[0]?.targets[0];
+
+    expect(first(50, 49, 48)).toBe('Search/index');
+    expect(first(47, 50, 49)).toBe('Search/index');
+    expect(first(50, 49, 500)).toBe('Search/warm');
   });
 
   it('puts handlers whose errors were not read into one row, unless the errors failed to load', () => {
