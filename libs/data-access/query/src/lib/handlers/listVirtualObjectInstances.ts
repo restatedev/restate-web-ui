@@ -15,7 +15,7 @@ import {
   quotedList,
   STATUS_BY_RANK,
   virtualObjectIdentityId,
-  waitingLockHoldersQuery,
+  waitingLockHolders,
   type VirtualObjectIdentity,
   type VirtualObjectPopulation,
 } from './virtualObjectInstances.js';
@@ -110,7 +110,7 @@ async function getRetainedPage(
   { status, sort = DEFAULT_SORT, cursor }: ListVirtualObjectInstancesArgs,
   objects?: VirtualObjectIdentity[],
 ): Promise<RetainedPage> {
-  const waitingLockHolders = waitingLockHoldersQuery(context, population);
+  const lockHolders = waitingLockHolders(context, population, status);
   const conditions = [
     ...(status ? [`status_rank = ${STATUS_BY_RANK.indexOf(status)}`] : []),
     ...(cursor ? [cursorCondition(sort, cursor)] : []),
@@ -121,7 +121,7 @@ async function getRetainedPage(
   const { rows: queues } = await context.query(
     `SELECT *
     FROM (
-    ${queuesQuery(population, waitingLockHolders, objects)}
+    ${queuesQuery(population, lockHolders, objects)}
     )${conditions ? `\n    WHERE limit_key IS NOT NULL OR (${conditions})` : ''}
     ORDER BY limit_key IS NULL ASC, ${order}
     LIMIT ${isSample ? SAMPLE_SIZE : PAGE_SIZE + 1}`,
@@ -141,7 +141,7 @@ async function getRetainedPage(
   const { rows } = await context.query(
     `SELECT *
     FROM (
-    ${instancesQuery(population, waitingLockHolders)}
+    ${instancesQuery(population, lockHolders)}
     )${conditions ? `\n    WHERE ${conditions}` : ''}
     ORDER BY ${order}
     LIMIT ${PAGE_SIZE + 1}`,

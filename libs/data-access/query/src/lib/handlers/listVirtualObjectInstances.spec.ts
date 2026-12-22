@@ -21,32 +21,45 @@ function createContext(
 const RANK =
   'CASE WHEN num_running > 0 THEN 5 WHEN num_inbox > 0 AND holder_backs_off = 1 THEN 4 WHEN num_paused > 0 THEN 3 WHEN num_suspended > 0 THEN 2 WHEN num_inbox > 0 THEN 1 ELSE 0 END';
 
+const RANK_WITHOUT_HOLDERS =
+  'CASE WHEN num_running > 0 THEN 5 WHEN num_paused > 0 THEN 3 WHEN num_suspended > 0 THEN 2 WHEN num_inbox > 0 THEN 1 ELSE 0 END';
+
 const INBOX =
   'num_inbox - CASE WHEN num_inbox > 0 AND holder_queue_id IS NOT NULL THEN 1 ELSE 0 END AS inbox';
 
 const lockHolders = (services: string) =>
   `SELECT id AS holder_queue_id, MAX(CASE WHEN status = 'backing-off' THEN 1 ELSE 0 END) AS holder_backs_off FROM sys_vqueues WHERE stage = 'inbox' AND has_lock = true AND target_service_name IN (${services}) GROUP BY id`;
 
-const vqueueRows = ({
-  services,
-  rank = RANK,
-  inbox = INBOX,
-  columns = '',
-  conditions = '',
-  limitKey = '',
-}: {
+interface Rows {
   services: string;
-  rank?: string;
-  inbox?: string;
   columns?: string;
   conditions?: string;
-  limitKey?: string;
-}) => `SELECT lock_name, scope, ${limitKey}${rank} AS status_rank, ${inbox}, last_enqueued_at${columns}
+}
+
+const metaRows = (
+  { services, conditions = '' }: Rows,
+  columns: string,
+) => `SELECT lock_name, scope, ${columns}
       FROM sys_vqueue_meta
-      LEFT JOIN (${lockHolders(services)}) ON id = holder_queue_id
       WHERE service_name IN (${services})
         AND lock_name IS NOT NULL
         AND num_inbox + num_running + num_suspended + num_paused + num_finished > 0${conditions}`;
+
+const vqueueRows = (
+  rows: Rows,
+) => `SELECT lock_name, scope, ${RANK} AS status_rank, ${INBOX}, last_enqueued_at${rows.columns ?? ''}
+      FROM (${lockHolders(rows.services)})
+      RIGHT JOIN (
+      ${metaRows(rows, 'id, limit_key, last_enqueued_at, num_inbox, num_running, num_suspended, num_paused')}
+      UNION ALL
+      SELECT NULL AS lock_name, NULL AS scope, NULL AS id, NULL AS limit_key, NULL AS last_enqueued_at, NULL AS num_inbox, NULL AS num_running, NULL AS num_suspended, NULL AS num_paused FROM (SELECT UNNEST(RANGE(0)))
+      ) ON holder_queue_id = id`;
+
+const vqueueRowsWithoutHolders = (rows: Rows) =>
+  metaRows(
+    rows,
+    `${RANK_WITHOUT_HOLDERS} AS status_rank, num_inbox AS inbox, last_enqueued_at${rows.columns ?? ''}`,
+  );
 
 const grouped = (rows: string) => `SELECT
         lock_name,
@@ -59,13 +72,12 @@ const grouped = (rows: string) => `SELECT
       )
       GROUP BY lock_name, scope`;
 
-const queues = (rows: Parameters<typeof vqueueRows>[0]) =>
-  vqueueRows({ ...rows, limitKey: 'limit_key, ' });
+const queues = (rows: Rows) => vqueueRows({ ...rows, columns: ', limit_key' });
 
-const unfiltered = (rows: Parameters<typeof vqueueRows>[0]) =>
-  `${vqueueRows({ ...rows, conditions: '\n        AND scope IS NULL' })}
+const unfiltered = (rows: Rows, toRows = vqueueRows) =>
+  `${toRows({ ...rows, conditions: '\n        AND scope IS NULL' })}
       UNION ALL
-      ${grouped(vqueueRows({ ...rows, conditions: '\n        AND scope IS NOT NULL' }))}`;
+      ${grouped(toRows({ ...rows, conditions: '\n        AND scope IS NOT NULL' }))}`;
 
 type Query = ReturnType<typeof createContext>['query'];
 const sqlOf = (query: Query) =>
@@ -318,8 +330,9 @@ describe('listVirtualObjectInstances', () => {
         .join(', ');
       const condition = `CASE WHEN ((scope IS NULL AND lock_name IN ('acme.Cart/a')) OR (scope, lock_name) IN (${pairs})) THEN 1 ELSE 0 END = 1`;
       expect(sqlOf(query)['virtual-objects/queues']).toContain(
-        queues({
+        vqueueRowsWithoutHolders({
           services: "'acme.Cart'",
+          columns: ', limit_key',
           conditions: `\n        AND ${condition}`,
         }),
       );
@@ -657,13 +670,53 @@ describe('listVirtualObjectInstances', () => {
     const onV2 = await queuesSql(new Set([QUERY_ENGINE_V2_DEFAULT_FEATURE]));
 
     expect(withoutTargetColumns).toContain(
-      "LEFT JOIN (SELECT id AS holder_queue_id, MAX(CASE WHEN status = 'backing-off' THEN 1 ELSE 0 END) AS holder_backs_off FROM sys_vqueues WHERE stage = 'inbox' AND has_lock = true GROUP BY id) ON id = holder_queue_id",
+      "FROM (SELECT id AS holder_queue_id, MAX(CASE WHEN status = 'backing-off' THEN 1 ELSE 0 END) AS holder_backs_off FROM sys_vqueues WHERE stage = 'inbox' AND has_lock = true GROUP BY id)",
     );
     expect(onV2).toContain(
-      "LEFT JOIN (SELECT vqueue_id AS holder_queue_id, MAX(CASE WHEN status = 'backing-off' THEN 1 ELSE 0 END) AS holder_backs_off FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND has_lock = true GROUP BY vqueue_id) ON id = holder_queue_id",
+      "FROM (SELECT vqueue_id AS holder_queue_id, MAX(CASE WHEN status = 'backing-off' THEN 1 ELSE 0 END) AS holder_backs_off FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND has_lock = true GROUP BY vqueue_id)",
     );
     expect(withoutTargetColumns).not.toMatch(/\bIN \(SELECT/);
+    expect(withoutTargetColumns).toContain('UNNEST(RANGE(0))');
+    expect(onV2).not.toContain('UNNEST');
   });
+
+  it.each([
+    ['idle', 0],
+    ['suspended', 2],
+    ['paused', 3],
+    ['running', 5],
+  ] as const)(
+    'finds %s instances without the lock holders',
+    async (status, rank) => {
+      const { context, query } = createContext({
+        'virtual-objects/queues': [
+          { ...instanceRow('Cart/1', { scope: 'eu' }), limit_key: 'gold' },
+        ],
+      });
+      await listVirtualObjectInstances.call(context, {
+        services: ['Cart'],
+        status,
+      });
+
+      const rows = { services: "'Cart'" };
+      const order =
+        'last_enqueued_at DESC NULLS LAST, lock_name ASC, scope ASC NULLS FIRST\n    LIMIT 251';
+      expect(sqlOf(query)).toMatchObject({
+        'virtual-objects/queues': `SELECT *
+    FROM (
+    ${vqueueRowsWithoutHolders({ ...rows, columns: ', limit_key' })}
+    )
+    WHERE limit_key IS NOT NULL OR (status_rank = ${rank})
+    ORDER BY limit_key IS NULL ASC, ${order}`,
+        'virtual-objects/instances': `SELECT *
+    FROM (
+    ${unfiltered(rows, vqueueRowsWithoutHolders)}
+    )
+    WHERE status_rank = ${rank}
+    ORDER BY ${order}`,
+      });
+    },
+  );
 
   it('sends no query without services', async () => {
     const { context, query } = createContext({});
