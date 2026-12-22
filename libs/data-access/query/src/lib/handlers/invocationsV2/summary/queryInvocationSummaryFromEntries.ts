@@ -78,10 +78,8 @@ export async function queryInvocationSummaryFromEntries(
     statuses ?? (view === 'live-stages' ? LIVE_INVOCATION_STATUSES : undefined);
   const { entries, ...entryFilters } = await queryEntryFilterClauses(
     context,
-    mode,
     filters,
     readStatuses,
-    'v',
     context.features,
   );
   const invocationStatusFilters = invocationStatusSemiJoinFilters(
@@ -176,8 +174,7 @@ export async function queryInvocationSummaryFromEntries(
     }
   }
 
-  const countsArePartial =
-    mode.type === 'sampled' || Boolean(partial ?? entryFilters.partial);
+  const countsArePartial = mode.type === 'sampled' || Boolean(partial);
   const stageDefinitions = SERVICE_STAGE_BUCKETS.filter((definition) =>
     stages.some((stage) => stage === definition.key),
   );

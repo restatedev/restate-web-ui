@@ -1,7 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { FilterItem } from '@restate/data-access-admin-api-spec';
-import { getInvocationIds } from '../../getInvocationIds.js';
-import type { QueryContext } from '../../shared.js';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
 const V1_FEATURES = [
@@ -77,36 +74,6 @@ describe('Deployment filter', () => {
     },
   );
 
-  it('leaves first attempts on the deployment out of "is not"', async () => {
-    respondWithFirstAttempts(['inv_1', 'inv_2'], ['inv_1']);
-    await post(
-      '/v2/invocations/summary',
-      { filters: [deployment('NOT_IN'), statuses('running')], ...COUNT },
-      headers([]),
-    );
-
-    expect(sql).toMatchInlineSnapshot(`
-      [
-        "SELECT v.entry_id
-            FROM sys_vqueues v
-            WHERE v.stage = 'running'
-              AND v.deployment IS NULL
-            LIMIT 5001",
-        "SELECT v.entry_id
-            FROM sys_vqueue_entry_status v
-            WHERE v.entry_id IN ('inv_1', 'inv_2')
-              AND v.deployment IN ('dp_1')",
-        "SELECT
-              COUNT(1) AS count
-            FROM sys_vqueues v
-            WHERE v.entry_kind = 'invocation'
-              AND v.stage = 'running'
-              AND (v.deployment NOT IN ('dp_1') OR v.deployment IS NULL)
-              AND v.entry_id NOT IN ('inv_1')",
-      ]
-    `);
-  });
-
   it('skips the lookup when no selected status is running', async () => {
     await post(
       '/v2/invocations/summary',
@@ -161,132 +128,27 @@ describe('Deployment filter', () => {
     `);
   });
 
-  it('combines with a handler filter on 1.8.1 without scanning past the sample', async () => {
-    respondWithFirstAttempts(['inv_1'], ['inv_1']);
-    const response = await post(
-      '/v2/invocations',
-      {
-        filters: [
-          deployment('IN'),
-          statuses('running'),
-          {
-            field: 'target_handler_name',
-            type: 'STRING_LIST',
-            operation: 'IN',
-            value: ['run'],
-          },
-        ],
-        mode: { type: 'sampled', sampleSize: 1_000_000 },
-      },
-      headers([]),
-    );
-
-    expect(lastStatement()).toMatchInlineSnapshot(`
-      "SELECT
-              v.entry_id AS id
-            FROM sys_vqueues v
-            WHERE v.stage = 'running'
-              AND (v.deployment IN ('dp_1') OR v.entry_id IN ('inv_1'))
-              AND v.entry_id IN (
-                SELECT ss.id
-                FROM (SELECT id, status, target_handler_name FROM sys_invocation_status LIMIT 1000000) ss
-                WHERE ss.target_handler_name IN ('run')
-                  AND ss.status IN ('invoked')
-                LIMIT 100000
-              )
-            LIMIT 250"
-    `);
-    expect(await response.json()).toMatchObject({
-      mode: 'sampled',
-      isPartial: true,
-      sample: { sampleSize: 1_000_000 },
-    });
-  });
-
-  describe('with more first attempts than it looks up', () => {
-    const tooMany = Array.from({ length: 5_001 }, (_, index) => `inv_${index}`);
-    const lookups = () =>
-      sql.filter((statement) => statement.includes('v.entry_id IN ('));
-
-    it('keeps an exact count exact by reading entry status', async () => {
-      respondWithFirstAttempts(tooMany, []);
-      const response = await post(
+  it.each([
+    ['is not', 'NOT_IN', ['inv_1']],
+    [
+      'is, with more than 5,000 first attempts',
+      'IN',
+      Array.from({ length: 5_001 }, (_, index) => `inv_${index}`),
+    ],
+  ] as const)(
+    'reads entry status on V1 when the deployment %s',
+    async (_, operation, firstAttempts) => {
+      respondWithFirstAttempts([...firstAttempts], ['inv_1']);
+      await post(
         '/v2/invocations/summary',
-        { filters: [deployment('NOT_IN'), statuses('running')], ...COUNT },
+        { filters: [deployment(operation), statuses('running')], ...COUNT },
         headers([]),
       );
 
-      expect(lookups()).toEqual([]);
-      expect(lastStatement()).toMatchInlineSnapshot(`
-        "SELECT
-                COUNT(1) AS count
-              FROM sys_vqueue_entry_status v
-              WHERE v.entry_kind = 'invocation'
-                AND v.stage = 'running'
-                AND (v.deployment NOT IN ('dp_1') OR v.deployment IS NULL)"
-      `);
-      expect(await response.json()).toMatchObject({ isPartial: false });
-    });
-
-    it('never selects calls on the excluded deployment for a bulk action', async () => {
-      const statements: string[] = [];
-      await getInvocationIds.call(
-        {
-          features: new Set<string>(),
-          async query(statement: string, id: string) {
-            statements.push(statement.trim());
-            return {
-              rows:
-                id === 'invocations-v2/first-attempt-entries'
-                  ? tooMany.map((entry_id) => ({ entry_id }))
-                  : [],
-            };
-          },
-        } as unknown as QueryContext,
-        {
-          filters: [
-            deployment('NOT_IN'),
-            statuses('running'),
-            {
-              field: 'num_errors',
-              type: 'NUMBER',
-              operation: 'GREATER_THAN',
-              value: 0,
-            },
-          ] as FilterItem[],
-        },
-      );
-
-      expect(statements).toHaveLength(2);
-      expect(statements[1]).toMatchInlineSnapshot(`
-        "SELECT
-                v.entry_id AS id,
-                v.created_at AS created_at
-              FROM sys_vqueue_entry_status v
-              WHERE v.stage = 'running'
-                AND (v.deployment NOT IN ('dp_1') OR v.deployment IS NULL)
-                AND v.num_errors > 0
-              ORDER BY v.created_at ASC NULLS LAST
-              LIMIT 1000"
-      `);
-    });
-
-    it('keeps a sampled read bounded and partial', async () => {
-      respondWithFirstAttempts(tooMany, []);
-      const response = await post(
-        '/v2/invocations',
-        {
-          filters: [deployment('IN'), statuses('running')],
-          mode: { type: 'sampled', sampleSize: 1_000_000 },
-        },
-        headers([]),
-      );
-
-      expect(lookups()).toHaveLength(5);
-      expect(lastStatement()).toContain('FROM sys_vqueues v');
-      expect(await response.json()).toMatchObject({ isPartial: true });
-    });
-  });
+      expect(lastStatement()).toContain('FROM sys_vqueue_entry_status v');
+      expect(lastStatement()).not.toContain('entry_id');
+    },
+  );
 
   it('reads the deployment from entry status on V2', async () => {
     await post(

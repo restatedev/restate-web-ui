@@ -97,15 +97,12 @@ scans the whole stage instead of `LIMIT S` rows.
 and the physical column names per table.
 
 V1 fills `sys_vqueues.deployment` only when an entry leaves the running stage,
-so a running call in its first attempt has NULL there. When a deployment filter
-reads the running stage, `queryEntryFilterClauses` first selects those entries
-(at most 5,000), looks their deployment up by ID in `sys_vqueue_entry_status`, and adds the matches to the filter:
-`(v.deployment IN (…) OR v.entry_id IN (…))`, or `AND v.entry_id NOT IN (…)` for
-"is not". Scanning `sys_vqueue_entry_status` instead gives the same rows, but V1
-can't skip its finished entries. With more than 5,000 first attempts an exact
-read does scan it, because a bulk action on "is not" must not take calls on the
-excluded deployment; a sampled read stays partial. The drained deployments query
-still reads that table.
+so a running call in its first attempt has NULL there. When "deployment is X"
+reads the running stage, `queryEntryFilterClauses` selects those entries (at most
+5,000), looks them up by ID in `sys_vqueue_entry_status`, and adds the matches:
+`(v.deployment IN (…) OR v.entry_id IN (…))`. "Is not", or more first attempts,
+reads `sys_vqueue_entry_status` instead: the same rows, but V1 can't skip its
+finished entries. The drained deployments query reads that table too.
 
 Backoffs (`num_errors`) counts how often an entry went back to the inbox after
 a transient error, the invocation page's Backoffs plus a backoff in progress.

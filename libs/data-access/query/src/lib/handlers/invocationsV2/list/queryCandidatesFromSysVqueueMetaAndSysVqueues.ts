@@ -44,12 +44,10 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
     query.statuses,
     'vm',
   );
-  const { entries, ...entryFilters } = await queryEntryFilterClauses(
+  const { entries, clauses: filterClauses } = await queryEntryFilterClauses(
     context,
-    mode,
     query.filters,
     query.statuses,
-    'v',
   );
   const semiJoin = vqueueMetaSemiJoin(
     `v.${entries.queueId}`,
@@ -63,7 +61,7 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
     : undefined;
   const entryPredicates = [
     ...statusPredicates,
-    ...entryFilters.clauses,
+    ...filterClauses,
     ...sortBoundClauses(query, sortColumn),
   ];
   const orderBy =
@@ -95,11 +93,10 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
     return { rows, mode: readMode };
   }
 
-  const [candidates, queuesPartial] = await Promise.all([
+  const [candidates, partial] = await Promise.all([
     candidatesPromise,
     vqueueMetaSemiJoinPartial(context, queuePredicates),
   ]);
-  const partial = queuesPartial ?? entryFilters.partial;
 
   return {
     rows: candidates.rows,

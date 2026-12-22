@@ -39,12 +39,10 @@ export async function queryCandidatesFromSysVqueues(
   rows: InvocationCandidateRow[];
   partial?: VqueueListPartialResult;
 }> {
-  const { entries, ...entryFilters } = await queryEntryFilterClauses(
+  const { entries, clauses: filterClauses } = await queryEntryFilterClauses(
     context,
-    mode,
     query.filters,
     query.statuses,
-    'v',
     context.features,
   );
   const statusPredicates = vqueueStatusPredicates(query.statuses, 'v');
@@ -61,7 +59,7 @@ export async function queryCandidatesFromSysVqueues(
   const readMode = semiJoinReadMode(context, mode, semiJoin);
   const clauses = [
     ...statusPredicates,
-    ...entryFilters.clauses,
+    ...filterClauses,
     ...(semiJoin ? [semiJoin] : []),
     ...sortBoundClauses(query, sortColumn),
   ];
@@ -93,7 +91,7 @@ export async function queryCandidatesFromSysVqueues(
     return { rows };
   }
 
-  const [candidates, semiJoinPartial] = await Promise.all([
+  const [candidates, partial] = await Promise.all([
     candidatesPromise,
     invocationStatusSemiJoinPartial(
       context,
@@ -101,6 +99,5 @@ export async function queryCandidatesFromSysVqueues(
       query.statuses,
     ),
   ]);
-  const partial = semiJoinPartial ?? entryFilters.partial;
   return { rows: candidates.rows, ...(partial && { partial }) };
 }

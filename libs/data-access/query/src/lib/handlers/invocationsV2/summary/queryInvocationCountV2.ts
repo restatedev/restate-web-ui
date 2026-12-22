@@ -64,10 +64,8 @@ async function queryCountFromSysVqueues(
 ): Promise<InvocationCountResult> {
   const { entries, ...entryFilters } = await queryEntryFilterClauses(
     context,
-    mode,
     query.filters,
     query.statuses,
-    'v',
     context.features,
   );
   const semiJoin = invocationStatusSemiJoin(
@@ -108,8 +106,7 @@ async function queryCountFromSysVqueues(
   ]);
   return {
     count: Number(rows[0]?.count ?? 0),
-    isPartial:
-      mode.type === 'sampled' || Boolean(partial ?? entryFilters.partial),
+    isPartial: mode.type === 'sampled' || Boolean(partial),
   };
 }
 
@@ -125,10 +122,8 @@ async function queryCountFromSysVqueueMetaAndSysVqueues(
   );
   const { entries, ...entryFilters } = await queryEntryFilterClauses(
     context,
-    mode,
     query.filters,
     query.statuses,
-    'v',
   );
   const queueId = `v.${entries.queueId}`;
   const unboundedSemiJoin = vqueueMetaSemiJoin(queueId, queuePredicates);
@@ -162,8 +157,7 @@ async function queryCountFromSysVqueueMetaAndSysVqueues(
   ]);
   return {
     count: Number(rows[0]?.count ?? 0),
-    isPartial:
-      readMode.type === 'sampled' || Boolean(partial ?? entryFilters.partial),
+    isPartial: readMode.type === 'sampled' || Boolean(partial),
     mode: readMode,
   };
 }
