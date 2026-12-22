@@ -713,7 +713,7 @@ describe('getInvocationIds SQL', () => {
                 SELECT ss.id
                 FROM sys_invocation_status ss
                 WHERE ss.target_handler_name = 'run'
-                  AND ss.status <> 'completed'
+                  AND ss.status IN ('invoked')
                 LIMIT 100000
               )
             ORDER BY v.created_at ASC NULLS LAST
@@ -724,7 +724,7 @@ describe('getInvocationIds SQL', () => {
               SELECT ss.id
               FROM sys_invocation_status ss
               WHERE ss.target_handler_name = 'run'
-                AND ss.status <> 'completed'
+                AND ss.status IN ('invoked')
               LIMIT 100001
             ) limited_invocations",
       ]
@@ -772,7 +772,7 @@ describe('getInvocationIds SQL', () => {
                 SELECT ss.id
                 FROM sys_invocation_status ss
                 WHERE ss.target_handler_name = 'run'
-                  AND ss.status <> 'completed'
+                  AND ss.status IN ('invoked')
                 LIMIT 100000
               )
             ORDER BY v.created_at ASC NULLS LAST
@@ -783,7 +783,7 @@ describe('getInvocationIds SQL', () => {
               SELECT ss.id
               FROM sys_invocation_status ss
               WHERE ss.target_handler_name = 'run'
-                AND ss.status <> 'completed'
+                AND ss.status IN ('invoked')
               LIMIT 100001
             ) limited_invocations",
         "SELECT

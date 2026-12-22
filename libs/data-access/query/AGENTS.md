@@ -20,7 +20,7 @@ Ask `uiFeatures.ts`, never the version number. Older servers only have to keep w
 | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
 | Details of known invocations                                 | `sys_invocation WHERE id IN (…)`. Never scan it: it is a join over the whole history         |
 | The live status of known invocations                         | `sys_vqueue_entry_status WHERE entry_id IN (…)`, mapped with `getInvocationStatusFromVqueue` |
-| Live invocations                                             | `vqueueEntriesTable(features)` with the stages you want                                      |
+| Live invocations                                             | `vqueueEntriesTable(features, filters)` with the stages you want                             |
 | Filters entries don't have (key, caller, idempotency key, …) | `sys_invocation_status`. `invocationListFields.ts` says which table has which field          |
 | Counts                                                       | `sys_*_stats`, then the `num_*` counters of `sys_vqueue_meta`, then a count                  |
 

@@ -7,6 +7,7 @@ import {
 import { INVOCATION_STATUS_DEFINITIONS } from '../../../invocationStatuses.js';
 import {
   INVOCATION_STAGE_COLUMNS_FEATURE,
+  VQUEUES_DISABLED_FEATURE,
   VQUEUE_TARGET_COLUMNS_FEATURE,
 } from '../../../uiFeatures.js';
 import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.js';
@@ -62,6 +63,7 @@ export function createQueryPlanFromSysVqueues(
   );
   const needsEntryStatuses =
     !features?.has(INVOCATION_STAGE_COLUMNS_FEATURE) &&
+    !features?.has(VQUEUES_DISABLED_FEATURE) &&
     requiresVqueueStatuses(statuses, features);
   const readsInvocationStatus =
     filtersEntriesLack.length > 0 &&

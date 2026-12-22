@@ -625,7 +625,7 @@ describe('POST /query/v2/invocations', () => {
                   WHERE ss.target_service_name IN ('myService')
                     AND ss.target_handler_name IN ('longPass')
                     AND ss.scope = 'global'
-                    AND ss.status <> 'completed'
+                    AND ss.status IN ('invoked')
                   LIMIT 100000
                 )
               ORDER BY v.created_at DESC NULLS LAST
@@ -638,11 +638,65 @@ describe('POST /query/v2/invocations', () => {
                 WHERE ss.target_service_name IN ('myService')
                   AND ss.target_handler_name IN ('longPass')
                   AND ss.scope = 'global'
-                  AND ss.status <> 'completed'
+                  AND ss.status IN ('invoked')
                 LIMIT 100001
               ) limited_invocations",
         ]
       `);
+    });
+
+    it('looks up only invocations stored with a picked status', async () => {
+      const storedStatus = async (value: string[]) => {
+        sql.length = 0;
+        await post('/v2/invocations', {
+          filters: [
+            { field: 'status', type: 'STRING_LIST', operation: 'IN', value },
+            {
+              field: 'target_handler_name',
+              type: 'STRING_LIST',
+              operation: 'IN',
+              value: ['longPass'],
+            },
+          ],
+        });
+        return sql.map((query) => query.match(/ss\.status .*/)?.[0]);
+      };
+
+      expect(await storedStatus(['new', 'running', 'ready'])).toEqual([
+        "ss.status IN ('inboxed', 'invoked')",
+        "ss.status IN ('inboxed', 'invoked')",
+      ]);
+      expect(await storedStatus(['new', 'yielded'])).toEqual([
+        "ss.status <> 'completed'",
+        "ss.status <> 'completed'",
+      ]);
+    });
+
+    it('reads invocation status for invocation filters when VQueues are disabled', async () => {
+      await post(
+        '/v2/invocations',
+        {
+          filters: [
+            {
+              field: 'status',
+              type: 'STRING_LIST',
+              operation: 'IN',
+              value: ['running'],
+            },
+            {
+              field: 'target_handler_name',
+              type: 'STRING_LIST',
+              operation: 'IN',
+              value: ['longPass'],
+            },
+          ],
+        },
+        { 'x-restate-features': 'vqueues.disabled' },
+      );
+
+      expect(sql).toHaveLength(1);
+      expect(sql[0]).toContain('FROM sys_invocation_status');
+      expect(sql[0]).toContain("status IN ('invoked')");
     });
 
     it('reports a semi-join that reaches its bound as partial', async () => {
@@ -758,7 +812,7 @@ describe('POST /query/v2/invocations', () => {
                   SELECT ss.id
                   FROM sys_invocation_status ss
                   WHERE ss.target_handler_name IN ('run')
-                    AND ss.status <> 'completed'
+                    AND ss.status IN ('invoked')
                   LIMIT 100000
                 )
               ORDER BY v.created_at DESC NULLS LAST
@@ -769,7 +823,7 @@ describe('POST /query/v2/invocations', () => {
                 SELECT ss.id
                 FROM sys_invocation_status ss
                 WHERE ss.target_handler_name IN ('run')
-                  AND ss.status <> 'completed'
+                  AND ss.status IN ('invoked')
                 LIMIT 100001
               ) limited_invocations",
           "SELECT
@@ -1589,7 +1643,7 @@ describe('POST /query/v2/invocations', () => {
                   SELECT ss.id
                   FROM sys_invocation_status ss
                   WHERE ss.target_handler_name IN ('run')
-                    AND ss.status <> 'completed'
+                    AND ss.status IN ('invoked')
                   LIMIT 100000
                 )
               ORDER BY v.created_at DESC NULLS LAST
@@ -1600,7 +1654,7 @@ describe('POST /query/v2/invocations', () => {
                 SELECT ss.id
                 FROM sys_invocation_status ss
                 WHERE ss.target_handler_name IN ('run')
-                  AND ss.status <> 'completed'
+                  AND ss.status IN ('invoked')
                 LIMIT 100001
               ) limited_invocations",
           "SELECT
@@ -1874,7 +1928,7 @@ describe('POST /query/v2/invocations', () => {
                   SELECT ss.id
                   FROM sys_invocation_status ss
                   WHERE ss.target_handler_name = 'longPass'
-                    AND ss.status <> 'completed'
+                    AND ss.status IN ('invoked')
                   LIMIT 100000
                 )
               ORDER BY v.created_at DESC NULLS LAST
@@ -1885,7 +1939,7 @@ describe('POST /query/v2/invocations', () => {
                 SELECT ss.id
                 FROM sys_invocation_status ss
                 WHERE ss.target_handler_name = 'longPass'
-                  AND ss.status <> 'completed'
+                  AND ss.status IN ('invoked')
                 LIMIT 100001
               ) limited_invocations",
         ]

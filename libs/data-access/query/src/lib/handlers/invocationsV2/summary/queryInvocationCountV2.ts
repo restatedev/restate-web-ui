@@ -22,7 +22,6 @@ import { invocationStatusSampleColumns } from '../list/invocationStatusPlan.js';
 import {
   invocationStatusSemiJoin,
   invocationStatusSemiJoinPartial,
-  selectsOnlyLiveStatuses,
 } from '../list/invocationStatusSemiJoin.js';
 import {
   readModeOfSources,
@@ -62,10 +61,9 @@ async function queryCountFromSysVqueues(
   mode: ResolvedInvocationModeV2,
 ): Promise<InvocationCountResult> {
   const entries = vqueueEntriesTable(context.features, query.filters);
-  const onlyLive = selectsOnlyLiveStatuses(query.statuses);
   const semiJoin = invocationStatusSemiJoin(
     query.invocationStatusFilters,
-    onlyLive,
+    query.statuses,
     'v',
     '        ',
   );
@@ -93,7 +91,7 @@ async function queryCountFromSysVqueues(
       : invocationStatusSemiJoinPartial(
           context,
           query.invocationStatusFilters,
-          onlyLive,
+          query.statuses,
         ),
   ]);
   return {

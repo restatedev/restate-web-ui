@@ -503,7 +503,7 @@ describe('Backoffs filter', () => {
                 SELECT ss.id
                 FROM sys_invocation_status ss
                 WHERE ss.target_service_key = 'order-7'
-                  AND ss.status <> 'completed'
+                  AND ss.status IN ('invoked')
                 LIMIT 100000
               )
             ORDER BY v.created_at DESC NULLS LAST
@@ -514,7 +514,7 @@ describe('Backoffs filter', () => {
               SELECT ss.id
               FROM sys_invocation_status ss
               WHERE ss.target_service_key = 'order-7'
-                AND ss.status <> 'completed'
+                AND ss.status IN ('invoked')
               LIMIT 100001
             ) limited_invocations",
       ]
@@ -564,7 +564,7 @@ describe('Backoffs filter', () => {
                 SELECT ss.id
                 FROM sys_invocation_status ss
                 WHERE ss.target_service_key = 'order-7'
-                  AND ss.status <> 'completed'
+                  AND ss.status IN ('invoked')
                 LIMIT 100000
               )",
         "SELECT
@@ -573,7 +573,7 @@ describe('Backoffs filter', () => {
               SELECT ss.id
               FROM sys_invocation_status ss
               WHERE ss.target_service_key = 'order-7'
-                AND ss.status <> 'completed'
+                AND ss.status IN ('invoked')
               LIMIT 100001
             ) limited_invocations",
       ]
@@ -658,7 +658,7 @@ describe('Backoffs filter', () => {
                 FROM sys_invocation_status ss
                 WHERE ss.target_service_name IN ('Builds')
                   AND ss.target_handler_name IN ('build')
-                  AND ss.status <> 'completed'
+                  AND ss.status IN ('invoked')
                 LIMIT 100000
               )
             LIMIT 250",
@@ -669,7 +669,7 @@ describe('Backoffs filter', () => {
               FROM sys_invocation_status ss
               WHERE ss.target_service_name IN ('Builds')
                 AND ss.target_handler_name IN ('build')
-                AND ss.status <> 'completed'
+                AND ss.status IN ('invoked')
               LIMIT 100001
             ) limited_invocations",
         "SELECT

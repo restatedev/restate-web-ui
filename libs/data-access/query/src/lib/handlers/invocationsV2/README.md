@@ -23,7 +23,7 @@ invocation status rather than hiding an existing invocation.
 | Request requiring invocation-status filters/sort     | `sys_invocation_status [status + filters] [ORDER BY created_at/transitioned_at] LIMIT N`                                                                                                        |
 | Entire request available from VQueues                | `[stage/status-pruned] sys_vqueues [filters] [ORDER BY created_at/transitioned_at] LIMIT N`; omitted statuses means all VQueue entries                                                          |
 | Granular live statuses plus queue metadata filter    | `sys_vqueues WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service/scope/limit-key + counters LIMIT 100K) ... LIMIT N`                                                                      |
-| Backoffs plus filters only invocation status has     | `sys_vqueues [stage/status] [entry filters] AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <those filters> [AND status <> 'completed'] LIMIT 100K) ... LIMIT N`                    |
+| Backoffs plus filters only invocation status has     | `sys_vqueues [stage/status] [entry filters] AND entry_id IN (SELECT id FROM sys_invocation_status WHERE <those filters> [AND status IN (<stored statuses>)] LIMIT 100K) ... LIMIT N`            |
 | Granular live statuses plus other invocation filters | With stage columns, `sys_invocation_status WHERE effective_status IN (...)`. Without them, the semi-join above for the live statuses, merged with `sys_invocation_status` for the finished ones |
 
 Candidate plans are named by their physical source: `sys_invocation_status`,
@@ -120,8 +120,9 @@ The subquery also repeats the queue attributes both tables have (service,
 scope, limit key, VQueue), so Backoffs with a service and a handler reads only
 that service's invocations. Backoffs with only filters queue metadata has keeps
 the metadata semi-join. When every picked status is live, the subquery and its
-count also skip finished invocations (`ss.status <> 'completed'`), so completed
-history doesn't use up the bound. An invocation ID skips the population read,
+count also match the stored status (`ss.status IN ('invoked')` for Running and
+Backing off, `ss.status <> 'completed'` when Yielded is picked, which has no
+stored status), so other invocations don't use up the bound. An invocation ID skips the population read,
 so one point read of `sys_vqueue_entry_status` for those IDs checks Backoffs,
 and the list, the count, the summary and batch actions get only the IDs that
 match (`withIdsMatchingEntryFilters`). On 1.8.1, whose entries lack the target

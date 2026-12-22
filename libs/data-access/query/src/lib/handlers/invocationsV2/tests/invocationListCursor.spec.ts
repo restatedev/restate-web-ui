@@ -387,7 +387,7 @@ describe('POST /query/v2/invocations after a cursor', () => {
                 SELECT ss.id
                 FROM sys_invocation_status ss
                 WHERE ss.target_handler_name IN ('run')
-                  AND ss.status <> 'completed'
+                  AND ss.status IN ('invoked')
                 LIMIT 100000
               )
               AND v.created_at <= '2026-01-01T00:00:05.000Z'
@@ -399,7 +399,7 @@ describe('POST /query/v2/invocations after a cursor', () => {
               SELECT ss.id
               FROM sys_invocation_status ss
               WHERE ss.target_handler_name IN ('run')
-                AND ss.status <> 'completed'
+                AND ss.status IN ('invoked')
               LIMIT 100001
             ) limited_invocations",
       ]
