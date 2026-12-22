@@ -68,13 +68,14 @@ export function IssueBadge({
           <div className="flex flex-col pt-1">
             {issues.map((issue, i) => {
               const href =
-                issue.kind === 'sla' && issue.status
+                issue.href ??
+                (issue.kind === 'sla' && issue.status
                   ? toServiceStatusInvocationsHref(
                       baseUrl,
                       serviceName,
                       issue.status,
                     )
-                  : undefined;
+                  : undefined);
               const content = (
                 <>
                   <span

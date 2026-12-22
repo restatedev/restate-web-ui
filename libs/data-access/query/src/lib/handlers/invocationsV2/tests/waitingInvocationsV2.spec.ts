@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
 const asOf = '2026-01-01T00:10:00.000Z';
@@ -17,7 +17,6 @@ const due = {
   queue_id: 'vq_l1',
   queue_scope: 'eu',
   due: '3',
-  recently_due: '1',
   oldest_due_at: oldest,
 };
 const lock = {
@@ -29,8 +28,13 @@ const lock = {
 
 describe('POST /query/v2/invocations/waiting', () => {
   const { sql, post, setResponder } = createInvocationV2QueryTestHarness();
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(asOf);
+  });
   const waiting = async () =>
-    (await post('/v2/invocations/waiting', { asOf })).json();
+    (await post('/v2/invocations/waiting', {})).json();
+
   it('counts only due invocation entries and follows the exact lock in its scope', async () => {
     setResponder((statement) => {
       if (statement.includes('FROM sys_scheduler'))
@@ -53,7 +57,6 @@ describe('POST /query/v2/invocations/waiting', () => {
       {
         service: 'Ledger',
         due: 3,
-        recentlyDue: 1,
         oldestDueAt: oldest,
         blocked: [
           {
@@ -61,7 +64,6 @@ describe('POST /query/v2/invocations/waiting', () => {
             queueId: 'vq_l1',
             scope: 'eu',
             invocations: 3,
-            recentlyDue: 1,
             oldestDueAt: oldest,
             holder: {
               id: 'inv_eu',
@@ -73,20 +75,12 @@ describe('POST /query/v2/invocations/waiting', () => {
         ],
       },
     ]);
-    expect(sql[0]).toContain("WHERE status = 'blocked' LIMIT 10001");
-    expect(sql[1]).toContain(
-      "WHERE stage = 'inbox' AND entry_kind = 'invocation' AND next_at <= '2026-01-01T00:10:00.000Z'",
-    );
-    expect(sql[1]).toContain(
-      "CASE WHEN vqueue_id IN ('vq_l1') THEN vqueue_id END",
-    );
-    expect(sql[1]).toContain(
-      'CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END',
-    );
-    expect(sql[3]).toContain(
-      "WHERE entry_id IN ('inv_eu') AND has_lock = TRUE AND entry_kind = 'invocation'",
-    );
-    expect(sql.join(' ')).not.toContain('num_inbox');
+    expect(sql.map((statement) => statement.replace(/\s+/g, ' '))).toEqual([
+      "SELECT id, blocked_on, blocked_on_json FROM sys_scheduler WHERE status = 'blocked' LIMIT 10001",
+      "SELECT target_service_name AS service_name, CASE WHEN vqueue_id IN ('vq_l1') THEN vqueue_id END AS queue_id, MIN(scope) AS queue_scope, COUNT(1) AS due, MIN(CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END) AS oldest_due_at FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND status IN ('new', 'scheduled', 'ready', 'yielded') AND entry_kind = 'invocation' AND next_at <= '2026-01-01T00:10:00.000Z' GROUP BY target_service_name, queue_id",
+      "SELECT scope, lock_name, acquired_at, acquired_by FROM sys_locks WHERE lock_name IN ('Ledger/acct') LIMIT 10001",
+      "SELECT entry_id, target_service_name, target_handler_name, status FROM sys_vqueue_entry_status WHERE entry_id IN ('inv_eu') AND has_lock = TRUE AND entry_kind = 'invocation'",
+    ]);
   });
 
   it('separates rules, queues and unattributed entries without reusing the service age', async () => {
@@ -162,11 +156,4 @@ describe('POST /query/v2/invocations/waiting', () => {
       expect(sql[1]).not.toContain("'vq_10000'");
     },
   );
-
-  it('rejects invalid snapshots before querying', async () => {
-    expect(
-      (await post('/v2/invocations/waiting', { asOf: 'bad' })).status,
-    ).toBe(400);
-    expect(sql).toEqual([]);
-  });
 });

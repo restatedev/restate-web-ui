@@ -161,13 +161,17 @@ function ServiceCompletionsRow({
 export function CompletedTimelineCard({
   className,
   asOf,
+  isDeferred,
 }: {
   className?: string;
   asOf: string;
+  isDeferred: boolean;
 }) {
   const { baseUrl, linkParams } = useOverviewContext();
   const navigate = useNavigate();
-  const timeline = useCompletedTimeline(asOf);
+  const [isRequested, setIsRequested] = useState(false);
+  const isWaiting = isDeferred && !isRequested;
+  const timeline = useCompletedTimeline(asOf, !isWaiting);
   const [view, setView] = useState<CompletedView>('time');
   const [showsAllServices, setShowsAllServices] = useState(false);
   const [hiddenOutcomes, setHiddenOutcomes] = useState<
@@ -318,6 +322,17 @@ export function CompletedTimelineCard({
         <div className="flex min-h-52 flex-auto flex-col gap-2 px-3 pt-2 pb-3">
           {timeline.isError ? (
             <ErrorBanner error={timeline.error} className="m-1" />
+          ) : isWaiting && isPending ? (
+            <div className="flex flex-auto flex-col items-center justify-center gap-2 px-4 text-xs text-muted">
+              Reading this many completions can be slow.
+              <Button
+                size="xs"
+                variant="secondary"
+                onClick={() => setIsRequested(true)}
+              >
+                Load chart
+              </Button>
+            </div>
           ) : isPending ? (
             <Skeleton shape="block" className="m-1 h-44 w-auto" />
           ) : isEmpty ? (

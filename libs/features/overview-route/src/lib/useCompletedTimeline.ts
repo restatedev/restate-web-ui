@@ -1,27 +1,38 @@
 import { useMemo, useState } from 'react';
+import { keepPreviousData } from '@tanstack/react-query';
+import { getOverviewRefreshMeta } from '@restate/data-access-admin-api';
 import { useCompletedInvocationsTimelineV2 } from '@restate/data-access-admin-api-hooks';
 import {
   buildCompletedTimelineRows,
   coversCompletedTimelineWindow,
+  getCompletedTimelineEnd,
   getCompletedTimelineWindow,
   sumCompletedTimeline,
   type CompletedTimelineRange,
 } from './completedTimeline';
+import { getProblemsRefetchInterval } from './overviewPolling';
 
-export function useCompletedTimeline(asOf: string) {
+export function useCompletedTimeline(asOf: string, enabled: boolean) {
   const [range, setRange] = useState<CompletedTimelineRange>('PT1H');
+  const end = getCompletedTimelineEnd(range, Date.parse(asOf));
   const window = useMemo(
-    () => getCompletedTimelineWindow(range, Date.parse(asOf)),
-    [range, asOf],
+    () => getCompletedTimelineWindow(range, end),
+    [range, end],
   );
   const query = useCompletedInvocationsTimelineV2(
-    { startTime: window.startTime, endTime: asOf, bucket: window.bucket },
     {
+      startTime: window.startTime,
+      endTime: new Date(window.end).toISOString(),
+      bucket: window.bucket,
+    },
+    {
+      enabled,
+      placeholderData: keepPreviousData,
+      refetchInterval: ({ state }) =>
+        getProblemsRefetchInterval(state.data?.queryDurationMs, state.error),
       refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      refetchOnMount: false,
-      staleTime: 'static',
       retry: false,
+      meta: getOverviewRefreshMeta(),
     },
   );
   const data = coversCompletedTimelineWindow(window, query.data)
@@ -41,7 +52,7 @@ export function useCompletedTimeline(asOf: string) {
     totals,
     services: data?.services,
     isLoading: !data && !query.isError,
-    isError: query.isError,
+    isError: query.isError && !data,
     error: query.error,
   };
 }

@@ -2205,19 +2205,9 @@
       "post": {
         "tags": ["query-invocations"],
         "summary": "Count due inbox invocations per service",
-        "description": "Counts the inbox invocations whose next run time has passed, per service, with when the longest-waiting one first became runnable and what holds the blocked queues of each service.",
+        "description": "Counts the inbox invocations whose next run time has passed, per service, with when the longest-waiting one first became runnable and what holds the blocked queues of each service. Leaves out backing-off invocations.",
         "operationId": "waiting_invocations_v2",
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WaitingInvocationsV2RequestBody"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Due inbox invocations per service",
@@ -2245,20 +2235,10 @@
     "/query/v2/invocations/attention": {
       "post": {
         "tags": ["query-invocations"],
-        "summary": "Find invocations that need attention, per handler",
-        "description": "Returns paused and backing-off invocations and live pins to missing deployments from gauges. With asOf, also checks current attempts, recent retained outcomes and error examples. Groups can overlap.",
+        "summary": "Find failing and stopped invocations, with their causes",
+        "description": "Returns paused and retrying invocations grouped by handler with sampled errors, recent completions per handler next to the retained ones, and invocations per deployment. Groups can overlap.",
         "operationId": "attention_invocations_v2",
         "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AttentionInvocationsV2RequestBody"
-              }
-            }
-          }
-        },
         "responses": {
           "200": {
             "description": "Invocations that need attention, per handler",
@@ -9232,16 +9212,6 @@
           }
         }
       },
-      "WaitingInvocationsV2RequestBody": {
-        "type": "object",
-        "properties": {
-          "asOf": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": ["asOf"]
-      },
       "WaitingInvocationsV2Response": {
         "type": "object",
         "required": ["asOf", "services", "queryDurationMs"],
@@ -9282,11 +9252,7 @@
           },
           "due": {
             "type": "integer",
-            "description": "Inbox invocations whose next run time has passed."
-          },
-          "recentlyDue": {
-            "type": "integer",
-            "description": "Due inbox invocations that became due in the hour before asOf."
+            "description": "Inbox invocations whose next run time has passed, without backing-off ones."
           },
           "oldestDueAt": {
             "type": "string",
@@ -9339,9 +9305,6 @@
           "invocations": {
             "type": "integer"
           },
-          "recentlyDue": {
-            "type": "integer"
-          },
           "oldestDueAt": {
             "type": "string",
             "format": "date-time"
@@ -9354,42 +9317,60 @@
           }
         }
       },
-      "AttentionInvocationsV2RequestBody": {
-        "type": "object",
-        "properties": {
-          "asOf": {
-            "type": "string",
-            "format": "date-time",
-            "description": "Upper bound for this detailed check. Omit for lightweight statistics only."
-          }
-        }
-      },
       "AttentionInvocationsV2Response": {
         "type": "object",
-        "required": ["asOf", "groups", "queryDurationMs"],
+        "required": [
+          "asOf",
+          "groups",
+          "handlers",
+          "deployments",
+          "queryDurationMs"
+        ],
         "properties": {
           "asOf": {
             "type": "string",
             "format": "date-time",
-            "description": "The time the checks ran at. Recent counts cover the hour before it."
+            "description": "The time the checks ran at."
+          },
+          "completedSince": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start of the completion window. It is up to an hour long and shorter when completions are frequent. Missing when completions could not be read."
           },
           "groups": {
             "type": "array",
+            "description": "Unfinished invocations that are failing now.",
             "items": {
               "$ref": "#/components/schemas/AttentionInvocationsGroupV2"
             }
           },
+          "handlers": {
+            "type": "array",
+            "description": "Handlers with due, running or recently failed invocations.",
+            "items": {
+              "$ref": "#/components/schemas/AttentionInvocationsHandlerV2"
+            }
+          },
+          "deployments": {
+            "type": "array",
+            "description": "Invocations per deployment of the services with problems, and of unregistered deployments.",
+            "items": {
+              "$ref": "#/components/schemas/AttentionInvocationsDeploymentV2"
+            }
+          },
           "unavailable": {
             "type": "array",
-            "description": "Checks that could not run, so their groups are missing.",
+            "description": "Checks that could not run, so their data is missing.",
             "items": {
               "type": "string",
               "enum": [
-                "running",
-                "failures",
-                "deployments",
                 "problems",
-                "examples"
+                "retries",
+                "running",
+                "stats",
+                "completions",
+                "deployments",
+                "errors"
               ]
             }
           },
@@ -9400,61 +9381,130 @@
       },
       "AttentionInvocationsGroupV2": {
         "type": "object",
-        "required": ["kind", "service", "count"],
+        "required": ["kind", "service", "count", "causes"],
         "properties": {
           "kind": {
             "type": "string",
-            "enum": [
-              "paused",
-              "retrying",
-              "retrying-running",
-              "running-long",
-              "failed",
-              "removed-deployment"
-            ],
-            "description": "Current paused, backing off and running groups, retained failures in the last hour, or unfinished invocations pinned to a missing deployment. Groups may overlap."
+            "enum": ["paused", "backing-off", "retrying"],
+            "description": "Paused, backing off, or retrying in short intervals while keeping the running slot."
           },
           "service": {
             "type": "string"
           },
           "handler": {
-            "type": "string",
-            "description": "Missing when the server's queues do not name the handler, and for removed-deployment groups, which are per service and deployment."
+            "type": "string"
           },
           "count": {
             "type": "integer",
-            "description": "Invocations in the group. For failed groups, the failures in the last hour."
+            "description": "Invocations in the group."
+          },
+          "countIsPartial": {
+            "type": "boolean",
+            "description": "The count is a lower bound."
           },
           "recent": {
             "type": "integer",
-            "description": "Current invocations whose latest stage transition was in the hour before asOf."
+            "description": "Invocations whose current status started in the last hour. A backing-off invocation starts again on each retry."
           },
           "oldestAt": {
             "type": "string",
             "format": "date-time",
-            "description": "Earliest transition into the current stage among group members."
+            "description": "When the longest-standing invocation of the group entered its current status."
           },
-          "failureRate": {
-            "type": "number",
-            "description": "For failed groups: the share of the handler's completions in the last hour that failed."
+          "causes": {
+            "type": "array",
+            "description": "Errors of up to 16 invocations of the group, or of all retrying ones, most frequent first.",
+            "items": {
+              "$ref": "#/components/schemas/AttentionInvocationsCauseV2"
+            }
+          }
+        }
+      },
+      "AttentionInvocationsHandlerV2": {
+        "type": "object",
+        "required": [
+          "service",
+          "due",
+          "running",
+          "completed",
+          "failed",
+          "retainedCompleted",
+          "retainedFailed",
+          "causes"
+        ],
+        "properties": {
+          "service": {
+            "type": "string"
           },
-          "deployment": {
+          "handler": {
+            "type": "string"
+          },
+          "due": {
+            "type": "integer",
+            "description": "New, ready, yielded and backing-off invocations."
+          },
+          "running": {
+            "type": "integer"
+          },
+          "runningLong": {
+            "type": "integer",
+            "description": "Invocations whose current attempt started at least 15 minutes ago."
+          },
+          "runningSince": {
             "type": "string",
-            "description": "For removed-deployment groups: the deployment they are pinned to."
-          },
-          "error": {
-            "$ref": "#/components/schemas/AttentionInvocationsErrorV2"
+            "format": "date-time",
+            "description": "Start of the longest current attempt."
           },
           "completed": {
-            "type": "integer"
+            "type": "integer",
+            "description": "Succeeded and failed invocations in the completion window."
           },
-          "previousCompleted": {
-            "type": "integer"
+          "failed": {
+            "type": "integer",
+            "description": "Failed invocations in the completion window."
           },
-          "previousFailed": {
-            "type": "integer"
+          "firstCompletedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastCompletedAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "lastFailedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "retainedCompleted": {
+            "type": "integer",
+            "description": "All retained succeeded and failed invocations, the completion window included."
+          },
+          "retainedFailed": {
+            "type": "integer"
+          },
+          "causes": {
+            "type": "array",
+            "description": "Errors of up to 16 recent failures, most frequent first.",
+            "items": {
+              "$ref": "#/components/schemas/AttentionInvocationsCauseV2"
+            }
+          }
+        }
+      },
+      "AttentionInvocationsDeploymentV2": {
+        "type": "object",
+        "required": ["id", "service", "isRegistered", "byStatus"],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "isRegistered": {
+            "type": "boolean"
+          },
+          "createdAt": {
             "type": "string",
             "format": "date-time"
           },
@@ -9466,24 +9516,37 @@
           }
         }
       },
-      "AttentionInvocationsErrorV2": {
+      "AttentionInvocationsCauseV2": {
         "type": "object",
-        "required": ["message", "invocationId"],
+        "required": ["key", "message", "count", "invocationId"],
         "properties": {
+          "key": {
+            "type": "string",
+            "description": "Equal for errors that differ only in IDs and numbers."
+          },
           "message": {
-            "type": "string"
+            "type": "string",
+            "description": "First line of the error. Empty when none was recorded."
           },
           "code": {
             "type": "integer"
           },
-          "at": {
+          "restateCode": {
+            "type": "string",
+            "description": "Documented Restate error code, such as RT0016."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many of the sampled invocations have this error."
+          },
+          "firstAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the error was recorded."
+            "description": "Earliest recorded error among the sampled invocations with this error."
           },
           "invocationId": {
             "type": "string",
-            "description": "The invocation the error comes from, one of the group."
+            "description": "One of the sampled invocations."
           }
         }
       },

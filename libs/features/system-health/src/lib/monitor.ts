@@ -54,6 +54,7 @@ function globalInvocationIssues(
   ) {
     return undefined;
   }
+  if (showsProblems(queryClient)) return [];
   return getGlobalIssues(
     new Map(
       getInvocationStatusBreakdownV2(summary).map(({ name, count }) => [
@@ -61,7 +62,6 @@ function globalInvocationIssues(
         count,
       ]),
     ),
-    { showsProblems: showsProblems(queryClient) },
   );
 }
 

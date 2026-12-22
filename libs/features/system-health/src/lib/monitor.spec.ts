@@ -100,7 +100,7 @@ describe('createSystemHealthMonitor', () => {
     ]);
   });
 
-  it('keeps independent global checks when the Problems query is active', async () => {
+  it('leaves invocation issues to the Problems table while it is shown', async () => {
     const client = new QueryClient();
     cleanup = createSystemHealthMonitor(client).cleanup;
 
@@ -109,7 +109,7 @@ describe('createSystemHealthMonitor', () => {
 
     const hideProblems = showProblems(client);
     await fetchSummary(client, 'all', SUMMARY_WITH_STUCK_WORK);
-    expect(issueLabels()).toHaveLength(4);
+    expect(issueLabels()).toEqual([]);
 
     hideProblems();
     await fetchSummary(client, 'all', SUMMARY_WITH_STUCK_WORK);

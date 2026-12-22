@@ -45,6 +45,7 @@ import { CompletionTimeRangeToggle } from './TimeRangeToggle';
 import { CompletedTimelineCard } from './CompletedTimelineCard';
 import { ProblemsCard } from './ProblemsCard';
 import { useCompletionChart } from './useCompletionChart';
+import { coversLastHour } from './problems';
 import { useInFlightChart } from './useInFlightChart';
 
 const LINE_COUNT = 7;
@@ -442,13 +443,15 @@ function HeroGauge({
 }
 
 function HeroCards() {
-  const { detailsAsOf, canLoadDetails, isAttentionLoading } =
-    useOverviewContext();
+  const { problemsAsOf, completedSince } = useOverviewContext();
   return (
     <div className="relative z-30 flex w-full flex-col gap-3 px-4 @min-[108rem]/hero:px-8">
       <ProblemsCard />
-      {detailsAsOf && (canLoadDetails || !isAttentionLoading) && (
-        <CompletedTimelineCard asOf={detailsAsOf} />
+      {problemsAsOf && (
+        <CompletedTimelineCard
+          asOf={problemsAsOf}
+          isDeferred={!coversLastHour(completedSince, problemsAsOf)}
+        />
       )}
     </div>
   );
@@ -711,7 +714,7 @@ function OverviewContent() {
         />
       )}
       {showsNewOverview ? (
-        <div className="relative z-30 flex w-full flex-wrap items-center justify-between gap-2 px-5 pt-4 text-xs text-muted tabular-nums">
+        <div className="relative z-30 flex w-full flex-wrap items-center justify-between gap-2 px-5 pt-4 text-xs text-muted tabular-nums max-md:pl-16">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {isSummaryLoading ? (
               <Skeleton shape="text" className="h-4 w-32" />

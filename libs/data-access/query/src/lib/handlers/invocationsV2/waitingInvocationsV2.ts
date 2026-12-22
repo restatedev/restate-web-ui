@@ -1,10 +1,8 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import { isInvocationId, type QueryContext } from '../shared.js';
 import { parseVqueueBlockedResource } from '../vqueueScheduler.js';
-import { badRequest, sqlString, sqlStringList } from './shared.js';
+import { sqlString, sqlStringList } from './shared.js';
 
-export type WaitingInvocationsV2Args =
-  components['schemas']['WaitingInvocationsV2RequestBody'];
 type WaitingService = components['schemas']['WaitingInvocationsServiceV2'];
 type WaitingBlocked = components['schemas']['WaitingInvocationsBlockedV2'];
 type Holder = components['schemas']['WaitingInvocationsHolderV2'];
@@ -14,7 +12,6 @@ type Due = {
   queue_id?: string;
   queue_scope?: string;
   due: number;
-  recently_due: number;
   oldest_due_at: string;
 };
 type Lock = {
@@ -49,7 +46,6 @@ async function queryDue(
   asOf: string,
   queues: Map<string, Queue>,
 ) {
-  const since = new Date(Date.parse(asOf) - 60 * 60_000).toISOString();
   const queue = queues.size
     ? `CASE WHEN vqueue_id IN (${sqlStringList([...queues.keys()])}) THEN vqueue_id END`
     : 'CAST(NULL AS VARCHAR)';
@@ -58,10 +54,9 @@ async function queryDue(
       ${queue} AS queue_id,
       MIN(scope) AS queue_scope,
       COUNT(1) AS due,
-      SUM(CASE WHEN (${DUE_AT}) >= ${sqlString(since)} AND (${DUE_AT}) < ${sqlString(asOf)} THEN 1 ELSE 0 END) AS recently_due,
       MIN(${DUE_AT}) AS oldest_due_at
     FROM sys_vqueue_entry_status
-    WHERE stage = 'inbox' AND entry_kind = 'invocation' AND next_at <= ${sqlString(asOf)}
+    WHERE stage = 'inbox' AND status IN ('new', 'scheduled', 'ready', 'yielded') AND entry_kind = 'invocation' AND next_at <= ${sqlString(asOf)}
     GROUP BY target_service_name, queue_id`,
     'invocations-v2/waiting-by-service',
   )) as { rows: Due[] };
@@ -127,11 +122,9 @@ async function queryHolders(context: QueryContext, waits: WaitingBlocked[]) {
 
 export async function waitingInvocationsV2(
   this: QueryContext,
-  { asOf }: WaitingInvocationsV2Args,
 ): Promise<Response> {
   const startedAt = Date.now();
-  if (!Number.isFinite(Date.parse(asOf)))
-    return badRequest('asOf must be a date-time');
+  const asOf = new Date(startedAt).toISOString();
   const blocked = await queryBlockedQueues(this).catch(() => undefined);
   const queues = blocked?.queues ?? new Map<string, Queue>();
   const rows = await queryDue(this, asOf, queues);
@@ -152,11 +145,9 @@ export async function waitingInvocationsV2(
       scope: queue ? (row.queue_scope ?? undefined) : undefined,
       example: parseVqueueBlockedResource(queue?.blocked_on_json),
       invocations: Number(row.due),
-      recentlyDue: Number(row.recently_due),
       oldestDueAt,
     };
     service.due += item.invocations;
-    service.recentlyDue = (service.recentlyDue ?? 0) + (item.recentlyDue ?? 0);
     if (!service.oldestDueAt || oldestDueAt < service.oldestDueAt)
       service.oldestDueAt = oldestDueAt;
     service.blocked.push(item);

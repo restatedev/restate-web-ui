@@ -1,37 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  formatOldestWait,
-  getOldestDueAt,
-  getWaitingReason,
-} from './waitingTimes';
+import { formatOldestWait, getOldestDueAt } from './waitingTimes';
 
 describe('waiting to run', () => {
-  it('names what holds the most invocations, with the pattern of a concurrency rule', () => {
-    expect(getWaitingReason([])).toBeUndefined();
-    expect(
-      getWaitingReason([
-        {
-          blockedOn: 'lock',
-          invocations: 12,
-          example: { resource: 'lock', lockName: 'Ledger/acct-1' },
-        },
-      ]),
-    ).toBe('Held by object lock');
-    expect(
-      getWaitingReason([
-        {
-          blockedOn: 'limit-key-concurrency',
-          invocations: 40,
-          example: {
-            resource: 'limit-key-concurrency',
-            blockedRule: 'northwind/eu/*',
-          },
-        },
-        { blockedOn: 'invoker-concurrency', invocations: 2 },
-      ]),
-    ).toBe('Held by concurrency rule northwind/eu/* and 1 more');
-  });
-
   it('measures the oldest wait in whole seconds from when it became due', () => {
     const asOf = '2026-12-03T12:02:10.400Z';
 

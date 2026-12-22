@@ -1,256 +1,842 @@
+import type { components } from '@restate/data-access-admin-api-spec';
 import { describe, expect, it } from 'vitest';
 import {
-  shouldLoadOverviewDetails,
   getProblemHref,
-  getLiveProblemCounts,
+  getProblemIssues,
   getProblems,
   getVisibleProblems,
   type Problem,
+  type ProblemSources,
 } from './problems';
 
-const asOf = '2026-12-03T12:00:00.000Z';
+type Attention = components['schemas']['AttentionInvocationsV2Response'];
+type Group = components['schemas']['AttentionInvocationsGroupV2'];
+type Cause = components['schemas']['AttentionInvocationsCauseV2'];
+type Handler = components['schemas']['AttentionInvocationsHandlerV2'];
+type Waiting = components['schemas']['WaitingInvocationsV2Response'];
+type Wait = components['schemas']['WaitingInvocationsBlockedV2'];
 
-function linkTo(href: string) {
-  const params = new URL(href, 'http://localhost').searchParams;
-  return Object.fromEntries(
-    [...params].map(([key, value]) => [
-      key,
-      key.startsWith('filter_') ? JSON.parse(value) : value,
-    ]),
+const asOf = '2026-01-01T02:00:00.000Z';
+const hourAgo = '2026-01-01T01:00:00.000Z';
+const ago = (minutes: number) =>
+  new Date(Date.parse(asOf) - minutes * 60_000).toISOString();
+
+function cause(message: string, overrides: Partial<Cause> = {}): Cause {
+  return {
+    key: message,
+    message,
+    count: 1,
+    firstAt: ago(30),
+    invocationId: 'inv_1',
+    ...overrides,
+  };
+}
+
+function group(
+  kind: Group['kind'],
+  target: string,
+  count: number,
+  causes: Cause[] = [cause('boom')],
+  overrides: Partial<Group> = {},
+): Group {
+  const [service = '', handler] = target.split('/');
+  return {
+    kind,
+    service,
+    handler,
+    count,
+    recent: count,
+    oldestAt: ago(30),
+    causes,
+    ...overrides,
+  };
+}
+
+function handler(target: string, overrides: Partial<Handler> = {}): Handler {
+  const [service = '', name] = target.split('/');
+  return {
+    service,
+    handler: name,
+    due: 0,
+    running: 0,
+    completed: 0,
+    failed: 0,
+    retainedCompleted: 0,
+    retainedFailed: 0,
+    causes: [],
+    ...overrides,
+  };
+}
+
+function attention(overrides: Partial<Attention> = {}): Attention {
+  return {
+    asOf,
+    completedSince: hourAgo,
+    groups: [],
+    handlers: [],
+    deployments: [],
+    queryDurationMs: 1,
+    ...overrides,
+  };
+}
+
+function waitingFor(
+  services: Record<string, Partial<Wait>[]>,
+  overrides: Partial<Waiting> = {},
+): Waiting {
+  return {
+    asOf,
+    queryDurationMs: 1,
+    services: Object.entries(services).map(([service, waits]) => ({
+      service,
+      due: waits.reduce((due, wait) => due + (wait.invocations ?? 1), 0),
+      blocked: waits.map((wait) => ({
+        blockedOn: 'lock',
+        invocations: 1,
+        oldestDueAt: ago(30),
+        ...wait,
+      })),
+    })),
+    ...overrides,
+  };
+}
+
+function holder(
+  target: string,
+  status: string,
+  acquiredAt = ago(30),
+): NonNullable<Wait['holder']> {
+  const [service = '', name] = target.split('/');
+  return { id: 'inv_holder', service, handler: name, status, acquiredAt };
+}
+
+const lock = (lockName: string): Wait['example'] => ({
+  resource: 'lock',
+  lockName,
+});
+
+function rows(sources: ProblemSources) {
+  return getProblems(sources).map(
+    ({ kind, severity, title, details, count, targets }) => ({
+      kind,
+      severity,
+      title,
+      details,
+      count,
+      targets: targets.map(({ service, handler: name }) =>
+        [service, name].filter(Boolean).join('/'),
+      ),
+    }),
   );
 }
 
-const href = (problem: Problem) =>
-  linkTo(getProblemHref(problem, '/ui', new URLSearchParams(), asOf));
+function filters(problem: Problem | undefined) {
+  if (!problem) return undefined;
+  const { pathname, searchParams } = new URL(
+    getProblemHref(problem, '/ui'),
+    'http://restate.test',
+  );
+  return {
+    pathname,
+    ...Object.fromEntries(
+      [...searchParams]
+        .filter(([key]) => key.startsWith('filter_'))
+        .map(([key, value]) => [
+          key.replace('filter_', ''),
+          JSON.parse(value).value,
+        ]),
+    ),
+  };
+}
 
-describe('problems', () => {
-  it('compares overlapping live counts separately and never treats an unavailable check as zero', () => {
-    const groups = [
-      { service: 'Ledger', kind: 'paused' as const, count: 3 },
-      { service: 'Ledger', kind: 'removed-deployment' as const, count: 3 },
-      { service: 'Payments', kind: 'paused' as const, count: 4 },
-      { service: 'Payments', kind: 'failed' as const, count: 15 },
-    ];
-    expect(getLiveProblemCounts(groups, ['examples'])).toEqual({
-      paused: 7,
-      backingOff: 0,
-      missingDeployment: 3,
-    });
-    expect(getLiveProblemCounts([], [])).toEqual({
-      paused: 0,
-      backingOff: 0,
-      missingDeployment: 0,
-    });
-    expect(getLiveProblemCounts(groups, ['problems'])).toBeUndefined();
-    expect(getLiveProblemCounts(groups, ['deployments'])).toBeUndefined();
-    expect(getLiveProblemCounts(undefined, [])).toBeUndefined();
-  });
-
-  it('only auto-loads details after a complete, small, nonempty gauge count', () => {
-    expect(shouldLoadOverviewDetails(true, 1, false)).toBe(true);
-    expect(shouldLoadOverviewDetails(true, 50_000, false)).toBe(true);
-    for (const count of [undefined, 0, 50_001, 1_000_000])
-      expect(shouldLoadOverviewDetails(true, count, false)).toBe(false);
-    expect(shouldLoadOverviewDetails(false, 1, false)).toBe(false);
-    expect(shouldLoadOverviewDetails(true, 1, true)).toBe(false);
-  });
-
-  it('keeps handlers with matching example text independent and links to the whole selected group', () => {
-    const message = 'gateway timeout';
-    const problems = getProblems(
-      [
-        {
-          kind: 'paused',
-          service: 'Billing',
-          handler: 'charge',
-          count: 12,
-          recent: 0,
-          error: { message, invocationId: 'inv_charge' },
-        },
-        {
-          kind: 'paused',
-          service: 'Billing',
-          handler: 'refund',
-          count: 1,
-          recent: 1,
-          error: { message, invocationId: 'inv_refund' },
-        },
-      ],
-      [],
-    );
-    expect(problems).toHaveLength(2);
-    expect(problems[0]).toMatchObject({
-      handler: 'refund',
-      count: 1,
-      error: { invocationId: 'inv_refund' },
-    });
-    expect(href(problems[1]!)).toEqual({
-      filter_target_service_name: { operation: 'IN', value: ['Billing'] },
-      filter_target_handler_name: { operation: 'IN', value: ['charge'] },
-      filter_status: { operation: 'IN', value: ['paused'] },
-    });
-  });
-
-  it('keeps a removed deployment across all live statuses, without subtracting from overlapping groups', () => {
-    const [pinned, paused] = getProblems(
-      [
-        { kind: 'paused', service: 'Ledger', count: 4 },
-        {
-          kind: 'removed-deployment',
-          service: 'Payments',
-          deployment: 'dp_old',
-          count: 3,
-          byStatus: { suspended: 3 },
-        },
-        {
-          kind: 'removed-deployment',
-          service: 'Ledger',
-          deployment: 'dp_old',
-          count: 4,
-          byStatus: { paused: 3, suspended: 1 },
-        },
-      ],
-      [],
-    );
-    expect(pinned).toMatchObject({
-      count: 7,
-      services: ['Ledger', 'Payments'],
-      byStatus: { paused: 3, suspended: 4 },
-    });
-    expect(href(pinned!)).toEqual({
-      filter_deployment: { operation: 'IN', value: ['dp_old'] },
-      filter_status: {
-        operation: 'NOT_IN',
-        value: ['succeeded', 'failed', 'cancelled', 'killed'],
-      },
-    });
-    expect(paused?.count).toBe(4);
-    expect(href(paused!).filter_deployment).toBeUndefined();
-  });
-
-  it('uses each queue’s age, raises paused holders immediately and preserves the exact holder and queue links', () => {
-    const holder = {
-      service: 'Ledger',
-      handler: 'settle',
-      status: 'paused',
-      id: 'inv_42',
-    };
-    const recent = { invocations: 3, recentlyDue: 3, oldestDueAt: asOf };
-    const old = {
-      invocations: 6,
-      recentlyDue: 2,
-      oldestDueAt: '2026-12-03T11:55:00.000Z',
-    };
-    const problems = getProblems(
-      [],
-      [
-        {
-          service: 'Ledger',
-          due: 18,
-          oldestDueAt: old.oldestDueAt,
-          blocked: [
-            { ...recent, blockedOn: 'lock', holder, queueId: 'vq_one' },
-            {
-              ...recent,
-              blockedOn: 'lock',
-              holder: { ...holder, status: 'running' },
-              queueId: 'vq_two',
-            },
-            { ...old, blockedOn: 'invoker-concurrency', queueId: 'vq_three' },
-            { ...old, blockedOn: 'unknown' },
+describe('getProblems', () => {
+  it('has nothing to show for healthy or missing data', () => {
+    expect(getProblems({})).toEqual([]);
+    expect(
+      getProblems({
+        attention: attention({
+          handlers: [
+            handler('Orders/confirm', {
+              running: 3,
+              due: 2,
+              completed: 500,
+              failed: 15,
+              retainedCompleted: 5_000,
+              retainedFailed: 150,
+              firstCompletedAt: hourAgo,
+              lastCompletedAt: asOf,
+            }),
           ],
+        }),
+        waiting: waitingFor({}),
+      }),
+    ).toEqual([]);
+  });
+
+  it('shows one row for one error in several services', () => {
+    const refused = [cause('connect ECONNREFUSED 10.0.4.12:9200')];
+    const sources = {
+      attention: attention({
+        groups: [
+          group('backing-off', 'Search/index', 60, refused),
+          group('backing-off', 'Contacts/merge', 50, refused),
+          group('backing-off', 'Invoices/send', 40, refused),
+        ],
+      }),
+    };
+
+    expect(rows(sources)).toEqual([
+      {
+        kind: 'backing-off',
+        severity: 'medium',
+        title: 'connect ECONNREFUSED 10.0.4.12:9200',
+        details: ['Backing off'],
+        count: 150,
+        targets: ['Search/index', 'Contacts/merge', 'Invoices/send'],
+      },
+    ]);
+    expect(filters(getProblems(sources)[0])).toEqual({
+      pathname: '/ui/invocations',
+      status: ['backing-off'],
+      target_service_name: ['Contacts', 'Invoices', 'Search'],
+      target_handler_name: ['index', 'merge', 'send'],
+    });
+  });
+
+  it('splits a shared error by service when one link would open unrelated invocations', () => {
+    const refused = [cause('connection refused')];
+    const problems = getProblems({
+      attention: attention({
+        groups: [
+          group('paused', 'A/read', 5, refused),
+          group('paused', 'B/write', 5, refused),
+          group('paused', 'A/write', 2, [cause('another error')]),
+        ],
+      }),
+    });
+
+    expect(
+      problems.map(({ title, count, targets }) => [
+        title,
+        count,
+        targets.length,
+      ]),
+    ).toEqual([
+      ['connection refused', 5, 1],
+      ['connection refused', 5, 1],
+      ['another error', 2, 1],
+    ]);
+  });
+
+  it('keeps services apart when no error explains most of the group', () => {
+    const mixed = [cause('a'), cause('b'), cause('c')];
+    expect(
+      rows({
+        attention: attention({
+          groups: [
+            group('paused', 'A/run', 9, mixed),
+            group('paused', 'B/run', 9, mixed),
+          ],
+        }),
+      }),
+    ).toHaveLength(2);
+  });
+
+  it('names invocations that keep the slots others wait for', () => {
+    expect(
+      rows({
+        attention: attention({
+          groups: [
+            group('retrying', 'Webhooks/process', 36, [cause('HTTP 429')]),
+          ],
+          handlers: [
+            handler('Webhooks/process', { running: 36 }),
+            handler('Reports/build', { running: 4 }),
+          ],
+        }),
+        waiting: waitingFor({
+          Orders: [{ blockedOn: 'invoker-concurrency', invocations: 120 }],
+          Emails: [{ blockedOn: 'invoker-concurrency', invocations: 40 }],
+        }),
+      }),
+    ).toEqual([
+      {
+        kind: 'retrying',
+        severity: 'high',
+        title: 'HTTP 429',
+        details: [
+          'Retrying without backing off, 36 of 40 running',
+          '160 waiting for a free slot in 2 services',
+        ],
+        count: 36,
+        targets: ['Webhooks/process'],
+      },
+    ]);
+  });
+
+  it('names the busiest handler when no retries explain the missing slots', () => {
+    expect(
+      rows({
+        attention: attention({
+          handlers: [
+            handler('Reports/build', { running: 30 }),
+            handler('Orders/confirm', { running: 10 }),
+          ],
+        }),
+        waiting: waitingFor({
+          Orders: [{ blockedOn: 'invoker-concurrency', invocations: 120 }],
+        }),
+      }),
+    ).toMatchObject([
+      {
+        kind: 'capacity',
+        severity: 'high',
+        title: 'No free concurrency slots',
+        details: [
+          '120 waiting in 1 service',
+          'Reports/build has 30 of 40 running',
+        ],
+      },
+    ]);
+  });
+
+  it('ignores a short wait for a slot', () => {
+    expect(
+      rows({
+        waiting: waitingFor({
+          Orders: [{ blockedOn: 'invoker-concurrency', oldestDueAt: ago(0.5) }],
+        }),
+      }),
+    ).toEqual([]);
+  });
+
+  it('adds the waiting work to the paused invocations that hold the key', () => {
+    const waits = (names: string[]) => ({
+      Cards: names.map((name) => ({
+        invocations: 5,
+        holder: holder('Cards/capture', 'paused'),
+        example: lock(`Cards/${name}`),
+      })),
+    });
+    const groups = [group('paused', 'Cards/capture', 13)];
+
+    expect(
+      rows({
+        attention: attention({ groups }),
+        waiting: waitingFor(waits(['4111'])),
+      }),
+    ).toMatchObject([
+      {
+        kind: 'paused',
+        severity: 'high',
+        count: 13,
+        details: [
+          'Paused in the last hour',
+          '5 waiting for Cards/4111, which one of them holds',
+        ],
+      },
+    ]);
+    expect(
+      rows({
+        attention: attention({ groups }),
+        waiting: waitingFor(waits(['4111', '4222'])),
+      })[0]?.details,
+    ).toContain('10 waiting for the 2 keys they hold');
+  });
+
+  it('merges held keys by who holds them and separates busy queues', () => {
+    const problems = getProblems({
+      waiting: waitingFor({
+        Account: [
+          ...Array.from({ length: 500 }, (_, index) => ({
+            invocations: index === 0 ? 40 : 1,
+            holder: holder('Account/hold', 'suspended', ago(120)),
+            example: lock(`Account/${index}`),
+          })),
+          {
+            invocations: 80,
+            queueId: 'vq_busy',
+            holder: holder('Account/apply', 'running', ago(0.1)),
+            example: lock('Account/busy'),
+          },
+          {
+            invocations: 9,
+            oldestDueAt: ago(1),
+            holder: holder('Account/apply', 'running', ago(0.1)),
+            example: lock('Account/new'),
+          },
+        ],
+      }),
+    });
+
+    expect(
+      problems.map(({ severity, title, details, count }) => ({
+        severity,
+        title,
+        details,
+        count,
+      })),
+    ).toEqual([
+      {
+        severity: 'medium',
+        title: '500 keys are held by suspended invocations',
+        details: ['539 waiting', '40 of them for Account/0', 'held for 2h'],
+        count: 539,
+      },
+      {
+        severity: 'low',
+        title: 'Long queue for Account/busy',
+        details: ['80 waiting', 'the queue is moving'],
+        count: 80,
+      },
+    ]);
+    expect(filters(problems[0])).toEqual({
+      pathname: '/ui/invocations',
+      status: ['suspended'],
+      target_service_name: ['Account'],
+      target_handler_name: ['hold'],
+    });
+    expect(getProblemHref(problems[1] as Problem, '/ui')).toBe(
+      '/ui/flow-control/vqueues/vq_busy',
+    );
+  });
+
+  it('opens the holder of a single held key', () => {
+    const [problem] = getProblems({
+      waiting: waitingFor({
+        Cart: [
+          { holder: holder('Cart/add', 'running'), example: lock('Cart/7') },
+        ],
+      }),
+    });
+
+    expect(problem?.title).toBe('Cart/7 is held by one running invocation');
+    expect(getProblemHref(problem as Problem, '/ui')).toBe(
+      '/ui/invocations/inv_holder',
+    );
+  });
+
+  it('groups limit waits by rule and shows unexplained waits only after a complete check', () => {
+    const services: Record<string, Partial<Wait>[]> = {
+      Payments: [
+        {
+          blockedOn: 'limit-key-concurrency',
+          invocations: 18,
+          example: {
+            resource: 'limit-key-concurrency',
+            blockedRule: 'tenants/*',
+            scope: 'eu',
+            limitKey: 'northwind',
+          },
         },
       ],
-      asOf,
-    );
-    expect(problems).toHaveLength(3);
-    const link = (problem: Problem) =>
-      getProblemHref(problem, '/ui', new URLSearchParams(), asOf);
-    expect(problems[0]).toMatchObject({
-      kind: 'blocking',
-      count: 3,
-      recent: 3,
-      oldestAt: asOf,
-    });
-    expect(link(problems[0]!)).toBe('/ui/invocations/inv_42');
-    expect(link(problems.find((p) => p.wait?.queueId === 'vq_three')!)).toBe(
-      '/ui/flow-control/vqueues/vq_three',
-    );
-    expect(problems.find((p) => p.wait?.blockedOn === 'unknown')).toMatchObject(
-      { kind: 'waiting', count: 6, recent: 2 },
-    );
-  });
+      Orders: [{ blockedOn: 'unknown', invocations: 3 }],
+    };
 
-  it('caps the number of rendered rows when many queues are blocked', () => {
-    const list = Array.from({ length: 500 }, (): Problem => ({
-      kind: 'waiting',
-      service: 'Ledger',
-      count: 1,
-    }));
-    expect(getVisibleProblems(list.slice(0, 10), 8)).toHaveLength(10);
-    expect(getVisibleProblems(list, 8)).toHaveLength(8);
-    expect(getVisibleProblems(list, 108)).toHaveLength(108);
-  });
-
-  it('matches status, handler and completion-time filters', () => {
     expect(
-      href({
-        kind: 'running-long',
-        service: 'Catalog',
-        handler: 'rebuild',
-        count: 2,
-      }),
-    ).toEqual({
-      filter_target_service_name: { operation: 'IN', value: ['Catalog'] },
-      filter_target_handler_name: { operation: 'IN', value: ['rebuild'] },
-      filter_status: { operation: 'IN', value: ['running'] },
-      sort_field: 'transitioned_at',
-      sort_order: 'ASC',
-    });
-    expect(
-      href({
-        kind: 'retrying-running',
-        service: 'Reports',
-        handler: 'build',
-        count: 3,
-      }),
-    ).toEqual({
-      filter_target_service_name: { operation: 'IN', value: ['Reports'] },
-      filter_target_handler_name: { operation: 'IN', value: ['build'] },
-      filter_status: { operation: 'IN', value: ['running'] },
-      filter_num_errors: { operation: 'GREATER_THAN', value: 0 },
-    });
-    expect(
-      href({
-        kind: 'retrying',
-        service: 'Webhooks',
-        handler: 'deliver',
-        count: 3,
-      }),
-    ).toEqual({
-      filter_target_service_name: { operation: 'IN', value: ['Webhooks'] },
-      filter_target_handler_name: { operation: 'IN', value: ['deliver'] },
-      filter_status: { operation: 'IN', value: ['backing-off'] },
-    });
-    expect(
-      href({
-        kind: 'failed',
-        service: 'Emails',
-        handler: 'send',
-        count: 88,
-      }),
-    ).toEqual({
-      filter_target_service_name: { operation: 'IN', value: ['Emails'] },
-      filter_target_handler_name: { operation: 'IN', value: ['send'] },
-      filter_status: { operation: 'IN', value: ['failed'] },
-      filter_completed_at: {
-        operation: 'BETWEEN',
-        value: { start: '2026-12-03T11:00:00.000Z', end: asOf },
+      rows({ waiting: waitingFor(services) }).map(
+        ({ kind, severity, details }) => ({ kind, severity, details }),
+      ),
+    ).toEqual([
+      {
+        kind: 'waiting',
+        severity: 'medium',
+        details: ['3 waiting', 'the scheduler gives no reason'],
       },
-    });
+      {
+        kind: 'limit',
+        severity: 'low',
+        details: ['18 waiting', 'scope eu', 'limit key northwind'],
+      },
+    ]);
     expect(
-      href({ kind: 'waiting', service: 'Payments', count: 40 })
-        .filter_target_service_name,
-    ).toEqual({ operation: 'IN', value: ['Payments'] });
+      rows({ waiting: waitingFor(services, { blockedIsPartial: true }) }).map(
+        ({ kind }) => kind,
+      ),
+    ).toEqual(['limit']);
+  });
+
+  it('ranks a rising failure rate first and leaves out a steady small one', () => {
+    const failures = (overrides: Partial<Handler>) =>
+      handler('Orders/confirm', {
+        completed: 1_000,
+        failed: 30,
+        retainedCompleted: 20_000,
+        retainedFailed: 600,
+        lastFailedAt: ago(1),
+        causes: [cause('Card declined')],
+        ...overrides,
+      });
+    const row = (overrides: Partial<Handler>) =>
+      rows({ attention: attention({ handlers: [failures(overrides)] }) }).map(
+        ({ kind, severity, details }) => ({ kind, severity, details }),
+      );
+
+    expect(row({})).toEqual([]);
+    expect(row({ failed: 200, retainedFailed: 770 })).toEqual([
+      {
+        kind: 'failing',
+        severity: 'high',
+        details: ['Failed 20% of 1,000 in the last hour', '3% before'],
+      },
+    ]);
+    expect(row({ failed: 150, retainedFailed: 3_000 })).toEqual([
+      {
+        kind: 'failing',
+        severity: 'low',
+        details: ['Failed 15% of 1,000 in the last hour', '15% before'],
+      },
+    ]);
+  });
+
+  it('opens the failures counted in the checked window', () => {
+    const completedSince = ago(15);
+    const [problem] = getProblems({
+      attention: attention({
+        completedSince,
+        handlers: [
+          handler('Emails/send', {
+            completed: 40,
+            failed: 40,
+            retainedCompleted: 40,
+            retainedFailed: 40,
+          }),
+        ],
+      }),
+    });
+
+    expect(problem?.details).toEqual(['Failed 100% of 40 in the last 15m']);
+    expect(filters(problem)).toEqual({
+      pathname: '/ui/invocations',
+      status: ['failed'],
+      target_service_name: ['Emails'],
+      target_handler_name: ['send'],
+      completed_at: { start: completedSince, end: asOf },
+    });
+  });
+
+  it('points at the latest deployment when only it fails', () => {
+    const deployment = (id: string, byStatus: Record<string, number>) => ({
+      id,
+      service: 'Emails',
+      isRegistered: true,
+      byStatus,
+    });
+    const latestDeployments = new Map([['Emails', 'dp_2']]);
+
+    expect(
+      rows({
+        latestDeployments,
+        attention: attention({
+          handlers: [
+            handler('Emails/send', {
+              completed: 98,
+              failed: 58,
+              retainedCompleted: 98,
+              retainedFailed: 58,
+            }),
+          ],
+          deployments: [
+            deployment('dp_1', { succeeded: 40 }),
+            deployment('dp_2', { failed: 58 }),
+          ],
+        }),
+      })[0]?.details,
+    ).toEqual([
+      'Failed 59% of 98 in the last hour',
+      '100% on the latest deployment, 0% on earlier ones',
+    ]);
+    expect(
+      rows({
+        latestDeployments,
+        attention: attention({
+          groups: [group('paused', 'Emails/send', 5)],
+          deployments: [
+            deployment('dp_1', { succeeded: 40 }),
+            deployment('dp_2', { paused: 5 }),
+          ],
+        }),
+      }),
+    ).toMatchObject([
+      {
+        severity: 'high',
+        details: ['Paused in the last hour', 'only on the latest deployment'],
+      },
+    ]);
+  });
+
+  it('ranks journal mismatches above ordinary errors and names them', () => {
+    expect(
+      rows({
+        attention: attention({
+          groups: [
+            group('backing-off', 'Search/index', 900),
+            group('backing-off', 'Agent/turn', 8, [
+              cause('found a mismatch', { restateCode: 'RT0016' }),
+            ]),
+          ],
+        }),
+      }).map(({ severity, title }) => [severity, title]),
+    ).toEqual([
+      ['high', 'Journal mismatch'],
+      ['medium', 'boom'],
+    ]);
+  });
+
+  it.each([
+    [
+      { restateCode: 'RT0001', message: 'aborted (20s)' },
+      'No response within the abort timeout (20s)',
+    ],
+    [
+      {
+        restateCode: 'RT0010',
+        message: "error when calling 'http://api:9080/'",
+      },
+      'Network error calling http://api:9080',
+    ],
+    [{ message: '' }, 'No error message'],
+  ])('names the cause %j', (overrides, title) => {
+    expect(
+      rows({
+        attention: attention({
+          groups: [group('paused', 'A/run', 1, [cause('', overrides)])],
+        }),
+      })[0]?.title,
+    ).toBe(title);
+  });
+
+  it('puts old paused invocations after new ones', () => {
+    expect(
+      rows({
+        attention: attention({
+          groups: [
+            group('paused', 'Imports/run', 5_000, [cause('old')], {
+              recent: 0,
+            }),
+            group('paused', 'Reviews/publish', 3, [cause('new')], {
+              recent: 1,
+            }),
+          ],
+        }),
+      }).map(({ title, details }) => [title, ...details]),
+    ).toEqual([
+      ['new', 'Paused, 1 in the last hour'],
+      ['old', 'Paused, none in the last hour'],
+    ]);
+  });
+
+  it('waits a minute before it shows a few backoffs', () => {
+    const backoffs = (count: number, minutes: number) =>
+      rows({
+        attention: attention({
+          groups: [
+            group('backing-off', 'Rates/refresh', count, [
+              cause('HTTP 503', { firstAt: ago(minutes) }),
+            ]),
+          ],
+        }),
+      }).length;
+
+    expect(backoffs(4, 0.5)).toBe(0);
+    expect(backoffs(4, 2)).toBe(1);
+    expect(backoffs(5, 0.5)).toBe(1);
+  });
+
+  it('replaces retries of an unregistered deployment with one row for the deployment', () => {
+    const sources = {
+      attention: attention({
+        groups: [
+          group('backing-off', 'Exports/generate', 6, [
+            cause('deployment not found', { restateCode: 'RT0011' }),
+          ]),
+        ],
+        deployments: [
+          {
+            id: 'dp_gone',
+            service: 'Exports',
+            isRegistered: false,
+            byStatus: { 'backing-off': 6, suspended: 14, succeeded: 900 },
+          },
+        ],
+      }),
+    };
+
+    expect(rows(sources)).toEqual([
+      {
+        kind: 'deployment',
+        severity: 'medium',
+        title: 'Pinned to an unregistered deployment',
+        details: ['dp_gone', '6 backing off, 14 suspended'],
+        count: 20,
+        targets: ['Exports'],
+      },
+    ]);
+    expect(filters(getProblems(sources)[0])).toMatchObject({
+      deployment: ['dp_gone'],
+    });
+  });
+
+  describe('stopped work', () => {
+    const busy = (overrides: Partial<Handler> = {}) =>
+      handler('Shipments/dispatch', {
+        completed: 500,
+        retainedCompleted: 5_000,
+        firstCompletedAt: hourAgo,
+        lastCompletedAt: ago(10),
+        running: 90,
+        ...overrides,
+      });
+
+    it('shows a handler that stopped completing its work', () => {
+      expect(rows({ attention: attention({ handlers: [busy()] }) })).toEqual([
+        {
+          kind: 'stopped',
+          severity: 'high',
+          title: 'No completions for 10m',
+          details: ['90 running', '500 completed before that'],
+          count: 90,
+          targets: ['Shipments/dispatch'],
+        },
+      ]);
+    });
+
+    it.each([
+      ['it was quiet for a short time', { lastCompletedAt: ago(4) }],
+      ['there is no work left', { running: 2, due: 0 }],
+      [
+        'it rarely completes anything',
+        { completed: 19, retainedCompleted: 19 },
+      ],
+    ])('stays silent when %s', (_, overrides) => {
+      expect(
+        rows({ attention: attention({ handlers: [busy(overrides)] }) }),
+      ).toEqual([]);
+    });
+
+    it('explains the silence with the error or the lock behind it', () => {
+      expect(
+        rows({
+          attention: attention({
+            groups: [group('backing-off', 'Shipments/dispatch', 90)],
+            handlers: [busy({ running: 0, due: 90 })],
+          }),
+        }),
+      ).toMatchObject([
+        {
+          kind: 'backing-off',
+          severity: 'high',
+          details: ['Backing off', 'no completions for 10m'],
+        },
+      ]);
+      expect(
+        rows({
+          attention: attention({
+            handlers: [busy({ running: 0, due: 90 })],
+          }),
+          waiting: waitingFor({
+            Shipments: [
+              {
+                invocations: 90,
+                holder: holder('Shipments/hold', 'suspended'),
+                example: lock('Shipments/1'),
+              },
+            ],
+          }),
+        }).map(({ kind }) => kind),
+      ).toEqual(['key']);
+    });
+
+    it('notices an hour without completions only when the whole hour was read', () => {
+      const silent = busy({
+        completed: 0,
+        firstCompletedAt: undefined,
+        lastCompletedAt: undefined,
+        running: 0,
+        due: 20,
+      });
+      expect(
+        rows({ attention: attention({ handlers: [silent] }) }),
+      ).toMatchObject([{ title: 'No completions in the last hour' }]);
+      expect(
+        rows({
+          attention: attention({
+            completedSince: ago(15),
+            handlers: [silent],
+          }),
+        }),
+      ).toEqual([]);
+    });
+  });
+
+  it('shows long runs only for handlers that usually finish quickly', () => {
+    const long = (completed: number, running: number) =>
+      rows({
+        attention: attention({
+          handlers: [
+            handler('Backfill/run', {
+              running,
+              runningLong: 2,
+              runningSince: ago(40),
+              completed,
+              firstCompletedAt: hourAgo,
+              lastCompletedAt: asOf,
+            }),
+          ],
+        }),
+      });
+
+    expect(long(0, 2)).toEqual([]);
+    expect(long(200, 100)).toEqual([]);
+    expect(long(300, 4)).toMatchObject([
+      {
+        kind: 'running-long',
+        details: ['2 of 4 running', '300 others completed in the last hour'],
+      },
+    ]);
+  });
+});
+
+describe('getVisibleProblems', () => {
+  const problems = (length: number) =>
+    getProblems({
+      attention: attention({
+        groups: Array.from({ length }, (_, index) =>
+          group('paused', `Tenant${index}/sync`, 1, [cause(`error ${index}`)]),
+        ),
+      }),
+    });
+
+  it('shows ten rows, or eight and a button', () => {
+    expect(getVisibleProblems(problems(10), 8)).toHaveLength(10);
+    expect(getVisibleProblems(problems(11), 8)).toHaveLength(8);
+    expect(getVisibleProblems(problems(11), 108)).toHaveLength(11);
+  });
+});
+
+describe('getProblemIssues', () => {
+  it('gives each affected service the same problems, without the low ones', () => {
+    const problems = getProblems({
+      attention: attention({
+        groups: [
+          group('paused', 'A/run', 5, [cause('refused')]),
+          group('paused', 'B/run', 5, [cause('refused')]),
+        ],
+      }),
+      waiting: waitingFor({
+        C: [{ blockedOn: 'limit-key-concurrency', invocations: 2 }],
+      }),
+    });
+    const issues = getProblemIssues(problems, '/ui');
+
+    expect([...issues.keys()].sort()).toEqual(['A', 'B']);
+    expect(issues.get('B')).toEqual([
+      {
+        kind: 'problem',
+        severity: 'low',
+        label: 'Paused: refused',
+        href: getProblemHref(problems[0] as Problem, '/ui'),
+      },
+    ]);
   });
 });

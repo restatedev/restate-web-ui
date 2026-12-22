@@ -30,11 +30,12 @@ import {
 import {
   getMinOverviewRefetchInterval,
   getOverviewRefetchInterval,
+  getProblemsRefetchInterval,
   SUMMARY_RENDER_OPTIONS,
 } from './overviewPolling';
 import type { OverviewService } from './sortServices';
 import { getMetadataKeys } from './serviceGroups';
-import { shouldLoadOverviewDetails } from './problems';
+import { getProblemIssues, getProblems } from './problems';
 import { useShowsNewOverview } from './useShowsNewOverview';
 
 export function useOverviewData({
@@ -124,62 +125,22 @@ export function useOverviewData({
   const showsNewOverview = useShowsNewOverview();
 
   const { baseUrl } = useRestateContext();
-  const [snapshot, setSnapshot] = useState<{ baseUrl: string; asOf: string }>();
-  const detailsAsOf =
-    showsNewOverview && snapshot?.baseUrl === baseUrl
-      ? snapshot?.asOf
-      : undefined;
-  const canLoadDetails = shouldLoadOverviewDetails(
-    summary.isFromStats,
-    summary.data?.total,
-    Boolean(
-      summary.isPlaceholderData ||
-      summary.isError ||
-      summary.data?.isPartial ||
-      summary.data?.stageCountsArePartial,
-    ),
-  );
-  const refreshDetails = useCallback(
-    () => setSnapshot({ baseUrl, asOf: new Date().toISOString() }),
-    [baseUrl],
-  );
-  if (
-    showsNewOverview &&
-    canLoadDetails &&
-    !detailsAsOf &&
-    summary.isFetchedAfterMount &&
-    !summary.isFetching
-  ) {
-    setSnapshot({
-      baseUrl,
-      asOf: new Date(summary.dataUpdatedAt).toISOString(),
-    });
-  }
-  const attention = useAttentionInvocationsV2(
-    detailsAsOf ? { asOf: detailsAsOf } : {},
-    {
-      enabled: showsNewOverview,
-      refetchInterval: detailsAsOf ? false : 30_000,
-      refetchOnMount: !detailsAsOf,
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      retry: false,
-      ...(detailsAsOf
-        ? { staleTime: 'static' as const }
-        : { meta: getOverviewRefreshMeta() }),
-    },
-  );
-  const waiting = useWaitingInvocationsV2(
-    { asOf: detailsAsOf ?? '' },
-    {
-      enabled: Boolean(detailsAsOf) && (canLoadDetails || !attention.isPending),
-      refetchOnMount: false,
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      staleTime: 'static',
-      retry: false,
-    },
-  );
+  const problemsQueryOptions = {
+    enabled: showsNewOverview,
+    refetchOnWindowFocus: false,
+    retry: false,
+    meta: getOverviewRefreshMeta(),
+  };
+  const attention = useAttentionInvocationsV2({
+    ...problemsQueryOptions,
+    refetchInterval: ({ state }) =>
+      getProblemsRefetchInterval(state.data?.queryDurationMs, state.error),
+  });
+  const waiting = useWaitingInvocationsV2({
+    ...problemsQueryOptions,
+    refetchInterval: ({ state }) =>
+      getProblemsRefetchInterval(state.data?.queryDurationMs, state.error),
+  });
   const attentionUnavailable = [
     ...(attention.data?.unavailable ?? []),
     ...(waiting.data?.blockedIsUnavailable ? ['blocked'] : []),
@@ -189,9 +150,23 @@ export function useOverviewData({
     ...(attention.isError ? ['attention'] : []),
   ];
   const refetchAttention = () => {
-    if (detailsAsOf) refreshDetails();
-    else void attention.refetch();
+    void attention.refetch();
+    void waiting.refetch();
   };
+  const problems = useMemo(
+    () =>
+      getProblems({
+        attention: attention.data,
+        waiting: waiting.data,
+        latestDeployments: new Map(
+          Array.from(serviceSummaries, ([name, { deployment_id }]) => [
+            name,
+            deployment_id,
+          ]),
+        ),
+      }),
+    [attention.data, serviceSummaries, waiting.data],
+  );
   const waitingByService = useMemo(
     () =>
       new Map(
@@ -281,6 +256,9 @@ export function useOverviewData({
   const { isNew } = useRestateContext();
   const serviceIssuesMap = useMemo(() => {
     const map = new Map<string, ServiceIssue[]>();
+    const problemIssues = showsNewOverview
+      ? getProblemIssues(problems, baseUrl)
+      : undefined;
     for (const service of servicesMap?.values() ?? []) {
       const inboxBreakdown = serviceInboxBreakdowns.get(service.name);
       const stageCounts = new Map(
@@ -291,25 +269,33 @@ export function useOverviewData({
       );
       const issues = getServiceIssues({
         deployment: deploymentsMap?.get(service.deployment_id),
-        statusCounts:
-          getServiceLiveStatusCountsFromSummaryV2(summary.data, service.name) ??
-          (inboxBreakdown
-            ? getServiceInvocationStatusBreakdownV2(
-                summary.data,
-                service.name,
-                inboxBreakdown,
-              )
-            : stageCounts),
+        statusCounts: problemIssues
+          ? new Map()
+          : (getServiceLiveStatusCountsFromSummaryV2(
+              summary.data,
+              service.name,
+            ) ??
+            (inboxBreakdown
+              ? getServiceInvocationStatusBreakdownV2(
+                  summary.data,
+                  service.name,
+                  inboxBreakdown,
+                )
+              : stageCounts)),
       });
+      issues.unshift(...(problemIssues?.get(service.name) ?? []));
       if (issues.length > 0) map.set(service.name, issues);
     }
     return map;
   }, [
+    baseUrl,
     deploymentsMap,
+    problems,
     serviceInboxBreakdowns,
     serviceStageCounts,
     summary.data,
     servicesMap,
+    showsNewOverview,
   ]);
 
   const {
@@ -341,7 +327,7 @@ export function useOverviewData({
         !summary.data.stageCountsArePartial &&
         !attention.isPending &&
         !attentionUnavailable.length &&
-        !attention.data?.groups.length));
+        !problems.length));
   return {
     servicesMap,
     deploymentsMap,
@@ -383,22 +369,16 @@ export function useOverviewData({
     isServiceDetailsError: isHandlersError,
     metadataKeys,
     showsNewOverview,
-    waitingServices: waiting.data?.services,
     waitingByService,
     waitingAsOf: waiting.data?.asOf,
-    isWaitingLoading: Boolean(detailsAsOf) && waiting.isPending,
-    isWaitingError: waiting.isError,
-    waitingError: waiting.error,
-    attentionGroups: attention.data?.groups,
-    detailsAsOf,
-    refreshDetails,
-    canLoadDetails,
-    attentionAsOf: attention.data?.asOf,
+    isWaitingLoading: showsNewOverview && waiting.isPending,
+    problems,
+    problemsAsOf: attention.data?.asOf ?? waiting.data?.asOf,
+    completedSince: attention.data?.completedSince,
     attentionUnavailable,
     refetchAttention,
     isAttentionLoading:
-      attention.isPending || (Boolean(detailsAsOf) && waiting.isPending),
-    isAttentionError: attention.isError || waiting.isError,
-    attentionError: attention.error ?? waiting.error,
+      showsNewOverview && (attention.isPending || waiting.isPending),
+    isAttentionFetching: attention.isFetching || waiting.isFetching,
   };
 }

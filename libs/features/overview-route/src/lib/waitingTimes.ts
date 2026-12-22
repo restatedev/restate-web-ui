@@ -1,28 +1,11 @@
 import type { components } from '@restate/data-access-admin-api-spec';
-import { getVqueueGateLabel } from '@restate/features-vqueue-ui';
 import { formatDurations } from '@restate/util-intl';
 import { getDuration } from '@restate/util-snapshot-time';
 
 export type WaitingService =
   components['schemas']['WaitingInvocationsServiceV2'];
-type WaitingBlocked = components['schemas']['WaitingInvocationsBlockedV2'];
 
 const SECOND = 1000;
-
-export function getWaitingReason(blocked: WaitingBlocked[]) {
-  const [top, ...rest] = blocked;
-  if (!top) return undefined;
-  const rule =
-    top.example?.resource === 'limit-key-concurrency'
-      ? top.example.blockedRule
-      : undefined;
-  const label = rule
-    ? `${getVqueueGateLabel(top.blockedOn)} ${rule}`
-    : getVqueueGateLabel(top.blockedOn);
-  return rest.length > 0
-    ? `Held by ${label} and ${rest.length} more`
-    : `Held by ${label}`;
-}
 
 export function formatOldestWait(
   oldestDueAt: string | undefined,

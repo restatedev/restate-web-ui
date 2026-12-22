@@ -27,9 +27,7 @@ import {
   completedInvocationsTimelineV2,
   type CompletedInvocationsTimelineV2Args,
   waitingInvocationsV2,
-  type WaitingInvocationsV2Args,
   attentionInvocationsV2,
-  type AttentionInvocationsV2Args,
   getInvocation,
   getInvocationJournalV2,
   getJournalEntryPayloads,
@@ -83,10 +81,8 @@ type BoundHandlers = {
   completedInvocationsTimelineV2: (
     args: CompletedInvocationsTimelineV2Args,
   ) => Promise<Response>;
-  waitingInvocationsV2: (body: WaitingInvocationsV2Args) => Promise<Response>;
-  attentionInvocationsV2: (
-    body: AttentionInvocationsV2Args,
-  ) => Promise<Response>;
+  waitingInvocationsV2: () => Promise<Response>;
+  attentionInvocationsV2: () => Promise<Response>;
   getInvocationsStatus: (invocationIds: string[]) => Promise<Response>;
   getStateStorageSize: () => Promise<Response>;
   listLimitRules: (
@@ -547,15 +543,11 @@ router.map(routes.invocationsV2, {
     },
     async waiting(ctx) {
       const { waitingInvocationsV2 } = ctx.get(handlersKey);
-      return waitingInvocationsV2(
-        (await ctx.request.json()) as WaitingInvocationsV2Args,
-      );
+      return waitingInvocationsV2();
     },
     async attention(ctx) {
       const { attentionInvocationsV2 } = ctx.get(handlersKey);
-      return attentionInvocationsV2(
-        (await ctx.request.json()) as AttentionInvocationsV2Args,
-      );
+      return attentionInvocationsV2();
     },
     async get(ctx) {
       const { getInvocationJournalV2 } = ctx.get(handlersKey);

@@ -1,33 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { components } from '@restate/data-access-admin-api-spec';
 import { attentionInvocationsV2 } from '../attentionInvocationsV2.js';
 import type { QueryId } from '../../../queryDefinitions.js';
 import type { QueryContext } from '../../shared.js';
 
 type Rows = Record<string, unknown>[];
+type AttentionQueryId = Extract<QueryId, `invocations-v2/attention-${string}`>;
 
-const PAUSED_EVENT = JSON.stringify({
-  ty: 'Paused',
-  last_failure: {
-    error_code: 500,
-    error_message: 'cannot parse export-45.csv',
-  },
-});
-const OLDER_RETRY_EVENT = JSON.stringify({
-  ty: 'TransientError',
-  error_code: 500,
-  error_message: 'connection reset',
-});
-const LATEST_RETRY_EVENT = JSON.stringify({
-  ty: 'TransientError',
-  error_code: 503,
-  error_message: '503 Service Unavailable',
-});
+const ID = 'invocations-v2/attention-';
+const asOf = '2026-01-01T02:00:00.000Z';
+const hourAgo = '2026-01-01T01:00:00.000Z';
+const recently = '2026-01-01T01:55:00.000Z';
+const longAgo = '2025-12-20T08:00:00.000Z';
+const billing = { service_name: 'acme.Billing', handler: 'charge' };
+const emails = { service_name: 'Emails', handler: 'send' };
+
 function contextWith(
-  rows: Partial<Record<QueryId, Rows | Error>>,
-  deployments: { id: string }[] | Error = [],
+  rows: Partial<Record<AttentionQueryId, Rows | Error>>,
+  deployments: { id: string; created_at?: string }[] | Error = [],
 ) {
   const query = vi.fn(async (_sql: string, id: QueryId) => {
-    const result = rows[id] ?? [];
+    const result = rows[id as AttentionQueryId] ?? [];
     if (result instanceof Error) throw result;
     return { rows: result };
   });
@@ -41,25 +34,23 @@ function contextWith(
     baseUrl: '',
     features: new Set<string>(),
   } satisfies QueryContext;
-  return { context, query, adminApi };
+  const sql = (name: string) =>
+    query.mock.calls
+      .filter(([, id]) => id === ID + name)
+      .map(([statement]) =>
+        statement
+          .replace(/\s+/g, ' ')
+          .replace(/\( /g, '(')
+          .replace(/ \)/g, ')'),
+      );
+  return { context, query, sql };
 }
 
-function statements(query: ReturnType<typeof contextWith>['query']) {
-  return query.mock.calls.map(([sql]) =>
-    sql.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')'),
-  );
+async function attention(context: QueryContext) {
+  const response = await attentionInvocationsV2.call(context);
+  return (await response.json()) as components['schemas']['AttentionInvocationsV2Response'];
 }
 
-const asOf = '2026-01-01T00:10:00.000Z';
-const hourAgo = '2025-12-31T23:10:00.000Z';
-const target = { service_name: 'Invoices', handler: 'send' };
-async function attention(context: QueryContext, details = true) {
-  const response = await attentionInvocationsV2.call(
-    context,
-    details ? { asOf } : {},
-  );
-  return response.json();
-}
 describe('attentionInvocationsV2', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -69,269 +60,437 @@ describe('attentionInvocationsV2', () => {
     vi.useRealTimers();
   });
 
-  it('uses only gauges and the registry by default, keeping overlapping live pins', async () => {
-    const { context, query, adminApi } = contextWith(
-      {
-        'invocations-v2/attention-gauges': [
-          { ...target, status: 'paused', count: 3 },
-          { ...target, status: 'backing-off', count: '4' },
-        ],
-        'invocations-v2/attention-pinned-deployments': [
-          { ...target, deployment_id: 'dp_live', status: 'paused', count: 1 },
-          { ...target, deployment_id: 'dp_old', status: 'paused', count: 2 },
-          { ...target, deployment_id: 'dp_old', status: 'suspended', count: 3 },
-          { ...target, deployment_id: null, status: 'backing-off', count: 4 },
-        ],
-      },
-      [{ id: 'dp_live' }],
-    );
-    expect((await attention(context, false)).groups).toEqual([
-      { kind: 'paused', service: 'Invoices', handler: 'send', count: 3 },
-      { kind: 'retrying', service: 'Invoices', handler: 'send', count: 4 },
-      {
-        kind: 'removed-deployment',
-        service: 'Invoices',
-        deployment: 'dp_old',
-        count: 5,
-        byStatus: { paused: 2, suspended: 3 },
-      },
+  it('reads only bounded tables when nothing needs attention', async () => {
+    const { context, query, sql } = contextWith({
+      'invocations-v2/attention-handler-stats': [
+        { ...emails, status: 'succeeded', count: 90 },
+        { ...emails, status: 'scheduled', count: 5 },
+      ],
+    });
+
+    expect(await attention(context)).toEqual({
+      asOf,
+      completedSince: hourAgo,
+      groups: [],
+      handlers: [],
+      deployments: [],
+      queryDurationMs: 0,
+    });
+    expect(query.mock.calls.map(([, id]) => id).sort()).toEqual([
+      'invocations-v2/attention-completions',
+      'invocations-v2/attention-deployment-stats',
+      'invocations-v2/attention-fast-retries',
+      'invocations-v2/attention-handler-stats',
+      'invocations-v2/attention-problems',
+      'invocations-v2/attention-running',
     ]);
-    expect(adminApi).toHaveBeenCalledWith('/deployments');
-    expect(statements(query)).toEqual([
-      expect.stringContaining(
-        "FROM sys_service_stats WHERE status IN ('paused', 'backing-off') AND kind = 'invocation'",
-      ),
-      expect.stringContaining(
-        "FROM sys_deployment_stats WHERE stage IN ('inbox', 'running', 'suspended', 'paused')",
-      ),
+    expect(sql('problems')).toEqual([
+      "SELECT target_service_name AS service_name, target_handler_name AS handler, status, ascii(right(entry_id, 1)) % 16 AS bucket, COUNT(1) AS count, SUM(CASE WHEN transitioned_at >= '2026-01-01T01:00:00.000Z' THEN 1 ELSE 0 END) AS recent, MIN(transitioned_at) AS oldest_at, first_value(entry_id ORDER BY transitioned_at DESC, entry_id) AS sample_id FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND entry_kind = 'invocation' GROUP BY target_service_name, target_handler_name, status, bucket",
+    ]);
+    expect(sql('fast-retries')).toEqual([
+      'SELECT id, last_failure_error_code, substr(last_failure, 1, 1000) AS last_failure FROM sys_invocation_state WHERE retry_count >= 5 LIMIT 1000',
+    ]);
+    expect(sql('running')).toEqual([
+      "SELECT target_service_name AS service_name, target_handler_name AS handler, COUNT(1) AS running, SUM(CASE WHEN transitioned_at <= '2026-01-01T01:45:00.000Z' THEN 1 ELSE 0 END) AS running_long, MIN(transitioned_at) AS running_since FROM sys_vqueue_entry_status WHERE stage = 'running' AND entry_kind = 'invocation' GROUP BY target_service_name, target_handler_name",
+    ]);
+    expect(sql('handler-stats')).toEqual([
+      "SELECT service_name, handler, status, SUM(num_entries) AS count FROM sys_service_stats WHERE kind = 'invocation' GROUP BY service_name, handler, status",
+    ]);
+    expect(sql('deployment-stats')).toEqual([
+      'SELECT deployment_id, service_name, status, SUM(num_entries) AS count FROM sys_deployment_stats GROUP BY deployment_id, service_name, status',
+    ]);
+    expect(sql('completions')).toEqual([
+      "SELECT target_service_name AS service_name, target_handler_name AS handler, status, CASE WHEN status = 'failed' THEN ascii(right(entry_id, 1)) % 16 END AS bucket, COUNT(1) AS count, MIN(transitioned_at) AS first_at, MAX(transitioned_at) AS last_at, first_value(entry_id ORDER BY transitioned_at DESC, entry_id) AS sample_id FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= '2026-01-01T01:00:00.000Z' GROUP BY target_service_name, target_handler_name, status, bucket",
     ]);
   });
 
-  it('uses current transitions for pause/backoff ages and selects one example per handler and status', async () => {
-    const { context, query } = contextWith({
+  it('adds up the sampled buckets and groups the errors behind them', async () => {
+    const paused = (id: string, count: number, oldest_at: string) => ({
+      ...billing,
+      status: 'paused',
+      count,
+      recent: 1,
+      oldest_at,
+      sample_id: id,
+    });
+    const event = (id: string, error_message: string) => ({
+      id,
+      appended_at: recently,
+      event_json: JSON.stringify({
+        ty: 'Paused',
+        last_failure: { error_code: 500, error_message },
+      }),
+    });
+    const { context, sql } = contextWith({
       'invocations-v2/attention-problems': [
-        {
-          ...target,
-          status: 'paused',
-          count: 12,
-          oldest_at: hourAgo,
-          recent: '2',
-          sample_id: 'inv_paused',
-        },
-        {
-          ...target,
-          status: 'backing-off',
-          count: 7,
-          oldest_at: hourAgo,
-          recent: '3',
-          sample_id: 'inv_retry',
-        },
-      ],
-      'invocations-v2/attention-pinned-deployments': [
-        { ...target, deployment_id: 'dp_old', status: 'paused', count: 2 },
+        paused('inv_b', 3, recently),
+        paused('inv_a', '2' as unknown as number, longAgo),
+        paused('inv_c', 1, recently),
       ],
       'invocations-v2/attention-error-times': [
-        { id: 'inv_paused', appended_at: hourAgo },
-        { id: 'inv_retry', appended_at: asOf },
+        { id: 'inv_a', first_at: longAgo, last_at: recently },
+        { id: 'inv_b', first_at: hourAgo, last_at: recently },
+        { id: 'inv_c', first_at: hourAgo, last_at: recently },
       ],
       'invocations-v2/attention-errors': [
-        { id: 'inv_paused', appended_at: hourAgo, event_json: PAUSED_EVENT },
+        event('inv_a', 'cannot parse export-1.csv\n    at parse'),
+        event('inv_b', 'cannot parse export-22.csv'),
+        event('inv_c', 'access denied'),
         {
-          id: 'inv_retry',
+          ...event('inv_c', 'older error in the same journal'),
           appended_at: hourAgo,
-          event_json: OLDER_RETRY_EVENT,
         },
-        { id: 'inv_retry', appended_at: asOf, event_json: LATEST_RETRY_EVENT },
       ],
     });
-    const data = await attention(context);
-    expect(data.groups).toMatchObject([
+
+    expect((await attention(context)).groups).toEqual([
       {
         kind: 'paused',
-        count: 12,
-        recent: 2,
-        oldestAt: hourAgo,
-        error: {
-          invocationId: 'inv_paused',
-          message: 'cannot parse export-45.csv',
-        },
-      },
-      {
-        kind: 'retrying',
-        count: 7,
+        service: 'acme.Billing',
+        handler: 'charge',
+        count: 6,
         recent: 3,
-        oldestAt: hourAgo,
-        error: { invocationId: 'inv_retry', code: 503 },
+        oldestAt: longAgo,
+        causes: [
+          {
+            key: '500 cannot parse export-#.csv',
+            message: 'cannot parse export-1.csv',
+            code: 500,
+            count: 2,
+            firstAt: longAgo,
+            invocationId: 'inv_a',
+          },
+          {
+            key: '500 access denied',
+            message: 'access denied',
+            code: 500,
+            count: 1,
+            firstAt: hourAgo,
+            invocationId: 'inv_c',
+          },
+        ],
       },
-      { kind: 'removed-deployment', count: 2 },
     ]);
-    const [sql] = statements(query);
-    expect(sql).toContain(
-      "transitioned_at >= '2025-12-31T23:10:00.000Z' AND transitioned_at < '2026-01-01T00:10:00.000Z'",
-    );
-    expect(sql).toContain(
-      "WHERE status IN ('paused', 'backing-off') AND entry_kind = 'invocation'",
-    );
-    expect(sql).not.toContain('created_at');
+    expect(sql('error-times')).toEqual([
+      "SELECT id, MIN(appended_at) AS first_at, MAX(appended_at) AS last_at FROM sys_journal_events WHERE id IN ('inv_a', 'inv_b', 'inv_c') AND event_type IN ('Paused', 'TransientError') GROUP BY id",
+    ]);
+    expect(sql('errors')).toEqual([
+      "SELECT id, appended_at, event_json FROM sys_journal_events WHERE id IN ('inv_a', 'inv_b', 'inv_c') AND event_type IN ('Paused', 'TransientError') AND appended_at IN ('2026-01-01T01:55:00.000Z')",
+    ]);
   });
 
-  it('keeps the previous and current denominators with failed separate from killed and cancelled', async () => {
-    const { context, query } = contextWith({
-      'invocations-v2/attention-recent-completions': [
-        {
-          ...target,
-          status: 'failed',
-          count: 5,
-          recent: 2,
-          last_at: hourAgo,
-          sample_id: 'inv_failed',
-        },
-        { ...target, status: 'succeeded', count: 8, recent: 4 },
-        { ...target, status: 'cancelled', count: 3, recent: 3 },
-        { ...target, status: 'killed', count: 1, recent: 1 },
-        {
-          ...target,
-          handler: 'other',
-          status: 'cancelled',
-          count: 3,
-          recent: 3,
-        },
-        { ...target, handler: 'new', status: 'failed', count: 1, recent: 1 },
-        { ...target, handler: 'old', status: 'failed', count: 1, recent: 0 },
-      ],
-      'invocations-v2/attention-failures': [
-        {
-          id: 'inv_failed',
-          completion_failure: '[409] bad state',
-          completion_failure_code: 409,
-          completed_at: hourAgo,
-        },
+  it('reads the error of each kind of journal event', async () => {
+    const row = (id: string, event: object | string) => ({
+      id,
+      appended_at: recently,
+      event_json: typeof event === 'string' ? event : JSON.stringify(event),
+    });
+    const ids = ['inv_empty', 'inv_retry', 'inv_broken'];
+    const { context } = contextWith({
+      'invocations-v2/attention-problems': ids.map((sample_id, index) => ({
+        service_name: `Service${index}`,
+        handler: null,
+        status: index === 1 ? 'backing-off' : 'paused',
+        count: 1,
+        sample_id,
+      })),
+      'invocations-v2/attention-error-times': ids.map((id) => ({
+        id,
+        first_at: recently,
+        last_at: recently,
+      })),
+      'invocations-v2/attention-errors': [
+        row('inv_empty', { ty: 'Paused', last_failure: null }),
+        row('inv_retry', {
+          ty: 'TransientError',
+          error_code: 570,
+          error_message: 'journal mismatch',
+          restate_doc_error_code: 'RT0016',
+        }),
+        row('inv_broken', '{'),
       ],
     });
-    expect((await attention(context)).groups).toMatchObject([
-      {
-        kind: 'failed',
-        handler: 'send',
-        count: 2,
-        completed: 10,
-        failureRate: 0.2,
-        previousCompleted: 7,
-        previousFailed: 3,
-        lastFailedAt: hourAgo,
-        error: { invocationId: 'inv_failed', code: 409, message: 'bad state' },
-      },
-      {
-        kind: 'failed',
-        handler: 'new',
-        count: 1,
-        completed: 1,
-        previousCompleted: 0,
-        previousFailed: 0,
-      },
+
+    expect(
+      (await attention(context)).groups.map(({ service, kind, causes }) => [
+        service,
+        kind,
+        causes.map(({ key, message }) => [key, message]),
+      ]),
+    ).toEqual([
+      ['Service0', 'paused', [['', '']]],
+      ['Service1', 'backing-off', [['RT0016', 'journal mismatch']]],
+      ['Service2', 'paused', []],
     ]);
-    expect(statements(query).join(' ')).toContain(
-      "WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= '2025-12-31T22:10:00.000Z' AND transitioned_at < '2026-01-01T00:10:00.000Z'",
-    );
   });
 
-  it('counts attempts with retries independently of their duration or prior suspensions', async () => {
-    const { context, query } = contextWith({
+  it('finds retries that never leave the running stage', async () => {
+    const { context, sql } = contextWith({
+      'invocations-v2/attention-fast-retries': [
+        {
+          id: 'inv_1',
+          last_failure: '[500 Internal] HTTP 429 from api\n    at call',
+        },
+        {
+          id: 'inv_2',
+          last_failure: '[500 Internal] HTTP 429 from api',
+        },
+        { id: 'inv_finished', last_failure: '[500] late' },
+      ],
+      'invocations-v2/attention-fast-retry-entries': [
+        { ...billing, entry_id: 'inv_1', transitioned_at: recently },
+        { ...billing, entry_id: 'inv_2', transitioned_at: hourAgo },
+      ],
+    });
+
+    expect((await attention(context)).groups).toEqual([
+      {
+        kind: 'retrying',
+        service: 'acme.Billing',
+        handler: 'charge',
+        count: 2,
+        oldestAt: hourAgo,
+        causes: [
+          {
+            key: '500 http 429 from api',
+            message: 'HTTP 429 from api',
+            code: 500,
+            count: 2,
+            firstAt: hourAgo,
+            invocationId: 'inv_1',
+          },
+        ],
+      },
+    ]);
+    expect(sql('fast-retry-entries')).toEqual([
+      "SELECT entry_id, target_service_name AS service_name, target_handler_name AS handler, transitioned_at FROM sys_vqueue_entry_status WHERE entry_id IN ('inv_1', 'inv_2', 'inv_finished') AND stage = 'running'",
+    ]);
+  });
+
+  it('marks fast retries as partial at the read limit', async () => {
+    const { context } = contextWith({
+      'invocations-v2/attention-fast-retries': Array.from(
+        { length: 1_000 },
+        (_, index) => ({ id: `inv_${index}`, last_failure: 'x' }),
+      ),
+      'invocations-v2/attention-fast-retry-entries': [
+        { ...billing, entry_id: 'inv_7', transitioned_at: recently },
+      ],
+    });
+
+    expect((await attention(context)).groups[0]).toMatchObject({
+      count: 1,
+      countIsPartial: true,
+    });
+  });
+
+  it('compares recent completions with what each handler has due, running and retained', async () => {
+    const { context, sql } = contextWith({
+      'invocations-v2/attention-handler-stats': [
+        { ...emails, status: 'new', count: 4 },
+        { ...emails, status: 'backing-off', count: 1 },
+        { ...emails, status: 'scheduled', count: 50 },
+        { ...emails, status: 'succeeded', count: 900 },
+        { ...emails, status: 'failed', count: 100 },
+        { ...emails, status: 'killed', count: 7 },
+      ],
       'invocations-v2/attention-running': [
         {
-          ...target,
-          retried: 4,
-          running_long: 2,
-          retried_since: hourAgo,
+          ...emails,
+          running: 3,
+          running_long: 1,
           running_since: hourAgo,
         },
       ],
+      'invocations-v2/attention-completions': [
+        {
+          ...emails,
+          status: 'succeeded',
+          count: 40,
+          first_at: hourAgo,
+          last_at: asOf,
+        },
+        {
+          ...emails,
+          status: 'failed',
+          count: 2,
+          first_at: hourAgo,
+          last_at: recently,
+          sample_id: 'inv_f',
+        },
+        { ...emails, status: 'killed', count: 9, last_at: asOf },
+      ],
+      'invocations-v2/attention-failures': [
+        {
+          id: 'inv_f',
+          completion_failure: '[500 Internal] Boom\n    at send',
+          completion_failure_code: 500,
+        },
+      ],
     });
-    expect((await attention(context)).groups).toMatchObject([
-      { kind: 'retrying-running', count: 4, oldestAt: hourAgo },
-      { kind: 'running-long', count: 2, oldestAt: hourAgo },
+
+    expect((await attention(context)).handlers).toEqual([
+      {
+        service: 'Emails',
+        handler: 'send',
+        due: 5,
+        running: 3,
+        runningLong: 1,
+        runningSince: hourAgo,
+        completed: 42,
+        failed: 2,
+        retainedCompleted: 1_000,
+        retainedFailed: 100,
+        firstCompletedAt: hourAgo,
+        lastCompletedAt: asOf,
+        lastFailedAt: recently,
+        causes: [
+          {
+            key: '500 boom',
+            message: 'Boom',
+            code: 500,
+            count: 1,
+            invocationId: 'inv_f',
+          },
+        ],
+      },
     ]);
-    const sql = statements(query).find((x) => x.includes("stage = 'running'"));
-    expect(sql).toContain("transitioned_at <= '2025-12-31T23:55:00.000Z'");
-    expect(sql).toContain('num_errors > 0');
-    expect(sql).not.toContain('num_suspensions');
+    expect(sql('completion-rate')).toEqual([]);
+    expect(sql('failures')).toEqual([
+      "SELECT id, completion_failure, completion_failure_code FROM sys_invocation_status WHERE id IN ('inv_f')",
+    ]);
   });
 
-  it('bounds enrichment to ten samples while retaining every group', async () => {
-    const { context, query } = contextWith({
-      'invocations-v2/attention-problems': Array.from(
-        { length: 15 },
-        (_, i) => ({
-          ...target,
-          status: 'paused',
-          count: i + 1,
-          handler: 'h' + i,
-          sample_id: 'inv_' + i,
-        }),
-      ),
-    });
-    expect((await attention(context)).groups).toHaveLength(15);
-    const sql = statements(query).find((x) => x.includes('sys_journal_events'));
-    expect(sql?.match(/inv_\d+/g)).toHaveLength(10);
-    expect(sql).not.toContain("'inv_4'");
-  });
+  it.each([
+    ['2026-01-01T01:59:00.000Z', '2026-01-01T01:00:00.000Z'],
+    ['2026-01-01T01:59:40.000Z', '2026-01-01T01:30:00.000Z'],
+    ['2026-01-01T01:59:52.000Z', '2026-01-01T01:45:00.000Z'],
+    ['2026-01-01T01:59:59.000Z', '2026-01-01T01:55:00.000Z'],
+  ])(
+    'reads a shorter window when 2,000 completions go back only to %s',
+    async (oldest_at, completedSince) => {
+      const { context, sql } = contextWith({
+        'invocations-v2/attention-handler-stats': [
+          { ...emails, status: 'succeeded', count: 250_001 },
+        ],
+        'invocations-v2/attention-completion-rate': [
+          { count: 2_000, oldest_at },
+        ],
+      });
 
-  it('preserves independent groups when checks or examples fail', async () => {
-    const failure = new Error('unavailable');
+      expect((await attention(context)).completedSince).toBe(completedSince);
+      expect(sql('completion-rate')).toEqual([
+        "SELECT COUNT(1) AS count, MIN(transitioned_at) AS oldest_at FROM (SELECT transitioned_at FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' ORDER BY transitioned_at DESC LIMIT 2000)",
+      ]);
+      expect(sql('completions')[0]).toContain(
+        `transitioned_at >= '${completedSince}'`,
+      );
+    },
+  );
+
+  it('returns unregistered deployments and the versions of failing services', async () => {
     const { context } = contextWith(
       {
         'invocations-v2/attention-problems': [
-          { ...target, status: 'paused', count: 4, sample_id: 'inv_x' },
+          { ...emails, status: 'paused', count: 1 },
         ],
-        'invocations-v2/attention-running': failure,
-        'invocations-v2/attention-recent-completions': failure,
-        'invocations-v2/attention-error-times': failure,
+        'invocations-v2/attention-deployment-stats': [
+          {
+            deployment_id: 'dp_2',
+            service_name: 'Emails',
+            status: 'paused',
+            count: 1,
+          },
+          {
+            deployment_id: 'dp_2',
+            service_name: 'Orders',
+            status: 'succeeded',
+            count: 1,
+          },
+          {
+            deployment_id: 'dp_gone',
+            service_name: 'Exports',
+            status: 'suspended',
+            count: 4,
+          },
+          {
+            deployment_id: null,
+            service_name: 'Emails',
+            status: 'new',
+            count: 4,
+          },
+        ],
       },
-      failure,
+      [{ id: 'dp_2', created_at: hourAgo }],
     );
+
+    expect((await attention(context)).deployments).toEqual([
+      {
+        id: 'dp_2',
+        service: 'Emails',
+        isRegistered: true,
+        createdAt: hourAgo,
+        byStatus: { paused: 1 },
+      },
+      {
+        id: 'dp_gone',
+        service: 'Exports',
+        isRegistered: false,
+        byStatus: { suspended: 4 },
+      },
+    ]);
+  });
+
+  it('keeps the other checks when some fail', async () => {
+    const { context } = contextWith(
+      {
+        'invocations-v2/attention-problems': [
+          { ...emails, status: 'paused', count: 2, sample_id: 'inv_p' },
+        ],
+        'invocations-v2/attention-error-times': new Error('events'),
+        'invocations-v2/attention-completions': new Error('memory limit'),
+        'invocations-v2/attention-running': new Error('running'),
+      },
+      new Error('deployments'),
+    );
+
     const data = await attention(context);
     expect(data.groups).toEqual([
-      { service: 'Invoices', handler: 'send', kind: 'paused', count: 4 },
+      {
+        kind: 'paused',
+        service: 'Emails',
+        handler: 'send',
+        count: 2,
+        recent: 0,
+        causes: [],
+      },
     ]);
-    expect(data.unavailable).toEqual([
+    expect(data.completedSince).toBeUndefined();
+    expect(data.unavailable?.toSorted()).toEqual([
+      'completions',
       'deployments',
+      'errors',
       'running',
-      'failures',
-      'examples',
     ]);
   });
 
-  it('retains the independent completion example if journal reads fail', async () => {
-    const { context } = contextWith({
-      'invocations-v2/attention-problems': [
-        { ...target, status: 'paused', count: 3, sample_id: 'inv_paused' },
-      ],
-      'invocations-v2/attention-recent-completions': [
-        {
-          ...target,
-          status: 'failed',
-          count: 1,
-          recent: 1,
-          sample_id: 'inv_failed',
-        },
-      ],
-      'invocations-v2/attention-error-times': new Error('unavailable'),
-      'invocations-v2/attention-failures': [
-        { id: 'inv_failed', completion_failure: 'bad state' },
-      ],
+  it('caps the error lookup and spreads it over the groups', async () => {
+    const { context, sql } = contextWith({
+      'invocations-v2/attention-problems': Array.from(
+        { length: 60 },
+        (_, service) =>
+          Array.from({ length: 16 }, (_unused, bucket) => ({
+            service_name: `Service${service}`,
+            status: 'paused',
+            count: 1,
+            sample_id: `inv_${service}_${bucket}`,
+          })),
+      ).flat(),
     });
-    const data = await attention(context);
-    expect(data.groups[1]).toMatchObject({
-      kind: 'failed',
-      error: { message: 'bad state' },
-    });
-    expect(data.unavailable).toEqual(['examples']);
-  });
 
-  it('rejects invalid snapshots before querying', async () => {
-    const { context, query } = contextWith({});
-    expect(
-      (await attentionInvocationsV2.call(context, { asOf: 'bad' })).status,
-    ).toBe(400);
-    expect(query).not.toHaveBeenCalled();
+    await attention(context);
+    const ids = sql('error-times')[0]?.match(/inv_\d+_\d+/g) ?? [];
+    expect(ids).toHaveLength(400);
+    expect(new Set(ids.map((id) => id.split('_')[1])).size).toBe(60);
   });
 });

@@ -54,6 +54,17 @@ export type CompletedTimelineWindow = {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
+export function getCompletedTimelineEnd(
+  range: CompletedTimelineRange,
+  now: number,
+) {
+  if (range === 'PT1H')
+    return (Math.floor(now / (5 * MINUTE)) + 1) * 5 * MINUTE;
+  const hour = new Date(now);
+  hour.setMinutes(0, 0, 0);
+  return hour.getTime() + HOUR;
+}
+
 export function getCompletedTimelineWindow(
   range: CompletedTimelineRange,
   end: number,
@@ -110,10 +121,11 @@ export function coversCompletedTimelineWindow(
   window: CompletedTimelineWindow,
   response: TimelineResponse | undefined,
 ) {
+  const start = Date.parse(window.startTime);
   return (
     response?.bucket === window.bucket &&
-    response.startTime === window.startTime &&
-    Date.parse(response.endTime) === window.end
+    Date.parse(response.startTime) <= start &&
+    Date.parse(response.endTime) > start
   );
 }
 

@@ -19,11 +19,5 @@ export {
   completedInvocationsTimelineV2,
   type CompletedInvocationsTimelineV2Args,
 } from './completedInvocationsTimelineV2.js';
-export {
-  waitingInvocationsV2,
-  type WaitingInvocationsV2Args,
-} from './waitingInvocationsV2.js';
-export {
-  attentionInvocationsV2,
-  type AttentionInvocationsV2Args,
-} from './attentionInvocationsV2.js';
+export { waitingInvocationsV2 } from './waitingInvocationsV2.js';
+export { attentionInvocationsV2 } from './attentionInvocationsV2.js';

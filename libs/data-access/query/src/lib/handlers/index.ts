@@ -18,9 +18,7 @@ export {
   completedInvocationsTimelineV2,
   type CompletedInvocationsTimelineV2Args,
   waitingInvocationsV2,
-  type WaitingInvocationsV2Args,
   attentionInvocationsV2,
-  type AttentionInvocationsV2Args,
 } from './invocationsV2/index.js';
 export { getInvocation } from './getInvocation.js';
 export { getVirtualObjectLock } from './getVirtualObjectLock.js';

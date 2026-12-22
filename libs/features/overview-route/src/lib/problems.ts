@@ -2,155 +2,959 @@ import type {
   components,
   FilterItem,
 } from '@restate/data-access-admin-api-spec';
+import { getVqueueGateLabel } from '@restate/features-vqueue-ui';
+import type { ServiceIssue } from '@restate/features-system-health';
 import {
-  toCompletedInvocationsBucketHref,
+  formatDurations,
+  formatNumber,
+  formatPercentageWithoutFraction,
+  formatPlurals,
+} from '@restate/util-intl';
+import {
   toDeploymentInvocationsHref,
   toServiceStatusInvocationsHref,
 } from '@restate/util-invocation-links';
-import { getWaitingReason, type WaitingService } from './waitingTimes';
+import { getDuration } from '@restate/util-snapshot-time';
+import { formatOldestWait, getOldestDueAt } from './waitingTimes';
 
+type Attention = components['schemas']['AttentionInvocationsV2Response'];
 type AttentionGroup = components['schemas']['AttentionInvocationsGroupV2'];
+type AttentionHandler = components['schemas']['AttentionInvocationsHandlerV2'];
+type AttentionDeployment =
+  components['schemas']['AttentionInvocationsDeploymentV2'];
+type Cause = components['schemas']['AttentionInvocationsCauseV2'];
+type Waiting = components['schemas']['WaitingInvocationsV2Response'];
 type Wait = components['schemas']['WaitingInvocationsBlockedV2'];
-export type ProblemKind = AttentionGroup['kind'] | 'blocking' | 'waiting';
-export type Problem = Omit<AttentionGroup, 'kind'> & {
+
+export type ProblemKind =
+  | AttentionGroup['kind']
+  | 'failing'
+  | 'stopped'
+  | 'deployment'
+  | 'key'
+  | 'capacity'
+  | 'limit'
+  | 'waiting'
+  | 'running-long';
+export type ProblemSeverity = 'high' | 'medium' | 'low';
+export type ProblemTarget = {
+  service: string;
+  handler?: string;
+  count: number;
+};
+type ProblemLink =
+  | { type: 'invocation'; id: string }
+  | { type: 'queue'; id: string }
+  | { type: 'deployment'; id: string }
+  | {
+      type: 'invocations';
+      status: string | string[];
+      sortField?: string;
+      completedBetween?: { start: string; end: string };
+    };
+
+export interface Problem {
+  id: string;
   kind: ProblemKind;
-  services?: string[];
-  reason?: string;
-  wait?: Wait;
+  severity: ProblemSeverity;
+  isStale?: boolean;
+  title: string;
+  details: string[];
+  count: number;
+  countIsPartial?: boolean;
+  blocked: number;
+  targets: ProblemTarget[];
+  causes: Cause[];
+  since?: string;
+  link: ProblemLink;
+}
+
+export interface ProblemSources {
+  attention?: Attention;
+  waiting?: Waiting;
+  latestDeployments?: ReadonlyMap<string, string>;
+}
+
+const MINUTE_MS = 60_000;
+const LONG_WAIT_MS = 5 * MINUTE_MS;
+const CAPACITY_WAIT_MS = MINUTE_MS;
+const SILENCE_MS = 5 * MINUTE_MS;
+const FULL_WINDOW_MS = 60 * MINUTE_MS;
+const USUAL_RUN_MS = 3 * MINUTE_MS;
+const BLIP_MS = MINUTE_MS;
+const BLIP_COUNT = 5;
+const MIN_HISTORY = 20;
+
+const SEVERITIES: Record<ProblemSeverity, number> = {
+  high: 0,
+  medium: 1,
+  low: 2,
 };
-const HOUR_MS = 60 * 60_000;
-const LONG_WAIT_MS = 5 * 60_000;
-const ORDER: Record<ProblemKind, number> = {
-  blocking: 0,
-  'removed-deployment': 1,
-  paused: 2,
-  waiting: 3,
-  failed: 4,
-  retrying: 5,
-  'retrying-running': 6,
-  'running-long': 7,
+const KIND_ORDER: Record<ProblemKind, number> = {
+  capacity: 0,
+  stopped: 1,
+  failing: 2,
+  paused: 3,
+  deployment: 4,
+  key: 5,
+  retrying: 6,
+  'backing-off': 7,
+  waiting: 8,
+  limit: 9,
+  'running-long': 10,
 };
+const ISSUE_STATUS: Partial<Record<ProblemKind, string>> = {
+  paused: 'Paused',
+  'backing-off': 'Backing off',
+  retrying: 'Retrying',
+  failing: 'Failing',
+};
+const INBOX_STATUSES = ['new', 'scheduled', 'ready', 'yielded'];
+const FINISHED_STATUSES = new Set([
+  'succeeded',
+  'failed',
+  'cancelled',
+  'killed',
+]);
+
 export const MAX_ROWS = 10;
 export const COLLAPSED_ROWS = 8;
 export const EXPANDED_PAGE_SIZE = 100;
 
-export function shouldLoadOverviewDetails(
-  fromStats: boolean,
-  total: number | undefined,
-  isPartial: boolean,
-) {
-  return (
-    fromStats &&
-    !isPartial &&
-    total !== undefined &&
-    total > 0 &&
-    total <= 50_000
+type Target = { service: string; handler?: string };
+
+function targetKey({ service, handler }: Target) {
+  return JSON.stringify([service, handler ?? null]);
+}
+
+function getMembersKey(members: Target[]) {
+  return members.map(targetKey).sort()[0] ?? '';
+}
+
+function sum<T>(items: Iterable<T>, value: (item: T) => number) {
+  let total = 0;
+  for (const item of items) total += value(item);
+  return total;
+}
+
+function groupBy<T>(items: Iterable<T>, key: (item: T) => string) {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const id = key(item);
+    const group = groups.get(id);
+    if (group) group.push(item);
+    else groups.set(id, [item]);
+  }
+  return groups;
+}
+
+function plural(count: number, one: string, other = `${one}s`) {
+  return `${formatNumber(count)} ${formatPlurals(count, { one, other })}`;
+}
+
+function getAge(at: string | undefined, asOf: string) {
+  return at ? Date.parse(asOf) - Date.parse(at) : undefined;
+}
+
+function formatAge(at: string | undefined, asOf: string) {
+  const age = getAge(at, asOf);
+  if (age === undefined || age < MINUTE_MS) return formatOldestWait(at, asOf);
+  return formatDurations(getDuration(Math.floor(age / MINUTE_MS) * MINUTE_MS));
+}
+
+export function getCauseTitle({ message, restateCode }: Cause) {
+  if (restateCode === 'RT0016') return 'Journal mismatch';
+  if (restateCode === 'RT0011') return 'Pinned to an unregistered deployment';
+  if (restateCode === 'RT0001') {
+    const timeout = message.match(/\((\d+\w+)\)/)?.[1];
+    return `No response within the abort timeout${timeout ? ` (${timeout})` : ''}`;
+  }
+  const url =
+    restateCode === 'RT0010'
+      ? message.match(/'(https?:\/\/[^']+?)\/?'/)?.[1]
+      : undefined;
+  if (url) return `Network error calling ${url}`;
+  return message || 'No error message';
+}
+
+function getMainCause(causes: Cause[]) {
+  const [main] = causes;
+  return main && main.count * 2 >= sum(causes, ({ count }) => count)
+    ? main
+    : undefined;
+}
+
+function getMergeKey(item: Target & { causes: Cause[] }) {
+  const cause = getMainCause(item.causes);
+  return cause?.message && cause.restateCode !== 'RT0016'
+    ? cause.key
+    : targetKey(item);
+}
+
+function groupByCause<T extends Target & { causes: Cause[] }>(
+  items: T[],
+  selectable: Target[],
+): T[][] {
+  return [...groupBy(items, getMergeKey).values()].flatMap((members) => {
+    const keys = new Set(members.map(targetKey));
+    const services = new Set(members.map(({ service }) => service));
+    const handlers = new Set(members.map(({ handler }) => handler));
+    const isExact = selectable.every(
+      (item) =>
+        !services.has(item.service) ||
+        !handlers.has(item.handler) ||
+        keys.has(targetKey(item)),
+    );
+    return isExact
+      ? [members]
+      : [...groupBy(members, ({ service }) => service).values()];
+  });
+}
+
+function mergeCauses(members: { count: number; causes: Cause[] }[]) {
+  const weights = new Map<string, number>();
+  const causes = new Map<string, Cause>();
+  for (const member of members) {
+    const sampled = sum(member.causes, ({ count }) => count);
+    for (const cause of member.causes) {
+      weights.set(
+        cause.key,
+        (weights.get(cause.key) ?? 0) + (member.count * cause.count) / sampled,
+      );
+      const current = causes.get(cause.key);
+      causes.set(
+        cause.key,
+        current
+          ? {
+              ...current,
+              count: current.count + cause.count,
+              firstAt: getOldestDueAt([current.firstAt, cause.firstAt]),
+            }
+          : cause,
+      );
+    }
+  }
+  return [...causes.values()].sort(
+    (a, b) =>
+      (weights.get(b.key) ?? 0) - (weights.get(a.key) ?? 0) ||
+      a.key.localeCompare(b.key),
   );
 }
 
-export function getLiveProblemCounts(
-  groups: AttentionGroup[] | undefined,
-  unavailable: string[],
-) {
-  if (
-    !groups ||
-    unavailable.some((check) =>
-      ['attention', 'problems', 'deployments'].includes(check),
-    )
-  )
-    return undefined;
-  const counts = { paused: 0, backingOff: 0, missingDeployment: 0 };
-  for (const group of groups) {
-    if (group.kind === 'paused') counts.paused += group.count;
-    if (group.kind === 'retrying') counts.backingOff += group.count;
-    if (group.kind === 'removed-deployment')
-      counts.missingDeployment += group.count;
-  }
-  return counts;
+function toTargets(members: (Target & { count: number })[]) {
+  return members
+    .map(({ service, handler, count }) => ({ service, handler, count }))
+    .sort(
+      (a, b) =>
+        b.count - a.count ||
+        a.service.localeCompare(b.service) ||
+        (a.handler ?? '').localeCompare(b.handler ?? ''),
+    );
 }
 
-function waitingProblems(services: WaitingService[], asOf?: string): Problem[] {
-  const end = Date.parse(asOf ?? '');
-  return services.flatMap((service) =>
-    service.blocked.flatMap((wait): Problem[] => {
-      const {
-        holder,
-        example,
-        oldestDueAt,
-        blockedOn,
-        invocations,
-        recentlyDue,
-      } = wait;
-      const oldEnough =
-        oldestDueAt && end - Date.parse(oldestDueAt) >= LONG_WAIT_MS;
-      if (!oldEnough && holder?.status !== 'paused') return [];
-      const key = example?.lockName;
-      const reason =
-        blockedOn === 'lock'
-          ? `${key ?? 'Object key'} · ${holder ? `held by a ${holder.status} invocation` : 'holder unavailable'}`
-          : blockedOn === 'unknown'
-            ? 'Due in the inbox · reason unknown'
-            : getWaitingReason([wait]);
-      return [
-        {
-          kind: blockedOn === 'lock' ? 'blocking' : 'waiting',
-          service: holder?.service ?? service.service,
-          handler: holder?.handler,
-          count: invocations,
-          recent: recentlyDue,
-          oldestAt: oldestDueAt,
-          reason,
-          wait,
+function isOnLatestDeployment(
+  service: string,
+  status: string,
+  { attention, latestDeployments }: ProblemSources,
+) {
+  const deployments =
+    attention?.deployments.filter((item) => item.service === service) ?? [];
+  const latest = latestDeployments?.get(service);
+  const count = (item: AttentionDeployment) => item.byStatus[status] ?? 0;
+  const onLatest = sum(
+    deployments.filter(({ id }) => id === latest),
+    count,
+  );
+  const hasEarlierSuccess = deployments.some(
+    ({ id, byStatus }) => id !== latest && byStatus.succeeded,
+  );
+  return (
+    onLatest > 0 &&
+    hasEarlierSuccess &&
+    onLatest >= sum(deployments, count) * 0.9
+  );
+}
+
+function getDeploymentFailures(
+  service: string,
+  { attention, latestDeployments }: ProblemSources,
+) {
+  const latest = { failed: 0, completed: 0 };
+  const earlier = { failed: 0, completed: 0 };
+  for (const deployment of attention?.deployments ?? []) {
+    if (deployment.service !== service) continue;
+    const side =
+      deployment.id === latestDeployments?.get(service) ? latest : earlier;
+    const failed = deployment.byStatus.failed ?? 0;
+    side.failed += failed;
+    side.completed += failed + (deployment.byStatus.succeeded ?? 0);
+  }
+  if (latest.failed < 3 || earlier.completed < MIN_HISTORY) return undefined;
+  const rate = latest.failed / latest.completed;
+  const earlierRate = earlier.failed / earlier.completed;
+  return rate >= earlierRate * 2 && rate - earlierRate >= 0.1
+    ? { rate, earlierRate }
+    : undefined;
+}
+
+function isBlip(group: AttentionGroup, asOf: string) {
+  if (group.kind !== 'backing-off' || group.count >= BLIP_COUNT) return false;
+  const age = getAge(
+    getOldestDueAt(group.causes.map(({ firstAt }) => firstAt)),
+    asOf,
+  );
+  return age !== undefined && age < BLIP_MS;
+}
+
+function getFailingProblems(
+  kind: AttentionGroup['kind'],
+  sources: ProblemSources,
+  attention: Attention,
+): Problem[] {
+  const selectable = attention.groups.filter((group) => group.kind === kind);
+  const unregistered = new Set(
+    attention.deployments
+      .filter(({ isRegistered }) => !isRegistered)
+      .map(({ service }) => service),
+  );
+  const groups = selectable.filter(
+    (group) =>
+      !isBlip(group, attention.asOf) &&
+      !(
+        unregistered.has(group.service) &&
+        group.causes.length > 0 &&
+        group.causes.every(({ restateCode }) => restateCode === 'RT0011')
+      ),
+  );
+  return groupByCause(groups, selectable).map((members): Problem => {
+    const targets = toTargets(members);
+    const causes = mergeCauses(members);
+    const [cause] = causes;
+    const count = sum(members, (member) => member.count);
+    const recent = sum(members, (member) => member.recent ?? 0);
+    const isMismatch = cause?.restateCode === 'RT0016';
+    const isOnLatest = [
+      ...new Set(members.map(({ service }) => service)),
+    ].every((service) => isOnLatestDeployment(service, kind, sources));
+    const running = sum(attention.handlers, (handler) => handler.running);
+    const details =
+      kind === 'paused'
+        ? [
+            recent === count
+              ? 'Paused in the last hour'
+              : recent > 0
+                ? `Paused, ${formatNumber(recent)} in the last hour`
+                : 'Paused, none in the last hour',
+          ]
+        : kind === 'backing-off'
+          ? ['Backing off']
+          : [
+              `Retrying without backing off, ${formatNumber(count)} of ${formatNumber(Math.max(running, count))} running`,
+            ];
+    if (isOnLatest && kind !== 'retrying')
+      details.push('only on the latest deployment');
+    return {
+      id: `${kind} ${getMembersKey(members)}`,
+      kind,
+      severity:
+        isMismatch || (isOnLatest && (kind !== 'paused' || recent > 0))
+          ? 'high'
+          : 'medium',
+      isStale: kind === 'paused' && recent === 0,
+      title: cause ? getCauseTitle(cause) : 'No error recorded',
+      details,
+      count,
+      countIsPartial: members.some((member) => member.countIsPartial),
+      blocked: 0,
+      targets,
+      causes,
+      since:
+        kind === 'backing-off'
+          ? getOldestDueAt(causes.map(({ firstAt }) => firstAt))
+          : getOldestDueAt(members.map(({ oldestAt }) => oldestAt)),
+      link: {
+        type: 'invocations',
+        status: kind === 'retrying' ? 'running' : kind,
+      },
+    };
+  });
+}
+
+function getFailureChange(handler: AttentionHandler) {
+  const { completed, failed, retainedCompleted, retainedFailed } = handler;
+  const rate = completed ? failed / completed : 0;
+  const earlier = Math.max(0, retainedCompleted - completed);
+  const earlierRate =
+    earlier >= MIN_HISTORY
+      ? Math.max(0, retainedFailed - failed) / earlier
+      : undefined;
+  const expected = (earlierRate ?? 0) * completed;
+  const isRaised =
+    (failed >= 5 || (failed >= 3 && rate >= 0.5)) &&
+    (earlierRate === undefined
+      ? rate >= 0.1
+      : rate >= earlierRate * 2 &&
+        rate - earlierRate >= 0.02 &&
+        failed >= expected + 3 * Math.sqrt(expected));
+  return { rate, earlierRate, isRaised };
+}
+
+function getCompletionProblems(
+  sources: ProblemSources,
+  attention: Attention,
+): Problem[] {
+  const { completedSince, asOf } = attention;
+  if (!completedSince) return [];
+  const selectable = attention.handlers.filter(({ failed }) => failed > 0);
+  const window = formatWindow(attention);
+  return [true, false].flatMap((isRaised) =>
+    groupByCause(
+      selectable.filter((handler) => {
+        const change = getFailureChange(handler);
+        return isRaised
+          ? change.isRaised
+          : !change.isRaised && change.rate >= 0.1 && handler.failed >= 5;
+      }),
+      selectable,
+    ).map((members): Problem => {
+      const failures = members.map((member) => ({
+        ...member,
+        count: member.failed,
+      }));
+      const targets = toTargets(failures);
+      const causes = mergeCauses(failures);
+      const [cause] = causes;
+      const [main] = targets;
+      const count = sum(members, ({ failed }) => failed);
+      const total = {
+        ...(members[0] as AttentionHandler),
+        failed: count,
+        completed: sum(members, ({ completed }) => completed),
+        retainedCompleted: sum(members, (item) => item.retainedCompleted),
+        retainedFailed: sum(members, (item) => item.retainedFailed),
+      };
+      const { rate, earlierRate } = getFailureChange(total);
+      const byDeployment =
+        main && new Set(members.map(({ service }) => service)).size === 1
+          ? getDeploymentFailures(main.service, sources)
+          : undefined;
+      return {
+        id: `failing ${getMembersKey(members)}`,
+        kind: 'failing',
+        severity: isRaised ? 'high' : 'low',
+        title: cause ? getCauseTitle(cause) : 'Failed invocations',
+        details: [
+          `Failed ${formatPercentageWithoutFraction(rate)} of ${formatNumber(total.completed)} in the last ${window}`,
+          ...(byDeployment
+            ? [
+                `${formatPercentageWithoutFraction(byDeployment.rate)} on the latest deployment, ${formatPercentageWithoutFraction(byDeployment.earlierRate)} on earlier ones`,
+              ]
+            : earlierRate !== undefined
+              ? [`${formatPercentageWithoutFraction(earlierRate)} before`]
+              : []),
+        ],
+        count,
+        blocked: 0,
+        targets,
+        causes,
+        since: members
+          .map(({ lastFailedAt }) => lastFailedAt)
+          .filter((at) => at !== undefined)
+          .sort()
+          .at(-1),
+        link: {
+          type: 'invocations',
+          status: 'failed',
+          completedBetween: { start: completedSince, end: asOf },
         },
-      ];
+      };
     }),
   );
 }
 
-export function getProblems(
-  groups: AttentionGroup[],
-  services: WaitingService[],
-  waitingAsOf?: string,
-): Problem[] {
-  const byDeployment = new Map<string, Problem>();
-  const problems = waitingProblems(services, waitingAsOf);
-  for (const group of groups) {
-    if (!group.count) continue;
-    if (group.kind !== 'removed-deployment' || !group.deployment) {
-      problems.push(group);
-      continue;
-    }
-    const current = byDeployment.get(group.deployment);
-    if (!current) {
-      byDeployment.set(group.deployment, {
-        ...group,
-        byStatus: { ...group.byStatus },
-        services: [group.service],
-      });
-      continue;
-    }
-    current.count += group.count;
-    current.services?.push(group.service);
-    const counts = current.byStatus ?? {};
-    for (const [status, n] of Object.entries(group.byStatus ?? {}))
-      counts[status] = (counts[status] ?? 0) + n;
+function formatWindow({ completedSince, asOf }: Attention) {
+  return coversLastHour(completedSince, asOf)
+    ? 'hour'
+    : formatAge(completedSince, asOf);
+}
+
+export function coversLastHour(since: string | undefined, asOf: string) {
+  return isOlderThan(since, FULL_WINDOW_MS, asOf);
+}
+
+function getSilence(
+  handler: AttentionHandler,
+  { completedSince, asOf }: Attention,
+) {
+  if (!completedSince) return undefined;
+  const { due, running, completed, firstCompletedAt, lastCompletedAt } =
+    handler;
+  if (!lastCompletedAt) {
+    return coversLastHour(completedSince, asOf) &&
+      handler.retainedCompleted >= MIN_HISTORY &&
+      due >= 5
+      ? { silence: undefined, lastCompletedAt: undefined }
+      : undefined;
   }
-  for (const group of byDeployment.values()) {
-    group.services?.sort();
-    group.service = group.services?.[0] ?? group.service;
-    problems.push(group);
-  }
-  return problems.sort(
-    (a, b) =>
-      ORDER[a.kind] - ORDER[b.kind] ||
-      Number(Boolean(b.recent)) - Number(Boolean(a.recent)) ||
-      b.count - a.count ||
-      a.service.localeCompare(b.service) ||
-      (a.handler ?? '').localeCompare(b.handler ?? '') ||
-      (a.wait?.queueId ?? a.deployment ?? '').localeCompare(
-        b.wait?.queueId ?? b.deployment ?? '',
-      ),
+  const silence = getAge(lastCompletedAt, asOf) ?? 0;
+  const active = Math.max(
+    MINUTE_MS,
+    Date.parse(lastCompletedAt) -
+      Date.parse(firstCompletedAt ?? lastCompletedAt),
   );
+  const expected = (completed / active) * silence;
+  return silence >= SILENCE_MS &&
+    completed >= MIN_HISTORY &&
+    expected >= MIN_HISTORY &&
+    due + running >= expected / 2
+    ? { silence, lastCompletedAt }
+    : undefined;
+}
+
+function addStoppedHandlers(
+  problems: Problem[],
+  attention: Attention,
+  waiting: Waiting | undefined,
+) {
+  const blocked = new Map(
+    waiting?.services.map(({ service, blocked: waits }) => [
+      service,
+      sum(waits, ({ blockedOn, invocations }) =>
+        blockedOn === 'unknown' ? 0 : invocations,
+      ),
+    ]),
+  );
+  for (const item of attention.handlers) {
+    const handler = {
+      ...item,
+      due: Math.max(0, item.due - (blocked.get(item.service) ?? 0)),
+    };
+    const stopped = getSilence(handler, attention);
+    if (!stopped) continue;
+    const { due, running } = handler;
+    const title = stopped.lastCompletedAt
+      ? `No completions for ${formatAge(stopped.lastCompletedAt, attention.asOf)}`
+      : 'No completions in the last hour';
+    const key = targetKey(handler);
+    const cause = problems.find(
+      ({ kind, targets }) =>
+        ['paused', 'backing-off', 'retrying'].includes(kind) &&
+        targets.some((target) => targetKey(target) === key),
+    );
+    if (cause) {
+      cause.severity = 'high';
+      cause.isStale = false;
+      if (cause.targets.length === 1)
+        cause.details.push(title.charAt(0).toLowerCase() + title.slice(1));
+      continue;
+    }
+    problems.push({
+      id: `stopped ${key}`,
+      kind: 'stopped',
+      severity: 'high',
+      title,
+      details: [
+        [
+          running > 0 && `${formatNumber(running)} running`,
+          due > 0 && `${formatNumber(due)} due`,
+        ]
+          .filter(Boolean)
+          .join(', '),
+        ...(stopped.lastCompletedAt
+          ? [`${formatNumber(handler.completed)} completed before that`]
+          : []),
+      ],
+      count: due + running,
+      blocked: 0,
+      targets: toTargets([{ ...handler, count: due + running }]),
+      causes: [],
+      since: stopped.lastCompletedAt,
+      link: {
+        type: 'invocations',
+        status: ['running', 'new', 'ready', 'yielded', 'backing-off'],
+      },
+    });
+  }
+}
+
+function getDeploymentProblems(attention: Attention): Problem[] {
+  const pinned = attention.deployments
+    .filter(({ isRegistered }) => !isRegistered)
+    .map(({ byStatus, ...deployment }) => {
+      const live = Object.entries(byStatus).filter(
+        ([status]) => !FINISHED_STATUSES.has(status),
+      );
+      return { ...deployment, live, count: sum(live, ([, count]) => count) };
+    })
+    .filter(({ count }) => count > 0);
+  return [...groupBy(pinned, ({ id }) => id)].map(([id, members]): Problem => {
+    const statuses = new Map<string, number>();
+    for (const [status, count] of members.flatMap(({ live }) => live))
+      statuses.set(status, (statuses.get(status) ?? 0) + count);
+    return {
+      id: `deployment ${id}`,
+      kind: 'deployment',
+      severity: 'medium',
+      title: 'Pinned to an unregistered deployment',
+      details: [
+        id,
+        [...statuses]
+          .map(
+            ([status, count]) =>
+              `${formatNumber(count)} ${status.replace('-', ' ')}`,
+          )
+          .join(', '),
+      ],
+      count: sum(members, ({ count }) => count),
+      blocked: 0,
+      targets: toTargets(members),
+      causes: [],
+      link: { type: 'deployment', id },
+    };
+  });
+}
+
+type ServiceWait = Wait & { service: string };
+
+function isOlderThan(at: string | undefined, age: number, asOf: string) {
+  return (getAge(at, asOf) ?? 0) >= age;
+}
+
+function addHeldKeys(
+  problems: Problem[],
+  waits: ServiceWait[],
+  { asOf }: Waiting,
+) {
+  const byHolder = groupBy(waits, ({ service, holder }) =>
+    JSON.stringify(
+      holder
+        ? [holder.service, holder.handler ?? null, holder.status]
+        : [service],
+    ),
+  );
+  for (const [key, members] of byHolder) {
+    const [first] = members;
+    if (!first) continue;
+    const { holder } = first;
+    const target = holder ?? { service: first.service };
+    const due = sum(members, ({ invocations }) => invocations);
+    const cause =
+      holder &&
+      problems.find(
+        ({ kind, targets }) =>
+          kind === holder.status &&
+          targets.some((item) => targetKey(item) === targetKey(holder)),
+      );
+    if (cause) {
+      cause.severity = 'high';
+      cause.isStale = false;
+      cause.blocked += due;
+      const lockName = first.example?.lockName;
+      cause.details.push(
+        members.length === 1 && lockName
+          ? `${formatNumber(due)} waiting for ${lockName}, which one of them holds`
+          : `${formatNumber(due)} waiting for the ${plural(members.length, 'key')} they hold`,
+      );
+      continue;
+    }
+    const isHeld = (wait: ServiceWait) =>
+      holder?.status === 'paused' ||
+      (isOlderThan(wait.oldestDueAt, LONG_WAIT_MS, asOf) &&
+        isOlderThan(wait.holder?.acquiredAt, LONG_WAIT_MS, asOf));
+    const held = members.filter(isHeld);
+    const busy = members.filter(
+      (wait) =>
+        !isHeld(wait) && isOlderThan(wait.oldestDueAt, LONG_WAIT_MS, asOf),
+    );
+    for (const [keys, isBlocked] of [
+      [held, true],
+      [busy, false],
+    ] as const) {
+      const largest = keys.toSorted((a, b) => b.invocations - a.invocations)[0];
+      if (!largest) continue;
+      const count = sum(keys, ({ invocations }) => invocations);
+      const name = largest.example?.lockName ?? largest.service;
+      const isSingle = keys.length === 1;
+      problems.push({
+        id: `key ${key} ${isBlocked}`,
+        kind: 'key',
+        severity: isBlocked
+          ? holder?.status === 'paused'
+            ? 'high'
+            : 'medium'
+          : 'low',
+        title: isSingle
+          ? isBlocked
+            ? `${name} is held by one ${holder?.status ?? ''} invocation`
+            : `Long queue for ${name}`
+          : isBlocked
+            ? `${formatNumber(keys.length)} keys are held by ${holder?.status ?? ''} invocations`
+            : `Long queues for ${formatNumber(keys.length)} keys`,
+        details: [
+          `${formatNumber(count)} waiting`,
+          ...(isSingle
+            ? []
+            : [`${formatNumber(largest.invocations)} of them for ${name}`]),
+          ...(isBlocked && holder?.status !== 'paused'
+            ? [
+                `held for ${formatAge(getOldestDueAt(keys.map((wait) => wait.holder?.acquiredAt)), asOf)}`,
+              ]
+            : isBlocked
+              ? []
+              : ['the queue is moving']),
+        ],
+        count,
+        blocked: 0,
+        targets: [{ ...toTargets([{ ...target, count }])[0]!, count }],
+        causes: [],
+        since: getOldestDueAt(keys.map(({ oldestDueAt }) => oldestDueAt)),
+        link:
+          isSingle && isBlocked && largest.holder
+            ? { type: 'invocation', id: largest.holder.id }
+            : isSingle && largest.queueId
+              ? { type: 'queue', id: largest.queueId }
+              : {
+                  type: 'invocations',
+                  status: isBlocked && holder ? holder.status : INBOX_STATUSES,
+                },
+      });
+    }
+  }
+}
+
+function addCapacityWaits(
+  problems: Problem[],
+  waits: ServiceWait[],
+  { asOf }: Waiting,
+  attention: Attention | undefined,
+) {
+  const running = attention?.handlers ?? [];
+  const total = sum(running, (handler) => handler.running);
+  for (const [resource, members] of groupBy(
+    waits,
+    ({ blockedOn }) => blockedOn,
+  )) {
+    const oldest = getOldestDueAt(
+      members.map(({ oldestDueAt }) => oldestDueAt),
+    );
+    if (!isOlderThan(oldest, CAPACITY_WAIT_MS, asOf)) continue;
+    const count = sum(members, ({ invocations }) => invocations);
+    const byService = [...groupBy(members, ({ service }) => service)].map(
+      ([service, items]) => ({
+        service,
+        count: sum(items, ({ invocations }) => invocations),
+      }),
+    );
+    const usesSlots = resource === 'invoker-concurrency';
+    const retrying = problems.find(
+      ({ kind, count: retries }) =>
+        usesSlots && kind === 'retrying' && retries * 2 >= total,
+    );
+    if (retrying) {
+      retrying.severity = 'high';
+      retrying.blocked += count;
+      retrying.details.push(
+        `${formatNumber(count)} waiting for a free slot in ${plural(byService.length, 'service')}`,
+      );
+      continue;
+    }
+    const busiest = running.toSorted((a, b) => b.running - a.running)[0];
+    problems.push({
+      id: `capacity ${resource}`,
+      kind: 'capacity',
+      severity: 'high',
+      title: usesSlots
+        ? 'No free concurrency slots'
+        : `Waiting for ${getVqueueGateLabel(resource)}`,
+      details: [
+        `${formatNumber(count)} waiting in ${plural(byService.length, 'service')}`,
+        ...(usesSlots && busiest && total
+          ? [
+              `${[busiest.service, busiest.handler].filter(Boolean).join('/')} has ${formatNumber(busiest.running)} of ${formatNumber(total)} running`,
+            ]
+          : []),
+      ],
+      count,
+      blocked: 0,
+      targets: toTargets(byService),
+      causes: [],
+      since: oldest,
+      link: { type: 'invocations', status: INBOX_STATUSES },
+    });
+  }
+}
+
+function addQueueWaits(
+  problems: Problem[],
+  waits: ServiceWait[],
+  { asOf }: Waiting,
+  kind: 'limit' | 'waiting',
+) {
+  const groups = groupBy(waits, ({ service, example, scope }) =>
+    kind === 'limit'
+      ? JSON.stringify([
+          example?.blockedRule,
+          example?.scope ?? scope,
+          example?.limitKey,
+        ])
+      : service,
+  );
+  for (const [key, members] of groups) {
+    const oldest = getOldestDueAt(
+      members.map(({ oldestDueAt }) => oldestDueAt),
+    );
+    const [first] = members;
+    if (!first || !isOlderThan(oldest, LONG_WAIT_MS, asOf)) continue;
+    const count = sum(members, ({ invocations }) => invocations);
+    const { example, scope } = first;
+    const limitScope = example?.scope ?? scope;
+    problems.push({
+      id: `${kind} ${key}`,
+      kind,
+      severity: kind === 'limit' ? 'low' : 'medium',
+      title:
+        kind === 'limit'
+          ? `Waiting for ${getVqueueGateLabel(first.blockedOn)} ${example?.blockedRule ?? ''}`.trim()
+          : 'Due, but not started',
+      details: [
+        `${formatNumber(count)} waiting`,
+        ...(kind === 'limit'
+          ? [
+              ...(limitScope ? [`scope ${limitScope}`] : []),
+              ...(example?.limitKey ? [`limit key ${example.limitKey}`] : []),
+            ]
+          : ['the scheduler gives no reason']),
+      ],
+      count,
+      blocked: 0,
+      targets: toTargets(
+        [...groupBy(members, ({ service }) => service)].map(
+          ([service, items]) => ({
+            service,
+            count: sum(items, ({ invocations }) => invocations),
+          }),
+        ),
+      ),
+      causes: [],
+      since: oldest,
+      link:
+        members.length === 1 && first.queueId
+          ? { type: 'queue', id: first.queueId }
+          : { type: 'invocations', status: INBOX_STATUSES },
+    });
+  }
+}
+
+function addWaits(
+  problems: Problem[],
+  waiting: Waiting,
+  attention: Attention | undefined,
+) {
+  const waits = waiting.services.flatMap(({ service, blocked }) =>
+    blocked.map((wait): ServiceWait => ({ ...wait, service })),
+  );
+  const isLimit = ({ blockedOn }: Wait) =>
+    blockedOn === 'limit-key-concurrency';
+  addHeldKeys(
+    problems,
+    waits.filter(({ blockedOn }) => blockedOn === 'lock'),
+    waiting,
+  );
+  addCapacityWaits(
+    problems,
+    waits.filter(
+      (wait) => !['lock', 'unknown'].includes(wait.blockedOn) && !isLimit(wait),
+    ),
+    waiting,
+    attention,
+  );
+  addQueueWaits(problems, waits.filter(isLimit), waiting, 'limit');
+  if (!waiting.blockedIsUnavailable && !waiting.blockedIsPartial)
+    addQueueWaits(
+      problems,
+      waits.filter(({ blockedOn }) => blockedOn === 'unknown'),
+      waiting,
+      'waiting',
+    );
+}
+
+function isUnusuallyLong(
+  { runningLong, running, completed }: AttentionHandler,
+  { completedSince, asOf }: Attention,
+) {
+  if (!runningLong || !completedSince || completed < MIN_HISTORY) return false;
+  const window = getAge(completedSince, asOf) ?? 0;
+  return (running * window) / completed <= USUAL_RUN_MS;
+}
+
+function getLongRunningProblems(
+  attention: Attention,
+  problems: Problem[],
+): Problem[] {
+  const explained = new Set(
+    problems
+      .filter(({ kind }) => kind === 'retrying' || kind === 'stopped')
+      .flatMap(({ targets }) => targets.map(targetKey)),
+  );
+  return attention.handlers
+    .filter(
+      (handler) =>
+        isUnusuallyLong(handler, attention) &&
+        !explained.has(targetKey(handler)),
+    )
+    .map((handler) => {
+      const count = handler.runningLong ?? 0;
+      return {
+        id: `running-long ${targetKey(handler)}`,
+        kind: 'running-long',
+        severity: 'medium',
+        title: 'Running for 15 minutes or more',
+        details: [
+          `${formatNumber(count)} of ${formatNumber(handler.running)} running`,
+          `${formatNumber(handler.completed)} others completed in the last ${formatWindow(attention)}`,
+        ],
+        count,
+        blocked: 0,
+        targets: toTargets([{ ...handler, count }]),
+        causes: [],
+        since: handler.runningSince,
+        link: {
+          type: 'invocations',
+          status: 'running',
+          sortField: 'transitioned_at',
+        },
+      };
+    });
+}
+
+function compareProblems(a: Problem, b: Problem) {
+  const magnitude = ({ count, blocked }: Problem) =>
+    Math.floor(Math.log2(Math.max(1, count + blocked)) / 2);
+  return (
+    SEVERITIES[a.severity] - SEVERITIES[b.severity] ||
+    Number(a.isStale ?? false) - Number(b.isStale ?? false) ||
+    magnitude(b) - magnitude(a) ||
+    KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+export function getProblems(sources: ProblemSources): Problem[] {
+  const { attention, waiting } = sources;
+  const problems: Problem[] = [];
+  if (attention) {
+    problems.push(
+      ...(['paused', 'backing-off', 'retrying'] as const).flatMap((kind) =>
+        getFailingProblems(kind, sources, attention),
+      ),
+      ...getCompletionProblems(sources, attention),
+      ...getDeploymentProblems(attention),
+    );
+    addStoppedHandlers(problems, attention, waiting);
+  }
+  if (waiting) addWaits(problems, waiting, attention);
+  if (attention) problems.push(...getLongRunningProblems(attention, problems));
+  return problems.sort(compareProblems);
 }
 
 export function getVisibleProblems(problems: Problem[], limit: number) {
@@ -158,60 +962,78 @@ export function getVisibleProblems(problems: Problem[], limit: number) {
 }
 
 export function getProblemHref(
-  problem: Problem,
+  { link, targets }: Problem,
   baseUrl: string,
-  linkParams: URLSearchParams,
-  asOf?: string,
+  existingParams?: URLSearchParams,
 ) {
-  const options = { existingParams: linkParams };
-  if (problem.wait?.holder)
-    return `${baseUrl}/invocations/${encodeURIComponent(problem.wait.holder.id)}`;
-  if (problem.wait?.queueId)
-    return `${baseUrl}/flow-control/vqueues/${encodeURIComponent(problem.wait.queueId)}`;
-  if (problem.kind === 'removed-deployment' && problem.deployment)
-    return toDeploymentInvocationsHref(baseUrl, problem.deployment, {
-      ...options,
+  if (link.type === 'invocation')
+    return `${baseUrl}/invocations/${encodeURIComponent(link.id)}`;
+  if (link.type === 'queue')
+    return `${baseUrl}/flow-control/vqueues/${encodeURIComponent(link.id)}`;
+  if (link.type === 'deployment')
+    return toDeploymentInvocationsHref(baseUrl, link.id, {
+      existingParams,
       notCompletedOnly: true,
     });
-  if (problem.kind === 'failed') {
-    const end = asOf ? new Date(asOf) : new Date();
-    return toCompletedInvocationsBucketHref(baseUrl, {
-      start: new Date(end.getTime() - HOUR_MS),
-      end,
-      outcome: 'failed',
-      service: problem.service,
-      handler: problem.handler,
-      ...options,
-    });
-  }
-  const filters: FilterItem[] = [];
-  if (problem.handler)
+  const services = [...new Set(targets.map(({ service }) => service))].sort();
+  const handlers = [...new Set(targets.map(({ handler }) => handler))].sort();
+  const filters: FilterItem[] = [
+    {
+      type: 'STRING_LIST',
+      field: 'target_service_name',
+      operation: 'IN',
+      value: services,
+    },
+  ];
+  const named = handlers.filter((handler) => handler !== undefined);
+  if (named.length > 0 && named.length === handlers.length)
     filters.push({
       type: 'STRING_LIST',
       field: 'target_handler_name',
       operation: 'IN',
-      value: [problem.handler],
+      value: named,
     });
-  if (problem.kind === 'retrying-running')
+  if (link.completedBetween)
     filters.push({
-      type: 'NUMBER',
-      field: 'num_errors',
-      operation: 'GREATER_THAN',
-      value: 0,
-    });
-  const status =
-    problem.kind === 'paused'
-      ? 'paused'
-      : problem.kind === 'retrying'
-        ? 'backing-off'
-        : problem.kind === 'running-long' || problem.kind === 'retrying-running'
-          ? 'running'
-          : 'inbox';
-  return toServiceStatusInvocationsHref(baseUrl, problem.service, status, {
-    ...options,
-    filters,
-    ...(problem.kind === 'running-long' && {
-      sort: { field: 'transitioned_at', order: 'ASC' as const },
-    }),
-  });
+      type: 'DATE',
+      field: 'completed_at',
+      operation: 'BETWEEN',
+      value: link.completedBetween,
+    } as FilterItem);
+  return toServiceStatusInvocationsHref(
+    baseUrl,
+    services[0] ?? '',
+    link.status,
+    {
+      existingParams,
+      expandFailed: false,
+      filters,
+      ...(link.sortField && {
+        sort: { field: link.sortField, order: 'ASC' as const },
+      }),
+    },
+  );
+}
+
+export function getProblemIssues(
+  problems: Problem[],
+  baseUrl: string,
+  existingParams?: URLSearchParams,
+) {
+  const issues = new Map<string, ServiceIssue[]>();
+  for (const problem of problems) {
+    if (problem.severity === 'low') continue;
+    const status = ISSUE_STATUS[problem.kind];
+    const issue: ServiceIssue = {
+      kind: 'problem',
+      severity: problem.severity === 'high' ? 'high' : 'low',
+      label: status ? `${status}: ${problem.title}` : problem.title,
+      href: getProblemHref(problem, baseUrl, existingParams),
+    };
+    for (const service of new Set(
+      problem.targets.map((target) => target.service),
+    ))
+      issues.set(service, [...(issues.get(service) ?? []), issue]);
+  }
+  return issues;
 }

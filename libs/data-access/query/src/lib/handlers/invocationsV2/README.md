@@ -352,18 +352,15 @@ Sampled is the default mode. Time bounds are applied before `LIMIT S`.
 
 ## Overview checks
 
-The new Overview requires V2, entry indexes and stats tables. It refreshes
-gauges without scanning invocation entries. A complete, successful service
-stats summary fetched after mounting can start one detailed check automatically
-when it counts 1 to 50,000 invocations, including retained completions. A large
-or uncertain result leaves all entry reads behind **Load details once**. Those
-reads run in sequence on large environments. They never poll, retry or refresh
-on focus or reconnect. Refreshing details starts a new check, and changing the
-timeline range reads the new window.
+The new Overview requires V2, entry indexes and stats tables. `attention`,
+`waiting` and `completed-timeline` take no part in each other's results and
+refresh while the page is visible: every ten times the duration of the last
+read, at least 10 seconds and at most five minutes apart. A failed read retries
+after a minute. Every read is limited by an index, a stats table or a cap, so
+the size of the retained history does not decide its cost.
 
-The time boundaries below use one browser timestamp. Independent SQL reads can
-observe different current states. Retention and purges affect all completion
-counts, including comparisons.
+Independent SQL reads can observe slightly different states. Retention and
+purges affect every completion count.
 
 ## `POST /query/v2/invocations/completed-timeline`
 
@@ -373,8 +370,8 @@ and `transitioned_at >= startTime AND transitioned_at < endTime`. It groups by
 `GROUPING SETS ((date_bin(bucket, transitioned_at, startTime), status), (target_service_name, status))`.
 The second grouping set has no bucket. The API accepts `PT5M`, `PT1H` and
 `P1D` with at most 1,000 buckets. Overview requests 12 five-minute or 24 hourly
-intervals ending exactly at the detailed check time. Changing the window
-invalidates both sets of counts.
+buckets, ending with the current one. When `attention` had to read less than an
+hour of completions, the chart loads only after a click.
 
 ## `POST /query/v2/invocations/waiting`
 
@@ -383,52 +380,55 @@ Reads `sys_scheduler WHERE status = 'blocked' LIMIT 10001`. Only the first
 error sets `blockedIsUnavailable` and still returns service totals.
 
 The due query scans the inbox once, filtering `sys_vqueue_entry_status` by
-`stage = 'inbox' AND entry_kind = 'invocation' AND next_at <= asOf`.
-It groups by service and the queue ID when that ID is in the scheduler result.
-Other due entries are grouped per service with an unknown reason. Each group's
-age and last-hour count use the later of `next_at` and `transitioned_at`.
+`stage = 'inbox' AND status IN ('new', 'scheduled', 'ready', 'yielded') AND entry_kind = 'invocation' AND next_at <= asOf`,
+where `asOf` is the time of the request. Backing-off entries belong to
+`attention`. It groups by service and the queue ID when that ID is in the
+scheduler result. Other due entries are grouped per service with an unknown
+reason. Each group's age uses the later of `next_at` and `transitioned_at`.
 Scheduled entries in the same queue do not contribute until due.
 
 For queues blocked on a lock, read `sys_locks` by lock name and match the
 scope and name together. Look up the resulting `acquired_by` invocation IDs
 in `sys_vqueue_entry_status`, requiring `has_lock = TRUE`. Missing or stale
-holders set `holdersIsUnavailable`. Show the exact holder when available,
-otherwise the queue. The Problems threshold is five minutes since the oldest
-entry became due. A paused holder appears immediately.
+holders set `holdersIsUnavailable`.
 
 ## `POST /query/v2/invocations/attention`
 
-With an empty body the handler reads only gauges and the registry.
+Returns what fails, retries, runs and completes per handler, with the errors
+behind it. The Overview merges this with `waiting` into one row per cause
+(`getProblems` in `@restate/features-overview-route`).
 
-- `sys_service_stats` gives current paused and backing-off invocations grouped
-  by service, handler and status.
-- `sys_deployment_stats` gives unfinished pinned invocations grouped by
-  deployment, service and status. Comparing with `GET /deployments` identifies
-  missing deployments. Those groups can overlap status groups. A pin does not
-  imply a compatible replacement deployment.
+| Check         | Query shape                                                                                                                                                    |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `problems`    | `sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND entry_kind = 'invocation' GROUP BY service, handler, status, bucket`                    |
+| `retries`     | `sys_invocation_state WHERE retry_count >= 5 LIMIT 1000` `→` `sys_vqueue_entry_status WHERE entry_id IN (...) AND stage = 'running'`                           |
+| `running`     | `sys_vqueue_entry_status WHERE stage = 'running' AND entry_kind = 'invocation' GROUP BY service, handler`, with the number that started 15 or more minutes ago |
+| `stats`       | `sys_service_stats WHERE kind = 'invocation' GROUP BY service_name, handler, status`                                                                           |
+| `completions` | `sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ... GROUP BY service, handler, status, bucket`          |
+| `deployments` | `sys_deployment_stats GROUP BY deployment_id, service_name, status` `‖` `GET /deployments`                                                                     |
+| `errors`      | First and last event time by ID in `sys_journal_events` `→` the events at those times by ID; for failed completions, `sys_invocation_status WHERE id IN (...)` |
 
-An explicit `asOf` requests details. Three independent reads of
-`sys_vqueue_entry_status` restrict `entry_kind = 'invocation'`.
+- `bucket` is the last character of the entry ID modulo 16. Each bucket returns
+  its count and its latest entry ID, so one scan gives exact counts and up to 16
+  spread-out examples per handler. At most 400 examples are read, taken from the
+  groups in turn.
+- Example errors are grouped by their first line without IDs and numbers
+  (`errorCauses.ts`). Their counts are counts of examples, not of invocations.
+- Selecting `transitioned_at` without `created_at` or `deployment` lets the
+  status transition index serve the `problems` read. For a backing-off
+  invocation it is the time of the latest retry, so the start of the problem
+  comes from the first event in its journal.
+- Retries shorter than the yield threshold (2 seconds by default) stay in the
+  invoker. They keep their concurrency slot and never reach `backing-off`, so
+  they are read from `sys_invocation_state`. `retries` sets `countIsPartial`
+  when it reaches its limit.
+- `completions` covers the last hour, or 30, 15 or 5 minutes when an hour would
+  hold more than 250,000 completions. With more than that retained, the span of
+  the latest 2,000 completions gives the rate. `completedSince` returns the
+  chosen start. Cancelled and killed invocations are not counted.
+- `deployments` returns unregistered deployments and the versions of services
+  with a failing handler.
 
-- `status IN ('paused', 'backing-off')` replaces service gauges with counts,
-  oldest current transition and number whose current transition was in the
-  last hour. Selecting `transitioned_at` without `created_at` or `deployment`
-  allows the status transition index to serve this read.
-- `stage = 'running'` counts entries with `num_errors > 0` and attempts
-  started at least 15 minutes earlier. These sets can overlap. Error counters
-  persist across pauses and suspensions.
-- `stage = 'finished'` reads the two hours before `asOf`. For each handler
-  with failures in the latest hour, compare two adjacent one-hour windows.
-  Only `failed` contributes to the numerator. The denominator includes all
-  retained completions, including cancelled and killed invocations. An empty
-  previous window supplies no baseline.
-
-Up to ten of the largest groups receive an example. The example is the latest
-transition in the group with entry ID as a tiebreaker. Completion errors come
-from `sys_invocation_status` by ID. For pause and retry examples, read the
-latest `Paused` or `TransientError` time by ID in `sys_journal_events` before
-fetching matching events. This avoids transferring the full retry history.
-Examples never determine group membership or the scope of a bulk action.
 Failed checks are listed in `unavailable`. Other checks still return results.
 
 ## Point APIs

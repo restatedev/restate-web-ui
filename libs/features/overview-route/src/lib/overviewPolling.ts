@@ -24,6 +24,23 @@ export function getOverviewRefetchInterval(
   );
 }
 
+const MIN_PROBLEMS_REFETCH_INTERVAL = 10_000;
+const MAX_PROBLEMS_REFETCH_INTERVAL = 5 * 60_000;
+
+export function getProblemsRefetchInterval(
+  fetchDuration: number | undefined,
+  error?: unknown,
+) {
+  if (error) return MAX_OVERVIEW_REFETCH_INTERVAL;
+  return Math.min(
+    MAX_PROBLEMS_REFETCH_INTERVAL,
+    Math.max(
+      MIN_PROBLEMS_REFETCH_INTERVAL,
+      (fetchDuration ?? 0) * OVERVIEW_REFETCH_DURATION_MULTIPLIER,
+    ),
+  );
+}
+
 export const SUMMARY_RENDER_OPTIONS: Pick<
   HookQueryOptions<'/query/v2/invocations/summary', 'post'>,
   'select' | 'notifyOnChangeProps'

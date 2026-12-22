@@ -1,32 +1,53 @@
-import { badRequest } from './shared.js';
 import type { components } from '@restate/data-access-admin-api-spec';
 import { quoteSqlString, type QueryContext } from '../shared.js';
+import {
+  groupErrorCauses,
+  summarizeErrorMessage,
+  type SampledError,
+} from './errorCauses.js';
+import { sqlStringList } from './shared.js';
 
+type AttentionResponse =
+  components['schemas']['AttentionInvocationsV2Response'];
 type AttentionGroup = components['schemas']['AttentionInvocationsGroupV2'];
-type AttentionError = components['schemas']['AttentionInvocationsErrorV2'];
-type AttentionCheck = NonNullable<
-  components['schemas']['AttentionInvocationsV2Response']['unavailable']
->[number];
+type AttentionHandler = components['schemas']['AttentionInvocationsHandlerV2'];
+type AttentionDeployment =
+  components['schemas']['AttentionInvocationsDeploymentV2'];
+type AttentionCheck = NonNullable<AttentionResponse['unavailable']>[number];
 
 type Row = Record<string, unknown>;
+type Sampled<T> = T & { sampleIds: string[] };
 
 type FailureJson = {
   error_code?: unknown;
   error_message?: unknown;
+  restate_doc_error_code?: unknown;
 };
 
 type EventJson = FailureJson & {
-  last_failure?: FailureJson;
+  ty?: unknown;
+  last_failure?: FailureJson | null;
 };
 
-export type AttentionInvocationsV2Args =
-  components['schemas']['AttentionInvocationsV2RequestBody'];
-type Group = AttentionGroup & { sampleId?: string };
-
-const HOUR_MS = 60 * 60_000;
-const ERROR_SAMPLES = 10;
-const PROBLEM_STATUSES = "status IN ('paused', 'backing-off')";
-const LIVE_STAGES = "stage IN ('inbox', 'running', 'suspended', 'paused')";
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const LONG_RUNNING_MS = 15 * MINUTE_MS;
+const SAMPLE_BUCKETS = 16;
+const MAX_ERROR_SAMPLES = 400;
+const FAST_RETRY_ATTEMPTS = 5;
+const MAX_FAST_RETRIES = 1_000;
+const MAX_COMPLETIONS = 250_000;
+const PROBED_COMPLETIONS = 2_000;
+const COMPLETION_WINDOWS_MS = [
+  HOUR_MS,
+  30 * MINUTE_MS,
+  15 * MINUTE_MS,
+  5 * MINUTE_MS,
+];
+const SAMPLE_BUCKET = `ascii(right(entry_id, 1)) % ${SAMPLE_BUCKETS}`;
+const LATEST_ENTRY =
+  'first_value(entry_id ORDER BY transitioned_at DESC, entry_id)';
+const DUE_STATUSES = new Set(['new', 'ready', 'yielded', 'backing-off']);
 
 function stringValue(value: unknown): string | undefined {
   return value === null || value === undefined || value === ''
@@ -39,6 +60,12 @@ function countValue(value: unknown): number {
   return Number.isFinite(number) ? number : 0;
 }
 
+function codeValue(value: unknown): number | undefined {
+  const text = stringValue(value);
+  const code = Number(text);
+  return text !== undefined && Number.isFinite(code) ? code : undefined;
+}
+
 function dateValue(value: unknown): string | undefined {
   const text = stringValue(value);
   if (!text) return undefined;
@@ -46,8 +73,18 @@ function dateValue(value: unknown): string | undefined {
   return Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
 }
 
-function handlerKey(service: string, handler?: string) {
-  return [service, handler ?? ''].join('\x00');
+function isoDate(time: number) {
+  return quoteSqlString(new Date(time).toISOString());
+}
+
+function earliest(a: string | undefined, b: string | undefined) {
+  if (!a || !b) return a ?? b;
+  return a < b ? a : b;
+}
+
+function latest(a: string | undefined, b: string | undefined) {
+  if (!a || !b) return a ?? b;
+  return a > b ? a : b;
 }
 
 function target(row: Row) {
@@ -56,176 +93,283 @@ function target(row: Row) {
   return service ? { service, ...(handler && { handler }) } : undefined;
 }
 
-async function queryProblems(
-  context: QueryContext,
-  asOf?: string,
-): Promise<Group[]> {
-  const since = asOf && new Date(Date.parse(asOf) - HOUR_MS).toISOString();
-  const { rows } = (await (asOf && since
-    ? context.query(
-        `SELECT
-        target_service_name AS service_name,
-        target_handler_name AS handler,
-        status,
-        COUNT(1) AS count,
-        MIN(transitioned_at) AS oldest_at,
-        first_value(entry_id ORDER BY transitioned_at DESC, entry_id) AS sample_id,
-        SUM(CASE WHEN transitioned_at >= ${quoteSqlString(since)} AND transitioned_at < ${quoteSqlString(asOf)} THEN 1 ELSE 0 END) AS recent
-      FROM sys_vqueue_entry_status
-      WHERE ${PROBLEM_STATUSES} AND entry_kind = 'invocation'
-      GROUP BY target_service_name, target_handler_name, status`,
-        'invocations-v2/attention-problems',
-      )
-    : context.query(
-        `SELECT service_name, handler, status, SUM(num_entries) AS count
-      FROM sys_service_stats
-      WHERE ${PROBLEM_STATUSES} AND kind = 'invocation'
-      GROUP BY service_name, handler, status`,
-        'invocations-v2/attention-gauges',
-      ))) as { rows: Row[] };
-  return rows.flatMap((row): Group[] => {
-    const group = target(row);
-    const count = countValue(row.count);
-    if (!group || !count) return [];
-    return [
-      {
-        ...group,
-        kind: row.status === 'paused' ? 'paused' : 'retrying',
-        count,
-        ...(row.recent != null && { recent: countValue(row.recent) }),
-        oldestAt: dateValue(row.oldest_at),
-        sampleId: stringValue(row.sample_id),
-      },
-    ];
-  });
+type Target = { service: string; handler?: string };
+
+function targetKey({ service, handler }: Target) {
+  return JSON.stringify([service, handler ?? null]);
 }
 
-async function queryRunning(
+async function queryProblems(
   context: QueryContext,
   now: number,
-): Promise<Group[]> {
-  const longSince = quoteSqlString(new Date(now - 15 * 60_000).toISOString());
+): Promise<Sampled<AttentionGroup>[]> {
+  const { rows } = (await context.query(
+    `SELECT target_service_name AS service_name, target_handler_name AS handler, status,
+        ${SAMPLE_BUCKET} AS bucket,
+        COUNT(1) AS count,
+        SUM(CASE WHEN transitioned_at >= ${isoDate(now - HOUR_MS)} THEN 1 ELSE 0 END) AS recent,
+        MIN(transitioned_at) AS oldest_at,
+        ${LATEST_ENTRY} AS sample_id
+      FROM sys_vqueue_entry_status
+      WHERE status IN ('paused', 'backing-off') AND entry_kind = 'invocation'
+      GROUP BY target_service_name, target_handler_name, status, bucket`,
+    'invocations-v2/attention-problems',
+  )) as { rows: Row[] };
+  const groups = new Map<string, Sampled<AttentionGroup>>();
+  for (const row of rows) {
+    const handler = target(row);
+    const count = countValue(row.count);
+    if (!handler || !count) continue;
+    const kind = row.status === 'paused' ? 'paused' : 'backing-off';
+    const key = `${kind}${targetKey(handler)}`;
+    const group = groups.get(key) ?? {
+      ...handler,
+      kind,
+      count: 0,
+      recent: 0,
+      causes: [],
+      sampleIds: [],
+    };
+    group.count += count;
+    group.recent = (group.recent ?? 0) + countValue(row.recent);
+    group.oldestAt = earliest(group.oldestAt, dateValue(row.oldest_at));
+    const sampleId = stringValue(row.sample_id);
+    if (sampleId) group.sampleIds.push(sampleId);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+async function queryFastRetries(
+  context: QueryContext,
+): Promise<AttentionGroup[]> {
+  const { rows: attempts } = (await context.query(
+    `SELECT id, last_failure_error_code, substr(last_failure, 1, 1000) AS last_failure
+      FROM sys_invocation_state
+      WHERE retry_count >= ${FAST_RETRY_ATTEMPTS}
+      LIMIT ${MAX_FAST_RETRIES}`,
+    'invocations-v2/attention-fast-retries',
+  )) as { rows: Row[] };
+  const failures = new Map(
+    attempts.flatMap((row) => {
+      const id = stringValue(row.id);
+      return id ? [[id, row] as const] : [];
+    }),
+  );
+  if (failures.size === 0) return [];
+  const { rows } = (await context.query(
+    `SELECT entry_id, target_service_name AS service_name, target_handler_name AS handler, transitioned_at
+      FROM sys_vqueue_entry_status
+      WHERE entry_id IN (${sqlStringList([...failures.keys()])}) AND stage = 'running'`,
+    'invocations-v2/attention-fast-retry-entries',
+  )) as { rows: Row[] };
+  const groups = new Map<string, AttentionGroup & { errors: SampledError[] }>();
+  for (const row of rows) {
+    const handler = target(row);
+    const invocationId = stringValue(row.entry_id);
+    const failure = invocationId ? failures.get(invocationId) : undefined;
+    if (!handler || !invocationId || !failure) continue;
+    const key = targetKey(handler);
+    const group = groups.get(key) ?? {
+      ...handler,
+      kind: 'retrying' as const,
+      count: 0,
+      causes: [],
+      errors: [],
+    };
+    const startedAt = dateValue(row.transitioned_at);
+    group.count += 1;
+    group.oldestAt = earliest(group.oldestAt, startedAt);
+    const text = stringValue(failure.last_failure) ?? '';
+    const code = text.match(/^\[(\d+)[^\]]*\]\s*/);
+    group.errors.push({
+      message: summarizeErrorMessage(text.slice(code?.[0].length ?? 0)),
+      code: codeValue(code?.[1]),
+      restateCode: stringValue(failure.last_failure_error_code),
+      invocationId,
+      firstAt: startedAt,
+    });
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ errors, ...group }) => ({
+    ...group,
+    causes: groupErrorCauses(errors),
+    ...(attempts.length === MAX_FAST_RETRIES && { countIsPartial: true }),
+  }));
+}
+
+async function queryRunning(context: QueryContext, now: number) {
   const { rows } = (await context.query(
     `SELECT target_service_name AS service_name, target_handler_name AS handler,
-        SUM(CASE WHEN num_errors > 0 THEN 1 ELSE 0 END) AS retried,
-        MIN(CASE WHEN num_errors > 0 THEN transitioned_at END) AS retried_since,
-        SUM(CASE WHEN transitioned_at <= ${longSince} THEN 1 ELSE 0 END) AS running_long,
+        COUNT(1) AS running,
+        SUM(CASE WHEN transitioned_at <= ${isoDate(now - LONG_RUNNING_MS)} THEN 1 ELSE 0 END) AS running_long,
         MIN(transitioned_at) AS running_since
       FROM sys_vqueue_entry_status
       WHERE stage = 'running' AND entry_kind = 'invocation'
       GROUP BY target_service_name, target_handler_name`,
     'invocations-v2/attention-running',
   )) as { rows: Row[] };
-  return rows.flatMap((row): Group[] => {
-    const group = target(row);
-    if (!group) return [];
-    const groups: Group[] = [];
-    const retried = countValue(row.retried);
-    const long = countValue(row.running_long);
-    if (retried)
-      groups.push({
-        ...group,
-        kind: 'retrying-running',
-        count: retried,
-        oldestAt: dateValue(row.retried_since),
-      });
-    if (long)
-      groups.push({
-        ...group,
-        kind: 'running-long',
-        count: long,
-        oldestAt: dateValue(row.running_since),
-      });
-    return groups;
-  });
+  return rows;
 }
 
-async function queryFailures(
+async function queryHandlerStats(context: QueryContext) {
+  const { rows } = (await context.query(
+    `SELECT service_name, handler, status, SUM(num_entries) AS count
+      FROM sys_service_stats
+      WHERE kind = 'invocation'
+      GROUP BY service_name, handler, status`,
+    'invocations-v2/attention-handler-stats',
+  )) as { rows: Row[] };
+  return rows;
+}
+
+async function getCompletionWindow(
   context: QueryContext,
   now: number,
-): Promise<Group[]> {
-  const since = quoteSqlString(new Date(now - HOUR_MS).toISOString());
-  const previous = quoteSqlString(new Date(now - 2 * HOUR_MS).toISOString());
-  const end = quoteSqlString(new Date(now).toISOString());
+  retained: number | undefined,
+) {
+  const [longest = HOUR_MS] = COMPLETION_WINDOWS_MS;
+  if (retained !== undefined && retained <= MAX_COMPLETIONS) return longest;
   const { rows } = (await context.query(
-    `SELECT target_service_name AS service_name, target_handler_name AS handler, status,
-        COUNT(1) AS count,
-        SUM(CASE WHEN transitioned_at >= ${since} THEN 1 ELSE 0 END) AS recent,
-        MAX(transitioned_at) AS last_at,
-        first_value(entry_id ORDER BY transitioned_at DESC, entry_id) AS sample_id
-      FROM sys_vqueue_entry_status
-      WHERE stage = 'finished' AND entry_kind = 'invocation'
-        AND transitioned_at >= ${previous} AND transitioned_at < ${end}
-      GROUP BY target_service_name, target_handler_name, status`,
-    'invocations-v2/attention-recent-completions',
+    `SELECT COUNT(1) AS count, MIN(transitioned_at) AS oldest_at
+      FROM (
+        SELECT transitioned_at FROM sys_vqueue_entry_status
+        WHERE stage = 'finished' AND entry_kind = 'invocation'
+        ORDER BY transitioned_at DESC LIMIT ${PROBED_COMPLETIONS}
+      )`,
+    'invocations-v2/attention-completion-rate',
   )) as { rows: Row[] };
-  const totals = new Map<string, Group>();
-  for (const row of rows) {
-    const group = target(row);
-    if (!group) continue;
-    const key = handlerKey(group.service, group.handler);
-    const current: Group = totals.get(key) ?? {
-      ...group,
-      kind: 'failed',
-      count: 0,
-      previousFailed: 0,
-    };
-    const recent = countValue(row.recent);
-    const before = countValue(row.count) - recent;
-    current.completed = (current.completed ?? 0) + recent;
-    current.previousCompleted = (current.previousCompleted ?? 0) + before;
-    if (row.status === 'failed') {
-      current.count = recent;
-      current.previousFailed = before;
-      current.sampleId = stringValue(row.sample_id);
-      current.lastFailedAt = dateValue(row.last_at);
-    }
-    totals.set(key, current);
-  }
-  return [...totals.values()].flatMap((g) =>
-    g.count && g.completed
-      ? [{ ...g, failureRate: g.count / g.completed }]
-      : [],
+  const count = countValue(rows[0]?.count);
+  const oldestAt = dateValue(rows[0]?.oldest_at);
+  if (!oldestAt || count < PROBED_COMPLETIONS) return longest;
+  const perMs = count / Math.max(1, now - Date.parse(oldestAt));
+  return (
+    COMPLETION_WINDOWS_MS.find((window) => window * perMs <= MAX_COMPLETIONS) ??
+    COMPLETION_WINDOWS_MS.at(-1) ??
+    longest
   );
 }
 
-async function queryRemovedDeployments(
+async function queryCompletions(
   context: QueryContext,
-): Promise<Group[]> {
+  now: number,
+  window: number,
+) {
+  const { rows } = (await context.query(
+    `SELECT target_service_name AS service_name, target_handler_name AS handler, status,
+        CASE WHEN status = 'failed' THEN ${SAMPLE_BUCKET} END AS bucket,
+        COUNT(1) AS count,
+        MIN(transitioned_at) AS first_at,
+        MAX(transitioned_at) AS last_at,
+        ${LATEST_ENTRY} AS sample_id
+      FROM sys_vqueue_entry_status
+      WHERE stage = 'finished' AND entry_kind = 'invocation'
+        AND transitioned_at >= ${isoDate(now - window)}
+      GROUP BY target_service_name, target_handler_name, status, bucket`,
+    'invocations-v2/attention-completions',
+  )) as { rows: Row[] };
+  return rows;
+}
+
+function buildHandlers(stats: Row[], running: Row[], completions: Row[]) {
+  const handlers = new Map<string, Sampled<AttentionHandler>>();
+  const forRow = (row: Row) => {
+    const handler = target(row);
+    if (!handler) return undefined;
+    const key = targetKey(handler);
+    const current = handlers.get(key) ?? {
+      ...handler,
+      due: 0,
+      running: 0,
+      completed: 0,
+      failed: 0,
+      retainedCompleted: 0,
+      retainedFailed: 0,
+      causes: [],
+      sampleIds: [],
+    };
+    handlers.set(key, current);
+    return current;
+  };
+  for (const row of stats) {
+    const handler = forRow(row);
+    if (!handler) continue;
+    const status = String(row.status);
+    const count = countValue(row.count);
+    if (DUE_STATUSES.has(status)) handler.due += count;
+    if (status === 'succeeded' || status === 'failed')
+      handler.retainedCompleted += count;
+    if (status === 'failed') handler.retainedFailed += count;
+  }
+  for (const row of running) {
+    const handler = forRow(row);
+    if (!handler) continue;
+    handler.running = countValue(row.running);
+    handler.runningLong = countValue(row.running_long);
+    handler.runningSince = dateValue(row.running_since);
+  }
+  for (const row of completions) {
+    if (row.status !== 'succeeded' && row.status !== 'failed') continue;
+    const handler = forRow(row);
+    if (!handler) continue;
+    const count = countValue(row.count);
+    const lastAt = dateValue(row.last_at);
+    handler.completed += count;
+    handler.firstCompletedAt = earliest(
+      handler.firstCompletedAt,
+      dateValue(row.first_at),
+    );
+    handler.lastCompletedAt = latest(handler.lastCompletedAt, lastAt);
+    if (row.status !== 'failed') continue;
+    handler.failed += count;
+    handler.lastFailedAt = latest(handler.lastFailedAt, lastAt);
+    const sampleId = stringValue(row.sample_id);
+    if (sampleId) handler.sampleIds.push(sampleId);
+  }
+  return [...handlers.values()].filter(
+    ({ due, running, failed }) => due || running || failed,
+  );
+}
+
+async function queryDeployments(
+  context: QueryContext,
+): Promise<AttentionDeployment[]> {
   const [{ rows }, registered] = await Promise.all([
     context.query(
       `SELECT deployment_id, service_name, status, SUM(num_entries) AS count
         FROM sys_deployment_stats
-        WHERE ${LIVE_STAGES}
         GROUP BY deployment_id, service_name, status`,
-      'invocations-v2/attention-pinned-deployments',
+      'invocations-v2/attention-deployment-stats',
     ) as Promise<{ rows: Row[] }>,
-    context.adminApi<{ deployments: { id: string }[] }>('/deployments'),
+    context.adminApi<{ deployments: { id: string; created_at?: string }[] }>(
+      '/deployments',
+    ),
   ]);
-  const ids = new Set(registered.deployments.map(({ id }) => id));
-  const result = new Map<string, Group>();
+  const createdAt = new Map(
+    registered.deployments.map(({ id, created_at }) => [id, created_at]),
+  );
+  const deployments = new Map<string, AttentionDeployment>();
   for (const row of rows) {
-    const deployment = stringValue(row.deployment_id);
+    const id = stringValue(row.deployment_id);
     const service = stringValue(row.service_name);
     const status = stringValue(row.status);
     const count = countValue(row.count);
-    if (!deployment || !service || !status || !count || ids.has(deployment))
-      continue;
-    const key = JSON.stringify([deployment, service]);
-    const g: Group = result.get(key) ?? {
-      kind: 'removed-deployment',
+    if (!id || !service || !status || !count) continue;
+    const key = JSON.stringify([id, service]);
+    const deployment = deployments.get(key) ?? {
+      id,
       service,
-      deployment,
-      count: 0,
+      isRegistered: createdAt.has(id),
+      createdAt: dateValue(createdAt.get(id)),
+      byStatus: {},
     };
-    g.count += count;
-    g.byStatus = { ...g.byStatus, [status]: count };
-    result.set(key, g);
+    deployment.byStatus[status] = (deployment.byStatus[status] ?? 0) + count;
+    deployments.set(key, deployment);
   }
-  return [...result.values()];
+  return [...deployments.values()];
 }
 
-function parseError(row: Row): AttentionError | undefined {
+function parseEvent(row: Row): SampledError | undefined {
   const invocationId = stringValue(row.id);
   let event: EventJson;
   try {
@@ -233,161 +377,181 @@ function parseError(row: Row): AttentionError | undefined {
   } catch {
     return undefined;
   }
-  const failure = event.last_failure ?? event;
-  const message = stringValue(failure.error_message);
-  if (!invocationId || !message) return undefined;
-  const code = Number(failure.error_code);
-  const at = dateValue(row.appended_at);
+  if (!invocationId) return undefined;
+  const failure = event.ty === 'Paused' ? event.last_failure : event;
   return {
-    message,
     invocationId,
-    ...(Number.isFinite(code) && { code }),
-    ...(at && { at }),
+    message: summarizeErrorMessage(stringValue(failure?.error_message) ?? ''),
+    code: codeValue(failure?.error_code),
+    restateCode: stringValue(failure?.restate_doc_error_code),
   };
 }
 
-async function queryLatestErrors(context: QueryContext, ids: string[]) {
-  const errors = new Map<string, AttentionError>();
+async function queryJournalErrors(context: QueryContext, ids: string[]) {
+  const errors = new Map<string, SampledError>();
   if (ids.length === 0) return errors;
-  const idList = ids.map(quoteSqlString).join(', ');
-  const { rows: latest } = (await context.query(
-    `
-      SELECT id, MAX(appended_at) AS appended_at
+  const where = `id IN (${sqlStringList(ids)}) AND event_type IN ('Paused', 'TransientError')`;
+  const { rows: times } = (await context.query(
+    `SELECT id, MIN(appended_at) AS first_at, MAX(appended_at) AS last_at
       FROM sys_journal_events
-      WHERE id IN (${idList})
-        AND event_type IN ('Paused', 'TransientError')
-      GROUP BY id
-    `.trim(),
+      WHERE ${where}
+      GROUP BY id`,
     'invocations-v2/attention-error-times',
   )) as { rows: Row[] };
-  const times = [
-    ...new Set(
-      latest.flatMap(({ appended_at }) => stringValue(appended_at) ?? []),
-    ),
-  ];
-  if (times.length === 0) return errors;
+  const timesById = new Map(times.map((row) => [row.id, row]));
+  const lastTimes = new Set(
+    times.flatMap(({ last_at }) => stringValue(last_at) ?? []),
+  );
+  if (lastTimes.size === 0) return errors;
   const { rows } = (await context.query(
-    `
-      SELECT id, event_type, appended_at, event_json
+    `SELECT id, appended_at, event_json
       FROM sys_journal_events
-      WHERE id IN (${idList})
-        AND event_type IN ('Paused', 'TransientError')
-        AND appended_at IN (${times.map(quoteSqlString).join(', ')})
-    `.trim(),
+      WHERE ${where} AND appended_at IN (${sqlStringList([...lastTimes])})`,
     'invocations-v2/attention-errors',
   )) as { rows: Row[] };
-  const expected = new Map(
-    latest.map((row) => [row.id, dateValue(row.appended_at)]),
-  );
   for (const row of rows) {
-    if (dateValue(row.appended_at) !== expected.get(row.id)) continue;
-    const error = parseError(row);
-    if (!error) continue;
-    const current = errors.get(error.invocationId);
-    if (!current || (error.at ?? '') > (current.at ?? '')) {
-      errors.set(error.invocationId, error);
-    }
+    const time = timesById.get(row.id);
+    if (row.appended_at !== time?.last_at) continue;
+    const error = parseEvent(row);
+    if (error)
+      errors.set(error.invocationId, {
+        ...error,
+        firstAt: dateValue(time?.first_at),
+      });
   }
   return errors;
 }
 
 async function queryCompletionFailures(context: QueryContext, ids: string[]) {
-  const errors = new Map<string, AttentionError>();
+  const errors = new Map<string, SampledError>();
   if (ids.length === 0) return errors;
   const { rows } = (await context.query(
-    `
-      SELECT id, completion_failure, completion_failure_code, completed_at
+    `SELECT id, completion_failure, completion_failure_code
       FROM sys_invocation_status
-      WHERE id IN (${ids.map(quoteSqlString).join(', ')})
-    `.trim(),
+      WHERE id IN (${sqlStringList(ids)})`,
     'invocations-v2/attention-failures',
   )) as { rows: Row[] };
   for (const row of rows) {
     const invocationId = stringValue(row.id);
     const failure = stringValue(row.completion_failure);
     if (!invocationId || !failure) continue;
-    const code =
-      row.completion_failure_code === null ||
-      row.completion_failure_code === undefined
-        ? NaN
-        : Number(row.completion_failure_code);
-    const at = dateValue(row.completed_at);
     errors.set(invocationId, {
-      message: failure.replace(/^\[\d+\]\s*/, '') || failure,
       invocationId,
-      ...(Number.isFinite(code) && { code }),
-      ...(at && { at }),
+      message: summarizeErrorMessage(
+        failure.replace(/^\[\d+[^\]]*\]\s*/, '') || failure,
+      ),
+      code: codeValue(row.completion_failure_code),
     });
   }
   return errors;
 }
 
-async function attachErrors(context: QueryContext, groups: Group[]) {
-  const sampled = groups
-    .filter((g) => g.sampleId)
-    .toSorted(
-      (a, b) =>
-        b.count - a.count ||
-        a.service.localeCompare(b.service) ||
-        (a.handler ?? '').localeCompare(b.handler ?? ''),
-    )
-    .slice(0, ERROR_SAMPLES);
-  const ids = (failed: boolean) => [
-    ...new Set(
-      sampled.flatMap((group) =>
-        (group.kind === 'failed') === failed && group.sampleId
-          ? [group.sampleId]
-          : [],
-      ),
-    ),
-  ];
-  const [journalErrors, failures] = await Promise.allSettled([
-    queryLatestErrors(context, ids(false)),
-    queryCompletionFailures(context, ids(true)),
-  ]);
-  for (const group of sampled) {
-    if (!group.sampleId) continue;
-    const result = group.kind === 'failed' ? failures : journalErrors;
-    if (result.status !== 'fulfilled') continue;
-    const error = result.value.get(group.sampleId);
-    if (error) group.error = error;
-  }
-  return (
-    journalErrors.status === 'fulfilled' && failures.status === 'fulfilled'
+function compareTargets(a: Target, b: Target) {
+  return targetKey(a).localeCompare(targetKey(b));
+}
+
+function selectSampleIds(groups: Sampled<Target & { count: number }>[]) {
+  const ordered = groups.toSorted(
+    (a, b) => b.count - a.count || compareTargets(a, b),
   );
+  const ids: string[] = [];
+  for (let index = 0; index < SAMPLE_BUCKETS; index++) {
+    for (const { sampleIds } of ordered) {
+      const id = sampleIds.toSorted()[index];
+      if (id && ids.length < MAX_ERROR_SAMPLES) ids.push(id);
+    }
+  }
+  return ids;
+}
+
+function withCauses<T extends { causes: AttentionGroup['causes'] }>(
+  { sampleIds, ...group }: Sampled<T>,
+  errors: Map<string, SampledError> | undefined,
+) {
+  return {
+    ...group,
+    causes: groupErrorCauses(
+      sampleIds.toSorted().flatMap((id) => errors?.get(id) ?? []),
+    ),
+  };
 }
 
 export async function attentionInvocationsV2(
   this: QueryContext,
-  { asOf: requested }: AttentionInvocationsV2Args = {},
 ): Promise<Response> {
-  const startedAt = Date.now();
-  const now = requested === undefined ? startedAt : Date.parse(requested);
-  if (!Number.isFinite(now)) return badRequest('asOf must be a date-time');
-  const asOf = new Date(now).toISOString();
+  const now = Date.now();
   const unavailable: AttentionCheck[] = [];
-  async function check(name: AttentionCheck, run: () => Promise<Group[]>) {
+  async function check<T>(name: AttentionCheck, result: Promise<T>) {
     try {
-      return await run();
+      return await result;
     } catch {
       unavailable.push(name);
-      return [];
+      return undefined;
     }
   }
-  const [problems, deleted] = await Promise.all([
-    check('problems', () => queryProblems(this, requested ? asOf : undefined)),
-    check('deployments', () => queryRemovedDeployments(this)),
-  ]);
-  const groups = [...problems, ...deleted];
-  if (requested) {
-    groups.push(...(await check('running', () => queryRunning(this, now))));
-    groups.push(...(await check('failures', () => queryFailures(this, now))));
-    if (!(await attachErrors(this, groups))) unavailable.push('examples');
-  }
-  return Response.json({
-    asOf,
-    groups: groups.map(({ sampleId: _sampleId, ...group }) => group),
-    ...(unavailable.length > 0 && { unavailable }),
-    queryDurationMs: Date.now() - startedAt,
+  const statsResult = check('stats', queryHandlerStats(this));
+  const completionsResult = statsResult.then(async (stats) => {
+    const retained = stats
+      ?.filter(({ status }) =>
+        ['succeeded', 'failed', 'cancelled', 'killed'].includes(String(status)),
+      )
+      .reduce((sum, { count }) => sum + countValue(count), 0);
+    return check(
+      'completions',
+      getCompletionWindow(this, now, retained).then(async (window) => ({
+        window,
+        rows: await queryCompletions(this, now, window),
+      })),
+    );
   });
+  const [problems, fastRetries, running, stats, completions, deployments] =
+    await Promise.all([
+      check('problems', queryProblems(this, now)),
+      check('retries', queryFastRetries(this)),
+      check('running', queryRunning(this, now)),
+      statsResult,
+      completionsResult,
+      check('deployments', queryDeployments(this)),
+    ]);
+  const handlers = buildHandlers(
+    stats ?? [],
+    running ?? [],
+    completions?.rows ?? [],
+  );
+  const [journalErrors, completionFailures] = await Promise.all([
+    check('errors', queryJournalErrors(this, selectSampleIds(problems ?? []))),
+    check(
+      'errors',
+      queryCompletionFailures(
+        this,
+        selectSampleIds(
+          handlers.map((handler) => ({ ...handler, count: handler.failed })),
+        ),
+      ),
+    ),
+  ]);
+  const groups = [
+    ...(problems ?? []).map((group) => withCauses(group, journalErrors)),
+    ...(fastRetries ?? []),
+  ].sort(compareTargets);
+  const relevantServices = new Set([
+    ...groups.map(({ service }) => service),
+    ...handlers.flatMap(({ service, failed }) => (failed ? [service] : [])),
+  ]);
+  return Response.json({
+    asOf: new Date(now).toISOString(),
+    ...(completions && {
+      completedSince: new Date(now - completions.window).toISOString(),
+    }),
+    groups,
+    handlers: handlers
+      .map((handler) => withCauses(handler, completionFailures))
+      .sort(compareTargets),
+    deployments: (deployments ?? []).filter(
+      ({ service, isRegistered }) =>
+        !isRegistered || relevantServices.has(service),
+    ),
+    ...(unavailable.length > 0 && { unavailable: [...new Set(unavailable)] }),
+    queryDurationMs: Date.now() - now,
+  } satisfies AttentionResponse);
 }
