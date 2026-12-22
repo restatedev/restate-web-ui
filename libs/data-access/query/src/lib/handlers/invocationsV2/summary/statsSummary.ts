@@ -164,16 +164,16 @@ export function summarizeStatsRows(
           service,
           count: sumCounts(statusBuckets),
           statusBuckets,
-          handlerBuckets: [...(handlerStageCounts.get(service) ?? [])].map(
-            ([handler, handlerCounts]) => {
+          handlerBuckets: [...(handlerStageCounts.get(service) ?? [])]
+            .map(([handler, handlerCounts]) => {
               const handlerBuckets = groupStageBuckets(handlerCounts);
               return {
                 handler,
                 count: sumCounts(handlerBuckets),
                 statusBuckets: handlerBuckets,
               };
-            },
-          ),
+            })
+            .sort((left, right) => left.handler.localeCompare(right.handler)),
           statusBreakdown: statusDefinitions.map((definition) => ({
             ...definition,
             count: statuses?.get(definition.key as InvocationStatus) ?? 0,

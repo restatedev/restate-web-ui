@@ -105,6 +105,8 @@ export function useOverviewData({
     },
     refetchOnMount: false,
     refetchOnWindowFocus: false,
+    select: (data) => data && { ...data, queryDurationMs: 0 },
+    notifyOnChangeProps: ['data', 'error', 'isPlaceholderData', 'status'],
     meta: getOverviewRefreshMeta(),
   });
   const inboxCount = getInvocationSummaryStageCount(summary.data, 'inbox');
