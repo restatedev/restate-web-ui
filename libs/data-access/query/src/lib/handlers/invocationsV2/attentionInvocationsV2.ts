@@ -567,9 +567,10 @@ async function queryJournalErrors(context: QueryContext, ids: string[]) {
 
 async function queryCompletionFailures(context: QueryContext, ids: string[]) {
   const errors = new Map<string, SampledError>();
-  if (ids.length === 0) return errors;
+  const deployments = new Map<string, string>();
+  if (ids.length === 0) return { errors, deployments };
   const { rows } = (await context.query(
-    `SELECT id, completion_failure, completion_failure_code
+    `SELECT id, completion_failure, completion_failure_code, pinned_deployment_id
       FROM sys_invocation_status
       WHERE id IN (${sqlStringList(ids)})`,
     'invocations-v2/attention-failures',
@@ -585,8 +586,24 @@ async function queryCompletionFailures(context: QueryContext, ids: string[]) {
       ),
       code: codeValue(row.completion_failure_code),
     });
+    const deployment = stringValue(row.pinned_deployment_id);
+    if (deployment) deployments.set(invocationId, deployment);
   }
-  return errors;
+  return { errors, deployments };
+}
+
+function countDeployments(
+  sampleIds: string[],
+  deployments: Map<string, string> | undefined,
+) {
+  const counts = new Map<string, number>();
+  for (const sampleId of sampleIds) {
+    const id = deployments?.get(sampleId);
+    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([id, count]) => ({ id, count }))
+    .sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
 }
 
 function compareTargets(a: Target, b: Target) {
@@ -695,8 +712,13 @@ export async function attentionInvocationsV2(
     ...(fastRetries && { retryingWithoutBackoff: fastRetries.total }),
     handlers: handlers
       .map((handler) => {
+        const failedDeployments = countDeployments(
+          handler.sampleIds,
+          completionFailures?.deployments,
+        );
         return {
-          ...withCauses(handler, completionFailures),
+          ...withCauses(handler, completionFailures?.errors),
+          ...(failedDeployments.length > 0 && { failedDeployments }),
           ...usualRuns.get(targetKey(handler)),
         };
       })

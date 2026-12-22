@@ -3939,6 +3939,11 @@ export interface components {
       retainedFailed: number;
       /** @description Errors of up to 16 recent failures, most frequent first. */
       causes: components['schemas']['AttentionInvocationsCauseV2'][];
+      /** @description Deployments that ran the same recent failures, most frequent first. */
+      failedDeployments?: {
+        id: string;
+        count: number;
+      }[];
     };
     AttentionInvocationsDeploymentV2: {
       id: string;

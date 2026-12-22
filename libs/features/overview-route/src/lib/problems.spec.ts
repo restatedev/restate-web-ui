@@ -764,6 +764,125 @@ describe('getProblems', () => {
       );
     });
 
+    describe('that has just been registered', () => {
+      const broken = (
+        overrides: Partial<Handler> = {},
+        {
+          latest = { failed: 10 },
+          earlier = { succeeded: 1_000 },
+          createdAt = ago(2),
+        }: {
+          latest?: Record<string, number>;
+          earlier?: Record<string, number>;
+          createdAt?: string;
+        } = {},
+      ) =>
+        rows({
+          latestDeployments: new Map([['Emails', 'dp_2']]),
+          attention: attention({
+            handlers: [
+              handler('Emails/send', {
+                completed: 1_010,
+                failed: 10,
+                retainedCompleted: 1_010,
+                retainedFailed: 10,
+                causes: [cause('boom', { count: 8 })],
+                failedDeployments: [{ id: 'dp_2', count: 8 }],
+                ...overrides,
+              }),
+            ],
+            deployments: [
+              { id: 'dp_1', byStatus: earlier, createdAt: ago(5_000) },
+              { id: 'dp_2', byStatus: latest, createdAt },
+            ].map((item) => ({
+              ...item,
+              service: 'Emails',
+              isRegistered: true,
+            })),
+          }),
+        });
+
+      it('shows its failures while earlier successes still hide them', () => {
+        const row = {
+          kind: 'failing',
+          severity: 'high',
+          count: 10,
+          details: [
+            '100% failed on the latest deployment, 0% before',
+            '1% of 1,010 in the last hour',
+          ],
+        };
+
+        expect(broken()).toMatchObject([row]);
+        expect(
+          broken({ retainedCompleted: 50_000, retainedFailed: 10 }),
+        ).toMatchObject([row]);
+      });
+
+      it.each([
+        [
+          'two failures',
+          broken(
+            {
+              failed: 2,
+              causes: [cause('boom', { count: 2 })],
+              failedDeployments: [{ id: 'dp_2', count: 2 }],
+            },
+            { latest: { failed: 2 } },
+          ),
+        ],
+        [
+          'a rate that earlier deployments had too',
+          broken(
+            {},
+            {
+              latest: { failed: 10, succeeded: 60 },
+              earlier: { failed: 140, succeeded: 860 },
+            },
+          ),
+        ],
+        [
+          'a few failures more than usual',
+          broken(
+            {},
+            {
+              latest: { failed: 5, succeeded: 12 },
+              earlier: { failed: 140, succeeded: 860 },
+            },
+          ),
+        ],
+        [
+          'early failures while the other invocations have not finished yet',
+          broken(
+            {},
+            {
+              latest: { failed: 10, running: 5, suspended: 185 },
+              earlier: { failed: 50, succeeded: 950 },
+            },
+          ),
+        ],
+        [
+          'too little history on earlier deployments',
+          broken({}, { earlier: { succeeded: 19 } }),
+        ],
+        [
+          'a handler whose failures ran on earlier deployments',
+          broken({
+            failedDeployments: [
+              { id: 'dp_1', count: 6 },
+              { id: 'dp_2', count: 2 },
+            ],
+          }),
+        ],
+        [
+          'a deployment older than the checked hour',
+          broken({}, { createdAt: ago(61) }),
+        ],
+      ])('ignores %s', (_, problems) => {
+        expect(problems).toEqual([]);
+      });
+    });
+
     it('blames the latest deployment for each of the errors it brought', () => {
       expect(paused(50, { paused: 100 }, { succeeded: 1_000 })).toMatchObject({
         severity: 'high',

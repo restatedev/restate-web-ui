@@ -5660,6 +5660,22 @@
             "items": {
               "$ref": "#/components/schemas/AttentionInvocationsCauseV2"
             }
+          },
+          "failedDeployments": {
+            "type": "array",
+            "description": "Deployments that ran the same recent failures, most frequent first.",
+            "items": {
+              "type": "object",
+              "required": ["id", "count"],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer"
+                }
+              }
+            }
           }
         }
       },

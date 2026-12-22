@@ -280,21 +280,47 @@ function toTargets(members: (Target & { count: number })[]) {
     );
 }
 
-function getDeploymentSides(
+function sumDeployments(
   service: string,
   status: string,
-  count: number,
   { attention, latestDeployments }: ProblemSources,
 ) {
   const latest = { affected: 0, total: 0 };
   const earlier = { affected: 0, total: 0 };
   for (const { id, byStatus, ...deployment } of attention?.deployments ?? []) {
     if (deployment.service !== service) continue;
-    const side = id === latestDeployments?.get(service) ? latest : earlier;
     const affected = byStatus[status] ?? 0;
-    side.affected += affected;
-    side.total += affected + (byStatus.succeeded ?? 0);
+    if (id === latestDeployments?.get(service)) {
+      latest.affected += affected;
+      latest.total += sum(Object.values(byStatus), (count) => count);
+    } else {
+      earlier.affected += affected;
+      earlier.total += affected + (byStatus.succeeded ?? 0);
+    }
   }
+  return { latest, earlier };
+}
+
+type DeploymentSides = ReturnType<typeof sumDeployments>;
+
+function getDeploymentRates(sides: DeploymentSides[]) {
+  const getRate = (side: 'latest' | 'earlier') =>
+    sum(sides, (item) => item[side].affected) /
+    sum(sides, (item) => item[side].total);
+  return { rate: getRate('latest'), earlierRate: getRate('earlier') };
+}
+
+function isMuchWorse(rate: number, earlierRate: number) {
+  return rate >= earlierRate * 2 && rate - earlierRate >= 0.1;
+}
+
+function getDeploymentSides(
+  service: string,
+  status: string,
+  count: number,
+  sources: ProblemSources,
+) {
+  const { latest, earlier } = sumDeployments(service, status, sources);
   const affected = latest.affected + earlier.affected;
   const isFromOtherHandlers =
     earlier.affected > 0 && count < affected * NEARLY_ALL;
@@ -305,11 +331,53 @@ function getDeploymentSides(
     earlier.total < MIN_HISTORY
   )
     return undefined;
-  const rate = latest.affected / latest.total;
-  const earlierRate = earlier.affected / earlier.total;
-  return rate >= earlierRate * 2 && rate - earlierRate >= 0.1
-    ? { latest, earlier }
+  const { rate, earlierRate } = getDeploymentRates([{ latest, earlier }]);
+  return isMuchWorse(rate, earlierRate) ? { latest, earlier } : undefined;
+}
+
+function getRegression(handler: AttentionHandler, sources: ProblemSources) {
+  const { attention, latestDeployments } = sources;
+  const { service, failed, failedDeployments, causes } = handler;
+  const latestId = latestDeployments?.get(service);
+  const createdAt = attention?.deployments.find(
+    (deployment) =>
+      deployment.id === latestId && deployment.service === service,
+  )?.createdAt;
+  const failedOnLatest =
+    failedDeployments?.find(({ id }) => id === latestId)?.count ?? 0;
+  if (
+    !createdAt ||
+    !attention?.completedSince ||
+    Date.parse(createdAt) < Date.parse(attention.completedSince) ||
+    failed < 3 ||
+    failedOnLatest === 0 ||
+    failedOnLatest < sum(causes, ({ count }) => count) * NEARLY_ALL
+  )
+    return undefined;
+  const sides = sumDeployments(service, 'failed', sources);
+  const { latest, earlier } = sides;
+  if (earlier.total < MIN_HISTORY) return undefined;
+  const { rate, earlierRate } = getDeploymentRates([sides]);
+  const expected =
+    ((earlier.affected + 1) / (earlier.total + 2)) * latest.total;
+  return latest.affected >= (rate >= 0.5 ? 3 : 5) &&
+    isMuchWorse(rate, earlierRate) &&
+    latest.affected >= expected + 4 * Math.sqrt(expected)
+    ? sides
     : undefined;
+}
+
+function compareRegressions(
+  handlers: AttentionHandler[],
+  sources: ProblemSources,
+) {
+  const regressions = new Map<string, DeploymentSides>();
+  for (const handler of handlers) {
+    const sides = getRegression(handler, sources);
+    if (!sides) return undefined;
+    regressions.set(handler.service, sides);
+  }
+  return getDeploymentRates([...regressions.values()]);
 }
 
 function compareDeployments(
@@ -326,10 +394,7 @@ function compareDeployments(
   const covered = sum(sides, ({ count }) => count);
   if (!covered || covered < sum(members, ({ count }) => count) * NEARLY_ALL)
     return undefined;
-  const getRate = (side: 'latest' | 'earlier') =>
-    sum(sides, (item) => item[side].affected) /
-    sum(sides, (item) => item[side].total);
-  return { rate: getRate('latest'), earlierRate: getRate('earlier') };
+  return getDeploymentRates(sides);
 }
 
 function isBlip(group: AttentionGroup, asOf: string) {
@@ -453,9 +518,11 @@ function getCompletionProblems(
     groupByCause(
       selectable.filter((handler) => {
         const change = getFailureChange(handler);
+        const isWorse =
+          change.isRaised || getRegression(handler, sources) !== undefined;
         return isRaised
-          ? change.isRaised
-          : !change.isRaised && change.rate >= 0.1 && handler.failed >= 5;
+          ? isWorse
+          : !isWorse && change.rate >= 0.1 && handler.failed >= 5;
       }),
       selectable,
       attention,
@@ -476,6 +543,7 @@ function getCompletionProblems(
         retainedFailed: sum(members, (item) => item.retainedFailed),
       };
       const { rate, earlierRate } = getFailureChange(total);
+      const regression = compareRegressions(members, sources);
       const byDeployment = compareDeployments(
         members.map((member) => ({ ...member, count: member.retainedFailed })),
         'failed',
@@ -486,18 +554,23 @@ function getCompletionProblems(
         kind: 'failing',
         severity: isRaised ? 'high' : 'low',
         title: cause ? getCauseTitle(cause) : 'Failed invocations',
-        details: [
-          `${formatPercentageWithoutFraction(rate)} of ${formatNumber(total.completed)} failed in the last ${window}`,
-          ...(byDeployment
-            ? [
-                byDeployment.earlierRate === 0
-                  ? 'only on the latest deployment'
-                  : `${formatPercentageWithoutFraction(byDeployment.rate)} on the latest deployment, ${formatPercentageWithoutFraction(byDeployment.earlierRate)} on earlier ones`,
-              ]
-            : earlierRate !== undefined
-              ? [`${formatPercentageWithoutFraction(earlierRate)} before`]
-              : []),
-        ],
+        details: regression
+          ? [
+              `${formatPercentageWithoutFraction(regression.rate)} failed on the latest deployment, ${formatPercentageWithoutFraction(regression.earlierRate)} before`,
+              `${formatPercentageWithoutFraction(rate)} of ${formatNumber(total.completed)} in the last ${window}`,
+            ]
+          : [
+              `${formatPercentageWithoutFraction(rate)} of ${formatNumber(total.completed)} failed in the last ${window}`,
+              ...(byDeployment
+                ? [
+                    byDeployment.earlierRate === 0
+                      ? 'only on the latest deployment'
+                      : `${formatPercentageWithoutFraction(byDeployment.rate)} on the latest deployment, ${formatPercentageWithoutFraction(byDeployment.earlierRate)} on earlier ones`,
+                  ]
+                : earlierRate !== undefined
+                  ? [`${formatPercentageWithoutFraction(earlierRate)} before`]
+                  : []),
+            ],
         count,
         blocked: 0,
         targets,

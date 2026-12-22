@@ -372,6 +372,7 @@ describe('attentionInvocationsV2', () => {
           id: 'inv_f',
           completion_failure: '[500 Internal] Boom\n    at send',
           completion_failure_code: 500,
+          pinned_deployment_id: 'dp_2',
         },
       ],
     });
@@ -409,12 +410,13 @@ describe('attentionInvocationsV2', () => {
             invocationId: 'inv_f',
           },
         ],
+        failedDeployments: [{ id: 'dp_2', count: 1 }],
       },
     ]);
     expect(sql('completion-window')).toEqual([]);
     expect(sql('usual-run')).toHaveLength(2);
     expect(sql('failures')).toEqual([
-      "SELECT id, completion_failure, completion_failure_code FROM sys_invocation_status WHERE id IN ('inv_f')",
+      "SELECT id, completion_failure, completion_failure_code, pinned_deployment_id FROM sys_invocation_status WHERE id IN ('inv_f')",
     ]);
   });
 

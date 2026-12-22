@@ -446,7 +446,10 @@ behind it. The Overview merges this with `waiting` into one row per cause
   suspended or backing off, because the server keeps no duration per attempt, so
   a handler that usually sleeps for an hour shows a stall hours later.
 - `deployments` returns unregistered deployments and the versions of services
-  with a failing handler.
+  with a failing handler. `failedDeployments` says which of them ran the example
+  failures of a handler. It comes from `pinned_deployment_id` in the read by ID,
+  because grouping `completions` by `deployment` can't use the index and takes
+  over 10 seconds at the limit of 250,000.
 
 Failed checks are listed in `unavailable`. Other checks still return results.
 

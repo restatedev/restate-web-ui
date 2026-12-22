@@ -71,8 +71,13 @@ export function useOverviewData({
     isError,
     error,
   } = useListDeployments();
+  const showsNewOverview = useShowsNewOverview();
   const { data: serviceSummaries, isPending: isServicesPending } =
-    useServiceCatalog();
+    useServiceCatalog({
+      refetchInterval: ({ state }) =>
+        showsNewOverview &&
+        getProblemsRefetchInterval(undefined, Boolean(state.error)),
+    });
   const {
     data: fullServices,
     isPending: isHandlersPending,
@@ -122,7 +127,6 @@ export function useOverviewData({
     meta: getOverviewRefreshMeta(),
   });
   const inboxCount = getInvocationSummaryStageCount(summary.data, 'inbox');
-  const showsNewOverview = useShowsNewOverview();
 
   const { baseUrl } = useRestateContext();
   const problemsQueryOptions = {

@@ -89,9 +89,6 @@ export function Chart<T extends object>({
     pie: parsed.pie,
     series: parsed.series,
     pieHighlightSeriesIndex: parsed.pie?.gradient ? 1 : undefined,
-    linkedHoverSeriesIndices: parsed.series.flatMap((s, index) =>
-      s.type === 'bar-time' ? [index] : [],
-    ),
   });
 
   useImperativeHandle(ref, () => ({

@@ -338,9 +338,10 @@ export const QUERY_DEFINITIONS = {
     tables: ['sys_journal_events'],
   },
   'invocations-v2/attention-failures': {
-    description: 'Read the failures of up to 400 recently failed invocations.',
+    description:
+      'Read the failures and deployments of up to 400 recently failed invocations.',
     shape:
-      'SELECT id, completion_failure, completion_failure_code FROM sys_invocation_status WHERE id IN (…)',
+      'SELECT id, completion_failure, completion_failure_code, pinned_deployment_id FROM sys_invocation_status WHERE id IN (…)',
     tables: ['sys_invocation_status'],
   },
   'invocations-v2/blocked-queues': {

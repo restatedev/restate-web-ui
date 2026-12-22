@@ -23,6 +23,14 @@ const GLASS_RIM = {
   ],
 } as unknown as string;
 
+export function getSeriesId({
+  id,
+  name,
+  dataKey,
+}: Pick<BarSeriesCfg, 'id' | 'name' | 'dataKey'>) {
+  return id || name || dataKey;
+}
+
 export type SeriesBuildCtx = { resolvedXKey: string };
 export type SeriesBuilder = (
   cfg: AnySeriesCfg,
@@ -32,7 +40,7 @@ export type SeriesBuilder = (
 export const seriesBuilders: Record<'bar' | 'bar-time', SeriesBuilder> = {
   bar: (cfg: AnySeriesCfg, { resolvedXKey }) => {
     const series = cfg as BarSeriesCfg;
-    const id = series.id || series.name || series.dataKey;
+    const id = getSeriesId(series);
     const xKey = series.xKey || resolvedXKey;
     const bar: BarSeriesOption = {
       id,
@@ -54,7 +62,7 @@ export const seriesBuilders: Record<'bar' | 'bar-time', SeriesBuilder> = {
   },
   'bar-time': (cfg: AnySeriesCfg, { resolvedXKey }) => {
     const series = cfg as BarTimeSeriesCfg;
-    const id = series.id || series.name || series.dataKey;
+    const id = getSeriesId(series);
 
     return {
       id,

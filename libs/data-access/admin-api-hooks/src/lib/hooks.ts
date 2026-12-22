@@ -309,9 +309,10 @@ function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
   select,
   notifyOnChangeProps,
   refetchOnMount,
+  refetchInterval,
 }: Pick<
   UseQueryOptions<ServiceCatalogRow[], Error, TData>,
-  'select' | 'notifyOnChangeProps' | 'refetchOnMount'
+  'select' | 'notifyOnChangeProps' | 'refetchOnMount' | 'refetchInterval'
 > = {}) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
@@ -349,6 +350,7 @@ function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
     },
     select,
     notifyOnChangeProps,
+    refetchInterval,
     refetchOnMount: refetchOnMount ?? shouldRefreshCatalogOnMount,
     retryOnMount: refetchOnMount === 'always' || shouldRefreshCatalogOnMount,
     enabled,
@@ -361,10 +363,15 @@ function useServiceCatalogRefresh() {
 
 export function useServiceCatalog({
   refetchOnMount,
-}: { refetchOnMount?: 'always' } = {}) {
+  refetchInterval,
+}: {
+  refetchOnMount?: 'always';
+  refetchInterval?: UseQueryOptions<ServiceCatalogRow[]>['refetchInterval'];
+} = {}) {
   const catalog = useServiceCatalogQuery({
     select: serviceCatalogSelector,
     refetchOnMount,
+    refetchInterval,
   });
   const fullServices = useListServices({
     enabled: catalog.isError,
