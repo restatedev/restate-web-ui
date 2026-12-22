@@ -104,7 +104,6 @@ export function useOverviewData({
       }
       return overviewRefetchInterval();
     },
-    refetchOnMount: false,
     refetchOnWindowFocus: false,
     ...SUMMARY_RENDER_OPTIONS,
     select: (data) =>

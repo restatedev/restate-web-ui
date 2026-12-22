@@ -1,7 +1,8 @@
-import type {
-  QueryCacheNotifyEvent,
-  Query,
-  QueryClient,
+import {
+  partialMatchKey,
+  type QueryCacheNotifyEvent,
+  type Query,
+  type QueryClient,
 } from '@tanstack/react-query';
 
 const QUERY_HEALTH_META_TAG = 'query-health-check';
@@ -26,6 +27,7 @@ const INVOCATION_QUERY_PATHS = [
   '/query/workflows',
   '/query/vqueues/',
   '/query/limits/vqueues',
+  '/query/deployments/drained',
 ];
 
 function queryPaths(query: Query | QueryCacheNotifyEvent['query']) {
@@ -175,6 +177,39 @@ export function refreshAfterInvocationAction(
     void refreshUntilApplied(queryClient, run, refresh);
   }
   return refresh;
+}
+
+const DEPLOYMENT_QUERY_PATHS = [
+  '/services',
+  '/deployments',
+  '/query/deployments/',
+];
+
+const SERVICE_CATALOG_QUERY_KEY = [
+  '/query',
+  { parameters: { query: { name: 'service-catalog' } } },
+];
+
+function isDeploymentQuery(query: Query) {
+  return (
+    partialMatchKey(query.queryKey, SERVICE_CATALOG_QUERY_KEY) ||
+    queryPaths(query).some((path) =>
+      DEPLOYMENT_QUERY_PATHS.some((prefix) => path.startsWith(prefix)),
+    )
+  );
+}
+
+export function refreshAfterDeploymentChange(
+  queryClient: QueryClient,
+  loadedBefore = Infinity,
+) {
+  const predicate = (query: Query) =>
+    isDeploymentQuery(query) && query.state.dataUpdatedAt < loadedBefore;
+  queryClient.removeQueries({ type: 'inactive', predicate });
+  return queryClient.invalidateQueries(
+    { predicate },
+    { cancelRefetch: loadedBefore === Infinity },
+  );
 }
 
 export function isQueryHealthCheckQuery(event: QueryCacheNotifyEvent): boolean {

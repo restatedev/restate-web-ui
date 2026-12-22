@@ -49,7 +49,6 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   >()),
   useListDeployments: () => ({
     data: { deployments },
-    refetch: vi.fn(),
   }),
   useRegisterDeployment: (options: unknown) => {
     registerOptions(options);

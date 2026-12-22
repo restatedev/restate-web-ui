@@ -2,12 +2,17 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
 import {
+  useBulkDeleteDeployments,
+  useDeleteDeployment,
   useListDeployments,
   useListDrainedDeployments,
   useListServices,
+  useModifyService,
   usePromoteDeployment,
+  useRegisterDeployment,
   useServiceDetails,
   useServiceOpenApi,
+  useUpdateDeployment,
 } from './hooks';
 
 const { fetchApi } = vi.hoisted(() => ({ fetchApi: vi.fn() }));
@@ -24,12 +29,15 @@ vi.mock('@restate/data-access-admin-api', () => ({
     _type: string,
     path: string,
     method: string,
-    init?: { body?: unknown },
+    init?: { body?: unknown; parameters?: unknown },
   ) => ({
-    queryKey: [path, method, init?.body],
+    queryKey: [
+      path,
+      { method, body: init?.body, parameters: init?.parameters },
+    ],
     meta: {},
     queryFn: () => fetchApi(path),
-    mutationFn: () => fetchApi(path),
+    mutationFn: () => fetchApi(path, 'mutate'),
   }),
 }));
 
@@ -116,7 +124,7 @@ describe('service catalog refresh', () => {
       );
       warmUp.unmount();
 
-      client.setQueryData(['/services', 'get', undefined], {
+      client.setQueryData(['/services', { method: 'get' }], {
         services: [{ name: 'Greeter', ty: 'Service', handlers: [], ...latest }],
       });
       latest = { revision: 1, deployment_id: 'dp_1' };
@@ -130,7 +138,10 @@ describe('service catalog refresh', () => {
       );
       await waitFor(() =>
         expect(
-          client.getQueryData(['/query/deployments/drained', 'get', undefined]),
+          client.getQueryData([
+            '/query/deployments/drained',
+            { method: 'get' },
+          ]),
         ).toBeDefined(),
       );
       expect(result.current.isPending).toBe(true);
@@ -147,6 +158,90 @@ describe('service catalog refresh', () => {
       }
     },
   );
+
+  describe('after a deployment change', () => {
+    let revision: number;
+
+    beforeEach(() => {
+      revision = 1;
+      fetchApi.mockImplementation(async (path: string) => {
+        if (path === '/query') {
+          const row = { name: 'Greeter', ty: 'service', revision };
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          return { rows: [{ ...row, deployment_id: `dp_${revision}` }] };
+        }
+        return { services: [], deployments: [], deployment_ids: [] };
+      });
+    });
+
+    const requests = () => {
+      const paths = fetchApi.mock.calls
+        .filter(([, type]) => type !== 'mutate')
+        .map(([path]) => path);
+      return {
+        catalog: paths.filter((path) => path === '/query').length,
+        services: paths.filter((path) => path === '/services').length,
+        deployments: paths.filter((path) => path === '/deployments').length,
+        drained: paths.filter((path) => path === '/query/deployments/drained')
+          .length,
+      };
+    };
+
+    async function openPage<T>(useChange: () => T) {
+      const page = renderHook(
+        () => {
+          useListServices();
+          useListDrainedDeployments();
+          return useChange();
+        },
+        { wrapper },
+      );
+      await waitFor(() => expect(client.isFetching()).toBe(0));
+      expect(requests()).toEqual({
+        catalog: 1,
+        services: 1,
+        deployments: 1,
+        drained: 1,
+      });
+      return page.result.current;
+    }
+
+    it.each([
+      { change: 'register', useChange: () => useRegisterDeployment() },
+      { change: 'update', useChange: () => useUpdateDeployment('dp_1') },
+      { change: 'delete', useChange: () => useDeleteDeployment('dp_1') },
+      { change: 'bulk delete', useChange: () => useBulkDeleteDeployments() },
+      { change: 'promote', useChange: () => usePromoteDeployment('dp_1') },
+      { change: 'edit service', useChange: () => useModifyService('Greeter') },
+    ])('loads everything on screen once ($change)', async ({ useChange }) => {
+      const change = await openPage(useChange as () => { mutate: unknown });
+      revision++;
+      await act(async () => {
+        (change.mutate as (variables: object) => void)({});
+        await new Promise((resolve) => setTimeout(resolve, 60));
+      });
+      expect(requests()).toEqual({
+        catalog: 2,
+        services: 2,
+        deployments: 2,
+        drained: 2,
+      });
+    });
+
+    it('notices a deployment registered outside the UI', async () => {
+      await openPage(() => undefined);
+      revision++;
+      await act(() => client.refetchQueries({ queryKey: ['/query'] }));
+      await waitFor(() =>
+        expect(requests()).toEqual({
+          catalog: 2,
+          services: 2,
+          deployments: 2,
+          drained: 2,
+        }),
+      );
+    });
+  });
 
   it('loads the new service and OpenAPI when Playground reopens after a promotion', async () => {
     let revision = 1;
