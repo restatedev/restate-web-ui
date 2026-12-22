@@ -475,7 +475,9 @@ function getCompletionProblems(
           `Failed ${formatPercentageWithoutFraction(rate)} of ${formatNumber(total.completed)} in the last ${window}`,
           ...(byDeployment
             ? [
-                `${formatPercentageWithoutFraction(byDeployment.rate)} on the latest deployment, ${formatPercentageWithoutFraction(byDeployment.earlierRate)} on earlier ones`,
+                byDeployment.earlierRate === 0
+                  ? 'only on the latest deployment'
+                  : `${formatPercentageWithoutFraction(byDeployment.rate)} on the latest deployment, ${formatPercentageWithoutFraction(byDeployment.earlierRate)} on earlier ones`,
               ]
             : earlierRate !== undefined
               ? [`${formatPercentageWithoutFraction(earlierRate)} before`]

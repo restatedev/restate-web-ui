@@ -54,11 +54,10 @@ const OUTCOME_COLORS: Record<CompletedTimelineOutcome, string> = {
 };
 
 const legendItemStyles = tv({
-  base: 'gap-1.5',
+  base: 'inline-flex items-center gap-1.5',
   variants: {
     isHidden: {
-      true: 'text-subtle line-through decoration-1 hover:text-subtle',
-      false: 'text-tertiary',
+      true: 'text-subtle line-through decoration-1',
     },
   },
 });
@@ -239,15 +238,16 @@ export function CompletedTimelineCard({
             variant="ghost"
             size="xs"
             aria-pressed={!isHidden}
-            className={legendItemStyles({ isHidden })}
             onClick={() => toggleOutcome(outcome)}
           >
-            <span
-              aria-hidden
-              className="h-2 w-2 shrink-0 rounded-full"
-              style={getLegendDotStyle(outcome, isHidden)}
-            />
-            {STATUS_LABELS[outcome] ?? outcome}
+            <span className={legendItemStyles({ isHidden })}>
+              <span
+                aria-hidden
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={getLegendDotStyle(outcome, isHidden)}
+              />
+              {STATUS_LABELS[outcome] ?? outcome}
+            </span>
           </Button>
         );
       })}

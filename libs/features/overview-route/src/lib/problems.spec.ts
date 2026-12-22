@@ -661,7 +661,7 @@ describe('getProblems', () => {
       })[0]?.details,
     ).toEqual([
       'Failed 59% of 98 in the last hour',
-      '100% on the latest deployment, 0% on earlier ones',
+      'only on the latest deployment',
     ]);
     expect(
       rows({
@@ -727,6 +727,36 @@ describe('getProblems', () => {
         severity: 'medium',
         details: [expect.any(String)],
       });
+    });
+
+    it('gives the failure rates only when earlier deployments failed too', () => {
+      const failing = (failed: number) =>
+        rows({
+          latestDeployments: new Map([['Emails', 'dp_2']]),
+          attention: attention({
+            handlers: [
+              handler('Emails/send', {
+                completed: 200,
+                failed: 58 + failed,
+                retainedCompleted: 200,
+                retainedFailed: 58 + failed,
+              }),
+            ],
+            deployments: [
+              { id: 'dp_1', byStatus: { failed, succeeded: 100 - failed } },
+              { id: 'dp_2', byStatus: { failed: 58, succeeded: 42 } },
+            ].map((item) => ({
+              ...item,
+              service: 'Emails',
+              isRegistered: true,
+            })),
+          }),
+        })[0]?.details[1];
+
+      expect(failing(0)).toBe('only on the latest deployment');
+      expect(failing(4)).toBe(
+        '58% on the latest deployment, 4% on earlier ones',
+      );
     });
 
     it('blames the latest deployment for each of the errors it brought', () => {
