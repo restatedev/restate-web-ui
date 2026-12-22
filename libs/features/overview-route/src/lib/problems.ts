@@ -82,11 +82,10 @@ const STEADY_WORK_MS = 15 * MINUTE_MS;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 const NEARLY_ALL = 0.9;
 const FULL_WINDOW_MS = 60 * MINUTE_MS;
-const USUAL_RUN_MS = 3 * MINUTE_MS;
 const BLIP_MS = MINUTE_MS;
 const BLIP_COUNT = 5;
 const MIN_HISTORY = 20;
-const MAX_PACE_SAMPLE = 100;
+const MAX_MISSED_COMPLETIONS = 100;
 
 const SEVERITIES: Record<ProblemSeverity, number> = {
   high: 0,
@@ -528,53 +527,67 @@ export function coversLastHour(since: string | undefined, asOf: string) {
   return isOlderThan(since, FULL_WINDOW_MS, asOf);
 }
 
-function getLatestCompletions({
-  latestCompletions,
-  completed,
-  firstCompletedAt,
-  lastCompletedAt,
-}: AttentionHandler) {
-  if (latestCompletions) return latestCompletions;
-  return lastCompletedAt
-    ? {
-        count: completed,
-        firstAt: firstCompletedAt ?? lastCompletedAt,
-        lastAt: lastCompletedAt,
-        longestAttemptMs: 0,
-      }
-    : undefined;
+function getOverdueRuns(
+  { runningByAge = [], usualRunMs }: AttentionHandler,
+  minimumMs: number,
+) {
+  const overdueAfter =
+    usualRunMs === undefined
+      ? DAY_MS
+      : Math.min(DAY_MS, Math.max(minimumMs, usualRunMs * 2));
+  return runningByAge.find(({ olderThanMs }) => olderThanMs >= overdueAfter);
 }
 
-function getSilence(
+function getMissedCompletions(
+  {
+    completed,
+    firstCompletedAt,
+    lastCompletedAt,
+    usualRunMs,
+  }: AttentionHandler,
+  silence: number,
+) {
+  if (completed < MIN_HISTORY || !lastCompletedAt)
+    return usualRunMs === undefined ? 0 : MIN_HISTORY;
+  const active = Math.max(
+    MINUTE_MS,
+    Date.parse(lastCompletedAt) -
+      Date.parse(firstCompletedAt ?? lastCompletedAt),
+  );
+  return Math.min(completed, (completed / active) * silence);
+}
+
+function isStopped(
   handler: AttentionHandler,
-  pendingSince: string | undefined,
+  dueSince: string | undefined,
   { completedSince, asOf }: Attention,
 ) {
-  if (!completedSince) return undefined;
-  const { due, running } = handler;
-  const latest = getLatestCompletions(handler);
-  if (!latest)
-    return coversLastHour(completedSince, asOf) &&
-      isOlderThan(pendingSince, STEADY_WORK_MS, asOf) &&
-      handler.retainedCompleted >= MIN_HISTORY &&
-      due >= 5
-      ? { lastCompletedAt: undefined }
-      : undefined;
-  const { count, firstAt, lastAt, longestAttemptMs } = latest;
-  const silence = getAge(lastAt, asOf) ?? 0;
-  const active = Math.max(MINUTE_MS, Date.parse(lastAt) - Date.parse(firstAt));
-  const pace = count / active;
-  return silence >= SILENCE_MS &&
-    isOlderThan(
-      pendingSince,
-      Math.max(SILENCE_MS, longestAttemptMs * 2),
-      asOf,
-    ) &&
-    count >= MIN_HISTORY &&
-    pace * silence >= MIN_HISTORY &&
-    due + running >= Math.min(pace * silence, count, MAX_PACE_SAMPLE) / 2
-    ? { lastCompletedAt: lastAt }
-    : undefined;
+  if (!completedSince) return false;
+  const { due, runningByAge, lastCompletedAt, usualRunMs, retainedCompleted } =
+    handler;
+  const usualSilence = (usualRunMs ?? 0) * 2;
+  const silence = getAge(lastCompletedAt ?? completedSince, asOf) ?? 0;
+  const hasWaited = (age: number) =>
+    isOlderThan(dueSince, Math.max(age, usualSilence), asOf);
+  if (
+    !lastCompletedAt &&
+    coversLastHour(completedSince, asOf) &&
+    retainedCompleted >= MIN_HISTORY &&
+    due >= 5 &&
+    hasWaited(STEADY_WORK_MS)
+  )
+    return true;
+  if (usualRunMs === undefined && runningByAge?.some(({ count }) => count > 0))
+    return false;
+  const missed = getMissedCompletions(handler, silence);
+  const stalled =
+    (silence >= usualSilence && hasWaited(SILENCE_MS) ? due : 0) +
+    (getOverdueRuns(handler, SILENCE_MS)?.count ?? 0);
+  return (
+    silence >= SILENCE_MS &&
+    missed >= MIN_HISTORY &&
+    stalled >= Math.min(missed, MAX_MISSED_COMPLETIONS) / 2
+  );
 }
 
 function addStoppedHandlers(
@@ -606,16 +619,16 @@ function addStoppedHandlers(
       ...item,
       due: Math.max(0, item.due - (wait?.blocked ?? 0)),
     };
-    const pendingSince = getOldestDueAt([
-      item.runningSince,
-      handler.due > 0 ? wait?.oldestDueAt : undefined,
-    ]);
-    const stopped = getSilence(handler, pendingSince, attention);
-    if (!stopped) continue;
-    const { due, running } = handler;
-    const title = stopped.lastCompletedAt
-      ? `No completions for ${formatAge(stopped.lastCompletedAt, attention.asOf)}`
-      : 'No completions in the last hour';
+    const dueSince = wait?.oldestDueAt ?? item.runningSince;
+    if (!isStopped(handler, dueSince, attention)) continue;
+    const { due, running, lastCompletedAt } = handler;
+    const completedBefore = Math.max(
+      handler.completed,
+      handler.retainedCompleted,
+    );
+    const title = lastCompletedAt
+      ? `No completions for ${formatAge(lastCompletedAt, attention.asOf)}`
+      : `No completions in the last ${formatWindow(attention)}`;
     const key = targetKey(handler);
     const cause = problems.find(
       ({ kind, isStale, countIsPartial, targets }) =>
@@ -644,17 +657,18 @@ function addStoppedHandlers(
         ]
           .filter(Boolean)
           .join(', '),
-        ...(stopped.lastCompletedAt
-          ? [
-              `${formatNumber(Math.max(handler.completed, handler.retainedCompleted))} completed before that`,
-            ]
-          : []),
+        `${formatNumber(completedBefore)} completed before that`,
       ],
       count: due + running,
       blocked: 0,
       targets: toTargets([{ ...handler, count: due + running }]),
       causes: [],
-      since: stopped.lastCompletedAt,
+      since:
+        lastCompletedAt ??
+        getOldestDueAt([
+          item.runningSince,
+          handler.due > 0 ? dueSince : undefined,
+        ]),
       link: {
         type: 'invocations',
         status: ['running', 'new', 'ready', 'yielded', 'backing-off'],
@@ -995,28 +1009,6 @@ function addWaits(
     );
 }
 
-function isUnusuallyLong(
-  {
-    runningLong,
-    runningSince,
-    running,
-    completed,
-    latestCompletions,
-  }: AttentionHandler,
-  { completedSince, asOf }: Attention,
-) {
-  if (!runningLong) return false;
-  if (isOlderThan(runningSince, DAY_MS, asOf)) return true;
-  if (latestCompletions)
-    return (
-      latestCompletions.count >= MIN_HISTORY &&
-      isOlderThan(runningSince, latestCompletions.longestAttemptMs * 2, asOf)
-    );
-  if (!completedSince || completed < MIN_HISTORY) return false;
-  const window = getAge(completedSince, asOf) ?? 0;
-  return (running * window) / completed <= USUAL_RUN_MS;
-}
-
 function getLongRunningProblems(
   attention: Attention,
   problems: Problem[],
@@ -1026,30 +1018,23 @@ function getLongRunningProblems(
       .filter(({ kind }) => kind === 'retrying' || kind === 'stopped')
       .flatMap(({ targets }) => targets.map(targetKey)),
   );
-  return attention.handlers
-    .filter(
-      (handler) =>
-        isUnusuallyLong(handler, attention) &&
-        !explained.has(targetKey(handler)),
-    )
-    .map((handler) => {
-      const count = handler.runningLong ?? 0;
-      return {
+  return attention.handlers.flatMap((handler): Problem[] => {
+    const overdue = getOverdueRuns(handler, STEADY_WORK_MS);
+    if (!overdue?.count || explained.has(targetKey(handler))) return [];
+    const { olderThanMs, count } = overdue;
+    return [
+      {
         id: `running-long ${targetKey(handler)}`,
         kind: 'running-long',
         severity: 'medium',
-        title: 'Running for 15 minutes or more',
+        title: `Running for ${formatDurations(getDuration(olderThanMs))} or more`,
         details: [
           `${formatNumber(count)} of ${formatNumber(handler.running)} running`,
           ...(handler.completed > 0
             ? [
                 `${formatNumber(handler.completed)} others completed in the last ${formatWindow(attention)}`,
               ]
-            : handler.latestCompletions
-              ? [
-                  `last completion ${formatAge(handler.latestCompletions.lastAt, attention.asOf)} ago`,
-                ]
-              : []),
+            : []),
         ],
         count,
         blocked: 0,
@@ -1061,8 +1046,9 @@ function getLongRunningProblems(
           status: 'running',
           sortField: 'transitioned_at',
         },
-      };
-    });
+      },
+    ];
+  });
 }
 
 function compareProblems(a: Problem, b: Problem) {

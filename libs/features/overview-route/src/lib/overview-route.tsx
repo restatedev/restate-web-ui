@@ -443,6 +443,12 @@ function HeroGauge({
   );
 }
 
+function useLastKnown<T>(value: T | undefined) {
+  const [known, setKnown] = useState(value);
+  if (value !== undefined && value !== known) setKnown(value);
+  return value ?? known;
+}
+
 function HeroCards() {
   const {
     problemsAsOf,
@@ -452,6 +458,12 @@ function HeroCards() {
     hasCompletions,
     isAttentionLoading,
   } = useOverviewContext();
+  const isDeferred = useLastKnown(
+    problemsAsOf && completedSince
+      ? !coversLastHour(completedSince, problemsAsOf)
+      : undefined,
+  );
+  const retained = useLastKnown(retainedCompletions);
   return (
     <div className="relative z-30 flex w-full flex-col gap-3 px-4 @min-[108rem]/hero:px-8">
       <SnapshotTimeProvider lastSnapshot={problemsUpdatedAt}>
@@ -460,8 +472,8 @@ function HeroCards() {
       {problemsAsOf && !isAttentionLoading && hasCompletions && (
         <CompletedTimelineCard
           asOf={problemsAsOf}
-          isDeferred={!coversLastHour(completedSince, problemsAsOf)}
-          retained={retainedCompletions}
+          isDeferred={isDeferred ?? true}
+          retained={retained}
         />
       )}
     </div>

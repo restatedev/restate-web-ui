@@ -3904,24 +3904,19 @@ export interface components {
       /** @description Errors of up to 16 invocations of the group, or of all retrying ones, most frequent first. */
       causes: components['schemas']['AttentionInvocationsCauseV2'][];
     };
-    /** @description The latest 100 succeeded and failed invocations of the last day. Read only for up to 10 handlers that have work but completed little in the window. */
-    AttentionInvocationsLatestCompletionsV2: {
-      count: number;
-      /** Format: date-time */
-      firstAt: string;
-      /** Format: date-time */
-      lastAt: string;
-      /** @description The longest time one of them ran in its last attempt. */
-      longestAttemptMs: number;
-    };
     AttentionInvocationsHandlerV2: {
       service: string;
       handler?: string;
       /** @description New, ready, yielded and backing-off invocations. */
       due: number;
       running: number;
-      /** @description Invocations whose current attempt started at least 15 minutes ago. */
-      runningLong?: number;
+      /** @description Running invocations whose current attempt has lasted at least this long, for 5, 15 and 30 minutes, 1, 3 and 6 hours, and a day. */
+      runningByAge?: {
+        olderThanMs: number;
+        count: number;
+      }[];
+      /** @description The longest time from first attempt to completion among up to 100 invocations that completed before the oldest running attempt started. Absent when it wasn't read or fewer than 20 completed. */
+      usualRunMs?: number;
       /**
        * Format: date-time
        * @description Start of the longest current attempt.
@@ -3940,7 +3935,6 @@ export interface components {
       /** @description All retained succeeded and failed invocations, the completion window included. */
       retainedCompleted: number;
       retainedFailed: number;
-      latestCompletions?: components['schemas']['AttentionInvocationsLatestCompletionsV2'];
       /** @description Errors of up to 16 recent failures, most frequent first. */
       causes: components['schemas']['AttentionInvocationsCauseV2'][];
     };

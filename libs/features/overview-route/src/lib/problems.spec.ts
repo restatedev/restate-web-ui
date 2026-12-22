@@ -21,6 +21,17 @@ const hourAgo = '2026-01-01T01:00:00.000Z';
 const ago = (minutes: number) =>
   new Date(Date.parse(asOf) - minutes * 60_000).toISOString();
 
+function runs(count: number, minutes: number): Partial<Handler> {
+  return {
+    running: count,
+    runningSince: ago(minutes),
+    runningByAge: [5, 15, 30, 60, 180, 360, 1_440].map((age) => ({
+      olderThanMs: age * 60_000,
+      count: minutes >= age ? count : 0,
+    })),
+  };
+}
+
 function cause(message: string, overrides: Partial<Cause> = {}): Cause {
   return {
     key: message,
@@ -1042,8 +1053,8 @@ describe('getProblems', () => {
         retainedCompleted: 5_000,
         firstCompletedAt: hourAgo,
         lastCompletedAt: ago(10),
-        running: 90,
-        runningSince: ago(10),
+        usualRunMs: 2_000,
+        ...runs(90, 10),
         ...overrides,
       });
     const dueFor = (
@@ -1069,11 +1080,13 @@ describe('getProblems', () => {
 
     it.each([
       ['it was quiet for a short time', { lastCompletedAt: ago(4) }],
-      ['there is no work left', { running: 2, due: 0 }],
-      ['the work has only just started', { runningSince: ago(4) }],
+      ['there is no work left', runs(2, 10)],
+      ['the work has only just started', runs(90, 4)],
+      ['its runs usually take that long', { usualRunMs: 6 * 60_000 }],
+      ['nobody knows how long its runs take', { usualRunMs: undefined }],
       [
         'it rarely completes anything',
-        { completed: 19, retainedCompleted: 19 },
+        { completed: 19, retainedCompleted: 19, usualRunMs: undefined },
       ],
     ])('stays silent when %s', (_, overrides) => {
       expect(
@@ -1086,7 +1099,7 @@ describe('getProblems', () => {
         rows({
           attention: attention({
             groups: [group('backing-off', 'Shipments/dispatch', 90)],
-            handlers: [busy({ running: 0, due: 90 })],
+            handlers: [busy({ running: 0, runningByAge: [], due: 90 })],
           }),
         }),
       ).toMatchObject([
@@ -1099,7 +1112,7 @@ describe('getProblems', () => {
       expect(
         rows({
           attention: attention({
-            handlers: [busy({ running: 0, due: 90 })],
+            handlers: [busy({ running: 0, runningByAge: [], due: 90 })],
           }),
           waiting: waitingFor({
             Shipments: [
@@ -1119,7 +1132,7 @@ describe('getProblems', () => {
         rows({
           attention: attention({
             groups: [paused],
-            handlers: [busy({ running: 378, due: 2_000 })],
+            handlers: [busy({ ...runs(378, 10), due: 2_000 })],
           }),
         }).map(({ title, count }) => [title, count]);
 
@@ -1150,7 +1163,7 @@ describe('getProblems', () => {
               group('backing-off', 'Shipments/dispatch', 90, refused),
               group('backing-off', 'Search/index', 10, refused),
             ],
-            handlers: [busy({ running: 0, due: 90 })],
+            handlers: [busy({ running: 0, runningByAge: [], due: 90 })],
           }),
         }),
       ).toMatchObject([
@@ -1186,6 +1199,8 @@ describe('getProblems', () => {
         lastCompletedAt: undefined,
         running: 0,
         runningSince: undefined,
+        runningByAge: [],
+        usualRunMs: undefined,
         due: 20,
       });
       expect(
@@ -1213,126 +1228,229 @@ describe('getProblems', () => {
   });
 
   describe('problems that last', () => {
-    const DAY = 24 * 60;
-    const spent = [10, 45, 66, 3 * 60, 12 * 60, 23 * 60];
-
-    const hung = (minutes: number, overrides: Partial<Handler> = {}) => {
-      const inWindow = minutes < 60;
-      const isRetained = minutes < DAY;
-      return attention({
-        handlers: [
-          handler('Shipments/dispatch', {
-            running: 400,
-            runningLong: minutes >= 15 ? 400 : 0,
-            runningSince: ago(minutes),
-            completed: inWindow ? 300 : 0,
-            retainedCompleted: isRetained ? 300 : 0,
-            ...(inWindow && {
-              firstCompletedAt: ago(minutes + 10),
-              lastCompletedAt: ago(minutes),
-            }),
-            ...(isRetained && {
-              latestCompletions: {
-                count: 100,
-                firstAt: ago(minutes + 5),
-                lastAt: ago(minutes),
-                longestAttemptMs: 2_000,
-              },
-            }),
-            ...overrides,
-          }),
-        ],
-      });
+    const HOUR = 60;
+    const DAY = 24 * HOUR;
+    const minutesUntil = (end: number) =>
+      Array.from({ length: end - 10 }, (_, index) => index + 10);
+    const changesOverTime = (
+      minutes: number[],
+      at: (minute: number) => ReturnType<typeof attention>,
+    ) => {
+      const changes: string[] = [];
+      for (const minute of minutes) {
+        const state = rows({ attention: at(minute) })
+          .map(({ kind, severity }) => `${kind} ${severity}`)
+          .join(', ');
+        if (state !== changes.at(-1)?.split(': ')[1])
+          changes.push(`${minute}m: ${state}`);
+      }
+      return changes;
     };
 
-    it.each(spent)(
-      'keeps a hung handler on top %i minutes after it stopped',
-      (minutes) => {
-        expect(rows({ attention: hung(minutes) })).toMatchObject([
-          {
-            kind: 'stopped',
-            severity: 'high',
-            details: ['400 running', '300 completed before that'],
-            count: 400,
-          },
-        ]);
-      },
-    );
+    const hung =
+      ({
+        perMinute,
+        hanging,
+        usualRunMs = 2_000,
+      }: {
+        perMinute: number;
+        hanging: number;
+        usualRunMs?: number;
+      }) =>
+      (minute: number) => {
+        const completed = Math.floor(Math.max(0, HOUR - minute) * perMinute);
+        const retained = Math.floor(Math.max(0, DAY - minute) * perMinute);
+        return attention({
+          handlers: [
+            handler('Shipments/dispatch', {
+              ...runs(hanging, minute),
+              completed,
+              retainedCompleted: retained,
+              ...(completed > 0 && {
+                firstCompletedAt: hourAgo,
+                lastCompletedAt: ago(minute),
+              }),
+              ...(retained >= 20 && { usualRunMs }),
+            }),
+          ],
+        });
+      };
 
-    it('notices a hung handler with less waiting than it used to complete', () => {
-      const kinds = (running: number) =>
-        rows({
-          attention: hung(45, { running, completed: 30_000 }),
-        }).map(({ kind }) => kind);
+    it.each([
+      ['busy', { perMinute: 100, hanging: 400 }],
+      ['steady', { perMinute: 5, hanging: 60 }],
+      ['quiet', { perMinute: 0.5, hanging: 12 }],
+    ])('keeps a hung %s handler for as long as it hangs', (_, options) => {
+      const changes = changesOverTime(
+        [...minutesUntil(23 * HOUR), DAY, 3 * DAY],
+        hung(options),
+      );
 
-      expect(kinds(50)).toEqual(['stopped']);
-      expect(kinds(49)).toEqual(['running-long']);
+      expect(changes.map((change) => change.split(': ')[1])).toEqual(
+        options.perMinute < 1
+          ? ['', 'running-long medium', 'stopped high', 'running-long medium']
+          : ['stopped high', 'running-long medium'],
+      );
+      expect(changes.at(-1)).toMatch(/^1440m/);
     });
 
-    it('still shows the hung invocations when no completion is retained', () => {
-      expect(rows({ attention: hung(DAY + 60) })).toMatchObject([
+    it('describes the hung handler during and after the first hour', () => {
+      const at = hung({ perMinute: 5, hanging: 60 });
+
+      expect(rows({ attention: at(45) })).toMatchObject([
         {
-          kind: 'running-long',
-          severity: 'medium',
-          details: ['400 of 400 running'],
-          count: 400,
+          title: 'No completions for 45m',
+          details: ['60 running', '6,975 completed before that'],
+        },
+      ]);
+      expect(rows({ attention: at(3 * HOUR) })).toMatchObject([
+        {
+          title: 'No completions in the last hour',
+          details: ['60 running', '6,300 completed before that'],
         },
       ]);
     });
 
-    it('keeps showing a few hung invocations after calls stopped arriving', () => {
-      expect(
-        rows({
-          attention: hung(3 * 60, { running: 3, runningLong: 3 }),
-        }),
-      ).toMatchObject([
-        {
-          kind: 'running-long',
-          details: ['3 of 3 running', 'last completion 3h ago'],
-        },
-      ]);
+    it('keeps showing a few hung invocations', () => {
+      const changes = changesOverTime(
+        minutesUntil(23 * HOUR),
+        hung({ perMinute: 5, hanging: 3 }),
+      );
+
+      expect(changes).toEqual(['10m: ', '15m: running-long medium']);
     });
 
     it('stays silent about work that always takes long', () => {
-      const batch = (minutes: number) =>
-        rows({
-          attention: hung(minutes, {
-            latestCompletions: {
-              count: 100,
-              firstAt: ago(minutes + 1),
-              lastAt: ago(minutes),
-              longestAttemptMs: 60 * 60_000,
-            },
-          }),
-        });
+      const changes = changesOverTime(
+        minutesUntil(23 * HOUR),
+        hung({ perMinute: 5, hanging: 60, usualRunMs: 100 * 60_000 }),
+      );
 
-      expect(batch(45)).toEqual([]);
-      expect(batch(100)).toEqual([]);
-      expect(batch(130)).toHaveLength(1);
+      expect(changes).toEqual(['10m: ', '360m: stopped high']);
     });
 
-    it.each(spent)(
-      'keeps an outage on top %i minutes after it started',
-      (minutes) => {
-        const perMinute = 40;
-        const failed = Math.min(60, minutes) * perMinute;
-        expect(
-          rows({
-            attention: attention({
-              handlers: [
-                handler('Emails/send', {
-                  completed: 60 * perMinute,
-                  failed,
-                  retainedCompleted: DAY * perMinute,
-                  retainedFailed: minutes * perMinute,
-                  causes: [cause('locale is undefined')],
-                }),
-              ],
-            }),
+    it('stays silent between the waves of a slow handler with a long queue', () => {
+      expect(
+        rows({
+          attention: attention({
+            handlers: [
+              handler('Reports/build', {
+                ...runs(60, 17),
+                due: 500,
+                completed: 120,
+                retainedCompleted: 2_000,
+                firstCompletedAt: ago(48),
+                lastCompletedAt: ago(17),
+                usualRunMs: 20 * 60_000,
+              }),
+            ],
           }),
-        ).toMatchObject([{ kind: 'failing', severity: 'high', count: failed }]);
-      },
-    );
+          waiting: waitingFor({
+            Reports: [
+              { blockedOn: 'unknown', invocations: 500, oldestDueAt: ago(200) },
+            ],
+          }),
+        }).map(({ kind }) => kind),
+      ).not.toContain('stopped');
+    });
+
+    it('does not blame healthy runs for one that is stuck', () => {
+      const [problem] = rows({
+        attention: attention({
+          handlers: [
+            handler('Reports/build', {
+              ...runs(150, 50),
+              running: 151,
+              runningSince: ago(600),
+              runningByAge: [
+                { olderThanMs: 5 * 60_000, count: 151 },
+                { olderThanMs: 30 * 60_000, count: 151 },
+                { olderThanMs: HOUR * 60_000, count: 1 },
+                { olderThanMs: 6 * HOUR * 60_000, count: 1 },
+                { olderThanMs: DAY * 60_000, count: 0 },
+              ],
+              retainedCompleted: 400,
+              usualRunMs: 2.5 * HOUR * 60_000,
+            }),
+          ],
+        }),
+      });
+
+      expect(problem).toMatchObject({
+        kind: 'running-long',
+        title: 'Running for 6h or more',
+        details: ['1 of 151 running'],
+        count: 1,
+      });
+    });
+
+    it('does not count new work as waiting because of one old run', () => {
+      const atWait = (minutes: number) =>
+        rows({
+          attention: attention({
+            handlers: [
+              handler('Shipments/dispatch', {
+                ...runs(1, 40),
+                due: 200,
+                completed: 500,
+                retainedCompleted: 5_000,
+                firstCompletedAt: hourAgo,
+                lastCompletedAt: ago(10),
+                usualRunMs: 2_000,
+              }),
+            ],
+          }),
+          waiting: waitingFor({
+            Shipments: [
+              {
+                blockedOn: 'unknown',
+                invocations: 200,
+                oldestDueAt: ago(minutes),
+              },
+            ],
+          }),
+        }).map(({ kind }) => kind);
+
+      expect(atWait(1)).not.toContain('stopped');
+      expect(atWait(6)).toContain('stopped');
+    });
+
+    it('still reports due work that nothing completes when the usual pace is unknown', () => {
+      expect(
+        rows({
+          attention: attention({
+            handlers: [
+              handler('Shipments/dispatch', {
+                ...runs(4, 180),
+                due: 200,
+                retainedCompleted: 500,
+              }),
+            ],
+          }),
+        }),
+      ).toMatchObject([
+        { title: 'No completions in the last hour', severity: 'high' },
+      ]);
+    });
+
+    it('keeps an outage on top for as long as it lasts', () => {
+      const perMinute = 40;
+      const changes = changesOverTime(minutesUntil(2 * DAY), (minute) =>
+        attention({
+          handlers: [
+            handler('Emails/send', {
+              completed: HOUR * perMinute,
+              failed: Math.min(HOUR, minute) * perMinute,
+              retainedCompleted: DAY * perMinute,
+              retainedFailed: Math.min(DAY, minute) * perMinute,
+              causes: [cause('locale is undefined')],
+            }),
+          ],
+        }),
+      );
+
+      expect(changes).toEqual(['10m: failing high']);
+    });
   });
 
   it('keeps unexplained waiting work next to a stopped handler and a held key', () => {
@@ -1340,8 +1458,8 @@ describe('getProblems', () => {
       attention: attention({
         handlers: [
           handler('Cart/add', {
-            running: 90,
-            runningSince: ago(20),
+            ...runs(90, 20),
+            usualRunMs: 2_000,
             due,
             completed: 100,
             retainedCompleted: 100,
@@ -1398,30 +1516,37 @@ describe('getProblems', () => {
     expect(filters(problem)).not.toHaveProperty('target_handler_name');
   });
 
-  it('shows long runs only for handlers that usually finish quickly', () => {
-    const long = (completed: number, running: number) =>
+  it('shows runs that take much longer than the ones before them', () => {
+    const long = (usualRunMs?: number, minutes = 40) =>
       rows({
         attention: attention({
           handlers: [
             handler('Backfill/run', {
-              running,
-              runningLong: 2,
-              runningSince: ago(40),
-              completed,
+              ...runs(2, minutes),
+              running: 4,
+              completed: 300,
               firstCompletedAt: hourAgo,
               lastCompletedAt: asOf,
+              usualRunMs,
             }),
           ],
         }),
       });
 
-    expect(long(0, 2)).toEqual([]);
-    expect(long(200, 100)).toEqual([]);
-    expect(long(300, 4)).toMatchObject([
+    expect(long(undefined)).toEqual([]);
+    expect(long(25 * 60_000)).toEqual([]);
+    expect(long(2_000)).toMatchObject([
       {
         kind: 'running-long',
+        title: 'Running for 15m or more',
         details: ['2 of 4 running', '300 others completed in the last hour'],
       },
+    ]);
+    expect(long(25 * 60_000, 70)).toMatchObject([
+      { title: 'Running for 1h or more' },
+    ]);
+    expect(long(undefined, 1_500)).toMatchObject([
+      { title: 'Running for 1d or more' },
     ]);
   });
 });

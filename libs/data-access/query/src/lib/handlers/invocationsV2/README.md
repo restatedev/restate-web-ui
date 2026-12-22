@@ -432,11 +432,14 @@ behind it. The Overview merges this with `waiting` into one row per cause
   more too, the window starts right after it. `completedSince` returns the
   chosen start, and `retainedCompletions` how many the server keeps in total.
   Cancelled and killed invocations are not counted per handler.
-- A handler that has work but completed fewer than 20 invocations in the window,
-  or none for five minutes, also gets `latestCompletions`: when its latest 100
-  completions of the past day ended and the longest attempt among them. Without
-  it, a stalled handler would look new as soon as its last completion leaves the
-  window. At most 10 handlers with the most work are read, one query each.
+- `runningByAge` counts the running invocations whose current attempt has lasted
+  5, 15 and 30 minutes, 1, 3 and 6 hours, and a day. `usualRunMs` is what to
+  compare it with: the longest of up to 100 runs, first attempt to completion,
+  that ended before the handler's oldest running attempt started. Without it, a
+  stalled handler looks like a slow one. The lookup goes back a day from that
+  attempt, through at most 250,000 completions of all handlers, then reads the
+  runs it found by ID. It runs for the 10 handlers with the most running. A
+  missing `usualRunMs` means unknown, not zero.
 - `deployments` returns unregistered deployments and the versions of services
   with a failing handler.
 

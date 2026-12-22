@@ -31,7 +31,6 @@ type EventJson = FailureJson & {
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
-const LONG_RUNNING_MS = 15 * MINUTE_MS;
 const SAMPLE_BUCKETS = 16;
 const MAX_ERROR_SAMPLES = 400;
 const FAST_RETRIES = 'retry_count >= 5 AND last_failure IS NOT NULL';
@@ -39,9 +38,19 @@ const MAX_FAST_RETRIES = 1_000;
 const MAX_COMPLETIONS = 250_000;
 const DAY_MS = 24 * HOUR_MS;
 const SILENCE_MS = 5 * MINUTE_MS;
+const LONG_RUNNING_MS = 15 * MINUTE_MS;
+const RUNNING_AGES_MS = [
+  SILENCE_MS,
+  LONG_RUNNING_MS,
+  30 * MINUTE_MS,
+  HOUR_MS,
+  3 * HOUR_MS,
+  6 * HOUR_MS,
+  DAY_MS,
+];
 const MIN_COMPLETIONS = 20;
-const MAX_LATEST_COMPLETIONS = 100;
-const MAX_QUIET_HANDLERS = 10;
+const MAX_USUAL_RUNS = 100;
+const MAX_USUAL_RUN_HANDLERS = 10;
 const COMPLETION_WINDOWS_MS = [
   HOUR_MS,
   30 * MINUTE_MS,
@@ -223,7 +232,10 @@ async function queryRunning(context: QueryContext, now: number) {
   const { rows } = (await context.query(
     `SELECT target_service_name AS service_name, target_handler_name AS handler,
         COUNT(1) AS running,
-        SUM(CASE WHEN transitioned_at <= ${isoDate(now - LONG_RUNNING_MS)} THEN 1 ELSE 0 END) AS running_long,
+        ${RUNNING_AGES_MS.map(
+          (age, index) =>
+            `SUM(CASE WHEN transitioned_at <= ${isoDate(now - age)} THEN 1 ELSE 0 END) AS running_${index}`,
+        ).join(', ')},
         MIN(transitioned_at) AS running_since
       FROM sys_vqueue_entry_status
       WHERE stage = 'running' AND entry_kind = 'invocation'
@@ -290,62 +302,82 @@ async function queryCompletions(
   return rows;
 }
 
-function isQuiet(handler: AttentionHandler, now: number) {
-  const { due, running, completed, lastCompletedAt, retainedCompleted } =
-    handler;
-  return (
-    due + running > 0 &&
-    retainedCompleted >= MIN_COMPLETIONS &&
-    (completed < MIN_COMPLETIONS ||
-      !lastCompletedAt ||
-      now - Date.parse(lastCompletedAt) >= SILENCE_MS)
+function runsLongerThan({ runningByAge }: AttentionHandler, age: number) {
+  return runningByAge?.some(
+    ({ olderThanMs, count }) => olderThanMs === age && count > 0,
   );
 }
 
-async function queryLatestCompletions(
+function needsUsualRun(handler: AttentionHandler, now: number) {
+  const { completed, lastCompletedAt, retainedCompleted } = handler;
+  const isSilent =
+    completed < MIN_COMPLETIONS ||
+    !lastCompletedAt ||
+    now - Date.parse(lastCompletedAt) >= SILENCE_MS;
+  return (
+    retainedCompleted >= MIN_COMPLETIONS &&
+    (runsLongerThan(handler, LONG_RUNNING_MS) ||
+      (isSilent && runsLongerThan(handler, SILENCE_MS)))
+  );
+}
+
+async function queryUsualRun(
+  context: QueryContext,
+  { service, handler }: AttentionHandler,
+  before: string,
+) {
+  const earlier = (await context.query(
+    `SELECT entry_id
+      FROM (
+        SELECT entry_id, transitioned_at, status, target_service_name, target_handler_name
+        FROM sys_vqueue_entry_status
+        WHERE stage = 'finished' AND entry_kind = 'invocation'
+          AND transitioned_at >= ${isoDate(Date.parse(before) - DAY_MS)}
+          AND transitioned_at <= ${sqlString(before)}
+        ORDER BY transitioned_at DESC LIMIT ${MAX_COMPLETIONS}
+      )
+      WHERE status IN ('succeeded', 'failed')
+        AND target_service_name = ${sqlString(service)}
+        AND target_handler_name ${handler === undefined ? 'IS NULL' : `= ${sqlString(handler)}`}
+      ORDER BY transitioned_at DESC LIMIT ${MAX_USUAL_RUNS}`,
+    'invocations-v2/attention-usual-run-ids',
+  )) as { rows: Row[] };
+  const ids = earlier.rows.flatMap(({ entry_id: id }) => stringValue(id) ?? []);
+  if (ids.length < MIN_COMPLETIONS) return undefined;
+  const { rows } = (await context.query(
+    `SELECT COUNT(first_attempt_at) AS count, MAX(CAST(transitioned_at AS BIGINT) - CAST(first_attempt_at AS BIGINT)) AS longest_run_ms
+      FROM sys_vqueue_entry_status
+      WHERE entry_id IN (${sqlStringList(ids)})`,
+    'invocations-v2/attention-usual-run',
+  )) as { rows: Row[] };
+  return countValue(rows[0]?.count) >= MIN_COMPLETIONS
+    ? Math.max(0, countValue(rows[0]?.longest_run_ms))
+    : undefined;
+}
+
+async function queryUsualRuns(
   context: QueryContext,
   now: number,
   handlers: AttentionHandler[],
 ) {
-  const quiet = handlers
-    .filter((handler) => isQuiet(handler, now))
-    .sort(
-      (a, b) => b.due + b.running - (a.due + a.running) || compareTargets(a, b),
-    )
-    .slice(0, MAX_QUIET_HANDLERS);
-  const latestCompletions = await Promise.all(
-    quiet.map(async ({ service, handler }) => {
-      const { rows } = (await context.query(
-        `SELECT COUNT(1) AS count, MIN(transitioned_at) AS first_at, MAX(transitioned_at) AS last_at, MAX(attempt_ms) AS longest_attempt_ms
-          FROM (
-            SELECT transitioned_at, CAST(transitioned_at AS BIGINT) - CAST(latest_attempt_at AS BIGINT) AS attempt_ms
-            FROM sys_vqueue_entry_status
-            WHERE stage = 'finished' AND entry_kind = 'invocation' AND status IN ('succeeded', 'failed')
-              AND target_service_name = ${sqlString(service)}
-              AND target_handler_name ${handler === undefined ? 'IS NULL' : `= ${sqlString(handler)}`}
-              AND transitioned_at >= ${isoDate(now - DAY_MS)}
-            ORDER BY transitioned_at DESC LIMIT ${MAX_LATEST_COMPLETIONS}
-          )`,
-        'invocations-v2/attention-latest-completions',
-      )) as { rows: Row[] };
-      const [row] = rows;
-      const firstAt = dateValue(row?.first_at);
-      const lastAt = dateValue(row?.last_at);
-      if (!row || !firstAt || !lastAt) return undefined;
-      return {
-        count: countValue(row.count),
-        firstAt,
-        lastAt,
-        longestAttemptMs: Math.max(0, countValue(row.longest_attempt_ms)),
-      };
-    }),
+  const usualRuns = new Map<string, number>();
+  await Promise.all(
+    handlers
+      .filter((handler) => needsUsualRun(handler, now))
+      .sort((a, b) => b.running - a.running || compareTargets(a, b))
+      .slice(0, MAX_USUAL_RUN_HANDLERS)
+      .map(async (handler) => {
+        if (!handler.runningSince) return;
+        const usualRunMs = await queryUsualRun(
+          context,
+          handler,
+          handler.runningSince,
+        );
+        if (usualRunMs !== undefined)
+          usualRuns.set(targetKey(handler), usualRunMs);
+      }),
   );
-  return new Map(
-    quiet.map((handler, index) => [
-      targetKey(handler),
-      latestCompletions[index],
-    ]),
-  );
+  return usualRuns;
 }
 
 function buildHandlers(stats: Row[], running: Row[], completions: Row[]) {
@@ -382,7 +414,10 @@ function buildHandlers(stats: Row[], running: Row[], completions: Row[]) {
     const handler = forRow(row);
     if (!handler) continue;
     handler.running = countValue(row.running);
-    handler.runningLong = countValue(row.running_long);
+    handler.runningByAge = RUNNING_AGES_MS.map((olderThanMs, index) => ({
+      olderThanMs,
+      count: countValue(row[`running_${index}`]),
+    }));
     handler.runningSince = dateValue(row.running_since);
   }
   for (const row of completions) {
@@ -603,15 +638,9 @@ export async function attentionInvocationsV2(
     running ?? [],
     completions?.rows ?? [],
   );
-  const [
-    retainedCompletions,
-    latestCompletions,
-    journalErrors,
-    completionFailures,
-  ] = await Promise.all([
-    retainedResult,
-    completions &&
-      check('completions', queryLatestCompletions(this, now, handlers)),
+  const retainedCompletions = await retainedResult;
+  const [usualRuns, journalErrors, completionFailures] = await Promise.all([
+    check('running', queryUsualRuns(this, now, handlers)),
     check('errors', queryJournalErrors(this, selectSampleIds(problems ?? []))),
     check(
       'errors',
@@ -641,10 +670,10 @@ export async function attentionInvocationsV2(
     ...(fastRetries && { retryingWithoutBackoff: fastRetries.total }),
     handlers: handlers
       .map((handler) => {
-        const latest = latestCompletions?.get(targetKey(handler));
+        const usualRunMs = usualRuns?.get(targetKey(handler));
         return {
           ...withCauses(handler, completionFailures),
-          ...(latest && { latestCompletions: latest }),
+          ...(usualRunMs !== undefined && { usualRunMs }),
         };
       })
       .sort(compareTargets),

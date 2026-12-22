@@ -5572,28 +5572,6 @@
           }
         }
       },
-      "AttentionInvocationsLatestCompletionsV2": {
-        "type": "object",
-        "description": "The latest 100 succeeded and failed invocations of the last day. Read only for up to 10 handlers that have work but completed little in the window.",
-        "required": ["count", "firstAt", "lastAt", "longestAttemptMs"],
-        "properties": {
-          "count": {
-            "type": "integer"
-          },
-          "firstAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "lastAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "longestAttemptMs": {
-            "type": "integer",
-            "description": "The longest time one of them ran in its last attempt."
-          }
-        }
-      },
       "AttentionInvocationsHandlerV2": {
         "type": "object",
         "required": [
@@ -5620,9 +5598,25 @@
           "running": {
             "type": "integer"
           },
-          "runningLong": {
+          "runningByAge": {
+            "type": "array",
+            "description": "Running invocations whose current attempt has lasted at least this long, for 5, 15 and 30 minutes, 1, 3 and 6 hours, and a day.",
+            "items": {
+              "type": "object",
+              "required": ["olderThanMs", "count"],
+              "properties": {
+                "olderThanMs": {
+                  "type": "integer"
+                },
+                "count": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "usualRunMs": {
             "type": "integer",
-            "description": "Invocations whose current attempt started at least 15 minutes ago."
+            "description": "The longest time from first attempt to completion among up to 100 invocations that completed before the oldest running attempt started. Absent when it wasn't read or fewer than 20 completed."
           },
           "runningSince": {
             "type": "string",
@@ -5655,9 +5649,6 @@
           },
           "retainedFailed": {
             "type": "integer"
-          },
-          "latestCompletions": {
-            "$ref": "#/components/schemas/AttentionInvocationsLatestCompletionsV2"
           },
           "causes": {
             "type": "array",
