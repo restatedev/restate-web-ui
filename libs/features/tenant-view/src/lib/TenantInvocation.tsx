@@ -60,9 +60,9 @@ function TenantInvocationContent({ invocationId }: { invocationId: string }) {
         retry: false,
         staleTime: 0,
         refetchInterval: (query) =>
-          query.state.data && !query.state.data.completed_at
-            ? getPollInterval(query.state, 1000)
-            : false,
+          query.state.data?.completed_at
+            ? false
+            : getPollInterval(query.state, 1000),
       },
       false,
     );
