@@ -3,6 +3,7 @@ import {
   memo,
   use,
   useMemo,
+  useSyncExternalStore,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -24,7 +25,7 @@ import {
   DisclosureTrigger,
 } from '@restate/ui-disclosure';
 import { Icon, IconName } from '@restate/ui-icons';
-import { Spinner } from '@restate/ui-loading';
+import { Skeleton } from '@restate/ui-loading';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
 import { DateTooltip, HoverTooltip } from '@restate/ui-tooltip';
 import {
@@ -41,6 +42,7 @@ import {
   renderIntrospectionCell,
 } from '../IntrospectionCell';
 import type { SqlFix, SqlProblem } from './errors';
+import type { RecordStore } from './RecordPanel';
 import type { RunOutcome, RunState } from './run';
 import { textButtonStyles, type RowLimit } from './RunControls';
 import { toCsv } from './sql';
@@ -50,9 +52,10 @@ const styles = tv({
     root: 'flex min-w-0 flex-col',
     bar: 'flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 px-4 text-xs text-muted',
     count: 'font-medium text-secondary tabular-nums',
-    meta: 'flex items-center gap-x-1.5 tabular-nums',
+    meta: 'flex items-center gap-x-1.5 whitespace-nowrap tabular-nums',
     dot: 'text-subtle',
     actions: 'ml-auto flex items-center gap-1',
+    pending: 'h-3 w-28',
     error: 'flex flex-col gap-2 px-3 pb-3',
     problem: 'font-medium',
     fix: 'mt-2 flex',
@@ -72,7 +75,7 @@ const styles = tv({
     openButton:
       'absolute inset-0 flex items-center justify-center opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100',
     nullValue: 'font-mono text-2xs text-subtle',
-    edited: 'text-subtle',
+    edited: 'min-w-0 truncate text-subtle',
   },
   variants: {
     density: {
@@ -179,10 +182,10 @@ export function ResultsBar({
   return (
     <div className={s.bar()}>
       {run.isRunning ? (
-        <span className="flex items-center gap-1.5">
-          <Spinner size="xs" />
-          Running…
-        </span>
+        <>
+          <Skeleton className={s.pending()} />
+          <span className="sr-only">Running…</span>
+        </>
       ) : run.error ? (
         <span className="font-medium text-danger">
           Query failed
@@ -264,6 +267,7 @@ export interface ResultsProps {
   problem?: SqlProblem;
   onFix?: (fix: SqlFix) => void;
   onOpenRow?: (index: number) => void;
+  records?: RecordStore;
   openRow?: number | null;
   showBar?: boolean;
   isEdited?: boolean;
@@ -271,6 +275,7 @@ export interface ResultsProps {
   density?: 'page' | 'cell' | 'console';
   empty?: ReactNode;
   shown?: RunOutcome | null;
+  loadingColumns?: (string | null)[];
 }
 
 export function Results({
@@ -279,12 +284,14 @@ export function Results({
   problem,
   onFix,
   onOpenRow,
+  records,
   openRow = null,
   showBar = true,
   isEdited = false,
   onLoadMore,
   density = 'page',
   empty,
+  loadingColumns,
 }: ResultsProps) {
   const s = styles({ density });
   const shown =
@@ -335,16 +342,62 @@ export function Results({
           )}
         </div>
       )}
+      {!shown &&
+        run.request &&
+        run.request.mode !== 'explain' &&
+        !run.error &&
+        !run.isCancelled && (
+          <LoadingTable columns={loadingColumns} hasOpen={Boolean(onOpenRow)} />
+        )}
       {shown &&
         (shown.request.mode === 'explain' ? (
           <PlanView outcome={shown} density={density} />
         ) : (
           <>
             {openRow !== null && <RowHighlight index={openRow} />}
-            <ResultTable outcome={shown} onOpenRow={onOpenRow} />
+            <ResultTable
+              outcome={shown}
+              onOpenRow={onOpenRow}
+              records={records}
+            />
           </>
         ))}
     </div>
+  );
+}
+
+const PLACEHOLDER_COLUMNS = [null, null, null, null];
+
+function LoadingTable({
+  columns = PLACEHOLDER_COLUMNS,
+  hasOpen,
+}: {
+  columns?: (string | null)[];
+  hasOpen: boolean;
+}) {
+  const tableColumns = useMemo<PanelTableColumn[]>(
+    () => [
+      ...(hasOpen ? [openColumn(0)] : []),
+      ...columns.map((name, index) => ({
+        id: `loading-${index}`,
+        name: name ?? 'Loading',
+        hideLabel: name === null,
+        isRowHeader: index === 0,
+        allowsSorting: false,
+        ...(name !== null && { minWidth: minColumnWidth(name, []) }),
+      })),
+    ],
+    [columns, hasOpen],
+  );
+  return (
+    <PanelTable
+      aria-label="Query results"
+      columns={tableColumns}
+      items={[]}
+      isLoading
+      numOfRows={8}
+      renderCell={() => <Cell />}
+    />
   );
 }
 
@@ -421,12 +474,33 @@ function getResultHeaderText(item: ResultItem, { id }: { id: string }) {
 
 const OPEN_COLUMN = '__open_row__';
 
-const OpenRowContext = createContext<((index: number) => void) | undefined>(
-  undefined,
-);
+function openColumn(rowCount: number): PanelTableColumn {
+  return {
+    id: OPEN_COLUMN,
+    name: 'Open row',
+    hideLabel: true,
+    allowsSorting: false,
+    width: Math.max(36, 18 + 7 * String(rowCount).length),
+  };
+}
+
+interface OpenRowContextValue {
+  onOpenRow?: (index: number) => void;
+  records?: RecordStore;
+}
+
+const OpenRowContext = createContext<OpenRowContextValue>({});
+
+const neverChanges = () => () => undefined;
 
 function OpenRowCell({ index }: { index: number }) {
-  const open = use(OpenRowContext);
+  const { onOpenRow, records } = use(OpenRowContext);
+  const getIsOpen = () => records?.isOpen(index) ?? false;
+  const isOpen = useSyncExternalStore(
+    records?.subscribe ?? neverChanges,
+    getIsOpen,
+    getIsOpen,
+  );
   return (
     <Cell className={cellStyles.openCell()}>
       <span data-open-row="" className={cellStyles.openRow()}>
@@ -437,10 +511,10 @@ function OpenRowCell({ index }: { index: number }) {
           <Button
             variant="icon"
             size="xs"
-            aria-label={`Open row ${index + 1}`}
-            onClick={() => open?.(index)}
+            aria-label={`${isOpen ? 'Close' : 'Open'} row ${index + 1}`}
+            onClick={() => onOpenRow?.(index)}
           >
-            <Icon name={IconName.Maximize} size="xs" />
+            <Icon name={isOpen ? IconName.X : IconName.Maximize} size="xs" />
           </Button>
         </span>
       </span>
@@ -480,9 +554,11 @@ function minColumnWidth(column: string, rows: RunOutcome['rows']) {
 const ResultTable = memo(function ResultTable({
   outcome,
   onOpenRow,
+  records,
 }: {
   outcome: RunOutcome;
   onOpenRow?: (index: number) => void;
+  records?: RecordStore;
 }) {
   const s = styles();
   const services = useIntrospectionServices();
@@ -492,17 +568,7 @@ const ResultTable = memo(function ResultTable({
     () =>
       outcome.columns.length > 0
         ? [
-            ...(hasOpen
-              ? [
-                  {
-                    id: OPEN_COLUMN,
-                    name: 'Open row',
-                    hideLabel: true,
-                    allowsSorting: false,
-                    width: Math.max(36, 18 + 7 * String(rowCount).length),
-                  },
-                ]
-              : []),
+            ...(hasOpen ? [openColumn(rowCount)] : []),
             ...outcome.columns.map((name, index) => ({
               id: name,
               name,
@@ -513,6 +579,10 @@ const ResultTable = memo(function ResultTable({
           ]
         : [{ id: '__actions__', name: '', isRowHeader: true }],
     [outcome.columns, outcome.rows, hasOpen, rowCount],
+  );
+  const openRowContext = useMemo(
+    () => ({ onOpenRow, records }),
+    [onOpenRow, records],
   );
   const onRowAction = useMemo(
     () => (onOpenRow ? (key: Key) => onOpenRow(Number(key)) : undefined),
@@ -525,6 +595,7 @@ const ResultTable = memo(function ResultTable({
             const row = plainRowTarget(event);
             if (!row || event.detail === 0) return;
             event.stopPropagation();
+            if (event.detail > 1) return;
             if (window.getSelection()?.isCollapsed === false) return;
             onOpenRow(Number(row.dataset['consoleRow']));
           }
@@ -543,7 +614,7 @@ const ResultTable = memo(function ResultTable({
   return (
     <SnapshotTimeProvider lastSnapshot={outcome.finishedAt}>
       <IntrospectionServicesContext value={services}>
-        <OpenRowContext value={onOpenRow}>
+        <OpenRowContext value={openRowContext}>
           <div
             data-console-results=""
             onPointerDownCapture={onOpenRow ? skipTablePress : undefined}

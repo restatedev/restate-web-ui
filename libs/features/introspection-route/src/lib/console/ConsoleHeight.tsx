@@ -1,90 +1,143 @@
 import { useRef } from 'react';
 import { tv } from '@restate/util-styles';
 
-const HEIGHT_PROPERTY = '--console-body';
 const TALL_ATTRIBUTE = 'data-tall';
-const STORAGE_KEY = 'restate:introspection-console-height';
-const MIN_HEIGHT = 120;
 const KEYBOARD_STEP = 24;
 
 const styles = tv({
   slots: {
     separator:
-      'group absolute inset-x-0 top-0 z-40 h-2.5 -translate-y-1/2 cursor-row-resize touch-none outline-none group-data-[record-open]/dock:hidden',
+      'group absolute inset-x-0 top-0 z-40 h-2.5 -translate-y-1/2 cursor-row-resize touch-none outline-none',
     line: 'absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-transparent transition-[height,background-color] duration-150 group-hover:h-0.5 group-hover:bg-accent group-hover:delay-600 group-focus-visible:h-0.5 group-focus-visible:bg-accent group-focus-visible:delay-0 group-active:h-0.5 group-active:bg-accent group-active:delay-0',
+  },
+  variants: {
+    isRounded: {
+      true: { line: 'inset-x-3' },
+      false: { separator: 'group-data-[record-open]/dock:hidden' },
+    },
   },
 });
 
-function defaultHeight() {
-  if (typeof window === 'undefined') return 220;
-  return Math.round(Math.min(300, Math.max(180, window.innerHeight * 0.25)));
+interface HeightOptions {
+  property: string;
+  storageKey: string;
+  min: number;
+  getDefault: (windowHeight: number) => number;
+  maxShare: number;
 }
 
-function maxHeight() {
-  if (typeof window === 'undefined') return 600;
-  return Math.max(MIN_HEIGHT, Math.round(window.innerHeight * 0.7));
+function windowHeight() {
+  return typeof window === 'undefined' ? 860 : window.innerHeight;
 }
 
-function clampHeight(height: number) {
-  return Math.round(Math.min(maxHeight(), Math.max(MIN_HEIGHT, height)));
-}
+function createHeight({
+  property,
+  storageKey,
+  min,
+  getDefault,
+  maxShare,
+}: HeightOptions) {
+  let height: number | undefined;
+  let root: HTMLElement | null = null;
+  let separator: HTMLElement | null = null;
+  let onResize: (() => void) | undefined;
 
-function readHeight() {
-  try {
-    const stored = Number(window.localStorage.getItem(STORAGE_KEY));
-    return stored > 0 ? clampHeight(stored) : defaultHeight();
-  } catch {
-    return defaultHeight();
-  }
-}
-
-function saveHeight(height: number) {
-  try {
-    if (height === defaultHeight()) {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } else {
-      window.localStorage.setItem(STORAGE_KEY, String(height));
+  const defaultHeight = () => Math.round(getDefault(windowHeight()));
+  const max = () => Math.max(min, Math.round(windowHeight() * maxShare));
+  const clamp = (value: number) =>
+    Math.round(Math.min(max(), Math.max(min, value)));
+  const read = () => {
+    try {
+      const stored = Number(window.localStorage.getItem(storageKey));
+      return stored > 0 ? clamp(stored) : defaultHeight();
+    } catch {
+      return defaultHeight();
     }
-  } catch {
-    return;
-  }
+  };
+  const get = () => (height ??= read());
+  const save = () => {
+    try {
+      if (get() === defaultHeight()) {
+        window.localStorage.removeItem(storageKey);
+      } else {
+        window.localStorage.setItem(storageKey, String(get()));
+      }
+    } catch {
+      return;
+    }
+  };
+  const apply = () => {
+    root?.style.setProperty(property, `${get()}px`);
+    separator?.setAttribute('aria-valuenow', String(get()));
+    separator?.setAttribute('aria-valuemax', String(max()));
+  };
+
+  return {
+    min,
+    max,
+    attach: (element: HTMLElement | null, onChange?: () => void) => {
+      root = element;
+      onResize = onChange;
+      apply();
+    },
+    attachSeparator: (element: HTMLElement | null) => {
+      separator = element;
+      apply();
+    },
+    get,
+    set: (next: number) => {
+      height = clamp(next);
+      apply();
+      onResize?.();
+    },
+    reset: () => {
+      height = defaultHeight();
+      apply();
+      onResize?.();
+      save();
+    },
+    save,
+  };
 }
 
-function getKeyboardHeight(key: string, height: number) {
+type ResizableHeight = ReturnType<typeof createHeight>;
+
+function getKeyboardHeight(
+  key: string,
+  shown: number,
+  { min, max }: ResizableHeight,
+) {
   switch (key) {
     case 'ArrowUp':
-      return height + KEYBOARD_STEP;
+      return shown + KEYBOARD_STEP;
     case 'ArrowDown':
-      return height - KEYBOARD_STEP;
+      return shown - KEYBOARD_STEP;
     case 'Home':
-      return MIN_HEIGHT;
+      return min;
     case 'End':
-      return maxHeight();
+      return max();
     default:
       return undefined;
   }
 }
 
 export function createConsoleHeight() {
-  let height: number | undefined;
+  const height = createHeight({
+    property: '--console-body',
+    storageKey: 'restate:introspection-console-height',
+    min: 120,
+    getDefault: (total) => Math.min(300, Math.max(180, total * 0.25)),
+    maxShare: 0.7,
+  });
   let isTall = false;
   let dock: HTMLElement | null = null;
-  let separator: HTMLElement | null = null;
-
-  const apply = () => {
-    if (height === undefined) {
-      height = readHeight();
-    }
-    dock?.style.setProperty(HEIGHT_PROPERTY, `${height}px`);
-    dock?.toggleAttribute(TALL_ATTRIBUTE, isTall);
-    separator?.setAttribute('aria-valuenow', String(height));
-    separator?.setAttribute('aria-valuemax', String(maxHeight()));
-  };
 
   return {
+    ...height,
     attachDock: (element: HTMLElement | null) => {
       dock = element;
-      apply();
+      height.attach(element);
+      dock?.toggleAttribute(TALL_ATTRIBUTE, isTall);
       const parent = element?.parentElement;
       if (!element || !parent) return;
       const observer = new ResizeObserver(() => {
@@ -98,41 +151,41 @@ export function createConsoleHeight() {
         observer.disconnect();
         parent.style.removeProperty('--console-dock-height');
         dock = null;
+        height.attach(null);
       };
     },
-    attachSeparator: (element: HTMLElement | null) => {
-      separator = element;
-      apply();
-    },
-    get: () => height ?? readHeight(),
-    set: (next: number) => {
-      height = clampHeight(next);
-      apply();
-    },
-    reset: () => {
-      height = defaultHeight();
-      apply();
-      saveHeight(height);
-    },
-    save: () => saveHeight(height ?? readHeight()),
     setTall: (next: boolean) => {
       isTall = next;
-      apply();
+      dock?.toggleAttribute(TALL_ATTRIBUTE, isTall);
     },
   };
 }
 
-export type ConsoleHeight = ReturnType<typeof createConsoleHeight>;
+export function createRecordHeight() {
+  return createHeight({
+    property: '--record-height',
+    storageKey: 'restate:introspection-row-height',
+    min: 160,
+    getDefault: (total) => Math.min(448, total * 0.52),
+    maxShare: 0.8,
+  });
+}
 
-export function ConsoleResizer({
+export type RecordHeight = ReturnType<typeof createRecordHeight>;
+
+export function HeightResizer({
   height,
   controls,
+  isRounded = false,
+  'aria-label': ariaLabel,
 }: {
-  height: ConsoleHeight;
+  height: ResizableHeight;
   controls: string;
+  isRounded?: boolean;
+  'aria-label': string;
 }) {
   const dragRef = useRef<{ y: number; height: number }>(null);
-  const s = styles();
+  const s = styles({ isRounded });
   const shown = () =>
     document.getElementById(controls)?.offsetHeight ?? height.get();
   return (
@@ -140,10 +193,10 @@ export function ConsoleResizer({
       ref={height.attachSeparator}
       role="separator"
       tabIndex={0}
-      aria-label="Resize the console"
+      aria-label={ariaLabel}
       aria-controls={controls}
       aria-orientation="horizontal"
-      aria-valuemin={MIN_HEIGHT}
+      aria-valuemin={height.min}
       title="Drag to resize. Double-click to reset."
       className={s.separator()}
       onPointerDown={(event) => {
@@ -163,7 +216,7 @@ export function ConsoleResizer({
       }}
       onDoubleClick={height.reset}
       onKeyDown={(event) => {
-        const next = getKeyboardHeight(event.key, shown());
+        const next = getKeyboardHeight(event.key, shown(), height);
         if (next === undefined) return;
         event.preventDefault();
         height.set(next);

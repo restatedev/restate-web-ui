@@ -87,8 +87,12 @@ const runBlockStyles = tv({
     root: 'flex h-full w-40 shrink-0 border-r',
     run: 'flex h-full min-w-0 flex-1 cursor-default items-center justify-center gap-2 px-3.5 text-sm font-semibold -outline-offset-2 outline-focus transition-[background-color,color] duration-150 focus-visible:outline-2',
     more: 'flex w-6 shrink-0 cursor-default items-center justify-center -outline-offset-2 outline-focus transition-[background-color,color] duration-150 focus-visible:outline-2',
+    stack: 'grid items-center justify-items-center',
+    label: 'col-start-1 row-start-1 flex items-center gap-2',
+    spinner: 'col-start-1 row-start-1',
   },
   variants: {
+    isBusy: { true: { label: 'invisible' }, false: {} },
     state: {
       ready: {
         root: 'border-accent',
@@ -113,11 +117,22 @@ const menuItemStyles = tv({
     text: 'flex min-w-0 flex-1 flex-col',
     title: 'font-medium',
     description: 'text-xs opacity-80',
-    keys: 'text-xs tracking-wider opacity-70',
+    keys: 'flex items-center gap-0.5 text-xs tracking-wider opacity-70',
   },
 });
 
-export const FORMAT_KEYS = isMac() ? '⇧⌥F' : 'Shift+Alt+F';
+function FormatKeys({ className }: { className?: string }) {
+  return isMac() ? (
+    <kbd className={className}>
+      <Icon name={IconName.Shift} size="xs" />
+      <span className="sr-only">Shift</span>
+      <Icon name={IconName.Option} size="xs" />
+      <span className="sr-only">Option</span>F
+    </kbd>
+  ) : (
+    <kbd className={className}>Shift+Alt+F</kbd>
+  );
+}
 
 const CANCEL_DELAY_MS = 500;
 
@@ -157,6 +172,7 @@ export function RunBlock({
   const isBusy = !canCancel && (isRunning || isRendering);
   const s = runBlockStyles({
     state: canCancel ? 'running' : isDisabled ? 'disabled' : 'ready',
+    isBusy,
   });
   const m = menuItemStyles();
   if (canCancel && startedAt !== null) {
@@ -178,8 +194,13 @@ export function RunBlock({
         isDisabled={isDisabled || isBusy}
         aria-keyshortcuts="Meta+Enter Control+Enter"
       >
-        Run
-        {isBusy ? <Spinner size="xs" /> : !isDisabled && <SubmitShortcutKey />}
+        <span className={s.stack()}>
+          <span className={s.label()}>
+            Run
+            {(isBusy || !isDisabled) && <SubmitShortcutKey />}
+          </span>
+          {isBusy && <Spinner size="sm" className={s.spinner()} />}
+        </span>
       </AriaButton>
       <Dropdown>
         <DropdownTrigger>
@@ -207,7 +228,7 @@ export function RunBlock({
                 <span className={m.title()}>Format</span>
                 <span className={m.description()}>Tidies the query</span>
               </span>
-              <kbd className={m.keys()}>{FORMAT_KEYS}</kbd>
+              <FormatKeys className={m.keys()} />
             </DropdownItem>
           </DropdownMenu>
         </DropdownPopover>
