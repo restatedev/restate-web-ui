@@ -17,8 +17,7 @@ export function invocationCountMode(filters: FilterItem[]) {
   const readsFewInvocations =
     filters.some(({ field }) => field === 'id') ||
     isPinnedToOneValue(filters, 'vqueue_id') ||
-    (isPinnedToOneValue(filters, 'target_service_name') &&
-      isPinnedToOneValue(filters, 'target_service_key'));
+    isPinnedToOneValue(filters, 'target_service_key');
   return readsFewInvocations
     ? ({ type: 'exact' } as const)
     : ({ type: 'sampled', sampleSize: SAMPLE_SIZE } as const);

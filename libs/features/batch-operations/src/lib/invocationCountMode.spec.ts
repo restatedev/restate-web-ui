@@ -22,6 +22,7 @@ describe('invocationCountMode', () => {
       'one Virtual Object key',
       [is('target_service_name', 'Cart'), equals('target_service_key', 'a')],
     ],
+    ['a key in every service', [equals('target_service_key', 'a')]],
   ])('counts %s exactly', (_, filters) => {
     expect(invocationCountMode(filters)).toEqual({ type: 'exact' });
   });
@@ -29,7 +30,6 @@ describe('invocationCountMode', () => {
   it.each([
     ['a status', [is('status', 'ready')]],
     ['a service', [is('target_service_name', 'Cart')]],
-    ['a key in every service', [equals('target_service_key', 'a')]],
     [
       'several keys',
       [is('target_service_name', 'Cart'), is('target_service_key', 'a', 'b')],
