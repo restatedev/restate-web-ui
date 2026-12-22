@@ -155,7 +155,10 @@ export function revealRow(index: number, above: number, smooth: boolean) {
     '[data-console-results] [role="columnheader"]',
   );
   const bottom = above - 8;
-  const top = (header?.getBoundingClientRect().bottom ?? 0) + 8;
+  const top = Math.min(
+    (header?.getBoundingClientRect().bottom ?? 0) + 8,
+    bottom - rect.height,
+  );
   const delta =
     rect.bottom > bottom
       ? rect.bottom - bottom
@@ -288,7 +291,6 @@ function RecordPanel({
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      releaseSpace();
     };
   }, []);
 
@@ -308,13 +310,16 @@ function RecordPanel({
       reserveSpace(panel);
       revealRow(latest.current.index, getPanelTop(panel), false);
     });
-    return () => height.attach(null);
+    reserveSpace(panel);
+    return () => {
+      height.attach(null);
+      releaseSpace();
+    };
   }, [height]);
 
   useLayoutEffect(() => {
     const panel = ref.current;
     if (!panel) return;
-    if (isFirst.current) reserveSpace(panel);
     revealRow(index, getPanelTop(panel), isFirst.current);
     isFirst.current = false;
   }, [index]);

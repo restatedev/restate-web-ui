@@ -3,6 +3,7 @@ import { tv } from '@restate/util-styles';
 
 const TALL_ATTRIBUTE = 'data-tall';
 const KEYBOARD_STEP = 24;
+const SPACE_ABOVE_RECORD = 176;
 
 const styles = tv({
   slots: {
@@ -23,7 +24,7 @@ interface HeightOptions {
   storageKey: string;
   min: number;
   getDefault: (windowHeight: number) => number;
-  maxShare: number;
+  getMax: (windowHeight: number) => number;
 }
 
 function windowHeight() {
@@ -35,32 +36,35 @@ function createHeight({
   storageKey,
   min,
   getDefault,
-  maxShare,
+  getMax,
 }: HeightOptions) {
-  let height: number | undefined;
+  let chosen: number | null | undefined;
   let root: HTMLElement | null = null;
   let separator: HTMLElement | null = null;
   let onResize: (() => void) | undefined;
 
   const defaultHeight = () => Math.round(getDefault(windowHeight()));
-  const max = () => Math.max(min, Math.round(windowHeight() * maxShare));
+  const max = () => Math.max(min, Math.round(getMax(windowHeight())));
   const clamp = (value: number) =>
     Math.round(Math.min(max(), Math.max(min, value)));
   const read = () => {
     try {
       const stored = Number(window.localStorage.getItem(storageKey));
-      return stored > 0 ? clamp(stored) : defaultHeight();
+      return stored > 0 ? stored : null;
     } catch {
-      return defaultHeight();
+      return null;
     }
   };
-  const get = () => (height ??= read());
+  const get = () => {
+    if (chosen === undefined) chosen = read();
+    return chosen === null ? defaultHeight() : clamp(chosen);
+  };
   const save = () => {
     try {
-      if (get() === defaultHeight()) {
+      if (!chosen || chosen === defaultHeight()) {
         window.localStorage.removeItem(storageKey);
       } else {
-        window.localStorage.setItem(storageKey, String(get()));
+        window.localStorage.setItem(storageKey, String(chosen));
       }
     } catch {
       return;
@@ -71,6 +75,10 @@ function createHeight({
     separator?.setAttribute('aria-valuenow', String(get()));
     separator?.setAttribute('aria-valuemax', String(max()));
   };
+  const update = () => {
+    apply();
+    onResize?.();
+  };
 
   return {
     min,
@@ -78,6 +86,8 @@ function createHeight({
     attach: (element: HTMLElement | null, onChange?: () => void) => {
       root = element;
       onResize = onChange;
+      window.removeEventListener('resize', update);
+      if (element) window.addEventListener('resize', update);
       apply();
     },
     attachSeparator: (element: HTMLElement | null) => {
@@ -86,14 +96,12 @@ function createHeight({
     },
     get,
     set: (next: number) => {
-      height = clamp(next);
-      apply();
-      onResize?.();
+      chosen = clamp(next);
+      update();
     },
     reset: () => {
-      height = defaultHeight();
-      apply();
-      onResize?.();
+      chosen = null;
+      update();
       save();
     },
     save,
@@ -127,7 +135,7 @@ export function createConsoleHeight() {
     storageKey: 'restate:introspection-console-height',
     min: 120,
     getDefault: (total) => Math.min(300, Math.max(180, total * 0.25)),
-    maxShare: 0.7,
+    getMax: (total) => total * 0.7,
   });
   let isTall = false;
   let dock: HTMLElement | null = null;
@@ -167,7 +175,7 @@ export function createRecordHeight() {
     storageKey: 'restate:introspection-row-height',
     min: 160,
     getDefault: (total) => Math.min(448, total * 0.52),
-    maxShare: 0.8,
+    getMax: (total) => Math.min(total * 0.8, total - SPACE_ABOVE_RECORD),
   });
 }
 
