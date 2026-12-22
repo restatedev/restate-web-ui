@@ -190,7 +190,7 @@ describe('getProblems', () => {
         kind: 'backing-off',
         severity: 'medium',
         title: 'connect ECONNREFUSED 10.0.4.12:9200',
-        details: ['Backing off'],
+        details: [],
         count: 150,
         targets: ['Contacts/merge', 'Invoices/send', 'Search/index'],
       },
@@ -296,8 +296,8 @@ describe('getProblems', () => {
         severity: 'high',
         title: 'HTTP 429',
         details: [
-          'Retrying without backing off, 36 of 40 running',
           '160 waiting for a free slot in 2 services',
+          '36 of 40 running retry without backing off',
         ],
         count: 36,
         targets: ['Webhooks/process'],
@@ -330,8 +330,8 @@ describe('getProblems', () => {
 
     expect(problems(24_000)[0]).toEqual([
       'retrying',
-      'Retrying without backing off, 900+ of 24,000 running',
       '120 waiting for a free slot in 1 service',
+      '900+ of 24,000 running retry without backing off',
     ]);
     expect(problems(1_100)[0]?.[0]).toBe('capacity');
   });
@@ -355,10 +355,7 @@ describe('getProblems', () => {
     ).toMatchObject({
       kind: 'capacity',
       title: 'No free concurrency slots',
-      details: [
-        '120 waiting in 1 service',
-        '24 of 40 running retry without backing off',
-      ],
+      details: ['24 of 40 running retry without backing off'],
     });
   });
 
@@ -380,10 +377,7 @@ describe('getProblems', () => {
         kind: 'capacity',
         severity: 'high',
         title: 'No free concurrency slots',
-        details: [
-          '120 waiting in 1 service',
-          'Reports/build has 30 of 40 running',
-        ],
+        details: ['Reports/build has 30 of 40 running'],
       },
     ]);
   });
@@ -418,10 +412,7 @@ describe('getProblems', () => {
         kind: 'paused',
         severity: 'high',
         count: 13,
-        details: [
-          'Paused in the last hour',
-          '5 waiting for Cards/4111, which one of them holds',
-        ],
+        details: ['Holds Cards/4111, 5 waiting', 'All paused in the last hour'],
       },
     ]);
     expect(
@@ -429,7 +420,7 @@ describe('getProblems', () => {
         attention: attention({ groups }),
         waiting: waitingFor(waits(['4111', '4222'])),
       })[0]?.details,
-    ).toContain('10 waiting for the 2 keys they hold');
+    ).toContain('Holds 2 keys, 10 waiting');
   });
 
   it('merges held keys by who holds them and separates busy queues', () => {
@@ -468,13 +459,13 @@ describe('getProblems', () => {
       {
         severity: 'medium',
         title: '500 keys are held by suspended invocations',
-        details: ['539 waiting', '40 of them for Account/0', 'held for 2h'],
+        details: ['40 waiting for Account/0', 'held for 2h'],
         count: 539,
       },
       {
         severity: 'low',
         title: 'Long queue for Account/busy',
-        details: ['80 waiting', 'the queue is moving'],
+        details: ['The queue is moving'],
         count: 80,
       },
     ]);
@@ -510,12 +501,10 @@ describe('getProblems', () => {
       {
         severity: 'medium',
         title: 'Long queue for Ledger/a',
-        details: ['500 waiting'],
+        details: [],
       },
     ]);
-    expect(queue({})).toMatchObject([
-      { severity: 'low', details: ['500 waiting'] },
-    ]);
+    expect(queue({})).toMatchObject([{ severity: 'low', details: [] }]);
   });
 
   it('opens the holder of a single held key', () => {
@@ -558,12 +547,12 @@ describe('getProblems', () => {
       {
         kind: 'waiting',
         severity: 'medium',
-        details: ['3 waiting', 'the scheduler gives no reason'],
+        details: ['The scheduler gives no reason'],
       },
       {
         kind: 'limit',
         severity: 'low',
-        details: ['18 waiting', 'scope eu', 'limit key northwind'],
+        details: ['Scope eu', 'limit key northwind'],
       },
     ]);
     expect(
@@ -594,14 +583,14 @@ describe('getProblems', () => {
       {
         kind: 'failing',
         severity: 'high',
-        details: ['Failed 20% of 1,000 in the last hour', '3% before'],
+        details: ['20% of 1,000 failed in the last hour', '3% before'],
       },
     ]);
     expect(row({ failed: 150, retainedFailed: 3_000 })).toEqual([
       {
         kind: 'failing',
         severity: 'low',
-        details: ['Failed 15% of 1,000 in the last hour', '15% before'],
+        details: ['15% of 1,000 failed in the last hour', '15% before'],
       },
     ]);
   });
@@ -622,7 +611,7 @@ describe('getProblems', () => {
       }),
     });
 
-    expect(problem?.details).toEqual(['Failed 100% of 40 in the last 15m']);
+    expect(problem?.details).toEqual(['100% of 40 failed in the last 15m']);
     expect(filters(problem)).toEqual({
       pathname: '/ui/invocations',
       status: ['failed'],
@@ -660,7 +649,7 @@ describe('getProblems', () => {
         }),
       })[0]?.details,
     ).toEqual([
-      'Failed 59% of 98 in the last hour',
+      '59% of 98 failed in the last hour',
       'only on the latest deployment',
     ]);
     expect(
@@ -677,7 +666,10 @@ describe('getProblems', () => {
     ).toMatchObject([
       {
         severity: 'high',
-        details: ['Paused in the last hour', 'only on the latest deployment'],
+        details: [
+          'All paused in the last hour',
+          'only on the latest deployment',
+        ],
       },
     ]);
   });
@@ -725,7 +717,9 @@ describe('getProblems', () => {
     ])('ignores %s', (_, problem) => {
       expect(problem).toMatchObject({
         severity: 'medium',
-        details: [expect.any(String)],
+        details: expect.not.arrayContaining([
+          expect.stringContaining('latest deployment'),
+        ]),
       });
     });
 
@@ -762,7 +756,10 @@ describe('getProblems', () => {
     it('blames the latest deployment for each of the errors it brought', () => {
       expect(paused(50, { paused: 100 }, { succeeded: 1_000 })).toMatchObject({
         severity: 'high',
-        details: ['Paused in the last hour', 'only on the latest deployment'],
+        details: [
+          'All paused in the last hour',
+          'only on the latest deployment',
+        ],
       });
     });
 
@@ -832,7 +829,7 @@ describe('getProblems', () => {
       ).toMatchObject({
         severity: 'high',
         details: [
-          'Paused in the last hour',
+          'All paused in the last hour',
           'more often on the latest deployment',
         ],
       });
@@ -876,8 +873,8 @@ describe('getProblems', () => {
       });
 
       expect(failing.map(({ details }) => details)).toEqual([
-        ['Failed 90% of 1,000 in the last hour'],
-        ['Failed 12% of 1,000 in the last hour'],
+        ['90% of 1,000 failed in the last hour'],
+        ['12% of 1,000 failed in the last hour'],
       ]);
     });
   });
@@ -952,8 +949,8 @@ describe('getProblems', () => {
         }),
       }).map(({ title, details }) => [title, ...details]),
     ).toEqual([
-      ['new', 'Paused, 1 in the last hour'],
-      ['old', 'Paused, none in the last hour'],
+      ['new', '1 paused in the last hour'],
+      ['old', 'None paused in the last hour'],
     ]);
   });
 
@@ -1066,7 +1063,7 @@ describe('getProblems', () => {
         {
           kind: 'backing-off',
           severity: 'high',
-          details: ['Backing off', 'no completions for 10m'],
+          details: ['No completions for 10m'],
         },
       ]);
       expect(
@@ -1129,7 +1126,7 @@ describe('getProblems', () => {
       ).toMatchObject([
         {
           severity: 'high',
-          details: ['Backing off', '1 handler stopped completing'],
+          details: ['1 handler stopped completing'],
         },
       ]);
     });

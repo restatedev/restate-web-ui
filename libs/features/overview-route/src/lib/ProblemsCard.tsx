@@ -1,24 +1,29 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import {
+  getInvocationStatusLabel,
+  type InvocationComputedStatus2,
+} from '@restate/data-access-admin-api-spec';
+import {
+  InvocationStatusBadge,
+  NeutralStatusBadge,
+} from '@restate/features-invocation-ui';
 import { ServiceTarget } from '@restate/features-service-target';
-import { Badge, type BadgeIntent } from '@restate/ui-badge';
 import { Button } from '@restate/ui-button';
 import { Callout } from '@restate/ui-callout';
-import { Card, CardHeader, CardLinkRow, CardRow } from '@restate/ui-card';
+import { Card, CardHeader, CardRow } from '@restate/ui-card';
 import { Icon, IconName } from '@restate/ui-icons';
+import { issueIconStyles } from '@restate/ui-issue-banner';
 import { Link } from '@restate/ui-link';
 import { Skeleton } from '@restate/ui-loading';
+import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
 import {
-  DateTooltip,
+  TableDate,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  TruncateWithTooltip,
 } from '@restate/ui-tooltip';
-import {
-  formatNumber,
-  formatPlurals,
-  formatShortDate,
-  formatShortTime,
-} from '@restate/util-intl';
+import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import { useOverviewContext } from './OverviewContext';
 import {
@@ -30,64 +35,57 @@ import {
   getVisibleProblems,
   type Problem,
   type ProblemKind,
-  type ProblemSeverity,
   type ProblemTarget,
 } from './problems';
 
-const KINDS: Record<
-  ProblemKind,
-  { icon: IconName; action: string; time: string }
-> = {
-  paused: { icon: IconName.Pause, action: 'Open paused', time: 'Since' },
-  'backing-off': {
-    icon: IconName.Retry,
-    action: 'Open backoffs',
-    time: 'Since',
-  },
-  retrying: { icon: IconName.Retry, action: 'Open running', time: 'Since' },
-  failing: {
-    icon: IconName.CircleX,
-    action: 'Open failures',
-    time: 'Last failure',
-  },
-  stopped: {
-    icon: IconName.CircleStop,
-    action: 'Open unfinished',
-    time: 'Last completion',
-  },
-  deployment: {
-    icon: IconName.Box,
-    action: 'Open pinned',
-    time: 'Since',
-  },
-  key: { icon: IconName.Security, action: 'Open holders', time: 'Oldest due' },
-  capacity: {
-    icon: IconName.Hourglass,
-    action: 'Open inbox',
-    time: 'Oldest due',
-  },
-  limit: {
-    icon: IconName.Hourglass,
-    action: 'Open inbox',
-    time: 'Oldest due',
-  },
-  waiting: {
-    icon: IconName.Hourglass,
-    action: 'Open inbox',
-    time: 'Oldest due',
-  },
-  'running-long': {
-    icon: IconName.Timer,
-    action: 'Open running',
-    time: 'Oldest start',
-  },
+type KindStatus = {
+  status?: InvocationComputedStatus2;
+  label?: string;
+  time: string;
 };
 
-const INTENTS: Record<ProblemSeverity, BadgeIntent> = {
-  high: 'danger',
-  medium: 'warning',
-  low: 'neutral',
+const WAITING: KindStatus = {
+  status: 'new',
+  label: 'Waiting',
+  time: 'Oldest due',
 };
+
+const KINDS: Record<ProblemKind, KindStatus> = {
+  paused: { status: 'paused', time: 'Paused since' },
+  'backing-off': { status: 'backing-off', time: 'Failing since' },
+  retrying: { status: 'running', time: 'Failing since' },
+  failing: { status: 'failed', time: 'Last failure' },
+  stopped: { label: 'Unfinished', time: 'Last completion' },
+  deployment: { label: 'Unfinished', time: 'Pinned since' },
+  key: WAITING,
+  capacity: WAITING,
+  limit: WAITING,
+  waiting: WAITING,
+  'running-long': { status: 'running', time: 'Oldest start' },
+};
+
+type ColumnId =
+  | 'problem'
+  | 'target'
+  | 'status'
+  | 'invocations'
+  | 'since'
+  | 'example';
+
+const COLUMNS = [
+  {
+    id: 'problem',
+    name: 'Problem',
+    isRowHeader: true,
+    defaultWidth: '5fr',
+    minWidth: 240,
+  },
+  { id: 'target', name: 'Target', defaultWidth: '3fr', minWidth: 160 },
+  { id: 'status', name: 'Status', width: 104 },
+  { id: 'invocations', name: 'Invocations', numeric: true, width: 104 },
+  { id: 'since', name: 'Since', width: 112 },
+  { id: 'example', name: 'Example', width: 96, hideLabel: true },
+] satisfies PanelTableColumn<ColumnId>[];
 
 const UNAVAILABLE_LABELS: Record<string, string> = {
   attention: 'invocation checks',
@@ -106,30 +104,47 @@ const UNAVAILABLE_LABELS: Record<string, string> = {
 
 const MAX_LISTED = 12;
 
-const rowStyles = tv({
+const styles = tv({
   slots: {
-    grid: 'grid min-w-0 flex-[1_1_100%] grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-3 py-1 @min-[36rem]/problems:grid-cols-[1rem_minmax(0,1fr)_auto_8rem] @min-[59rem]/problems:grid-cols-[1rem_minmax(0,1fr)_13rem_4.5rem_6.5rem_8rem]',
-    title: 'line-clamp-2 text-xs font-medium wrap-anywhere text-tertiary',
-    detail: 'text-2xs wrap-anywhere text-muted',
-    wide: 'hidden min-w-0 @min-[59rem]/problems:block',
-    narrow: 'text-2xs wrap-anywhere text-muted @min-[59rem]/problems:hidden',
-    target: 'flex min-w-0 items-center gap-2.5 text-2xs text-muted',
-    time: 'flex flex-col items-end text-2xs text-muted tabular-nums',
-    date: 'relative z-10',
-    action: 'hidden w-full justify-center @min-[36rem]/problems:flex',
-    more: '-mx-1.5 -my-1 inline-flex shrink-0 whitespace-nowrap',
-    count: 'justify-self-end',
+    table: 'min-w-0 [--cp-toolbar-top:0px] [--cp-toolbar-tuck:0px]',
+    row: 'cursor-pointer',
+    problem: 'flex min-w-0 items-center gap-2.5 pl-1',
+    severity: 'flex size-3.5 shrink-0 justify-center',
+    calm: 'flex shrink-0 text-success',
+    text: 'flex min-w-0 flex-auto flex-col',
+    title: 'text-0.5xs leading-4.5 font-medium text-secondary',
+    detail: 'flex min-w-0 items-center gap-1 text-2xs font-normal text-muted',
+    narrow:
+      'truncate text-2xs font-normal text-muted tabular-nums @min-[39rem]:hidden',
+    target: 'flex min-w-0 items-center gap-1.5 text-2xs text-muted',
+    more: 'relative z-10 -my-1 inline-flex shrink-0 whitespace-nowrap',
+    example:
+      'relative z-10 inline-flex items-center gap-0.5 rounded-lg border-none bg-transparent px-1.5 py-0.5 text-xs font-normal text-muted no-underline shadow-none hover:bg-tint-subtle hover:text-secondary',
   },
 });
+
+const {
+  table,
+  row: rowClass,
+  problem: problemClass,
+  severity: severityClass,
+  calm,
+  text,
+  title: titleClass,
+  detail,
+  narrow,
+  target: targetClass,
+  more,
+  example,
+} = styles();
 
 function getTargetName({ service, handler }: ProblemTarget) {
   return [service, handler].filter(Boolean).join('/');
 }
 
-function getAction({ kind, link }: Problem) {
-  if (link.type === 'queue') return 'Open queue';
-  if (link.type === 'invocation') return 'Open holder';
-  return KINDS[kind].action;
+function getStatusLabel({ kind }: Problem) {
+  const { status, label } = KINDS[kind];
+  return label ?? (status && getInvocationStatusLabel(status)) ?? '';
 }
 
 function MoreList({
@@ -139,7 +154,6 @@ function MoreList({
   label: string;
   items: { id: string; name: string; count?: number }[];
 }) {
-  const { more } = rowStyles();
   return (
     <Tooltip>
       <TooltipTrigger>
@@ -166,132 +180,164 @@ function MoreList({
   );
 }
 
-function ProblemRow({ problem, asOf }: { problem: Problem; asOf?: string }) {
-  const { baseUrl, linkParams } = useOverviewContext();
-  const { title, targets, causes, details } = problem;
-  const [main, ...otherTargets] = targets;
-  const [cause, ...otherCauses] = causes;
-  const href = getProblemHref(problem, baseUrl, linkParams);
-  const kind = KINDS[problem.kind];
-  const action = getAction(problem);
-  const date = problem.since ? new Date(problem.since) : undefined;
-  const reference = asOf ? new Date(asOf) : date;
-  const time =
-    date &&
-    reference &&
-    (date.toDateString() === reference.toDateString()
-      ? formatShortTime(date)
-      : formatShortDate(date, reference));
-  const count = formatCount(problem);
-  const targetName = main ? getTargetName(main) : '';
-  const moreTargets =
-    otherTargets.length > 0 ? `+${formatNumber(otherTargets.length)}` : '';
-  const styles = rowStyles();
+function SeverityIcon({ severity }: { severity: Problem['severity'] }) {
   return (
-    <CardLinkRow
-      href={href}
-      allowsInteractiveChildren
-      aria-label={[
-        title,
-        [targetName, moreTargets].filter(Boolean).join(' '),
-        `${count}. ${action}`,
-      ].join(', ')}
-    >
-      <span className={styles.grid()}>
-        <Icon name={kind.icon} size="sm" tone="subtle" />
-        <span className="flex min-w-0 flex-col">
-          <span className={styles.title()}>{title}</span>
-          <span className={styles.narrow()}>
-            {targetName} {moreTargets}
-            {time && ` · ${kind.time} ${time}`}
-          </span>
-          <span className={styles.detail()}>
-            {details.join(' · ')}
-            {otherCauses.length > 0 && (
-              <>
-                {' · '}
-                <MoreList
-                  label={`${formatNumber(otherCauses.length)} other ${formatPlurals(otherCauses.length, { one: 'error', other: 'errors' })}`}
-                  items={otherCauses.map((other) => ({
-                    id: other.key,
-                    name: getCauseTitle(other),
-                  }))}
-                />
-              </>
-            )}
-            {cause && (
-              <span className="whitespace-nowrap">
-                {' · '}
-                <Link
-                  href={`${baseUrl}/invocations/${encodeURIComponent(cause.invocationId)}`}
-                >
-                  Example
-                </Link>
-              </span>
-            )}
-          </span>
-        </span>
-        <span className={styles.wide()}>
-          {main && (
-            <span className={styles.target()}>
-              <ServiceTarget
-                service={main.service}
-                handler={main.handler}
-                showHandler={Boolean(main.handler)}
-                links={false}
-                className="max-w-full flex-initial"
-              />
-              {moreTargets && (
-                <MoreList
-                  label={moreTargets}
-                  items={otherTargets
-                    .toSorted((a, b) => b.count - a.count)
-                    .map((target) => ({
-                      id: getTargetName(target),
-                      name: getTargetName(target),
-                      count: target.count,
-                    }))}
-                />
-              )}
-            </span>
-          )}
-        </span>
-        <span className={styles.count()}>
-          <Badge intent={INTENTS[problem.severity]} size="xs">
-            {count}
-          </Badge>
-        </span>
-        <span className={styles.wide()}>
-          {date && (
-            <span className={styles.time()}>
-              {kind.time}
-              <DateTooltip
-                date={date}
-                title={kind.time}
-                className={styles.date()}
-              >
-                {time}
-              </DateTooltip>
-            </span>
-          )}
-        </span>
-        <Link
-          href={href}
-          variant="secondary-button"
-          size="xs"
-          className={styles.action()}
-        >
-          {action}
-        </Link>
-      </span>
-    </CardLinkRow>
+    <span className={severityClass()}>
+      {severity === 'low' ? (
+        <Icon name={IconName.Info} size="sm" tone="subtle" />
+      ) : (
+        <Icon
+          name={IconName.TriangleAlert}
+          className={issueIconStyles({
+            severity: severity === 'high' ? 'high' : 'low',
+          })}
+        />
+      )}
+    </span>
   );
+}
+
+function ProblemCell({ problem }: { problem: Problem }) {
+  const { targets, title, severity, details, causes } = problem;
+  const [main] = targets;
+  const [, ...otherCauses] = causes;
+  const summary = details.filter(Boolean).join(' · ');
+  return (
+    <div className={problemClass()}>
+      <SeverityIcon severity={severity} />
+      <div className={text()}>
+        <TruncateWithTooltip className={titleClass()} hideCopy>
+          {title}
+        </TruncateWithTooltip>
+        {(summary || otherCauses.length > 0) && (
+          <div className={detail()}>
+            {summary && (
+              <TruncateWithTooltip hideCopy>{summary}</TruncateWithTooltip>
+            )}
+            {otherCauses.length > 0 && (
+              <MoreList
+                label={`${formatNumber(otherCauses.length)} other ${formatPlurals(otherCauses.length, { one: 'error', other: 'errors' })}`}
+                items={otherCauses.map((other) => ({
+                  id: other.key,
+                  name: getCauseTitle(other),
+                }))}
+              />
+            )}
+          </div>
+        )}
+        <div className={narrow()}>
+          {[
+            `${formatCount(problem)} ${getStatusLabel(problem).toLowerCase()}`,
+            main && getTargetName(main),
+            targets.length > 1 && `+${formatNumber(targets.length - 1)}`,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TargetCell({ targets }: { targets: ProblemTarget[] }) {
+  const [main, ...others] = targets;
+  if (!main) return null;
+  return (
+    <div className={targetClass()}>
+      <ServiceTarget
+        service={main.service}
+        handler={main.handler}
+        showHandler={Boolean(main.handler)}
+        links={false}
+        density="tight"
+        className="flex-initial"
+      />
+      {others.length > 0 && (
+        <MoreList
+          label={`+${formatNumber(others.length)}`}
+          items={others
+            .toSorted((a, b) => b.count - a.count)
+            .map((target) => ({
+              id: getTargetName(target),
+              name: getTargetName(target),
+              count: target.count,
+            }))}
+        />
+      )}
+    </div>
+  );
+}
+
+function renderProblemCell(
+  problem: Problem,
+  column: PanelTableColumn<ColumnId>,
+  baseUrl: string,
+) {
+  const { status, label, time } = KINDS[problem.kind];
+  const [cause] = problem.causes;
+  switch (column.id) {
+    case 'problem':
+      return (
+        <Cell>
+          <ProblemCell problem={problem} />
+        </Cell>
+      );
+    case 'target':
+      return (
+        <Cell>
+          <TargetCell targets={problem.targets} />
+        </Cell>
+      );
+    case 'status':
+      return (
+        <Cell>
+          {status ? (
+            <InvocationStatusBadge
+              status={status}
+              label={label}
+              density="fit"
+            />
+          ) : (
+            <NeutralStatusBadge density="fit">{label}</NeutralStatusBadge>
+          )}
+        </Cell>
+      );
+    case 'invocations':
+      return <Cell numeric>{formatCount(problem)}</Cell>;
+    case 'since':
+      return (
+        <Cell>
+          <TableDate
+            value={problem.since}
+            tooltipTitle={time}
+            pastPrefix={problem.kind === 'failing' ? 'last ' : undefined}
+          />
+        </Cell>
+      );
+    case 'example':
+      return (
+        <Cell>
+          {cause && (
+            <Link
+              href={`${baseUrl}/invocations/${encodeURIComponent(cause.invocationId)}`}
+              variant="secondary"
+              aria-label={`Open an example of ${problem.title}`}
+              className={example()}
+            >
+              Example
+              <Icon name={IconName.ChevronRight} size="sm" />
+            </Link>
+          )}
+        </Cell>
+      );
+  }
 }
 
 export function ProblemsCard({ className }: { className?: string }) {
   const {
     problems,
-    problemsAsOf,
+    baseUrl,
+    linkParams,
     attentionUnavailable,
     isAttentionLoading,
     isAttentionFetching,
@@ -299,7 +345,10 @@ export function ProblemsCard({ className }: { className?: string }) {
   } = useOverviewContext();
   const [limit, setLimit] = useState(COLLAPSED_ROWS);
   const shown = isAttentionLoading ? [] : problems;
-  const visible = getVisibleProblems(shown, limit);
+  const visible = useMemo(
+    () => getVisibleProblems(isAttentionLoading ? [] : problems, limit),
+    [isAttentionLoading, limit, problems],
+  );
   const hidden = shown.length - visible.length;
   const unavailable = attentionUnavailable.map(
     (check) => UNAVAILABLE_LABELS[check] ?? check,
@@ -308,6 +357,7 @@ export function ProblemsCard({ className }: { className?: string }) {
     <Card className={className}>
       <CardHeader
         title="Problems"
+        icon={IconName.TriangleAlert}
         titleAddon={
           shown.length > 0 ? (
             <span className="text-2xs text-subtle tabular-nums">
@@ -335,23 +385,35 @@ export function ProblemsCard({ className }: { className?: string }) {
       )}
       {isAttentionLoading && (
         <CardRow>
-          <Skeleton shape="text" className="h-3 w-full" />
+          <Skeleton shape="text" className="h-3 w-56" />
         </CardRow>
       )}
       {!isAttentionLoading && !shown.length && !unavailable.length && (
         <CardRow>
+          <span className={calm()}>
+            <Icon name={IconName.CircleCheck} size="sm" />
+          </span>
           <span className="text-xs text-muted">Nothing needs attention</span>
         </CardRow>
       )}
-      {shown.length > 0 && (
-        <div className="@container/problems flex flex-col pb-1">
-          {visible.map((problem) => (
-            <ProblemRow
-              key={problem.id}
-              problem={problem}
-              asOf={problemsAsOf}
-            />
-          ))}
+      {visible.length > 0 && (
+        <div className={table()}>
+          <PanelTable
+            aria-label="Problems"
+            columns={COLUMNS}
+            columnWidthsStorageKey="overview-problems-col-widths"
+            items={visible}
+            virtualized={false}
+            bodyDependencies={[visible, baseUrl]}
+            rowClassName={rowClass()}
+            getRowHref={(id) => {
+              const problem = visible.find((item) => item.id === id);
+              return problem && getProblemHref(problem, baseUrl, linkParams);
+            }}
+            renderCell={(problem, column) =>
+              renderProblemCell(problem, column, baseUrl)
+            }
+          />
         </div>
       )}
       {(hidden > 0 || limit > COLLAPSED_ROWS) && (

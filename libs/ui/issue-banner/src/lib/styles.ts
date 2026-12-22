@@ -16,8 +16,8 @@ export const issueIconStyles = tv({
   base: 'relative inline-flex h-full w-full',
   variants: {
     severity: {
-      high: 'fill-danger-vivid/80 text-danger-subtle',
-      low: 'fill-warning-vivid/80 text-warning-subtle',
+      high: 'fill-danger-emphasis text-danger',
+      low: 'fill-warning-emphasis text-warning',
     },
   },
 });
@@ -74,8 +74,8 @@ export const issueAlertIconStyles = tv({
     severity: {
       // `!` (important) so descendant fill overrides on containers like the
       // tabs (`[&_svg]:fill-muted`) can't clobber the alert color.
-      high: 'fill-danger-strong! stroke-danger-strong',
-      low: 'fill-warning-strong! stroke-warning-strong',
+      high: 'fill-danger-strong/25! stroke-danger-strong',
+      low: 'fill-warning-strong/25! stroke-warning-strong',
     },
   },
 });

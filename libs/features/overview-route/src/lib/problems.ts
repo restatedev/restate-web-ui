@@ -158,6 +158,12 @@ function plural(count: number, one: string, other = `${one}s`) {
   return `${formatNumber(count)} ${formatPlurals(count, { one, other })}`;
 }
 
+function addDetail(details: string[], text: string) {
+  details.push(
+    details.length > 0 ? text : text.charAt(0).toUpperCase() + text.slice(1),
+  );
+}
+
 function getAge(at: string | undefined, asOf: string) {
   return at ? Date.parse(asOf) - Date.parse(at) : undefined;
 }
@@ -363,18 +369,19 @@ function getFailingProblems(
         kind === 'paused'
           ? [
               recent === count
-                ? 'Paused in the last hour'
+                ? 'All paused in the last hour'
                 : recent > 0
-                  ? `Paused, ${formatNumber(recent)} in the last hour`
-                  : 'Paused, none in the last hour',
+                  ? `${formatNumber(recent)} paused in the last hour`
+                  : 'None paused in the last hour',
             ]
           : kind === 'backing-off'
-            ? ['Backing off']
+            ? []
             : [
-                `Retrying without backing off, ${formatCount({ count, countIsPartial })} of ${formatNumber(Math.max(running, count))} running`,
+                `${formatCount({ count, countIsPartial })} of ${formatNumber(Math.max(running, count))} running retry without backing off`,
               ];
       if (byDeployment)
-        details.push(
+        addDetail(
+          details,
           byDeployment.earlierRate === 0
             ? 'only on the latest deployment'
             : 'more often on the latest deployment',
@@ -472,7 +479,7 @@ function getCompletionProblems(
         severity: isRaised ? 'high' : 'low',
         title: cause ? getCauseTitle(cause) : 'Failed invocations',
         details: [
-          `Failed ${formatPercentageWithoutFraction(rate)} of ${formatNumber(total.completed)} in the last ${window}`,
+          `${formatPercentageWithoutFraction(rate)} of ${formatNumber(total.completed)} failed in the last ${window}`,
           ...(byDeployment
             ? [
                 byDeployment.earlierRate === 0
@@ -627,7 +634,8 @@ function addStoppedHandlers(
   for (const [cause, titles] of absorbed) {
     const [title = ''] = titles;
     cause.severity = 'high';
-    cause.details.push(
+    addDetail(
+      cause.details,
       cause.targets.length === 1
         ? title.charAt(0).toLowerCase() + title.slice(1)
         : `${plural(titles.length, 'handler')} stopped completing`,
@@ -708,10 +716,8 @@ function addHeldKeys(
       cause.isStale = false;
       cause.blocked += due;
       const lockName = first.example?.lockName;
-      cause.details.push(
-        members.length === 1 && lockName
-          ? `${formatNumber(due)} waiting for ${lockName}, which one of them holds`
-          : `${formatNumber(due)} waiting for the ${plural(members.length, 'key')} they hold`,
+      cause.details.unshift(
+        `Holds ${members.length === 1 && lockName ? lockName : plural(members.length, 'key')}, ${formatNumber(due)} waiting`,
       );
       continue;
     }
@@ -750,17 +756,16 @@ function addHeldKeys(
             ? `${formatNumber(keys.length)} keys are held by ${holder?.status ?? ''} invocations`
             : `Long queues for ${formatNumber(keys.length)} keys`,
         details: [
-          `${formatNumber(count)} waiting`,
           ...(isSingle
             ? []
-            : [`${formatNumber(largest.invocations)} of them for ${name}`]),
+            : [`${formatNumber(largest.invocations)} waiting for ${name}`]),
           ...(isBlocked && holder?.status !== 'paused'
             ? [
-                `held for ${formatAge(getOldestDueAt(keys.map((wait) => wait.holder?.acquiredAt)), asOf)}`,
+                `${isSingle ? 'Held' : 'held'} for ${formatAge(getOldestDueAt(keys.map((wait) => wait.holder?.acquiredAt)), asOf)}`,
               ]
             : isBlocked || !holder
               ? []
-              : ['the queue is moving']),
+              : [`${isSingle ? 'The' : 'the'} queue is moving`]),
         ],
         count,
         blocked: 0,
@@ -820,7 +825,7 @@ function addCapacityWaits(
     if (retrying && fillsSlots && share * retries * 2 >= total) {
       retrying.severity = 'high';
       retrying.blocked += count;
-      retrying.details.push(
+      retrying.details.unshift(
         `${formatNumber(count)} waiting for a free slot in ${plural(byService.length, 'service')}`,
       );
       continue;
@@ -833,18 +838,15 @@ function addCapacityWaits(
       title: usesSlots
         ? 'No free concurrency slots'
         : `Waiting for ${getVqueueGateLabel(resource)}`,
-      details: [
-        `${formatNumber(count)} waiting in ${plural(byService.length, 'service')}`,
-        ...(fillsSlots
+      details: fillsSlots
+        ? [
+            `${formatNumber(retries)} of ${formatNumber(total)} running retry without backing off`,
+          ]
+        : usesSlots && busiest && total
           ? [
-              `${formatNumber(retries)} of ${formatNumber(total)} running retry without backing off`,
+              `${[busiest.service, busiest.handler].filter(Boolean).join('/')} has ${formatNumber(busiest.running)} of ${formatNumber(total)} running`,
             ]
-          : usesSlots && busiest && total
-            ? [
-                `${[busiest.service, busiest.handler].filter(Boolean).join('/')} has ${formatNumber(busiest.running)} of ${formatNumber(total)} running`,
-              ]
-            : []),
-      ],
+          : [],
       count,
       blocked: 0,
       targets: toTargets(byService),
@@ -887,15 +889,15 @@ function addQueueWaits(
         kind === 'limit'
           ? `Waiting for ${getVqueueGateLabel(first.blockedOn)} ${example?.blockedRule ?? ''}`.trim()
           : 'Due, but not started',
-      details: [
-        `${formatNumber(count)} waiting`,
-        ...(kind === 'limit'
+      details:
+        kind === 'limit'
           ? [
-              ...(limitScope ? [`scope ${limitScope}`] : []),
-              ...(example?.limitKey ? [`limit key ${example.limitKey}`] : []),
+              ...(limitScope ? [`Scope ${limitScope}`] : []),
+              ...(example?.limitKey
+                ? [`${limitScope ? 'limit' : 'Limit'} key ${example.limitKey}`]
+                : []),
             ]
-          : ['the scheduler gives no reason']),
-      ],
+          : ['The scheduler gives no reason'],
       count,
       blocked: 0,
       targets: toTargets(

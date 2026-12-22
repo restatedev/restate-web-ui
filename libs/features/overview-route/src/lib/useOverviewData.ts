@@ -177,6 +177,16 @@ export function useOverviewData({
       }),
     [attention.data, serviceSummaries, waiting.data],
   );
+  const retainedCompletions = useMemo(
+    () =>
+      attention.data && !attention.data.unavailable?.includes('stats')
+        ? attention.data.handlers.reduce(
+            (total, { retainedCompleted }) => total + retainedCompleted,
+            0,
+          )
+        : undefined,
+    [attention.data],
+  );
   const waitingByService = useMemo(
     () =>
       new Map(
@@ -315,9 +325,11 @@ export function useOverviewData({
   const isSummaryLoading = summary.isPending || summary.isPlaceholderData;
   const isInboxBreakdownLoading =
     inboxCount > 0 && summary.isBreakdownLoading('inbox');
+  const completedBucket = summary.data?.stageBuckets.find(
+    ({ key }) => key === 'finished',
+  );
   const isCompletedBreakdownPartial = Boolean(
-    summary.data?.stageBuckets.find(({ key }) => key === 'finished')
-      ?.breakdownIsPartial,
+    completedBucket?.breakdownIsPartial,
   );
   const isSummaryError = summary.isError;
   const summaryError = summary.error;
@@ -384,7 +396,11 @@ export function useOverviewData({
     isWaitingLoading: showsNewOverview && waiting.isPending,
     problems,
     problemsAsOf: attention.data?.asOf ?? waiting.data?.asOf,
+    problemsUpdatedAt: Math.max(attention.dataUpdatedAt, waiting.dataUpdatedAt),
     completedSince: attention.data?.completedSince,
+    retainedCompletions,
+    hasCompletions:
+      retainedCompletions !== 0 || Boolean(completedBucket?.count),
     attentionUnavailable,
     refetchAttention,
     isAttentionLoading:

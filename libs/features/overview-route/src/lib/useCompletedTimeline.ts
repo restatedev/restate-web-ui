@@ -13,9 +13,20 @@ import {
 import { getProblemsRefetchInterval } from './overviewPolling';
 
 const FAILED_TIMELINE_REFETCH_INTERVAL = 300_000;
+const MAX_WIDENED_COMPLETIONS = 1_000_000;
 
-export function useCompletedTimeline(asOf: string, enabled: boolean) {
-  const [range, setRange] = useState<CompletedTimelineRange>('PT1H');
+export function useCompletedTimeline({
+  asOf,
+  enabled,
+  retained = Infinity,
+}: {
+  asOf: string;
+  enabled: boolean;
+  retained?: number;
+}) {
+  const [selectedRange, setRange] = useState<CompletedTimelineRange>();
+  const [isWidened, setIsWidened] = useState(false);
+  const range = selectedRange ?? (isWidened ? 'P1D' : 'PT1H');
   const end = getCompletedTimelineEnd(range, Date.parse(asOf));
   const window = useMemo(
     () => getCompletedTimelineWindow(range, end),
@@ -47,6 +58,14 @@ export function useCompletedTimeline(asOf: string, enabled: boolean) {
     [data, window],
   );
   const totals = useMemo(() => sumCompletedTimeline(rows), [rows]);
+  if (
+    data &&
+    totals.total === 0 &&
+    !selectedRange &&
+    !isWidened &&
+    retained <= MAX_WIDENED_COMPLETIONS
+  )
+    setIsWidened(true);
 
   return {
     range,

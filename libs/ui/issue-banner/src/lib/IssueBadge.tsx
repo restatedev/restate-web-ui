@@ -38,7 +38,7 @@ export function IssueBadge({
     <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger>
         <Button variant="secondary" className={issueButtonStyles({ severity })}>
-          <div className="relative mx-0.5 flex h-2.5 w-2.5 shrink-0">
+          <div className="relative mx-0.5 flex h-3 w-3 shrink-0">
             <Icon
               name={IconName.TriangleAlert}
               className={issuePingStyles({ severity })}

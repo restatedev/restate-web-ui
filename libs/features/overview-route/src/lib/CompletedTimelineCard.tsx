@@ -161,16 +161,22 @@ export function CompletedTimelineCard({
   className,
   asOf,
   isDeferred,
+  retained,
 }: {
   className?: string;
   asOf: string;
   isDeferred: boolean;
+  retained?: number;
 }) {
   const { baseUrl, linkParams } = useOverviewContext();
   const navigate = useNavigate();
   const [isRequested, setIsRequested] = useState(!isDeferred);
   if (!isDeferred && !isRequested) setIsRequested(true);
-  const timeline = useCompletedTimeline(asOf, isRequested);
+  const timeline = useCompletedTimeline({
+    asOf,
+    enabled: isRequested,
+    retained,
+  });
   const [view, setView] = useState<CompletedView>('time');
   const [showsAllServices, setShowsAllServices] = useState(false);
   const [hiddenOutcomes, setHiddenOutcomes] = useState<
@@ -200,8 +206,7 @@ export function CompletedTimelineCard({
     !timeline.isLoading && !timeline.isError && timeline.totals.total === 0;
   const isPending =
     timeline.isLoading || (view === 'service' && !timeline.services);
-  const showsServices =
-    view === 'service' && !isPending && !timeline.isError && !isEmpty;
+  const showsServices = view === 'service' && !isPending && !timeline.isError;
   const hiddenServices = Math.max(services.length - VISIBLE_SERVICES, 0);
   const visibleServices = showsAllServices
     ? services
@@ -268,7 +273,7 @@ export function CompletedTimelineCard({
       <CardHeader
         title="Completed invocations"
         tabs={[
-          { id: 'time', title: range.title },
+          { id: 'time', title: 'Completed invocations' },
           { id: 'service', title: 'By service' },
         ]}
         selectedTab={view}
@@ -278,7 +283,26 @@ export function CompletedTimelineCard({
         }}
         action={rangeDropdown}
       />
-      {showsServices ? (
+      {!isRequested ? (
+        <CardRow>
+          <span className="text-xs text-muted">
+            Reading this many completions can be slow.
+          </span>
+          <Button
+            size="xs"
+            variant="secondary"
+            onClick={() => setIsRequested(true)}
+          >
+            Load chart
+          </Button>
+        </CardRow>
+      ) : isEmpty ? (
+        <CardRow>
+          <span className="text-xs text-muted">
+            No completed invocations in the {range.contextLabel.toLowerCase()}.
+          </span>
+        </CardRow>
+      ) : showsServices ? (
         <>
           <div className="px-3 py-2">{legend}</div>
           {visibleServices.length === 0 ? (
@@ -322,23 +346,8 @@ export function CompletedTimelineCard({
         <div className="flex min-h-52 flex-auto flex-col gap-2 px-3 pt-2 pb-3">
           {timeline.isError ? (
             <ErrorBanner error={timeline.error} className="m-1" />
-          ) : !isRequested ? (
-            <div className="flex flex-auto flex-col items-center justify-center gap-2 px-4 text-xs text-muted">
-              Reading this many completions can be slow.
-              <Button
-                size="xs"
-                variant="secondary"
-                onClick={() => setIsRequested(true)}
-              >
-                Load chart
-              </Button>
-            </div>
           ) : isPending ? (
             <Skeleton shape="block" className="m-1 h-44 w-auto" />
-          ) : isEmpty ? (
-            <p className="flex flex-auto items-center justify-center px-4 text-xs text-muted">
-              No retained completions in the {range.contextLabel.toLowerCase()}.
-            </p>
           ) : (
             <>
               {legend}

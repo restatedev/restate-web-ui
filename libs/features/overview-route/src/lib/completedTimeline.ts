@@ -12,19 +12,16 @@ export const COMPLETED_TIMELINE_RANGES = [
     value: 'PT1H',
     label: '1h',
     contextLabel: 'Past hour',
-    title: 'Retained · 5 min',
   },
   {
     value: 'P1D',
     label: '24h',
     contextLabel: 'Past 24 hours',
-    title: 'Retained · hourly',
   },
 ] as const satisfies readonly {
   value: CompletedTimelineRange;
   label: string;
   contextLabel: string;
-  title: string;
 }[];
 
 export const COMPLETED_TIMELINE_OUTCOMES = [

@@ -44,6 +44,7 @@ import { DeploymentsTable } from './DeploymentsTable';
 import { CompletionTimeRangeToggle } from './TimeRangeToggle';
 import { CompletedTimelineCard } from './CompletedTimelineCard';
 import { ProblemsCard } from './ProblemsCard';
+import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useCompletionChart } from './useCompletionChart';
 import { coversLastHour } from './problems';
 import { useInFlightChart } from './useInFlightChart';
@@ -443,15 +444,24 @@ function HeroGauge({
 }
 
 function HeroCards() {
-  const { problemsAsOf, completedSince, isAttentionLoading } =
-    useOverviewContext();
+  const {
+    problemsAsOf,
+    problemsUpdatedAt,
+    completedSince,
+    retainedCompletions,
+    hasCompletions,
+    isAttentionLoading,
+  } = useOverviewContext();
   return (
     <div className="relative z-30 flex w-full flex-col gap-3 px-4 @min-[108rem]/hero:px-8">
-      <ProblemsCard />
-      {problemsAsOf && !isAttentionLoading && (
+      <SnapshotTimeProvider lastSnapshot={problemsUpdatedAt}>
+        <ProblemsCard />
+      </SnapshotTimeProvider>
+      {problemsAsOf && !isAttentionLoading && hasCompletions && (
         <CompletedTimelineCard
           asOf={problemsAsOf}
           isDeferred={!coversLastHour(completedSince, problemsAsOf)}
+          retained={retainedCompletions}
         />
       )}
     </div>
@@ -525,7 +535,6 @@ function OverviewContent() {
     triggerManualRefresh,
     showsNewOverview,
   } = useOverviewContext();
-  const completionChart = useCompletionChart();
   const inFlightChart = useInFlightChart();
   const showsBreakdownMode = !isSummaryFromStats;
   const servicesCount = servicesMap?.size ?? 0;
@@ -708,113 +717,91 @@ function OverviewContent() {
         fadeStart={fadeStart}
         fadeEnd={fadeEnd}
       />
-      {!showsNewOverview && !isSummaryEmpty && (
+      {!isSummaryEmpty && (
         <FlowConnectors
           segments={flowConnectors.segments}
           viewBox={flowConnectors.viewBox}
         />
       )}
-      {showsNewOverview ? (
-        <div className="relative z-30 flex w-full flex-wrap items-center justify-between gap-2 px-5 pt-4 text-xs text-muted tabular-nums max-md:pl-16">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            {isSummaryLoading ? (
-              <Skeleton shape="text" className="h-4 w-32" />
-            ) : isSummaryError ? (
-              summaryErrorIndicator
-            ) : (
-              <>
-                <Link href={inFlightChart.href} preserveQueryParams={false}>
-                  {formatNumber(inFlightChart.total)} unfinished
-                </Link>
-                <Link href={completionChart.href} preserveQueryParams={false}>
-                  {formatNumber(completionChart.total)} retained completions
-                </Link>
-              </>
-            )}
-          </div>
-          <DeploymentActions />
+      <div className="relative z-30 grid w-full grid-cols-[minmax(4.75rem,1fr)_auto_minmax(4.75rem,1fr)] items-center justify-center justify-items-center gap-x-2 gap-y-0 px-4 pt-8 @min-[64rem]/hero:grid-cols-[minmax(8rem,1fr)_auto_auto_auto_minmax(8rem,1fr)] @min-[64rem]/hero:gap-x-4 @min-[64rem]/hero:pt-16 @min-[76rem]/hero:grid-cols-[minmax(12rem,1fr)_auto_auto_auto_minmax(12rem,1fr)] @min-[108rem]/hero:grid-cols-[minmax(16rem,1fr)_auto_auto_auto_minmax(16rem,1fr)] @min-[108rem]/hero:px-8 @min-[108rem]/hero:pt-20">
+        <div className="hidden w-full min-w-0 self-center justify-self-end @min-[64rem]/hero:col-start-1 @min-[64rem]/hero:row-start-1 @min-[64rem]/hero:block">
+          {showHeroLegends && (
+            <StatusLegend
+              items={inFlightChart.legendSegments}
+              isLoading={isSummaryLoading}
+              orientation="vertical"
+              className="w-full min-w-0 justify-items-end"
+              breakdown={{
+                name: 'inbox',
+                items: inFlightChart.inboxBreakdownSegments,
+                isLoading: inFlightChart.isInboxBreakdownLoading,
+                isError: inFlightChart.isInboxBreakdownError,
+                isSampled: inFlightChart.isSampled,
+              }}
+            />
+          )}
         </div>
-      ) : (
-        <div className="relative z-30 grid w-full grid-cols-[minmax(4.75rem,1fr)_auto_minmax(4.75rem,1fr)] items-center justify-center justify-items-center gap-x-2 gap-y-0 px-4 pt-8 @min-[64rem]/hero:grid-cols-[minmax(8rem,1fr)_auto_auto_auto_minmax(8rem,1fr)] @min-[64rem]/hero:gap-x-4 @min-[64rem]/hero:pt-16 @min-[76rem]/hero:grid-cols-[minmax(12rem,1fr)_auto_auto_auto_minmax(12rem,1fr)] @min-[108rem]/hero:grid-cols-[minmax(16rem,1fr)_auto_auto_auto_minmax(16rem,1fr)] @min-[108rem]/hero:px-8 @min-[108rem]/hero:pt-20">
-          <div className="hidden w-full min-w-0 self-center justify-self-end @min-[64rem]/hero:col-start-1 @min-[64rem]/hero:row-start-1 @min-[64rem]/hero:block">
-            {showHeroLegends && (
-              <StatusLegend
-                items={inFlightChart.legendSegments}
-                isLoading={isSummaryLoading}
-                orientation="vertical"
-                className="w-full min-w-0 justify-items-end"
-                breakdown={{
-                  name: 'inbox',
-                  items: inFlightChart.inboxBreakdownSegments,
-                  isLoading: inFlightChart.isInboxBreakdownLoading,
-                  isError: inFlightChart.isInboxBreakdownError,
-                  isSampled: inFlightChart.isSampled,
-                }}
-              />
-            )}
-          </div>
-          <HeroGauge
-            ref={gaugeRef}
-            className="col-start-2 row-start-1 @min-[64rem]/hero:col-start-2"
-            segments={inFlightChart.segments}
-            valueFormat={
-              inFlightChart.isSampled ? 'approximate-percentage' : 'count'
-            }
-            count={inFlightChart.total}
-            label={
-              inFlightChart.total > 0 ? (
-                <Ellipsis>In-flight / scheduled</Ellipsis>
-              ) : (
-                'In-flight'
-              )
-            }
-            href={inFlightChart.href}
-            isLoading={isSummaryLoading}
-            isError={isSummaryError}
-            eyebrow={<ChartContextValue>Overall</ChartContextValue>}
-          />
-          <EngineCore
-            className="pointer-events-auto z-20 hidden @min-[64rem]/hero:col-start-3 @min-[64rem]/hero:row-start-1 @min-[64rem]/hero:mx-10 @min-[64rem]/hero:flex"
-            serverRef={serverRef}
-            status={ferrofluidStatus}
-            onPress={onRefresh}
-            aria-label="Refresh"
-            belowServer={
-              showsBreakdownMode || summaryErrorIndicator ? (
-                <div className="flex items-center gap-2">
-                  {showsBreakdownMode && (
-                    <BreakdownMode
-                      mode={breakdownMode}
-                      onChange={setBreakdownMode}
-                      format="sentence"
-                    />
-                  )}
-                  {summaryErrorIndicator}
-                </div>
-              ) : undefined
-            }
-          />
-          <CompletionHero gaugeRef={logsRef} />
-          <div data-overview-refresh-bounce="" className={summaryStackStyles()}>
-            <div className="pointer-events-auto flex items-center justify-center gap-2 whitespace-nowrap @max-[30rem]/hero:scale-90">
-              {showsBreakdownMode && (
-                <span className="@min-[64rem]/hero:hidden">
+        <HeroGauge
+          ref={gaugeRef}
+          className="col-start-2 row-start-1 @min-[64rem]/hero:col-start-2"
+          segments={inFlightChart.segments}
+          valueFormat={
+            inFlightChart.isSampled ? 'approximate-percentage' : 'count'
+          }
+          count={inFlightChart.total}
+          label={
+            inFlightChart.total > 0 ? (
+              <Ellipsis>In-flight / scheduled</Ellipsis>
+            ) : (
+              'In-flight'
+            )
+          }
+          href={inFlightChart.href}
+          isLoading={isSummaryLoading}
+          isError={isSummaryError}
+          eyebrow={<ChartContextValue>Overall</ChartContextValue>}
+        />
+        <EngineCore
+          className="pointer-events-auto z-20 hidden @min-[64rem]/hero:col-start-3 @min-[64rem]/hero:row-start-1 @min-[64rem]/hero:mx-10 @min-[64rem]/hero:flex"
+          serverRef={serverRef}
+          status={ferrofluidStatus}
+          onPress={onRefresh}
+          aria-label="Refresh"
+          belowServer={
+            showsBreakdownMode || summaryErrorIndicator ? (
+              <div className="flex items-center gap-2">
+                {showsBreakdownMode && (
                   <BreakdownMode
                     mode={breakdownMode}
                     onChange={setBreakdownMode}
                     format="sentence"
                   />
-                </span>
-              )}
-              {summaryErrorIndicator && (
-                <span className="@min-[64rem]/hero:hidden">
-                  {summaryErrorIndicator}
-                </span>
-              )}
-            </div>
+                )}
+                {summaryErrorIndicator}
+              </div>
+            ) : undefined
+          }
+        />
+        <CompletionHero gaugeRef={logsRef} />
+        <div data-overview-refresh-bounce="" className={summaryStackStyles()}>
+          <div className="pointer-events-auto flex items-center justify-center gap-2 whitespace-nowrap @max-[30rem]/hero:scale-90">
+            {showsBreakdownMode && (
+              <span className="@min-[64rem]/hero:hidden">
+                <BreakdownMode
+                  mode={breakdownMode}
+                  onChange={setBreakdownMode}
+                  format="sentence"
+                />
+              </span>
+            )}
+            {summaryErrorIndicator && (
+              <span className="@min-[64rem]/hero:hidden">
+                {summaryErrorIndicator}
+              </span>
+            )}
           </div>
         </div>
-      )}
+      </div>
 
       {showsNewOverview && (
         <>
@@ -917,7 +904,7 @@ function OverviewContent() {
             )}
           </SearchField>
           {mode === 'services' && <ServicesGroupBy />}
-          {!showsNewOverview && <DeploymentActions />}
+          <DeploymentActions />
           <Tooltip>
             <TooltipTrigger>
               <Button
