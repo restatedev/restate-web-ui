@@ -154,7 +154,10 @@ export async function waitingInvocationsV2(
     waits.push(item);
     services.set(row.service_name, service);
   }
-  await queryHolders(this, waits).catch(() => undefined);
+  const holdersFailed = await queryHolders(this, waits).then(
+    () => false,
+    () => true,
+  );
   return Response.json({
     asOf,
     services: [...services.values()].sort(
@@ -163,8 +166,6 @@ export async function waitingInvocationsV2(
     queryDurationMs: Date.now() - startedAt,
     ...(!blocked && { blockedIsUnavailable: true }),
     ...(blocked?.partial && { blockedIsPartial: true }),
-    ...(waits.some((w) => w.blockedOn === 'lock' && !w.holder) && {
-      holdersIsUnavailable: true,
-    }),
+    ...(holdersFailed && { holdersIsUnavailable: true }),
   });
 }

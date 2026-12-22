@@ -389,8 +389,8 @@ Scheduled entries in the same queue do not contribute until due.
 
 For queues blocked on a lock, read `sys_locks` by lock name and match the
 scope and name together. Look up the resulting `acquired_by` invocation IDs
-in `sys_vqueue_entry_status`, requiring `has_lock = TRUE`. Missing or stale
-holders set `holdersIsUnavailable`.
+in `sys_vqueue_entry_status`, requiring `has_lock = TRUE`. A lock released
+between the reads has no holder. Only a failed read sets `holdersIsUnavailable`.
 
 ## `POST /query/v2/invocations/attention`
 

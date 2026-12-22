@@ -106,7 +106,7 @@ const KIND_ORDER: Record<ProblemKind, number> = {
 const ISSUE_STATUS: Partial<Record<ProblemKind, string>> = {
   paused: 'Paused',
   'backing-off': 'Backing off',
-  retrying: 'Retrying',
+  retrying: 'Failing attempts',
   failing: 'Failing',
 };
 const INBOX_STATUSES = ['new', 'scheduled', 'ready', 'yielded'];
@@ -125,10 +125,6 @@ type Target = { service: string; handler?: string };
 
 function targetKey({ service, handler }: Target) {
   return JSON.stringify([service, handler ?? null]);
-}
-
-function getMembersKey(members: Target[]) {
-  return members.map(targetKey).sort()[0] ?? '';
 }
 
 function sum<T>(items: Iterable<T>, value: (item: T) => number) {
@@ -209,11 +205,11 @@ function groupByCause<T extends Target & { causes: Cause[] }>(
   items: T[],
   selectable: Target[],
   { unavailable }: Attention,
-): T[][] {
+): { key: string; members: T[] }[] {
   const groups = groupBy(items, (item) =>
     getMergeKey(item, !unavailable?.includes('errors')),
   );
-  return [...groups.values()].flatMap((members) => {
+  return [...groups].flatMap(([key, members]) => {
     const keys = new Set(members.map(targetKey));
     const services = new Set(members.map(({ service }) => service));
     const handlers = new Set(members.map(({ handler }) => handler));
@@ -224,8 +220,10 @@ function groupByCause<T extends Target & { causes: Cause[] }>(
         keys.has(targetKey(item)),
     );
     return isExact
-      ? [members]
-      : [...groupBy(members, ({ service }) => service).values()];
+      ? [{ key, members }]
+      : [...groupBy(members, ({ service }) => service)].map(
+          ([service, items]) => ({ key: `${key} ${service}`, members: items }),
+        );
   });
 }
 
@@ -274,46 +272,28 @@ function toTargets(members: (Target & { count: number })[]) {
     );
 }
 
-function isOnLatestDeployment(
-  service: string,
+function compareDeployments(
+  members: (Target & { count: number })[],
   status: string,
   { attention, latestDeployments }: ProblemSources,
 ) {
-  const deployments =
-    attention?.deployments.filter((item) => item.service === service) ?? [];
-  const latest = latestDeployments?.get(service);
-  const count = (item: AttentionDeployment) => item.byStatus[status] ?? 0;
-  const onLatest = sum(
-    deployments.filter(({ id }) => id === latest),
-    count,
-  );
-  const hasEarlierSuccess = deployments.some(
-    ({ id, byStatus }) => id !== latest && byStatus.succeeded,
-  );
-  return (
-    onLatest > 0 &&
-    hasEarlierSuccess &&
-    onLatest >= sum(deployments, count) * 0.9
-  );
-}
-
-function getDeploymentFailures(
-  service: string,
-  { attention, latestDeployments }: ProblemSources,
-) {
-  const latest = { failed: 0, completed: 0 };
-  const earlier = { failed: 0, completed: 0 };
-  for (const deployment of attention?.deployments ?? []) {
-    if (deployment.service !== service) continue;
-    const side =
-      deployment.id === latestDeployments?.get(service) ? latest : earlier;
-    const failed = deployment.byStatus.failed ?? 0;
-    side.failed += failed;
-    side.completed += failed + (deployment.byStatus.succeeded ?? 0);
+  const services = new Set(members.map(({ service }) => service));
+  const latest = { affected: 0, total: 0 };
+  const earlier = { affected: 0, total: 0 };
+  for (const { id, service, byStatus } of attention?.deployments ?? []) {
+    if (!services.has(service)) continue;
+    const side = id === latestDeployments?.get(service) ? latest : earlier;
+    const affected = byStatus[status] ?? 0;
+    side.affected += affected;
+    side.total += affected + (byStatus.succeeded ?? 0);
   }
-  if (latest.failed < 3 || earlier.completed < MIN_HISTORY) return undefined;
-  const rate = latest.failed / latest.completed;
-  const earlierRate = earlier.failed / earlier.completed;
+  const isFromOtherHandlers =
+    sum(members, ({ count }) => count) <
+    (latest.affected + earlier.affected) * 0.9;
+  if (isFromOtherHandlers || latest.affected < 3 || earlier.total < MIN_HISTORY)
+    return undefined;
+  const rate = latest.affected / latest.total;
+  const earlierRate = earlier.affected / earlier.total;
   return rate >= earlierRate * 2 && rate - earlierRate >= 0.1
     ? { rate, earlierRate }
     : undefined;
@@ -348,59 +328,63 @@ function getFailingProblems(
         group.causes.every(({ restateCode }) => restateCode === 'RT0011')
       ),
   );
-  return groupByCause(groups, selectable, attention).map((members): Problem => {
-    const targets = toTargets(members);
-    const causes = mergeCauses(members);
-    const [cause] = causes;
-    const count = sum(members, (member) => member.count);
-    const countIsPartial = members.some((member) => member.countIsPartial);
-    const recent = sum(members, (member) => member.recent ?? 0);
-    const isMismatch = cause?.restateCode === 'RT0016';
-    const isOnLatest = [
-      ...new Set(members.map(({ service }) => service)),
-    ].every((service) => isOnLatestDeployment(service, kind, sources));
-    const running = sum(attention.handlers, (handler) => handler.running);
-    const details =
-      kind === 'paused'
-        ? [
-            recent === count
-              ? 'Paused in the last hour'
-              : recent > 0
-                ? `Paused, ${formatNumber(recent)} in the last hour`
-                : 'Paused, none in the last hour',
-          ]
-        : kind === 'backing-off'
-          ? ['Backing off']
-          : [
-              `Retrying without backing off, ${formatCount({ count, countIsPartial })} of ${formatNumber(Math.max(running, count))} running`,
-            ];
-    if (isOnLatest && kind !== 'retrying')
-      details.push('only on the latest deployment');
-    return {
-      id: `${kind} ${getMembersKey(members)}`,
-      kind,
-      severity:
-        isMismatch || (isOnLatest && (kind !== 'paused' || recent > 0))
-          ? 'high'
-          : 'medium',
-      isStale: kind === 'paused' && recent === 0,
-      title: cause ? getCauseTitle(cause) : 'No error details',
-      details,
-      count,
-      countIsPartial,
-      blocked: 0,
-      targets,
-      causes,
-      since:
-        kind === 'backing-off'
-          ? getOldestDueAt(causes.map(({ firstAt }) => firstAt))
-          : getOldestDueAt(members.map(({ oldestAt }) => oldestAt)),
-      link: {
-        type: 'invocations',
-        status: kind === 'retrying' ? 'running' : kind,
-      },
-    };
-  });
+  return groupByCause(groups, selectable, attention).map(
+    ({ key, members }): Problem => {
+      const targets = toTargets(members);
+      const causes = mergeCauses(members);
+      const [cause] = causes;
+      const count = sum(members, (member) => member.count);
+      const countIsPartial = members.some((member) => member.countIsPartial);
+      const recent = sum(members, (member) => member.recent ?? 0);
+      const isMismatch = cause?.restateCode === 'RT0016';
+      const byDeployment = compareDeployments(members, kind, sources);
+      const running = sum(attention.handlers, (handler) => handler.running);
+      const details =
+        kind === 'paused'
+          ? [
+              recent === count
+                ? 'Paused in the last hour'
+                : recent > 0
+                  ? `Paused, ${formatNumber(recent)} in the last hour`
+                  : 'Paused, none in the last hour',
+            ]
+          : kind === 'backing-off'
+            ? ['Backing off']
+            : [
+                `Retrying without backing off, ${formatCount({ count, countIsPartial })} of ${formatNumber(Math.max(running, count))} running`,
+              ];
+      if (byDeployment)
+        details.push(
+          byDeployment.earlierRate === 0
+            ? 'only on the latest deployment'
+            : 'more often on the latest deployment',
+        );
+      return {
+        id: `${kind} ${key}`,
+        kind,
+        severity:
+          isMismatch || (byDeployment && (kind !== 'paused' || recent > 0))
+            ? 'high'
+            : 'medium',
+        isStale: kind === 'paused' && recent === 0,
+        title: cause ? getCauseTitle(cause) : 'No error details',
+        details,
+        count,
+        countIsPartial,
+        blocked: 0,
+        targets,
+        causes,
+        since:
+          kind === 'backing-off'
+            ? getOldestDueAt(causes.map(({ firstAt }) => firstAt))
+            : getOldestDueAt(members.map(({ oldestAt }) => oldestAt)),
+        link: {
+          type: 'invocations',
+          status: kind === 'retrying' ? 'running' : kind,
+        },
+      };
+    },
+  );
 }
 
 function getFailureChange(handler: AttentionHandler) {
@@ -440,7 +424,7 @@ function getCompletionProblems(
       }),
       selectable,
       attention,
-    ).map((members): Problem => {
+    ).map(({ key, members }): Problem => {
       const failures = members.map((member) => ({
         ...member,
         count: member.failed,
@@ -448,7 +432,6 @@ function getCompletionProblems(
       const targets = toTargets(failures);
       const causes = mergeCauses(failures);
       const [cause] = causes;
-      const [main] = targets;
       const count = sum(members, ({ failed }) => failed);
       const total = {
         ...(members[0] as AttentionHandler),
@@ -458,12 +441,13 @@ function getCompletionProblems(
         retainedFailed: sum(members, (item) => item.retainedFailed),
       };
       const { rate, earlierRate } = getFailureChange(total);
-      const byDeployment =
-        main && new Set(members.map(({ service }) => service)).size === 1
-          ? getDeploymentFailures(main.service, sources)
-          : undefined;
+      const byDeployment = compareDeployments(
+        members.map((member) => ({ ...member, count: member.retainedFailed })),
+        'failed',
+        sources,
+      );
       return {
-        id: `failing ${getMembersKey(members)}`,
+        id: `failing ${isRaised} ${key}`,
         kind: 'failing',
         severity: isRaised ? 'high' : 'low',
         title: cause ? getCauseTitle(cause) : 'Failed invocations',
@@ -548,6 +532,7 @@ function addStoppedHandlers(
       ),
     ]),
   );
+  const absorbed = new Map<Problem, string[]>();
   for (const item of attention.handlers) {
     const handler = {
       ...item,
@@ -561,15 +546,17 @@ function addStoppedHandlers(
       : 'No completions in the last hour';
     const key = targetKey(handler);
     const cause = problems.find(
-      ({ kind, targets }) =>
+      ({ kind, isStale, countIsPartial, targets }) =>
         ['paused', 'backing-off', 'retrying'].includes(kind) &&
-        targets.some((target) => targetKey(target) === key),
+        !isStale &&
+        targets.some(
+          (target) =>
+            targetKey(target) === key &&
+            (countIsPartial || target.count * 2 >= due + running),
+        ),
     );
     if (cause) {
-      cause.severity = 'high';
-      cause.isStale = false;
-      if (cause.targets.length === 1)
-        cause.details.push(title.charAt(0).toLowerCase() + title.slice(1));
+      absorbed.set(cause, [...(absorbed.get(cause) ?? []), title]);
       continue;
     }
     problems.push({
@@ -598,6 +585,15 @@ function addStoppedHandlers(
         status: ['running', 'new', 'ready', 'yielded', 'backing-off'],
       },
     });
+  }
+  for (const [cause, titles] of absorbed) {
+    const [title = ''] = titles;
+    cause.severity = 'high';
+    cause.details.push(
+      cause.targets.length === 1
+        ? title.charAt(0).toLowerCase() + title.slice(1)
+        : `${plural(titles.length, 'handler')} stopped completing`,
+    );
   }
 }
 
@@ -647,7 +643,7 @@ function isOlderThan(at: string | undefined, age: number, asOf: string) {
 function addHeldKeys(
   problems: Problem[],
   waits: ServiceWait[],
-  { asOf }: Waiting,
+  { asOf, holdersIsUnavailable }: Waiting,
 ) {
   const byHolder = groupBy(waits, ({ service, holder }) =>
     JSON.stringify(
@@ -702,11 +698,12 @@ function addHeldKeys(
       problems.push({
         id: `key ${key} ${isBlocked}`,
         kind: 'key',
-        severity: isBlocked
-          ? holder?.status === 'paused'
+        severity:
+          holder?.status === 'paused'
             ? 'high'
-            : 'medium'
-          : 'low',
+            : isBlocked || (!holder && holdersIsUnavailable)
+              ? 'medium'
+              : 'low',
         title: isSingle
           ? isBlocked
             ? `${name} is held by one ${holder?.status ?? ''} invocation`
@@ -723,7 +720,7 @@ function addHeldKeys(
             ? [
                 `held for ${formatAge(getOldestDueAt(keys.map((wait) => wait.holder?.acquiredAt)), asOf)}`,
               ]
-            : isBlocked
+            : isBlocked || !holder
               ? []
               : ['the queue is moving']),
         ],
@@ -1041,11 +1038,7 @@ export function getProblemHref(
   );
 }
 
-export function getProblemIssues(
-  problems: Problem[],
-  baseUrl: string,
-  existingParams?: URLSearchParams,
-) {
+export function getProblemIssues(problems: Problem[], baseUrl: string) {
   const issues = new Map<string, ServiceIssue[]>();
   for (const problem of problems) {
     if (problem.severity === 'low') continue;
@@ -1054,7 +1047,7 @@ export function getProblemIssues(
       kind: 'problem',
       severity: problem.severity === 'high' ? 'high' : 'low',
       label: status ? `${status}: ${problem.title}` : problem.title,
-      href: getProblemHref(problem, baseUrl, existingParams),
+      href: getProblemHref(problem, baseUrl),
     };
     for (const service of new Set(
       problem.targets.map((target) => target.service),

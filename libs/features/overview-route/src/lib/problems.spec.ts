@@ -463,6 +463,35 @@ describe('getProblems', () => {
     );
   });
 
+  it('does not say that a queue moves when the holder is unknown', () => {
+    const queue = (overrides: Partial<Waiting>) =>
+      rows({
+        waiting: waitingFor(
+          {
+            Ledger: [
+              {
+                invocations: 500,
+                oldestDueAt: ago(3_000),
+                example: lock('Ledger/a'),
+              },
+            ],
+          },
+          overrides,
+        ),
+      });
+
+    expect(queue({ holdersIsUnavailable: true })).toMatchObject([
+      {
+        severity: 'medium',
+        title: 'Long queue for Ledger/a',
+        details: ['500 waiting'],
+      },
+    ]);
+    expect(queue({})).toMatchObject([
+      { severity: 'low', details: ['500 waiting'] },
+    ]);
+  });
+
   it('opens the holder of a single held key', () => {
     const [problem] = getProblems({
       waiting: waitingFor({
@@ -625,6 +654,123 @@ describe('getProblems', () => {
         details: ['Paused in the last hour', 'only on the latest deployment'],
       },
     ]);
+  });
+
+  describe('evidence against the latest deployment', () => {
+    const paused = (
+      count: number,
+      latest: Record<string, number>,
+      earlier: Record<string, number>,
+      kind: 'paused' | 'backing-off' = 'paused',
+    ) =>
+      rows({
+        latestDeployments: new Map([['Emails', 'dp_2']]),
+        attention: attention({
+          groups: [group(kind, 'Emails/send', count)],
+          deployments: [
+            { id: 'dp_1', byStatus: earlier },
+            { id: 'dp_2', byStatus: latest },
+          ].map((item) => ({
+            ...item,
+            service: 'Emails',
+            isRegistered: true,
+          })),
+        }),
+      })[0];
+
+    it.each([
+      [
+        'one backoff among a million successes there',
+        paused(
+          1,
+          { 'backing-off': 1, succeeded: 1_000_000 },
+          { succeeded: 50 },
+          'backing-off',
+        ),
+      ],
+      [
+        'too little history on earlier deployments',
+        paused(5, { paused: 5 }, { succeeded: 3 }),
+      ],
+      [
+        'invocations that belong to another handler of the service',
+        paused(5, { paused: 95 }, { paused: 5, succeeded: 100 }),
+      ],
+    ])('ignores %s', (_, problem) => {
+      expect(problem).toMatchObject({
+        severity: 'medium',
+        details: [expect.any(String)],
+      });
+    });
+
+    it('says when earlier deployments have some too', () => {
+      expect(
+        paused(52, { paused: 50, succeeded: 50 }, { paused: 2, succeeded: 98 }),
+      ).toMatchObject({
+        severity: 'high',
+        details: [
+          'Paused in the last hour',
+          'more often on the latest deployment',
+        ],
+      });
+    });
+
+    it('compares deployments only for the handler behind the failures', () => {
+      const failing = rows({
+        latestDeployments: new Map([['Emails', 'dp_2']]),
+        attention: attention({
+          handlers: [
+            handler('Emails/digest', {
+              completed: 1_000,
+              failed: 120,
+              retainedCompleted: 1_000,
+              retainedFailed: 120,
+              causes: [cause('no template')],
+            }),
+            handler('Emails/send', {
+              completed: 1_000,
+              failed: 900,
+              retainedCompleted: 1_000,
+              retainedFailed: 900,
+              causes: [cause('boom')],
+            }),
+          ],
+          deployments: [
+            {
+              id: 'dp_1',
+              service: 'Emails',
+              isRegistered: true,
+              byStatus: { failed: 120, succeeded: 880 },
+            },
+            {
+              id: 'dp_2',
+              service: 'Emails',
+              isRegistered: true,
+              byStatus: { failed: 900, succeeded: 100 },
+            },
+          ],
+        }),
+      });
+
+      expect(failing.map(({ details }) => details)).toEqual([
+        ['Failed 90% of 1,000 in the last hour'],
+        ['Failed 12% of 1,000 in the last hour'],
+      ]);
+    });
+  });
+
+  it('keeps the same row when another handler joins the same error', () => {
+    const id = (...targets: string[]) =>
+      getProblems({
+        attention: attention({
+          groups: targets.map((target) =>
+            group('backing-off', target, 10, [cause('refused')]),
+          ),
+        }),
+      }).map((problem) => problem.id);
+
+    expect(id('B/run', 'C/run')).toHaveLength(1);
+    expect(id('A/run', 'B/run', 'C/run')).toEqual(id('B/run', 'C/run'));
   });
 
   it('ranks journal mismatches above ordinary errors and names them', () => {
@@ -807,6 +953,53 @@ describe('getProblems', () => {
           }),
         }).map(({ kind }) => kind),
       ).toEqual(['key']);
+    });
+
+    it('does not let a few or old paused invocations hide the silence', () => {
+      const titles = (paused: Group) =>
+        rows({
+          attention: attention({
+            groups: [paused],
+            handlers: [busy({ running: 378, due: 2_000 })],
+          }),
+        }).map(({ title, count }) => [title, count]);
+
+      expect(
+        titles(group('paused', 'Shipments/dispatch', 1, [cause('bad file')])),
+      ).toEqual([
+        ['No completions for 10m', 2_378],
+        ['bad file', 1],
+      ]);
+      expect(
+        titles(
+          group('paused', 'Shipments/dispatch', 5_000, [cause('bad file')], {
+            recent: 0,
+          }),
+        ),
+      ).toEqual([
+        ['No completions for 10m', 2_378],
+        ['bad file', 5_000],
+      ]);
+    });
+
+    it('mentions the silence in a row that covers several handlers', () => {
+      const refused = [cause('connection refused')];
+      expect(
+        rows({
+          attention: attention({
+            groups: [
+              group('backing-off', 'Shipments/dispatch', 90, refused),
+              group('backing-off', 'Search/index', 10, refused),
+            ],
+            handlers: [busy({ running: 0, due: 90 })],
+          }),
+        }),
+      ).toMatchObject([
+        {
+          severity: 'high',
+          details: ['Backing off', '1 handler stopped completing'],
+        },
+      ]);
     });
 
     it('notices an hour without completions only when the whole hour was read', () => {

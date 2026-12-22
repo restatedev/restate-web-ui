@@ -7,7 +7,12 @@ import { Card, CardHeader, CardLinkRow, CardRow } from '@restate/ui-card';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
 import { Skeleton } from '@restate/ui-loading';
-import { DateTooltip, HoverTooltip } from '@restate/ui-tooltip';
+import {
+  DateTooltip,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@restate/ui-tooltip';
 import {
   formatNumber,
   formatPlurals,
@@ -110,8 +115,9 @@ const rowStyles = tv({
     narrow: 'text-2xs wrap-anywhere text-muted @min-[59rem]/problems:hidden',
     target: 'flex min-w-0 items-center gap-1 text-2xs text-muted',
     time: 'flex flex-col items-end text-2xs text-muted tabular-nums',
+    date: 'relative z-10',
     action: 'hidden w-full justify-center @min-[36rem]/problems:flex',
-    more: 'inline-block shrink-0 whitespace-nowrap underline decoration-faint decoration-dashed decoration-from-font underline-offset-[0.2em]',
+    more: 'inline-block shrink-0 rounded-xs p-0 text-2xs font-normal whitespace-nowrap text-muted underline decoration-faint decoration-dashed decoration-from-font underline-offset-[0.2em]',
     count: 'justify-self-end',
   },
 });
@@ -135,10 +141,14 @@ function MoreList({
 }) {
   const { more } = rowStyles();
   return (
-    <HoverTooltip
-      className={more()}
-      content={
-        <span className="flex flex-col gap-0.5">
+    <Tooltip>
+      <TooltipTrigger>
+        <Button variant="icon" className={more()}>
+          {label}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent size="sm">
+        <span className="flex flex-col gap-0.5 text-xs">
           {items.slice(0, MAX_LISTED).map(({ id, name, count }) => (
             <span key={id} className="flex justify-between gap-4">
               <span>{name}</span>
@@ -151,10 +161,8 @@ function MoreList({
             <span>and {formatNumber(items.length - MAX_LISTED)} more</span>
           )}
         </span>
-      }
-    >
-      {label}
-    </HoverTooltip>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -255,7 +263,11 @@ function ProblemRow({ problem, asOf }: { problem: Problem; asOf?: string }) {
           {date && (
             <span className={styles.time()}>
               {kind.time}
-              <DateTooltip date={date} title={kind.time}>
+              <DateTooltip
+                date={date}
+                title={kind.time}
+                className={styles.date()}
+              >
                 {time}
               </DateTooltip>
             </span>

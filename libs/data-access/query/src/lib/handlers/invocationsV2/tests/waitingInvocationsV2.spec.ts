@@ -96,7 +96,7 @@ describe('POST /query/v2/invocations/waiting', () => {
             ],
     );
     const data = await waiting();
-    expect(data.holdersIsUnavailable).toBe(true);
+    expect(data.holdersIsUnavailable).toBeUndefined();
     expect(data.services).toMatchObject([
       {
         due: 10,
@@ -114,7 +114,7 @@ describe('POST /query/v2/invocations/waiting', () => {
     ]);
   });
 
-  it('reports an incomplete holder lookup when the invocation no longer holds the lock', async () => {
+  it('leaves the holder out when the invocation no longer holds the lock', async () => {
     setResponder((statement) =>
       statement.includes('FROM sys_scheduler')
         ? [queue]
@@ -125,8 +125,22 @@ describe('POST /query/v2/invocations/waiting', () => {
             : [due],
     );
     const data = await waiting();
-    expect(data.holdersIsUnavailable).toBe(true);
+    expect(data.holdersIsUnavailable).toBeUndefined();
     expect(data.services[0].blocked[0].holder).toBeUndefined();
+  });
+
+  it('says when the holders could not be read', async () => {
+    setResponder((statement) => {
+      if (statement.includes('FROM sys_locks'))
+        throw new Error('lookup failed');
+      return statement.includes('FROM sys_scheduler') ? [queue] : [due];
+    });
+    const data = await waiting();
+    expect(data.holdersIsUnavailable).toBe(true);
+    expect(data.services[0].blocked[0]).toMatchObject({
+      blockedOn: 'lock',
+      invocations: 3,
+    });
   });
 
   it('shows due entries even when the scheduler is unavailable', async () => {

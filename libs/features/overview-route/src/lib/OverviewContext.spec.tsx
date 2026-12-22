@@ -69,6 +69,38 @@ describe('OverviewProvider', () => {
     expect(screen.getByText('services')).toBeTruthy();
   });
 
+  it.each([
+    [true, 'due:descending', 'due'],
+    [true, 'oldest_wait:ascending', 'oldest_wait'],
+    [false, 'due:descending', 'created_at'],
+  ])(
+    'with the new Overview set to %s sorts ?serviceSort=%s by %s',
+    (showsNewOverview, sort, column) => {
+      useOverviewDataMock.mockReturnValue({
+        isSummaryLoading: false,
+        appliedFilters: [],
+        showsNewOverview,
+      });
+      function SortProbe() {
+        return (
+          <div>{useOverviewContext().resolvedServiceSortDescriptor.column}</div>
+        );
+      }
+
+      render(
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter initialEntries={[`/?serviceSort=${sort}`]}>
+            <OverviewProvider>
+              <SortProbe />
+            </OverviewProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      expect(screen.getByText(column)).toBeTruthy();
+    },
+  );
+
   it('keeps the typed search when the URL catches up later and follows Back', async () => {
     function SearchProbe() {
       const { filter, setFilter } = useOverviewContext();
