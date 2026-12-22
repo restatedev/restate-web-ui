@@ -1,19 +1,15 @@
 import react from '@vitejs/plugin-react';
+import { globSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
-const specs = (libs: string) => `libs/${libs}/src/**/*.{test,spec}.{ts,tsx}`;
+const specs = (lib: string) =>
+  `${lib}/{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}`;
 
-/* Libraries whose tests need no DOM */
-const nodeSpecs = [
-  specs('data-access/{admin-api-spec,query}'),
-  specs('features/service-protocol'),
-  specs(
-    'util/{binary,errors,humantime,invocation-links,openapi,playwright,styles}',
-  ),
-];
+const nodeSpecs = globSync('libs/*/*/vitest.config.mts', {
+  cwd: import.meta.dirname,
+}).map((config) => specs(dirname(config)));
 
-/* All libraries share two projects, so Vitest starts once and CI can split the
- * run with --shard. The time zone keeps dates the same on every machine. */
 export default defineConfig({
   test: {
     watch: false,
@@ -25,7 +21,7 @@ export default defineConfig({
           globals: true,
           environment: 'jsdom',
           env: { TZ: 'UTC' },
-          include: [specs('*/*')],
+          include: [specs('libs/*/*')],
           exclude: nodeSpecs,
         },
       },
