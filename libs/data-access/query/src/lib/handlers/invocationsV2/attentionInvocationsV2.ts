@@ -46,10 +46,11 @@ const RUNNING_AGES_MS = [
   HOUR_MS,
   3 * HOUR_MS,
   6 * HOUR_MS,
+  12 * HOUR_MS,
   DAY_MS,
 ];
 const MIN_COMPLETIONS = 20;
-const MAX_USUAL_RUNS = 100;
+const MAX_USUAL_RUNS = 1_000;
 const MAX_USUAL_RUN_HANDLERS = 10;
 const COMPLETION_WINDOWS_MS = [
   HOUR_MS,
@@ -308,50 +309,61 @@ function runsLongerThan({ runningByAge }: AttentionHandler, age: number) {
   );
 }
 
-function needsUsualRun(handler: AttentionHandler, now: number) {
-  const { completed, lastCompletedAt, retainedCompleted } = handler;
-  const isSilent =
+function isSilent(
+  { completed, lastCompletedAt }: AttentionHandler,
+  now: number,
+) {
+  return (
     completed < MIN_COMPLETIONS ||
     !lastCompletedAt ||
-    now - Date.parse(lastCompletedAt) >= SILENCE_MS;
-  return (
-    retainedCompleted >= MIN_COMPLETIONS &&
-    (runsLongerThan(handler, LONG_RUNNING_MS) ||
-      (isSilent && runsLongerThan(handler, SILENCE_MS)))
+    now - Date.parse(lastCompletedAt) >= SILENCE_MS
   );
 }
+
+function needsUsualRun(handler: AttentionHandler, now: number) {
+  return (
+    handler.retainedCompleted >= MIN_COMPLETIONS &&
+    (runsLongerThan(handler, LONG_RUNNING_MS) ||
+      (isSilent(handler, now) && runsLongerThan(handler, SILENCE_MS)))
+  );
+}
+
+type UsualRun = Required<Pick<AttentionHandler, 'usualRunMs' | 'longestRunMs'>>;
 
 async function queryUsualRun(
   context: QueryContext,
   { service, handler }: AttentionHandler,
   before: string,
-) {
-  const earlier = (await context.query(
-    `SELECT entry_id
-      FROM (
-        SELECT entry_id, transitioned_at, status, target_service_name, target_handler_name
-        FROM sys_vqueue_entry_status
-        WHERE stage = 'finished' AND entry_kind = 'invocation'
-          AND transitioned_at >= ${isoDate(Date.parse(before) - DAY_MS)}
-          AND transitioned_at <= ${sqlString(before)}
-        ORDER BY transitioned_at DESC LIMIT ${MAX_COMPLETIONS}
-      )
-      WHERE status IN ('succeeded', 'failed')
-        AND target_service_name = ${sqlString(service)}
-        AND target_handler_name ${handler === undefined ? 'IS NULL' : `= ${sqlString(handler)}`}
-      ORDER BY transitioned_at DESC LIMIT ${MAX_USUAL_RUNS}`,
-    'invocations-v2/attention-usual-run-ids',
-  )) as { rows: Row[] };
-  const ids = earlier.rows.flatMap(({ entry_id: id }) => stringValue(id) ?? []);
-  if (ids.length < MIN_COMPLETIONS) return undefined;
+): Promise<UsualRun | undefined> {
   const { rows } = (await context.query(
-    `SELECT COUNT(first_attempt_at) AS count, MAX(CAST(transitioned_at AS BIGINT) - CAST(first_attempt_at AS BIGINT)) AS longest_run_ms
-      FROM sys_vqueue_entry_status
-      WHERE entry_id IN (${sqlStringList(ids)})`,
+    `SELECT COUNT(run_ms) AS count, approx_percentile_cont(run_ms, 0.9) AS usual_run_ms, MAX(run_ms) AS longest_run_ms
+      FROM (
+        SELECT CAST(transitioned_at AS BIGINT) - CAST(first_attempt_at AS BIGINT) AS run_ms
+        FROM sys_vqueue_entry_status
+        WHERE entry_id IN (
+          SELECT entry_id
+          FROM (
+            SELECT entry_id, transitioned_at, status, target_service_name, target_handler_name
+            FROM sys_vqueue_entry_status
+            WHERE stage = 'finished' AND entry_kind = 'invocation'
+              AND transitioned_at >= ${isoDate(Date.parse(before) - DAY_MS)}
+              AND transitioned_at <= ${sqlString(before)}
+            ORDER BY transitioned_at DESC LIMIT ${MAX_COMPLETIONS}
+          )
+          WHERE status IN ('succeeded', 'failed')
+            AND target_service_name = ${sqlString(service)}
+            AND target_handler_name ${handler === undefined ? 'IS NULL' : `= ${sqlString(handler)}`}
+          ORDER BY transitioned_at DESC LIMIT ${MAX_USUAL_RUNS}
+        )
+      )`,
     'invocations-v2/attention-usual-run',
   )) as { rows: Row[] };
-  return countValue(rows[0]?.count) >= MIN_COMPLETIONS
-    ? Math.max(0, countValue(rows[0]?.longest_run_ms))
+  const [row] = rows;
+  return row && countValue(row.count) >= MIN_COMPLETIONS
+    ? {
+        usualRunMs: Math.max(0, Math.round(countValue(row.usual_run_ms))),
+        longestRunMs: Math.max(0, countValue(row.longest_run_ms)),
+      }
     : undefined;
 }
 
@@ -360,21 +372,29 @@ async function queryUsualRuns(
   now: number,
   handlers: AttentionHandler[],
 ) {
-  const usualRuns = new Map<string, number>();
+  const usualRuns = new Map<string, UsualRun>();
   await Promise.all(
     handlers
       .filter((handler) => needsUsualRun(handler, now))
-      .sort((a, b) => b.running - a.running || compareTargets(a, b))
+      .sort(
+        (a, b) =>
+          Number(isSilent(b, now)) - Number(isSilent(a, now)) ||
+          (a.runningSince ?? '').localeCompare(b.runningSince ?? '') ||
+          compareTargets(a, b),
+      )
       .slice(0, MAX_USUAL_RUN_HANDLERS)
       .map(async (handler) => {
-        if (!handler.runningSince) return;
-        const usualRunMs = await queryUsualRun(
-          context,
-          handler,
-          handler.runningSince,
-        );
-        if (usualRunMs !== undefined)
-          usualRuns.set(targetKey(handler), usualRunMs);
+        const { completed, runningSince } = handler;
+        if (!runningSince) return;
+        const latest = new Date(now).toISOString();
+        const [first, second] =
+          completed >= MIN_COMPLETIONS
+            ? [latest, runningSince]
+            : [runningSince, latest];
+        const usualRun =
+          (await queryUsualRun(context, handler, first)) ??
+          (await queryUsualRun(context, handler, second));
+        if (usualRun) usualRuns.set(targetKey(handler), usualRun);
       }),
   );
   return usualRuns;
@@ -670,10 +690,9 @@ export async function attentionInvocationsV2(
     ...(fastRetries && { retryingWithoutBackoff: fastRetries.total }),
     handlers: handlers
       .map((handler) => {
-        const usualRunMs = usualRuns?.get(targetKey(handler));
         return {
           ...withCauses(handler, completionFailures),
-          ...(usualRunMs !== undefined && { usualRunMs }),
+          ...usualRuns?.get(targetKey(handler)),
         };
       })
       .sort(compareTargets),

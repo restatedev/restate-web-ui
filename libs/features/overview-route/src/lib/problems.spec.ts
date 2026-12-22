@@ -25,7 +25,7 @@ function runs(count: number, minutes: number): Partial<Handler> {
   return {
     running: count,
     runningSince: ago(minutes),
-    runningByAge: [5, 15, 30, 60, 180, 360, 1_440].map((age) => ({
+    runningByAge: [5, 15, 30, 60, 180, 360, 720, 1_440].map((age) => ({
       olderThanMs: age * 60_000,
       count: minutes >= age ? count : 0,
     })),
@@ -1252,10 +1252,12 @@ describe('getProblems', () => {
         perMinute,
         hanging,
         usualRunMs = 2_000,
+        longestRunMs = usualRunMs,
       }: {
         perMinute: number;
         hanging: number;
         usualRunMs?: number;
+        longestRunMs?: number;
       }) =>
       (minute: number) => {
         const completed = Math.floor(Math.max(0, HOUR - minute) * perMinute);
@@ -1270,7 +1272,7 @@ describe('getProblems', () => {
                 firstCompletedAt: hourAgo,
                 lastCompletedAt: ago(minute),
               }),
-              ...(retained >= 20 && { usualRunMs }),
+              ...(retained >= 20 && { usualRunMs, longestRunMs }),
             }),
           ],
         });
@@ -1320,6 +1322,58 @@ describe('getProblems', () => {
       expect(changes).toEqual(['10m: ', '15m: running-long medium']);
     });
 
+    it('notices a stop although one earlier run took much longer', () => {
+      const changes = changesOverTime(
+        minutesUntil(23 * HOUR),
+        hung({ perMinute: 5, hanging: 60, longestRunMs: 8 * HOUR * 60_000 }),
+      );
+
+      expect(changes).toEqual(['10m: stopped high']);
+    });
+
+    it('notices a stop while completions are read for less than five minutes', () => {
+      expect(
+        rows({
+          attention: attention({
+            completedSince: ago(4.9),
+            handlers: [
+              handler('Shipments/dispatch', {
+                ...runs(300, 12),
+                retainedCompleted: 50_000,
+                usualRunMs: 2_000,
+                longestRunMs: 2_000,
+              }),
+            ],
+          }),
+        }),
+      ).toMatchObject([{ kind: 'stopped', count: 300 }]);
+    });
+
+    it('does not let one retrying call hide the hung ones', () => {
+      expect(
+        rows({
+          attention: attention({
+            groups: [group('retrying', 'Shipments/dispatch', 1)],
+            handlers: [
+              handler('Shipments/dispatch', {
+                ...runs(50, 40),
+                running: 51,
+                completed: 400,
+                retainedCompleted: 5_000,
+                firstCompletedAt: hourAgo,
+                lastCompletedAt: asOf,
+                usualRunMs: 2_000,
+                longestRunMs: 2_000,
+              }),
+            ],
+          }),
+        }).map(({ kind, count }) => [kind, count]),
+      ).toEqual([
+        ['running-long', 50],
+        ['retrying', 1],
+      ]);
+    });
+
     it('stays silent about work that always takes long', () => {
       const changes = changesOverTime(
         minutesUntil(23 * HOUR),
@@ -1367,10 +1421,12 @@ describe('getProblems', () => {
                 { olderThanMs: 30 * 60_000, count: 151 },
                 { olderThanMs: HOUR * 60_000, count: 1 },
                 { olderThanMs: 6 * HOUR * 60_000, count: 1 },
+                { olderThanMs: 12 * HOUR * 60_000, count: 0 },
                 { olderThanMs: DAY * 60_000, count: 0 },
               ],
               retainedCompleted: 400,
-              usualRunMs: 2.5 * HOUR * 60_000,
+              usualRunMs: 2 * HOUR * 60_000,
+              longestRunMs: 2.5 * HOUR * 60_000,
             }),
           ],
         }),
@@ -1517,7 +1573,7 @@ describe('getProblems', () => {
   });
 
   it('shows runs that take much longer than the ones before them', () => {
-    const long = (usualRunMs?: number, minutes = 40) =>
+    const long = (longestRunMs?: number, minutes = 40) =>
       rows({
         attention: attention({
           handlers: [
@@ -1527,7 +1583,8 @@ describe('getProblems', () => {
               completed: 300,
               firstCompletedAt: hourAgo,
               lastCompletedAt: asOf,
-              usualRunMs,
+              usualRunMs: longestRunMs && 2_000,
+              longestRunMs,
             }),
           ],
         }),

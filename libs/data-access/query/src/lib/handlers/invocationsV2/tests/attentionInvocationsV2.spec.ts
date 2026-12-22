@@ -93,7 +93,7 @@ describe('attentionInvocationsV2', () => {
       'SELECT id, last_failure_error_code, substr(last_failure, 1, 1000) AS last_failure FROM sys_invocation_state WHERE retry_count >= 5 AND last_failure IS NOT NULL LIMIT 1000',
     ]);
     expect(sql('running')).toEqual([
-      "SELECT target_service_name AS service_name, target_handler_name AS handler, COUNT(1) AS running, SUM(CASE WHEN transitioned_at <= '2026-01-01T01:55:00.000Z' THEN 1 ELSE 0 END) AS running_0, SUM(CASE WHEN transitioned_at <= '2026-01-01T01:45:00.000Z' THEN 1 ELSE 0 END) AS running_1, SUM(CASE WHEN transitioned_at <= '2026-01-01T01:30:00.000Z' THEN 1 ELSE 0 END) AS running_2, SUM(CASE WHEN transitioned_at <= '2026-01-01T01:00:00.000Z' THEN 1 ELSE 0 END) AS running_3, SUM(CASE WHEN transitioned_at <= '2025-12-31T23:00:00.000Z' THEN 1 ELSE 0 END) AS running_4, SUM(CASE WHEN transitioned_at <= '2025-12-31T20:00:00.000Z' THEN 1 ELSE 0 END) AS running_5, SUM(CASE WHEN transitioned_at <= '2025-12-31T02:00:00.000Z' THEN 1 ELSE 0 END) AS running_6, MIN(transitioned_at) AS running_since FROM sys_vqueue_entry_status WHERE stage = 'running' AND entry_kind = 'invocation' GROUP BY target_service_name, target_handler_name",
+      "SELECT target_service_name AS service_name, target_handler_name AS handler, COUNT(1) AS running, SUM(CASE WHEN transitioned_at <= '2026-01-01T01:55:00.000Z' THEN 1 ELSE 0 END) AS running_0, SUM(CASE WHEN transitioned_at <= '2026-01-01T01:45:00.000Z' THEN 1 ELSE 0 END) AS running_1, SUM(CASE WHEN transitioned_at <= '2026-01-01T01:30:00.000Z' THEN 1 ELSE 0 END) AS running_2, SUM(CASE WHEN transitioned_at <= '2026-01-01T01:00:00.000Z' THEN 1 ELSE 0 END) AS running_3, SUM(CASE WHEN transitioned_at <= '2025-12-31T23:00:00.000Z' THEN 1 ELSE 0 END) AS running_4, SUM(CASE WHEN transitioned_at <= '2025-12-31T20:00:00.000Z' THEN 1 ELSE 0 END) AS running_5, SUM(CASE WHEN transitioned_at <= '2025-12-31T14:00:00.000Z' THEN 1 ELSE 0 END) AS running_6, SUM(CASE WHEN transitioned_at <= '2025-12-31T02:00:00.000Z' THEN 1 ELSE 0 END) AS running_7, MIN(transitioned_at) AS running_since FROM sys_vqueue_entry_status WHERE stage = 'running' AND entry_kind = 'invocation' GROUP BY target_service_name, target_handler_name",
     ]);
     expect(sql('handler-stats')).toEqual([
       "SELECT service_name, handler, status, SUM(num_entries) AS count FROM sys_service_stats WHERE kind = 'invocation' GROUP BY service_name, handler, status",
@@ -389,6 +389,7 @@ describe('attentionInvocationsV2', () => {
           { olderThanMs: 3_600_000, count: 0 },
           { olderThanMs: 10_800_000, count: 0 },
           { olderThanMs: 21_600_000, count: 0 },
+          { olderThanMs: 43_200_000, count: 0 },
           { olderThanMs: 86_400_000, count: 0 },
         ],
         runningSince: hourAgo,
@@ -411,7 +412,7 @@ describe('attentionInvocationsV2', () => {
       },
     ]);
     expect(sql('completion-window')).toEqual([]);
-    expect(sql('usual-run-ids')).toHaveLength(1);
+    expect(sql('usual-run')).toHaveLength(2);
     expect(sql('failures')).toEqual([
       "SELECT id, completion_failure, completion_failure_code FROM sys_invocation_status WHERE id IN ('inv_f')",
     ]);
@@ -447,42 +448,56 @@ describe('attentionInvocationsV2', () => {
     },
   );
 
-  const earlierRuns = (length: number) =>
-    Array.from({ length }, (_, index) => ({ entry_id: `inv_${index}` }));
+  const usualRunSql = (before: string, since: string) =>
+    `SELECT COUNT(run_ms) AS count, approx_percentile_cont(run_ms, 0.9) AS usual_run_ms, MAX(run_ms) AS longest_run_ms FROM (SELECT CAST(transitioned_at AS BIGINT) - CAST(first_attempt_at AS BIGINT) AS run_ms FROM sys_vqueue_entry_status WHERE entry_id IN (SELECT entry_id FROM (SELECT entry_id, transitioned_at, status, target_service_name, target_handler_name FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= '${since}' AND transitioned_at <= '${before}' ORDER BY transitioned_at DESC LIMIT 250000) WHERE status IN ('succeeded', 'failed') AND target_service_name = 'Emails' AND target_handler_name = 'send' ORDER BY transitioned_at DESC LIMIT 1000))`;
+  const beforeOldestRun = usualRunSql(longAgo, '2025-12-19T08:00:00.000Z');
+  const beforeNow = usualRunSql(asOf, '2025-12-31T02:00:00.000Z');
 
-  it('reads how long a handler usually runs before its oldest attempt', async () => {
-    const { context, sql } = contextWith({
-      'invocations-v2/attention-handler-stats': [
-        { ...emails, status: 'succeeded', count: 900_000_000 },
-      ],
-      'invocations-v2/attention-running': [
-        { ...emails, running: 3, running_1: 3, running_since: longAgo },
-      ],
-      'invocations-v2/attention-usual-run-ids': earlierRuns(20),
-      'invocations-v2/attention-usual-run': [
-        { count: 20, longest_run_ms: 2_000 },
-      ],
-    });
+  it.each([
+    ['the oldest attempt', 0, [beforeOldestRun, beforeNow]],
+    ['now when it still completes', 40, [beforeNow, beforeOldestRun]],
+  ])(
+    'reads how long a handler usually runs before %s, then tries the other',
+    async (_, completed, queries) => {
+      const usualRuns = async (count: number) => {
+        const { context, sql } = contextWith({
+          'invocations-v2/attention-handler-stats': [
+            { ...emails, status: 'succeeded', count: 900 },
+          ],
+          'invocations-v2/attention-running': [
+            { ...emails, running: 3, running_1: 3, running_since: longAgo },
+          ],
+          'invocations-v2/attention-completions': [
+            {
+              ...emails,
+              status: 'succeeded',
+              count: completed,
+              first_at: hourAgo,
+              last_at: asOf,
+            },
+          ],
+          'invocations-v2/attention-usual-run': [
+            { count, usual_run_ms: 1_999.6, longest_run_ms: 9_000 },
+          ],
+        });
+        const { handlers } = await attention(context);
+        return [
+          sql('usual-run'),
+          handlers[0]?.usualRunMs,
+          handlers[0]?.longestRunMs,
+        ];
+      };
 
-    expect((await attention(context)).handlers).toMatchObject([
-      { service: 'Emails', usualRunMs: 2_000 },
-    ]);
-    expect(sql('usual-run-ids')).toEqual([
-      `SELECT entry_id FROM (SELECT entry_id, transitioned_at, status, target_service_name, target_handler_name FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= '2025-12-19T08:00:00.000Z' AND transitioned_at <= '${longAgo}' ORDER BY transitioned_at DESC LIMIT 250000) WHERE status IN ('succeeded', 'failed') AND target_service_name = 'Emails' AND target_handler_name = 'send' ORDER BY transitioned_at DESC LIMIT 100`,
-    ]);
-    const ids = earlierRuns(20)
-      .map(({ entry_id }) => `'${entry_id}'`)
-      .join(', ');
-    expect(sql('usual-run')).toEqual([
-      `SELECT COUNT(first_attempt_at) AS count, MAX(CAST(transitioned_at AS BIGINT) - CAST(first_attempt_at AS BIGINT)) AS longest_run_ms FROM sys_vqueue_entry_status WHERE entry_id IN (${ids})`,
-    ]);
-  });
+      expect(await usualRuns(20)).toEqual([[queries[0]], 2_000, 9_000]);
+      expect(await usualRuns(19)).toEqual([queries, undefined, undefined]);
+    },
+  );
 
   it('reads the usual run only when it can change what is shown', async () => {
-    const usualRunOf = async (
+    const readsUsualRun = async (
       running: Record<string, unknown>,
       completions: Record<string, unknown> = {},
-      { retained = 500, found = 100 } = {},
+      retained = 500,
     ) => {
       const { context, sql } = contextWith({
         'invocations-v2/attention-handler-stats': [
@@ -501,32 +516,53 @@ describe('attentionInvocationsV2', () => {
             ...completions,
           },
         ],
-        'invocations-v2/attention-usual-run-ids': earlierRuns(found),
         'invocations-v2/attention-usual-run': [
-          { count: found, longest_run_ms: 2_000 },
+          { count: 100, usual_run_ms: 2_000, longest_run_ms: 2_000 },
         ],
       });
-      const { handlers } = await attention(context);
-      return [sql('usual-run-ids').length, handlers[0]?.usualRunMs];
+      await attention(context);
+      return sql('usual-run').length > 0;
     };
 
-    expect(await usualRunOf({})).toEqual([0, undefined]);
-    expect(await usualRunOf({ running_0: 3 })).toEqual([0, undefined]);
-    expect(await usualRunOf({ running_0: 3 }, { last_at: hourAgo })).toEqual([
-      1, 2_000,
-    ]);
-    expect(await usualRunOf({ running_0: 3 }, { count: 2 })).toEqual([
-      1, 2_000,
-    ]);
-    expect(await usualRunOf({ running_1: 1 })).toEqual([1, 2_000]);
-    expect(await usualRunOf({ running_1: 1 }, {}, { retained: 5 })).toEqual([
-      0,
-      undefined,
-    ]);
-    expect(await usualRunOf({ running_1: 1 }, {}, { found: 19 })).toEqual([
-      1,
-      undefined,
-    ]);
+    expect(await readsUsualRun({})).toBe(false);
+    expect(await readsUsualRun({ running_0: 3 })).toBe(false);
+    expect(await readsUsualRun({ running_0: 3 }, { last_at: hourAgo })).toBe(
+      true,
+    );
+    expect(await readsUsualRun({ running_0: 3 }, { count: 2 })).toBe(true);
+    expect(await readsUsualRun({ running_1: 1 })).toBe(true);
+    expect(await readsUsualRun({ running_1: 1 }, {}, 5)).toBe(false);
+  });
+
+  it('compares handlers that complete nothing first when there are too many', async () => {
+    const names = Array.from({ length: 24 }, (_, index) => `S${index + 10}`);
+    const rowsFor = (row: Record<string, unknown>) =>
+      names.map((service_name) => ({ service_name, handler: 'run', ...row }));
+    const { context, sql } = contextWith({
+      'invocations-v2/attention-handler-stats': rowsFor({
+        status: 'succeeded',
+        count: 500,
+      }),
+      'invocations-v2/attention-running': rowsFor({
+        running: 30,
+        running_1: 30,
+        running_since: longAgo,
+      }),
+      'invocations-v2/attention-completions': rowsFor({
+        status: 'succeeded',
+        count: 200,
+        first_at: hourAgo,
+        last_at: asOf,
+      }).slice(0, 23),
+      'invocations-v2/attention-usual-run': [
+        { count: 100, usual_run_ms: 2_000, longest_run_ms: 2_000 },
+      ],
+    });
+
+    await attention(context);
+
+    expect(sql('usual-run')).toHaveLength(10);
+    expect(sql('usual-run')[0]).toContain("target_service_name = 'S33'");
   });
 
   it('returns unregistered deployments and the versions of failing services', async () => {

@@ -528,7 +528,8 @@ export function coversLastHour(since: string | undefined, asOf: string) {
 }
 
 function getOverdueRuns(
-  { runningByAge = [], usualRunMs }: AttentionHandler,
+  { runningByAge = [] }: AttentionHandler,
+  usualRunMs: number | undefined,
   minimumMs: number,
 ) {
   const overdueAfter =
@@ -566,7 +567,9 @@ function isStopped(
   const { due, runningByAge, lastCompletedAt, usualRunMs, retainedCompleted } =
     handler;
   const usualSilence = (usualRunMs ?? 0) * 2;
-  const silence = getAge(lastCompletedAt ?? completedSince, asOf) ?? 0;
+  const silence = lastCompletedAt
+    ? (getAge(lastCompletedAt, asOf) ?? 0)
+    : Math.max(SILENCE_MS, getAge(completedSince, asOf) ?? 0);
   const hasWaited = (age: number) =>
     isOlderThan(dueSince, Math.max(age, usualSilence), asOf);
   if (
@@ -582,7 +585,7 @@ function isStopped(
   const missed = getMissedCompletions(handler, silence);
   const stalled =
     (silence >= usualSilence && hasWaited(SILENCE_MS) ? due : 0) +
-    (getOverdueRuns(handler, SILENCE_MS)?.count ?? 0);
+    (getOverdueRuns(handler, usualRunMs, SILENCE_MS)?.count ?? 0);
   return (
     silence >= SILENCE_MS &&
     missed >= MIN_HISTORY &&
@@ -1013,14 +1016,23 @@ function getLongRunningProblems(
   attention: Attention,
   problems: Problem[],
 ): Problem[] {
-  const explained = new Set(
-    problems
-      .filter(({ kind }) => kind === 'retrying' || kind === 'stopped')
-      .flatMap(({ targets }) => targets.map(targetKey)),
-  );
+  const isExplained = (handler: AttentionHandler, count: number) =>
+    problems.some(
+      ({ kind, countIsPartial, targets }) =>
+        (kind === 'retrying' || kind === 'stopped') &&
+        targets.some(
+          (target) =>
+            targetKey(target) === targetKey(handler) &&
+            (countIsPartial || target.count * 2 >= count),
+        ),
+    );
   return attention.handlers.flatMap((handler): Problem[] => {
-    const overdue = getOverdueRuns(handler, STEADY_WORK_MS);
-    if (!overdue?.count || explained.has(targetKey(handler))) return [];
+    const overdue = getOverdueRuns(
+      handler,
+      handler.longestRunMs,
+      STEADY_WORK_MS,
+    );
+    if (!overdue?.count || isExplained(handler, overdue.count)) return [];
     const { olderThanMs, count } = overdue;
     return [
       {

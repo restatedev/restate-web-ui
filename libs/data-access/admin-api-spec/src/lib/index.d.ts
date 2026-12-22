@@ -3910,13 +3910,15 @@ export interface components {
       /** @description New, ready, yielded and backing-off invocations. */
       due: number;
       running: number;
-      /** @description Running invocations whose current attempt has lasted at least this long, for 5, 15 and 30 minutes, 1, 3 and 6 hours, and a day. */
+      /** @description Running invocations whose current attempt has lasted at least this long, for 5, 15 and 30 minutes, 1, 3, 6 and 12 hours, and a day. */
       runningByAge?: {
         olderThanMs: number;
         count: number;
       }[];
-      /** @description The longest time from first attempt to completion among up to 100 invocations that completed before the oldest running attempt started. Absent when it wasn't read or fewer than 20 completed. */
+      /** @description 90% of up to 1,000 earlier invocations took at most this long from first attempt to completion. Absent when it wasn't read or fewer than 20 completed. */
       usualRunMs?: number;
+      /** @description The longest of the same invocations. */
+      longestRunMs?: number;
       /**
        * Format: date-time
        * @description Start of the longest current attempt.
