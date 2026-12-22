@@ -330,9 +330,11 @@ export function useJournalProblems({
       getRecoveredRows(
         problems.kindByRow,
         rows,
-        journalProblems?.childRetryRows,
+        retriedCommands,
+        completedInvocationIds,
+        journalProblems,
       ),
-    [problems, rows, journalProblems],
+    [problems, rows, retriedCommands, completedInvocationIds, journalProblems],
   );
 
   const problemTones = useMemo(() => {
@@ -409,7 +411,7 @@ export function useJournalProblems({
     );
     if (isInputRecovered) {
       stats.recovered += 1;
-    } else if (inputEntry?.isRetrying) {
+    } else if (inputEntry?.isRetrying && invocationTone !== 'unrecovered') {
       stats.retrying += 1;
     } else if (hasInputProblem) {
       stats.stuckInputStatus = status;
@@ -423,6 +425,7 @@ export function useJournalProblems({
     completedInvocationIds,
     hasInputProblem,
     isInputRecovered,
+    invocationTone,
     inputEntry,
     status,
   ]);
