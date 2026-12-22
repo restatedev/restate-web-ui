@@ -52,8 +52,7 @@ export async function getVqueueEntries(
       num_errors,
       num_pauses,
       num_suspensions,
-      num_yields,
-      deployment
+      num_yields
     FROM ${entries.table}
     WHERE ${entries.queueId} = ${quoteSqlString(vqueueId)}
       AND stage = ${quoteSqlString(stage)}

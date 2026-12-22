@@ -124,7 +124,7 @@ describe('VQueue entries on query engine V2', () => {
           )
             AND v.stage = 'inbox'
             AND v.scope = 'acme'
-          ORDER BY v.next_at ASC NULLS LAST
+          ORDER BY v.has_lock DESC, v.next_at ASC NULLS LAST, v.sequence_number ASC
           LIMIT 26",
         "SELECT MIN(v.transitioned_at) AS oldest_inboxed_at
           FROM sys_vqueue_entry_status v
@@ -205,8 +205,7 @@ describe('VQueue entries on query engine V2', () => {
             num_errors,
             num_pauses,
             num_suspensions,
-            num_yields,
-            deployment
+            num_yields
           FROM sys_vqueue_entry_status
           WHERE vqueue_id = 'vq_1605123WyTr04leIR453foXDBAePzw79y4'
             AND stage = 'suspended'

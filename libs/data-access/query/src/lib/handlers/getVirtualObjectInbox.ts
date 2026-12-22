@@ -157,7 +157,7 @@ async function findScopedVirtualObjectInboxEntries(
       LIMIT ${SCOPED_VQUEUE_QUERY_LIMIT}
     )
       AND v.stage = 'inbox'${vqueueEntryPartitionClause(context, key, scope)}
-    ORDER BY v.${entries.runAt} ASC NULLS LAST
+    ORDER BY v.has_lock DESC, v.${entries.runAt} ASC NULLS LAST, v.sequence_number ASC
     LIMIT ${INBOX_QUERY_LIMIT}`,
     'virtual-objects/scoped-inbox-entries',
   );

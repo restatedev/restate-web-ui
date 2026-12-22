@@ -513,7 +513,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Read the earliest inbox entries across a scoped virtual object’s VQueues.',
     shape:
-      "SELECT <entry columns> FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service_name = ? AND lock_name = ? AND scope = ? AND num_inbox > 0 LIMIT 250) AND stage = 'inbox' ORDER BY run_at ASC NULLS LAST LIMIT 26",
+      "SELECT <entry columns> FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id IN (SELECT id FROM sys_vqueue_meta WHERE service_name = ? AND lock_name = ? AND scope = ? AND num_inbox > 0 LIMIT 250) AND stage = 'inbox' ORDER BY has_lock DESC, run_at ASC NULLS LAST, sequence_number ASC LIMIT 26",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'virtual-objects/stats-oldest-inboxed': {
@@ -620,7 +620,7 @@ export const QUERY_DEFINITIONS = {
   },
   'vqueues/stage-entries': {
     description:
-      'Fetch one stage’s entries (Inbox, Running, …) for the VQueue details tabs.',
+      'Fetch one stage’s entries (Inbox, Running, …) for the VQueue details tabs, in queue order. The order comes from the stage index, so select only columns it holds: on V2 one more column, such as deployment, returns 25 arbitrary entries. vqueues/entry-details reads the rest.',
     shape:
       'SELECT <entry columns> FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE id = ? AND stage = ? LIMIT 26',
     tables: ['sys_vqueues', 'sys_vqueue_entry_status'],

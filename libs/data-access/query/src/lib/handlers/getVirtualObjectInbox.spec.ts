@@ -251,7 +251,7 @@ describe('Virtual Object inbox query handler', () => {
     });
   });
 
-  it('returns scoped inbox entries ordered by run_at and hydrates the lock independently', async () => {
+  it('returns scoped inbox entries in queue order and hydrates the lock independently', async () => {
     const inboxEntries = [
       {
         vqueue_id: 'vq_early',
@@ -366,7 +366,7 @@ describe('Virtual Object inbox query handler', () => {
               LIMIT 250
             )
               AND v.stage = 'inbox'
-            ORDER BY v.run_at ASC NULLS LAST
+            ORDER BY v.has_lock DESC, v.run_at ASC NULLS LAST, v.sequence_number ASC
             LIMIT 26",
           "SELECT
               entry_id AS id,
@@ -536,7 +536,7 @@ describe('Virtual Object inbox query handler', () => {
               LIMIT 250
             )
               AND v.stage = 'inbox'
-            ORDER BY v.run_at ASC NULLS LAST
+            ORDER BY v.has_lock DESC, v.run_at ASC NULLS LAST, v.sequence_number ASC
             LIMIT 26",
           "SELECT
               entry_id AS id,
@@ -681,7 +681,7 @@ describe('Virtual Object inbox query handler', () => {
               LIMIT 250
             )
               AND v.stage = 'inbox'
-            ORDER BY v.run_at ASC NULLS LAST
+            ORDER BY v.has_lock DESC, v.run_at ASC NULLS LAST, v.sequence_number ASC
             LIMIT 26",
           "SELECT acquired_by, acquired_at
             FROM sys_locks
@@ -804,7 +804,7 @@ describe('Virtual Object inbox query handler', () => {
               LIMIT 250
             )
               AND v.stage = 'inbox'
-            ORDER BY v.run_at ASC NULLS LAST
+            ORDER BY v.has_lock DESC, v.run_at ASC NULLS LAST, v.sequence_number ASC
             LIMIT 26",
           "SELECT
               entry_id AS id,
