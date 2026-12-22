@@ -177,7 +177,7 @@ export function renderServiceGroupCell<T extends OverviewService>({
     return (
       <Cell>
         {latest ? (
-          <TableDate value={latest} tooltipTitle="Deployed at" />
+          <TableDate value={latest} tooltipTitle="Deployed at" live />
         ) : null}
       </Cell>
     );

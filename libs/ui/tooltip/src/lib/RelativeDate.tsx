@@ -1,15 +1,13 @@
 import { formatDurations, formatRoundedDuration } from '@restate/util-intl';
 import { useDurationSinceLastSnapshot } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode } from 'react';
 import { DateTooltip } from './DateTooltip';
+import { JUST_NOW_MS, useAgeFromNow } from './useAgeFromNow';
 
 const styles = tv({
   base: 'text-xs text-tertiary tabular-nums',
 });
-
-const JUST_NOW_MS = 10_000;
-const MINUTE_MS = 60_000;
 
 interface RelativeDateProps {
   date: string;
@@ -63,18 +61,6 @@ function SnapshotRelativeDate({
       {showAgo && ' ago'}
     </RelativeDateLabel>
   );
-}
-
-function useAgeFromNow(date: string) {
-  const [now, setNow] = useState(() => Date.now());
-  const age = Math.max(0, now - new Date(date).getTime());
-  useEffect(() => {
-    if (!Number.isFinite(age)) return;
-    const step = age < MINUTE_MS ? JUST_NOW_MS : MINUTE_MS;
-    const timeout = setTimeout(() => setNow(Date.now()), step - (age % step));
-    return () => clearTimeout(timeout);
-  }, [age]);
-  return age;
 }
 
 function LiveRelativeDate({

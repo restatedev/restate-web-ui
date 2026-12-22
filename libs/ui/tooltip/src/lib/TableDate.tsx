@@ -2,6 +2,7 @@ import { Badge } from '@restate/ui-badge';
 import { formatDurations, formatRoundedDuration } from '@restate/util-intl';
 import { getDuration, useSnapshotTime } from '@restate/util-snapshot-time';
 import { DateTooltip } from './DateTooltip';
+import { floorAge, useAgeFromNow } from './useAgeFromNow';
 
 export function TableDurationValue({
   milliseconds,
@@ -22,23 +23,27 @@ export function TableDurationValue({
   );
 }
 
-export function TableDate({
-  value,
-  tooltipTitle,
-  pastPrefix,
-  inline,
-}: {
+interface TableDateProps {
   value?: string;
   tooltipTitle: string;
   pastPrefix?: string;
   inline?: boolean;
-}) {
-  const lastSnapshot = useSnapshotTime();
-  if (!value) {
-    return null;
-  }
-  const date = new Date(value);
-  const elapsed = date.getTime() - lastSnapshot;
+  live?: boolean;
+}
+
+type TableDateLabelProps = Omit<TableDateProps, 'value' | 'live'> & {
+  value: string;
+  elapsed: number;
+};
+
+function TableDateLabel({
+  value,
+  elapsed,
+  tooltipTitle,
+  pastPrefix,
+  inline,
+}: TableDateLabelProps) {
+  const isNow = elapsed === 0;
   const isPast = elapsed < 0;
   const prefix = isPast ? pastPrefix : 'in ';
 
@@ -52,18 +57,46 @@ export function TableDate({
       }
     >
       <time dateTime={value} className="w-full truncate">
-        {prefix && <span className="font-normal text-muted">{prefix}</span>}
-        <DateTooltip date={date} title={tooltipTitle}>
-          <TableDurationValue
-            milliseconds={elapsed}
-            detailed={formatDurations(getDuration(elapsed))}
-            relative
-          />
+        {!isNow && prefix && (
+          <span className="font-normal text-muted">{prefix}</span>
+        )}
+        <DateTooltip date={new Date(value)} title={tooltipTitle}>
+          {isNow ? (
+            'just now'
+          ) : (
+            <TableDurationValue
+              milliseconds={elapsed}
+              detailed={formatDurations(getDuration(elapsed))}
+              relative
+            />
+          )}
         </DateTooltip>
         {isPast && (
           <span className="text-2xs font-normal text-subtle"> ago</span>
         )}
       </time>
     </Badge>
+  );
+}
+
+function LiveTableDate(props: Omit<TableDateLabelProps, 'elapsed'>) {
+  const age = useAgeFromNow(props.value);
+  return <TableDateLabel {...props} elapsed={-floorAge(age)} />;
+}
+
+export function TableDate({ value, live = false, ...props }: TableDateProps) {
+  const lastSnapshot = useSnapshotTime();
+  if (!value) {
+    return null;
+  }
+  if (live) {
+    return <LiveTableDate {...props} value={value} />;
+  }
+  return (
+    <TableDateLabel
+      {...props}
+      value={value}
+      elapsed={new Date(value).getTime() - lastSnapshot}
+    />
   );
 }

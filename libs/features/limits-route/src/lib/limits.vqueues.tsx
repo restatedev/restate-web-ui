@@ -10,6 +10,7 @@ import {
   RefreshButton,
 } from '@restate/ui-content-panel';
 import { EmptyState } from '@restate/ui-empty-state';
+import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import {
   AddFilterTrigger,
   FilterBuilder,
@@ -175,21 +176,23 @@ function VQueuesComponent() {
         </ContentPanelToolbar>
         <ContentPanelBody bottomSpace>
           <ContentPanelSection flush>
-            <VQueueTable
-              baseUrl={baseUrl}
-              vqueues={vqueues}
-              dependencies={[searchString, vqueues.isFetching]}
-              sortDescriptor={sortDescriptor}
-              onSortChange={setSortDescriptor}
-              emptyPlaceholder={
-                <EmptyState
-                  onClearFilters={clearFilters}
-                  icon={hasFilters ? IconName.Search : IconName.Layers}
-                  title={emptyTitle}
-                  description={emptyDescription}
-                />
-              }
-            />
+            <SnapshotTimeProvider lastSnapshot={vqueues.dataUpdatedAt}>
+              <VQueueTable
+                baseUrl={baseUrl}
+                vqueues={vqueues}
+                dependencies={[searchString, vqueues.isFetching]}
+                sortDescriptor={sortDescriptor}
+                onSortChange={setSortDescriptor}
+                emptyPlaceholder={
+                  <EmptyState
+                    onClearFilters={clearFilters}
+                    icon={hasFilters ? IconName.Search : IconName.Layers}
+                    title={emptyTitle}
+                    description={emptyDescription}
+                  />
+                }
+              />
+            </SnapshotTimeProvider>
           </ContentPanelSection>
         </ContentPanelBody>
       </ContentPanel>
