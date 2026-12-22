@@ -2701,7 +2701,7 @@ describe('PanelTable while loading', () => {
     const { container, rerender } = render(table(['orders']));
 
     rerender(table([], { isLoading: true }));
-    wait(299);
+    wait(999);
     expect(screen.getByText('orders')).toBeTruthy();
     expect(skeletons(container)).toHaveLength(0);
 
@@ -2716,7 +2716,7 @@ describe('PanelTable while loading', () => {
     );
     rerender(table([], { isLoading: true, footer: 'Takes a while' }));
     expect(screen.getByText('1 instance')).toBeTruthy();
-    wait(300);
+    wait(1000);
     expect(screen.queryByText('1 instance')).toBeNull();
     expect(screen.getByText('Takes a while')).toBeTruthy();
     unmount();
@@ -2737,9 +2737,32 @@ describe('PanelTable while loading', () => {
     rerender(table([], { isLoading: true }));
     expect(screen.getByText('Counts differ')).toBeTruthy();
     expect(headingHeight(container)).toBe('0px');
-    wait(300);
+    wait(1000);
     expect(screen.queryByText('Counts differ')).toBeNull();
     expect(headingHeight(container)).toBe('36px');
+  });
+
+  it('dims the old rows, caption and footer until the new ones land', () => {
+    const props = {
+      caption: 'Counts differ',
+      footer: '1 instance',
+      toolbar: <button>Filter</button>,
+    };
+    const dimmed = () =>
+      ['Counts differ', 'orders', '1 instance', 'Filter', 'Name'].filter(
+        (name) =>
+          screen
+            .getAllByText(name)
+            .every((element) => element.closest('[class*="opacity-60"]')),
+      );
+    const { rerender } = render(table(['orders'], props));
+    expect(dimmed()).toEqual([]);
+
+    rerender(table([], { ...props, isLoading: true }));
+    expect(dimmed()).toEqual(['Counts differ', 'orders', '1 instance']);
+
+    rerender(table(['orders'], props));
+    expect(dimmed()).toEqual([]);
   });
 
   it('blocks the old rows and the footer, but not the toolbar', () => {
@@ -2792,11 +2815,11 @@ describe('PanelTable while loading', () => {
     expect(screen.getByText('Nothing here')).toBe(empty);
   });
 
-  it('shows skeletons once the load takes 300 ms and starts over on the next load', () => {
+  it('shows skeletons once the load takes 1 second and starts over on the next load', () => {
     const { container, rerender } = render(table(['orders']));
 
     rerender(table([], { isLoading: true }));
-    wait(300);
+    wait(1000);
     expect(screen.queryByText('orders')).toBeNull();
     expect(skeletons(container).length).toBeGreaterThan(0);
 
@@ -2806,7 +2829,7 @@ describe('PanelTable while loading', () => {
     expect(skeletons(container)).toHaveLength(0);
   });
 
-  it('leaves the body blank at first when there is nothing to keep', () => {
+  it('leaves the body blank for 300 ms when there is nothing to keep', () => {
     const { container } = render(table([], { isLoading: true }));
 
     expect(screen.queryByText('Nothing here')).toBeNull();
@@ -2867,7 +2890,7 @@ describe('PanelTable while loading', () => {
       rerender(table([], { listKey: 'orders', isLoading: true }));
       rerender(table(['orders'], { listKey: 'orders' }));
       rerender(table(['orders'], { listKey: 'orders', isLoading: true }));
-      wait(300);
+      wait(1000);
       rerender(table(['orders'], { listKey: 'orders' }));
       expect(window.scrollBy).not.toHaveBeenCalled();
     });

@@ -180,6 +180,7 @@ const styles = tv({
       'sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)+3.25rem-var(--cp-toolbar-tuck,0px))] z-30 mx-2 mt-11 -mb-8 h-8',
     stickyToolbar:
       'relative flex h-full min-w-0 items-center gap-1.5 border-y border-accent bg-accent-subtle/90 px-2 text-xs backdrop-blur-3xl backdrop-saturate-200 supports-[-moz-appearance:none]:bg-accent-subtle supports-[-moz-appearance:none]:backdrop-filter-none',
+    aroundBody: 'contents',
     dataTableScroll:
       '@container relative [scrollbar-width:thin] overflow-x-auto overflow-y-hidden [--panel-table-viewport-width:100cqw]',
     dataTableInner: 'w-full border-separate border-spacing-0',
@@ -187,6 +188,13 @@ const styles = tv({
       'invisible static z-auto h-(--panel-table-body-heading-height) w-[inherit] overflow-hidden bg-transparent drop-shadow-none backdrop-blur-none backdrop-saturate-100 supports-[-moz-appearance:none]:bg-transparent supports-[-moz-appearance:none]:backdrop-filter-none [&_[role=columnheader]]:overflow-hidden [&_[role=columnheader]]:border-0 [&_[role=columnheader]]:p-0 [&_th]:h-(--panel-table-body-heading-height) [&_th]:overflow-hidden [&_th]:border-0 [&_th]:p-0',
   },
   variants: {
+    isHeld: {
+      true: {
+        aroundBody:
+          '*:opacity-60 *:transition-opacity *:duration-100 *:ease-out',
+        dataTableScroll: 'opacity-60 transition-opacity duration-100 ease-out',
+      },
+    },
     virtualized: {
       true: {
         dataTableScroll:
@@ -385,10 +393,11 @@ function PanelTableView<
     stickyHeaderInner,
     stickyToolbarWrapper,
     stickyToolbar,
+    aroundBody,
     dataTableScroll,
     dataTableInner,
     dataTableSpacerHeader,
-  } = styles({ virtualized: isVirtualized });
+  } = styles({ virtualized: isVirtualized, isHeld });
 
   const [columnWidths, setColumnWidths] = useState<Map<Key, number>>(
     () => new Map(),
@@ -972,7 +981,7 @@ function PanelTableView<
           </AriaToolbar>
         </div>
       )}
-      <div className="contents" inert={isHeld}>
+      <div className={aroundBody()} inert={isHeld}>
         {caption}
       </div>
       <ScrollEdgeFades
@@ -996,7 +1005,7 @@ function PanelTableView<
           )}
         </div>
       </ScrollEdgeFades>
-      <div className="contents" inert={isHeld}>
+      <div className={aroundBody()} inert={isHeld}>
         {!(isLoading && areLoadingRowsHidden) && footer}
       </div>
     </>
