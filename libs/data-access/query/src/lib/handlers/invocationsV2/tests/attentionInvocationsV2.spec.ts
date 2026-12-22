@@ -71,6 +71,7 @@ describe('attentionInvocationsV2', () => {
     expect(await attention(context)).toEqual({
       asOf,
       completedSince: hourAgo,
+      retainedCompletions: 90,
       groups: [],
       retryingWithoutBackoff: 0,
       handlers: [],
@@ -101,7 +102,7 @@ describe('attentionInvocationsV2', () => {
       'SELECT deployment_id, service_name, status, SUM(num_entries) AS count FROM sys_deployment_stats GROUP BY deployment_id, service_name, status',
     ]);
     expect(sql('completions')).toEqual([
-      "SELECT target_service_name AS service_name, target_handler_name AS handler, status, CASE WHEN status = 'failed' THEN ascii(right(entry_id, 1)) % 16 END AS bucket, COUNT(1) AS count, MIN(transitioned_at) AS first_at, MAX(transitioned_at) AS last_at, first_value(entry_id ORDER BY transitioned_at DESC, entry_id) AS sample_id FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= '2026-01-01T01:00:00.000Z' GROUP BY target_service_name, target_handler_name, status, bucket",
+      "SELECT target_service_name AS service_name, target_handler_name AS handler, status, CASE WHEN status = 'failed' THEN ascii(right(entry_id, 1)) % 16 END AS bucket, COUNT(1) AS count, MIN(transitioned_at) AS first_at, MAX(transitioned_at) AS last_at, first_value(entry_id ORDER BY transitioned_at DESC, entry_id) AS sample_id FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= '2026-01-01T01:00:00.000Z' AND transitioned_at < '2026-01-01T02:00:00.000Z' GROUP BY target_service_name, target_handler_name, status, bucket",
     ]);
   });
 
@@ -400,38 +401,104 @@ describe('attentionInvocationsV2', () => {
         ],
       },
     ]);
-    expect(sql('completion-rate')).toEqual([]);
+    expect(sql('completion-window')).toEqual([]);
+    expect(sql('latest-completions')).toEqual([]);
     expect(sql('failures')).toEqual([
       "SELECT id, completion_failure, completion_failure_code FROM sys_invocation_status WHERE id IN ('inv_f')",
     ]);
   });
 
   it.each([
-    ['2026-01-01T01:59:00.000Z', '2026-01-01T01:00:00.000Z'],
-    ['2026-01-01T01:59:40.000Z', '2026-01-01T01:30:00.000Z'],
-    ['2026-01-01T01:59:52.000Z', '2026-01-01T01:45:00.000Z'],
-    ['2026-01-01T01:59:59.000Z', '2026-01-01T01:55:00.000Z'],
+    [250_000, hourAgo, hourAgo],
+    [250_001, '2026-01-01T01:20:00.000Z', '2026-01-01T01:30:00.000Z'],
+    [250_001, '2026-01-01T01:40:00.000Z', '2026-01-01T01:45:00.000Z'],
+    [250_001, '2026-01-01T01:50:00.000Z', '2026-01-01T01:55:00.000Z'],
+    [250_001, '2026-01-01T01:58:00.000Z', '2026-01-01T01:58:00.001Z'],
   ])(
-    'reads a shorter window when 2,000 completions go back only to %s',
-    async (oldest_at, completedSince) => {
+    'when the newest %i completions go back to %s, reads them since %s',
+    async (count, oldest_at, completedSince) => {
       const { context, sql } = contextWith({
         'invocations-v2/attention-handler-stats': [
-          { ...emails, status: 'succeeded', count: 250_001 },
+          { ...emails, status: 'succeeded', count: 250_000 },
+          { ...emails, status: 'cancelled', count: 1 },
         ],
-        'invocations-v2/attention-completion-rate': [
-          { count: 2_000, oldest_at },
-        ],
+        'invocations-v2/attention-completion-window': [{ count, oldest_at }],
       });
 
-      expect((await attention(context)).completedSince).toBe(completedSince);
-      expect(sql('completion-rate')).toEqual([
-        "SELECT COUNT(1) AS count, MIN(transitioned_at) AS oldest_at FROM (SELECT transitioned_at FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' ORDER BY transitioned_at DESC LIMIT 2000)",
+      expect(await attention(context)).toMatchObject({
+        completedSince,
+        retainedCompletions: 250_001,
+      });
+      expect(sql('completion-window')).toEqual([
+        "SELECT COUNT(1) AS count, MIN(transitioned_at) AS oldest_at FROM (SELECT transitioned_at FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= '2026-01-01T01:00:00.000Z' ORDER BY transitioned_at DESC LIMIT 250001)",
       ]);
       expect(sql('completions')[0]).toContain(
         `transitioned_at >= '${completedSince}'`,
       );
     },
   );
+
+  it('looks further back for handlers that have work but stopped completing it', async () => {
+    const { context, sql } = contextWith({
+      'invocations-v2/attention-handler-stats': [
+        { ...emails, status: 'succeeded', count: 300 },
+        { ...billing, status: 'succeeded', count: 300 },
+        { service_name: 'New', handler: 'run', status: 'succeeded', count: 5 },
+        {
+          service_name: 'Idle',
+          handler: 'run',
+          status: 'succeeded',
+          count: 90,
+        },
+      ],
+      'invocations-v2/attention-running': [
+        { ...emails, running: 3, running_long: 3, running_since: longAgo },
+        { ...billing, running: 3, running_long: 0, running_since: recently },
+        { service_name: 'New', handler: 'run', running: 3 },
+      ],
+      'invocations-v2/attention-completions': [
+        {
+          ...billing,
+          status: 'succeeded',
+          count: 40,
+          first_at: hourAgo,
+          last_at: asOf,
+        },
+      ],
+      'invocations-v2/attention-latest-completions': [
+        {
+          count: 100,
+          first_at: longAgo,
+          last_at: longAgo,
+          longest_attempt_ms: 2_000,
+        },
+      ],
+    });
+
+    const { handlers } = await attention(context);
+
+    expect(
+      handlers.map(({ service, latestCompletions }) => [
+        service,
+        latestCompletions,
+      ]),
+    ).toEqual([
+      ['acme.Billing', undefined],
+      [
+        'Emails',
+        {
+          count: 100,
+          firstAt: longAgo,
+          lastAt: longAgo,
+          longestAttemptMs: 2_000,
+        },
+      ],
+      ['New', undefined],
+    ]);
+    expect(sql('latest-completions')).toEqual([
+      "SELECT COUNT(1) AS count, MIN(transitioned_at) AS first_at, MAX(transitioned_at) AS last_at, MAX(attempt_ms) AS longest_attempt_ms FROM (SELECT transitioned_at, CAST(transitioned_at AS BIGINT) - CAST(latest_attempt_at AS BIGINT) AS attempt_ms FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND status IN ('succeeded', 'failed') AND target_service_name = 'Emails' AND target_handler_name = 'send' AND transitioned_at >= '2025-12-31T02:00:00.000Z' ORDER BY transitioned_at DESC LIMIT 100)",
+    ]);
+  });
 
   it('returns unregistered deployments and the versions of failing services', async () => {
     const { context } = contextWith(

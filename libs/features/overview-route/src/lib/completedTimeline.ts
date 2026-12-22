@@ -57,9 +57,12 @@ export function getCompletedTimelineEnd(
 ) {
   if (range === 'PT1H')
     return (Math.floor(now / (5 * MINUTE)) + 1) * 5 * MINUTE;
-  const hour = new Date(now);
-  hour.setMinutes(0, 0, 0);
-  return hour.getTime() + HOUR;
+  const local = new Date(now);
+  const sinceHour =
+    local.getMinutes() * MINUTE +
+    local.getSeconds() * 1000 +
+    local.getMilliseconds();
+  return local.getTime() - sinceHour + HOUR;
 }
 
 export function getCompletedTimelineWindow(

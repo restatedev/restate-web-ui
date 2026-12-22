@@ -170,11 +170,11 @@ export function CompletedTimelineCard({
 }) {
   const { baseUrl, linkParams } = useOverviewContext();
   const navigate = useNavigate();
-  const [isRequested, setIsRequested] = useState(!isDeferred);
-  if (!isDeferred && !isRequested) setIsRequested(true);
+  const [isRequested, setIsRequested] = useState(false);
+  const isEnabled = isRequested || !isDeferred;
   const timeline = useCompletedTimeline({
     asOf,
-    enabled: isRequested,
+    enabled: isEnabled,
     retained,
   });
   const [view, setView] = useState<CompletedView>('time');
@@ -283,7 +283,7 @@ export function CompletedTimelineCard({
         }}
         action={rangeDropdown}
       />
-      {!isRequested ? (
+      {!isEnabled ? (
         <CardRow>
           <span className="text-xs text-muted">
             Reading this many completions can be slow.

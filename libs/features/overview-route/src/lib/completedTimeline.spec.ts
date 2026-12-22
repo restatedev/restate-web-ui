@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   COMPLETED_TIMELINE_OUTCOMES,
   buildCompletedTimelineRows,
@@ -59,6 +59,23 @@ describe('completed timeline', () => {
       coversCompletedTimelineWindow(windowAt('P1D', end), response(end)),
     ).toBe(false);
     expect(coversCompletedTimelineWindow(window, undefined)).toBe(false);
+  });
+
+  it('keeps the current hour when the clocks go back', () => {
+    vi.stubEnv('TZ', 'Europe/Berlin');
+
+    expect(
+      ['00:30', '01:30', '02:30'].map((time) =>
+        new Date(
+          getCompletedTimelineEnd('P1D', Date.parse(`2026-10-25T${time}:00Z`)),
+        ).toISOString(),
+      ),
+    ).toEqual([
+      '2026-10-25T01:00:00.000Z',
+      '2026-10-25T02:00:00.000Z',
+      '2026-10-25T03:00:00.000Z',
+    ]);
+    vi.unstubAllEnvs();
   });
 
   it('sums the shown outcomes per service, busiest first', () => {

@@ -295,18 +295,25 @@ export const QUERY_DEFINITIONS = {
       "SELECT service_name, handler, status, SUM(num_entries) FROM sys_service_stats WHERE kind = 'invocation' GROUP BY service_name, handler, status",
     tables: ['sys_service_stats'],
   },
-  'invocations-v2/attention-completion-rate': {
+  'invocations-v2/attention-completion-window': {
     description:
-      'Estimate how often invocations complete from the latest 2,000, to pick a completion window of at most about 250,000. Runs only when more than that are retained.',
+      'Find how far back the newest 250,000 completions of the last hour reach, to pick a completion window that holds no more. Runs only when more than that are retained.',
     shape:
-      "SELECT COUNT(1), MIN(transitioned_at) FROM (SELECT transitioned_at FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' ORDER BY transitioned_at DESC LIMIT 2000)",
+      "SELECT COUNT(1), MIN(transitioned_at) FROM (SELECT transitioned_at FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ? ORDER BY transitioned_at DESC LIMIT 250001)",
     tables: ['sys_vqueue_entry_status'],
   },
   'invocations-v2/attention-completions': {
     description:
       'Count recent completions per handler and outcome, with up to 16 examples of failures per handler.',
     shape:
-      "SELECT target_service_name, target_handler_name, status, CASE WHEN status = 'failed' THEN ascii(right(entry_id, 1)) % 16 END AS bucket, COUNT(1), MIN(transitioned_at), MAX(transitioned_at), first_value(entry_id ORDER BY transitioned_at DESC, entry_id) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ? GROUP BY target_service_name, target_handler_name, status, bucket",
+      "SELECT target_service_name, target_handler_name, status, CASE WHEN status = 'failed' THEN ascii(right(entry_id, 1)) % 16 END AS bucket, COUNT(1), MIN(transitioned_at), MAX(transitioned_at), first_value(entry_id ORDER BY transitioned_at DESC, entry_id) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ? AND transitioned_at < ? GROUP BY target_service_name, target_handler_name, status, bucket",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-latest-completions': {
+    description:
+      'Read when the latest 100 completions of one handler ended and how long their longest attempt ran, to tell a stalled handler from a slow one. Runs for up to 10 handlers that have work but completed little in the window.',
+    shape:
+      "SELECT COUNT(1), MIN(transitioned_at), MAX(transitioned_at), MAX(attempt_ms) FROM (SELECT transitioned_at, CAST(transitioned_at AS BIGINT) - CAST(latest_attempt_at AS BIGINT) AS attempt_ms FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND status IN ('succeeded', 'failed') AND target_service_name = ? AND target_handler_name = ? AND transitioned_at >= ? ORDER BY transitioned_at DESC LIMIT 100)",
     tables: ['sys_vqueue_entry_status'],
   },
   'invocations-v2/attention-deployment-stats': {

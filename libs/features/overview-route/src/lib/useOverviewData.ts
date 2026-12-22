@@ -177,16 +177,7 @@ export function useOverviewData({
       }),
     [attention.data, serviceSummaries, waiting.data],
   );
-  const retainedCompletions = useMemo(
-    () =>
-      attention.data && !attention.data.unavailable?.includes('stats')
-        ? attention.data.handlers.reduce(
-            (total, { retainedCompleted }) => total + retainedCompleted,
-            0,
-          )
-        : undefined,
-    [attention.data],
-  );
+  const retainedCompletions = attention.data?.retainedCompletions;
   const waitingByService = useMemo(
     () =>
       new Map(

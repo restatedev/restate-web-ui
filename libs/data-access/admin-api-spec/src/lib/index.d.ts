@@ -3860,6 +3860,8 @@ export interface components {
        * @description Start of the completion window. It is up to an hour long and shorter when completions are frequent. Missing when completions could not be read.
        */
       completedSince?: string;
+      /** @description All retained completions of every handler, also of those not in the list. Missing when the stats could not be read. */
+      retainedCompletions?: number;
       /** @description Unfinished invocations that are failing now. */
       groups: components['schemas']['AttentionInvocationsGroupV2'][];
       /** @description How many invocations retry without backing off, also when their groups are partial. */
@@ -3902,6 +3904,16 @@ export interface components {
       /** @description Errors of up to 16 invocations of the group, or of all retrying ones, most frequent first. */
       causes: components['schemas']['AttentionInvocationsCauseV2'][];
     };
+    /** @description The latest 100 succeeded and failed invocations of the last day. Read only for up to 10 handlers that have work but completed little in the window. */
+    AttentionInvocationsLatestCompletionsV2: {
+      count: number;
+      /** Format: date-time */
+      firstAt: string;
+      /** Format: date-time */
+      lastAt: string;
+      /** @description The longest time one of them ran in its last attempt. */
+      longestAttemptMs: number;
+    };
     AttentionInvocationsHandlerV2: {
       service: string;
       handler?: string;
@@ -3928,6 +3940,7 @@ export interface components {
       /** @description All retained succeeded and failed invocations, the completion window included. */
       retainedCompleted: number;
       retainedFailed: number;
+      latestCompletions?: components['schemas']['AttentionInvocationsLatestCompletionsV2'];
       /** @description Errors of up to 16 recent failures, most frequent first. */
       causes: components['schemas']['AttentionInvocationsCauseV2'][];
     };

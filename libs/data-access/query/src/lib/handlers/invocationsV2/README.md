@@ -404,7 +404,7 @@ behind it. The Overview merges this with `waiting` into one row per cause
 | `retries`     | `sys_invocation_state WHERE retry_count >= 5 AND last_failure IS NOT NULL LIMIT 1000` `→` `sys_vqueue_entry_status WHERE entry_id IN (...) AND stage = 'running'`                  |
 | `running`     | `sys_vqueue_entry_status WHERE stage = 'running' AND entry_kind = 'invocation' GROUP BY service, handler`, with the number that started 15 or more minutes ago                     |
 | `stats`       | `sys_service_stats WHERE kind = 'invocation' GROUP BY service_name, handler, status`                                                                                               |
-| `completions` | `sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ... GROUP BY service, handler, status, bucket`                              |
+| `completions` | `sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ... AND transitioned_at < asOf GROUP BY service, handler, status, bucket`   |
 | `deployments` | `sys_deployment_stats GROUP BY deployment_id, service_name, status` `‖` `GET /deployments`                                                                                         |
 | `errors`      | First and last event time by ID and failing command in `sys_journal_events` `→` the events at those times by ID; for failed completions, `sys_invocation_status WHERE id IN (...)` |
 
@@ -427,9 +427,16 @@ behind it. The Overview merges this with `waiting` into one row per cause
   earlier failures has no `last_failure` and is left out. At the limit, `retries`
   sets `countIsPartial` and `retryingWithoutBackoff` comes from a separate count.
 - `completions` covers the last hour, or 30, 15 or 5 minutes when an hour would
-  hold more than 250,000 completions. With more than that retained, the span of
-  the latest 2,000 completions gives the rate. `completedSince` returns the
-  chosen start. Cancelled and killed invocations are not counted.
+  hold more than 250,000 completions. With more than that retained, the age of
+  the 250,001st newest completion of the hour decides. When five minutes hold
+  more too, the window starts right after it. `completedSince` returns the
+  chosen start, and `retainedCompletions` how many the server keeps in total.
+  Cancelled and killed invocations are not counted per handler.
+- A handler that has work but completed fewer than 20 invocations in the window,
+  or none for five minutes, also gets `latestCompletions`: when its latest 100
+  completions of the past day ended and the longest attempt among them. Without
+  it, a stalled handler would look new as soon as its last completion leaves the
+  window. At most 10 handlers with the most work are read, one query each.
 - `deployments` returns unregistered deployments and the versions of services
   with a failing handler.
 

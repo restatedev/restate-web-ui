@@ -5481,6 +5481,10 @@
             "format": "date-time",
             "description": "Start of the completion window. It is up to an hour long and shorter when completions are frequent. Missing when completions could not be read."
           },
+          "retainedCompletions": {
+            "type": "integer",
+            "description": "All retained completions of every handler, also of those not in the list. Missing when the stats could not be read."
+          },
           "groups": {
             "type": "array",
             "description": "Unfinished invocations that are failing now.",
@@ -5568,6 +5572,28 @@
           }
         }
       },
+      "AttentionInvocationsLatestCompletionsV2": {
+        "type": "object",
+        "description": "The latest 100 succeeded and failed invocations of the last day. Read only for up to 10 handlers that have work but completed little in the window.",
+        "required": ["count", "firstAt", "lastAt", "longestAttemptMs"],
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "firstAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "longestAttemptMs": {
+            "type": "integer",
+            "description": "The longest time one of them ran in its last attempt."
+          }
+        }
+      },
       "AttentionInvocationsHandlerV2": {
         "type": "object",
         "required": [
@@ -5629,6 +5655,9 @@
           },
           "retainedFailed": {
             "type": "integer"
+          },
+          "latestCompletions": {
+            "$ref": "#/components/schemas/AttentionInvocationsLatestCompletionsV2"
           },
           "causes": {
             "type": "array",

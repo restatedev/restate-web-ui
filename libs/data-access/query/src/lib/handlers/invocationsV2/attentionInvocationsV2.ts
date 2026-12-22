@@ -5,7 +5,7 @@ import {
   summarizeErrorMessage,
   type SampledError,
 } from './errorCauses.js';
-import { sqlStringList } from './shared.js';
+import { sqlString, sqlStringList } from './shared.js';
 
 type AttentionResponse =
   components['schemas']['AttentionInvocationsV2Response'];
@@ -37,7 +37,11 @@ const MAX_ERROR_SAMPLES = 400;
 const FAST_RETRIES = 'retry_count >= 5 AND last_failure IS NOT NULL';
 const MAX_FAST_RETRIES = 1_000;
 const MAX_COMPLETIONS = 250_000;
-const PROBED_COMPLETIONS = 2_000;
+const DAY_MS = 24 * HOUR_MS;
+const SILENCE_MS = 5 * MINUTE_MS;
+const MIN_COMPLETIONS = 20;
+const MAX_LATEST_COMPLETIONS = 100;
+const MAX_QUIET_HANDLERS = 10;
 const COMPLETION_WINDOWS_MS = [
   HOUR_MS,
   30 * MINUTE_MS,
@@ -252,19 +256,16 @@ async function getCompletionWindow(
       FROM (
         SELECT transitioned_at FROM sys_vqueue_entry_status
         WHERE stage = 'finished' AND entry_kind = 'invocation'
-        ORDER BY transitioned_at DESC LIMIT ${PROBED_COMPLETIONS}
+          AND transitioned_at >= ${isoDate(now - longest)}
+        ORDER BY transitioned_at DESC LIMIT ${MAX_COMPLETIONS + 1}
       )`,
-    'invocations-v2/attention-completion-rate',
+    'invocations-v2/attention-completion-window',
   )) as { rows: Row[] };
-  const count = countValue(rows[0]?.count);
   const oldestAt = dateValue(rows[0]?.oldest_at);
-  if (!oldestAt || count < PROBED_COMPLETIONS) return longest;
-  const perMs = count / Math.max(1, now - Date.parse(oldestAt));
-  return (
-    COMPLETION_WINDOWS_MS.find((window) => window * perMs <= MAX_COMPLETIONS) ??
-    COMPLETION_WINDOWS_MS.at(-1) ??
-    longest
-  );
+  if (!oldestAt || countValue(rows[0]?.count) <= MAX_COMPLETIONS)
+    return longest;
+  const covered = Math.max(1, now - Date.parse(oldestAt) - 1);
+  return COMPLETION_WINDOWS_MS.find((window) => window <= covered) ?? covered;
 }
 
 async function queryCompletions(
@@ -282,10 +283,69 @@ async function queryCompletions(
       FROM sys_vqueue_entry_status
       WHERE stage = 'finished' AND entry_kind = 'invocation'
         AND transitioned_at >= ${isoDate(now - window)}
+        AND transitioned_at < ${isoDate(now)}
       GROUP BY target_service_name, target_handler_name, status, bucket`,
     'invocations-v2/attention-completions',
   )) as { rows: Row[] };
   return rows;
+}
+
+function isQuiet(handler: AttentionHandler, now: number) {
+  const { due, running, completed, lastCompletedAt, retainedCompleted } =
+    handler;
+  return (
+    due + running > 0 &&
+    retainedCompleted >= MIN_COMPLETIONS &&
+    (completed < MIN_COMPLETIONS ||
+      !lastCompletedAt ||
+      now - Date.parse(lastCompletedAt) >= SILENCE_MS)
+  );
+}
+
+async function queryLatestCompletions(
+  context: QueryContext,
+  now: number,
+  handlers: AttentionHandler[],
+) {
+  const quiet = handlers
+    .filter((handler) => isQuiet(handler, now))
+    .sort(
+      (a, b) => b.due + b.running - (a.due + a.running) || compareTargets(a, b),
+    )
+    .slice(0, MAX_QUIET_HANDLERS);
+  const latestCompletions = await Promise.all(
+    quiet.map(async ({ service, handler }) => {
+      const { rows } = (await context.query(
+        `SELECT COUNT(1) AS count, MIN(transitioned_at) AS first_at, MAX(transitioned_at) AS last_at, MAX(attempt_ms) AS longest_attempt_ms
+          FROM (
+            SELECT transitioned_at, CAST(transitioned_at AS BIGINT) - CAST(latest_attempt_at AS BIGINT) AS attempt_ms
+            FROM sys_vqueue_entry_status
+            WHERE stage = 'finished' AND entry_kind = 'invocation' AND status IN ('succeeded', 'failed')
+              AND target_service_name = ${sqlString(service)}
+              AND target_handler_name ${handler === undefined ? 'IS NULL' : `= ${sqlString(handler)}`}
+              AND transitioned_at >= ${isoDate(now - DAY_MS)}
+            ORDER BY transitioned_at DESC LIMIT ${MAX_LATEST_COMPLETIONS}
+          )`,
+        'invocations-v2/attention-latest-completions',
+      )) as { rows: Row[] };
+      const [row] = rows;
+      const firstAt = dateValue(row?.first_at);
+      const lastAt = dateValue(row?.last_at);
+      if (!row || !firstAt || !lastAt) return undefined;
+      return {
+        count: countValue(row.count),
+        firstAt,
+        lastAt,
+        longestAttemptMs: Math.max(0, countValue(row.longest_attempt_ms)),
+      };
+    }),
+  );
+  return new Map(
+    quiet.map((handler, index) => [
+      targetKey(handler),
+      latestCompletions[index],
+    ]),
+  );
 }
 
 function buildHandlers(stats: Row[], running: Row[], completions: Row[]) {
@@ -513,20 +573,22 @@ export async function attentionInvocationsV2(
     }
   }
   const statsResult = check('stats', queryHandlerStats(this));
-  const completionsResult = statsResult.then(async (stats) => {
-    const retained = stats
+  const retainedResult = statsResult.then((stats) =>
+    stats
       ?.filter(({ status }) =>
         ['succeeded', 'failed', 'cancelled', 'killed'].includes(String(status)),
       )
-      .reduce((sum, { count }) => sum + countValue(count), 0);
-    return check(
+      .reduce((sum, { count }) => sum + countValue(count), 0),
+  );
+  const completionsResult = retainedResult.then((retained) =>
+    check(
       'completions',
       getCompletionWindow(this, now, retained).then(async (window) => ({
         window,
         rows: await queryCompletions(this, now, window),
       })),
-    );
-  });
+    ),
+  );
   const [problems, fastRetries, running, stats, completions, deployments] =
     await Promise.all([
       check('problems', queryProblems(this, now)),
@@ -541,7 +603,15 @@ export async function attentionInvocationsV2(
     running ?? [],
     completions?.rows ?? [],
   );
-  const [journalErrors, completionFailures] = await Promise.all([
+  const [
+    retainedCompletions,
+    latestCompletions,
+    journalErrors,
+    completionFailures,
+  ] = await Promise.all([
+    retainedResult,
+    completions &&
+      check('completions', queryLatestCompletions(this, now, handlers)),
     check('errors', queryJournalErrors(this, selectSampleIds(problems ?? []))),
     check(
       'errors',
@@ -567,9 +637,16 @@ export async function attentionInvocationsV2(
       completedSince: new Date(now - completions.window).toISOString(),
     }),
     groups,
+    ...(retainedCompletions !== undefined && { retainedCompletions }),
     ...(fastRetries && { retryingWithoutBackoff: fastRetries.total }),
     handlers: handlers
-      .map((handler) => withCauses(handler, completionFailures))
+      .map((handler) => {
+        const latest = latestCompletions?.get(targetKey(handler));
+        return {
+          ...withCauses(handler, completionFailures),
+          ...(latest && { latestCompletions: latest }),
+        };
+      })
       .sort(compareTargets),
     deployments: (deployments ?? []).filter(
       ({ service, isRegistered }) =>

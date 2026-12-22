@@ -47,6 +47,7 @@ type ProblemLink =
   | {
       type: 'invocations';
       status: string | string[];
+      anyHandler?: boolean;
       sortField?: string;
       completedBetween?: { start: string; end: string };
     };
@@ -77,13 +78,15 @@ const MINUTE_MS = 60_000;
 const LONG_WAIT_MS = 5 * MINUTE_MS;
 const CAPACITY_WAIT_MS = MINUTE_MS;
 const SILENCE_MS = 5 * MINUTE_MS;
-const UNKNOWN_PACE_MS = 15 * MINUTE_MS;
+const STEADY_WORK_MS = 15 * MINUTE_MS;
+const DAY_MS = 24 * 60 * MINUTE_MS;
 const NEARLY_ALL = 0.9;
 const FULL_WINDOW_MS = 60 * MINUTE_MS;
 const USUAL_RUN_MS = 3 * MINUTE_MS;
 const BLIP_MS = MINUTE_MS;
 const BLIP_COUNT = 5;
 const MIN_HISTORY = 20;
+const MAX_PACE_SAMPLE = 100;
 
 const SEVERITIES: Record<ProblemSeverity, number> = {
   high: 0,
@@ -293,10 +296,15 @@ function getDeploymentSides(
     side.affected += affected;
     side.total += affected + (byStatus.succeeded ?? 0);
   }
+  const affected = latest.affected + earlier.affected;
   const isFromOtherHandlers =
-    earlier.affected > 0 &&
-    count < (latest.affected + earlier.affected) * NEARLY_ALL;
-  if (isFromOtherHandlers || latest.affected < 3 || earlier.total < MIN_HISTORY)
+    earlier.affected > 0 && count < affected * NEARLY_ALL;
+  if (
+    isFromOtherHandlers ||
+    affected < count * NEARLY_ALL ||
+    latest.affected < 3 ||
+    earlier.total < MIN_HISTORY
+  )
     return undefined;
   const rate = latest.affected / latest.total;
   const earlierRate = earlier.affected / earlier.total;
@@ -424,12 +432,13 @@ function getFailureChange(handler: AttentionHandler) {
       : undefined;
   const expected = (earlierRate ?? 0) * completed;
   const isRaised =
-    (failed >= 5 || (failed >= 3 && rate >= 0.5)) &&
-    (earlierRate === undefined
-      ? rate >= 0.1
-      : rate >= earlierRate * 2 &&
-        rate - earlierRate >= 0.02 &&
-        failed >= expected + 3 * Math.sqrt(expected));
+    (failed >= 3 && rate >= 0.5) ||
+    (failed >= 5 &&
+      (earlierRate === undefined
+        ? rate >= 0.1
+        : rate >= earlierRate * 2 &&
+          rate - earlierRate >= 0.02 &&
+          failed >= expected + 3 * Math.sqrt(expected)));
   return { rate, earlierRate, isRaised };
 }
 
@@ -519,35 +528,52 @@ export function coversLastHour(since: string | undefined, asOf: string) {
   return isOlderThan(since, FULL_WINDOW_MS, asOf);
 }
 
+function getLatestCompletions({
+  latestCompletions,
+  completed,
+  firstCompletedAt,
+  lastCompletedAt,
+}: AttentionHandler) {
+  if (latestCompletions) return latestCompletions;
+  return lastCompletedAt
+    ? {
+        count: completed,
+        firstAt: firstCompletedAt ?? lastCompletedAt,
+        lastAt: lastCompletedAt,
+        longestAttemptMs: 0,
+      }
+    : undefined;
+}
+
 function getSilence(
   handler: AttentionHandler,
   pendingSince: string | undefined,
   { completedSince, asOf }: Attention,
 ) {
-  if (!completedSince || !isOlderThan(pendingSince, SILENCE_MS, asOf))
-    return undefined;
-  const { due, running, completed, firstCompletedAt, lastCompletedAt } =
-    handler;
-  if (!lastCompletedAt) {
+  if (!completedSince) return undefined;
+  const { due, running } = handler;
+  const latest = getLatestCompletions(handler);
+  if (!latest)
     return coversLastHour(completedSince, asOf) &&
-      isOlderThan(pendingSince, UNKNOWN_PACE_MS, asOf) &&
+      isOlderThan(pendingSince, STEADY_WORK_MS, asOf) &&
       handler.retainedCompleted >= MIN_HISTORY &&
       due >= 5
-      ? { silence: undefined, lastCompletedAt: undefined }
+      ? { lastCompletedAt: undefined }
       : undefined;
-  }
-  const silence = getAge(lastCompletedAt, asOf) ?? 0;
-  const active = Math.max(
-    MINUTE_MS,
-    Date.parse(lastCompletedAt) -
-      Date.parse(firstCompletedAt ?? lastCompletedAt),
-  );
-  const expected = (completed / active) * silence;
+  const { count, firstAt, lastAt, longestAttemptMs } = latest;
+  const silence = getAge(lastAt, asOf) ?? 0;
+  const active = Math.max(MINUTE_MS, Date.parse(lastAt) - Date.parse(firstAt));
+  const pace = count / active;
   return silence >= SILENCE_MS &&
-    completed >= MIN_HISTORY &&
-    expected >= MIN_HISTORY &&
-    due + running >= expected / 2
-    ? { silence, lastCompletedAt }
+    isOlderThan(
+      pendingSince,
+      Math.max(SILENCE_MS, longestAttemptMs * 2),
+      asOf,
+    ) &&
+    count >= MIN_HISTORY &&
+    pace * silence >= MIN_HISTORY &&
+    due + running >= Math.min(pace * silence, count, MAX_PACE_SAMPLE) / 2
+    ? { lastCompletedAt: lastAt }
     : undefined;
 }
 
@@ -573,6 +599,7 @@ function addStoppedHandlers(
     }),
   );
   const absorbed = new Map<Problem, string[]>();
+  const dueOfStopped = new Map<string, number>();
   for (const item of attention.handlers) {
     const wait = waits.get(item.service);
     const handler = {
@@ -604,6 +631,7 @@ function addStoppedHandlers(
       absorbed.set(cause, [...(absorbed.get(cause) ?? []), title]);
       continue;
     }
+    dueOfStopped.set(key, due);
     problems.push({
       id: `stopped ${key}`,
       kind: 'stopped',
@@ -617,7 +645,9 @@ function addStoppedHandlers(
           .filter(Boolean)
           .join(', '),
         ...(stopped.lastCompletedAt
-          ? [`${formatNumber(handler.completed)} completed before that`]
+          ? [
+              `${formatNumber(Math.max(handler.completed, handler.retainedCompleted))} completed before that`,
+            ]
           : []),
       ],
       count: due + running,
@@ -641,6 +671,7 @@ function addStoppedHandlers(
         : `${plural(titles.length, 'handler')} stopped completing`,
     );
   }
+  return dueOfStopped;
 }
 
 function getDeploymentProblems(attention: Attention): Problem[] {
@@ -777,10 +808,13 @@ function addHeldKeys(
             ? { type: 'invocation', id: largest.holder.id }
             : isSingle && largest.queueId
               ? { type: 'queue', id: largest.queueId }
-              : {
-                  type: 'invocations',
-                  status: isBlocked && holder ? holder.status : INBOX_STATUSES,
-                },
+              : isBlocked && holder
+                ? { type: 'invocations', status: holder.status }
+                : {
+                    type: 'invocations',
+                    status: INBOX_STATUSES,
+                    anyHandler: true,
+                  },
       });
     }
   }
@@ -922,6 +956,7 @@ function addWaits(
   problems: Problem[],
   waiting: Waiting,
   attention: Attention | undefined,
+  dueOfStopped: ReadonlyMap<string, number>,
 ) {
   const waits = waiting.services.flatMap(({ service, blocked }) =>
     blocked.map((wait): ServiceWait => ({ ...wait, service })),
@@ -942,15 +977,10 @@ function addWaits(
     attention,
   );
   addQueueWaits(problems, waits.filter(isLimit), waiting, 'limit');
-  const stopped = new Set(
-    problems
-      .filter(({ kind }) => kind === 'stopped')
-      .flatMap(({ targets }) => targets.map(targetKey)),
-  );
   const isExplained = ({ service, invocations }: ServiceWait) =>
     sum(attention?.handlers ?? [], (handler) =>
-      handler.service === service && stopped.has(targetKey(handler))
-        ? handler.due
+      handler.service === service
+        ? (dueOfStopped.get(targetKey(handler)) ?? 0)
         : 0,
     ) >=
     invocations * NEARLY_ALL;
@@ -966,10 +996,23 @@ function addWaits(
 }
 
 function isUnusuallyLong(
-  { runningLong, running, completed }: AttentionHandler,
+  {
+    runningLong,
+    runningSince,
+    running,
+    completed,
+    latestCompletions,
+  }: AttentionHandler,
   { completedSince, asOf }: Attention,
 ) {
-  if (!runningLong || !completedSince || completed < MIN_HISTORY) return false;
+  if (!runningLong) return false;
+  if (isOlderThan(runningSince, DAY_MS, asOf)) return true;
+  if (latestCompletions)
+    return (
+      latestCompletions.count >= MIN_HISTORY &&
+      isOlderThan(runningSince, latestCompletions.longestAttemptMs * 2, asOf)
+    );
+  if (!completedSince || completed < MIN_HISTORY) return false;
   const window = getAge(completedSince, asOf) ?? 0;
   return (running * window) / completed <= USUAL_RUN_MS;
 }
@@ -998,7 +1041,15 @@ function getLongRunningProblems(
         title: 'Running for 15 minutes or more',
         details: [
           `${formatNumber(count)} of ${formatNumber(handler.running)} running`,
-          `${formatNumber(handler.completed)} others completed in the last ${formatWindow(attention)}`,
+          ...(handler.completed > 0
+            ? [
+                `${formatNumber(handler.completed)} others completed in the last ${formatWindow(attention)}`,
+              ]
+            : handler.latestCompletions
+              ? [
+                  `last completion ${formatAge(handler.latestCompletions.lastAt, attention.asOf)} ago`,
+                ]
+              : []),
         ],
         count,
         blocked: 0,
@@ -1037,9 +1088,11 @@ export function getProblems(sources: ProblemSources): Problem[] {
       ...getCompletionProblems(sources, attention),
       ...getDeploymentProblems(attention),
     );
-    addStoppedHandlers(problems, attention, waiting);
   }
-  if (waiting) addWaits(problems, waiting, attention);
+  const dueOfStopped = attention
+    ? addStoppedHandlers(problems, attention, waiting)
+    : new Map<string, number>();
+  if (waiting) addWaits(problems, waiting, attention, dueOfStopped);
   if (attention) problems.push(...getLongRunningProblems(attention, problems));
   return problems.sort(compareProblems);
 }
@@ -1073,7 +1126,7 @@ export function getProblemHref(
     },
   ];
   const named = handlers.filter((handler) => handler !== undefined);
-  if (named.length > 0 && named.length === handlers.length)
+  if (!link.anyHandler && named.length > 0 && named.length === handlers.length)
     filters.push({
       type: 'STRING_LIST',
       field: 'target_handler_name',

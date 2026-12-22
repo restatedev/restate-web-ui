@@ -26,7 +26,8 @@ export function useCompletedTimeline({
 }) {
   const [selectedRange, setRange] = useState<CompletedTimelineRange>();
   const [isWidened, setIsWidened] = useState(false);
-  const range = selectedRange ?? (isWidened ? 'P1D' : 'PT1H');
+  const canWiden = retained <= MAX_WIDENED_COMPLETIONS;
+  const range = selectedRange ?? (isWidened && canWiden ? 'P1D' : 'PT1H');
   const end = getCompletedTimelineEnd(range, Date.parse(asOf));
   const window = useMemo(
     () => getCompletedTimelineWindow(range, end),
@@ -60,10 +61,11 @@ export function useCompletedTimeline({
   const totals = useMemo(() => sumCompletedTimeline(rows), [rows]);
   if (
     data &&
+    !query.isPlaceholderData &&
     totals.total === 0 &&
     !selectedRange &&
     !isWidened &&
-    retained <= MAX_WIDENED_COMPLETIONS
+    canWiden
   )
     setIsWidened(true);
 

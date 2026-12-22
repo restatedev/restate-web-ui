@@ -835,6 +835,36 @@ describe('getProblems', () => {
       });
     });
 
+    it('blames no deployment when most of the invocations have none', () => {
+      const details = (paused: number) =>
+        rows({
+          latestDeployments: new Map([['Orders', 'dp_new']]),
+          attention: attention({
+            groups: [group('paused', 'Orders/confirm', 100)],
+            deployments: [
+              {
+                id: 'dp_new',
+                service: 'Orders',
+                isRegistered: true,
+                byStatus: { paused },
+              },
+              {
+                id: 'dp_old',
+                service: 'Orders',
+                isRegistered: true,
+                byStatus: { succeeded: 100 },
+              },
+            ],
+          }),
+        })[0]?.details;
+
+      expect(details(3)).toEqual(['All paused in the last hour']);
+      expect(details(100)).toEqual([
+        'All paused in the last hour',
+        'only on the latest deployment',
+      ]);
+    });
+
     it('compares deployments only for the handler behind the failures', () => {
       const failing = rows({
         latestDeployments: new Map([['Emails', 'dp_2']]),
@@ -1030,7 +1060,7 @@ describe('getProblems', () => {
           kind: 'stopped',
           severity: 'high',
           title: 'No completions for 10m',
-          details: ['90 running', '500 completed before that'],
+          details: ['90 running', '5,000 completed before that'],
           count: 90,
           targets: ['Shipments/dispatch'],
         },
@@ -1180,6 +1210,192 @@ describe('getProblems', () => {
         }).map(({ kind }) => kind),
       ).toEqual(['waiting']);
     });
+  });
+
+  describe('problems that last', () => {
+    const DAY = 24 * 60;
+    const spent = [10, 45, 66, 3 * 60, 12 * 60, 23 * 60];
+
+    const hung = (minutes: number, overrides: Partial<Handler> = {}) => {
+      const inWindow = minutes < 60;
+      const isRetained = minutes < DAY;
+      return attention({
+        handlers: [
+          handler('Shipments/dispatch', {
+            running: 400,
+            runningLong: minutes >= 15 ? 400 : 0,
+            runningSince: ago(minutes),
+            completed: inWindow ? 300 : 0,
+            retainedCompleted: isRetained ? 300 : 0,
+            ...(inWindow && {
+              firstCompletedAt: ago(minutes + 10),
+              lastCompletedAt: ago(minutes),
+            }),
+            ...(isRetained && {
+              latestCompletions: {
+                count: 100,
+                firstAt: ago(minutes + 5),
+                lastAt: ago(minutes),
+                longestAttemptMs: 2_000,
+              },
+            }),
+            ...overrides,
+          }),
+        ],
+      });
+    };
+
+    it.each(spent)(
+      'keeps a hung handler on top %i minutes after it stopped',
+      (minutes) => {
+        expect(rows({ attention: hung(minutes) })).toMatchObject([
+          {
+            kind: 'stopped',
+            severity: 'high',
+            details: ['400 running', '300 completed before that'],
+            count: 400,
+          },
+        ]);
+      },
+    );
+
+    it('notices a hung handler with less waiting than it used to complete', () => {
+      const kinds = (running: number) =>
+        rows({
+          attention: hung(45, { running, completed: 30_000 }),
+        }).map(({ kind }) => kind);
+
+      expect(kinds(50)).toEqual(['stopped']);
+      expect(kinds(49)).toEqual(['running-long']);
+    });
+
+    it('still shows the hung invocations when no completion is retained', () => {
+      expect(rows({ attention: hung(DAY + 60) })).toMatchObject([
+        {
+          kind: 'running-long',
+          severity: 'medium',
+          details: ['400 of 400 running'],
+          count: 400,
+        },
+      ]);
+    });
+
+    it('keeps showing a few hung invocations after calls stopped arriving', () => {
+      expect(
+        rows({
+          attention: hung(3 * 60, { running: 3, runningLong: 3 }),
+        }),
+      ).toMatchObject([
+        {
+          kind: 'running-long',
+          details: ['3 of 3 running', 'last completion 3h ago'],
+        },
+      ]);
+    });
+
+    it('stays silent about work that always takes long', () => {
+      const batch = (minutes: number) =>
+        rows({
+          attention: hung(minutes, {
+            latestCompletions: {
+              count: 100,
+              firstAt: ago(minutes + 1),
+              lastAt: ago(minutes),
+              longestAttemptMs: 60 * 60_000,
+            },
+          }),
+        });
+
+      expect(batch(45)).toEqual([]);
+      expect(batch(100)).toEqual([]);
+      expect(batch(130)).toHaveLength(1);
+    });
+
+    it.each(spent)(
+      'keeps an outage on top %i minutes after it started',
+      (minutes) => {
+        const perMinute = 40;
+        const failed = Math.min(60, minutes) * perMinute;
+        expect(
+          rows({
+            attention: attention({
+              handlers: [
+                handler('Emails/send', {
+                  completed: 60 * perMinute,
+                  failed,
+                  retainedCompleted: DAY * perMinute,
+                  retainedFailed: minutes * perMinute,
+                  causes: [cause('locale is undefined')],
+                }),
+              ],
+            }),
+          }),
+        ).toMatchObject([{ kind: 'failing', severity: 'high', count: failed }]);
+      },
+    );
+  });
+
+  it('keeps unexplained waiting work next to a stopped handler and a held key', () => {
+    const sources = (due: number) => ({
+      attention: attention({
+        handlers: [
+          handler('Cart/add', {
+            running: 90,
+            runningSince: ago(20),
+            due,
+            completed: 100,
+            retainedCompleted: 100,
+            firstCompletedAt: ago(40),
+            lastCompletedAt: ago(20),
+          }),
+          handler('Cart/clear', { due: 200 - due }),
+        ],
+      }),
+      waiting: waitingFor({
+        Cart: [
+          {
+            invocations: 100,
+            holder: holder('Cart/add', 'running'),
+            example: lock('Cart/1'),
+          },
+          { blockedOn: 'unknown', invocations: 100 },
+        ],
+      }),
+    });
+    const counts = (due: number) =>
+      rows(sources(due))
+        .map(({ kind, count }) => [kind, count])
+        .sort();
+
+    expect(counts(100)).toEqual([
+      ['key', 100],
+      ['stopped', 90],
+      ['waiting', 100],
+    ]);
+    expect(counts(200)).toEqual([
+      ['key', 100],
+      ['stopped', 190],
+    ]);
+  });
+
+  it('opens the waiting invocations of moving queues, not those of the lock holders', () => {
+    const [problem] = getProblems({
+      waiting: waitingFor({
+        Inventory: ['a', 'b'].map((key) => ({
+          invocations: 106,
+          queueId: `vq_${key}`,
+          holder: holder('Inventory/recount', 'running', ago(1)),
+          example: lock(`Inventory/${key}`),
+        })),
+      }),
+    });
+
+    expect(problem?.title).toBe('Long queues for 2 keys');
+    expect(filters(problem)).toMatchObject({
+      target_service_name: ['Inventory'],
+      status: ['new', 'scheduled', 'ready', 'yielded'],
+    });
+    expect(filters(problem)).not.toHaveProperty('target_handler_name');
   });
 
   it('shows long runs only for handlers that usually finish quickly', () => {
