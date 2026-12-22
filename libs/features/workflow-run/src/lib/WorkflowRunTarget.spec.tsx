@@ -28,4 +28,20 @@ describe('WorkflowRunTarget', () => {
     expect(chevron?.getAttribute('class')).toContain('-mr-1');
     expect(chevron?.getAttribute('class')).not.toContain('group-hover');
   });
+
+  it('keeps the end of a long workflow ID', () => {
+    render(
+      <MemoryRouter>
+        <WorkflowRunTarget
+          identity={{
+            service: 'Checkout',
+            id: '7714f07a-5fce-46d5-979e-a6ba8b655411',
+          }}
+          density="tight"
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('55411')).toBeTruthy();
+  });
 });

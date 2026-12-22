@@ -289,6 +289,7 @@ export function findJournalProblems(
     }
   });
   const inheritedRetryRows = new Set<number>();
+  const childRetryRows = new Set<number>();
   const unmatchedRetryInvocations = new Set<string>();
   const pausedRows = new Set<number>();
   const commandIndexesByInvocation = new Map<string, Set<number>>();
@@ -308,6 +309,7 @@ export function findJournalProblems(
     const index = rowByChildId.get(invocationId);
     if (index !== undefined) {
       inheritedRetryRows.add(index);
+      childRetryRows.add(index);
       kindByRow.set(index, inheritRetry(kindByRow.get(index)));
     }
   };
@@ -346,6 +348,7 @@ export function findJournalProblems(
     kindByRow,
     childRowIndexes,
     inheritedRetryRows,
+    childRetryRows,
     unmatchedRetryInvocations,
     pausedRows,
   };
@@ -483,28 +486,68 @@ export interface ProblemStats {
   retrying: number;
   paused: number;
   recovered: number;
+  unrecovered: number;
   waiting: number;
   stuckInputStatus?: string;
+}
+
+function hasResultAfterRetries(
+  row: CombinedJournalEntry,
+  retried: ReadonlyMap<string, PastRetries>,
+) {
+  const { entry } = row;
+  if (entry?.category !== 'command' || entry.isPending || !entry.end) {
+    return false;
+  }
+  const lastError = retried.get(getRetryKey(row) ?? '')?.events.at(-1)?.start;
+  return (
+    lastError !== undefined &&
+    new Date(entry.end).getTime() > new Date(lastError).getTime()
+  );
 }
 
 export function getRecoveredRows(
   kindByRow: ReadonlyMap<number, ProblemKind>,
   rows: CombinedJournalEntry[],
-  inheritedRetryRows?: ReadonlySet<number>,
+  retried: ReadonlyMap<string, PastRetries>,
+  completedInvocationIds: ReadonlySet<string>,
+  journalProblems?: {
+    inheritedRetryRows: ReadonlySet<number>;
+    childRetryRows: ReadonlySet<number>;
+  },
 ) {
   const recovered = new Set<number>();
   kindByRow.forEach((kind, index) => {
-    const entry = rows[index]?.entry;
-    if (
-      kind === 'retried' &&
-      entry &&
-      !entry.isRetrying &&
-      (!entry.isPending || inheritedRetryRows?.has(index))
-    ) {
+    const row = rows[index];
+    if (kind !== 'retried' || !row?.entry) {
+      return;
+    }
+    const { isRetrying, isPending } = row.entry;
+    const isCompleted = completedInvocationIds.has(row.invocationId);
+    const pendingRecovered = isCompleted
+      ? journalProblems?.childRetryRows
+      : journalProblems?.inheritedRetryRows;
+    const isRecovered = isRetrying
+      ? isCompleted && hasResultAfterRetries(row, retried)
+      : !isPending || pendingRecovered?.has(index);
+    if (isRecovered) {
       recovered.add(index);
     }
   });
   return recovered;
+}
+
+export function getRetriedTone(
+  row: CombinedJournalEntry | undefined,
+  isRecovered: boolean,
+  completedInvocationIds: ReadonlySet<string>,
+): ProblemTone {
+  if (isRecovered) {
+    return 'neutral';
+  }
+  return row && completedInvocationIds.has(row.invocationId)
+    ? 'unrecovered'
+    : 'warning';
 }
 
 export function getProblemStats(
@@ -512,6 +555,7 @@ export function getProblemStats(
   rows: CombinedJournalEntry[],
   childStatuses: ChildStatuses,
   recoveredRows: ReadonlySet<number>,
+  completedInvocationIds: ReadonlySet<string>,
 ): ProblemStats {
   const stats: ProblemStats = {
     failed: 0,
@@ -521,6 +565,7 @@ export function getProblemStats(
     retrying: 0,
     paused: 0,
     recovered: 0,
+    unrecovered: 0,
     waiting: 0,
   };
   kindByRow.forEach((kind, index) => {
@@ -531,8 +576,15 @@ export function getProblemStats(
     } else if (kind === 'paused') {
       stats.paused += 1;
     } else if (kind === 'retried') {
-      if (recoveredRows.has(index)) {
+      const tone = getRetriedTone(
+        rows[index],
+        recoveredRows.has(index),
+        completedInvocationIds,
+      );
+      if (tone === 'neutral') {
         stats.recovered += 1;
+      } else if (tone === 'unrecovered') {
+        stats.unrecovered += 1;
       } else {
         stats.retrying += 1;
       }

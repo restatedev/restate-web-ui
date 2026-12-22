@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -13,52 +14,57 @@ import { showSuccessNotification } from '@restate/ui-notification';
 import { HoverTooltip } from '@restate/ui-tooltip';
 import { formatNumber } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
+import {
+  createRecordHeight,
+  HeightResizer,
+  type RecordHeight,
+} from './ConsoleHeight';
 import { RowHighlight } from './Results';
-import { FieldValue } from './FieldValue';
-import { textButtonStyles } from './RunControls';
+import { FieldValue, INVOCATION_ID } from './FieldValue';
 import type { RunOutcome } from './run';
 
 const EXIT_MS = 140;
 const RESULTS_AREA = '[data-console-results-area]';
+const RECORD_SPACE = '--record-space';
 const FILTER_FROM = 13;
-const INVOCATION_ID = /^inv_[0-9A-Za-z]+$/;
 const RECORD_OPEN = 'data-record-open';
 
 const styles = tv({
   slots: {
-    root: 'absolute inset-x-0 bottom-0 z-20 flex h-[max(100%,min(28rem,52dvh))] flex-col overflow-hidden rounded-t-xl border-x border-t border-default bg-surface shadow-[0_-12px_32px_-20px_--theme(--box-shadow-color-default/30%)] outline-none',
-    head: 'flex h-11 shrink-0 items-center gap-1 border-b border-default bg-subtle pr-2 pl-2',
-    title: 'ml-1.5 text-sm font-medium text-primary tabular-nums',
+    root: '@container/record pointer-events-auto absolute inset-x-0 bottom-0 z-20 flex h-[var(--record-height,min(28rem,52dvh))] max-h-[85dvh] flex-col rounded-t-xl border-x border-t border-default bg-surface shadow-[0_-12px_32px_-20px_--theme(--box-shadow-color-default/30%)] transition-none outline-none',
+    head: 'flex h-11 shrink-0 items-center gap-1 rounded-t-[calc(var(--radius-xl)-1px)] border-b border-default bg-subtle pr-2 pl-3',
+    title:
+      'ml-1.5 shrink-0 text-sm font-medium whitespace-nowrap text-primary tabular-nums',
     total: 'font-normal text-muted',
-    spacer: 'flex-1',
+    spacer: 'min-w-0 flex-1',
+    copy: 'ml-2 shrink-0 whitespace-nowrap',
     body: 'min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-2',
-    filters:
-      'sticky top-0 z-10 flex flex-wrap items-center gap-x-4 gap-y-2 bg-surface px-2 pt-2 pb-1.5',
     filterField:
-      'flex h-7 w-64 max-w-full min-w-0 shrink-0 items-center rounded-lg border-[0.5px] border-tint-subtle bg-tint-subtle text-primary shadow-[inset_0_1px_0px_0px_--theme(--box-shadow-color-default/3%)] has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus',
+      'mx-1.5 flex h-7 w-52 min-w-0 shrink items-center rounded-lg border-[0.5px] border-tint-subtle bg-tint-subtle text-primary shadow-[inset_0_1px_0px_0px_--theme(--box-shadow-color-default/3%)] has-[input[data-focused=true]]:border-accent-strong has-[input[data-focused=true]]:ring-1 has-[input[data-focused=true]]:ring-focus',
     filterIcon: 'ml-2 h-3.5 w-3.5 shrink-0 text-muted',
     filterInput:
-      'h-6.5 min-h-6.5 w-full min-w-0 border-0 bg-transparent py-0.5 pr-1 pl-1.5 text-0.5xs text-current shadow-none outline-none placeholder:text-muted focus:border-0 focus:ring-0 focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden',
+      'h-6.5 min-h-6.5 w-full min-w-0 border-0 bg-transparent py-0.5 pr-1 pl-1.5 text-0.5xs text-ellipsis text-current shadow-none outline-none placeholder:text-muted focus:border-0 focus:ring-0 focus:outline-none [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden',
     filterClear:
       'mr-0.5 flex h-5 w-5 shrink-0 rounded-md p-0 text-subtle shadow-none hover:bg-muted hover:text-tertiary pressed:bg-emphasis',
     fields:
-      'grid grid-cols-[minmax(7rem,max-content)_minmax(0,1fr)_auto] gap-x-6 pt-1',
+      'grid grid-cols-[minmax(7rem,max-content)_minmax(0,1fr)_auto] gap-x-6 pt-1 @max-lg/record:grid-cols-[minmax(0,1fr)_auto] @max-lg/record:gap-x-2',
     field:
-      'group col-span-3 grid grid-cols-subgrid items-baseline rounded-lg px-2 hover:bg-tint-subtle',
-    name: 'max-w-56 py-1.5 font-mono text-2xs leading-5 [overflow-wrap:anywhere] text-muted',
+      'group col-span-full grid grid-cols-subgrid items-baseline rounded-lg px-2 hover:bg-tint-subtle',
+    name: 'max-w-56 py-1.5 font-mono text-2xs leading-5 [overflow-wrap:anywhere] text-muted @max-lg/record:col-span-full @max-lg/record:max-w-none @max-lg/record:pb-0',
     value:
-      'min-w-0 py-1.5 text-xs leading-5 [overflow-wrap:anywhere] text-primary',
+      'min-w-0 py-1.5 text-xs leading-5 [overflow-wrap:anywhere] text-primary @max-lg/record:pt-0',
     actions:
       'flex items-center gap-0.5 self-start justify-self-end pt-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
-    none: 'col-span-3 px-2 py-3 text-xs text-muted',
+    none: 'col-span-full px-2 py-3 text-xs text-muted',
   },
   variants: {
+    hasFilters: { true: { total: '@max-md/record:hidden' }, false: {} },
     isClosing: {
       true: {
-        root: 'duration-150 ease-in animate-out fade-out fill-mode-forwards slide-out-to-bottom-4',
+        root: 'origin-bottom duration-150 ease-in animate-out fade-out fill-mode-forwards zoom-out-[0.98]',
       },
       false: {
-        root: 'duration-200 ease-out animate-in fade-in slide-in-from-bottom-8',
+        root: 'origin-bottom duration-200 ease-out animate-in fade-in zoom-in-[0.98]',
       },
     },
   },
@@ -79,6 +85,11 @@ export function createRecordStore() {
   };
   return {
     get: () => current,
+    isOpen: (outcome: RunOutcome, index: number) =>
+      current !== null &&
+      !current.isClosing &&
+      current.outcome === outcome &&
+      current.index === index,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
@@ -123,28 +134,27 @@ function reserveSpace(panel: HTMLElement) {
   const area = document.querySelector<HTMLElement>(RESULTS_AREA);
   if (!(dock instanceof HTMLElement) || !area) return;
   const extra = Math.max(0, panel.offsetHeight - dock.offsetHeight);
-  area.style.paddingBottom = `${extra}px`;
+  area.style.setProperty(RECORD_SPACE, `${extra}px`);
 }
 
 function releaseSpace() {
   const area = document.querySelector<HTMLElement>(RESULTS_AREA);
-  if (!area?.style.paddingBottom) return;
-  const extra = parseFloat(area.style.paddingBottom) || 0;
+  if (!area) return;
+  const extra = parseFloat(area.style.getPropertyValue(RECORD_SPACE)) || 0;
   const below =
     document.documentElement.scrollHeight -
     (window.scrollY + window.innerHeight);
-  if (below >= extra) area.style.paddingBottom = '';
+  if (below >= extra) area.style.removeProperty(RECORD_SPACE);
 }
 
-function revealRow(index: number, panel: HTMLElement, smooth: boolean) {
+export function revealRow(index: number, above: number, smooth: boolean) {
   const row = document.querySelector(`[data-console-row="${index}"]`);
-  const dock = panel.offsetParent;
-  if (!row || !dock) return;
+  if (!row) return;
   const rect = row.getBoundingClientRect();
   const header = document.querySelector(
     '[data-console-results] [role="columnheader"]',
   );
-  const bottom = dock.getBoundingClientRect().bottom - panel.offsetHeight - 8;
+  const bottom = above - 8;
   const top = (header?.getBoundingClientRect().bottom ?? 0) + 8;
   const delta =
     rect.bottom > bottom
@@ -155,6 +165,13 @@ function revealRow(index: number, panel: HTMLElement, smooth: boolean) {
   if (delta !== 0) {
     window.scrollBy({ top: delta, behavior: smooth ? 'smooth' : 'instant' });
   }
+}
+
+function getPanelTop(panel: HTMLElement) {
+  const dock = panel.offsetParent;
+  return dock
+    ? dock.getBoundingClientRect().bottom - panel.offsetHeight
+    : window.innerHeight;
 }
 
 function isEmptyValue(value: unknown) {
@@ -210,6 +227,7 @@ function RecordPanel({
   outcome,
   index,
   isClosing,
+  height,
   onIndex,
   onClose,
   onQuery,
@@ -217,10 +235,12 @@ function RecordPanel({
   outcome: RunOutcome;
   index: number;
   isClosing: boolean;
+  height: RecordHeight;
   onIndex: (index: number, isKeyboard?: boolean) => void;
   onClose: () => void;
   onQuery?: (sql: string) => void;
 }) {
+  const id = useId();
   const ref = useRef<HTMLElement>(null);
   const isFirst = useRef(true);
   const [filter, setFilter] = useState('');
@@ -284,8 +304,18 @@ function RecordPanel({
   useLayoutEffect(() => {
     const panel = ref.current;
     if (!panel) return;
+    height.attach(panel, () => {
+      reserveSpace(panel);
+      revealRow(latest.current.index, getPanelTop(panel), false);
+    });
+    return () => height.attach(null);
+  }, [height]);
+
+  useLayoutEffect(() => {
+    const panel = ref.current;
+    if (!panel) return;
     if (isFirst.current) reserveSpace(panel);
-    revealRow(index, panel, isFirst.current);
+    revealRow(index, getPanelTop(panel), isFirst.current);
     isFirst.current = false;
   }, [index]);
 
@@ -299,11 +329,36 @@ function RecordPanel({
   return (
     <section
       ref={ref}
+      id={id}
       tabIndex={-1}
       className={s.root()}
       aria-label={`Row ${index + 1} of ${count}`}
     >
+      <HeightResizer
+        height={height}
+        controls={id}
+        isRounded
+        aria-label="Resize the row"
+      />
       <div className={s.head()}>
+        <HoverTooltip content="Close (Esc)">
+          <Button
+            variant="icon"
+            size="sm"
+            aria-label="Close row"
+            onClick={onClose}
+          >
+            <Icon name={IconName.X} size="sm" />
+          </Button>
+        </HoverTooltip>
+        <h2 className={s.title()}>
+          Row {formatNumber(index + 1)}{' '}
+          <span className={s.total({ hasFilters })}>
+            of {formatNumber(count)}
+          </span>
+        </h2>
+        <span className={s.spacer()} />
+        {hasFilters && <FieldFilter value={filter} onChange={setFilter} />}
         <HoverTooltip content="Previous row (↑)">
           <Button
             variant="icon"
@@ -326,14 +381,10 @@ function RecordPanel({
             <Icon name={IconName.ChevronDown} size="sm" />
           </Button>
         </HoverTooltip>
-        <h2 className={s.title()}>
-          Row {formatNumber(index + 1)}{' '}
-          <span className={s.total()}>of {formatNumber(count)}</span>
-        </h2>
-        <span className={s.spacer()} />
         <Button
           variant="secondary"
           size="xs"
+          className={s.copy()}
           onClick={() => {
             void navigator.clipboard
               .writeText(JSON.stringify(row, null, 2))
@@ -342,24 +393,8 @@ function RecordPanel({
         >
           Copy as JSON
         </Button>
-        <HoverTooltip content="Close (Esc)">
-          <Button
-            variant="secondary"
-            size="xs"
-            onClick={onClose}
-            className={textButtonStyles()}
-          >
-            <Icon name={IconName.X} size="xs" />
-            Close
-          </Button>
-        </HoverTooltip>
       </div>
       <div className={s.body()}>
-        {hasFilters && (
-          <div className={s.filters()}>
-            <FieldFilter value={filter} onChange={setFilter} />
-          </div>
-        )}
         <dl className={s.fields()}>
           {fields.map((column) => {
             const value = row[column];
@@ -415,6 +450,7 @@ export function RecordLayer({
   onQuery?: (sql: string) => void;
 }) {
   const record = useSyncExternalStore(store.subscribe, store.get, store.get);
+  const [height] = useState(createRecordHeight);
   const [isKeyboard, setIsKeyboard] = useState(false);
   useEffect(() => {
     if (!isKeyboard) return;
@@ -447,6 +483,7 @@ export function RecordLayer({
         outcome={record.outcome}
         index={record.index}
         isClosing={record.isClosing}
+        height={height}
         onIndex={(next, viaKeyboard = false) => {
           setIsKeyboard(viaKeyboard);
           store.move(next);
