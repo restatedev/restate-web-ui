@@ -26,7 +26,7 @@ export const spacerCellStyles = tv({ base: 'p-0 last:pr-0' });
 
 export const rowStyles = tv({
   extend: focusRing,
-  base: 'group/row relative transform cursor-default text-sm text-primary -outline-offset-2 transition [content-visibility:auto] hover:bg-muted disabled:text-faint selected:bg-accent-subtle selected:hover:bg-accent-muted',
+  base: 'group/row relative transform cursor-default text-sm text-primary -outline-offset-2 [content-visibility:auto] hover:bg-muted disabled:text-faint selected:bg-accent-subtle selected:hover:bg-accent-muted',
 });
 
 export type RowDataAttributes = { [key: `data-${string}`]: string };

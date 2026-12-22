@@ -118,7 +118,7 @@ const COLUMNS: PanelTableColumn<VQueueColumn>[] = [
 ];
 
 const rowStyles = tv({
-  base: 'cursor-default transition-none [content-visibility:auto]',
+  base: 'cursor-default [content-visibility:auto]',
 });
 
 const headBlockedDetailsStyles = tv({

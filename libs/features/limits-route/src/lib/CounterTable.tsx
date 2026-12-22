@@ -155,7 +155,7 @@ const capacityStyles = tv({
 });
 
 const rowStyles = tv({
-  base: 'cursor-default transition-none [content-visibility:auto]',
+  base: 'cursor-default [content-visibility:auto]',
 });
 
 function WaitingQueuesExplainer() {

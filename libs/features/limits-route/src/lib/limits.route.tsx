@@ -753,7 +753,7 @@ function Component() {
                 )
               }
               rowHref={(row) => row.href}
-              rowClassName="transition-none [content-visibility:auto]"
+              rowClassName="[content-visibility:auto]"
             />
           </ContentPanelSection>
         </ContentPanelBody>
