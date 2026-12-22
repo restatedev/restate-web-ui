@@ -819,6 +819,51 @@ describe('getProblems', () => {
         ).toMatchObject([row]);
       });
 
+      it('does not blame it for the usual failures of another handler', () => {
+        const failing = (
+          name: string,
+          completed: number,
+          failed: number,
+          retained: Partial<Handler>,
+        ) =>
+          handler(name, {
+            completed,
+            failed,
+            causes: [cause(name, { count: 16 })],
+            failedDeployments: [{ id: 'dp_2', count: 16 }],
+            ...retained,
+          });
+        const failedTargets = (retained: Partial<Handler>) =>
+          rows({
+            latestDeployments: new Map([['Pay', 'dp_2']]),
+            attention: attention({
+              handlers: [
+                failing('Pay/authorize', 1_000, 50, retained),
+                failing('Pay/refund', 1_000, 20, {
+                  retainedCompleted: 24_000,
+                  retainedFailed: 20,
+                }),
+              ],
+              deployments: [
+                { id: 'dp_1', byStatus: { failed: 1_200, succeeded: 46_700 } },
+                { id: 'dp_2', byStatus: { failed: 50, succeeded: 50 } },
+              ].map((item) => ({
+                ...item,
+                service: 'Pay',
+                isRegistered: true,
+                createdAt: ago(40),
+              })),
+            }),
+          }).map(({ targets }) => targets[0]);
+
+        expect(
+          failedTargets({ retainedCompleted: 24_000, retainedFailed: 1_200 }),
+        ).toEqual(['Pay/refund']);
+        expect(
+          failedTargets({ retainedCompleted: 24_000, retainedFailed: 50 }),
+        ).toEqual(['Pay/authorize', 'Pay/refund']);
+      });
+
       it.each([
         [
           'two failures',

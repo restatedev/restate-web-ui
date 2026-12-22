@@ -358,6 +358,10 @@ function getRegression(handler: AttentionHandler, sources: ProblemSources) {
   const { latest, earlier } = sides;
   if (earlier.total < MIN_HISTORY) return undefined;
   const { rate, earlierRate } = getDeploymentRates([sides]);
+  const usual =
+    (getEarlierFailureRate(handler) ?? earlierRate) * handler.completed;
+  if (failed < Math.max(usual * 2, usual + 4 * Math.sqrt(usual)))
+    return undefined;
   const expected =
     ((earlier.affected + 1) / (earlier.total + 2)) * latest.total;
   return latest.affected >= (rate >= 0.5 ? 3 : 5) &&
@@ -486,14 +490,22 @@ function getFailingProblems(
   );
 }
 
-function getFailureChange(handler: AttentionHandler) {
-  const { completed, failed, retainedCompleted, retainedFailed } = handler;
-  const rate = completed ? failed / completed : 0;
+function getEarlierFailureRate({
+  completed,
+  failed,
+  retainedCompleted,
+  retainedFailed,
+}: AttentionHandler) {
   const earlier = Math.max(0, retainedCompleted - completed);
-  const earlierRate =
-    earlier >= MIN_HISTORY
-      ? Math.max(0, retainedFailed - failed) / earlier
-      : undefined;
+  return earlier >= MIN_HISTORY
+    ? Math.max(0, retainedFailed - failed) / earlier
+    : undefined;
+}
+
+function getFailureChange(handler: AttentionHandler) {
+  const { completed, failed } = handler;
+  const rate = completed ? failed / completed : 0;
+  const earlierRate = getEarlierFailureRate(handler);
   const expected = (earlierRate ?? 0) * completed;
   const isRaised =
     (failed >= 3 && rate >= 0.5) ||
