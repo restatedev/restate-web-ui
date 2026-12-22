@@ -137,45 +137,98 @@ describe('Deployment filter', () => {
     `);
   });
 
-  it.each([
-    ['exact', { filters: [deployment('IN'), statuses('running')] }],
-    [
-      'exact because of a service on 1.8.1',
-      {
-        filters: [
-          deployment('IN'),
-          { ...statuses('Payments'), field: 'target_service_name' },
-          statuses('running'),
-        ],
-        mode: SAMPLED,
-      },
-    ],
-    [
-      '"is not"',
-      {
-        filters: [deployment('NOT_IN'), statuses('running')],
-        mode: SAMPLED,
-      },
-    ],
-  ])(
-    'filters entry status in one read on V1 when the request is %s',
-    async (_, body) => {
-      respondWithFirstAttempts(['inv_1'], ['inv_1']);
-      await post('/v2/invocations', body, headers([]));
-      await post(
-        '/v2/invocations/summary',
-        { mode: { type: 'exact' }, ...body, view: 'count' },
-        headers([]),
-      );
+  it('filters entry status in one read on V1 when the request is exact', async () => {
+    respondWithFirstAttempts(['inv_1'], ['inv_1']);
+    const filters = [deployment('IN'), statuses('running')];
+    await post('/v2/invocations', { filters }, headers([]));
+    await post('/v2/invocations/summary', { filters, ...COUNT }, headers([]));
 
-      const entryReads = sql.filter((statement) => statement.includes(' v\n'));
-      expect(entryReads).toHaveLength(2);
-      for (const statement of entryReads) {
-        expect(statement).toContain('FROM sys_vqueue_entry_status v');
-        expect(statement).toContain('v.deployment');
-      }
-    },
-  );
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              v.entry_id AS id
+            FROM sys_vqueue_entry_status v
+            WHERE v.stage = 'running'
+              AND v.deployment IN ('dp_1')
+            LIMIT 250",
+        "SELECT
+              COUNT(1) AS count
+            FROM sys_vqueue_entry_status v
+            WHERE v.entry_kind = 'invocation'
+              AND v.stage = 'running'
+              AND v.deployment IN ('dp_1')",
+      ]
+    `);
+  });
+
+  it('filters entry status in one read on V1 when a service makes a partial scan exact', async () => {
+    respondWithFirstAttempts(['inv_1'], ['inv_1']);
+    const filters = [
+      deployment('IN'),
+      { ...statuses('Payments'), field: 'target_service_name' },
+      statuses('running'),
+    ];
+    await post('/v2/invocations', { filters, mode: SAMPLED }, headers([]));
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              v.entry_id AS id
+            FROM sys_vqueue_entry_status v
+            WHERE v.vqueue_id IN (
+              SELECT vm.id
+              FROM sys_vqueue_meta vm
+              WHERE vm.service_name IN ('Payments')
+                AND (vm.num_running > 0)
+              LIMIT 100000
+            )
+              AND v.stage = 'running'
+              AND v.deployment IN ('dp_1')
+            LIMIT 250",
+        "SELECT
+              COUNT(1) AS queue_count
+            FROM (
+              SELECT vm.id
+              FROM sys_vqueue_meta vm
+              WHERE vm.service_name IN ('Payments')
+                AND (vm.num_running > 0)
+              LIMIT 100001
+            ) limited_service_queues",
+      ]
+    `);
+  });
+
+  it('filters entry status on V1 for "is not", and keeps calls without a deployment', async () => {
+    respondWithFirstAttempts(['inv_1'], ['inv_1']);
+    const filters = [deployment('NOT_IN'), statuses('running')];
+    await post('/v2/invocations', { filters }, headers([]));
+    await post('/v2/invocations', { filters, mode: SAMPLED }, headers([]));
+
+    expect(sql).toMatchInlineSnapshot(`
+      [
+        "SELECT
+              v.entry_id AS id
+            FROM sys_vqueue_entry_status v
+            WHERE v.stage = 'running'
+              AND (v.deployment NOT IN ('dp_1') OR v.deployment IS NULL)
+            LIMIT 250",
+        "SELECT
+              v.entry_id AS id
+            FROM (
+                SELECT
+                  entry_id,
+                  stage,
+                  deployment
+                FROM sys_vqueue_entry_status v
+                WHERE v.stage = 'running'
+                LIMIT 1000000
+              ) v
+            WHERE v.stage = 'running'
+              AND (v.deployment NOT IN ('dp_1') OR v.deployment IS NULL)
+            LIMIT 250",
+      ]
+    `);
+  });
 
   it('reads entry status when more calls are in their first attempt than it looks up', async () => {
     const ids = Array.from({ length: 5_001 }, (_, index) => `inv_${index}`);
