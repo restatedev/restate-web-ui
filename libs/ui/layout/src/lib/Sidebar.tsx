@@ -154,7 +154,7 @@ const sidebarStyles = tv({
     isDrawer: {
       true: {
         expandButton:
-          'absolute top-3 left-3 size-11 text-secondary group-has-[[data-header-trail]_nav]/shell:fixed group-has-[[data-page-toolbar]]/shell:fixed before:absolute before:inset-1.25 before:-z-10 before:rounded-[0.625rem] before:border before:border-tint before:bg-raised before:shadow-xs hover:bg-transparent hover:before:wash-tint pressed:bg-transparent pressed:before:wash-tint-strong',
+          'absolute top-3 left-3 size-11 text-secondary before:absolute before:inset-1.25 before:-z-10 before:rounded-[0.625rem] before:border before:border-tint before:bg-raised before:shadow-xs hover:bg-transparent hover:before:wash-tint pressed:bg-transparent pressed:before:wash-tint-strong [[data-shell]:has([data-header-trail]_nav)_&]:fixed [[data-shell]:has([data-page-toolbar])_&]:fixed',
       },
       false: {
         expandButton:

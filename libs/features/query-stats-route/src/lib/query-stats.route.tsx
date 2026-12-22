@@ -834,7 +834,7 @@ function Component() {
               renderCell={(stat, column) =>
                 renderStatsCell(stat, column, now, explain)
               }
-              rowClassName="transition-none [content-visibility:auto]"
+              rowClassName="[content-visibility:auto]"
             />
           </ContentPanelSection>
         </ContentPanelBody>

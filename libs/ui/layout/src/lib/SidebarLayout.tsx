@@ -19,7 +19,10 @@ export function SidebarLayout({ children }: PropsWithChildren) {
 function SidebarShell({ children }: PropsWithChildren) {
   const { isDrawer, isCollapsed } = useSidebar();
   return (
-    <div className="group/shell relative flex min-h-screen w-full overflow-x-clip [--cp-toolbar-top:0.75rem] [--cp-toolbar-tuck:0.75rem]">
+    <div
+      data-shell=""
+      className="relative flex min-h-screen w-full overflow-x-clip [--cp-toolbar-top:0.75rem] [--cp-toolbar-tuck:0.75rem]"
+    >
       <Sidebar />
       <div
         inert={isDrawer && isCollapsed === false}

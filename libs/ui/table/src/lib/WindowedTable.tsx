@@ -478,7 +478,7 @@ function resolveClassName(
 const recycledRowStyles = tv({
   variants: {
     scrolling: {
-      true: '[&_[slot=selection]_.checkbox]:transition-none [&>[role=row]]:transition-none',
+      true: '[&_[slot=selection]_.checkbox]:transition-none',
     },
   },
 });
