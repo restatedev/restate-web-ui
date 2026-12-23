@@ -42,17 +42,16 @@ const LAYERS = {
   features: ['features', 'data-access', 'ui', 'util'],
 };
 const IMPORTED_LIB =
-  /(typeof\s+)?(?:from|import)\s*(\()?\s*['"]@restate\/((?:util|ui|data-access|features)-[^'"/]+)/g;
+  /(typeof\s+)?(?:from|import)\s*(\()?\s*['"]@restate\/((?:util|ui|data-access|features)-[^'"/]+)(?:['"]\)(\.[A-Z]))?/g;
+const PROJECT = /^(.*?\/)((?:cloud-)?(?:libs|apps))\/([^/]+)(?:\/([^/]+))?/;
 
 function projectOf(path) {
   const cwd = process.cwd().replaceAll('\\', '/');
-  const base = path.startsWith(`${cwd}/`) ? cwd : '';
-  const [, parent, folder, type, name] =
-    path
-      .slice(base.length)
-      .match(/^(.*?\/)((?:cloud-)?(?:libs|apps))\/([^/]+)(?:\/([^/]+))?/) ?? [];
+  const below =
+    path.startsWith(`${cwd}/`) && path.slice(cwd.length).match(PROJECT);
+  const [, parent, folder, type, name] = below || path.match(PROJECT) || [];
   if (!parent) return;
-  const root = base + parent;
+  const root = below ? cwd + parent : parent;
   return folder.endsWith('apps')
     ? { dir: `${root}${folder}/${type}` }
     : {
@@ -79,9 +78,11 @@ function graphOf(libs) {
       const targets = imports.get(lib) ?? new Set();
       imports.set(lib, targets);
       const code = readFileSync(`${libs}/${file}`, 'utf8');
-      for (const [, type, call, target] of code.matchAll(IMPORTED_LIB)) {
+      for (const [, type, call, target, member] of code.matchAll(
+        IMPORTED_LIB,
+      )) {
         targets.add(target);
-        if (call && !type) lazy.add(`${lib} ${target}`);
+        if (call && !type && !member) lazy.add(`${lib} ${target}`);
       }
     }
     graph = { imports, lazy, paths: new Map() };
@@ -236,7 +237,7 @@ export default {
         const { lib: from, libs, dir } = project;
         const exceptions = context.options?.[0]?.exceptions?.[from] ?? [];
 
-        const check = ({ type, importKind, source: node }) => {
+        const check = ({ type, importKind, exportKind, source: node }) => {
           const source = node?.value;
           if (typeof source !== 'string') return;
           const report = (messageId, data) =>
@@ -266,7 +267,7 @@ export default {
           }
           if (
             type !== 'ImportExpression' &&
-            importKind !== 'type' &&
+            (importKind ?? exportKind) !== 'type' &&
             graphOf(libs).lazy.has(`${from} ${to}`)
           ) {
             report('lazy', { from, to });
