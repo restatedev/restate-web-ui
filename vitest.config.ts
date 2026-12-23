@@ -21,13 +21,13 @@ export default defineConfig({
   test: {
     watch: false,
     maxWorkers: 4,
-    vmMemoryLimit: '512MB',
     projects: [
       {
         plugins: [react()],
         test: {
           name: 'dom',
           pool: 'vmForks',
+          execArgv: ['--max-old-space-size=384'],
           globals: true,
           environment: 'jsdom',
           env: { TZ: 'UTC' },
