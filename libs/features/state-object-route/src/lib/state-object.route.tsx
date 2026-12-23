@@ -595,8 +595,8 @@ function Footnote({
           {count}
           {data.truncated ? '+' : ''}
         </span>{' '}
-        {count === 1 && !data.truncated ? 'instance' : 'instances'} as of{' '}
-        <span className="font-medium text-muted">{duration} ago</span>
+        {count === 1 && !data.truncated ? 'Virtual Object' : 'Virtual Objects'}{' '}
+        as of <span className="font-medium text-muted">{duration} ago</span>
       </div>
     </div>
   );

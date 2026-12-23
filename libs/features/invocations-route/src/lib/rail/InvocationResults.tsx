@@ -280,7 +280,6 @@ export function InvocationResults({
       side={services ? 'left' : 'right'}
       aria-label="Filters"
       resizeLabel="Resize filters"
-      widthStorageKey="restate:invocations-rail-width"
     >
       {statusFilter}
       {services && (

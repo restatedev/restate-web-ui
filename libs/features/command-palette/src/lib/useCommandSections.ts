@@ -372,12 +372,12 @@ export function useCommandSections(
         const isWorkflow = service.ty === 'Workflow';
         return {
           id: `page:keyed-service:${service.name}`,
-          label: `${isWorkflow ? 'Runs' : 'Instances'} of ${service.name}`,
+          label: `${isWorkflow ? 'Runs' : 'Virtual Objects'} of ${service.name}`,
           icon: isWorkflow ? IconName.Workflow : IconName.VirtualObject,
           href: toPage(
             `${baseUrl}/${isWorkflow ? 'workflows' : 'virtual-objects'}?service=${encodeURIComponent(service.name)}`,
           ),
-          keywords: ['state', 'storage', 'kv'],
+          keywords: ['instances', 'state', 'storage', 'kv'],
         };
       });
 
@@ -724,7 +724,7 @@ export function useCommandSections(
         matches.push({
           id: `match:object:${service.name}/${rest}`,
           label: `${service.name}/${rest}`,
-          description: 'Virtual Object instance',
+          description: 'Virtual Object',
           hint: 'Go to',
           icon: IconName.VirtualObject,
           href: toPage(
