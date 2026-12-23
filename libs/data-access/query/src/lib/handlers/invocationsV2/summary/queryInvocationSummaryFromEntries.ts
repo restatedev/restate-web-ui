@@ -8,7 +8,6 @@ import {
   type InvocationStatus,
 } from '../../../invocationStatuses.js';
 import { usesVqueueTargetColumns } from '../../../uiFeatures.js';
-import { vqueueEntriesTable } from '../../vqueue.js';
 import {
   sqlStringList,
   type InvocationFilterV2,
@@ -21,9 +20,13 @@ import {
   invocationStatusSemiJoinFilters,
   invocationStatusSemiJoinPartial,
 } from '../list/invocationStatusSemiJoin.js';
-import { semiJoinReadMode } from '../list/semiJoinReadMode.js';
+import { queryEntryFilterClauses } from '../list/queryEntryFilterClauses.js';
 import {
-  vqueueFilterClauses,
+  invocationStatusSampleSize,
+  invocationStatusSemiJoinMode,
+  semiJoinReadMode,
+} from '../list/semiJoinReadMode.js';
+import {
   vqueueSampleColumns,
   vqueueStagePredicate,
   vqueueStatusPredicates,
@@ -57,11 +60,11 @@ function addCount<Key>(counts: Map<Key, number>, key: Key, count: number) {
 
 export async function queryInvocationSummaryFromEntries(
   context: QueryContext,
-  mode: ResolvedInvocationModeV2,
+  requestedMode: ResolvedInvocationModeV2,
   filters: InvocationFilterV2[],
   view: 'all' | 'stages' | 'live-stages' | 'breakdowns',
 ): Promise<InvocationSummaryQueryResult> {
-  const entries = vqueueEntriesTable(context.features, filters);
+  const mode = invocationStatusSemiJoinMode(context, requestedMode, filters);
   const stages =
     view === 'live-stages' ? LIVE_STAGES : INVOCATION_SUMMARY_STAGES;
   const selection = resolveInvocationStatusSelection(filters);
@@ -73,6 +76,15 @@ export async function queryInvocationSummaryFromEntries(
     : view === 'live-stages'
       ? `v.stage IN (${sqlStringList(LIVE_STAGES)})`
       : undefined;
+  const readStatuses =
+    statuses ?? (view === 'live-stages' ? LIVE_INVOCATION_STATUSES : undefined);
+  const { entries, ...entryFilters } = await queryEntryFilterClauses(
+    context,
+    mode,
+    filters,
+    readStatuses,
+    context.features,
+  );
   const invocationStatusFilters = invocationStatusSemiJoinFilters(
     filters,
     filters.filter(
@@ -85,17 +97,16 @@ export async function queryInvocationSummaryFromEntries(
         ),
     ),
   );
-  const readStatuses =
-    statuses ?? (view === 'live-stages' ? LIVE_INVOCATION_STATUSES : undefined);
   const semiJoin = invocationStatusSemiJoin(
     invocationStatusFilters,
     readStatuses,
     'v',
     '        ',
+    invocationStatusSampleSize(context, mode),
   );
   const readMode = semiJoinReadMode(context, mode, semiJoin);
   const filterClauses = [
-    ...vqueueFilterClauses(filters, entries.table, 'v', context.features),
+    ...entryFilters.clauses,
     ...(semiJoin ? [semiJoin] : []),
   ];
   const sampleColumns = vqueueSampleColumns(filters, statuses, undefined, {
@@ -104,6 +115,7 @@ export async function queryInvocationSummaryFromEntries(
       'status',
       ...(groupsByService ? ['target_service_name'] : []),
       ...(semiJoin ? ['entry_id'] : []),
+      ...entryFilters.requiredColumns,
     ],
     features: context.features,
     table: entries.table,
@@ -138,7 +150,7 @@ export async function queryInvocationSummaryFromEntries(
     `.trim(),
       'invocations-v2/summary-vqueue-entries',
     ) as Promise<{ rows: EntryCountRow[] }>,
-    readMode.type === 'sampled'
+    mode.type === 'sampled'
       ? undefined
       : invocationStatusSemiJoinPartial(
           context,
@@ -165,7 +177,7 @@ export async function queryInvocationSummaryFromEntries(
     }
   }
 
-  const countsArePartial = readMode.type === 'sampled' || Boolean(partial);
+  const countsArePartial = mode.type === 'sampled' || Boolean(partial);
   const stageDefinitions = SERVICE_STAGE_BUCKETS.filter((definition) =>
     stages.some((stage) => stage === definition.key),
   );
@@ -208,6 +220,6 @@ export async function queryInvocationSummaryFromEntries(
           : left.service.localeCompare(right.service),
       ),
     isPartial: countsArePartial || !groupsByService,
-    mode: readMode,
+    mode,
   };
 }

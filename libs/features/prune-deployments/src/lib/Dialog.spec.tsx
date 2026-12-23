@@ -8,12 +8,10 @@ import {
 } from './Dialog';
 
 const {
-  invalidateQueriesMock,
   useDeleteDeploymentsMock,
   useListDeploymentsMock,
   useListDrainedDeploymentsMock,
 } = vi.hoisted(() => ({
-  invalidateQueriesMock: vi.fn(),
   useDeleteDeploymentsMock: vi.fn(),
   useListDeploymentsMock: vi.fn(),
   useListDrainedDeploymentsMock: vi.fn(),
@@ -36,7 +34,6 @@ vi.mock('@restate/features-deployment', () => ({
 
 vi.mock('@tanstack/react-query', () => ({
   useIsMutating: () => 0,
-  useQueryClient: () => ({ invalidateQueries: invalidateQueriesMock }),
 }));
 
 vi.mock('./useDeleteDeployments', () => ({
@@ -78,7 +75,6 @@ describe('PruneDrainedDeploymentsDialog', () => {
       idleDeploymentIds: new Set(['dp_drained', 'dp_staged_idle']),
       isPending: false,
       error: null,
-      queryKey: ['drained-deployments'],
     });
     useListDeploymentsMock.mockReturnValue({
       data: {
@@ -91,7 +87,6 @@ describe('PruneDrainedDeploymentsDialog', () => {
       },
       isPending: false,
       error: null,
-      queryKey: ['deployments'],
     });
 
     const router = createMemoryRouter(

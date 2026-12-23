@@ -160,9 +160,9 @@ export function VirtualObjectInstanceTarget({
             <Icon name={IconName.VirtualObject} className={instanceIcon()} />
           )}
           {key ? (
-            <span className="flex min-w-0">
+            <TruncateTooltipTrigger>
               <TruncateMiddle text={key} monospace={showService} />
-            </span>
+            </TruncateTooltipTrigger>
           ) : (
             <>&nbsp;</>
           )}

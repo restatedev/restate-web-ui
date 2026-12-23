@@ -60,7 +60,12 @@ import {
 import { useRestateContext } from '@restate/features-restate-context';
 import { base64ToUint8Array } from '@restate/util-binary';
 import { getAuthToken } from '@restate/util-api-config';
-import { isQueryForPath, refreshAfterInvocationAction } from './queryMatchers';
+import {
+  isDeploymentQuery,
+  isQueryForPath,
+  refreshAfterDeploymentChange,
+  refreshAfterInvocationAction,
+} from './queryMatchers';
 import {
   QUERY_ORIGIN_HEADER,
   type QueryOrigin,
@@ -291,22 +296,6 @@ function getServiceCatalogAdminApi(baseUrl: string) {
   });
 }
 
-function invalidateServiceCatalog(queryClient: QueryClient, baseUrl: string) {
-  return Promise.all([
-    queryClient.invalidateQueries(
-      { queryKey: getListServicesAdminApi(baseUrl).queryKey },
-      { cancelRefetch: false },
-    ),
-    queryClient.invalidateQueries(
-      {
-        queryKey: adminApi('query', '/deployments', 'get', { baseUrl })
-          .queryKey,
-      },
-      { cancelRefetch: false },
-    ),
-  ]);
-}
-
 const SERVICE_CATALOG_STALE_TIME = 10_000;
 
 function shouldRefreshCatalogOnMount({ state }: Query<ServiceCatalogRow[]>) {
@@ -334,6 +323,7 @@ function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
     staleTime: SERVICE_CATALOG_STALE_TIME,
     meta: { ...queryOptions.meta, ...getOverviewRefreshMeta() },
     queryFn: async (...args: Parameters<typeof queryFn>) => {
+      const startedAt = Date.now();
       const previous = queryClient.getQueryData<ServiceCatalogRow[]>(
         queryOptions.queryKey,
       );
@@ -344,12 +334,15 @@ function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
           previous !== undefined &&
           JSON.stringify(previous) !== JSON.stringify(rows)
         ) {
-          invalidateServiceCatalog(queryClient, baseUrl);
+          void refreshAfterDeploymentChange(queryClient, startedAt);
         }
         return rows;
       } catch (error) {
         if (!args[0].signal.aborted) {
-          invalidateServiceCatalog(queryClient, baseUrl);
+          void queryClient.invalidateQueries(
+            { predicate: isDeploymentQuery },
+            { cancelRefetch: false },
+          );
         }
         throw error;
       }
@@ -932,24 +925,7 @@ export function useRegisterDeployment(
     mutationFn,
     onSuccess(data, variables, context, meta) {
       if (!variables.body?.dry_run) {
-        invalidateDeploymentServices(queryCLient, baseUrl, data?.services);
-        if (data?.id) {
-          const details = adminApi(
-            'query',
-            '/deployments/{deployment}',
-            'get',
-            {
-              baseUrl,
-              resolvedPath: `/deployments/${data.id}`,
-              parameters: { path: { deployment: data.id } },
-            },
-          );
-          queryCLient.removeQueries({
-            queryKey: details.queryKey,
-            type: 'inactive',
-          });
-          queryCLient.invalidateQueries({ queryKey: details.queryKey });
-        }
+        void refreshAfterDeploymentChange(queryCLient);
       }
       return onSuccess?.(data, variables, context, meta);
     },
@@ -1034,18 +1010,7 @@ export function useUpdateDeployment(
     mutationFn,
     onSuccess(data, variables, context, meta) {
       if (!variables.body?.dry_run) {
-        invalidateDeploymentServices(queryCLient, baseUrl, data?.services);
-        queryCLient.invalidateQueries({
-          queryKey: adminApi('query', '/deployments', 'get', { baseUrl })
-            .queryKey,
-        });
-        queryCLient.invalidateQueries({
-          queryKey: adminApi('query', '/deployments/{deployment}', 'get', {
-            baseUrl,
-            resolvedPath: `/deployments/${deployment}`,
-            parameters: { path: { deployment } },
-          }).queryKey,
-        });
+        void refreshAfterDeploymentChange(queryCLient);
       }
       return onSuccess?.(data, variables, context, meta);
     },
@@ -1098,38 +1063,6 @@ function getListServicesAdminApi(baseUrl: string) {
   return adminApi('query', '/services', 'get', {
     baseUrl,
   });
-}
-
-function invalidateDeploymentServices(
-  queryClient: QueryClient,
-  baseUrl: string,
-  services: { name: string }[] = [],
-) {
-  for (const { name } of services) {
-    const init = { baseUrl, parameters: { path: { service: name } } };
-    for (const { queryKey } of [
-      getServiceAdminApi(init),
-      adminApi('query', '/services/{service}/openapi', 'get', init),
-    ]) {
-      queryClient.removeQueries({ queryKey, type: 'inactive' });
-      queryClient.invalidateQueries({ queryKey });
-    }
-  }
-  invalidateListServices(queryClient, baseUrl);
-}
-
-export function invalidateListServices(
-  queryClient: QueryClient,
-  baseUrl: string,
-) {
-  return Promise.all([
-    queryClient.invalidateQueries({
-      queryKey: getListServicesAdminApi(baseUrl).queryKey,
-    }),
-    queryClient.invalidateQueries({
-      queryKey: getServiceCatalogAdminApi(baseUrl).queryKey,
-    }),
-  ]);
 }
 
 export function useServiceDetails(
@@ -1478,13 +1411,7 @@ export function useModifyService(
     ...mutationOptions,
     ...options,
     onSettled(data, error, variables, context, meta) {
-      invalidateListServices(queryClient, baseUrl);
-      queryClient.invalidateQueries({
-        queryKey: getServiceAdminApi({
-          baseUrl,
-          parameters: { path: { service } },
-        }).queryKey,
-      });
+      void refreshAfterDeploymentChange(queryClient);
       options?.onSettled?.(data, error, variables, context, meta);
     },
   });
@@ -1504,9 +1431,9 @@ export function useDeleteDeployment(
     }),
     ...options,
     onSuccess(data, variables, context, meta) {
-      invalidateListServices(queryClient, baseUrl);
       options?.onSuccess?.(data, variables, context, meta);
       queryClient.removeQueries({ queryKey: [`/deployments/${deployment}`] });
+      void refreshAfterDeploymentChange(queryClient);
     },
   });
 }
@@ -1536,12 +1463,7 @@ export function usePromoteDeployment(
     mutationFn: mutationOptions.mutationFn,
     onSuccess(data, variables, context, meta) {
       if (!variables.body?.dry_run) {
-        invalidateDeploymentServices(queryClient, baseUrl, data?.services);
-        queryClient.invalidateQueries({
-          queryKey: adminApi('query', '/query/deployments/drained', 'get', {
-            baseUrl,
-          }).queryKey,
-        });
+        void refreshAfterDeploymentChange(queryClient);
       }
       options?.onSuccess?.(data, variables, context, meta);
     },
@@ -1564,13 +1486,8 @@ export function useBulkDeleteDeployments(
     }),
     ...rest,
     onSuccess(data, variables, context, meta) {
-      invalidateListServices(queryClient, baseUrl);
+      void refreshAfterDeploymentChange(queryClient);
       onSuccess?.(data, variables, context, meta);
-      data?.succeeded.forEach((deployment) =>
-        queryClient.removeQueries({
-          queryKey: [`/deployments/${deployment}`],
-        }),
-      );
     },
   });
 }

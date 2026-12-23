@@ -1,6 +1,6 @@
 import { adminApi, useAdminBaseUrl } from '@restate/data-access-admin-api';
 import {
-  invalidateListServices,
+  refreshAfterDeploymentChange,
   useBulkDeleteDeployments,
 } from '@restate/data-access-admin-api-hooks';
 import { useRestateContext } from '@restate/features-restate-context';
@@ -116,7 +116,7 @@ export function useDeleteDeployments() {
     ).length;
 
     if (failedCount < deploymentIds.length) {
-      await invalidateListServices(queryClient, baseUrl);
+      void refreshAfterDeploymentChange(queryClient);
     }
 
     return failedCount;

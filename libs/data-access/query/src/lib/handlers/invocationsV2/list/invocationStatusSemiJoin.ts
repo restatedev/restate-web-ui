@@ -11,6 +11,7 @@ import {
   type InvocationStatusV2,
 } from '../shared.js';
 import { invocationStatusFilterClauses } from './invocationStatusFilters.js';
+import { invocationStatusSampleColumns } from './invocationStatusPlan.js';
 import type { VqueueListPartialResult } from './types.js';
 
 export function invocationStatusSemiJoinFilters(
@@ -69,13 +70,18 @@ export function invocationStatusSemiJoin(
   statuses: readonly InvocationStatusV2[] | undefined,
   alias: string,
   indent: string,
+  sampleSize?: number,
 ) {
   const clauses = invocationStatusSemiJoinClauses(filters, statuses);
   if (clauses.length === 0) return undefined;
+  const source =
+    sampleSize === undefined
+      ? 'sys_invocation_status ss'
+      : `(SELECT ${invocationStatusSampleColumns(filters ?? [], undefined, ['id', 'status'])} FROM sys_invocation_status LIMIT ${sampleSize}) ss`;
   return [
     `${alias}.entry_id IN (`,
     `${indent}  SELECT ss.id`,
-    `${indent}  FROM sys_invocation_status ss`,
+    `${indent}  FROM ${source}`,
     `${indent}  WHERE ${clauses.join(`\n${indent}    AND `)}`,
     `${indent}  LIMIT ${INVOCATION_STATUS_SEMI_JOIN_LIMIT}`,
     `${indent})`,

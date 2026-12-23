@@ -100,6 +100,7 @@ describe('isInvocationQuery', () => {
       '/query/workflows/{service}/runs/{workflowId}',
       '/query/vqueues/{vqueueId}',
       '/query/limits/vqueues',
+      '/query/deployments/drained',
     ]) {
       expect(isInvocationQuery(await cachedQuery(path, {})), path).toBe(true);
     }
@@ -113,7 +114,6 @@ describe('isInvocationQuery', () => {
       '/query/invocations/{invocationId}/journal/{entryIndex}/payloads',
       '/query/invocations/{invocationId}/journal/{entryIndex}/metadata',
       '/query/services/{name}/keys/{key}/state',
-      '/query/deployments/drained',
       '/services',
     ]) {
       expect(isInvocationQuery(await cachedQuery(path, {})), path).toBe(false);

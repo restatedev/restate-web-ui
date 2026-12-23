@@ -64,6 +64,80 @@ describe('RecordLayer', () => {
     expect(getHeight()).toBe(initial);
   });
 
+  describe('when the window is resized', () => {
+    const initialHeight = window.innerHeight;
+    const row = document.createElement('div');
+    row.dataset['consoleRow'] = '0';
+    const placeRow = (top: number) => {
+      row.getBoundingClientRect = () => new DOMRect(0, top, 100, 40);
+    };
+    const scrollTo = (scrollY: number) => {
+      vi.stubGlobal('scrollY', scrollY);
+      fireEvent.scroll(window);
+    };
+    const resizeWindow = (height: number) => {
+      window.innerHeight = height;
+      fireEvent(window, new Event('resize'));
+    };
+    const openRow = (top: number) => {
+      placeRow(top);
+      const store = createRecordStore();
+      render(<RecordLayer store={store} shown={outcome} />);
+      act(() => store.open(outcome, 0));
+    };
+    beforeEach(() => {
+      window.innerHeight = 900;
+      document.body.append(row);
+    });
+    afterEach(() => {
+      row.remove();
+      window.innerHeight = initialHeight;
+      vi.unstubAllGlobals();
+    });
+
+    it('keeps a visible row above the preview', () => {
+      openRow(400);
+      resizeWindow(400);
+      expect(window.scrollBy).toHaveBeenCalledExactlyOnceWith({
+        top: 48,
+        behavior: 'instant',
+      });
+    });
+
+    it('leaves the page alone when the row is scrolled off screen', () => {
+      openRow(400);
+      placeRow(-500);
+      scrollTo(900);
+      resizeWindow(300);
+      placeRow(700);
+      scrollTo(0);
+      resizeWindow(350);
+      expect(window.scrollBy).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['before', true],
+      ['after', false],
+    ])(
+      'keeps a visible row when the page end moves it %s the resize event',
+      (_, isScrollFirst) => {
+        openRow(400);
+        scrollTo(2000);
+        resizeWindow(500);
+        expect(window.scrollBy).not.toHaveBeenCalled();
+        placeRow(700);
+        window.innerHeight = 600;
+        vi.stubGlobal('scrollY', 1700);
+        if (isScrollFirst) fireEvent.scroll(window);
+        resizeWindow(600);
+        expect(window.scrollBy).toHaveBeenCalledExactlyOnceWith({
+          top: 148,
+          behavior: 'instant',
+        });
+      },
+    );
+  });
+
   it('links invocation ids, but not canonical ids', () => {
     const id = 'inv_18cx8m8ncFOM6d69099obI7DZNDIG1ex2x';
     const canonicalId = `${id}_1131574`;

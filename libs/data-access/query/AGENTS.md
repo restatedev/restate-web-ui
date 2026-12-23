@@ -20,7 +20,7 @@ Ask `uiFeatures.ts`, never the version number. Older servers only have to keep w
 | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
 | Details of known invocations                                 | `sys_invocation WHERE id IN (…)`. Never scan it: it is a join over the whole history         |
 | The live status of known invocations                         | `sys_vqueue_entry_status WHERE entry_id IN (…)`, mapped with `getInvocationStatusFromVqueue` |
-| Live invocations                                             | `vqueueEntriesTable(features, filters)` with the stages you want                             |
+| Live invocations                                             | `vqueueEntriesTable(features)` with the stages you want                                      |
 | Filters entries don't have (key, caller, idempotency key, …) | `sys_invocation_status`. `invocationListFields.ts` says which table has which field          |
 | Counts                                                       | `sys_*_stats`, then the `num_*` counters of `sys_vqueue_meta`, then a count                  |
 
@@ -29,12 +29,13 @@ Find the IDs with one narrow query, then read the details by ID. Send separate q
 ## Wrong results
 
 - **`sys_invocation_status.status` is too coarse for live calls.** `invoked` means ready, running or backing off. Taking the newest 500 `invoked` rows and checking them afterwards showed an empty "Held up" list while 20,000 calls matched. Filter by the exact status in SQL: `effective_status`, or the entry's `stage` and `status`.
-- **On V1, `sys_vqueues.deployment` is NULL during a call's first attempt.** A deployment with running calls looked drained. Use `sys_vqueue_entry_status.deployment`.
+- **On V1, `sys_vqueues.deployment` is NULL during a call's first attempt.** A deployment with running calls looked drained. Filter with `queryEntryFilterClauses`: an exact read uses `sys_vqueue_entry_status`, which on V1 reads all finished calls too, and a partial scan looks those calls up by ID.
+- **An exact answer comes from one query.** Between two, a call can finish, or resume on another deployment: the count said 0 while calls ran, and Kill could take a call that never matched.
 - **`!=`, `NOT IN` and `NOT LIKE` drop NULL.** "Caller is not X" showed nothing, because calls from outside have no caller. Add `OR <column> IS NULL` for every column that can be empty.
 - **`LIMIT` without `ORDER BY` promises no order.** On V2, selecting one more column switched the index and returned 25 other rows. Sort, or select only what the index holds and check the order.
 - **Sort by enough columns.** `run_at` has whole seconds, so a queue's order is `has_lock DESC, run_at, sequence_number`.
 - **`sys_scheduler` and `sys_invocation_state` can miss rows.** They live in memory of the partition leader, and without a leader they return nothing and no error. Never conclude from them that something doesn't exist.
-- **Don't sample when the filter names one queue, one object or IDs.** The sample can miss all of it: the bulk dialog said 0 for a queue with 6,720 calls, and the exact count took 17 ms.
+- **Don't sample when the filter names one queue, one object or IDs.** The sample can miss all of it: the bulk dialog said 0 for a queue with 6,720 calls, and the exact count took 17 ms. A sample inside a subquery also reads every partition: 1M rows and 0 calls for an object with 40, instead of 41 rows.
 - **Queue entries are not only calls.** An edit of an object's state waits in the same queue as a `mut_…` entry, and bulk actions skip it. Add `entry_kind = 'invocation'` when you count calls. In the stats tables the column is `kind`.
 - **Say when a result is partial.** If a bound or a sample can cut it, return `isPartial`.
 - **A bulk action takes exactly what the page shows:** every match, also past a bound, and nothing else. "Cancel all" in an object's inbox also took the running call and calls of shared handlers, because its filter named the key and not the queue.
@@ -52,8 +53,9 @@ Find the IDs with one narrow query, then read the details by ID. Send separate q
   | `sys_vqueue_meta`                        | `id`; `scope`                        | `scope IS NULL` + `lock_name`  |
   | `state`, `sys_promise`                   | `scope`; `scope IS NULL` + key       |                                |
 
-- **At most about 1,000 IDs in one `IN`.** On 1.8.2, planning 8,000 takes 1-4 s. `chunkIds` splits them into parallel queries, which are faster.
-- **Use `IN (SELECT …)` only with a `LIMIT` inside,** and only in `WHERE`: 1.8.1 can't plan it in `SELECT` or `CASE`. On 1.8.1 never put it on a `LIMIT` sample of `sys_vqueues`, because the server stalls.
+- **At most about 1,000 IDs in one `IN` that finds rows by ID.** On 1.8.2, planning 8,000 takes 1-4 s. `chunkIds` splits them into parallel queries, which are faster. Beside a stage scan (`… OR entry_id IN (…)`) the list is only a filter: 5,000 IDs take 20 ms.
+- **Use `IN (SELECT …)` only with a `LIMIT` inside,** and only in `WHERE`: 1.8.1 can't plan it in `SELECT` or `CASE`. On 1.8.1 never put it on a `LIMIT` sample of `sys_vqueues`, because the server stalls: put the sample inside the subquery.
+- **Keep the bound when you change the table.** Partial scan reads at most 1M rows. A fix that switched such a query to an exact read made it grow with the whole history again, and a lab as big as the sample didn't show it. Compare with a sample much smaller than the table.
 - **Aggregate on the server.** `sys_virtual_object_stats` has a row per object and handler: adding them up in the browser downloaded 65 MB, `SUM(…) GROUP BY` returns 5 rows in 0.3 s. `sys_service_stats` is faster but has no service type, and a service can change its type.
 - **Lists read `entry_lite_json`, never `entry_json`,** which holds whole inputs and outputs. Load a payload when the user opens it.
 - **Every poll needs an end.** Stop when the call is finished, also when an ID is gone or a row can't be shown, and slow down after an error instead of stopping.

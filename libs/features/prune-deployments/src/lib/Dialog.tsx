@@ -22,7 +22,6 @@ import { Link } from '@restate/ui-link';
 import { showSuccessNotification } from '@restate/ui-notification';
 import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
-import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { Form, useSearchParams } from 'react-router';
 import {
@@ -194,13 +193,11 @@ function DeleteDeploymentsDialogContent({
   selectedDeploymentIds?: string[];
   onSuccessClose: VoidFunction;
 }) {
-  const queryClient = useQueryClient();
   const {
     data: drainedDeploymentIds = new Set(),
     idleDeploymentIds,
     isPending: isDrainedPending,
     error: drainedDeploymentsError,
-    queryKey: drainedQueryKey,
   } = useListDrainedDeployments({
     refetchOnMount: 'always',
   });
@@ -208,7 +205,6 @@ function DeleteDeploymentsDialogContent({
     data: deploymentsData,
     isPending: isDeploymentsPending,
     error: deploymentsError,
-    queryKey: deploymentsQueryKey,
   } = useListDeployments({
     refetchOnMount: 'always',
   });
@@ -248,11 +244,6 @@ function DeleteDeploymentsDialogContent({
       return;
     }
     const result = await deleteDeployments.mutateAsync(availableDeploymentIds);
-
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: deploymentsQueryKey }),
-      queryClient.invalidateQueries({ queryKey: drainedQueryKey }),
-    ]);
 
     if (result.failedCount === 0) {
       const deletedCount = availableDeploymentIds.length;
