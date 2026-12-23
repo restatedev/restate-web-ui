@@ -168,7 +168,7 @@ const tableStyles = tv({
     row: 'bg-transparent [content-visibility:auto]',
     inbox: 'text-xs font-medium tabular-nums',
     error: 'w-full',
-    refreshError: 'mx-4 mt-3',
+    refreshError: 'mx-4 mt-[calc(1.25rem+var(--cp-toolbar-tuck,0px))]',
     openObject: 'max-w-full',
     openObjectLabel: 'block max-w-full truncate',
     footer:

@@ -95,7 +95,7 @@ const tableStyles = tv({
   slots: {
     row: 'bg-transparent [content-visibility:auto]',
     error: 'w-full',
-    refreshError: 'mx-4 mt-3',
+    refreshError: 'mx-4 mt-[calc(1.25rem+var(--cp-toolbar-tuck,0px))]',
     openRun: 'max-w-full',
     openRunLabel: 'block max-w-full truncate',
     footer:
