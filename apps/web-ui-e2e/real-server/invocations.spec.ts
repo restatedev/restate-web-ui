@@ -44,6 +44,29 @@ const all = Object.keys(statuses) as Call[];
 const inScope: Call[] = ['scopedPlum', 'scopedHold', 'scopedPear'];
 const inCarts: Call[] = ['apple', 'hold', 'pear', ...inScope];
 
+async function expectStatusCounts(page: Page, calls: Call[]) {
+  const finished = ['Succeeded', 'Failed', 'Cancelled', 'Killed'];
+  const shown = calls.map((call) => statuses[call]);
+  const completed = shown.filter((status) => finished.includes(status)).length;
+  const counts = {
+    'Not completed': shown.length - completed,
+    Completed: completed,
+    ...Object.fromEntries(
+      Object.values(statuses).map((status) => [
+        status,
+        shown.filter((other) => other === status).length,
+      ]),
+    ),
+  };
+  for (const [name, count] of Object.entries(counts)) {
+    await expect(
+      page.getByRole('checkbox', {
+        name: new RegExp(`^(Ready, yielded or )?${name} ${count}$`, 'i'),
+      }),
+    ).toBeVisible();
+  }
+}
+
 test('lists every invocation with its status and counts', async ({
   page,
   seed,
@@ -55,19 +78,8 @@ test('lists every invocation with its status and counts', async ({
       grid.getByRole('row').filter({ hasText: seed.invocations[call] }),
     ).toContainText(statuses[call]);
   }
+  await expectStatusCounts(page, all);
   for (const count of [
-    'Not completed 10',
-    'Scheduled 1',
-    'New 2',
-    'Backing off 1',
-    'Running 3',
-    'Suspended 2',
-    'Paused 1',
-    'Completed 8',
-    'Succeeded 5',
-    'Failed 1',
-    'Cancelled 1',
-    'Killed 1',
     'acme.Checkout 7',
     'acme.Cart 6',
     'Shipping 2',
@@ -99,16 +111,19 @@ const filterCases: {
   name: string;
   filters: (deployments: Seed['deployments']) => Record<string, Filter>;
   expected: Call[];
+  inAnyStatus?: Call[];
 }[] = [
   {
     name: 'running',
     filters: () => ({ status: is('running') }),
     expected: ['report', 'hold', 'scopedHold'],
+    inAnyStatus: all,
   },
   {
     name: 'held up',
     filters: () => ({ status: heldUp }),
     expected: ['delivery', 'label', 'pear', 'scopedPear'],
+    inAnyStatus: all,
   },
   {
     name: 'held up in a handler',
@@ -122,11 +137,23 @@ const filterCases: {
       target_handler_name: is('build', 'deliver', 'refund', 'pay'),
     }),
     expected: ['report', 'declined', 'refund', 'killedRefund', 'delivery'],
+    inAnyStatus: [
+      'report',
+      'delivery',
+      'refund',
+      'cancelledRefund',
+      'killedRefund',
+      'paid',
+      'declined',
+      'charge',
+      'nextMonth',
+    ],
   },
   {
     name: 'every finished status but succeeded',
     filters: () => ({ status: is('failed', 'cancelled', 'killed') }),
     expected: ['declined', 'cancelledRefund', 'killedRefund'],
+    inAnyStatus: all,
   },
   {
     name: 'all but one service',
@@ -199,13 +226,14 @@ const filterCases: {
   },
 ];
 
-for (const { name, filters, expected } of filterCases) {
+for (const { name, filters, expected, inAnyStatus = expected } of filterCases) {
   test(`filters by ${name}`, async ({ page, seed }) => {
     const grid = await openInvocations(page, filters(seed.deployments));
     await expectInvocations(grid, seed, expected);
     await expect(
       page.getByText(new RegExp(`^${expected.length} matching invocation`)),
     ).toBeVisible();
+    await expectStatusCounts(page, inAnyStatus);
   });
 }
 

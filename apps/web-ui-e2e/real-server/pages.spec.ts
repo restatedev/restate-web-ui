@@ -248,7 +248,7 @@ test('flow control shows the limit of a scope and its use', async ({
   ).toContainText('10%');
 });
 
-test('Introspection runs every example', async ({ page }) => {
+test('Introspection runs every example', async ({ page, seed }) => {
   const examples = page
     .getByRole('region', { name: 'Examples' })
     .getByRole('button');
@@ -273,5 +273,12 @@ test('Introspection runs every example', async ({ page }) => {
     await expect(page.getByRole('main'), title).toContainText(
       new RegExp(`(?<!\\d)${rowCount}·`),
     );
+    if (title === 'Total invocations') {
+      await expect(
+        page
+          .getByRole('grid', { name: 'Query results', exact: true })
+          .getByRole('rowheader'),
+      ).toHaveText(String(Object.keys(seed.invocations).length));
+    }
   }
 });
