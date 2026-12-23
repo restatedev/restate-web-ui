@@ -337,6 +337,16 @@ function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
         ) {
           void refreshAfterDeploymentChange(queryClient, startedAt);
         }
+        void queryClient.refetchQueries(
+          {
+            type: 'active',
+            predicate: (query) =>
+              isDeploymentQuery(query) &&
+              query.state.status === 'error' &&
+              query.state.fetchStatus === 'idle',
+          },
+          { cancelRefetch: false },
+        );
         return rows;
       } catch (error) {
         if (!args[0].signal.aborted) {
@@ -377,7 +387,11 @@ export function useServiceCatalog({
     enabled: catalog.isError,
     refetchOnMount,
   });
-  const source = catalog.isError ? fullServices : catalog;
+  const keepsLastServices =
+    refetchOnMount !== 'always' &&
+    catalog.data !== undefined &&
+    !fullServices.isSuccess;
+  const source = catalog.isError && !keepsLastServices ? fullServices : catalog;
   const isPending =
     source.isPending ||
     (refetchOnMount === 'always' && !source.isFetchedAfterMount);
@@ -386,7 +400,7 @@ export function useServiceCatalog({
     data: source.data ?? EMPTY_SERVICE_SUMMARIES,
     isPending,
     isSuccess: source.isSuccess && !isPending,
-    error: isPending ? null : source.error,
+    error: isPending || keepsLastServices ? null : source.error,
   };
 }
 
