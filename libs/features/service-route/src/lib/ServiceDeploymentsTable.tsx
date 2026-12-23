@@ -37,7 +37,7 @@ export function ServiceDeploymentsTable({ service }: { service: string }) {
   const { baseUrl } = useRestateContext();
   const { data, isPending, error } = useListDeployments();
   const {
-    idleDeploymentIds,
+    data: drainedDeploymentIds,
     isError: isStatusError,
     isPending: isStatusPending,
     fetchStatus: statusFetchStatus,
@@ -75,8 +75,8 @@ export function ServiceDeploymentsTable({ service }: { service: string }) {
       isLoading={isPending}
       error={error}
       numOfRows={4}
-      bodyDependencies={[rows, idleDeploymentIds, isStatusPending]}
-      rowDependencies={[idleDeploymentIds, isStatusPending, data]}
+      bodyDependencies={[rows, drainedDeploymentIds, isStatusPending]}
+      rowDependencies={[drainedDeploymentIds, isStatusPending, data]}
       getRowHref={(rowId) => {
         const row = rows.find(({ id }) => id === rowId);
         if (row)
@@ -116,12 +116,12 @@ export function ServiceDeploymentsTable({ service }: { service: string }) {
         if (column.id === 'status') {
           return (
             <Cell>
-              {idleDeploymentIds ? (
+              {drainedDeploymentIds ? (
                 <DeploymentStatusBadge
                   lifecycle={getServiceLifecycle(
                     data?.roles?.get(row.deploymentId),
                     service,
-                    idleDeploymentIds.has(row.deploymentId),
+                    drainedDeploymentIds.has(row.deploymentId),
                   )}
                 />
               ) : isStatusPending ? (

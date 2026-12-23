@@ -228,8 +228,10 @@ export function useOverviewData({
     servicesMap,
   ]);
 
-  const { idleDeploymentIds, isPending: isDeploymentStatusLoading } =
-    useListDrainedDeployments({ enabled: deploymentStatusEnabled });
+  const {
+    data: drainedDeploymentIds = new Set(),
+    isPending: isDeploymentStatusLoading,
+  } = useListDrainedDeployments({ enabled: deploymentStatusEnabled });
   const isSummaryLoading = summary.isPending || summary.isPlaceholderData;
   const isInboxBreakdownLoading =
     inboxCount > 0 && summary.isBreakdownLoading('inbox');
@@ -259,7 +261,7 @@ export function useOverviewData({
     servicesWithHighInbox,
     serviceIssuesMap,
     loadServiceInboxBreakdown,
-    idleDeploymentIds,
+    drainedDeploymentIds,
     isDeploymentStatusLoading,
     isSummaryLoading,
     breakdownMode,

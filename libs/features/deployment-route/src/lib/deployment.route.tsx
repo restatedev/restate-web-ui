@@ -119,10 +119,12 @@ function Component() {
   );
   const { data: deploymentsData, dataUpdatedAt: deploymentsUpdatedAt } =
     useListDeployments();
-  const { idleDeploymentIds } = useListDrainedDeployments();
+  const { data: drainedDeploymentIds } = useListDrainedDeployments();
   const listedDeployment = deploymentsData?.deployments.get(deploymentId);
   const services = data?.services ?? [];
-  const isIdle = idleDeploymentIds?.has(deploymentId);
+  const isDrained = drainedDeploymentIds
+    ? drainedDeploymentIds.has(deploymentId)
+    : undefined;
   const isDeprecated = Boolean(
     data && data.max_protocol_version < MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION,
   );
@@ -157,11 +159,11 @@ function Component() {
               <VersionId value={data.version_id} />
             </Badge>
           )}
-          {isIdle !== undefined && (
+          {isDrained !== undefined && (
             <DeploymentStatusBadge
               lifecycle={getDeploymentLifecycle(
                 deploymentsData?.roles?.get(deploymentId),
-                isIdle,
+                isDrained,
               )}
               className="shrink-0"
               showLatest

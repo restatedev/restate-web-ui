@@ -339,9 +339,15 @@ function DeleteDeploymentsDialogContent({
                   <Callout intent="warning" title="Deployments in use">
                     {formatNumber(inUseDeploymentIds.length)} selected{' '}
                     {formatPlurals(inUseDeploymentIds.length, {
-                      one: 'deployment is the latest for a service or still has unfinished invocations. Deleting it',
+                      one: 'deployment',
+                      other: 'deployments',
+                    })}
+                    {inUseDeploymentIds.length <
+                      availableDeploymentIds.length && ', listed first,'}{' '}
+                    {formatPlurals(inUseDeploymentIds.length, {
+                      one: 'is the latest for a service or still has unfinished invocations. Deleting it',
                       other:
-                        'deployments are the latest for a service or still have unfinished invocations. Deleting them',
+                        'are the latest for a service or still have unfinished invocations. Deleting them',
                     })}{' '}
                     might break in-flight invocations. Use caution.{' '}
                     <Link
@@ -364,7 +370,7 @@ function DeleteDeploymentsDialogContent({
                           <DeploymentStatusBadge
                             lifecycle={getDeploymentLifecycle(
                               deploymentsData?.roles?.get(deploymentId),
-                              idleDeploymentIds?.has(deploymentId),
+                              drainedDeploymentIds.has(deploymentId),
                             )}
                             showLatest
                           />

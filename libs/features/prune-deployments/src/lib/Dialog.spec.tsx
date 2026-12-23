@@ -112,9 +112,9 @@ describe('PruneDrainedDeploymentsDialog', () => {
     render(<RouterProvider router={router} />);
 
     expect(
-      screen.getByText(/1 selected deployment is the latest/).textContent,
+      screen.getByText(/1 selected deployment, listed first/).textContent,
     ).toContain(
-      'Deployments in use: 1 selected deployment is the latest for a service',
+      'Deployments in use: 1 selected deployment, listed first, is the latest for a service',
     );
     expect(
       screen.getAllByText(/^dp_/).map((row) => row.parentElement?.textContent),

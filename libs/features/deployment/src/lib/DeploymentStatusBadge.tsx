@@ -26,7 +26,7 @@ const dotStyles = tv({
   base: 'absolute h-2 w-2 rounded-full',
   variants: {
     look: {
-      staged: 'border-[1.5px] border-current bg-transparent opacity-70',
+      staged: 'bg-success',
       active: 'bg-success',
       drained: 'bg-neutral',
     },
@@ -37,7 +37,7 @@ const dotStyles = tv({
   },
   compoundVariants: [
     {
-      look: ['drained', 'staged'],
+      look: 'drained',
       layer: 'pulse',
       className: 'hidden',
     },
@@ -70,16 +70,14 @@ function stagedNote({
   latestFor,
   newerFor,
   latestElsewhere,
-  isInUse,
 }: DeploymentLifecycle) {
   if (latestFor.length > 0) {
     return `Runs requests with its version header and new invocations of ${serviceNames(latestFor)}`;
   }
   const note = `Newer than the latest for ${serviceNames(newerFor)}, so only requests with its version header run here`;
-  if (latestElsewhere?.length) {
-    return `${note}. It's the latest for ${serviceNames(latestElsewhere)}.`;
-  }
-  return isInUse ? `${note}. It has unfinished invocations.` : note;
+  return latestElsewhere?.length
+    ? `${note}. It's the latest for ${serviceNames(latestElsewhere)}.`
+    : note;
 }
 
 export function deploymentLifecycleNote(lifecycle: DeploymentLifecycle) {
@@ -126,7 +124,7 @@ export function DeploymentStatusBadge({
       contentClassName="break-normal wrap-break-word"
     >
       <Badge intent={INTENTS[look]} className={styles({ look, className })}>
-        <Dot look={lifecycle.isInUse ? 'active' : look} />
+        <Dot look={look} />
         {label}
       </Badge>
     </HoverTooltip>

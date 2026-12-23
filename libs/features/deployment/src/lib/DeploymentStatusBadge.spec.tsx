@@ -23,7 +23,6 @@ const latest: DeploymentLifecycle = {
   latestFor: ['Greeter'],
   newerFor: [],
   olderFor: [],
-  isInUse: true,
 };
 
 it.each([
@@ -39,27 +38,22 @@ it.each([
 
 const staged = { latestFor: [], newerFor: ['Greeter', 'Agent'], olderFor: [] };
 
-it.each([
-  ['has unfinished invocations', false, true],
-  ['is idle', true, false],
-  ['has an unknown state', undefined, false],
-])('a staged deployment that %s', (_, isIdle, isGreen) => {
-  const lifecycle = getDeploymentLifecycle(staged, isIdle);
+it('shows a green dot and names the services of a staged deployment', () => {
+  const lifecycle = getDeploymentLifecycle(staged, false);
   const { container } = render(<DeploymentStatusBadge lifecycle={lifecycle} />);
   expect(screen.getByText('Staged')).toBeTruthy();
-  expect(Boolean(container.querySelector('.bg-success'))).toBe(isGreen);
+  expect(container.querySelector('.bg-success')).toBeTruthy();
   expect(deploymentLifecycleNote(lifecycle)).toBe(
-    `Newer than the latest for Agent and Greeter, so only requests with its version header run here${isGreen ? '. It has unfinished invocations.' : ''}`,
+    'Newer than the latest for Agent and Greeter, so only requests with its version header run here',
   );
 });
 
-it('says why a staged deployment is in use when it is the latest for another service', () => {
+it('says when a staged deployment is the latest for another service', () => {
   const lifecycle = getServiceLifecycle(
     { latestFor: ['Recommendations'], newerFor: ['Greeter'], olderFor: [] },
     'Greeter',
     false,
   );
-  expect(lifecycle).toMatchObject({ status: 'staged', isInUse: true });
   expect(deploymentLifecycleNote(lifecycle)).toBe(
     "Newer than the latest for Greeter, so only requests with its version header run here. It's the latest for Recommendations.",
   );

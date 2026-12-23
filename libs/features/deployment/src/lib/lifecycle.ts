@@ -11,7 +11,6 @@ export type DeploymentLifecycle = {
   latestFor: string[];
   newerFor: string[];
   olderFor: string[];
-  isInUse: boolean;
   latestElsewhere?: string[];
 };
 
@@ -27,7 +26,7 @@ export const DEPLOYMENT_LIFECYCLE_ORDER: Record<
 
 export function getDeploymentLifecycle(
   role: DeploymentRole | undefined,
-  isIdle: boolean | undefined,
+  isDrained: boolean,
 ): DeploymentLifecycle {
   const latestFor = role?.latestFor ?? [];
   const newerFor = role?.newerFor ?? [];
@@ -37,22 +36,16 @@ export function getDeploymentLifecycle(
       ? 'staged'
       : latestFor.length > 0
         ? 'latest'
-        : isIdle
+        : isDrained
           ? 'drained'
           : 'active';
-  return {
-    status,
-    latestFor,
-    newerFor,
-    olderFor,
-    isInUse: latestFor.length > 0 || isIdle === false,
-  };
+  return { status, latestFor, newerFor, olderFor };
 }
 
 export function getServiceLifecycle(
   role: DeploymentRole | undefined,
   service: string,
-  isIdle: boolean | undefined,
+  isDrained: boolean,
 ): DeploymentLifecycle {
   const inService = (names?: string[]) =>
     names?.includes(service) ? [service] : [];
@@ -63,7 +56,7 @@ export function getServiceLifecycle(
         newerFor: inService(role.newerFor),
         olderFor: inService(role.olderFor),
       },
-      isIdle,
+      isDrained,
     ),
     latestElsewhere: role?.latestFor.filter((name) => name !== service) ?? [],
   };
