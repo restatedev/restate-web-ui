@@ -5,12 +5,14 @@ import { useHoverPinPopover } from './useHoverPinPopover';
 function Harness({
   onOpen,
   name = 'chip',
+  isInitiallyPinned,
 }: {
   onOpen?: (isOpen: boolean) => void;
   name?: string;
+  isInitiallyPinned?: boolean;
 }) {
   const { isOpen, isPinned, triggerRef, onOpenChange, onPress, onPressStart } =
-    useHoverPinPopover(onOpen);
+    useHoverPinPopover(onOpen, isInitiallyPinned);
   return (
     <div onPointerDownCapture={onPressStart} onKeyDownCapture={onPressStart}>
       <button ref={triggerRef} id={name} onClick={onPress}>
@@ -114,6 +116,26 @@ describe('useHoverPinPopover', () => {
     expect(state()).toBe('pinned');
     fireEvent.click(screen.getByRole('button', { name: 'dismiss chip' }));
     expect(state()).toBe('closed');
+  });
+
+  it('can start pinned and unpins the popover that was pinned before', () => {
+    const { rerender } = render(<Harness key="chip" />);
+    press();
+    expect(state()).toBe('pinned');
+
+    rerender(
+      <>
+        <Harness key="chip" />
+        <Harness key="started" name="started" isInitiallyPinned />
+      </>,
+    );
+
+    expect(screen.getByRole('status', { name: 'started' }).textContent).toBe(
+      'pinned',
+    );
+    expect(screen.getByRole('status', { name: 'chip' }).textContent).toBe(
+      'closed',
+    );
   });
 
   it('keeps one popover pinned at a time', () => {
