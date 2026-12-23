@@ -433,7 +433,6 @@ function Component() {
     {
       refetchOnReconnect: false,
       staleTime: origin ? SUMMARY_MAX_AGE_MS : 0,
-      refetchOnWindowFocus: false,
       pagesOnLeave,
       onFetchStart: refreshSummaryOnRefetch,
       enabled: !isLoading,

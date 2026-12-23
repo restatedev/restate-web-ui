@@ -81,13 +81,11 @@ export function useTargetInvocationFailure(
     {
       enabled: isBackingOff && isSettled,
       staleTime: TARGET_FAILURE_STALE_TIME,
-      refetchOnWindowFocus: false,
     },
   );
   const { data: pausedError } = useGetPausedError(String(targetInvocationId), {
     enabled: isPaused && isSettled,
     staleTime: TARGET_FAILURE_STALE_TIME,
-    refetchOnWindowFocus: false,
   });
   const failure = isBackingOff
     ? transientError

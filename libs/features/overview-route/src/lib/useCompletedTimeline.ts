@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
-import { getOverviewRefreshMeta } from '@restate/data-access-admin-api';
 import { useCompletedInvocationsTimelineV2 } from '@restate/data-access-admin-api-hooks';
 import {
   buildCompletedTimelineRows,
@@ -10,7 +9,10 @@ import {
   sumCompletedTimeline,
   type CompletedTimelineRange,
 } from './completedTimeline';
-import { getProblemsRefetchInterval } from './overviewPolling';
+import {
+  getProblemsRefetchInterval,
+  OVERVIEW_QUERY_OPTIONS,
+} from './overviewPolling';
 
 const FAILED_TIMELINE_REFETCH_INTERVAL = 300_000;
 const MAX_WIDENED_COMPLETIONS = 1_000_000;
@@ -40,15 +42,14 @@ export function useCompletedTimeline({
       bucket: window.bucket,
     },
     {
+      ...OVERVIEW_QUERY_OPTIONS,
       enabled,
       placeholderData: keepPreviousData,
       refetchInterval: ({ state }) =>
         state.error
           ? FAILED_TIMELINE_REFETCH_INTERVAL
           : getProblemsRefetchInterval(state.data?.queryDurationMs, false),
-      refetchOnWindowFocus: false,
       retry: false,
-      meta: getOverviewRefreshMeta(),
     },
   );
   const data = coversCompletedTimelineWindow(window, query.data)

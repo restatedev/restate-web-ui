@@ -361,15 +361,9 @@ function Component() {
   const stage = vqueueStageFromSearch(searchParams);
   const snapshot = useGetVqueue(vqueueId, undefined, {
     enabled: Boolean(vqueueId),
-    refetchOnMount: true,
-    refetchOnWindowFocus: false,
-    staleTime: 0,
   });
   const entries = useGetVqueueEntries(vqueueId, stage, {
     enabled: Boolean(vqueueId),
-    refetchOnMount: true,
-    refetchOnWindowFocus: false,
-    staleTime: 0,
   });
   const data = snapshot.data;
   const selectedStageCount = displayedVqueueStageCount(

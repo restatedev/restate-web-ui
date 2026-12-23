@@ -100,9 +100,8 @@ export function useEditState(
     ...queryOptions,
     queryKey: [...queryOptions.queryKey, { openCount }],
     enabled: enabled && Boolean(service),
-    staleTime: 0,
     gcTime: 0,
-    refetchOnMount: true,
+    refetchOnWindowFocus: true,
   });
   const version = query.data?.version;
   const decodedQuery = useDecodeState(

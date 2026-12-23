@@ -13,6 +13,7 @@ export function useFailureRelatedCommandIndex(
 ) {
   const isPaused = invocation?.status === 'paused';
   const { data } = useGetPausedError(String(invocation?.id), {
+    staleTime: 5 * 60_000,
     ...options,
     enabled: options?.enabled !== false && isPaused,
   });

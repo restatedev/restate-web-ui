@@ -36,8 +36,6 @@ function Component() {
   const requestedHandler = searchParams.get(HANDLER_QUERY_PARAM);
   const { data, error, isPending, dataUpdatedAt } = useServiceDetails(service, {
     enabled: Boolean(service),
-    refetchOnMount: true,
-    staleTime: 0,
   });
   const { dataUpdatedAt: deploymentsUpdatedAt } = useListDeployments();
   const { data: catalog } = useServiceCatalog();

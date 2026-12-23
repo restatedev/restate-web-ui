@@ -1,13 +1,17 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FeatureFlags, setQueryEngine } from '@restate/util-feature-flag';
 import { setQueryClient } from '@restate/util-react-query';
 import { AdminBaseURLProvider } from '../AdminBaseUrlProvider';
-import { useFeatures } from './basicHooks';
+import { useFeatures, useQueryHealthCheck } from './basicHooks';
 
-describe('useFeatures', () => {
+describe('server info', () => {
   let queryClient: QueryClient;
 
   beforeEach(() => {
@@ -29,6 +33,7 @@ describe('useFeatures', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.clear();
+    focusManager.setFocused(undefined);
   });
 
   function wrapper({ children }: PropsWithChildren) {
@@ -57,5 +62,15 @@ describe('useFeatures', () => {
     await waitFor(() =>
       expect(result.current.has('query_engine_v2_default')).toBe(false),
     );
+  });
+
+  it('checks SQL again after a failure when the user returns to the tab', async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() => useQueryHealthCheck(), { wrapper });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
   });
 });

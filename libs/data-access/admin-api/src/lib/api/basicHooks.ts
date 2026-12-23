@@ -18,6 +18,7 @@ import { HookQueryOptions } from './hookTypes';
 import { getEnabledUiFeatures } from './uiFeatures';
 
 const EMPTY_FEATURES: Set<string> = new Set();
+const SERVER_INFO_STALE_TIME = 5 * 60_000;
 
 function selectEnabledFeatures(
   meta: MetaSnapshot,
@@ -33,6 +34,7 @@ export function useVersion(options?: HookQueryOptions<'/version', 'get'>) {
 
   return useQuery({
     ...queryOptions,
+    staleTime: SERVER_INFO_STALE_TIME,
     ...options,
     meta: { ...queryOptions.meta, ...getOverviewRefreshMeta() },
   });
@@ -81,6 +83,7 @@ export function useHealth(options?: HookQueryOptions<'/health', 'get'>) {
   const queryOptions = adminApi('query', '/health', 'get', { baseUrl });
   return useQuery({
     ...queryOptions,
+    staleTime: SERVER_INFO_STALE_TIME,
     ...options,
     meta: { ...queryOptions.meta, ...getOverviewRefreshMeta() },
   });
@@ -116,6 +119,8 @@ export function useQueryHealthCheck(options?: {
 
   return useQuery({
     ...queryOptions,
+    staleTime: SERVER_INFO_STALE_TIME,
+    refetchOnWindowFocus: true,
     ...options,
     meta: {
       ...queryOptions.meta,

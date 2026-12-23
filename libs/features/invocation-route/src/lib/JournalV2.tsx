@@ -369,14 +369,11 @@ export function JournalV2({
   } = useGetInvocationsJournalWithInvocationsV2(
     invocationIds,
     {
-      refetchOnMount: true,
-      staleTime: 0,
       refetchInterval: (query) =>
         isLive && !isUserScrollingRef.current
           ? getJournalPollInterval(query.state)
           : false,
       refetchIntervalInBackground: false,
-      refetchOnWindowFocus: false,
     },
     withVqueueSnapshot ? invocationId : undefined,
   );
@@ -893,8 +890,6 @@ export function JournalV2({
     isError: isReferencedInvocationStatusesError,
     dataUpdatedAt: referencedInvocationStatusesUpdatedAt,
   } = useWarmInvocationStatusDetails(referencedInvocationIds, invocationId, {
-    refetchOnMount: true,
-    staleTime: 0,
     refetchInterval: (query) =>
       isLive && !isUserScrollingRef.current
         ? getReferencedInvocationsPollInterval(
@@ -904,7 +899,6 @@ export function JournalV2({
           )
         : false,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: false,
   });
 
   if (invocationApiError && showApiError && !journalAndInvocationData) {

@@ -150,6 +150,7 @@ export function adminApi<
   queryKey: QueryKey<Path, Method, Data>;
   meta: Record<string, unknown>;
   refetchOnMount?: boolean;
+  refetchOnWindowFocus?: boolean;
   staleTime?: number;
 };
 export function adminApi<
@@ -185,6 +186,7 @@ export function adminApi<
       queryKey: QueryKey<Path, Method, Data>;
       meta: Record<string, unknown>;
       refetchOnMount?: boolean;
+      refetchOnWindowFocus?: boolean;
       staleTime?: number;
     }
   | {
@@ -226,7 +228,9 @@ export function adminApi<
         );
         return data ?? null;
       }) as any,
+      staleTime: 0,
       refetchOnMount: true,
+      refetchOnWindowFocus: !path.startsWith('/query'),
     };
   } else {
     return {
