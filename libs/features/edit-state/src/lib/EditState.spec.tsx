@@ -28,7 +28,11 @@ vi.mock('@restate/ui-editor', () => ({
 }));
 
 type Answer = { state: Record<string, string> } | { error: string };
-type Save = { object_key: string; new_state: Record<string, unknown> };
+type Save = {
+  object_key: string;
+  version?: string;
+  new_state: Record<string, unknown>;
+};
 
 const slowDecoder: RestateBinaryCodec = async (value) => {
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -195,8 +199,44 @@ describe('EditState', () => {
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]).toEqual({
       object_key: 'cart-1',
+      version: expect.any(String),
       new_state: { items: '1', coupon: '"SPRING"' },
     });
+    await answerState({ state: { items: '1', coupon: '"SPRING"' } });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('keeps the dialog open when the state changed before a replacement', async () => {
+    const user = renderPage();
+    await user.click(button('Edit object'));
+    await answerState({ state: { items: '1' } });
+    await waitFor(() => expect(button('Save').disabled).toBe(false));
+
+    const value = screen.getByRole('textbox', { name: 'value' });
+    await user.clear(value);
+    await user.type(value, '2');
+    await user.click(button('Save'));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    await answerState({ state: { items: '1', coupon: '"SPRING"' } });
+
+    await screen.findByText(/so the mutation was discarded/);
+    await waitFor(() => expect(shownKeys()).toEqual(['items', 'coupon']));
+    await user.type(screen.getAllByRole('textbox', { name: 'value' })[0]!, '3');
+    expect(screen.queryByText(/so the mutation was discarded/)).not.toBeNull();
+  });
+
+  it('deletes the whole state whatever its version', async () => {
+    const user = renderPage();
+    await user.click(button('Delete object'));
+    await answerState({ state: { items: '1' } });
+    await waitFor(() => expect(button('Delete').disabled).toBe(false));
+    await user.type(screen.getByRole('textbox'), 'delete');
+    await user.click(button('Delete'));
+
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]).toEqual({ object_key: 'cart-1', new_state: {} });
+    await answerState({ state: {} });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('waits for a fresh copy when a single value is opened again', async () => {
@@ -319,7 +359,7 @@ describe('EditState', () => {
       } as unknown as Animation,
     ];
     await user.click(button('Save'));
-    await answerState({ state: { items: '1', coupon: '"SPRING"' } });
+    await answerState({ state: { items: '1' } });
     await waitFor(() =>
       expect(
         screen.queryByText('Please update the current keys and values:'),

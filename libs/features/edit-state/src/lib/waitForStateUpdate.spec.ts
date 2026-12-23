@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { waitForStateUpdate } from './waitForStateUpdate';
+import {
+  hasStateValues,
+  isSameState,
+  waitForStateUpdate,
+} from './waitForStateUpdate';
 
 type Snapshot = {
   version: string;
@@ -26,6 +30,8 @@ function refetchReturning(...snapshots: Snapshot[]) {
 }
 
 const before = snapshot('v1', { Status: '"pending"', attempts: '3' });
+const isDone = (state: Snapshot['state']) =>
+  hasStateValues(state, { Status: '"done"' });
 
 describe('waitForStateUpdate', () => {
   beforeEach(() => {
@@ -40,7 +46,7 @@ describe('waitForStateUpdate', () => {
     const after = snapshot('v2', { Status: '"done"', attempts: '3' });
     const refetch = refetchReturning(before, after);
 
-    const result = waitForStateUpdate(refetch, 'v1', { Status: '"done"' });
+    const result = waitForStateUpdate(refetch, 'v1', isDone);
     await vi.runAllTimersAsync();
 
     await expect(result).resolves.toBe(after);
@@ -51,7 +57,7 @@ describe('waitForStateUpdate', () => {
     const changed = snapshot('v3', { Status: '"pending"', attempts: '4' });
     const refetch = refetchReturning(changed);
 
-    const result = waitForStateUpdate(refetch, 'v1', { Status: '"done"' });
+    const result = waitForStateUpdate(refetch, 'v1', isDone);
     const assertion = expect(result).rejects.toThrow(
       'so the mutation was discarded',
     );
@@ -64,7 +70,7 @@ describe('waitForStateUpdate', () => {
   it('resolves with the unchanged state while the mutation waits in the queue', async () => {
     const refetch = refetchReturning(before);
 
-    const result = waitForStateUpdate(refetch, 'v1', { Status: '"done"' });
+    const result = waitForStateUpdate(refetch, 'v1', isDone);
     await vi.runAllTimersAsync();
 
     await expect(result).resolves.toBe(before);
@@ -75,9 +81,26 @@ describe('waitForStateUpdate', () => {
     const binary = snapshot('v2', { blob: String.fromCharCode(0xff, 0x00) });
     const refetch = refetchReturning(binary);
 
-    const result = waitForStateUpdate(refetch, 'v1', { blob: [0xff, 0x00] });
+    const result = waitForStateUpdate(refetch, 'v1', (state) =>
+      hasStateValues(state, { blob: [0xff, 0x00] }),
+    );
     await vi.runAllTimersAsync();
 
     await expect(result).resolves.toBe(binary);
+  });
+});
+
+describe('isSameState', () => {
+  it('needs the same keys and values, so a removed key counts as a change', () => {
+    const { state } = before;
+
+    expect(isSameState(state, { Status: '"pending"', attempts: '3' })).toBe(
+      true,
+    );
+    expect(isSameState(state, { Status: '"pending"' })).toBe(false);
+    expect(isSameState(state, { Status: '"pending"', attempts: '4' })).toBe(
+      false,
+    );
+    expect(isSameState([], {})).toBe(true);
   });
 });

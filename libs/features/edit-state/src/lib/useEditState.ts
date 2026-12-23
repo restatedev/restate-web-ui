@@ -25,7 +25,11 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useCallback } from 'react';
-import { waitForStateUpdate } from './waitForStateUpdate';
+import {
+  hasStateValues,
+  isSameState,
+  waitForStateUpdate,
+} from './waitForStateUpdate';
 
 function isValidJSON(value: unknown) {
   try {
@@ -170,35 +174,39 @@ export function useEditState(
         ),
       );
 
+      const newState = {
+        ...convertStateToObject(
+          (query.data?.state ?? [])
+            .filter(
+              ({ name }) => variables.partial || variables.keep?.includes(name),
+            )
+            .map(({ name, value }) => ({
+              name,
+              value: uint8ArrayToUtf8OrByteArray(base64ToUint8Array(value)),
+            })),
+        ),
+        ...encodedVariables,
+      };
+      const isEdit = variables.partial || variables.keep !== undefined;
+
       return mutationFn(
         {
           parameters: { path: { service: String(service) } },
           body: {
             object_key: String(objectKey),
             ...(scope !== undefined && { scope }),
-            ...(variables.partial && { version }),
-            new_state: {
-              ...convertStateToObject(
-                (query.data?.state ?? [])
-                  .filter(
-                    ({ name }) =>
-                      variables.partial || variables.keep?.includes(name),
-                  )
-                  .map(({ name, value }) => ({
-                    name,
-                    value: uint8ArrayToUtf8OrByteArray(
-                      base64ToUint8Array(value),
-                    ),
-                  })),
-              ),
-              ...encodedVariables,
-            },
+            ...(isEdit && { version }),
+            new_state: newState,
           },
         },
         { client: queryClient, meta },
       ).then(async () => {
-        const data = variables.partial
-          ? await waitForStateUpdate(query.refetch, version, encodedVariables)
+        const data = isEdit
+          ? await waitForStateUpdate(query.refetch, version, (state) =>
+              variables.partial
+                ? hasStateValues(state, encodedVariables)
+                : isSameState(state, newState),
+            )
           : (await query.refetch()).data;
 
         return data?.state;
