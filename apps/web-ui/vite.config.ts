@@ -112,6 +112,7 @@ export default defineConfig(({ mode, command }) => {
     },
 
     test: {
+      maxWorkers: 4,
       passWithNoTests: true,
       watch: false,
       setupFiles: ['test-setup.ts'],

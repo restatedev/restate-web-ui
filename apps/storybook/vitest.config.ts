@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     name: 'storybook',
     watch: false,
+    maxWorkers: 4,
     fsModuleCache: false,
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
