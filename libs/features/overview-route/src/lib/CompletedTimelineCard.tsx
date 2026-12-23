@@ -355,6 +355,7 @@ export function CompletedTimelineCard({
                 <ResponsiveChart<CompletedTimelineRow> data={rows}>
                   <TimeXAxis
                     dataKey="start"
+                    clock="24h"
                     min={windowStart}
                     max={timeline.window.end}
                   />

@@ -169,17 +169,19 @@ export function useOverviewData({
   };
   const problems = useMemo(
     () =>
-      getProblems({
-        attention: attention.data,
-        waiting: waiting.data,
-        latestDeployments: new Map(
-          Array.from(serviceSummaries, ([name, { deployment_id }]) => [
-            name,
-            deployment_id,
-          ]),
-        ),
-      }),
-    [attention.data, serviceSummaries, waiting.data],
+      showsNewOverview
+        ? getProblems({
+            attention: attention.data,
+            waiting: waiting.data,
+            latestDeployments: new Map(
+              Array.from(serviceSummaries, ([name, { deployment_id }]) => [
+                name,
+                deployment_id,
+              ]),
+            ),
+          })
+        : [],
+    [attention.data, serviceSummaries, showsNewOverview, waiting.data],
   );
   const retainedCompletions = attention.data?.retainedCompletions;
   const waitingByService = useMemo(

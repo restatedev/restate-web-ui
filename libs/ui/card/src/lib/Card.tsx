@@ -74,7 +74,9 @@ export function Card({
 const cardHeaderStyles = tv({
   slots: {
     base: 'flex min-w-0 items-center gap-2 pr-2 pl-2.5',
-    tab: 'relative z-1 -mb-px flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 self-end rounded-t-lg border border-b-0 bg-subtle px-2.5 -outline-offset-2 outline-focus focus-visible:outline-2',
+    tab: 'relative z-1 -mb-px flex h-8 min-w-0 shrink-0 items-center gap-1.5 self-end rounded-t-lg border border-b-0 bg-subtle px-2.5',
+    selectedTab:
+      'cursor-default -outline-offset-2 outline-focus focus-visible:outline-2',
     tabs: 'flex min-w-0 items-end gap-0.5 self-end',
     tabsHeading: 'sr-only',
     otherTab:
@@ -190,7 +192,9 @@ export function CardHeader({
               key={tab.id}
               id={tab.id}
               className={({ isSelected }) =>
-                isSelected ? styles.tab() : styles.otherTab()
+                isSelected
+                  ? styles.tab({ className: styles.selectedTab() })
+                  : styles.otherTab()
               }
             >
               {({ isSelected }) => (
@@ -348,13 +352,14 @@ export function CardLinkRow({
     <Icon
       name={IconName.ChevronRight}
       size="md"
-      className="ml-auto text-subtle transition-transform duration-150 group-hover:translate-x-0.5"
+      className="text-subtle transition-transform duration-150 group-hover:translate-x-0.5"
     />
   ) : null;
   const rowContent = (
     <>
       {label && <span className={styles.label()}>{label}</span>}
       {withValueStyles(children)}
+      {!label && <span className="min-w-2 flex-auto" />}
       {chevron}
     </>
   );

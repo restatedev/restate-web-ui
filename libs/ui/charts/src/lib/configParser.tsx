@@ -21,7 +21,7 @@ export function XAxis<T extends object>(props: ChartConfig<T>['xAxis']) {
 export function TimeXAxis<T extends object>(
   props: Pick<
     NonNullable<ChartConfig<T>['xAxis']>,
-    'dataKey' | 'min' | 'max' | 'show'
+    'dataKey' | 'min' | 'max' | 'show' | 'clock'
   >,
 ) {
   return null;

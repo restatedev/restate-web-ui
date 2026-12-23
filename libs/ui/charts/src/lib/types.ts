@@ -38,6 +38,7 @@ export type AxisConfig<T extends object> = {
 
 export interface XAxisConfig<T extends object> extends AxisConfig<T> {
   position?: 'top' | 'bottom';
+  clock?: '12h' | '24h';
 }
 export interface YAxisConfig<T extends object> extends Omit<
   AxisConfig<T>,

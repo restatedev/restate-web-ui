@@ -61,15 +61,31 @@ export function useAxes<T extends object>(
         year: '{yyyy}',
         month: '{d} {MMM}',
         day: '{d} {MMM}',
-        hour: '{HH}:{mm}',
-        minute: '{HH}:{mm}',
-        second: '{HH}:{mm}:{ss}',
-        millisecond: '{HH}:{mm}:{ss} {SSS}',
+        ...(xAxisCfg.clock === '24h'
+          ? {
+              hour: '{HH}:{mm}',
+              minute: '{HH}:{mm}',
+              second: '{HH}:{mm}:{ss}',
+              millisecond: '{HH}:{mm}:{ss} {SSS}',
+            }
+          : {
+              hour: '{hh}:{mm} {A}',
+              minute: '{hh}:{mm}',
+              second: '{hh}:{mm}:{ss}',
+              millisecond: '{hh}:{mm}:{ss} {SSS}',
+            }),
       };
     }
 
     return axis as AxX;
-  }, [xAxisCfg.max, xAxisCfg.min, xAxisCfg?.position, xAxisCfg?.show, xType]);
+  }, [
+    xAxisCfg.clock,
+    xAxisCfg.max,
+    xAxisCfg.min,
+    xAxisCfg?.position,
+    xAxisCfg?.show,
+    xType,
+  ]);
 
   const yAxis = useMemo<AxY>(() => {
     const visibleValues = yAxisVisibleValues;
