@@ -1,3 +1,4 @@
+// eslint-disable-next-line no-restricted-imports
 import {
   INBOX_INVOCATION_STATUSES,
   TERMINAL_INVOCATION_STATUSES,

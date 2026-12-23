@@ -5,6 +5,18 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "dev": "cd apps/web-ui && MIMALLOC_PURGE_DELAY=0 ROLLDOWN_WORKER_THREADS=4 RAYON_NUM_THREADS=4 MallocSpaceEfficient=1 NODE_OPTIONS=\"--conditions=development ${NODE_OPTIONS:-}\" react-router dev --port=${UI_PORT:-4300} --strictPort",
+    "build": "rm -rf dist/apps/web-ui && cd apps/web-ui && NODE_ENV=production react-router build && mkdir -p ../../dist/apps/web-ui && mv build/client/* ../../dist/apps/web-ui && rm -r build",
+    "preview": "cd apps/web-ui && NODE_ENV=production react-router build && vite preview --port=${UI_PORT:-4300} --strictPort",
+    "test": "vitest run",
+    "e2e": "playwright test --config apps/web-ui-e2e",
+    "typecheck": "tsc --project tsconfig.check.json",
+    "lint": "oxlint",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "storybook": "MIMALLOC_PURGE_DELAY=0 ROLLDOWN_WORKER_THREADS=4 RAYON_NUM_THREADS=4 MallocSpaceEfficient=1 storybook dev --config-dir apps/storybook/.storybook --port=${STORYBOOK_PORT:-6006} --no-open",
+    "storybook:build": "storybook build --config-dir apps/storybook/.storybook --output-dir dist/apps/storybook --quiet",
+    "generate-api": "libs/data-access/admin-api-spec/src/merge.mjs && (redocly lint libs/data-access/admin-api-spec/src/lib/output.json || true) && openapi-typescript libs/data-access/admin-api-spec/src/lib/output.json -o libs/data-access/admin-api-spec/src/lib/index.d.ts && oxfmt libs/data-access/admin-api-spec",
     "check-licenses": "node scripts/check-licenses.cjs",
     "design-system-report": "node scripts/design-system-report.mjs"
   },

@@ -1,10 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y"],
-  "jsPlugins": [
-    "@nx/oxlint/boundaries-plugin",
-    "./tools/oxlint-plugin-restate.js"
-  ],
+  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y", "import"],
+  "jsPlugins": ["./tools/oxlint-plugin-restate.js"],
   "categories": {
     "correctness": "error"
   },
@@ -13,20 +10,45 @@
   },
   "ignorePatterns": ["**/.react-router/**", "apps/web-ui/public/**"],
   "rules": {
-    "@nx/enforce-module-boundaries": [
-      "error",
-      {
-        "enforceBuildableLibDependency": true,
-        "depConstraints": [
-          { "sourceTag": "*", "onlyDependOnLibsWithTags": ["*"] }
-        ]
-      }
-    ],
     "restate/no-classname-template-literal": "error",
     "restate/no-palette-colors": "error",
     "restate/no-slow-has-variants": "error",
-    "restate/ui-layer-imports": "error",
     "restate/icon-button-label": "error",
+    "import/default": "off",
+    "import/no-cycle": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}(.*/)?((cloud-)?apps|ui|util|data-access|features)/",
+            "message": "Import other libs by package name."
+          }
+        ]
+      }
+    ],
+    "no-restricted-globals": [
+      "error",
+      "suite",
+      "test",
+      "chai",
+      "describe",
+      "it",
+      "expectTypeOf",
+      "assertType",
+      "expect",
+      "assert",
+      "vitest",
+      "vi",
+      "beforeAll",
+      "afterAll",
+      "beforeEach",
+      "afterEach",
+      "aroundEach",
+      "aroundAll",
+      "onTestFailed",
+      "onTestFinished"
+    ],
     "no-case-declarations": "error",
     "no-empty": "error",
     "no-empty-function": "error",
@@ -58,6 +80,85 @@
     "unicorn/no-empty-file": "off"
   },
   "overrides": [
+    {
+      "files": [
+        "**/*.{spec,test}.*",
+        "**/test-setup.*",
+        "apps/storybook/vitest.setup.ts"
+      ],
+      "rules": { "no-restricted-globals": "off" }
+    },
+    {
+      "files": ["libs/util/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^@restate/(ui|data-access|features)-",
+                "message": "util libs import only util libs."
+              },
+              {
+                "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}(.*/)?((cloud-)?apps|ui|util|data-access|features)/",
+                "message": "Import other libs by package name."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["libs/ui/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^@restate/(data-access|features)-",
+                "message": "ui libs import only ui and util libs."
+              },
+              {
+                "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}(.*/)?((cloud-)?apps|ui|util|data-access|features)/",
+                "message": "Import other libs by package name."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["libs/data-access/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^@restate/(ui|features)-",
+                "message": "data-access libs import only data-access and util libs."
+              },
+              {
+                "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}(.*/)?((cloud-)?apps|ui|util|data-access|features)/",
+                "message": "Import other libs by package name."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["libs/util/sidebar-nav/**"],
+      "rules": { "no-restricted-imports": "off" }
+    },
+    {
+      "files": [
+        "libs/features/invocation-ui/**",
+        "libs/features/invocations-route/**"
+      ],
+      "rules": { "import/no-cycle": "off" }
+    },
     {
       "files": ["**/*.d.ts"],
       "rules": { "no-var": "off" }

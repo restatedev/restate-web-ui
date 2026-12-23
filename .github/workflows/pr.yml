@@ -10,12 +10,11 @@ jobs:
     name: Build
     steps:
       - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
       - uses: pnpm/setup@v3.1.2
         with:
           require-lockfile: true
-      - run: pnpm nx affected --targets=build --base=origin/main --head=HEAD
+      - run: pnpm build
+      - run: pnpm storybook:build
   test:
     runs-on: warp-ubuntu-latest-x64-4x
     name: Unit tests (${{ matrix.shard }}/3)
@@ -39,10 +38,10 @@ jobs:
       - uses: pnpm/setup@v3.1.2
         with:
           require-lockfile: true
-      - run: pnpm nx affected --targets=lint --base=origin/main --head=HEAD
+      - run: pnpm lint
       - run: pnpm nx sync:check
-      - run: pnpm nx affected --targets=typecheck --base=origin/main --head=HEAD
-      - run: NX_BASE=origin/main NX_HEAD=HEAD pnpm nx format:check
+      - run: pnpm typecheck
+      - run: pnpm format:check
       - run: pnpm audit --ignore-registry-errors --prod --audit-level high
       - name: Check dependency licenses
         run: pnpm run check-licenses
@@ -61,16 +60,10 @@ jobs:
       VERSION: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
       - uses: pnpm/setup@v3.1.2
         with:
           require-lockfile: true
-      - run: |
-          git config --global --add safe.directory '*'
-          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-      - name: E2E
-        run: pnpm nx affected --targets=e2e --base=origin/main --head=HEAD
+      - run: pnpm e2e
       - uses: actions/upload-artifact@v7.0.2
         if: ${{ !cancelled() }}
         with:

@@ -32,17 +32,6 @@ function findLiteralColor(value) {
 const SLOW_HAS_VARIANT =
   /((?:\b(?:group|peer)-(?:not-)?has-[\w-]*(?:\[\S*?\])?(?:\/[\w-]+)?)|\[&\S*?:has\(\S*?\)[_>+~]+\*\S*?\]):/;
 
-const UI_LAYER_EXCEPTIONS = {
-  dialog: ['@restate/features-user-preference'],
-  'issue-banner': ['@restate/features-system-health'],
-};
-
-function uiLibOf(filename) {
-  return filename
-    .replaceAll('\\', '/')
-    .match(/\/libs\/ui\/([^/]+)\/src\//)?.[1];
-}
-
 function attributeOf(node, name) {
   return node.attributes.find(
     (attribute) =>
@@ -146,33 +135,6 @@ export default {
           },
           TemplateElement(node) {
             check(node, node.value.raw);
-          },
-        };
-      },
-    },
-    'ui-layer-imports': {
-      meta: {
-        type: 'problem',
-        messages: {
-          layer:
-            '{{source}} is a {{layer}} lib. libs/ui takes plain props and imports only ui and util libs; see DESIGN.md.',
-        },
-      },
-      create(context) {
-        const lib = uiLibOf(context.filename ?? context.getFilename());
-        if (!lib) return {};
-        return {
-          ImportDeclaration(node) {
-            const source = node.source.value;
-            const layer = source.match(
-              /^@restate\/(features|data-access)-/,
-            )?.[1];
-            if (!layer || UI_LAYER_EXCEPTIONS[lib]?.includes(source)) return;
-            context.report({
-              node,
-              messageId: 'layer',
-              data: { source, layer },
-            });
           },
         };
       },

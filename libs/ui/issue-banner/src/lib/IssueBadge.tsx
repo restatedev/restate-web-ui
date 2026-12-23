@@ -5,6 +5,7 @@ import { Icon, IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
 import { formatPlurals } from '@restate/util-intl';
 import { toServiceStatusInvocationsHref } from '@restate/util-invocation-links';
+// eslint-disable-next-line no-restricted-imports
 import type { ServiceIssue } from '@restate/features-system-health';
 import { IssueIcon } from './IssueIcon';
 import { issueButtonStyles } from './styles';

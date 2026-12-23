@@ -46,7 +46,7 @@ jobs:
       - uses: pnpm/setup@v3.1.2
         with:
           require-lockfile: true
-      - run: pnpm nx build web-ui --skip-nx-cache
+      - run: pnpm build
       # restate-web-ui-crate reads this archive without a tar library, so it must stay uncompressed ustar
       - run: cd dist/apps/web-ui && tar --format=ustar -cf ../../../ui-v${{ needs.check-version.outputs.version }}.tar .
       - name: Create a release

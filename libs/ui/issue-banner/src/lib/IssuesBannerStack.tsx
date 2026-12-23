@@ -1,4 +1,5 @@
 import { useState } from 'react';
+// eslint-disable-next-line no-restricted-imports
 import {
   useIssueQueue,
   type IssueContent,
