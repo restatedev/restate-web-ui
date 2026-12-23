@@ -88,7 +88,7 @@ export function DeploymentStatusBadge({
             <Dot look={look} />
             {label}
           </Badge>
-          {showLatest && supportsVersions && lifecycle.status === 'latest' && (
+          {showLatest && supportsVersions && lifecycle.latestFor.length > 0 && (
             <LatestBadge />
           )}
         </span>
