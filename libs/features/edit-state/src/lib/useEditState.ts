@@ -25,11 +25,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useCallback } from 'react';
-import {
-  hasStateValues,
-  isSameState,
-  waitForStateUpdate,
-} from './waitForStateUpdate';
+import { waitForStateUpdate } from './waitForStateUpdate';
 
 function isValidJSON(value: unknown) {
   try {
@@ -174,20 +170,15 @@ export function useEditState(
         ),
       );
 
-      const newState = {
-        ...convertStateToObject(
-          (query.data?.state ?? [])
+      const { partial, keep } = variables;
+      const isEdit = partial || keep !== undefined;
+      const removedKeys = partial
+        ? []
+        : (query.data?.state ?? [])
+            .map(({ name }) => name)
             .filter(
-              ({ name }) => variables.partial || variables.keep?.includes(name),
-            )
-            .map(({ name, value }) => ({
-              name,
-              value: uint8ArrayToUtf8OrByteArray(base64ToUint8Array(value)),
-            })),
-        ),
-        ...encodedVariables,
-      };
-      const isEdit = variables.partial || variables.keep !== undefined;
+              (name) => !keep?.includes(name) && !(name in encodedVariables),
+            );
 
       return mutationFn(
         {
@@ -196,16 +187,29 @@ export function useEditState(
             object_key: String(objectKey),
             ...(scope !== undefined && { scope }),
             ...(isEdit && { version }),
-            new_state: newState,
+            new_state: {
+              ...convertStateToObject(
+                (query.data?.state ?? [])
+                  .filter(({ name }) => partial || keep?.includes(name))
+                  .map(({ name, value }) => ({
+                    name,
+                    value: uint8ArrayToUtf8OrByteArray(
+                      base64ToUint8Array(value),
+                    ),
+                  })),
+              ),
+              ...encodedVariables,
+            },
           },
         },
         { client: queryClient, meta },
       ).then(async () => {
         const data = isEdit
-          ? await waitForStateUpdate(query.refetch, version, (state) =>
-              variables.partial
-                ? hasStateValues(state, encodedVariables)
-                : isSameState(state, newState),
+          ? await waitForStateUpdate(
+              query.refetch,
+              version,
+              encodedVariables,
+              removedKeys,
             )
           : (await query.refetch()).data;
 

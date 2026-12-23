@@ -223,6 +223,12 @@ describe('EditState', () => {
     await waitFor(() => expect(shownKeys()).toEqual(['items', 'coupon']));
     await user.type(screen.getAllByRole('textbox', { name: 'value' })[0]!, '3');
     expect(screen.queryByText(/so the mutation was discarded/)).not.toBeNull();
+
+    await user.click(button('Save'));
+    await waitFor(() => expect(saves).toHaveLength(2));
+    expect(saves[1]?.version).not.toBe(saves[0]?.version);
+    await answerState({ state: { items: '13', coupon: '"SPRING"' } });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('deletes the whole state whatever its version', async () => {
