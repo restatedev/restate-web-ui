@@ -24,6 +24,7 @@
     ],
     "restate/no-classname-template-literal": "error",
     "restate/no-palette-colors": "error",
+    "restate/no-slow-has-variants": "error",
     "restate/ui-layer-imports": "error",
     "restate/icon-button-label": "error",
     "no-case-declarations": "error",

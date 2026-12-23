@@ -29,6 +29,9 @@ function findLiteralColor(value) {
   );
 }
 
+const SLOW_HAS_VARIANT =
+  /((?:\b(?:group|peer)-(?:not-)?has-[\w-]*(?:\[\S*?\])?(?:\/[\w-]+)?)|\[&\S*?:has\(\S*?\)[_>+~]+\*\S*?\]):/;
+
 const UI_LAYER_EXCEPTIONS = {
   dialog: ['@restate/features-user-preference'],
   'issue-banner': ['@restate/features-system-health'],
@@ -106,6 +109,33 @@ export default {
               messageId: 'useTokenForLiteral',
               data: { color: literal },
             });
+          }
+        };
+        return {
+          Literal(node) {
+            if (typeof node.value === 'string') {
+              check(node, node.value);
+            }
+          },
+          TemplateElement(node) {
+            check(node, node.value.raw);
+          },
+        };
+      },
+    },
+    'no-slow-has-variants': {
+      meta: {
+        type: 'problem',
+        messages: {
+          slowHas:
+            "'{{ variant }}' compiles to a :has() rule that ends in *, which makes Chrome restyle large parts of the page. Put the styled element on the right instead, like [.peer:has(…)~&]: or [[data-name]:has(…)_&]:, or pass the state from React.",
+        },
+      },
+      create(context) {
+        const check = (node, value) => {
+          const variant = value.match(SLOW_HAS_VARIANT)?.[1];
+          if (variant) {
+            context.report({ node, messageId: 'slowHas', data: { variant } });
           }
         };
         return {

@@ -26,7 +26,7 @@ function SidebarShell({ children }: PropsWithChildren) {
       <Sidebar />
       <div
         inert={isDrawer && isCollapsed === false}
-        className="mx-auto flex min-h-screen min-w-0 flex-col border-l border-surface/80 py-3 has-[~aside>#layout-complementary>*]:border-r max-md:w-screen max-md:shrink-0 max-md:peer-not-has-[[data-variant=hidden]]:pt-10 max-md:peer-not-has-[[data-variant=hidden]]:[--sidebar-toggle-gap:2.75rem] sm:py-6 md:w-full md:flex-1 [&:has(#layout-content_[data-content-panel-fill-viewport])]:py-0 max-md:[&:has(#layout-content_[data-list-page-header])]:pt-0"
+        className="mx-auto flex min-h-screen min-w-0 flex-col border-l border-surface/80 py-3 has-[~aside>#layout-complementary>*]:border-r max-md:w-screen max-md:shrink-0 sm:py-6 md:w-full md:flex-1 [&:has(#layout-content_[data-content-panel-fill-viewport])]:py-0 max-md:[&:has(#layout-content_[data-list-page-header])]:pt-0 max-md:[.peer:not(:has([data-variant=hidden]))~&]:pt-10 max-md:[.peer:not(:has([data-variant=hidden]))~&]:[--sidebar-toggle-gap:2.75rem]"
       >
         <div
           id={NOTIFICATION_ZONE_ID}

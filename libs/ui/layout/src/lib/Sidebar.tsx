@@ -148,7 +148,7 @@ const sidebarStyles = tv({
     scrim: 'fixed inset-0 z-48 bg-backdrop md:hidden',
     closeControl: 'max-md:size-11',
     expandButton:
-      'z-50 flex items-center justify-center p-0 transition-[opacity,visibility] delay-200 duration-150 peer-has-[[data-variant=hidden]]:hidden peer-data-[collapsed=false]:invisible peer-data-[collapsed=false]:opacity-0 peer-data-[collapsed=false]:transition-none xl:peer-not-data-[collapsed=true]:invisible xl:peer-not-data-[collapsed=true]:opacity-0 xl:peer-not-data-[collapsed=true]:transition-none',
+      'z-50 flex items-center justify-center p-0 transition-[opacity,visibility] delay-200 duration-150 peer-data-[collapsed=false]:invisible peer-data-[collapsed=false]:opacity-0 peer-data-[collapsed=false]:transition-none xl:peer-not-data-[collapsed=true]:invisible xl:peer-not-data-[collapsed=true]:opacity-0 xl:peer-not-data-[collapsed=true]:transition-none [.peer:has([data-variant=hidden])~&]:hidden',
   },
   variants: {
     isDrawer: {
