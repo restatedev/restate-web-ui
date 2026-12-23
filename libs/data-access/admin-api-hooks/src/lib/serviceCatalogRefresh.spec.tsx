@@ -1,5 +1,9 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  type Query,
+} from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
 import {
   useBulkDeleteDeployments,
@@ -45,6 +49,8 @@ vi.mock('@restate/data-access-admin-api', () => ({
     mutationFn: () => fetchApi(path, 'mutate'),
   }),
 }));
+
+const isCatalogQuery = ({ queryKey }: Query) => queryKey[0] === '/query';
 
 describe('service catalog refresh', () => {
   let client: QueryClient;
@@ -276,6 +282,68 @@ describe('service catalog refresh', () => {
     useAPIStatus.mockReturnValue(true);
     page.rerender();
     await waitFor(() => expect(requests()).toBe(before + 1));
+  });
+
+  it('keeps the services through an outage and reloads what failed once the server is back', async () => {
+    const online = fetchApi.getMockImplementation();
+    const { result } = renderHook(
+      () => ({
+        catalog: useServiceCatalog(),
+        deployments: useListDeployments(),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.catalog.data.size).toBe(1));
+    await waitFor(() =>
+      expect(result.current.deployments.isSuccess).toBe(true),
+    );
+
+    fetchApi.mockRejectedValue(new Error('Failed to fetch'));
+    await act(() => client.refetchQueries({ predicate: isCatalogQuery }));
+    await waitFor(() => expect(result.current.deployments.isError).toBe(true));
+    expect(result.current.catalog).toMatchObject({
+      isPending: false,
+      error: null,
+    });
+    expect([...result.current.catalog.data.keys()]).toEqual(['Greeter']);
+    expect(result.current.deployments.data?.roles).toBeDefined();
+
+    fetchApi.mockImplementation(online!);
+    await act(() => client.refetchQueries({ predicate: isCatalogQuery }));
+    await waitFor(() => expect(result.current.deployments.isError).toBe(false));
+    expect(result.current.catalog.isSuccess).toBe(true);
+  });
+
+  it('reports the error when the services never loaded', async () => {
+    fetchApi.mockRejectedValue(new Error('Failed to fetch'));
+    const { result } = renderHook(() => useServiceCatalog(), { wrapper });
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+    expect(result.current.data.size).toBe(0);
+  });
+
+  it('does not ask again for a service that is gone when the services load', async () => {
+    const online = fetchApi.getMockImplementation();
+    fetchApi.mockImplementation(async (path: string) => {
+      if (path === '/services/{service}') throw new Error('Not found');
+      return online?.(path);
+    });
+    const page = renderHook(
+      () => ({
+        catalog: useServiceCatalog(),
+        service: useServiceDetails('Gone'),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(page.result.current.service.isError).toBe(true));
+    await waitFor(() =>
+      expect(page.result.current.catalog.isSuccess).toBe(true),
+    );
+    const requests = () =>
+      fetchApi.mock.calls.filter(([path]) => path === '/services/{service}')
+        .length;
+    const before = requests();
+    await act(() => client.refetchQueries({ predicate: isCatalogQuery }));
+    expect(requests()).toBe(before);
   });
 
   it('loads the new service and OpenAPI when Playground reopens after a promotion', async () => {

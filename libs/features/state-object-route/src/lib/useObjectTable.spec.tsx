@@ -4,8 +4,13 @@ import type { PropsWithChildren } from 'react';
 import { MemoryRouter } from 'react-router';
 import { type ObjectTableList, useObjectTable } from './useObjectTable';
 
+const { reloadFailedServiceLists } = vi.hoisted(() => ({
+  reloadFailedServiceLists: vi.fn(),
+}));
+
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
   isServiceStateQuery: () => true,
+  reloadFailedServiceLists,
 }));
 
 const row = (key: string, name = key) => ({
@@ -77,6 +82,7 @@ describe('useObjectTable', () => {
     await act(() => result.refetch());
 
     expect(source.refetch).toHaveBeenCalledOnce();
+    expect(reloadFailedServiceLists).toHaveBeenCalledOnce();
     expect(window.scrollTo).toHaveBeenCalledWith({
       top: 0,
       behavior: 'instant',
