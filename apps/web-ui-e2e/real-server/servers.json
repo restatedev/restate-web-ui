@@ -1,0 +1,9 @@
+[
+  { "name": "1.8.1", "version": "1.8.1", "features": [] },
+  { "name": "1.8.2", "version": "1.8.2", "features": [] },
+  {
+    "name": "1.8.2-engine-v2",
+    "version": "1.8.2",
+    "features": ["indexes", "query_engine_v2_default"]
+  }
+]
