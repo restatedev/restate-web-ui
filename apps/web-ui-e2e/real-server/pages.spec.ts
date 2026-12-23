@@ -278,7 +278,7 @@ test('Introspection runs every example', async ({ page, seed }) => {
         page
           .getByRole('grid', { name: 'Query results', exact: true })
           .getByRole('rowheader'),
-      ).toHaveText(String(Object.keys(seed.invocations).length));
+      ).toHaveText([String(Object.keys(seed.invocations).length)]);
     }
   }
 });
