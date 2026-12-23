@@ -10,6 +10,17 @@ import {
 import { CallInvokedLoadingError } from './CallInvokedLoadingError';
 import { CircularRefWarning } from './CircularRefWarning';
 
+function useErrorKeptWhileRefetching(
+  error: Error | null | undefined,
+  isPending: boolean | undefined,
+) {
+  const [lastError, setLastError] = useState(error);
+  if (!isPending && error !== lastError) {
+    setLastError(error);
+  }
+  return isPending ? lastError : error;
+}
+
 export function ExpandInvocationButton({
   invocationId,
   parentInvocationId,
@@ -26,14 +37,17 @@ export function ExpandInvocationButton({
   } = useJournalExpansionContext();
   const isCircularRef = useIsCircularRef(invocationId, parentInvocationId);
   const [isExpandRequested, setIsExpandRequested] = useState(false);
+  const invokedIsPending = isPending?.[String(invocationId)];
+  const invokedError = useErrorKeptWhileRefetching(
+    invocationsError?.[String(invocationId)],
+    invokedIsPending,
+  );
 
   if (disableExpand || !invocationId) {
     return null;
   }
 
   const isExpanded = !isCircularRef && invocationIds.includes(invocationId);
-  const invokedIsPending = isPending?.[invocationId];
-  const invokedError = invocationsError?.[invocationId];
 
   if (isExpandRequested && isExpanded && !invokedIsPending && !invokedError) {
     setIsExpandRequested(false);
@@ -46,7 +60,9 @@ export function ExpandInvocationButton({
       ) : invokedError ? (
         <CallInvokedLoadingError
           error={invokedError}
-          defaultOpen={isExpandRequested}
+          defaultOpen={
+            isExpandRequested && invocationIds.at(-1) === invocationId
+          }
         />
       ) : (
         <Button
