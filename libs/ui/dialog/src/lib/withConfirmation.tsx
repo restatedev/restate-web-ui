@@ -17,6 +17,7 @@ import {
   showCountdownNotification,
   showErrorNotification,
 } from '@restate/ui-notification';
+// eslint-disable-next-line no-restricted-imports
 import {
   getUserPreference,
   setUserPreference,

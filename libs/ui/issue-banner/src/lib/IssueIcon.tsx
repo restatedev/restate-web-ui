@@ -1,4 +1,5 @@
 import { Icon, IconName } from '@restate/ui-icons';
+// eslint-disable-next-line no-restricted-imports
 import type { IssueSeverity } from '@restate/features-system-health';
 import {
   issueIconFrameStyles,

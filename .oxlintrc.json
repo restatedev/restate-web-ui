@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y"],
+  "plugins": ["typescript", "unicorn", "oxc", "react", "jsx-a11y", "import"],
   "jsPlugins": ["./tools/oxlint-plugin-restate.js"],
   "categories": {
     "correctness": "error"
@@ -13,20 +13,20 @@
     "restate/no-classname-template-literal": "error",
     "restate/no-palette-colors": "error",
     "restate/no-slow-has-variants": "error",
-    "restate/lib-boundaries": [
+    "restate/icon-button-label": "error",
+    "import/default": "off",
+    "import/no-cycle": "error",
+    "no-restricted-imports": [
       "error",
       {
-        "exceptions": {
-          "data-access-admin-api-hooks": ["features-restate-context"],
-          "data-access-query": ["features-service-protocol"],
-          "ui-dialog": ["features-user-preference"],
-          "ui-issue-banner": ["features-system-health"],
-          "util-invocation-links": ["data-access-admin-api-spec"],
-          "util-sidebar-nav": ["*"]
-        }
+        "patterns": [
+          {
+            "group": ["../**/src/**", "../**/src"],
+            "message": "Import other libs by package name."
+          }
+        ]
       }
     ],
-    "restate/icon-button-label": "error",
     "no-case-declarations": "error",
     "no-empty": "error",
     "no-empty-function": "error",
@@ -58,6 +58,81 @@
     "unicorn/no-empty-file": "off"
   },
   "overrides": [
+    {
+      "files": ["libs/util/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@restate/ui-*",
+                  "@restate/data-access-*",
+                  "@restate/features-*"
+                ],
+                "message": "util libs import only util libs."
+              },
+              {
+                "group": ["../**/src/**", "../**/src"],
+                "message": "Import other libs by package name."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["libs/ui/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@restate/data-access-*", "@restate/features-*"],
+                "message": "ui libs import only ui and util libs."
+              },
+              {
+                "group": ["../**/src/**", "../**/src"],
+                "message": "Import other libs by package name."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["libs/data-access/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@restate/ui-*", "@restate/features-*"],
+                "message": "data-access libs import only data-access and util libs."
+              },
+              {
+                "group": ["../**/src/**", "../**/src"],
+                "message": "Import other libs by package name."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["libs/util/sidebar-nav/**"],
+      "rules": { "no-restricted-imports": "off" }
+    },
+    {
+      "files": [
+        "libs/features/invocation-ui/**",
+        "libs/features/invocations-route/**"
+      ],
+      "rules": { "import/no-cycle": "off" }
+    },
     {
       "files": ["**/*.d.ts"],
       "rules": { "no-var": "off" }

@@ -2,6 +2,7 @@ import type {
   Invocation,
   JournalEntryV2,
 } from '@restate/data-access-admin-api-spec';
+// eslint-disable-next-line no-restricted-imports
 import {
   getState,
   getStateKeys,

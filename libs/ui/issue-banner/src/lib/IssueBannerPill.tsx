@@ -3,6 +3,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@restate/ui-popover';
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { ErrorBanner } from '@restate/ui-error';
+// eslint-disable-next-line no-restricted-imports
 import type { IssueSeverity } from '@restate/features-system-health';
 import { IssueIcon } from './IssueIcon';
 import { issueBannerStyles } from './styles';

@@ -13,6 +13,7 @@ import {
   createFutureEntries,
   createFutureEntriesRegistry,
 } from '../futureEntries.js';
+// eslint-disable-next-line no-restricted-imports
 import {
   type JournalEntryConversionContext,
   type JournalRawEntryWithCommandIndex,

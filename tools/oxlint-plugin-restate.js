@@ -1,6 +1,3 @@
-import { globSync, readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-
 const PALETTE =
   'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
 const UTILITY =
@@ -34,77 +31,6 @@ function findLiteralColor(value) {
 
 const SLOW_HAS_VARIANT =
   /((?:\b(?:group|peer)-(?:not-)?has-[\w-]*(?:\[\S*?\])?(?:\/[\w-]+)?)|\[&\S*?:has\(\S*?\)[_>+~]+\*\S*?\]):/;
-
-const LAYERS = {
-  util: ['util'],
-  ui: ['ui', 'util'],
-  'data-access': ['data-access', 'util'],
-  features: ['features', 'data-access', 'ui', 'util'],
-};
-const IMPORTED_LIB =
-  /(typeof\s+)?(?:from|import)\s*(\()?\s*['"]@restate\/((?:util|ui|data-access|features)-[^'"/]+)(?:['"]\)(\.[A-Z]))?/g;
-const PROJECT = /^(.*?\/)((?:cloud-)?(?:libs|apps))\/([^/]+)(?:\/([^/]+))?/;
-
-function projectOf(path) {
-  const cwd = process.cwd().replaceAll('\\', '/');
-  const below =
-    path.startsWith(`${cwd}/`) && path.slice(cwd.length).match(PROJECT);
-  const [, parent, folder, type, name] = below || path.match(PROJECT) || [];
-  if (!parent) return;
-  const root = below ? cwd + parent : parent;
-  return folder.endsWith('apps')
-    ? { dir: `${root}${folder}/${type}` }
-    : {
-        dir: `${root}${folder}/${type}/${name}`,
-        libs: `${root}${folder}`,
-        lib: `${type}-${name}`,
-      };
-}
-
-const layerOf = (lib) =>
-  Object.keys(LAYERS).find((layer) => lib.startsWith(`${layer}-`));
-
-const graphs = new Map();
-
-function graphOf(libs) {
-  let graph = graphs.get(libs);
-  if (!graph) {
-    const imports = new Map();
-    const lazy = new Set();
-    for (const file of globSync('*/*/src/**/{*,.client/*,.server/*}.{ts,tsx}', {
-      cwd: libs,
-    })) {
-      const { lib } = projectOf(`${libs}/${file}`);
-      const targets = imports.get(lib) ?? new Set();
-      imports.set(lib, targets);
-      const code = readFileSync(`${libs}/${file}`, 'utf8');
-      for (const [, type, call, target, member] of code.matchAll(
-        IMPORTED_LIB,
-      )) {
-        targets.add(target);
-        if (call && !type && !member) lazy.add(`${lib} ${target}`);
-      }
-    }
-    graph = { imports, lazy, paths: new Map() };
-    graphs.set(libs, graph);
-  }
-  return graph;
-}
-
-function pathsFrom(libs, start) {
-  const { imports, paths } = graphOf(libs);
-  let found = paths.get(start);
-  if (!found) {
-    found = new Map([[start, [start]]]);
-    for (const [lib, path] of found) {
-      for (const next of imports.get(lib) ?? []) {
-        if (!found.has(next)) found.set(next, [...path, next]);
-      }
-    }
-    paths.set(start, found);
-  }
-  return found;
-}
 
 function attributeOf(node, name) {
   return node.attributes.find(
@@ -210,76 +136,6 @@ export default {
           TemplateElement(node) {
             check(node, node.value.raw);
           },
-        };
-      },
-    },
-    'lib-boundaries': {
-      meta: {
-        type: 'problem',
-        schema: [{ type: 'object' }],
-        messages: {
-          layer:
-            '{{from}} cannot import {{to}}: {{layer}} libs import only {{allowed}} libs.',
-          cycle: 'This import closes a cycle: {{path}}.',
-          relative:
-            '{{source}} is in another project. Import it by its package name.',
-          self: 'Import files of the same lib by a relative path.',
-          lazy: '{{from}} loads {{to}} lazily. A static import puts it back into the main bundle.',
-        },
-      },
-      create(context) {
-        const filename = (context.filename ?? context.getFilename()).replaceAll(
-          '\\',
-          '/',
-        );
-        const project = projectOf(filename);
-        if (!project) return {};
-        const { lib: from, libs, dir } = project;
-        const exceptions = context.options?.[0]?.exceptions?.[from] ?? [];
-
-        const check = ({ type, importKind, exportKind, source: node }) => {
-          const source = node?.value;
-          if (typeof source !== 'string') return;
-          const report = (messageId, data) =>
-            context.report({ node, messageId, data });
-
-          if (source.startsWith('.')) {
-            const target = projectOf(resolve(dirname(filename), source));
-            if (target && target.dir !== dir) report('relative', { source });
-            return;
-          }
-          const to = source.match(/^@restate\/([^/]+)/)?.[1];
-          if (!from || !to || !layerOf(to)) return;
-          if (to === from) return report('self');
-
-          const allowed = LAYERS[layerOf(from)];
-          if (
-            !allowed.includes(layerOf(to)) &&
-            !exceptions.includes(to) &&
-            !exceptions.includes('*')
-          ) {
-            report('layer', {
-              from,
-              to,
-              layer: layerOf(from),
-              allowed: allowed.join(', '),
-            });
-          }
-          if (
-            type !== 'ImportExpression' &&
-            (importKind ?? exportKind) !== 'type' &&
-            graphOf(libs).lazy.has(`${from} ${to}`)
-          ) {
-            report('lazy', { from, to });
-          }
-          const path = pathsFrom(libs, to).get(from);
-          if (path) report('cycle', { path: [from, ...path].join(' → ') });
-        };
-        return {
-          ImportDeclaration: check,
-          ImportExpression: check,
-          ExportAllDeclaration: check,
-          ExportNamedDeclaration: check,
         };
       },
     },

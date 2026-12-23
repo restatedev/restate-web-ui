@@ -57,6 +57,7 @@ import {
   type ListDeploymentsDataValue,
   type ListDeploymentsServiceData,
 } from './latestDeployments';
+// eslint-disable-next-line no-restricted-imports
 import { useRestateContext } from '@restate/features-restate-context';
 import { base64ToUint8Array } from '@restate/util-binary';
 import { getAuthToken } from '@restate/util-api-config';
