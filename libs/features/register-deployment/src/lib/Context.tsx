@@ -313,7 +313,7 @@ export function DeploymentRegistrationState({
   useEffect(() => {
     isResettingRef.current = false;
   });
-  const { refetch, data: listDeployments } = useListDeployments();
+  const { data: listDeployments } = useListDeployments();
   const [searchParams] = useSearchParams();
   const [state, dispatch] = useReducer(
     reducer,
@@ -427,7 +427,6 @@ export function DeploymentRegistrationState({
       });
 
       if (state.stage === 'confirm') {
-        refetch();
         close?.();
         const isStaged =
           variables?.body && 'latest' in variables.body
@@ -460,7 +459,6 @@ export function DeploymentRegistrationState({
         });
 
         if (state.stage === 'confirm') {
-          refetch();
           close?.();
           showSuccessNotification(
             <>

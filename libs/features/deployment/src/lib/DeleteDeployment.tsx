@@ -46,7 +46,7 @@ export function DeleteDeployment() {
   const formId = useId();
   const [searchParams, setSearchParams] = useSearchParams();
   const deploymentId = searchParams.get(DELETE_DEPLOYMENT_QUERY_PARAM);
-  const { data, refetch } = useListDeployments();
+  const { data } = useListDeployments();
   const deployment = deploymentId
     ? data?.deployments.get(deploymentId)
     : undefined;
@@ -111,7 +111,6 @@ export function DeleteDeployment() {
             successfully deleted.
           </>,
         );
-        refetch();
       },
     },
   );

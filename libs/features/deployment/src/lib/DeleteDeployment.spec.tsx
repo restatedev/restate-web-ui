@@ -38,7 +38,6 @@ vi.mock('@restate/features-restate-context', () => ({
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
   useListDeployments: () => ({
     data: { deployments: new Map() },
-    refetch: vi.fn(),
   }),
   useDeleteDeployment: (
     _id: string,

@@ -4,17 +4,13 @@ import type { PropsWithChildren } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDeleteDeployments } from './useDeleteDeployments';
 
-const {
-  bulkDeleteMock,
-  deleteDeploymentMock,
-  invalidateListServicesMock,
-  isVersionGteMock,
-} = vi.hoisted(() => ({
-  bulkDeleteMock: vi.fn(),
-  deleteDeploymentMock: vi.fn(),
-  invalidateListServicesMock: vi.fn(),
-  isVersionGteMock: vi.fn<(version: string) => boolean>(),
-}));
+const { bulkDeleteMock, deleteDeploymentMock, refreshMock, isVersionGteMock } =
+  vi.hoisted(() => ({
+    bulkDeleteMock: vi.fn(),
+    deleteDeploymentMock: vi.fn(),
+    refreshMock: vi.fn(),
+    isVersionGteMock: vi.fn<(version: string) => boolean>(),
+  }));
 
 vi.mock('@restate/data-access-admin-api', () => ({
   useAdminBaseUrl: () => 'http://localhost:9070',
@@ -26,7 +22,7 @@ vi.mock('@restate/data-access-admin-api', () => ({
 }));
 
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
-  invalidateListServices: invalidateListServicesMock,
+  refreshAfterDeploymentChange: refreshMock,
   useBulkDeleteDeployments: () => ({ mutateAsync: bulkDeleteMock }),
 }));
 
@@ -49,7 +45,7 @@ describe('useDeleteDeployments', () => {
   beforeEach(() => {
     bulkDeleteMock.mockReset();
     deleteDeploymentMock.mockReset();
-    invalidateListServicesMock.mockReset();
+    refreshMock.mockReset();
     isVersionGteMock.mockReset();
   });
 
@@ -141,7 +137,7 @@ describe('useDeleteDeployments', () => {
       parameters: { path: { deployment: 'dp_1' }, query: { force: true } },
     });
     expect(output).toEqual({ failedCount: 1 });
-    expect(invalidateListServicesMock).toHaveBeenCalledTimes(1);
+    expect(refreshMock).toHaveBeenCalledTimes(1);
     expect(result.current.progress).toMatchObject({
       successfulDeploymentIds: ['dp_1'],
       pendingDeploymentIds: [],
