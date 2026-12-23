@@ -204,7 +204,7 @@ for (const { name, filters, expected } of filterCases) {
     const grid = await openInvocations(page, filters(seed.deployments));
     await expectInvocations(grid, seed, expected);
     await expect(
-      page.getByText(`${expected.length} matching invocation`),
+      page.getByText(new RegExp(`^${expected.length} matching invocation`)),
     ).toBeVisible();
   });
 }

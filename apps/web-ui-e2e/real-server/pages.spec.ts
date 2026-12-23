@@ -270,6 +270,8 @@ test('Introspection runs every example', async ({ page }) => {
     await expect(examples).toHaveCount(Object.keys(rowCounts).length);
     await examples.filter({ hasText: title }).click();
     await page.getByRole('button', { name: /^Run\b/ }).click();
-    await expect(page.getByRole('main'), title).toContainText(`${rowCount}·`);
+    await expect(page.getByRole('main'), title).toContainText(
+      new RegExp(`(?<!\\d)${rowCount}·`),
+    );
   }
 });

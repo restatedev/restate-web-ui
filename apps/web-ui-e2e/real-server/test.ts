@@ -3,8 +3,14 @@ import {
   test as base,
   type Locator,
   type Request,
+  type Response,
 } from '@playwright/test';
 import type { Call, Seed } from './seed';
+
+async function describeFailure(response: Response) {
+  const body = await response.text().catch(() => '');
+  return `${response.status()} ${response.url()}\n${body}`;
+}
 
 export const test = base.extend<
   { seed: Seed; everyQuerySucceeds: void },
@@ -17,29 +23,30 @@ export const test = base.extend<
   everyQuerySucceeds: [
     async ({ page }, runTest) => {
       const pending = new Set<Request>();
-      const failed: string[] = [];
-      page.on('request', (request) => {
+      const failures: Promise<string>[] = [];
+      const trackQuery = (request: Request) => {
         if (new URL(request.url()).pathname === '/query') pending.add(request);
-      });
-      page.on('requestfinished', async (request) => {
-        if (!pending.has(request)) return;
-        const response = await request.response();
-        if (!response?.ok()) {
-          failed.push(
-            `${response?.status()} ${request.url()}\n${await response?.text()}`,
-          );
+      };
+      page.on('request', trackQuery);
+      page.on('response', (response) => {
+        if (pending.has(response.request()) && !response.ok()) {
+          failures.push(describeFailure(response));
         }
+      });
+      page.on('requestfinished', (request) => {
         pending.delete(request);
       });
       page.on('requestfailed', (request) => {
         const reason = request.failure()?.errorText;
         if (pending.delete(request) && reason !== 'net::ERR_ABORTED') {
-          failed.push(`${reason} ${request.url()}`);
+          failures.push(Promise.resolve(`${reason} ${request.url()}`));
         }
       });
       await runTest();
+      page.off('request', trackQuery);
       await expect.poll(() => pending.size, 'queries finish').toBe(0);
-      expect(failed.join('\n\n'), 'every /query request succeeds').toBe('');
+      const messages = await Promise.all(failures);
+      expect(messages.join('\n\n'), 'every /query request succeeds').toBe('');
     },
     { auto: true },
   ],
@@ -78,8 +85,9 @@ export async function expectOrderByCreation(
   { createdAt }: Seed,
   order: 'ASC' | 'DESC',
 ) {
-  const shown = (await shownInvocationIds(grid)).map((id) => createdAt[id]);
-  const oldestFirst = shown.toSorted();
+  const ids = await shownInvocationIds(grid);
+  const shown = ids.map((id) => Date.parse(createdAt[id] ?? ''));
+  const oldestFirst = shown.toSorted((a, b) => a - b);
   expect(shown).toEqual(
     order === 'ASC' ? oldestFirst : oldestFirst.toReversed(),
   );

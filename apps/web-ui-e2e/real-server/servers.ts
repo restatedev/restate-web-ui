@@ -1,7 +1,5 @@
 import setups from './servers.json' with { type: 'json' };
 
-type Setup = { name: string; version: string; env: Record<string, string> };
-
 const firstPort = Number(process.env['E2E_FIRST_PORT'] ?? 4800);
 
 export const services = {
@@ -13,11 +11,17 @@ export const services = {
 
 const onlyServer = process.env['E2E_SERVER'];
 
-export const servers = (setups as Setup[])
+export const servers = setups
   .map((server, index) => {
     const port = firstPort + 10 * (index + 1);
     return {
       ...server,
+      env: Object.fromEntries(
+        server.features.map((feature: string) => [
+          `RESTATE_EXPERIMENTAL_ENABLE_${feature.toUpperCase()}`,
+          'true',
+        ]),
+      ),
       uiPort: port,
       ui: `http://localhost:${port}`,
       admin: `http://127.0.0.1:${port + 1}`,

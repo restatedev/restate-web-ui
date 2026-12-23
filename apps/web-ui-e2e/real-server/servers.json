@@ -1,12 +1,9 @@
 [
-  { "name": "1.8.1", "version": "1.8.1", "env": {} },
-  { "name": "1.8.2", "version": "1.8.2", "env": {} },
+  { "name": "1.8.1", "version": "1.8.1", "features": [] },
+  { "name": "1.8.2", "version": "1.8.2", "features": [] },
   {
     "name": "1.8.2-engine-v2",
     "version": "1.8.2",
-    "env": {
-      "RESTATE_EXPERIMENTAL_ENABLE_INDEXES": "true",
-      "RESTATE_EXPERIMENTAL_ENABLE_QUERY_ENGINE_V2_DEFAULT": "true"
-    }
+    "features": ["indexes", "query_engine_v2_default"]
   }
 ]

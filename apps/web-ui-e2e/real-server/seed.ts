@@ -61,7 +61,7 @@ async function waitFor(what: string, isDone: () => Promise<boolean>) {
   }
 }
 
-async function seed({ name, admin, ingress }: Server): Promise<Seed> {
+async function seed({ name, features, admin, ingress }: Server): Promise<Seed> {
   const query = async (sql: string): Promise<Record<string, string>[]> =>
     (await request(`${admin}/query`, { query: sql })).rows;
   const register = async (uri: string): Promise<string> =>
@@ -72,6 +72,15 @@ async function seed({ name, admin, ingress }: Server): Promise<Seed> {
     headers?: Record<string, string>,
   ): Promise<string> =>
     (await request(`${ingress}/${path}`, body, { headers })).invocationId;
+
+  const version = await request(`${admin}/version`, undefined, {
+    method: 'GET',
+  });
+  for (const feature of features) {
+    if (!version.features[feature]) {
+      throw new Error(`${name} runs without "${feature}" from servers.json`);
+    }
+  }
 
   const drained = await register(services.drained);
   const busy = await register(services.busy);
