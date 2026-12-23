@@ -40,6 +40,13 @@ function uiVersion(command: string, envVersion?: string) {
   return String(pkg.version);
 }
 
+const failOnIneffectiveLazyImport: Plugin = {
+  name: 'fail-on-ineffective-lazy-import',
+  onLog(_level, log) {
+    if (log.code === 'INEFFECTIVE_DYNAMIC_IMPORT') this.error(log.message);
+  },
+};
+
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const ADMIN_BASE_URL = env['ADMIN_BASE_URL'] || '';
@@ -82,6 +89,7 @@ export default defineConfig(({ mode, command }) => {
       },
       !process.env.VITEST && reactRouter(),
       tailwindcss(),
+      failOnIneffectiveLazyImport,
     ] as Plugin[],
     build: {
       outDir: './dist',
