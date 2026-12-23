@@ -363,6 +363,31 @@ export function VirtualObjectInstances({
 
   const toolbar = toolbarStyles();
   const s = tableStyles();
+  const rail = (tracksStatus || hasServiceNav) && (
+    <Rail
+      side={fixedService ? 'right' : 'left'}
+      aria-label="Filters"
+      resizeLabel="Resize filters"
+    >
+      {tracksStatus && (
+        <RailNav
+          variant="filter"
+          groups={statusGroups}
+          selectedId={status?.id ?? ALL_STATUSES}
+        />
+      )}
+      {hasServiceNav && (
+        <RailNav
+          variant="filter"
+          groups={serviceGroups}
+          selectedId={requestedService}
+          isLoading={isServicesPending}
+          searchLabel="Find a service"
+          emptyLabel={(query) => <>No service matches “{query}”</>}
+        />
+      )}
+    </Rail>
+  );
 
   return (
     <>
@@ -430,27 +455,7 @@ export function VirtualObjectInstances({
       </ContentPanelToolbar>
       <ContentPanelBody>
         <RailLayout>
-          {(tracksStatus || hasServiceNav) && (
-            <Rail aria-label="Filters" resizeLabel="Resize filters">
-              {tracksStatus && (
-                <RailNav
-                  variant="filter"
-                  groups={statusGroups}
-                  selectedId={status?.id ?? ALL_STATUSES}
-                />
-              )}
-              {hasServiceNav && (
-                <RailNav
-                  variant="filter"
-                  groups={serviceGroups}
-                  selectedId={requestedService}
-                  isLoading={isServicesPending}
-                  searchLabel="Find a service"
-                  emptyLabel={(query) => <>No service matches “{query}”</>}
-                />
-              )}
-            </Rail>
-          )}
+          {!fixedService && rail}
           <RailMain bottomSpace>
             <ContentPanelSection flush>
               <QueryErrorNotice
@@ -549,7 +554,7 @@ export function VirtualObjectInstances({
                         <EmptyState
                           icon={IconName.VirtualObject}
                           title="No Virtual Objects yet"
-                          description="A Virtual Object appears here after its first invocation."
+                          description="A Virtual Object appears here after its first exclusive invocation."
                         />
                       ) : (
                         <EmptyState
@@ -564,7 +569,7 @@ export function VirtualObjectInstances({
                         <div role="status" className={s.footer()}>
                           {(error || list.isIncomplete) && (
                             <span className={s.loadError()}>
-                              Couldn’t load all instances
+                              Couldn’t load all Virtual Objects
                               <Button
                                 variant="secondary"
                                 size="xs"
@@ -578,7 +583,9 @@ export function VirtualObjectInstances({
                             <span className={s.footerCount()}>
                               {formatNumber(rows.length)}
                             </span>{' '}
-                            {rows.length === 1 ? 'instance' : 'instances'}
+                            {rows.length === 1
+                              ? 'Virtual Object'
+                              : 'Virtual Objects'}
                             {loadMoreState && ' loaded'}
                           </span>
                           {loadMoreState && (
@@ -657,6 +664,7 @@ export function VirtualObjectInstances({
               </SnapshotTimeProvider>
             </ContentPanelSection>
           </RailMain>
+          {fixedService && rail}
         </RailLayout>
       </ContentPanelBody>
     </>

@@ -48,7 +48,7 @@ const instances: Instance[] = [
 const columns: PanelTableColumn[] = [
   {
     id: 'identity',
-    name: 'Virtual Object instance',
+    name: 'Virtual Object',
     isRowHeader: true,
     minWidth: 320,
   },
@@ -65,7 +65,7 @@ const columns: PanelTableColumn[] = [
 function InstancesTable() {
   return (
     <PanelTable
-      aria-label="Virtual Object instances"
+      aria-label="Virtual Objects"
       columns={columns}
       items={instances}
       numOfRows={6}
@@ -83,7 +83,7 @@ function InstancesTable() {
               right="straight"
               size="lg"
               href={`/virtual-objects/Cart/${item.id}`}
-              aria-label={`Virtual Object instance Cart/${item.id}`}
+              aria-label={`Virtual Object Cart/${item.id}`}
             >
               <ChipSegment tone="raised">
                 <Icon name={IconName.VirtualObject} size="xs" />
@@ -129,7 +129,7 @@ function ListPage({ children }: PropsWithChildren) {
   return (
     <div className="relative flex h-screen min-h-0 flex-col [--cp-toolbar-top:0.75rem] [--cp-toolbar-tuck:0.75rem]">
       <ListPageHeader icon={IconName.VirtualObject} title="Virtual Objects">
-        Browse the Virtual Object instances that have invocations in flight.
+        Browse the Virtual Objects that have invocations in flight.
       </ListPageHeader>
       {children}
     </div>

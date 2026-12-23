@@ -38,7 +38,7 @@ const panelStyles = tv({
 
 const KEYED_TAB_LABELS: Record<KeyedServiceTab, string> = {
   runs: 'Workflow runs',
-  instances: 'Virtual Object instances',
+  instances: 'Virtual Objects',
 };
 
 export {

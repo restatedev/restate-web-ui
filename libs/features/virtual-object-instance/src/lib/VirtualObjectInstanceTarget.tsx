@@ -148,7 +148,7 @@ export function VirtualObjectInstanceTarget({
         href={showService && serviceHref ? href : undefined}
         aria-label={
           showService && serviceHref && href
-            ? `Virtual Object instance ${copyText}`
+            ? `Virtual Object ${copyText}`
             : undefined
         }
       >
@@ -182,7 +182,7 @@ export function VirtualObjectInstanceTarget({
         variant={variant}
         density={resolvedDensity}
         href={!showService || !serviceHref ? href : undefined}
-        aria-label={href ? `Virtual Object instance ${copyText}` : undefined}
+        aria-label={href ? `Virtual Object ${copyText}` : undefined}
         className={group({ className: containerClassName })}
       >
         {chips}

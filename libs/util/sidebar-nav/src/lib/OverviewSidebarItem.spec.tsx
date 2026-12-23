@@ -59,9 +59,10 @@ function at(url: string): SidebarLocation {
 
 function renderItem(
   subItems?: ComponentProps<typeof OverviewSidebarItem>['subItems'],
+  url = '/env/overview',
 ) {
   render(
-    <MemoryRouter initialEntries={['/env/overview']}>
+    <MemoryRouter initialEntries={[url]}>
       <OverviewSidebarItem baseUrl="/env" subItems={subItems} />
     </MemoryRouter>,
   );
@@ -99,6 +100,26 @@ describe('OverviewSidebarItem', () => {
       'Deployments',
       'Guide',
     ]);
+  });
+
+  it.each([
+    {
+      url: '/env/services/acme.Cart?handler=get',
+      order: ['Services', 'recent', 'Deployments'],
+    },
+    {
+      url: '/env/deployments/dp_1',
+      order: ['Services', 'Deployments', 'recent'],
+    },
+  ])('puts the open page under its own list: $url', ({ url, order }) => {
+    const { subItems } = renderItem(undefined, url);
+
+    expect(
+      subItems.map(({ label }) =>
+        typeof label === 'string' ? label : 'recent',
+      ),
+    ).toEqual(order);
+    expect(matches(subItems[order.indexOf('recent')], url)).toBe(true);
   });
 
   it('matches Services and Deployments only on the overview page', () => {

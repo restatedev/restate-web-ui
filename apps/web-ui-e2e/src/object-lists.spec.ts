@@ -144,3 +144,59 @@ test('Workflows says when no run has the picked status', async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
 });
+
+for (const { type, serviceType, tab, column } of [
+  {
+    type: 'virtual_object',
+    serviceType: 'VirtualObject',
+    tab: 'Virtual Objects',
+    column: /^Key\b/,
+  },
+  {
+    type: 'workflow',
+    serviceType: 'Workflow',
+    tab: 'Workflow runs',
+    column: /^Workflow run\b/,
+  },
+]) {
+  test(`the ${tab} tab of a service keeps the tabs, the table and Status in place`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1342, height: 900 });
+    await mockObjectServer(page, 'acme.Cart', type);
+    await page.route(
+      ({ pathname }) => pathname === '/services/acme.Cart',
+      (route) =>
+        route.fulfill({
+          json: { name: 'acme.Cart', ty: serviceType, handlers: [] },
+        }),
+    );
+    const positions = () =>
+      Promise.all(
+        [
+          page.getByRole('tab', { name: 'Invocations' }),
+          page.getByRole('columnheader').first(),
+          page.getByRole('complementary', { name: 'Filters' }),
+        ].map((locator) =>
+          locator.evaluate((element) => {
+            const { left, top } = element.getBoundingClientRect();
+            return [Math.round(left), Math.round(top)];
+          }),
+        ),
+      );
+    await page.goto('/ui/services/acme.Cart');
+    await expect(
+      page.getByRole('columnheader', { name: /^Invocation\b/ }),
+    ).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.getByRole('complementary', { name: 'Filters' }),
+    ).toBeVisible();
+    await expect(page.getByRole('tab', { name: tab })).toBeVisible();
+    const before = await positions();
+    await page.getByRole('tab', { name: tab }).click();
+    await expect(
+      page.getByRole('columnheader', { name: column }),
+    ).toBeVisible();
+    await expect.poll(positions).toEqual(before);
+  });
+}

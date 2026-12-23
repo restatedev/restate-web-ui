@@ -50,7 +50,7 @@ export function VirtualObjectStatsCard({
         action={
           <CardHeaderLink
             href={vqueuesHref}
-            aria-label="View VQueues for this Virtual Object instance"
+            aria-label="View VQueues for this Virtual Object"
           >
             VQueues
           </CardHeaderLink>

@@ -49,7 +49,7 @@ export function LastActivityContent({ row }: { row: VirtualObjectRow }) {
     return (
       <InvocationTableDate
         value={row.lastEnqueuedAt}
-        tooltipTitle="Last invocation or state edit at"
+        tooltipTitle="Last exclusive invocation or state edit at"
       />
     );
   }
