@@ -9,9 +9,4 @@ describe('formatList', () => {
       'Greeter, Agent and Batch',
     );
   });
-
-  it('counts the names over the limit, but never just one', () => {
-    expect(formatList(['A', 'B', 'C'], 2)).toBe('A, B and C');
-    expect(formatList(['A', 'B', 'C', 'D'], 2)).toBe('A, B and 2 more');
-  });
 });

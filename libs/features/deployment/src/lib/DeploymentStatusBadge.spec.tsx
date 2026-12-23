@@ -1,9 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import {
-  DeploymentStatusBadge,
-  deploymentLifecycleNote,
-} from './DeploymentStatusBadge';
+import { DeploymentStatusBadge } from './DeploymentStatusBadge';
+import { DeploymentStatusDetails } from './DeploymentStatusDetails';
 import {
   type DeploymentLifecycle,
   getDeploymentLifecycle,
@@ -38,30 +36,86 @@ it.each([
 
 const staged = { latestFor: [], newerFor: ['Greeter', 'Agent'], olderFor: [] };
 
-it('shows a green dot and names the services of a staged deployment', () => {
-  const lifecycle = getDeploymentLifecycle(staged, false);
-  const { container } = render(<DeploymentStatusBadge lifecycle={lifecycle} />);
+it('shows a green dot for a staged deployment', () => {
+  const { container } = render(
+    <DeploymentStatusBadge lifecycle={getDeploymentLifecycle(staged, false)} />,
+  );
   expect(screen.getByText('Staged')).toBeTruthy();
   expect(container.querySelector('.bg-success')).toBeTruthy();
-  expect(deploymentLifecycleNote(lifecycle)).toBe(
-    'Newer than the latest for Agent and Greeter, so only requests with its version header run here',
-  );
 });
 
-it('says when a staged deployment is the latest for another service', () => {
-  const lifecycle = getServiceLifecycle(
-    { latestFor: ['Recommendations'], newerFor: ['Greeter'], olderFor: [] },
-    'Greeter',
-    false,
+function readDetails(lifecycle: DeploymentLifecycle) {
+  const { container } = render(
+    <DeploymentStatusDetails lifecycle={lifecycle} />,
   );
-  expect(deploymentLifecycleNote(lifecycle)).toBe(
-    "Newer than the latest for Greeter, so only requests with its version header run here. It's the latest for Recommendations.",
-  );
+  return {
+    summary: container.querySelector('p')?.textContent,
+    facts: Array.from(container.querySelectorAll('dt'), (label) => [
+      label.textContent,
+      ...Array.from(
+        label.nextElementSibling?.children ?? [],
+        (row) => row.textContent,
+      ),
+    ]),
+  };
+}
+
+const none = { latestFor: [], newerFor: [], olderFor: [] };
+
+it.each([
+  [
+    'the latest',
+    { ...none, latestFor: ['Greeter', 'Agent'] },
+    'Runs new invocations',
+    [['Latest for', 'Agent', 'Greeter']],
+  ],
+  [
+    'the latest only for some services',
+    { ...none, latestFor: ['Agent'], olderFor: ['Greeter'] },
+    'Runs new invocations',
+    [
+      ['Latest for', 'Agent'],
+      ['Older for', 'Greeter'],
+    ],
+  ],
+  [
+    'staged',
+    staged,
+    'Runs only requests with its version header',
+    [['Staged for', 'Agent', 'Greeter']],
+  ],
+  [
+    'staged and the latest for a new service',
+    { ...none, latestFor: ['Orders'], newerFor: ['Greeter'] },
+    'Runs requests with its version header',
+    [
+      ['Latest for', 'Orders'],
+      ['Staged for', 'Greeter'],
+    ],
+  ],
+  [
+    'staged for many services',
+    { ...none, newerFor: ['A', 'B', 'C', 'D', 'E', 'F'] },
+    'Runs only requests with its version header',
+    [['Staged for', 'A', 'B', 'C', 'D', 'and 2 more']],
+  ],
+  [
+    'older with unfinished invocations',
+    { ...none, olderFor: ['Greeter'] },
+    'Finishes its remaining invocations',
+    [],
+  ],
+])('explains a deployment that is %s', (_, role, summary, facts) => {
+  expect(readDetails(getDeploymentLifecycle(role, false))).toEqual({
+    summary,
+    facts,
+  });
 });
 
-it('names the services a deployment is the latest for', () => {
-  const role = { latestFor: ['Greeter', 'Agent'], newerFor: [], olderFor: [] };
-  expect(deploymentLifecycleNote(getDeploymentLifecycle(role, false))).toBe(
-    'New invocations of Agent and Greeter run here',
-  );
+it('leaves out the service on its own page and names the others', () => {
+  const role = { ...none, latestFor: ['Orders'], newerFor: ['Greeter'] };
+  expect(readDetails(getServiceLifecycle(role, 'Greeter', false))).toEqual({
+    summary: 'Runs requests with its version header',
+    facts: [['Latest for', 'Orders']],
+  });
 });
