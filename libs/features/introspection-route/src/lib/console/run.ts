@@ -76,6 +76,7 @@ export function useRun(
   const sql = request ? executedSql(request) : '';
   const query = useSqlQuery(sql, {
     enabled: Boolean(sql),
+    staleTime: Infinity,
     gcTime: 0,
     refetchOnMount: 'always',
     refetchOnReconnect: false,

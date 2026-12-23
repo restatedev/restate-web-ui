@@ -120,6 +120,7 @@ export function useQueryHealthCheck(options?: {
   return useQuery({
     ...queryOptions,
     staleTime: SERVER_INFO_STALE_TIME,
+    refetchOnWindowFocus: true,
     ...options,
     meta: {
       ...queryOptions.meta,
