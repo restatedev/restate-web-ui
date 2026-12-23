@@ -516,6 +516,7 @@ describe('getProblems', () => {
     const unregistered = hrefOf('running', new Map([['Orders', 'dp_1']]));
     expect(unregistered).toContain('/ui/invocations?');
     expect(decodeURIComponent(unregistered)).toContain('"value":["running"]');
+    expect(decodeURIComponent(unregistered)).toContain('"value":["hold"]');
   });
 
   it('does not say that a queue moves when the holder is unknown', () => {
