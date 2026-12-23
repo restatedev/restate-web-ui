@@ -11,9 +11,14 @@ type Mode = 'closed' | 'hover' | 'pinned';
 
 const pinnedPopover: { close?: () => void } = {};
 
-export function useHoverPinPopover(onOpenChange?: (isOpen: boolean) => void) {
-  const [mode, setModeState] = useState<Mode>('closed');
-  const modeRef = useRef<Mode>('closed');
+export function useHoverPinPopover(
+  onOpenChange?: (isOpen: boolean) => void,
+  isInitiallyPinned = false,
+) {
+  const [mode, setModeState] = useState<Mode>(
+    isInitiallyPinned ? 'pinned' : 'closed',
+  );
+  const modeRef = useRef(mode);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const modeAtPressStartRef = useRef<Mode>('closed');
   const onOpenChangeRef = useRef(onOpenChange);
@@ -44,14 +49,16 @@ export function useHoverPinPopover(onOpenChange?: (isOpen: boolean) => void) {
     [closeSelf],
   );
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    if (modeRef.current === 'pinned') {
+      setMode('pinned');
+    }
+    return () => {
       if (pinnedPopover.close === closeSelf) {
         pinnedPopover.close = undefined;
       }
-    },
-    [closeSelf],
-  );
+    };
+  }, [closeSelf, setMode]);
 
   useEffect(() => {
     if (!isOpen) {
