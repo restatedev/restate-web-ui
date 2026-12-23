@@ -841,6 +841,7 @@ function addHeldKeys(
   problems: Problem[],
   waits: ServiceWait[],
   { asOf, holdersIsUnavailable }: Waiting,
+  latestDeployments: ProblemSources['latestDeployments'],
 ) {
   const byHolder = groupBy(waits, ({ service, holder }) =>
     JSON.stringify(
@@ -932,10 +933,15 @@ function addHeldKeys(
             ? { type: 'invocation', id: largest.holder.id }
             : isSingle && largest.queueId
               ? { type: 'queue', id: largest.queueId }
-              : {
-                  type: 'objects',
-                  status: isBlocked ? holder?.status : undefined,
-                },
+              : latestDeployments && !latestDeployments.has(target.service)
+                ? {
+                    type: 'invocations',
+                    status: holder?.status ?? INBOX_STATUSES,
+                  }
+                : {
+                    type: 'objects',
+                    status: isBlocked ? holder?.status : undefined,
+                  },
       });
     }
   }
@@ -1092,7 +1098,7 @@ function addQueueWaits(
 function addWaits(
   problems: Problem[],
   waiting: Waiting,
-  attention: Attention | undefined,
+  { attention, latestDeployments }: ProblemSources,
   dueOfStopped: ReadonlyMap<string, number>,
 ) {
   const waits = waiting.services.flatMap(({ service, blocked }) =>
@@ -1104,6 +1110,7 @@ function addWaits(
     problems,
     waits.filter(({ blockedOn }) => blockedOn === 'lock'),
     waiting,
+    latestDeployments,
   );
   addCapacityWaits(
     problems,
@@ -1210,7 +1217,7 @@ export function getProblems(sources: ProblemSources): Problem[] {
   const dueOfStopped = attention
     ? addStoppedHandlers(problems, attention, waiting)
     : new Map<string, number>();
-  if (waiting) addWaits(problems, waiting, attention, dueOfStopped);
+  if (waiting) addWaits(problems, waiting, sources, dueOfStopped);
   if (attention) problems.push(...getLongRunningProblems(attention, problems));
   return problems.sort(compareProblems);
 }
@@ -1237,7 +1244,11 @@ export function getProblemHref(
   if (link.type === 'objects') {
     const params = new URLSearchParams({
       service: services[0] ?? '',
-      ...(link.status && { filter_status: link.status }),
+      ...(link.status && {
+        filter_status: INBOX_STATUSES.includes(link.status)
+          ? 'queued'
+          : link.status,
+      }),
       sort_field: 'inbox',
       sort_order: 'DESC',
     });

@@ -488,6 +488,36 @@ describe('getProblems', () => {
     );
   });
 
+  it('opens a list that can show the keys', () => {
+    const hrefOf = (
+      status: string,
+      latestDeployments?: ProblemSources['latestDeployments'],
+    ) =>
+      getProblemHref(
+        getProblems({
+          waiting: waitingFor({
+            Account: ['a', 'b'].map((key) => ({
+              holder: holder('Account/hold', status),
+              example: lock(`Account/${key}`),
+            })),
+          }),
+          latestDeployments,
+        })[0] as Problem,
+        '/ui',
+      );
+    const registered = new Map([['Account', 'dp_1']]);
+
+    expect(hrefOf('yielded', registered)).toContain(
+      '/ui/virtual-objects?service=Account&filter_status=queued&',
+    );
+    expect(hrefOf('running', registered)).toContain(
+      '/ui/virtual-objects?service=Account&filter_status=running&',
+    );
+    expect(hrefOf('running', new Map([['Orders', 'dp_1']]))).toContain(
+      '/ui/invocations?',
+    );
+  });
+
   it('does not say that a queue moves when the holder is unknown', () => {
     const queue = (overrides: Partial<Waiting>) =>
       rows({
@@ -596,6 +626,16 @@ describe('getProblems', () => {
         limit_key: limitKey,
       })),
     );
+    expect(
+      problems.map((problem) =>
+        new URL(getProblemHref(problem, '/ui'), 'http://ui').searchParams.get(
+          'filter_limit_key',
+        ),
+      ),
+    ).toEqual([
+      JSON.stringify({ operation: 'EQUALS', value: 'northwind' }),
+      JSON.stringify({ operation: 'IS NULL' }),
+    ]);
   });
 
   it('ranks a rising failure rate first and leaves out a steady small one', () => {
