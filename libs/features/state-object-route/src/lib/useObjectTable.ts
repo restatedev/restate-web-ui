@@ -1,4 +1,7 @@
-import { isServiceStateQuery } from '@restate/data-access-admin-api-hooks';
+import {
+  isServiceStateQuery,
+  reloadFailedServiceLists,
+} from '@restate/data-access-admin-api-hooks';
 import type { components } from '@restate/data-access-admin-api-spec';
 import { isBatchBannerRow, useBatchTable } from '@restate/ui-table';
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query';
@@ -83,6 +86,7 @@ export function useObjectTable<Row extends ObjectTableRow>(
     void queryClient.invalidateQueries({
       predicate: (query) => isServiceStateQuery(query),
     });
+    void reloadFailedServiceLists(queryClient);
     await refetchList();
   }, [isPaged, queryClient, refetchList]);
 

@@ -64,6 +64,7 @@ import {
   isDeploymentQuery,
   isQueryForPath,
   refreshAfterDeploymentChange,
+  reloadFailedServiceLists,
   refreshAfterInvocationAction,
 } from './queryMatchers';
 import {
@@ -337,16 +338,7 @@ function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
         ) {
           void refreshAfterDeploymentChange(queryClient, startedAt);
         }
-        void queryClient.refetchQueries(
-          {
-            type: 'active',
-            predicate: (query) =>
-              isDeploymentQuery(query) &&
-              query.state.status === 'error' &&
-              query.state.fetchStatus === 'idle',
-          },
-          { cancelRefetch: false },
-        );
+        void reloadFailedServiceLists(queryClient);
         return rows;
       } catch (error) {
         if (!args[0].signal.aborted) {
@@ -396,11 +388,13 @@ export function useServiceCatalog({
     source.isPending ||
     (refetchOnMount === 'always' && !source.isFetchedAfterMount);
 
+  const error = isPending || keepsLastServices ? null : source.error;
+
   return {
     data: source.data ?? EMPTY_SERVICE_SUMMARIES,
     isPending,
-    isSuccess: source.isSuccess && !isPending,
-    error: isPending || keepsLastServices ? null : source.error,
+    isSuccess: !isPending && !error,
+    error,
   };
 }
 

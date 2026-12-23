@@ -306,6 +306,7 @@ describe('service catalog refresh', () => {
       error: null,
     });
     expect([...result.current.catalog.data.keys()]).toEqual(['Greeter']);
+    expect(result.current.deployments.data?.roles).toBeDefined();
 
     fetchApi.mockImplementation(online!);
     await act(() => client.refetchQueries({ predicate: isCatalogQuery }));
@@ -318,6 +319,31 @@ describe('service catalog refresh', () => {
     const { result } = renderHook(() => useServiceCatalog(), { wrapper });
     await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
     expect(result.current.data.size).toBe(0);
+  });
+
+  it('does not ask again for a service that is gone when the services load', async () => {
+    const online = fetchApi.getMockImplementation();
+    fetchApi.mockImplementation(async (path: string) => {
+      if (path === '/services/{service}') throw new Error('Not found');
+      return online?.(path);
+    });
+    const page = renderHook(
+      () => ({
+        catalog: useServiceCatalog(),
+        service: useServiceDetails('Gone'),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(page.result.current.service.isError).toBe(true));
+    await waitFor(() =>
+      expect(page.result.current.catalog.isSuccess).toBe(true),
+    );
+    const requests = () =>
+      fetchApi.mock.calls.filter(([path]) => path === '/services/{service}')
+        .length;
+    const before = requests();
+    await act(() => client.refetchQueries({ predicate: isCatalogQuery }));
+    expect(requests()).toBe(before);
   });
 
   it('loads the new service and OpenAPI when Playground reopens after a promotion', async () => {

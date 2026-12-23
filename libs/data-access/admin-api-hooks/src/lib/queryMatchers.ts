@@ -214,6 +214,20 @@ export function refreshAfterDeploymentChange(
   );
 }
 
+export function reloadFailedServiceLists(queryClient: QueryClient) {
+  return queryClient.refetchQueries(
+    {
+      type: 'active',
+      predicate: ({ queryKey, state }) =>
+        state.status === 'error' &&
+        (partialMatchKey(queryKey, SERVICE_CATALOG_QUERY_KEY) ||
+          queryKey[0] === '/services' ||
+          queryKey[0] === '/deployments'),
+    },
+    { cancelRefetch: false },
+  );
+}
+
 export function isQueryHealthCheckQuery(event: QueryCacheNotifyEvent): boolean {
   return event.query.meta?.[QUERY_HEALTH_META_TAG] === true;
 }
