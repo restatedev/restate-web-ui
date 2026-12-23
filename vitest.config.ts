@@ -20,8 +20,6 @@ const nodeSpecs = [
 export default defineConfig({
   test: {
     watch: false,
-    // VM workers keep memory from every file they ran. The default limit
-    // depends on total memory and never triggers on Linux.
     vmMemoryLimit: '512MB',
     projects: [
       {

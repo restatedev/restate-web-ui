@@ -6,7 +6,12 @@ import { vi } from 'vitest';
 import { EditTimeoutDialog } from './EditTimeoutDialog';
 import { EditRetentionDialog } from './EditRetentionDialog';
 
-const { modifyService } = vi.hoisted(() => ({ modifyService: vi.fn() }));
+const { modifyService } = vi.hoisted(() => {
+  performance.measure = vi.fn();
+  performance.clearMeasures = vi.fn();
+  console.timeStamp = vi.fn();
+  return { modifyService: vi.fn() };
+});
 
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
   useServiceDetails: () => ({

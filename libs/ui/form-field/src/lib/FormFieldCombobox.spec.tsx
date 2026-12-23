@@ -4,6 +4,12 @@ import { useState } from 'react';
 import { vi } from 'vitest';
 import { FormFieldCombobox } from './FormFieldCombobox';
 
+vi.hoisted(() => {
+  performance.measure = vi.fn();
+  performance.clearMeasures = vi.fn();
+  console.timeStamp = vi.fn();
+});
+
 class ResizeObserverMock implements ResizeObserver {
   disconnect = vi.fn();
   observe = vi.fn();
