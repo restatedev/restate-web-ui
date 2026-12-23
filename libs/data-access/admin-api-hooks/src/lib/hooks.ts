@@ -61,6 +61,7 @@ import { useRestateContext } from '@restate/features-restate-context';
 import { base64ToUint8Array } from '@restate/util-binary';
 import { getAuthToken } from '@restate/util-api-config';
 import {
+  isDeploymentQuery,
   isQueryForPath,
   refreshAfterDeploymentChange,
   refreshAfterInvocationAction,
@@ -338,7 +339,10 @@ function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
         return rows;
       } catch (error) {
         if (!args[0].signal.aborted) {
-          void refreshAfterDeploymentChange(queryClient, startedAt);
+          void queryClient.invalidateQueries(
+            { predicate: isDeploymentQuery },
+            { cancelRefetch: false },
+          );
         }
         throw error;
       }

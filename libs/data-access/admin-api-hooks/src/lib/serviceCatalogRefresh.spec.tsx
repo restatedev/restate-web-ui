@@ -14,15 +14,19 @@ import {
   useServiceOpenApi,
   useUpdateDeployment,
 } from './hooks';
+import { refreshAfterDeploymentChange } from './queryMatchers';
 
-const { fetchApi } = vi.hoisted(() => ({ fetchApi: vi.fn() }));
+const { fetchApi, useAPIStatus } = vi.hoisted(() => ({
+  fetchApi: vi.fn(),
+  useAPIStatus: vi.fn(() => true),
+}));
 
 vi.mock('@restate/features-restate-context', () => ({
   useRestateContext: () => ({}),
 }));
 
 vi.mock('@restate/data-access-admin-api', () => ({
-  useAPIStatus: () => true,
+  useAPIStatus,
   useAdminBaseUrl: () => 'http://localhost:9070',
   getOverviewRefreshMeta: () => ({}),
   adminApi: (
@@ -49,6 +53,7 @@ describe('service catalog refresh', () => {
       defaultOptions: { queries: { retry: false } },
     });
     fetchApi.mockReset();
+    useAPIStatus.mockReturnValue(true);
     fetchApi.mockImplementation(async (path: string) => {
       if (path === '/query') {
         return {
@@ -124,9 +129,15 @@ describe('service catalog refresh', () => {
       );
       warmUp.unmount();
 
-      client.setQueryData(['/services', { method: 'get' }], {
-        services: [{ name: 'Greeter', ty: 'Service', handlers: [], ...latest }],
-      });
+      client.setQueryData(
+        ['/services', { method: 'get' }],
+        {
+          services: [
+            { name: 'Greeter', ty: 'Service', handlers: [], ...latest },
+          ],
+        },
+        { updatedAt: Date.now() + 1000 },
+      );
       latest = { revision: 1, deployment_id: 'dp_1' };
       let release = () => undefined as void;
       gate = new Promise<void>((resolve) => {
@@ -241,6 +252,25 @@ describe('service catalog refresh', () => {
         }),
       );
     });
+  });
+
+  it('keeps deployments on screen while the server is unavailable', async () => {
+    const page = renderHook(() => useListDeployments(), { wrapper });
+    await waitFor(() => expect(page.result.current.data?.roles).toBeDefined());
+    const requests = () =>
+      fetchApi.mock.calls.filter(([path]) => path === '/deployments').length;
+    const before = requests();
+
+    useAPIStatus.mockReturnValue(false);
+    page.rerender();
+    await act(() => refreshAfterDeploymentChange(client));
+    page.rerender();
+    expect(page.result.current.data?.roles).toBeDefined();
+    expect(requests()).toBe(before);
+
+    useAPIStatus.mockReturnValue(true);
+    page.rerender();
+    await waitFor(() => expect(requests()).toBe(before + 1));
   });
 
   it('loads the new service and OpenAPI when Playground reopens after a promotion', async () => {

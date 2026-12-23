@@ -190,7 +190,7 @@ const SERVICE_CATALOG_QUERY_KEY = [
   { parameters: { query: { name: 'service-catalog' } } },
 ];
 
-function isDeploymentQuery(query: Query) {
+export function isDeploymentQuery(query: Query) {
   return (
     partialMatchKey(query.queryKey, SERVICE_CATALOG_QUERY_KEY) ||
     queryPaths(query).some((path) =>
@@ -205,7 +205,9 @@ export function refreshAfterDeploymentChange(
 ) {
   const predicate = (query: Query) =>
     isDeploymentQuery(query) && query.state.dataUpdatedAt < loadedBefore;
-  queryClient.removeQueries({ type: 'inactive', predicate });
+  queryClient.removeQueries({
+    predicate: (query) => query.getObserversCount() === 0 && predicate(query),
+  });
   return queryClient.invalidateQueries(
     { predicate },
     { cancelRefetch: loadedBefore === Infinity },
