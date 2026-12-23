@@ -20,6 +20,7 @@ const nodeSpecs = [
 export default defineConfig({
   test: {
     watch: false,
+    maxWorkers: 4,
     vmMemoryLimit: '512MB',
     projects: [
       {
