@@ -30,7 +30,7 @@ function findLiteralColor(value) {
 }
 
 const SLOW_HAS_VARIANT =
-  /((?:\b(?:group|peer)-(?:not-)?has-(?:\[\S*?\]|[\w-]+)(?:\/[\w-]+)?)|\[&\S*?:has\(\S*?\)[_>+~]\*\S*?\]):/;
+  /((?:\b(?:group|peer)-(?:not-)?has-[\w-]*(?:\[\S*?\])?(?:\/[\w-]+)?)|\[&\S*?:has\(\S*?\)[_>+~]+\*\S*?\]):/;
 
 const UI_LAYER_EXCEPTIONS = {
   dialog: ['@restate/features-user-preference'],
