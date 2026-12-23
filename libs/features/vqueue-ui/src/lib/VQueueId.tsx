@@ -126,7 +126,6 @@ function VQueueIdWithPopover({
   const [isOpen, setIsOpen] = useState(false);
   const { data, error, isFetching } = useGetVqueue(id, focusEntryId, {
     enabled: isOpen && !snapshot,
-    staleTime: 0,
   });
   const freshData = snapshot ?? (!isFetching && !error ? data : undefined);
   const selectedStage = freshData?.focusEntry?.stage ?? focusStage;

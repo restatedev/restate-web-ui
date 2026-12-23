@@ -78,7 +78,6 @@ export function useRun(
     enabled: Boolean(sql),
     gcTime: 0,
     refetchOnMount: 'always',
-    refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: false,
   });

@@ -78,7 +78,10 @@ it('highlights the related command in a paused preview without a timeline provid
       <Entry entry={last} invocation={invocation} depth={0} />
     </>,
   );
-  expect(pausedError).toHaveBeenCalledWith('inv_preview', { enabled: true });
+  expect(pausedError).toHaveBeenCalledWith(
+    'inv_preview',
+    expect.objectContaining({ enabled: true }),
+  );
   expect(
     getAllByRole('button').map((button) =>
       button.closest('[data-last-failure]')?.getAttribute('data-last-failure'),
@@ -97,7 +100,10 @@ it('reads the paused command of a child separately', () => {
   const row = getByRole('button').closest('[data-last-failure]');
   expect(row?.getAttribute('data-last-failure')).toBe('false');
   expect(row?.classList.contains('bg-warning-subtle')).toBe(true);
-  expect(pausedError).toHaveBeenCalledWith('inv_child', { enabled: true });
+  expect(pausedError).toHaveBeenCalledWith(
+    'inv_child',
+    expect.objectContaining({ enabled: true }),
+  );
 });
 
 it('keeps command links and updates their status as a retry recovers', () => {

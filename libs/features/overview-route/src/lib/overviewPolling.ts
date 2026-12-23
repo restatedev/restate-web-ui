@@ -1,4 +1,7 @@
-import type { HookQueryOptions } from '@restate/data-access-admin-api';
+import {
+  getOverviewRefreshMeta,
+  type HookQueryOptions,
+} from '@restate/data-access-admin-api';
 
 const MIN_OVERVIEW_REFETCH_INTERVAL = 10_000;
 const MIN_STATS_OVERVIEW_REFETCH_INTERVAL = 4_000;
@@ -35,6 +38,11 @@ export function getProblemsRefetchInterval(
     (fetchDuration ?? 0) * OVERVIEW_REFETCH_DURATION_MULTIPLIER,
   );
 }
+
+export const OVERVIEW_QUERY_OPTIONS = {
+  staleTime: 5 * 60_000,
+  meta: getOverviewRefreshMeta(),
+};
 
 export const SUMMARY_RENDER_OPTIONS: Pick<
   HookQueryOptions<'/query/v2/invocations/summary', 'post'>,

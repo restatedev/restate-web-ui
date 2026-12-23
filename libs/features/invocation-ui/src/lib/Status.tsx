@@ -455,8 +455,6 @@ function PausedLastError({
     isPending,
   } = useGetPausedError(invocation.id, {
     enabled: isOpen,
-    staleTime: 0,
-    refetchOnMount: true,
   });
   const error = data?.message
     ? new RestateError(
@@ -509,8 +507,6 @@ function TransientLastError({
     isPending,
   } = useGetTransientError(invocation.id, {
     enabled: isOpen,
-    staleTime: 0,
-    refetchOnMount: true,
   });
   const error = data?.message
     ? new RestateError(

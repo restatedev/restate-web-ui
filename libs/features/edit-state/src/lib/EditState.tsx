@@ -200,8 +200,7 @@ function EditStateInner({
 
   const activityQueryOptions = {
     enabled: Boolean(objectKey && service && isOpen),
-    staleTime: 0,
-    refetchOnMount: true,
+    refetchOnWindowFocus: true,
   };
   const lock = useGetVirtualObjectLock(
     String(service),

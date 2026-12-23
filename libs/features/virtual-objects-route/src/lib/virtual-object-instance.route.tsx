@@ -64,8 +64,6 @@ function Component() {
     isPending,
   } = useServiceDetails(service, {
     enabled: Boolean(service),
-    refetchOnMount: true,
-    staleTime: 0,
   });
   const isVirtualObject = serviceMetadata?.ty === 'VirtualObject';
   const isUnavailable = !isPending && (!serviceMetadata || !isVirtualObject);
@@ -78,10 +76,7 @@ function Component() {
     refetch: refreshInbox,
   } = useGetVirtualObjectInbox(service, key, scope, {
     enabled: Boolean(service) && Boolean(key) && tab === 'exclusive',
-    refetchOnMount: true,
-    refetchOnWindowFocus: false,
     retry: retrySnapshotChanged,
-    staleTime: 0,
   });
   const {
     data: invocationsData,
@@ -92,22 +87,13 @@ function Component() {
     refetch: refreshInvocations,
   } = useGetVirtualObjectInvocations(service, key, scope, {
     enabled: Boolean(service) && Boolean(key) && tab === 'recent',
-    refetchOnMount: true,
-    refetchOnWindowFocus: false,
-    staleTime: 0,
   });
   const lock = useGetVirtualObjectLock(service, key, scope, {
     enabled: Boolean(service) && Boolean(key),
-    refetchOnMount: true,
-    refetchOnWindowFocus: false,
     retry: retrySnapshotChanged,
-    staleTime: 0,
   });
   const stats = useGetVirtualObjectStats(service, key, scope, {
     enabled: Boolean(service) && Boolean(key),
-    refetchOnMount: true,
-    refetchOnWindowFocus: false,
-    staleTime: 0,
   });
   const lockData = lock.data;
   const statsData = stats.data;

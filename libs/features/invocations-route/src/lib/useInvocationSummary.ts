@@ -25,6 +25,8 @@ import { useStatusBarProps } from './useStatusBarProps';
 type InvocationFilter = components['schemas']['InvocationV2FilterItem'];
 type InvocationStatus = components['schemas']['InvocationStatus'];
 
+const SUMMARY_STALE_TIME = 5 * 60_000;
+
 function getStatusFilter(filters: InvocationFilter[] | undefined) {
   const filter = filters?.find(({ field }) => field === 'status');
   return filter?.type === 'STRING_LIST' ? filter : undefined;
@@ -92,14 +94,14 @@ export function useInvocationSummary({
         refetchOnReconnect: false,
         meta: getSkipInvocationActionRefreshMeta(),
       }
-    : {};
+    : { staleTime: SUMMARY_STALE_TIME };
   const summary = useProgressiveInvocationSummaryV2(
     {
       filters: appliedFilters,
       highlightFields: ['target_service_name'],
       mode,
     },
-    { enabled, refetchOnWindowFocus: false, ...cacheOptions },
+    { enabled, ...cacheOptions },
     {
       withBreakdowns:
         !hasServiceFilter || (withServiceTabs && selectsPartOfAStage),
@@ -116,7 +118,6 @@ export function useInvocationSummary({
     },
     {
       enabled: enabled && usesContextualRequest,
-      refetchOnWindowFocus: false,
       ...cacheOptions,
     },
     { scope },
@@ -132,7 +133,6 @@ export function useInvocationSummary({
     },
     {
       enabled: enabled && inboxBreakdownServiceNames !== undefined,
-      refetchOnWindowFocus: false,
       ...cacheOptions,
     },
     { scope },

@@ -1037,7 +1037,6 @@ export function StateValuePreview({
     row.scope,
     {
       enabled: isOpen && value === undefined,
-      refetchOnWindowFocus: false,
       staleTime: Infinity,
     },
     [name],
