@@ -11,7 +11,6 @@ export type DeploymentLifecycle = {
   latestFor: string[];
   newerFor: string[];
   olderFor: string[];
-  servicesCount: number;
   latestElsewhere?: string[];
 };
 
@@ -32,7 +31,6 @@ export function getDeploymentLifecycle(
   const latestFor = role?.latestFor ?? [];
   const newerFor = role?.newerFor ?? [];
   const olderFor = role?.olderFor ?? [];
-  const servicesCount = latestFor.length + newerFor.length + olderFor.length;
   const status: DeploymentLifecycleStatus =
     newerFor.length > 0
       ? 'staged'
@@ -41,7 +39,7 @@ export function getDeploymentLifecycle(
         : isDrained
           ? 'drained'
           : 'active';
-  return { status, latestFor, newerFor, olderFor, servicesCount };
+  return { status, latestFor, newerFor, olderFor };
 }
 
 export function getServiceLifecycle(

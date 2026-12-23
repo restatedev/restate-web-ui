@@ -163,9 +163,13 @@ describe('service catalog refresh', () => {
       if (source === 'failure') {
         expect(result.current.error?.message).toBe('Services unavailable');
         expect(result.current.data).toBeUndefined();
+        expect(result.current.idleDeploymentIds).toBeUndefined();
       } else {
         expect(result.current.error).toBeNull();
         expect(result.current.data).toEqual(new Set());
+        expect(result.current.idleDeploymentIds).toEqual(
+          new Set(['dp_2', 'dp_3']),
+        );
       }
     },
   );

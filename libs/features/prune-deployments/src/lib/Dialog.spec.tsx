@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +24,9 @@ vi.mock('@restate/data-access-admin-api-hooks', () => ({
 
 vi.mock('@restate/features-deployment', () => ({
   useDeploymentAffinityWarning: () => null,
+  getDeploymentLifecycle: (role: { status: string }) => role,
+  DeploymentStatusBadge: ({ lifecycle }: { lifecycle: { status: string } }) =>
+    lifecycle.status,
   Deployment: ({ deploymentId }: { deploymentId: string }) => (
     <div>{deploymentId}</div>
   ),
@@ -66,13 +69,22 @@ describe('PruneDrainedDeploymentsDialog', () => {
     expect(useListDeploymentsMock).not.toHaveBeenCalled();
   });
 
-  it('warns when selected deployments include an active deployment', () => {
+  it('warns only about the selected deployments in use and lists them first', () => {
     useListDrainedDeploymentsMock.mockReturnValue({
       data: new Set(['dp_drained']),
+      idleDeploymentIds: new Set(['dp_drained', 'dp_staged_idle']),
       isPending: false,
       error: null,
     });
     useListDeploymentsMock.mockReturnValue({
+      data: {
+        deployments: new Map(),
+        roles: new Map([
+          ['dp_active', { status: 'Active' }],
+          ['dp_staged_idle', { status: 'Staged' }],
+          ['dp_drained', { status: 'Drained' }],
+        ]),
+      },
       isPending: false,
       error: null,
     });
@@ -83,7 +95,7 @@ describe('PruneDrainedDeploymentsDialog', () => {
           path: '/',
           element: (
             <DeleteSelectedDeploymentsDialog
-              deploymentIds={['dp_active', 'dp_drained']}
+              deploymentIds={['dp_staged_idle', 'dp_drained', 'dp_active']}
               onDeleted={vi.fn()}
             />
           ),
@@ -95,9 +107,63 @@ describe('PruneDrainedDeploymentsDialog', () => {
     render(<RouterProvider router={router} />);
 
     expect(
-      screen.getByText(/1 selected deployment is the latest/).textContent,
+      screen.getByText(/1 selected deployment, listed first/).textContent,
     ).toContain(
-      "Deployments that aren't drained: 1 selected deployment is the latest for a service",
+      'Deployments in use: 1 selected deployment, listed first, is the latest for a service',
     );
+    expect(
+      screen.getAllByText(/^dp_/).map((row) => row.parentElement?.textContent),
+    ).toEqual(['dp_activeActive', 'dp_staged_idleStaged', 'dp_drainedDrained']);
+  });
+
+  it('deletes the latest last when the selection needs several requests', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({ failedCount: 1 });
+    useDeleteDeploymentsMock.mockReturnValue({
+      progress: null,
+      isPending: false,
+      mutateAsync,
+    });
+    const stagedIds = Array.from({ length: 1000 }, (_, i) => `dp_staged_${i}`);
+    useListDrainedDeploymentsMock.mockReturnValue({
+      data: new Set(),
+      idleDeploymentIds: new Set(stagedIds.slice(1)),
+      isPending: false,
+      error: null,
+    });
+    useListDeploymentsMock.mockReturnValue({
+      data: {
+        deployments: new Map(),
+        roles: new Map(
+          ['dp_latest', ...stagedIds].map((id) => [
+            id,
+            { latestFor: id === 'dp_latest' ? ['Greeter'] : [] },
+          ]),
+        ),
+      },
+      isPending: false,
+      error: null,
+    });
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/',
+          element: (
+            <DeleteSelectedDeploymentsDialog
+              deploymentIds={['dp_latest', ...stagedIds]}
+              onDeleted={vi.fn()}
+            />
+          ),
+        },
+      ],
+      { initialEntries: ['/?deleteSelectedDeployments=true'] },
+    );
+    render(<RouterProvider router={router} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete deployments' }));
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+    const deletedIds: string[] = mutateAsync.mock.calls[0]?.[0];
+    expect(deletedIds).toHaveLength(1001);
+    expect(deletedIds.at(-1)).toBe('dp_latest');
   });
 });

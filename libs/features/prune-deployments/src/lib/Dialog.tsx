@@ -4,6 +4,8 @@ import {
 } from '@restate/data-access-admin-api-hooks';
 import {
   Deployment,
+  DeploymentStatusBadge,
+  getDeploymentLifecycle,
   useDeploymentAffinityWarning,
 } from '@restate/features-deployment';
 import { Callout } from '@restate/ui-callout';
@@ -20,7 +22,7 @@ import { Link } from '@restate/ui-link';
 import { showSuccessNotification } from '@restate/ui-notification';
 import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
-import { FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { Form, useSearchParams } from 'react-router';
 import {
   DELETE_SELECTED_DEPLOYMENTS_QUERY,
@@ -76,11 +78,13 @@ function DeploymentList({
   visibleCount,
   onShowMore,
   listLabel,
+  renderStatus,
 }: {
   deploymentIds: string[];
   visibleCount: number;
   onShowMore: VoidFunction;
   listLabel: string;
+  renderStatus?: (deploymentId: string) => ReactNode;
 }) {
   const visibleDeploymentIds = deploymentIds.slice(0, visibleCount);
   const hiddenCount = deploymentIds.length - visibleDeploymentIds.length;
@@ -93,9 +97,14 @@ function DeploymentList({
           {visibleDeploymentIds.map((deploymentId) => (
             <div
               key={deploymentId}
-              className="rounded-xl border border-tint bg-surface p-2"
+              className="flex items-center gap-3 rounded-xl border border-tint bg-surface p-2"
             >
-              <Deployment deploymentId={deploymentId} showLink={false} />
+              <Deployment
+                deploymentId={deploymentId}
+                showLink={false}
+                className="min-w-0 flex-auto"
+              />
+              {renderStatus?.(deploymentId)}
             </div>
           ))}
         </div>
@@ -186,6 +195,7 @@ function DeleteDeploymentsDialogContent({
 }) {
   const {
     data: drainedDeploymentIds = new Set(),
+    idleDeploymentIds,
     isPending: isDrainedPending,
     error: drainedDeploymentsError,
   } = useListDrainedDeployments({
@@ -202,19 +212,22 @@ function DeleteDeploymentsDialogContent({
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_DEPLOYMENTS);
 
   const isSelectedMode = mode === 'selected';
+  const isInUse = (deploymentId: string) =>
+    !idleDeploymentIds?.has(deploymentId);
+  const inUseDeploymentIds = isSelectedMode
+    ? selectedDeploymentIds.filter(isInUse)
+    : [];
   const availableDeploymentIds = isSelectedMode
-    ? selectedDeploymentIds
+    ? [
+        ...inUseDeploymentIds,
+        ...selectedDeploymentIds.filter((id) => !isInUse(id)),
+      ]
     : Array.from(drainedDeploymentIds);
   const affinityWarning = useDeploymentAffinityWarning(
     availableDeploymentIds.length,
   );
   const isLoading = isDrainedPending || isDeploymentsPending;
   const loadError = drainedDeploymentsError ?? deploymentsError;
-  const activeDeploymentIds = isSelectedMode
-    ? availableDeploymentIds.filter(
-        (deploymentId) => !drainedDeploymentIds.has(deploymentId),
-      )
-    : [];
   const namedCount = availableDeploymentIds.filter(
     (deploymentId) =>
       deploymentsData?.deployments.get(deploymentId)?.version_id,
@@ -230,7 +243,13 @@ function DeleteDeploymentsDialogContent({
     if (!canSubmit) {
       return;
     }
-    const result = await deleteDeployments.mutateAsync(availableDeploymentIds);
+    const isLatest = (deploymentId: string) =>
+      Boolean(deploymentsData?.roles?.get(deploymentId)?.latestFor.length);
+    const latestLast = [
+      ...availableDeploymentIds.filter((id) => !isLatest(id)),
+      ...availableDeploymentIds.filter(isLatest),
+    ];
+    const result = await deleteDeployments.mutateAsync(latestLast);
 
     if (result.failedCount === 0) {
       const deletedCount = availableDeploymentIds.length;
@@ -313,20 +332,21 @@ function DeleteDeploymentsDialogContent({
                     {affinityWarning && <li>{affinityWarning}</li>}
                   </ul>
                 )}
-                {activeDeploymentIds.length > 0 && (
-                  <Callout
-                    intent="warning"
-                    title="Deployments that aren't drained"
-                  >
-                    {formatNumber(activeDeploymentIds.length)} selected{' '}
-                    {formatPlurals(activeDeploymentIds.length, {
-                      one: 'deployment is',
-                      other: 'deployments are',
+                {inUseDeploymentIds.length > 0 && (
+                  <Callout intent="warning" title="Deployments in use">
+                    {formatNumber(inUseDeploymentIds.length)} selected{' '}
+                    {formatPlurals(inUseDeploymentIds.length, {
+                      one: 'deployment',
+                      other: 'deployments',
+                    })}
+                    {inUseDeploymentIds.length <
+                      availableDeploymentIds.length && ', listed first,'}{' '}
+                    {formatPlurals(inUseDeploymentIds.length, {
+                      one: 'is the latest for a service or still has unfinished invocations. Deleting it',
+                      other:
+                        'are the latest for a service or still have unfinished invocations. Deleting them',
                     })}{' '}
-                    the latest for a service, newer than the latest, or still
-                    have unfinished invocations. Deleting{' '}
-                    {activeDeploymentIds.length === 1 ? 'it' : 'them'} might
-                    break in-flight invocations. Use caution.{' '}
+                    might break in-flight invocations. Use caution.{' '}
                     <Link
                       rel="noopener noreferrer"
                       target="_blank"
@@ -341,6 +361,19 @@ function DeleteDeploymentsDialogContent({
                   deploymentIds={availableDeploymentIds}
                   visibleCount={visibleCount}
                   listLabel={isSelectedMode ? 'selected' : 'drained'}
+                  renderStatus={
+                    isSelectedMode
+                      ? (deploymentId) => (
+                          <DeploymentStatusBadge
+                            lifecycle={getDeploymentLifecycle(
+                              deploymentsData?.roles?.get(deploymentId),
+                              drainedDeploymentIds.has(deploymentId),
+                            )}
+                            showLatest
+                          />
+                        )
+                      : undefined
+                  }
                   onShowMore={() =>
                     setVisibleCount((count) => count + VISIBLE_DEPLOYMENTS_STEP)
                   }
