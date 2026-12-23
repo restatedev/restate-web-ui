@@ -177,7 +177,8 @@ export function useEditState(
         : (query.data?.state ?? [])
             .map(({ name }) => name)
             .filter(
-              (name) => !keep?.includes(name) && !(name in encodedVariables),
+              (name) =>
+                !keep?.includes(name) && !Object.hasOwn(encodedVariables, name),
             );
 
       return mutationFn(

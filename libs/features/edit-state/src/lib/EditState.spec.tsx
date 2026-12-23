@@ -231,6 +231,31 @@ describe('EditState', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it.each(['coupon', 'constructor'])(
+    'closes the dialog only once the removed key "%s" is gone',
+    async (removed) => {
+      const user = renderPage();
+      await user.click(button('Edit object'));
+      await answerState({ state: { items: '1', [removed]: '"x"' } });
+      await waitFor(() => expect(button('Save').disabled).toBe(false));
+      await user.click(button(`Remove ${removed}`));
+      await user.click(button('Save'));
+      await waitFor(() => expect(saves).toHaveLength(1));
+      expect(saves[0]?.new_state).toEqual({ items: '1' });
+      await answerState({
+        state: { items: '1', [removed]: '"x"', visits: '9' },
+      });
+      await screen.findByText(/so the mutation was discarded/);
+
+      await waitFor(() => expect(shownKeys()).toContain(removed));
+      await user.click(button(`Remove ${removed}`));
+      await user.click(button('Save'));
+      await waitFor(() => expect(saves).toHaveLength(2));
+      await answerState({ state: { items: '2', visits: '9' } });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    },
+  );
+
   it('deletes the whole state whatever its version', async () => {
     const user = renderPage();
     await user.click(button('Delete object'));
