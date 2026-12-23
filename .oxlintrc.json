@@ -21,11 +21,33 @@
       {
         "patterns": [
           {
-            "group": ["../**/src/**", "../**/src"],
+            "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}[^.]+$",
             "message": "Import other libs by package name."
           }
         ]
       }
+    ],
+    "no-restricted-globals": [
+      "error",
+      "suite",
+      "test",
+      "chai",
+      "describe",
+      "it",
+      "expectTypeOf",
+      "assertType",
+      "expect",
+      "assert",
+      "vitest",
+      "vi",
+      "beforeAll",
+      "afterAll",
+      "beforeEach",
+      "afterEach",
+      "aroundEach",
+      "aroundAll",
+      "onTestFailed",
+      "onTestFinished"
     ],
     "no-case-declarations": "error",
     "no-empty": "error",
@@ -59,6 +81,14 @@
   },
   "overrides": [
     {
+      "files": [
+        "**/*.{spec,test}.*",
+        "**/test-setup.*",
+        "apps/storybook/vitest.setup.ts"
+      ],
+      "rules": { "no-restricted-globals": "off" }
+    },
+    {
       "files": ["libs/util/**"],
       "rules": {
         "no-restricted-imports": [
@@ -70,7 +100,7 @@
                 "message": "util libs import only util libs."
               },
               {
-                "group": ["../**/src/**", "../**/src"],
+                "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}[^.]+$",
                 "message": "Import other libs by package name."
               }
             ]
@@ -90,7 +120,7 @@
                 "message": "ui libs import only ui and util libs."
               },
               {
-                "group": ["../**/src/**", "../**/src"],
+                "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}[^.]+$",
                 "message": "Import other libs by package name."
               }
             ]
@@ -110,7 +140,7 @@
                 "message": "data-access libs import only data-access and util libs."
               },
               {
-                "group": ["../**/src/**", "../**/src"],
+                "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}[^.]+$",
                 "message": "Import other libs by package name."
               }
             ]
