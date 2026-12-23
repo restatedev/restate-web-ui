@@ -11,19 +11,21 @@ This repository is for Restate Web UI.
 pnpm install
 ```
 
-- This repository utilizes [`nx`](https://nx.dev) for the monorepo structure. Each package within the monorepo has multiple targets. To run a target for a package, use commands like:
+- Scripts in the root `package.json` run everything:
 
 ```sh
-# pnpm nx <target> <project> <...options>
-
 # Run the web ui app in dev mode (proxies the admin API to a Restate server on localhost:9070)
-pnpm nx serve web-ui
+pnpm dev
 
-# Run the button unit tests in watch mode
-pnpm nx test @restate/ui-button --watch
+# Run all unit tests, or only the button's in watch mode
+pnpm test
+pnpm test libs/ui/button --watch
+
+# Check types, lint and formatting
+pnpm typecheck
+pnpm lint
+pnpm format:check
 ```
-
-Details of each package's targets can be available in the `project.json` file within each package.
 
 ## Releasing
 

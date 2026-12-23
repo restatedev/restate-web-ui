@@ -41,7 +41,3 @@ Cards are fixed-size units on a left-anchored shelf:
   page wants squarer rows: pick `columns` to divide the card count, use a
   genuinely dense `wide` card to shape rows, or stack multiple `CardGrid`s
   as explicit semantic rows.
-
-## Running unit tests
-
-Run `nx test card` to execute the unit tests via [Vitest](https://vitest.dev/).

@@ -41,6 +41,4 @@ When a composite chip group sits inside `TruncateWithTooltip`, enable
 `overflowVisible` so its shape-following shadow is not clipped. Keep truncation
 on the individual segment content.
 
-## Running unit tests
-
-Run `pnpm nx test chip` to execute the unit tests via Vitest.
+Run `pnpm test libs/ui/chip` to execute the unit tests via Vitest.

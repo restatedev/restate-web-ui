@@ -1,14 +1,21 @@
 import react from '@vitejs/plugin-react';
-import { globSync } from 'node:fs';
-import { dirname } from 'node:path';
 import { defineConfig } from 'vitest/config';
 
 const specs = (lib: string) =>
   `${lib}/{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}`;
 
-const nodeSpecs = globSync('libs/*/*/vitest.config.mts', {
-  cwd: import.meta.dirname,
-}).map((config) => specs(dirname(config)));
+const nodeSpecs = [
+  'libs/data-access/admin-api-spec',
+  'libs/data-access/query',
+  'libs/features/service-protocol',
+  'libs/util/binary',
+  'libs/util/errors',
+  'libs/util/humantime',
+  'libs/util/invocation-links',
+  'libs/util/openapi',
+  'libs/util/playwright',
+  'libs/util/styles',
+].map(specs);
 
 export default defineConfig({
   test: {
