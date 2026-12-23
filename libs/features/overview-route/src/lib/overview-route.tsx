@@ -42,7 +42,11 @@ import { ServicesGroupBy } from './ServicesGroupBy';
 import { ServicesTable } from './ServicesTable';
 import { DeploymentsTable } from './DeploymentsTable';
 import { CompletionTimeRangeToggle } from './TimeRangeToggle';
+import { CompletedTimelineCard } from './CompletedTimelineCard';
+import { ProblemsCard } from './ProblemsCard';
+import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useCompletionChart } from './useCompletionChart';
+import { coversLastHour } from './problems';
 import { useInFlightChart } from './useInFlightChart';
 
 const LINE_COUNT = 7;
@@ -439,6 +443,43 @@ function HeroGauge({
   );
 }
 
+function useLastKnown<T>(value: T | undefined) {
+  const [known, setKnown] = useState(value);
+  if (value !== undefined && value !== known) setKnown(value);
+  return value ?? known;
+}
+
+function HeroCards() {
+  const {
+    problemsAsOf,
+    problemsUpdatedAt,
+    completedSince,
+    retainedCompletions,
+    hasCompletions,
+    isAttentionLoading,
+  } = useOverviewContext();
+  const isDeferred = useLastKnown(
+    problemsAsOf && completedSince
+      ? !coversLastHour(completedSince, problemsAsOf)
+      : undefined,
+  );
+  const retained = useLastKnown(retainedCompletions);
+  return (
+    <div className="relative z-30 flex w-full flex-col gap-3 px-4 @min-[108rem]/hero:px-8">
+      <SnapshotTimeProvider lastSnapshot={problemsUpdatedAt}>
+        <ProblemsCard />
+      </SnapshotTimeProvider>
+      {problemsAsOf && !isAttentionLoading && hasCompletions && (
+        <CompletedTimelineCard
+          asOf={problemsAsOf}
+          isDeferred={isDeferred ?? true}
+          retained={retained}
+        />
+      )}
+    </div>
+  );
+}
+
 function CompletionHero({ gaugeRef }: { gaugeRef: React.Ref<HTMLDivElement> }) {
   const completionChart = useCompletionChart();
   return (
@@ -504,6 +545,7 @@ function OverviewContent() {
     filter,
     setFilter,
     triggerManualRefresh,
+    showsNewOverview,
   } = useOverviewContext();
   const inFlightChart = useInFlightChart();
   const showsBreakdownMode = !isSummaryFromStats;
@@ -773,6 +815,17 @@ function OverviewContent() {
         </div>
       </div>
 
+      {showsNewOverview && (
+        <>
+          <div
+            ref={setPanelEl}
+            aria-hidden
+            className="mt-2 h-0 w-full shrink-0"
+          />
+          <HeroCards />
+        </>
+      )}
+
       <div
         data-overview-refresh-bounce=""
         className="relative z-40 mt-3 -mb-8 flex flex-col items-center"
@@ -781,7 +834,10 @@ function OverviewContent() {
         <div className="h-5" />
       </div>
 
-      <div ref={setPanelEl} aria-hidden className="h-0 w-full shrink-0" />
+      {!showsNewOverview && (
+        <div ref={setPanelEl} aria-hidden className="h-0 w-full shrink-0" />
+      )}
+
       <ContentPanel
         className="z-20 w-full"
         tabs={{

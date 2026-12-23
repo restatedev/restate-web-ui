@@ -8,13 +8,14 @@ import { SLA_THRESHOLDS, MIN_TRAFFIC_THRESHOLD } from './thresholds';
 
 export type IssueSeverity = 'high' | 'low';
 
-export type IssueKind = 'sla' | 'deprecated-sdk' | 'throttled';
+export type IssueKind = 'sla' | 'deprecated-sdk' | 'throttled' | 'problem';
 
 export interface ServiceIssue {
   kind: IssueKind;
   severity: IssueSeverity;
   label: string;
   status?: string;
+  href?: string;
 }
 
 const COMPLETED_STATUSES = new Set<string>(TERMINAL_INVOCATION_STATUSES);

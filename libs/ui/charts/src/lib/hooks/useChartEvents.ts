@@ -1,5 +1,6 @@
 import { RefObject, useEffect, useEffectEvent, useMemo } from 'react';
 import type { EChartsType, ECElementEvent } from 'echarts/core';
+import { getSeriesId } from '../seriesRegistry';
 import type { AnySeriesCfg, BarTimeSeriesCfg, PieConfig } from '../types';
 
 type ChartEventsOptions<T extends object> = {
@@ -8,7 +9,6 @@ type ChartEventsOptions<T extends object> = {
   series: AnySeriesCfg<T>[];
   resetKey?: unknown;
   pieHighlightSeriesIndex?: number;
-  linkedHoverSeriesIndices?: number[];
 };
 
 export function useChartEvents<T extends object>(
@@ -19,31 +19,28 @@ export function useChartEvents<T extends object>(
     series,
     resetKey,
     pieHighlightSeriesIndex,
-    linkedHoverSeriesIndices = [],
   }: ChartEventsOptions<T>,
 ) {
-  const linkedHoverSignature = linkedHoverSeriesIndices.join(',');
+  const linkedHoverSignature = JSON.stringify(
+    series.filter(isBarTimeSeriesConfig).map(getSeriesId),
+  );
   const selectEnabled =
     Boolean(pie?.slices.some((slice) => slice.onSelect)) ||
     series.some(
       (seriesConfig) =>
         isBarTimeSeriesConfig(seriesConfig) && seriesConfig.onSelect,
     );
-  const stableLinkedHoverSeriesIndices = useMemo(
-    () =>
-      linkedHoverSignature
-        ? linkedHoverSignature.split(',').map((index) => Number(index))
-        : [],
+  const linkedHoverSeries = useMemo(
+    () => JSON.parse(linkedHoverSignature) as string[],
     [linkedHoverSignature],
   );
 
   const handleSelect = useEffectEvent(
     (params: ECElementEvent, instance: EChartsType) => {
       const dataIndex = params.dataIndex;
-      const seriesIndex = params.seriesIndex;
-      if (dataIndex == null || seriesIndex == null) return;
+      if (dataIndex == null) return;
 
-      if (seriesIndex === 0 && pie) {
+      if (params.seriesIndex === 0 && pie) {
         const slice = pie.slices[dataIndex];
         slice?.onSelect?.({
           name: slice.name,
@@ -55,9 +52,10 @@ export function useChartEvents<T extends object>(
         return;
       }
 
-      const barTimeSeries = series[seriesIndex];
-      if (!isBarTimeSeriesConfig(barTimeSeries)) return;
-      if (!barTimeSeries.onSelect) return;
+      const barTimeSeries = series
+        .filter(isBarTimeSeriesConfig)
+        .find((seriesConfig) => getSeriesId(seriesConfig) === params.seriesId);
+      if (!barTimeSeries?.onSelect) return;
 
       const row = data[dataIndex];
       if (!row) return;
@@ -108,15 +106,14 @@ export function useChartEvents<T extends object>(
       });
     }
 
-    const linkedHoverSeries = stableLinkedHoverSeriesIndices;
     if (linkedHoverSeries.length > 1) {
       const onCustomOver = (params: ECElementEvent) => {
         const dataIndex = params?.dataIndex;
         if (dataIndex == null) return;
-        for (const seriesIndex of linkedHoverSeries) {
+        for (const seriesId of linkedHoverSeries) {
           instance.dispatchAction({
             type: 'highlight',
-            seriesIndex,
+            seriesId,
             dataIndex,
           });
         }
@@ -124,10 +121,10 @@ export function useChartEvents<T extends object>(
       const onCustomOut = (params: ECElementEvent) => {
         const dataIndex = params?.dataIndex;
         if (dataIndex == null) return;
-        for (const seriesIndex of linkedHoverSeries) {
+        for (const seriesId of linkedHoverSeries) {
           instance.dispatchAction({
             type: 'downplay',
-            seriesIndex,
+            seriesId,
             dataIndex,
           });
         }
@@ -164,7 +161,7 @@ export function useChartEvents<T extends object>(
     pieHighlightSeriesIndex,
     resetKey,
     selectEnabled,
-    stableLinkedHoverSeriesIndices,
+    linkedHoverSeries,
   ]);
 }
 

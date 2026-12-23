@@ -709,6 +709,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/query/v2/invocations/waiting': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Count due inbox invocations per service
+     * @description Counts the inbox invocations whose next run time has passed, per service, with when the longest-waiting one first became runnable and what holds the blocked queues of each service. Leaves out backing-off invocations.
+     */
+    post: operations['waiting_invocations_v2'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/query/v2/invocations/attention': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Find failing and stopped invocations, with their causes
+     * @description Returns paused and retrying invocations grouped by handler with sampled errors, recent completions per handler next to the retained ones, and invocations per deployment. Groups can overlap.
+     */
+    post: operations['attention_invocations_v2'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/query/v2/invocations/completed-timeline': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Count completed invocations per time bucket
+     * @description Counts retained completions by outcome, time and service for the half-open interval from startTime to endTime.
+     */
+    post: operations['completed_invocations_timeline_v2'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/query/invocations/statuses': {
     parameters: {
       query?: never;
@@ -3745,6 +3805,215 @@ export interface components {
       isPartial: boolean;
       scannedCount: number;
       outcomes: components['schemas']['FinishedInvocationOutcomeBreakdownV2'][];
+    };
+    WaitingInvocationsV2Response: {
+      /**
+       * Format: date-time
+       * @description The time the due state was evaluated at.
+       */
+      asOf: string;
+      queryDurationMs: number;
+      services: components['schemas']['WaitingInvocationsServiceV2'][];
+      /** @description The scheduler could not be read. Due counts are available without blocker attribution. */
+      blockedIsUnavailable?: boolean;
+      /** @description At least one current lock holder could not be confirmed. */
+      holdersIsUnavailable?: boolean;
+      blockedIsPartial?: boolean;
+    };
+    WaitingInvocationsServiceV2: {
+      service: string;
+      /** @description Inbox invocations whose next run time has passed, without backing-off ones. */
+      due: number;
+      /**
+       * Format: date-time
+       * @description When the longest-waiting due invocation became due: the later of its last move into the inbox and its next run time.
+       */
+      oldestDueAt?: string;
+      blocked: components['schemas']['WaitingInvocationsBlockedV2'][];
+    };
+    WaitingInvocationsHolderV2: {
+      id: string;
+      service: string;
+      handler?: string;
+      status: string;
+      /** Format: date-time */
+      acquiredAt?: string;
+    };
+    WaitingInvocationsBlockedV2: {
+      blockedOn: string;
+      queueId?: string;
+      scope?: string;
+      invocations: number;
+      /** Format: date-time */
+      oldestDueAt?: string;
+      example?: components['schemas']['VqueueBlockedResource'];
+      holder?: components['schemas']['WaitingInvocationsHolderV2'];
+    };
+    AttentionInvocationsV2Response: {
+      /**
+       * Format: date-time
+       * @description The time the checks ran at.
+       */
+      asOf: string;
+      /**
+       * Format: date-time
+       * @description Start of the completion window. It is up to an hour long and shorter when completions are frequent. Missing when completions could not be read.
+       */
+      completedSince?: string;
+      /** @description All retained completions of every handler, also of those not in the list. Missing when the stats could not be read. */
+      retainedCompletions?: number;
+      /** @description Unfinished invocations that are failing now. */
+      groups: components['schemas']['AttentionInvocationsGroupV2'][];
+      /** @description How many invocations retry without backing off, also when their groups are partial. */
+      retryingWithoutBackoff?: number;
+      /** @description Handlers with due, running or recently failed invocations. */
+      handlers: components['schemas']['AttentionInvocationsHandlerV2'][];
+      /** @description Invocations per deployment of the services with problems, and of unregistered deployments. */
+      deployments: components['schemas']['AttentionInvocationsDeploymentV2'][];
+      /** @description Checks that could not run, so their data is missing. */
+      unavailable?: (
+        | 'problems'
+        | 'retries'
+        | 'running'
+        | 'stats'
+        | 'completions'
+        | 'deployments'
+        | 'errors'
+      )[];
+      queryDurationMs: number;
+    };
+    AttentionInvocationsGroupV2: {
+      /**
+       * @description Paused, backing off, or retrying in short intervals while keeping the running slot.
+       * @enum {string}
+       */
+      kind: 'paused' | 'backing-off' | 'retrying';
+      service: string;
+      handler?: string;
+      /** @description Invocations in the group. */
+      count: number;
+      /** @description The count is a lower bound. */
+      countIsPartial?: boolean;
+      /** @description Invocations whose current status started in the last hour. A backing-off invocation starts again on each retry. */
+      recent?: number;
+      /**
+       * Format: date-time
+       * @description When the longest-standing invocation of the group entered its current status.
+       */
+      oldestAt?: string;
+      /** @description Errors of up to 16 invocations of the group, or of all retrying ones, most frequent first. */
+      causes: components['schemas']['AttentionInvocationsCauseV2'][];
+    };
+    AttentionInvocationsHandlerV2: {
+      service: string;
+      handler?: string;
+      /** @description New, ready, yielded and backing-off invocations. */
+      due: number;
+      running: number;
+      /** @description Running invocations whose current attempt has lasted at least this long, for 5, 15 and 30 minutes, 1, 3, 6 and 12 hours, and a day. */
+      runningByAge?: {
+        olderThanMs: number;
+        count: number;
+      }[];
+      /** @description 99% of up to 1,000 earlier invocations took at most this long from first attempt to completion. Absent when it wasn't read or fewer than 20 completed. */
+      usualRunMs?: number;
+      /** @description The longest of the same invocations. */
+      longestRunMs?: number;
+      /**
+       * Format: date-time
+       * @description Start of the longest current attempt.
+       */
+      runningSince?: string;
+      /** @description Succeeded and failed invocations in the completion window. */
+      completed: number;
+      /** @description Failed invocations in the completion window. */
+      failed: number;
+      /** Format: date-time */
+      firstCompletedAt?: string;
+      /** Format: date-time */
+      lastCompletedAt?: string;
+      /** Format: date-time */
+      lastFailedAt?: string;
+      /** @description All retained succeeded and failed invocations, the completion window included. */
+      retainedCompleted: number;
+      retainedFailed: number;
+      /** @description Errors of up to 16 recent failures, most frequent first. */
+      causes: components['schemas']['AttentionInvocationsCauseV2'][];
+      /** @description Deployments that ran the same recent failures, most frequent first. */
+      failedDeployments?: {
+        id: string;
+        count: number;
+      }[];
+    };
+    AttentionInvocationsDeploymentV2: {
+      id: string;
+      service: string;
+      isRegistered: boolean;
+      /** Format: date-time */
+      createdAt?: string;
+      byStatus: {
+        [key: string]: number;
+      };
+    };
+    AttentionInvocationsCauseV2: {
+      /** @description Equal for errors that differ only in IDs and numbers. */
+      key: string;
+      /** @description First line of the error. Empty when none was recorded. */
+      message: string;
+      code?: number;
+      /** @description Documented Restate error code, such as RT0016. */
+      restateCode?: string;
+      /** @description How many of the sampled invocations have this error. */
+      count: number;
+      /**
+       * Format: date-time
+       * @description Earliest recorded error among the sampled invocations with this error.
+       */
+      firstAt?: string;
+      /** @description One of the sampled invocations. */
+      invocationId: string;
+    };
+    CompletedInvocationsTimelineV2RequestBody: {
+      /**
+       * Format: date-time
+       * @description Start of the first bucket. Buckets are aligned to it.
+       */
+      startTime: string;
+      /**
+       * @description Bucket length.
+       * @enum {string}
+       */
+      bucket: 'PT5M' | 'PT1H' | 'P1D';
+      /** Format: date-time */
+      endTime: string;
+    };
+    CompletedInvocationsTimelineV2Response: {
+      /** Format: date-time */
+      startTime: string;
+      /** @enum {string} */
+      bucket: 'PT5M' | 'PT1H' | 'P1D';
+      buckets: components['schemas']['CompletedInvocationsTimelineBucketV2'][];
+      /** @description Completions per service over the whole window. */
+      services: components['schemas']['CompletedInvocationsTimelineServiceV2'][];
+      queryDurationMs: number;
+      /** Format: date-time */
+      endTime: string;
+    };
+    CompletedInvocationsTimelineBucketV2: {
+      /**
+       * Format: date-time
+       * @description Start of the bucket.
+       */
+      start: string;
+      /** @enum {string} */
+      outcome: 'succeeded' | 'failed' | 'cancelled' | 'killed';
+      count: number;
+    };
+    CompletedInvocationsTimelineServiceV2: {
+      service: string;
+      /** @enum {string} */
+      outcome: 'succeeded' | 'failed' | 'cancelled' | 'killed';
+      count: number;
     };
     LimitRuleSort: {
       /** @enum {string} */
@@ -7012,6 +7281,97 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['FinishedInvocationsBreakdownV2Response'];
+        };
+      };
+      /** @description Invalid query */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  waiting_invocations_v2: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Due inbox invocations per service */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['WaitingInvocationsV2Response'];
+        };
+      };
+      /** @description Invalid query */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  attention_invocations_v2: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Invocations that need attention, per handler */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AttentionInvocationsV2Response'];
+        };
+      };
+      /** @description Invalid query */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorDescriptionResponse'];
+        };
+      };
+    };
+  };
+  completed_invocations_timeline_v2: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CompletedInvocationsTimelineV2RequestBody'];
+      };
+    };
+    responses: {
+      /** @description Completed invocations per bucket */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CompletedInvocationsTimelineV2Response'];
         };
       };
       /** @description Invalid query */

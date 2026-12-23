@@ -350,6 +350,109 @@ Sampled is the default mode. Time bounds are applied before `LIMIT S`.
 | VQueue exact   | `SELECT status, COUNT(*) FROM sys_vqueues WHERE stage = 'finished' AND entry_kind = 'invocation' [AND transitioned_at range] GROUP BY status` |
 | VQueue sampled | Aggregate `(SELECT status FROM sys_vqueues WHERE stage = 'finished' AND entry_kind = 'invocation' [AND transitioned_at range] LIMIT S)`       |
 
+## Overview checks
+
+The new Overview requires V2, entry indexes and stats tables. `attention`,
+`waiting` and `completed-timeline` take no part in each other's results and
+refresh while the page is visible, ten times the duration of the last read apart
+and at least 10 seconds. After a failed check the next read comes a minute later; a failed chart is read
+again after five. Every read is limited by an index, a stats table or a cap, so
+the size of the retained history does not decide its cost.
+
+Independent SQL reads can observe slightly different states. Retention and
+purges affect every completion count.
+
+## `POST /query/v2/invocations/completed-timeline`
+
+The chart and service totals come from one query over
+`sys_vqueue_entry_status` with `stage = 'finished' AND entry_kind = 'invocation'`
+and `transitioned_at >= startTime AND transitioned_at < endTime`. It groups by
+`GROUPING SETS ((date_bin(bucket, transitioned_at, startTime), status), (target_service_name, status))`.
+The second grouping set has no bucket. The API accepts `PT5M`, `PT1H` and
+`P1D` with at most 1,000 buckets. Overview requests 12 five-minute or 24 hourly
+buckets, ending with the current one. When `attention` had to read less than an
+hour of completions, the chart loads only after a click.
+
+## `POST /query/v2/invocations/waiting`
+
+Reads `sys_scheduler WHERE status = 'blocked' LIMIT 10001`. Only the first
+10,000 queue IDs are used. An extra row sets `blockedIsPartial`. A scheduler
+error sets `blockedIsUnavailable` and still returns service totals.
+
+The due query scans the inbox once, filtering `sys_vqueue_entry_status` by
+`stage = 'inbox' AND status IN ('new', 'scheduled', 'ready', 'yielded') AND entry_kind = 'invocation' AND next_at <= asOf`,
+where `asOf` is the time of the request. Backing-off entries belong to
+`attention`. It groups by service and the queue ID when that ID is in the
+scheduler result. Other due entries are grouped per service with an unknown
+reason. Each group's age uses the later of `next_at` and `transitioned_at`.
+Scheduled entries in the same queue do not contribute until due.
+
+For queues blocked on a lock, read `sys_locks` by lock name and match the
+scope and name together. Look up the resulting `acquired_by` invocation IDs
+in `sys_vqueue_entry_status`, requiring `has_lock = TRUE`. A lock released
+between the reads has no holder. Only a failed read sets `holdersIsUnavailable`.
+
+## `POST /query/v2/invocations/attention`
+
+Returns what fails, retries, runs and completes per handler, with the errors
+behind it. The Overview merges this with `waiting` into one row per cause
+(`getProblems` in `@restate/features-overview-route`).
+
+| Check         | Query shape                                                                                                                                                                        |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `problems`    | `sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND entry_kind = 'invocation' GROUP BY service, handler, status, bucket`                                        |
+| `retries`     | `sys_invocation_state WHERE retry_count >= 5 AND last_failure IS NOT NULL LIMIT 1000` `→` `sys_vqueue_entry_status WHERE entry_id IN (...) AND stage = 'running'`                  |
+| `running`     | `sys_vqueue_entry_status WHERE stage = 'running' AND entry_kind = 'invocation' GROUP BY service, handler`, with the number per age of the current attempt                          |
+| `stats`       | `sys_service_stats WHERE kind = 'invocation' GROUP BY service_name, handler, status`                                                                                               |
+| `completions` | `sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ... AND transitioned_at < asOf GROUP BY service, handler, status, bucket`   |
+| `deployments` | `sys_deployment_stats GROUP BY deployment_id, service_name, status` `‖` `GET /deployments`                                                                                         |
+| `errors`      | First and last event time by ID and failing command in `sys_journal_events` `→` the events at those times by ID; for failed completions, `sys_invocation_status WHERE id IN (...)` |
+
+- `bucket` is the last character of the entry ID modulo 16. Each bucket returns
+  its count and its latest entry ID, so one scan gives exact counts and up to 16
+  spread-out examples per handler. At most 400 examples are read, taken from the
+  groups in turn.
+- Example errors are grouped by their first line without IDs and numbers
+  (`errorCauses.ts`). Their counts are counts of examples, not of invocations.
+- Selecting `transitioned_at` without `created_at` or `deployment` lets the
+  status transition index serve the `problems` read. For a backing-off
+  invocation it is the time of the latest retry, so the start of the problem
+  comes from the first event of the command that failed last. Errors of other
+  commands belong to steps that later succeeded. The journal position can't tell
+  them apart, because it also moves when a parallel step completes. It is used
+  only for errors that name no command.
+- Retries shorter than the yield threshold (2 seconds by default) stay in the
+  invoker. They keep their concurrency slot and never reach `backing-off`, so
+  they are read from `sys_invocation_state`. A healthy attempt after
+  earlier failures has no `last_failure` and is left out. At the limit, `retries`
+  sets `countIsPartial` and `retryingWithoutBackoff` comes from a separate count.
+- `completions` covers the last hour, or 30, 15 or 5 minutes when an hour would
+  hold more than 250,000 completions. With more than that retained, the age of
+  the 250,001st newest completion of the hour decides. When five minutes hold
+  more too, the window starts right after it. `completedSince` returns the
+  chosen start, and `retainedCompletions` how many the server keeps in total.
+  Cancelled and killed invocations are not counted per handler.
+- `runningByAge` counts the running invocations whose current attempt has lasted
+  5, 15 and 30 minutes, 1, 3, 6 and 12 hours, and a day. `usualRunMs` and
+  `longestRunMs` are what to compare it with: 99% and the longest of up to 1,000
+  earlier runs of the handler, first attempt to completion. Without them, a
+  stalled handler looks like a slow one. The lookup goes back a day through at
+  most 250,000 completions of all handlers. It starts at the oldest running
+  attempt, so what other handlers completed after a stall costs nothing, and
+  tries again from now when it finds fewer than 20 runs; for a handler that
+  still completes, the other way round. It runs for up to 10 handlers: first
+  those that complete little now, and among them those that completed most before.
+  A missing `usualRunMs` means unknown, not zero. A run includes the time it was
+  suspended or backing off, because the server keeps no duration per attempt, so
+  a handler that usually sleeps for an hour shows a stall hours later.
+- `deployments` returns unregistered deployments and the versions of services
+  with a failing handler. `failedDeployments` says which of them ran the example
+  failures of a handler. It comes from `pinned_deployment_id` in the read by ID,
+  because grouping `completions` by `deployment` can't use the index and takes
+  over 10 seconds at the limit of 250,000.
+
+Failed checks are listed in `unavailable`. Other checks still return results.
+
 ## Point APIs
 
 All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists are split into queries of at most 1,000 IDs: 1.8.2 plans long lists in quadratic time, so 8,000 IDs in one query took 0.8 s on V1 and 2.8–4.8 s on V2, and split 0.1–0.3 s.

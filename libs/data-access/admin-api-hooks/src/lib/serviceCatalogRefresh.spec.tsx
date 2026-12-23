@@ -10,6 +10,7 @@ import {
   useModifyService,
   usePromoteDeployment,
   useRegisterDeployment,
+  useServiceCatalog,
   useServiceDetails,
   useServiceOpenApi,
   useUpdateDeployment,
@@ -312,6 +313,32 @@ describe('service catalog refresh', () => {
       }),
     );
     expect(reopened.result.current.service.data?.revision).toBe(2);
+  });
+
+  it('picks up a new latest deployment while the page stays open', async () => {
+    const { result } = renderHook(
+      () => useServiceCatalog({ refetchInterval: 20 }),
+      { wrapper },
+    );
+    const latest = () => result.current.data.get('Greeter')?.deployment_id;
+    await waitFor(() => expect(latest()).toBe('dp_1'));
+
+    fetchApi.mockImplementation(async (path: string) =>
+      path === '/query'
+        ? {
+            rows: [
+              {
+                name: 'Greeter',
+                ty: 'service',
+                revision: 2,
+                deployment_id: 'dp_2',
+              },
+            ],
+          }
+        : { services: [], deployments: [] },
+    );
+
+    await waitFor(() => expect(latest()).toBe('dp_2'));
   });
 
   it('does not retry a failed catalog for each row but refreshes for a new dialog', async () => {

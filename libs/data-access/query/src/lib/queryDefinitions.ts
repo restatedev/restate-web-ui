@@ -240,6 +240,130 @@ export const QUERY_DEFINITIONS = {
       "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'finished' [AND transitioned_at >= ? AND < ?] GROUP BY status [sampled: FROM (… LIMIT 1000000)]",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
   },
+  'invocations-v2/completed-timeline-from-vqueues': {
+    description:
+      'Count retained completions for one bounded time window by outcome, time and service.',
+    shape:
+      "SELECT date_bin(INTERVAL ?, transitioned_at, TIMESTAMP ?), target_service_name, status, COUNT(1) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ? AND transitioned_at < ? GROUP BY GROUPING SETS ((date_bin(…), status), (target_service_name, status))",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/waiting-by-service': {
+    description:
+      'Count due invocations per service and identified blocked queue, without backing-off ones. Reads the inbox.',
+    shape:
+      "SELECT target_service_name, CASE WHEN vqueue_id IN (…) THEN vqueue_id END AS queue_id, MIN(scope), COUNT(1), MIN(CASE WHEN next_at > transitioned_at THEN next_at ELSE transitioned_at END) FROM sys_vqueue_entry_status WHERE stage = 'inbox' AND status IN ('new', 'scheduled', 'ready', 'yielded') AND entry_kind = 'invocation' AND next_at <= ? GROUP BY target_service_name, queue_id",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-problems': {
+    description:
+      'Count paused and backing-off invocations per handler in 16 buckets by the last character of the ID, with the latest invocation of each bucket. The buckets give up to 16 examples per handler in one pass over the transition index.',
+    shape:
+      "SELECT target_service_name, target_handler_name, status, ascii(right(entry_id, 1)) % 16 AS bucket, COUNT(1), SUM(CASE WHEN transitioned_at >= ? THEN 1 ELSE 0 END), MIN(transitioned_at), first_value(entry_id ORDER BY transitioned_at DESC, entry_id) FROM sys_vqueue_entry_status WHERE status IN ('paused', 'backing-off') AND entry_kind = 'invocation' GROUP BY target_service_name, target_handler_name, status, bucket",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-fast-retries': {
+    description:
+      'Find invocations on their fifth or later attempt whose latest attempt failed, retried without a backoff of 2 s. They keep their running slot, and only the invoker knows about them.',
+    shape:
+      'SELECT id, last_failure_error_code, substr(last_failure, 1, 1000) FROM sys_invocation_state WHERE retry_count >= 5 AND last_failure IS NOT NULL LIMIT 1000',
+    tables: ['sys_invocation_state'],
+  },
+  'invocations-v2/attention-fast-retry-count': {
+    description:
+      'Count all invocations in fast retries when more than 1,000 were found.',
+    shape:
+      'SELECT COUNT(1) FROM sys_invocation_state WHERE retry_count >= 5 AND last_failure IS NOT NULL',
+    tables: ['sys_invocation_state'],
+  },
+  'invocations-v2/attention-fast-retry-entries': {
+    description: 'Look up the handlers of the invocations in fast retries.',
+    shape:
+      "SELECT entry_id, target_service_name, target_handler_name, transitioned_at FROM sys_vqueue_entry_status WHERE entry_id IN (…) AND stage = 'running'",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-running': {
+    description:
+      'Count running invocations per handler, and attempts running for at least 5, 15 and 30 minutes, 1, 3, 6 and 12 hours, and a day.',
+    shape:
+      "SELECT target_service_name, target_handler_name, COUNT(1), SUM(CASE WHEN transitioned_at <= ? THEN 1 ELSE 0 END), SUM(CASE WHEN transitioned_at <= ? THEN 1 ELSE 0 END), SUM(CASE WHEN transitioned_at <= ? THEN 1 ELSE 0 END), SUM(CASE WHEN transitioned_at <= ? THEN 1 ELSE 0 END), SUM(CASE WHEN transitioned_at <= ? THEN 1 ELSE 0 END), SUM(CASE WHEN transitioned_at <= ? THEN 1 ELSE 0 END), SUM(CASE WHEN transitioned_at <= ? THEN 1 ELSE 0 END), SUM(CASE WHEN transitioned_at <= ? THEN 1 ELSE 0 END), MIN(transitioned_at) FROM sys_vqueue_entry_status WHERE stage = 'running' AND entry_kind = 'invocation' GROUP BY target_service_name, target_handler_name",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-handler-stats': {
+    description:
+      'Count invocations per handler and status, retained completions included, as the baseline for recent failures.',
+    shape:
+      "SELECT service_name, handler, status, SUM(num_entries) FROM sys_service_stats WHERE kind = 'invocation' GROUP BY service_name, handler, status",
+    tables: ['sys_service_stats'],
+  },
+  'invocations-v2/attention-completion-window': {
+    description:
+      'Find how far back the newest 250,000 completions of the last hour reach, to pick a completion window that holds no more. Runs only when more than that are retained.',
+    shape:
+      "SELECT COUNT(1), MIN(transitioned_at) FROM (SELECT transitioned_at FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ? ORDER BY transitioned_at DESC LIMIT 250001)",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-completions': {
+    description:
+      'Count recent completions per handler and outcome, with up to 16 examples of failures per handler.',
+    shape:
+      "SELECT target_service_name, target_handler_name, status, CASE WHEN status = 'failed' THEN ascii(right(entry_id, 1)) % 16 END AS bucket, COUNT(1), MIN(transitioned_at), MAX(transitioned_at), first_value(entry_id ORDER BY transitioned_at DESC, entry_id) FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ? AND transitioned_at < ? GROUP BY target_service_name, target_handler_name, status, bucket",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-usual-run': {
+    description:
+      'Read how long earlier invocations of one handler took from first attempt to completion: 99% of them, and the longest. Tells a stalled handler from a slow one. Uses up to 1,000 of them, found among the 250,000 completions before the oldest running attempt or before now. Runs for up to 10 handlers with attempts of 15 minutes or more, or of 5 minutes or more while little completes.',
+    shape:
+      "SELECT COUNT(run_ms), approx_percentile_cont(run_ms, 0.99), MAX(run_ms) FROM (SELECT CAST(transitioned_at AS BIGINT) - CAST(first_attempt_at AS BIGINT) AS run_ms FROM sys_vqueue_entry_status WHERE entry_id IN (SELECT entry_id FROM (SELECT entry_id, transitioned_at, status, target_service_name, target_handler_name FROM sys_vqueue_entry_status WHERE stage = 'finished' AND entry_kind = 'invocation' AND transitioned_at >= ? AND transitioned_at <= ? ORDER BY transitioned_at DESC LIMIT 250000) WHERE status IN ('succeeded', 'failed') AND target_service_name = ? AND target_handler_name = ? ORDER BY transitioned_at DESC LIMIT 1000))",
+    tables: ['sys_vqueue_entry_status'],
+  },
+  'invocations-v2/attention-deployment-stats': {
+    description:
+      'Count invocations per deployment, service and status, to find the ones pinned to an unregistered deployment and to compare failures between deployments.',
+    shape:
+      'SELECT deployment_id, service_name, status, SUM(num_entries) FROM sys_deployment_stats GROUP BY deployment_id, service_name, status',
+    tables: ['sys_deployment_stats'],
+  },
+  'invocations-v2/attention-error-times': {
+    description:
+      'Find when up to 400 paused and backing-off invocations first and last recorded an error of each command. Returns only times, since a long-retrying invocation can keep tens of thousands of error events.',
+    shape:
+      "SELECT id, COALESCE(event_json->>'related_command_index', event_json->'last_failure'->>'related_command_index', CONCAT('after ', after_journal_entry_index)) AS step, MIN(appended_at), MAX(appended_at) FROM sys_journal_events WHERE id IN (…) AND event_type IN ('Paused', 'TransientError') GROUP BY id, step",
+    tables: ['sys_journal_events'],
+  },
+  'invocations-v2/attention-errors': {
+    description:
+      'Read the latest pause or retry error of these invocations, by the times found first.',
+    shape:
+      "SELECT id, appended_at, event_json FROM sys_journal_events WHERE id IN (…) AND event_type IN ('Paused', 'TransientError') AND appended_at IN (…)",
+    tables: ['sys_journal_events'],
+  },
+  'invocations-v2/attention-failures': {
+    description:
+      'Read the failures and deployments of up to 400 recently failed invocations.',
+    shape:
+      'SELECT id, completion_failure, completion_failure_code, pinned_deployment_id FROM sys_invocation_status WHERE id IN (…)',
+    tables: ['sys_invocation_status'],
+  },
+  'invocations-v2/blocked-queues': {
+    description: 'Look up individual blockers, checking for a partial result.',
+    shape:
+      "SELECT id, blocked_on, blocked_on_json FROM sys_scheduler WHERE status = 'blocked' LIMIT 10001",
+    tables: ['sys_scheduler'],
+  },
+  'invocations-v2/lock-holders': {
+    description:
+      'Look up lock holders for due queues and match by scope and lock name.',
+    shape:
+      'SELECT scope, lock_name, acquired_at, acquired_by FROM sys_locks WHERE lock_name IN (…) LIMIT 10001',
+    tables: ['sys_locks'],
+  },
+  'invocations-v2/lock-holder-entries': {
+    description:
+      'Verify that each invocation still holds a lock and get its current status.',
+    shape:
+      "SELECT entry_id, target_service_name, target_handler_name, status FROM sys_vqueue_entry_status WHERE entry_id IN (…) AND has_lock = TRUE AND entry_kind = 'invocation'",
+    tables: ['sys_vqueue_entry_status'],
+  },
   'invocations-v2/first-attempt-deployments': {
     description:
       'Find which running calls in their first attempt run on the filtered deployment, on engine V1.',

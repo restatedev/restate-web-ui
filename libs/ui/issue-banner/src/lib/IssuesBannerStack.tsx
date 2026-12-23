@@ -69,7 +69,7 @@ export function IssuesBannerStack({ className }: { className?: string }) {
             <Icon
               name={IconName.TriangleAlert}
               size="md"
-              className="relative fill-pending-strong text-pending-strong"
+              className="relative fill-pending-strong/25 text-pending-subtle"
             />
           </span>
           <span>

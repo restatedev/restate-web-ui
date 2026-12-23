@@ -62,6 +62,10 @@ const SERVICE_SORT = {
   param: 'serviceSort',
   columns: ['name', 'health', 'invocations', 'created_at'],
 };
+const SERVICE_SORT_WITH_WAITING = {
+  ...SERVICE_SORT,
+  columns: [...SERVICE_SORT.columns, 'due', 'oldest_wait'],
+};
 const DEPLOYMENT_SORT = {
   param: 'deploymentSort',
   columns: ['deployment', 'status', 'invocations', 'created_at'],
@@ -94,8 +98,9 @@ export function OverviewProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
   const isSummaryLoading = overviewData.isSummaryLoading || isManualRefreshing;
 
-  const [serviceSortDescriptor, setServiceSortDescriptor] =
-    useTableSort(SERVICE_SORT);
+  const [serviceSortDescriptor, setServiceSortDescriptor] = useTableSort(
+    overviewData.showsNewOverview ? SERVICE_SORT_WITH_WAITING : SERVICE_SORT,
+  );
   const hasStats = usesStatsTables({ features: useFeatures() });
   const [deploymentSortDescriptor, setDeploymentSortDescriptor] = useTableSort(
     hasStats ? DEPLOYMENT_SORT : DEPLOYMENT_SORT_WITHOUT_STATS,

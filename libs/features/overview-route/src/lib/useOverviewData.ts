@@ -12,6 +12,8 @@ import {
   useCanSummarizeInvocationsFromStats,
   useProgressiveInvocationSummaryV2,
   useServiceCatalog,
+  useWaitingInvocationsV2,
+  useAttentionInvocationsV2,
 } from '@restate/data-access-admin-api-hooks';
 import { getOverviewRefreshMeta } from '@restate/data-access-admin-api';
 import {
@@ -28,10 +30,13 @@ import {
 import {
   getMinOverviewRefetchInterval,
   getOverviewRefetchInterval,
+  getProblemsRefetchInterval,
   SUMMARY_RENDER_OPTIONS,
 } from './overviewPolling';
 import type { OverviewService } from './sortServices';
 import { getMetadataKeys } from './serviceGroups';
+import { getProblemIssues, getProblems } from './problems';
+import { useShowsNewOverview } from './useShowsNewOverview';
 
 export function useOverviewData({
   deploymentStatusEnabled,
@@ -66,8 +71,13 @@ export function useOverviewData({
     isError,
     error,
   } = useListDeployments();
+  const showsNewOverview = useShowsNewOverview();
   const { data: serviceSummaries, isPending: isServicesPending } =
-    useServiceCatalog();
+    useServiceCatalog({
+      refetchInterval: ({ state }) =>
+        showsNewOverview &&
+        getProblemsRefetchInterval(undefined, Boolean(state.error)),
+    });
   const {
     data: fullServices,
     isPending: isHandlersPending,
@@ -117,6 +127,73 @@ export function useOverviewData({
     meta: getOverviewRefreshMeta(),
   });
   const inboxCount = getInvocationSummaryStageCount(summary.data, 'inbox');
+
+  const { baseUrl } = useRestateContext();
+  const problemsQueryOptions = {
+    enabled: showsNewOverview,
+    refetchOnWindowFocus: false,
+    retry: false,
+    meta: getOverviewRefreshMeta(),
+  };
+  const attention = useAttentionInvocationsV2({
+    ...problemsQueryOptions,
+    refetchInterval: ({ state }) =>
+      getProblemsRefetchInterval(
+        state.data?.queryDurationMs,
+        Boolean(state.error ?? state.data?.unavailable),
+      ),
+  });
+  const waiting = useWaitingInvocationsV2({
+    ...problemsQueryOptions,
+    refetchInterval: ({ state }) =>
+      getProblemsRefetchInterval(
+        state.data?.queryDurationMs,
+        Boolean(
+          state.error ??
+          state.data?.blockedIsUnavailable ??
+          state.data?.holdersIsUnavailable,
+        ),
+      ),
+  });
+  const attentionUnavailable = [
+    ...(attention.data?.unavailable ?? []),
+    ...(waiting.data?.blockedIsUnavailable ? ['blocked'] : []),
+    ...(waiting.data?.holdersIsUnavailable ? ['holders'] : []),
+    ...(waiting.data?.blockedIsPartial ? ['partial'] : []),
+    ...(waiting.isError ? ['waiting'] : []),
+    ...(attention.isError ? ['attention'] : []),
+  ];
+  const refetchAttention = () => {
+    void attention.refetch();
+    void waiting.refetch();
+  };
+  const problems = useMemo(
+    () =>
+      showsNewOverview
+        ? getProblems({
+            attention: attention.data,
+            waiting: waiting.data,
+            latestDeployments: new Map(
+              Array.from(serviceSummaries, ([name, { deployment_id }]) => [
+                name,
+                deployment_id,
+              ]),
+            ),
+          })
+        : [],
+    [attention.data, serviceSummaries, showsNewOverview, waiting.data],
+  );
+  const retainedCompletions = attention.data?.retainedCompletions;
+  const waitingByService = useMemo(
+    () =>
+      new Map(
+        (waiting.data?.services ?? []).map((service) => [
+          service.service,
+          service,
+        ]),
+      ),
+    [waiting.data?.services],
+  );
 
   const byStatus = useMemo(
     () => getInvocationStatusBreakdownV2(summary.data),
@@ -196,6 +273,9 @@ export function useOverviewData({
   const { isNew } = useRestateContext();
   const serviceIssuesMap = useMemo(() => {
     const map = new Map<string, ServiceIssue[]>();
+    const problemIssues = showsNewOverview
+      ? getProblemIssues(problems, baseUrl)
+      : undefined;
     for (const service of servicesMap?.values() ?? []) {
       const inboxBreakdown = serviceInboxBreakdowns.get(service.name);
       const stageCounts = new Map(
@@ -206,25 +286,33 @@ export function useOverviewData({
       );
       const issues = getServiceIssues({
         deployment: deploymentsMap?.get(service.deployment_id),
-        statusCounts:
-          getServiceLiveStatusCountsFromSummaryV2(summary.data, service.name) ??
-          (inboxBreakdown
-            ? getServiceInvocationStatusBreakdownV2(
-                summary.data,
-                service.name,
-                inboxBreakdown,
-              )
-            : stageCounts),
+        statusCounts: problemIssues
+          ? new Map()
+          : (getServiceLiveStatusCountsFromSummaryV2(
+              summary.data,
+              service.name,
+            ) ??
+            (inboxBreakdown
+              ? getServiceInvocationStatusBreakdownV2(
+                  summary.data,
+                  service.name,
+                  inboxBreakdown,
+                )
+              : stageCounts)),
       });
+      issues.unshift(...(problemIssues?.get(service.name) ?? []));
       if (issues.length > 0) map.set(service.name, issues);
     }
     return map;
   }, [
+    baseUrl,
     deploymentsMap,
+    problems,
     serviceInboxBreakdowns,
     serviceStageCounts,
     summary.data,
     servicesMap,
+    showsNewOverview,
   ]);
 
   const {
@@ -234,19 +322,31 @@ export function useOverviewData({
   const isSummaryLoading = summary.isPending || summary.isPlaceholderData;
   const isInboxBreakdownLoading =
     inboxCount > 0 && summary.isBreakdownLoading('inbox');
+  const completedBucket = summary.data?.stageBuckets.find(
+    ({ key }) => key === 'finished',
+  );
   const isCompletedBreakdownPartial = Boolean(
-    summary.data?.stageBuckets.find(({ key }) => key === 'finished')
-      ?.breakdownIsPartial,
+    completedBucket?.breakdownIsPartial,
   );
   const isSummaryError = summary.isError;
   const summaryError = summary.error;
   const hasData = isNew || deploymentsMap !== undefined;
-  const isInitialLoading = !isFetched && !isNew;
-  const isBare = !isInitialLoading && !hasData;
+  const isInitialLoading = !showsNewOverview && !isFetched && !isNew;
+  const isBare = !showsNewOverview && !isInitialLoading && !hasData;
   const isEmpty =
     !isInitialLoading &&
     hasData &&
-    (!deploymentsMap || deploymentsMap.size === 0);
+    (!deploymentsMap || deploymentsMap.size === 0) &&
+    (!showsNewOverview ||
+      (!isError &&
+        !isSummaryError &&
+        !isSummaryLoading &&
+        summary.data?.total === 0 &&
+        !summary.data.isPartial &&
+        !summary.data.stageCountsArePartial &&
+        !attention.isPending &&
+        !attentionUnavailable.length &&
+        !problems.length));
   return {
     servicesMap,
     deploymentsMap,
@@ -287,5 +387,21 @@ export function useOverviewData({
     isServiceDetailsPending: isHandlersPending,
     isServiceDetailsError: isHandlersError,
     metadataKeys,
+    showsNewOverview,
+    waitingByService,
+    waitingAsOf: waiting.data?.asOf,
+    isWaitingLoading: showsNewOverview && waiting.isPending,
+    problems,
+    problemsAsOf: attention.data?.asOf ?? waiting.data?.asOf,
+    problemsUpdatedAt: Math.max(attention.dataUpdatedAt, waiting.dataUpdatedAt),
+    completedSince: attention.data?.completedSince,
+    retainedCompletions,
+    hasCompletions:
+      retainedCompletions !== 0 || Boolean(completedBucket?.count),
+    attentionUnavailable,
+    refetchAttention,
+    isAttentionLoading:
+      showsNewOverview && (attention.isPending || waiting.isPending),
+    isAttentionFetching: attention.isFetching || waiting.isFetching,
   };
 }

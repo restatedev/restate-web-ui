@@ -38,6 +38,7 @@ export type AxisConfig<T extends object> = {
 
 export interface XAxisConfig<T extends object> extends AxisConfig<T> {
   position?: 'top' | 'bottom';
+  clock?: '12h' | '24h';
 }
 export interface YAxisConfig<T extends object> extends Omit<
   AxisConfig<T>,
@@ -133,6 +134,8 @@ export type BarTimeSeriesCfg<T extends object = object> = BaseSeriesCfg & {
   clip?: boolean;
   cursor?: string;
   liveIndex?: number;
+  variant?: 'raised' | 'glass';
+  stackTotalKey?: string;
   onSelect?: BarTimeSeriesSelectHandler<T>;
 };
 export type AnySeriesCfg<T extends object = object> =

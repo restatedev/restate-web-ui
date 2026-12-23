@@ -20,7 +20,31 @@ function setNotCompletedFilter(
   }
 }
 
-function resolveStatuses(statusName: string, expandFailed = true): string[] {
+export type InvocationsSort = { field: string; order: 'ASC' | 'DESC' };
+
+function setSort(params: URLSearchParams, sort: InvocationsSort | undefined) {
+  if (!sort) return;
+  params.set('sort_field', sort.field);
+  params.set('sort_order', sort.order);
+}
+
+function setFilters(params: URLSearchParams, filters: FilterItem[] = []) {
+  for (const [key, value] of toFilterParams(filters)) {
+    params.set(key, value);
+  }
+}
+
+function resolveStatuses(
+  statusName: string | readonly string[],
+  expandFailed = true,
+): string[] {
+  if (typeof statusName !== 'string') {
+    return [
+      ...new Set(
+        statusName.flatMap((name) => resolveStatuses(name, expandFailed)),
+      ),
+    ];
+  }
   if (expandFailed && statusName === 'failed') return FAILED_SUBSTATES;
   if (statusName === 'inbox') return INBOX_STATUSES;
   if (statusName === 'finished') return COMPLETED_STATUSES;
@@ -72,17 +96,36 @@ export function toCompletedInvocationsBucketHref(
     start,
     end,
     outcome = 'completed',
+    outcomes,
+    service,
+    handler,
     existingParams,
   }: {
     start: string | Date;
     end: string | Date;
     outcome?: 'completed' | 'succeeded' | 'failed' | 'cancelled' | 'killed';
+    outcomes?: readonly ('succeeded' | 'failed' | 'cancelled' | 'killed')[];
+    service?: string;
+    handler?: string;
     existingParams?: URLSearchParams;
   },
 ) {
   const params = buildParams(existingParams);
-  const statusValues =
-    outcome === 'succeeded'
+  if (service) {
+    params.set(
+      'filter_target_service_name',
+      JSON.stringify({ operation: 'IN', value: [service] }),
+    );
+  }
+  if (service && handler) {
+    params.set(
+      'filter_target_handler_name',
+      JSON.stringify({ operation: 'IN', value: [handler] }),
+    );
+  }
+  const statusValues = outcomes?.length
+    ? [...outcomes]
+    : outcome === 'succeeded'
       ? ['succeeded']
       : outcome === 'completed'
         ? COMPLETED_STATUSES
@@ -196,6 +239,26 @@ export function toServiceAndHandlerInvocationsHref(
   return `${baseUrl}/invocations?${params.toString()}`;
 }
 
+export function toDeploymentInvocationsHref(
+  baseUrl: string,
+  deploymentId: string,
+  {
+    existingParams,
+    notCompletedOnly = false,
+  }: {
+    existingParams?: URLSearchParams;
+    notCompletedOnly?: boolean;
+  } = {},
+) {
+  const params = buildParams(existingParams);
+  params.set(
+    'filter_deployment',
+    JSON.stringify({ operation: 'IN', value: [deploymentId] }),
+  );
+  setNotCompletedFilter(params, notCompletedOnly);
+  return `${baseUrl}/invocations?${params.toString()}`;
+}
+
 export function toDeploymentStatusInvocationsHref(
   baseUrl: string,
   deploymentId: string,
@@ -220,11 +283,18 @@ export function toDeploymentStatusInvocationsHref(
 export function toServiceStatusInvocationsHref(
   baseUrl: string,
   serviceName: string,
-  statusName: string,
+  statusName: string | readonly string[],
   {
     expandFailed = true,
     existingParams,
-  }: { expandFailed?: boolean; existingParams?: URLSearchParams } = {},
+    sort,
+    filters,
+  }: {
+    expandFailed?: boolean;
+    existingParams?: URLSearchParams;
+    sort?: InvocationsSort;
+    filters?: FilterItem[];
+  } = {},
 ) {
   const params = buildParams(existingParams);
   params.set(
@@ -238,6 +308,8 @@ export function toServiceStatusInvocationsHref(
       value: resolveStatuses(statusName, expandFailed),
     }),
   );
+  setFilters(params, filters);
+  setSort(params, sort);
   return `${baseUrl}/invocations?${params.toString()}`;
 }
 
@@ -245,11 +317,18 @@ export function toServiceAndHandlerStatusInvocationsHref(
   baseUrl: string,
   serviceName: string,
   handlerName: string,
-  statusName: string,
+  statusName: string | readonly string[],
   {
     expandFailed = true,
     existingParams,
-  }: { expandFailed?: boolean; existingParams?: URLSearchParams } = {},
+    sort,
+    filters,
+  }: {
+    expandFailed?: boolean;
+    existingParams?: URLSearchParams;
+    sort?: InvocationsSort;
+    filters?: FilterItem[];
+  } = {},
 ) {
   const params = buildParams(existingParams);
   params.set(
@@ -267,6 +346,8 @@ export function toServiceAndHandlerStatusInvocationsHref(
       value: resolveStatuses(statusName, expandFailed),
     }),
   );
+  setFilters(params, filters);
+  setSort(params, sort);
   return `${baseUrl}/invocations?${params.toString()}`;
 }
 

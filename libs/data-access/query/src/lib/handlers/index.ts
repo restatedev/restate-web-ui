@@ -14,6 +14,12 @@ export {
   finishedInvocationsBreakdownV2,
   type FinishedInvocationsBreakdownV2Args,
 } from './invocationsV2/index.js';
+export {
+  completedInvocationsTimelineV2,
+  type CompletedInvocationsTimelineV2Args,
+  waitingInvocationsV2,
+  attentionInvocationsV2,
+} from './invocationsV2/index.js';
 export { getInvocation } from './getInvocation.js';
 export { getVirtualObjectLock } from './getVirtualObjectLock.js';
 export { getVirtualObjectInbox } from './getVirtualObjectInbox.js';
