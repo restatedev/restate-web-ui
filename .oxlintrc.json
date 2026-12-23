@@ -66,11 +66,7 @@
           {
             "patterns": [
               {
-                "group": [
-                  "@restate/ui-*",
-                  "@restate/data-access-*",
-                  "@restate/features-*"
-                ],
+                "regex": "^@restate/(ui|data-access|features)-",
                 "message": "util libs import only util libs."
               },
               {
@@ -90,7 +86,7 @@
           {
             "patterns": [
               {
-                "group": ["@restate/data-access-*", "@restate/features-*"],
+                "regex": "^@restate/(data-access|features)-",
                 "message": "ui libs import only ui and util libs."
               },
               {
@@ -110,7 +106,7 @@
           {
             "patterns": [
               {
-                "group": ["@restate/ui-*", "@restate/features-*"],
+                "regex": "^@restate/(ui|features)-",
                 "message": "data-access libs import only data-access and util libs."
               },
               {
