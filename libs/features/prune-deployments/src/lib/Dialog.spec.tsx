@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -114,5 +114,56 @@ describe('PruneDrainedDeploymentsDialog', () => {
     expect(
       screen.getAllByText(/^dp_/).map((row) => row.parentElement?.textContent),
     ).toEqual(['dp_activeActive', 'dp_staged_idleStaged', 'dp_drainedDrained']);
+  });
+
+  it('deletes the latest last when the selection needs several requests', async () => {
+    const mutateAsync = vi.fn().mockResolvedValue({ failedCount: 1 });
+    useDeleteDeploymentsMock.mockReturnValue({
+      progress: null,
+      isPending: false,
+      mutateAsync,
+    });
+    const stagedIds = Array.from({ length: 1000 }, (_, i) => `dp_staged_${i}`);
+    useListDrainedDeploymentsMock.mockReturnValue({
+      data: new Set(),
+      idleDeploymentIds: new Set(stagedIds.slice(1)),
+      isPending: false,
+      error: null,
+    });
+    useListDeploymentsMock.mockReturnValue({
+      data: {
+        deployments: new Map(),
+        roles: new Map(
+          ['dp_latest', ...stagedIds].map((id) => [
+            id,
+            { latestFor: id === 'dp_latest' ? ['Greeter'] : [] },
+          ]),
+        ),
+      },
+      isPending: false,
+      error: null,
+    });
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/',
+          element: (
+            <DeleteSelectedDeploymentsDialog
+              deploymentIds={['dp_latest', ...stagedIds]}
+              onDeleted={vi.fn()}
+            />
+          ),
+        },
+      ],
+      { initialEntries: ['/?deleteSelectedDeployments=true'] },
+    );
+    render(<RouterProvider router={router} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete deployments' }));
+
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+    const deletedIds: string[] = mutateAsync.mock.calls[0]?.[0];
+    expect(deletedIds).toHaveLength(1001);
+    expect(deletedIds.at(-1)).toBe('dp_latest');
   });
 });

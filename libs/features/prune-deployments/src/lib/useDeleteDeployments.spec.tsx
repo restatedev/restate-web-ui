@@ -111,6 +111,27 @@ describe('useDeleteDeployments', () => {
     expect(result.current.progress?.successfulDeploymentIds).toHaveLength(1000);
   });
 
+  it('stops after a rejected request, so a later one cannot delete the latest', async () => {
+    isVersionGteMock.mockReturnValue(true);
+    bulkDeleteMock.mockRejectedValue(new Error('schema update failed'));
+    const { result } = renderDeleteDeployments();
+
+    let output: { failedCount: number } | undefined;
+    await act(async () => {
+      output = await result.current.mutateAsync(
+        Array.from({ length: 2001 }, (_, i) => `dp_${i}`),
+      );
+    });
+
+    expect(bulkDeleteMock).toHaveBeenCalledTimes(1);
+    expect(output).toEqual({ failedCount: 2001 });
+    expect(result.current.progress).toMatchObject({
+      successfulDeploymentIds: [],
+      pendingDeploymentIds: [],
+      failedCount: 2001,
+    });
+  });
+
   it('deletes deployments one by one on older servers', async () => {
     isVersionGteMock.mockReturnValue(false);
     deleteDeploymentMock.mockImplementation(

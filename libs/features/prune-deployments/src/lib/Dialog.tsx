@@ -243,7 +243,13 @@ function DeleteDeploymentsDialogContent({
     if (!canSubmit) {
       return;
     }
-    const result = await deleteDeployments.mutateAsync(availableDeploymentIds);
+    const isLatest = (deploymentId: string) =>
+      Boolean(deploymentsData?.roles?.get(deploymentId)?.latestFor.length);
+    const latestLast = [
+      ...availableDeploymentIds.filter((id) => !isLatest(id)),
+      ...availableDeploymentIds.filter(isLatest),
+    ];
+    const result = await deleteDeployments.mutateAsync(latestLast);
 
     if (result.failedCount === 0) {
       const deletedCount = availableDeploymentIds.length;

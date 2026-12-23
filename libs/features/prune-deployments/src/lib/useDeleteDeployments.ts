@@ -149,14 +149,15 @@ export function useDeleteDeployments() {
         );
         failedCount += failed.length;
       } catch (error) {
+        const remaining = deploymentIds.slice(start);
         settleDeployments(
           [],
-          batch.map((deploymentId) => ({
+          remaining.map((deploymentId) => ({
             deploymentId,
             error: toErrorMessage(error),
           })),
         );
-        failedCount += batch.length;
+        return failedCount + remaining.length;
       }
     }
 
