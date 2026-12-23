@@ -5,10 +5,8 @@ import { vi } from 'vitest';
 import { FormFieldCombobox } from './FormFieldCombobox';
 
 vi.hoisted(() => {
-  Object.defineProperty(performance, 'measure', {
-    configurable: true,
-    value: vi.fn(),
-  });
+  performance.measure = vi.fn();
+  performance.clearMeasures = vi.fn();
   console.timeStamp = vi.fn();
 });
 

@@ -7,10 +7,8 @@ import { EditTimeoutDialog } from './EditTimeoutDialog';
 import { EditRetentionDialog } from './EditRetentionDialog';
 
 const { modifyService } = vi.hoisted(() => {
-  Object.defineProperty(performance, 'measure', {
-    configurable: true,
-    value: vi.fn(),
-  });
+  performance.measure = vi.fn();
+  performance.clearMeasures = vi.fn();
   console.timeStamp = vi.fn();
   return { modifyService: vi.fn() };
 });
