@@ -48,6 +48,7 @@ type ProblemLink =
   | {
       type: 'invocations';
       status: string | string[];
+      anyHandler?: boolean;
       sortField?: string;
       filters?: FilterItem[];
     };
@@ -936,7 +937,9 @@ function addHeldKeys(
               : latestDeployments && !latestDeployments.has(target.service)
                 ? {
                     type: 'invocations',
-                    status: holder?.status ?? INBOX_STATUSES,
+                    status:
+                      isBlocked && holder ? holder.status : INBOX_STATUSES,
+                    anyHandler: !isBlocked,
                   }
                 : {
                     type: 'objects',
@@ -1264,7 +1267,7 @@ export function getProblemHref(
     },
   ];
   const named = handlers.filter((handler) => handler !== undefined);
-  if (named.length > 0 && named.length === handlers.length)
+  if (!link.anyHandler && named.length > 0 && named.length === handlers.length)
     filters.push({
       type: 'STRING_LIST',
       field: 'target_handler_name',

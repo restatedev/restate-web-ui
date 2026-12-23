@@ -513,9 +513,9 @@ describe('getProblems', () => {
     expect(hrefOf('running', registered)).toContain(
       '/ui/virtual-objects?service=Account&filter_status=running&',
     );
-    expect(hrefOf('running', new Map([['Orders', 'dp_1']]))).toContain(
-      '/ui/invocations?',
-    );
+    const unregistered = hrefOf('running', new Map([['Orders', 'dp_1']]));
+    expect(unregistered).toContain('/ui/invocations?');
+    expect(decodeURIComponent(unregistered)).toContain('"value":["running"]');
   });
 
   it('does not say that a queue moves when the holder is unknown', () => {
@@ -1877,6 +1877,16 @@ describe('getProblems', () => {
         '/ui/virtual-objects?service=acme.Inventory&sort_field=inbox&sort_order=DESC',
       );
     }
+
+    const [unregistered] = getProblems({
+      waiting: waitingFor({ 'acme.Inventory': waits }),
+      latestDeployments: new Map(),
+    });
+    expect(filters(unregistered)).toEqual({
+      pathname: '/ui/invocations',
+      status: ['new', 'scheduled', 'ready', 'yielded'],
+      target_service_name: ['acme.Inventory'],
+    });
   });
 
   it('shows runs that take much longer than the ones before them', () => {
