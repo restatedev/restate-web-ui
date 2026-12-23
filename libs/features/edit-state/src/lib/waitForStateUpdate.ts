@@ -32,12 +32,17 @@ export async function waitForStateUpdate<
   refetch: () => Promise<{ data?: T }>,
   version: string | undefined,
   values: Record<string, string | number[]>,
+  removedKeys: string[] = [],
 ) {
   let data: T | undefined;
   for (const delay of STATE_MUTATION_CHECK_DELAYS_MS) {
     await new Promise((resolve) => setTimeout(resolve, delay));
     ({ data } = await refetch());
-    if (!data || hasStateValues(data.state, values)) {
+    if (
+      !data ||
+      (hasStateValues(data.state, values) &&
+        !data.state.some(({ name }) => removedKeys.includes(name)))
+    ) {
       break;
     }
     if (data.version !== version) {

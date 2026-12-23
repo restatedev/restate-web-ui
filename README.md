@@ -30,7 +30,7 @@ Details of each package's targets can be available in the `project.json` file wi
 The [release workflow](.github/workflows/release.yml) runs on every push to `main` or to a `release-*` branch. If the `version` in `package.json` has no GitHub release yet, the workflow:
 
 1. Builds the web UI and publishes the `v<version>` release, marked as latest, with `ui-v<version>.zip` attached.
-2. Opens an auto-merging PR in [restate-web-ui-crate](https://github.com/restatedev/restate-web-ui-crate) that updates the crate to the new assets.
+2. Opens a PR in [restate-web-ui-crate](https://github.com/restatedev/restate-web-ui-crate) that updates the crate to the new assets. Merge it yourself.
 
 If the version is already released, the workflow does nothing.
 

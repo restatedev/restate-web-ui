@@ -170,20 +170,28 @@ export function useEditState(
         ),
       );
 
+      const { partial, keep } = variables;
+      const isEdit = partial || keep !== undefined;
+      const removedKeys = partial
+        ? []
+        : (query.data?.state ?? [])
+            .map(({ name }) => name)
+            .filter(
+              (name) =>
+                !keep?.includes(name) && !Object.hasOwn(encodedVariables, name),
+            );
+
       return mutationFn(
         {
           parameters: { path: { service: String(service) } },
           body: {
             object_key: String(objectKey),
             ...(scope !== undefined && { scope }),
-            ...(variables.partial && { version }),
+            ...(isEdit && { version }),
             new_state: {
               ...convertStateToObject(
                 (query.data?.state ?? [])
-                  .filter(
-                    ({ name }) =>
-                      variables.partial || variables.keep?.includes(name),
-                  )
+                  .filter(({ name }) => partial || keep?.includes(name))
                   .map(({ name, value }) => ({
                     name,
                     value: uint8ArrayToUtf8OrByteArray(
@@ -197,8 +205,13 @@ export function useEditState(
         },
         { client: queryClient, meta },
       ).then(async () => {
-        const data = variables.partial
-          ? await waitForStateUpdate(query.refetch, version, encodedVariables)
+        const data = isEdit
+          ? await waitForStateUpdate(
+              query.refetch,
+              version,
+              encodedVariables,
+              removedKeys,
+            )
           : (await query.refetch()).data;
 
         return data?.state;

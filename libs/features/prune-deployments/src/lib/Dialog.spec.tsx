@@ -22,7 +22,12 @@ vi.mock('@restate/data-access-admin-api-hooks', () => ({
   useListDrainedDeployments: useListDrainedDeploymentsMock,
 }));
 
-vi.mock('@restate/features-deployment', () => ({
+vi.mock('@restate/features-restate-context', () => ({
+  useRestateContext: () => ({}),
+}));
+
+vi.mock('@restate/features-deployment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@restate/features-deployment')>()),
   useDeploymentAffinityWarning: () => null,
   getDeploymentLifecycle: (role: { status: string }) => role,
   DeploymentStatusBadge: ({ lifecycle }: { lifecycle: { status: string } }) =>
@@ -79,6 +84,20 @@ describe('PruneDrainedDeploymentsDialog', () => {
     useListDeploymentsMock.mockReturnValue({
       data: {
         deployments: new Map(),
+        services: new Map([
+          [
+            'acme.Cart',
+            {
+              latestDeploymentId: 'dp_active',
+              sortedRevisions: [3, 2, 1],
+              deployments: {
+                3: ['dp_staged_idle'],
+                2: ['dp_active'],
+                1: ['dp_kept'],
+              },
+            },
+          ],
+        ]),
         roles: new Map([
           ['dp_active', { status: 'Active' }],
           ['dp_staged_idle', { status: 'Staged' }],
@@ -112,7 +131,14 @@ describe('PruneDrainedDeploymentsDialog', () => {
       'Deployments in use: 1 selected deployment, listed first, is the latest for a service',
     );
     expect(
-      screen.getAllByText(/^dp_/).map((row) => row.parentElement?.textContent),
+      screen.getByText(/becomes the latest for acme.Cart/).textContent,
+    ).toBe(
+      'dp_kept becomes the latest for acme.Cart, because it has the highest revision',
+    );
+    expect(
+      screen
+        .getAllByText(/^dp_/, { selector: 'div' })
+        .map((row) => row.parentElement?.textContent),
     ).toEqual(['dp_activeActive', 'dp_staged_idleStaged', 'dp_drainedDrained']);
   });
 

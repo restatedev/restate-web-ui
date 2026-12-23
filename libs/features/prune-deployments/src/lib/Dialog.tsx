@@ -6,6 +6,8 @@ import {
   Deployment,
   DeploymentStatusBadge,
   getDeploymentLifecycle,
+  getLatestAfterDelete,
+  LatestAfterDeleteItems,
   useDeploymentAffinityWarning,
 } from '@restate/features-deployment';
 import { Callout } from '@restate/ui-callout';
@@ -232,6 +234,10 @@ function DeleteDeploymentsDialogContent({
     (deploymentId) =>
       deploymentsData?.deployments.get(deploymentId)?.version_id,
   ).length;
+  const latestAfterDelete = getLatestAfterDelete(
+    deploymentsData,
+    availableDeploymentIds,
+  );
   const run = deleteDeployments.progress;
   const isRunning = deleteDeployments.isPending;
   const total = run ? run.deploymentIds.length : availableDeploymentIds.length;
@@ -316,22 +322,24 @@ function DeleteDeploymentsDialogContent({
                   )}{' '}
                   This removes the deployment registrations from Restate.
                 </p>
-                {(namedCount > 0 || affinityWarning) && (
-                  <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted">
-                    {namedCount > 0 && (
-                      <li>
-                        Requests with the version header of{' '}
-                        {namedCount === 1
-                          ? availableDeploymentIds.length === 1
-                            ? 'this deployment'
-                            : 'one of them'
-                          : `${formatNumber(namedCount)} of them`}{' '}
-                        will fail with 404
-                      </li>
-                    )}
-                    {affinityWarning && <li>{affinityWarning}</li>}
-                  </ul>
-                )}
+                <ul className="flex list-disc flex-col gap-1 pl-5 text-sm wrap-anywhere text-muted empty:hidden">
+                  {namedCount > 0 && (
+                    <li>
+                      Requests with the version header of{' '}
+                      {namedCount === 1
+                        ? availableDeploymentIds.length === 1
+                          ? 'this deployment'
+                          : 'one of them'
+                        : `${formatNumber(namedCount)} of them`}{' '}
+                      will fail with 404
+                    </li>
+                  )}
+                  <LatestAfterDeleteItems
+                    data={deploymentsData}
+                    {...latestAfterDelete}
+                  />
+                  {affinityWarning && <li>{affinityWarning}</li>}
+                </ul>
                 {inUseDeploymentIds.length > 0 && (
                   <Callout intent="warning" title="Deployments in use">
                     {formatNumber(inUseDeploymentIds.length)} selected{' '}

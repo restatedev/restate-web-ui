@@ -20,7 +20,6 @@ workflows:
         - 'dsaltares/fetch-gh-release-asset@master'
         - 'ncipollo/release-action@v1.21.0'
         - 'peter-evans/create-pull-request@v8.1.1'
-        - 'peter-evans/enable-pull-request-automerge@v3.0.0'
         - 'pnpm/setup@v3.1.2'
     '.github/workflows/verify-lockfile.yml': []
 dependencies:
@@ -71,11 +70,6 @@ dependencies:
         commit: 'sha1-5f6978faf089d4d20b00c7766989d076bb2fc7f1'
         owner_id: 18365890
         repo_id: 197176365
-    'peter-evans/enable-pull-request-automerge@v3.0.0':
-        ref: 'v3.0.0'
-        commit: 'sha1-a660677d5469627102a1c1e11409dd063606628d'
-        owner_id: 18365890
-        repo_id: 353914608
     'pnpm/setup@v3.1.2':
         ref: 'v3.1.2'
         commit: 'sha1-fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e'

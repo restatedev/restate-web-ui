@@ -288,6 +288,9 @@ function EditStateInner({
     <Dialog
       open={Boolean(isOpen && service && objectKey)}
       onOpenChange={(isOpen) => {
+        if (mutation.isPending) {
+          return;
+        }
         onOpenChange(isOpen);
         if (!isOpen) {
           mutation.reset();
@@ -417,7 +420,6 @@ function EditStateInner({
                 stateVersion={stateVersion}
                 readonly={query.isPending}
                 isPending={query.isPending}
-                onInput={mutation.reset}
               />
             )}
           </>
@@ -446,7 +448,6 @@ function EditStateInner({
               autoFocus
               name="value"
               className={codeStyles({ isPending: query.isPending })}
-              onInput={mutation.reset}
               readonly={query.isPending}
               value={editorValue}
             />
@@ -462,13 +463,11 @@ function StateFormRows({
   stateVersion,
   readonly,
   isPending,
-  onInput,
 }: {
   values: StateFormValues;
   stateVersion: string;
   readonly?: boolean;
   isPending?: boolean;
-  onInput?: VoidFunction;
 }) {
   const [stateRows, setStateRows] = useState(() => createStateFormRows(values));
   const rowsRef = useRef<HTMLDivElement | null>(null);
@@ -495,7 +494,6 @@ function StateFormRows({
             defaultFormat={row.defaultFormat}
             readonly={readonly}
             isPending={isPending}
-            onInput={onInput}
             onRemove={() =>
               setStateRows((rows) => rows.filter(({ id }) => id !== row.id))
             }
@@ -533,7 +531,6 @@ function StateFormRow({
   defaultFormat = 'text',
   readonly,
   isPending,
-  onInput,
   onRemove,
 }: {
   field: string;
@@ -542,7 +539,6 @@ function StateFormRow({
   defaultFormat?: StateValueFormat;
   readonly?: boolean;
   isPending?: boolean;
-  onInput?: VoidFunction;
   onRemove: VoidFunction;
 }) {
   const [isExpanded, setIsExpanded] = useState(
@@ -621,7 +617,6 @@ function StateFormRow({
           value={value}
           mountEditor={hasMountedEditor}
           readonly={readonly}
-          onInput={onInput}
           className={codeStyles({
             isPending,
             className:
@@ -743,7 +738,7 @@ function StateDialogContent({
           {hasActiveInvocations
             ? 'Currently, there are active invocations associated with this key. This mutation will be queued for processing once those invocations are complete.'
             : 'This mutation will be enqueued to be processed after any active invocations on this key.'}
-          {hasActiveInvocations && isPartial && (
+          {hasActiveInvocations && !isDeleting && (
             <>
               <br />
               If the state of this key changes before this mutation is

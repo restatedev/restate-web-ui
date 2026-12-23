@@ -71,6 +71,27 @@ describe('waitForStateUpdate', () => {
     expect(refetch).toHaveBeenCalledTimes(4);
   });
 
+  it('waits until the removed keys are gone', async () => {
+    const after = snapshot('v2', { Status: '"pending"' });
+    const refetch = refetchReturning(before, after);
+
+    const result = waitForStateUpdate(refetch, 'v1', {}, ['attempts']);
+    await vi.runAllTimersAsync();
+
+    await expect(result).resolves.toBe(after);
+    expect(refetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts the new value when another key changed after it', async () => {
+    const after = snapshot('v3', { Status: '"done"', attempts: '4' });
+    const refetch = refetchReturning(after);
+
+    const result = waitForStateUpdate(refetch, 'v1', { Status: '"done"' });
+    await vi.runAllTimersAsync();
+
+    await expect(result).resolves.toBe(after);
+  });
+
   it('compares binary values byte by byte', async () => {
     const binary = snapshot('v2', { blob: String.fromCharCode(0xff, 0x00) });
     const refetch = refetchReturning(binary);

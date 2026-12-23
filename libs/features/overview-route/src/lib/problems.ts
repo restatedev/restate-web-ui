@@ -44,12 +44,13 @@ type ProblemLink =
   | { type: 'invocation'; id: string }
   | { type: 'queue'; id: string }
   | { type: 'deployment'; id: string }
+  | { type: 'objects'; status?: string }
   | {
       type: 'invocations';
       status: string | string[];
       anyHandler?: boolean;
       sortField?: string;
-      completedBetween?: { start: string; end: string };
+      filters?: FilterItem[];
     };
 
 export interface Problem {
@@ -606,7 +607,14 @@ function getCompletionProblems(
         link: {
           type: 'invocations',
           status: 'failed',
-          completedBetween: { start: completedSince, end: asOf },
+          filters: [
+            {
+              type: 'DATE',
+              field: 'completed_at',
+              operation: 'BETWEEN',
+              value: { start: completedSince, end: asOf },
+            } as FilterItem,
+          ],
         },
       };
     }),
@@ -834,6 +842,7 @@ function addHeldKeys(
   problems: Problem[],
   waits: ServiceWait[],
   { asOf, holdersIsUnavailable }: Waiting,
+  latestDeployments: ProblemSources['latestDeployments'],
 ) {
   const byHolder = groupBy(waits, ({ service, holder }) =>
     JSON.stringify(
@@ -878,7 +887,11 @@ function addHeldKeys(
       [held, true],
       [busy, false],
     ] as const) {
-      const largest = keys.toSorted((a, b) => b.invocations - a.invocations)[0];
+      const largest = keys.toSorted(
+        (a, b) =>
+          b.invocations - a.invocations ||
+          (a.example?.lockName ?? '').localeCompare(b.example?.lockName ?? ''),
+      )[0];
       if (!largest) continue;
       const count = sum(keys, ({ invocations }) => invocations);
       const name = largest.example?.lockName ?? largest.service;
@@ -921,12 +934,16 @@ function addHeldKeys(
             ? { type: 'invocation', id: largest.holder.id }
             : isSingle && largest.queueId
               ? { type: 'queue', id: largest.queueId }
-              : isBlocked && holder
-                ? { type: 'invocations', status: holder.status }
-                : {
+              : latestDeployments && !latestDeployments.has(target.service)
+                ? {
                     type: 'invocations',
-                    status: INBOX_STATUSES,
-                    anyHandler: true,
+                    status:
+                      isBlocked && holder ? holder.status : INBOX_STATUSES,
+                    anyHandler: !isBlocked,
+                  }
+                : {
+                    type: 'objects',
+                    status: isBlocked ? holder?.status : undefined,
                   },
       });
     }
@@ -1004,6 +1021,12 @@ function addCapacityWaits(
   }
 }
 
+function equalsFilter(field: string, value: string | undefined): FilterItem {
+  return value === undefined
+    ? { type: 'STRING', field, operation: 'IS NULL' }
+    : { type: 'STRING', field, operation: 'EQUALS', value };
+}
+
 function addQueueWaits(
   problems: Problem[],
   waits: ServiceWait[],
@@ -1060,7 +1083,17 @@ function addQueueWaits(
       link:
         members.length === 1 && first.queueId
           ? { type: 'queue', id: first.queueId }
-          : { type: 'invocations', status: INBOX_STATUSES },
+          : {
+              type: 'invocations',
+              status: INBOX_STATUSES,
+              filters:
+                kind === 'limit' && limitScope
+                  ? [
+                      equalsFilter('scope', limitScope),
+                      equalsFilter('limit_key', example?.limitKey),
+                    ]
+                  : [],
+            },
     });
   }
 }
@@ -1068,7 +1101,7 @@ function addQueueWaits(
 function addWaits(
   problems: Problem[],
   waiting: Waiting,
-  attention: Attention | undefined,
+  { attention, latestDeployments }: ProblemSources,
   dueOfStopped: ReadonlyMap<string, number>,
 ) {
   const waits = waiting.services.flatMap(({ service, blocked }) =>
@@ -1080,6 +1113,7 @@ function addWaits(
     problems,
     waits.filter(({ blockedOn }) => blockedOn === 'lock'),
     waiting,
+    latestDeployments,
   );
   addCapacityWaits(
     problems,
@@ -1186,7 +1220,7 @@ export function getProblems(sources: ProblemSources): Problem[] {
   const dueOfStopped = attention
     ? addStoppedHandlers(problems, attention, waiting)
     : new Map<string, number>();
-  if (waiting) addWaits(problems, waiting, attention, dueOfStopped);
+  if (waiting) addWaits(problems, waiting, sources, dueOfStopped);
   if (attention) problems.push(...getLongRunningProblems(attention, problems));
   return problems.sort(compareProblems);
 }
@@ -1210,6 +1244,19 @@ export function getProblemHref(
       notCompletedOnly: true,
     });
   const services = [...new Set(targets.map(({ service }) => service))].sort();
+  if (link.type === 'objects') {
+    const params = new URLSearchParams({
+      service: services[0] ?? '',
+      ...(link.status && {
+        filter_status: INBOX_STATUSES.includes(link.status)
+          ? 'queued'
+          : link.status,
+      }),
+      sort_field: 'inbox',
+      sort_order: 'DESC',
+    });
+    return `${baseUrl}/virtual-objects?${params.toString()}`;
+  }
   const handlers = [...new Set(targets.map(({ handler }) => handler))].sort();
   const filters: FilterItem[] = [
     {
@@ -1227,13 +1274,7 @@ export function getProblemHref(
       operation: 'IN',
       value: named,
     });
-  if (link.completedBetween)
-    filters.push({
-      type: 'DATE',
-      field: 'completed_at',
-      operation: 'BETWEEN',
-      value: link.completedBetween,
-    } as FilterItem);
+  filters.push(...(link.filters ?? []));
   return toServiceStatusInvocationsHref(
     baseUrl,
     services[0] ?? '',
