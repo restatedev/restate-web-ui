@@ -288,6 +288,9 @@ function EditStateInner({
     <Dialog
       open={Boolean(isOpen && service && objectKey)}
       onOpenChange={(isOpen) => {
+        if (mutation.isPending) {
+          return;
+        }
         onOpenChange(isOpen);
         if (!isOpen) {
           mutation.reset();

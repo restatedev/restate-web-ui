@@ -256,6 +256,23 @@ describe('EditState', () => {
     },
   );
 
+  it('stays open until a queued save is processed', async () => {
+    const user = renderPage();
+    await user.click(button('Edit object'));
+    await answerState({ state: { items: '1', coupon: '"SPRING"' } });
+    await waitFor(() => expect(button('Save').disabled).toBe(false));
+    await user.click(button('Remove coupon'));
+    await user.click(button('Save'));
+    await waitFor(() => expect(saves).toHaveLength(1));
+
+    await user.click(document.body);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    await answerState({ state: { items: '1' } });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it('deletes the whole state whatever its version', async () => {
     const user = renderPage();
     await user.click(button('Delete object'));
