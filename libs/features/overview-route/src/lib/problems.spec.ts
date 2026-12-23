@@ -480,12 +480,9 @@ describe('getProblems', () => {
         count: 80,
       },
     ]);
-    expect(filters(problems[0])).toEqual({
-      pathname: '/ui/invocations',
-      status: ['suspended'],
-      target_service_name: ['Account'],
-      target_handler_name: ['hold'],
-    });
+    expect(getProblemHref(problems[0] as Problem, '/ui')).toBe(
+      '/ui/virtual-objects?service=Account&filter_status=suspended&sort_field=inbox&sort_order=DESC',
+    );
     expect(getProblemHref(problems[1] as Problem, '/ui')).toBe(
       '/ui/flow-control/vqueues/vq_busy',
     );
@@ -571,6 +568,34 @@ describe('getProblems', () => {
         ({ kind }) => kind,
       ),
     ).toEqual(['limit']);
+  });
+
+  it('opens only the invocations that wait for the same limit', () => {
+    const limited = (limitKey?: string): Partial<Wait> => ({
+      blockedOn: 'limit-key-concurrency',
+      example: {
+        resource: 'limit-key-concurrency',
+        blockedRule: 'eu',
+        scope: 'eu',
+        ...(limitKey && { limitKey }),
+      },
+    });
+    const problems = getProblems({
+      waiting: waitingFor({
+        Payments: [limited('northwind'), limited()],
+        Refunds: [limited('northwind'), limited()],
+      }),
+    });
+
+    expect(problems.map(filters)).toEqual(
+      ['northwind', undefined].map((limitKey) => ({
+        pathname: '/ui/invocations',
+        status: ['new', 'scheduled', 'ready', 'yielded'],
+        target_service_name: ['Payments', 'Refunds'],
+        scope: 'eu',
+        limit_key: limitKey,
+      })),
+    );
   });
 
   it('ranks a rising failure rate first and leaves out a steady small one', () => {
@@ -1792,24 +1817,26 @@ describe('getProblems', () => {
     ]);
   });
 
-  it('opens the waiting invocations of moving queues, not those of the lock holders', () => {
-    const [problem] = getProblems({
-      waiting: waitingFor({
-        Inventory: ['a', 'b'].map((key) => ({
-          invocations: 106,
-          queueId: `vq_${key}`,
-          holder: holder('Inventory/recount', 'running', ago(1)),
-          example: lock(`Inventory/${key}`),
-        })),
-      }),
-    });
+  it('opens the keys with moving queues and names the same one in every order', () => {
+    const waits = ['b', 'a'].map((key) => ({
+      invocations: 106,
+      queueId: `vq_${key}`,
+      holder: holder('acme.Inventory/recount', 'running', ago(1)),
+      example: lock(`acme.Inventory/${key}`),
+    }));
+    for (const blocked of [waits, waits.toReversed()]) {
+      const [problem] = getProblems({
+        waiting: waitingFor({ 'acme.Inventory': blocked }),
+      });
 
-    expect(problem?.title).toBe('Long queues for 2 keys');
-    expect(filters(problem)).toMatchObject({
-      target_service_name: ['Inventory'],
-      status: ['new', 'scheduled', 'ready', 'yielded'],
-    });
-    expect(filters(problem)).not.toHaveProperty('target_handler_name');
+      expect(problem).toMatchObject({
+        title: 'Long queues for 2 keys',
+        details: ['106 waiting for acme.Inventory/a', 'the queue is moving'],
+      });
+      expect(getProblemHref(problem as Problem, '/ui')).toBe(
+        '/ui/virtual-objects?service=acme.Inventory&sort_field=inbox&sort_order=DESC',
+      );
+    }
   });
 
   it('shows runs that take much longer than the ones before them', () => {

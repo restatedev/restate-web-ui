@@ -44,12 +44,12 @@ type ProblemLink =
   | { type: 'invocation'; id: string }
   | { type: 'queue'; id: string }
   | { type: 'deployment'; id: string }
+  | { type: 'objects'; status?: string }
   | {
       type: 'invocations';
       status: string | string[];
-      anyHandler?: boolean;
       sortField?: string;
-      completedBetween?: { start: string; end: string };
+      filters?: FilterItem[];
     };
 
 export interface Problem {
@@ -606,7 +606,14 @@ function getCompletionProblems(
         link: {
           type: 'invocations',
           status: 'failed',
-          completedBetween: { start: completedSince, end: asOf },
+          filters: [
+            {
+              type: 'DATE',
+              field: 'completed_at',
+              operation: 'BETWEEN',
+              value: { start: completedSince, end: asOf },
+            } as FilterItem,
+          ],
         },
       };
     }),
@@ -878,7 +885,11 @@ function addHeldKeys(
       [held, true],
       [busy, false],
     ] as const) {
-      const largest = keys.toSorted((a, b) => b.invocations - a.invocations)[0];
+      const largest = keys.toSorted(
+        (a, b) =>
+          b.invocations - a.invocations ||
+          (a.example?.lockName ?? '').localeCompare(b.example?.lockName ?? ''),
+      )[0];
       if (!largest) continue;
       const count = sum(keys, ({ invocations }) => invocations);
       const name = largest.example?.lockName ?? largest.service;
@@ -921,13 +932,10 @@ function addHeldKeys(
             ? { type: 'invocation', id: largest.holder.id }
             : isSingle && largest.queueId
               ? { type: 'queue', id: largest.queueId }
-              : isBlocked && holder
-                ? { type: 'invocations', status: holder.status }
-                : {
-                    type: 'invocations',
-                    status: INBOX_STATUSES,
-                    anyHandler: true,
-                  },
+              : {
+                  type: 'objects',
+                  status: isBlocked ? holder?.status : undefined,
+                },
       });
     }
   }
@@ -1004,6 +1012,12 @@ function addCapacityWaits(
   }
 }
 
+function equalsFilter(field: string, value: string | undefined): FilterItem {
+  return value === undefined
+    ? { type: 'STRING', field, operation: 'IS NULL' }
+    : { type: 'STRING', field, operation: 'EQUALS', value };
+}
+
 function addQueueWaits(
   problems: Problem[],
   waits: ServiceWait[],
@@ -1060,7 +1074,17 @@ function addQueueWaits(
       link:
         members.length === 1 && first.queueId
           ? { type: 'queue', id: first.queueId }
-          : { type: 'invocations', status: INBOX_STATUSES },
+          : {
+              type: 'invocations',
+              status: INBOX_STATUSES,
+              filters:
+                kind === 'limit' && limitScope
+                  ? [
+                      equalsFilter('scope', limitScope),
+                      equalsFilter('limit_key', example?.limitKey),
+                    ]
+                  : [],
+            },
     });
   }
 }
@@ -1210,6 +1234,15 @@ export function getProblemHref(
       notCompletedOnly: true,
     });
   const services = [...new Set(targets.map(({ service }) => service))].sort();
+  if (link.type === 'objects') {
+    const params = new URLSearchParams({
+      service: services[0] ?? '',
+      ...(link.status && { filter_status: link.status }),
+      sort_field: 'inbox',
+      sort_order: 'DESC',
+    });
+    return `${baseUrl}/virtual-objects?${params.toString()}`;
+  }
   const handlers = [...new Set(targets.map(({ handler }) => handler))].sort();
   const filters: FilterItem[] = [
     {
@@ -1220,20 +1253,14 @@ export function getProblemHref(
     },
   ];
   const named = handlers.filter((handler) => handler !== undefined);
-  if (!link.anyHandler && named.length > 0 && named.length === handlers.length)
+  if (named.length > 0 && named.length === handlers.length)
     filters.push({
       type: 'STRING_LIST',
       field: 'target_handler_name',
       operation: 'IN',
       value: named,
     });
-  if (link.completedBetween)
-    filters.push({
-      type: 'DATE',
-      field: 'completed_at',
-      operation: 'BETWEEN',
-      value: link.completedBetween,
-    } as FilterItem);
+  filters.push(...(link.filters ?? []));
   return toServiceStatusInvocationsHref(
     baseUrl,
     services[0] ?? '',
