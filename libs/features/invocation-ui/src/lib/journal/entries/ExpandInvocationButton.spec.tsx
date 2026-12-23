@@ -62,6 +62,41 @@ describe('ExpandInvocationButton', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
+  it('opens the error when the invocation the user expanded fails to load', () => {
+    const { rerender } = render(journal({}));
+    fireEvent.click(screen.getByRole('button', { name: 'Expand invocation' }));
+
+    const invocationIds = ['inv_parent', 'inv_child'];
+    rerender(journal({ invocationIds, isPending: { inv_child: true } }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    rerender(
+      journal({
+        invocationIds,
+        error: { inv_child: new Error('failed to load') },
+      }),
+    );
+    expect(screen.getByRole('dialog').textContent).toContain('failed to load');
+  });
+
+  it('keeps the error closed when a loaded invocation fails later', () => {
+    const { rerender } = render(journal({}));
+    fireEvent.click(screen.getByRole('button', { name: 'Expand invocation' }));
+
+    const invocationIds = ['inv_parent', 'inv_child'];
+    rerender(journal({ invocationIds, isPending: { inv_child: true } }));
+    rerender(journal({ invocationIds }));
+    rerender(
+      journal({
+        invocationIds,
+        error: { inv_child: new Error('failed to load') },
+      }),
+    );
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show error' })).toBeTruthy();
+  });
+
   it('warns instead of expanding an invocation shown earlier in the tree', () => {
     render(journal({ invocationIds: ['inv_child', 'inv_parent'] }));
 
