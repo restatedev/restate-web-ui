@@ -147,20 +147,48 @@ function releaseSpace() {
   if (below >= extra) area.style.removeProperty(RECORD_SPACE);
 }
 
-export function revealRow(index: number, above: number, smooth: boolean) {
+function getRowBounds(index: number) {
   const row = document.querySelector(`[data-console-row="${index}"]`);
-  if (!row) return;
-  const rect = row.getBoundingClientRect();
+  if (!row) return null;
   const header = document.querySelector(
     '[data-console-results] [role="columnheader"]',
   );
+  const { top, bottom, height } = row.getBoundingClientRect();
+  const headerBottom = header?.getBoundingClientRect().bottom ?? 0;
+  return { top, bottom, height, headerBottom };
+}
+
+interface PanelView {
+  top: number;
+  scrollY: number;
+  windowHeight: number;
+}
+
+function getPanelView(panel: HTMLElement): PanelView {
+  return {
+    top: getPanelTop(panel),
+    scrollY: window.scrollY,
+    windowHeight: window.innerHeight,
+  };
+}
+
+function wasRowShown(index: number, { top, scrollY }: PanelView) {
+  const row = getRowBounds(index);
+  if (!row) return false;
+  const scrolled = window.scrollY - scrollY;
+  return row.bottom + scrolled > row.headerBottom && row.top + scrolled < top;
+}
+
+export function revealRow(index: number, above: number, smooth: boolean) {
+  const row = getRowBounds(index);
+  if (!row) return;
   const bottom = above - 8;
-  const top = (header?.getBoundingClientRect().bottom ?? 0) + 8;
+  const top = Math.min(row.headerBottom + 8, bottom - row.height);
   const delta =
-    rect.bottom > bottom
-      ? rect.bottom - bottom
-      : rect.top < top
-        ? rect.top - top
+    row.bottom > bottom
+      ? row.bottom - bottom
+      : row.top < top
+        ? row.top - top
         : 0;
   if (delta !== 0) {
     window.scrollBy({ top: delta, behavior: smooth ? 'smooth' : 'instant' });
@@ -243,6 +271,7 @@ function RecordPanel({
   const id = useId();
   const ref = useRef<HTMLElement>(null);
   const isFirst = useRef(true);
+  const view = useRef<PanelView>({ top: 0, scrollY: 0, windowHeight: 0 });
   const [filter, setFilter] = useState('');
   const row = outcome.rows[index];
   const count = outcome.rows.length;
@@ -288,7 +317,6 @@ function RecordPanel({
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      releaseSpace();
     };
   }, []);
 
@@ -305,17 +333,30 @@ function RecordPanel({
     const panel = ref.current;
     if (!panel) return;
     height.attach(panel, () => {
+      const { index } = latest.current;
+      const wasShown = wasRowShown(index, view.current);
       reserveSpace(panel);
-      revealRow(latest.current.index, getPanelTop(panel), false);
+      if (wasShown) revealRow(index, getPanelTop(panel), false);
+      view.current = getPanelView(panel);
     });
-    return () => height.attach(null);
+    reserveSpace(panel);
+    const onScroll = () => {
+      const isResizePending = window.innerHeight !== view.current.windowHeight;
+      if (!isResizePending) view.current.scrollY = window.scrollY;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      height.attach(null);
+      releaseSpace();
+    };
   }, [height]);
 
   useLayoutEffect(() => {
     const panel = ref.current;
     if (!panel) return;
-    if (isFirst.current) reserveSpace(panel);
     revealRow(index, getPanelTop(panel), isFirst.current);
+    view.current = getPanelView(panel);
     isFirst.current = false;
   }, [index]);
 

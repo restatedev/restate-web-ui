@@ -153,9 +153,9 @@ export function WorkflowRunTarget({
           >
             <Icon name={IconName.Workflow} className={icon()} />
             {id ? (
-              <span className="flex min-w-0">
+              <TruncateTooltipTrigger>
                 <TruncateMiddle text={id} monospace={showService} />
-              </span>
+              </TruncateTooltipTrigger>
             ) : (
               <>&nbsp;</>
             )}

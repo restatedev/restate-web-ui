@@ -82,4 +82,20 @@ describe('VirtualObjectInstanceTarget', () => {
 
     expect(screen.getByText('55411')).toBeTruthy();
   });
+
+  it('can cut a short key too', () => {
+    render(
+      <MemoryRouter>
+        <VirtualObjectInstanceTarget
+          identity={{ service: 'Counter', key: 'acct-1003' }}
+          density="tight"
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByText('acct-1003').closest('[data-truncate-tooltip]')
+        ?.parentElement?.className,
+    ).toContain('text-ellipsis');
+  });
 });

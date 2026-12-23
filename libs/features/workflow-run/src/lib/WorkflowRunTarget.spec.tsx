@@ -44,4 +44,20 @@ describe('WorkflowRunTarget', () => {
 
     expect(screen.getByText('55411')).toBeTruthy();
   });
+
+  it('can cut a short workflow ID too', () => {
+    render(
+      <MemoryRouter>
+        <WorkflowRunTarget
+          identity={{ service: 'Checkout', id: 'acct-1003' }}
+          density="tight"
+        />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.getByText('acct-1003').closest('[data-truncate-tooltip]')
+        ?.parentElement?.className,
+    ).toContain('text-ellipsis');
+  });
 });
