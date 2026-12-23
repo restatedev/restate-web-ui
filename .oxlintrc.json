@@ -21,7 +21,7 @@
       {
         "patterns": [
           {
-            "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}[^.]+$",
+            "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}(.*/)?((cloud-)?apps|ui|util|data-access|features)/",
             "message": "Import other libs by package name."
           }
         ]
@@ -100,7 +100,7 @@
                 "message": "util libs import only util libs."
               },
               {
-                "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}[^.]+$",
+                "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}(.*/)?((cloud-)?apps|ui|util|data-access|features)/",
                 "message": "Import other libs by package name."
               }
             ]
@@ -120,7 +120,7 @@
                 "message": "ui libs import only ui and util libs."
               },
               {
-                "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}[^.]+$",
+                "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}(.*/)?((cloud-)?apps|ui|util|data-access|features)/",
                 "message": "Import other libs by package name."
               }
             ]
@@ -140,7 +140,7 @@
                 "message": "data-access libs import only data-access and util libs."
               },
               {
-                "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}[^.]+$",
+                "regex": "^\\.\\./(.*/)?src(/|$)|^(\\.\\./){3,}(.*/)?((cloud-)?apps|ui|util|data-access|features)/",
                 "message": "Import other libs by package name."
               }
             ]
