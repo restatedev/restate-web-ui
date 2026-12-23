@@ -77,3 +77,41 @@ jobs:
           name: playwright-report
           path: apps/web-ui-e2e/test-output/playwright/
           retention-days: 3
+  restate-servers:
+    runs-on: warp-ubuntu-latest-x64-4x
+    name: List Restate servers to test
+    permissions:
+      contents: read
+    outputs:
+      names: ${{ steps.list.outputs.names }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - id: list
+        run: echo "names=$(jq -c 'map(.name)' apps/web-ui-e2e/real-server/servers.json)" >> "$GITHUB_OUTPUT"
+  e2e-real-server:
+    needs: restate-servers
+    runs-on: warp-ubuntu-latest-x64-4x
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:47b510dd9230bf0b9bfc9b20102241e577ea7a99334ab4c3ca19f19770e9b8ea
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    name: E2E tests on Restate ${{ matrix.server }}
+    strategy:
+      fail-fast: false
+      matrix:
+        server: ${{ fromJSON(needs.restate-servers.outputs.names) }}
+    env:
+      E2E_SERVER: ${{ matrix.server }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: pnpm/setup@v3.1.2
+        with:
+          require-lockfile: true
+      - run: pnpm playwright test -c apps/web-ui-e2e/playwright.real-server.config.ts
+      - uses: actions/upload-artifact@v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report-restate-${{ matrix.server }}
+          path: apps/web-ui-e2e/test-output/real-server/report/
+          retention-days: 3

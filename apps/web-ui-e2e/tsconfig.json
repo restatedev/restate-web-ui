@@ -10,6 +10,7 @@
     "**/*.ts",
     "**/*.js",
     "playwright.config.ts",
+    "real-server/servers.json",
     "src/**/*.spec.ts",
     "src/**/*.spec.js",
     "src/**/*.test.ts",

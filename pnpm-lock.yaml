@@ -303,6 +303,9 @@ importers:
       '@redocly/cli':
         specifier: 2.64.0
         version: 2.64.0
+      '@restatedev/restate-sdk':
+        specifier: 1.19.1
+        version: 1.19.1
       '@storybook/addon-a11y':
         specifier: 10.6.6
         version: 10.6.6(storybook@10.6.6(@types/react@19.3.0)(react@19.3.1))
@@ -580,7 +583,11 @@ importers:
 
   libs/ui/radio-group: {}
 
+  libs/ui/rail: {}
+
   libs/ui/restate-server: {}
+
+  libs/ui/saved-views: {}
 
   libs/ui/section: {}
 
@@ -2831,6 +2838,12 @@ packages:
 
   '@remix-run/route-pattern@1.0.0':
     resolution: {integrity: sha512-EsI8J5AcDpnV76lGcpwPCqCN1Vj7X2eNPqgUr+RjInTsm4iTnrGzn0iIUxpUjQ5/Ba1cAd8CMMbsA2bjEjZiyQ==}
+
+  '@restatedev/restate-sdk-core@1.19.1':
+    resolution: {integrity: sha512-MRp4v0cCNusk0q/m68ww7tzvu6v+/m1iItk5l0ECUfE6ng0CRaDK3aE0p6gz34OWZZffBzTHIPmr5QO1wLus7Q==}
+
+  '@restatedev/restate-sdk@1.19.1':
+    resolution: {integrity: sha512-8DGmJ2MjtrcGXUpkVM725ra0bbpMSkoXwVbnvIHXzhZO/OyQDkcCxijgM2nZQGMPdpJvHG7jhxB+Jk/YXJx9tQ==}
 
   '@rolldown/binding-android-arm-eabi@1.2.14':
     resolution: {integrity: sha512-aWR+XKH9+rW7m5fWq/5360J3mHycrx/o6xZM2DQFdJnTMdyP7/WzxPjhtLbVWdKo2y612/4U1bWqb3HQhiF7vg==}
@@ -9449,6 +9462,12 @@ snapshots:
   '@remix-run/route-pattern@0.22.1': {}
 
   '@remix-run/route-pattern@1.0.0': {}
+
+  '@restatedev/restate-sdk-core@1.19.1': {}
+
+  '@restatedev/restate-sdk@1.19.1':
+    dependencies:
+      '@restatedev/restate-sdk-core': 1.19.1
 
   '@rolldown/binding-android-arm-eabi@1.2.14':
     optional: true
