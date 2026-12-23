@@ -37,14 +37,18 @@ it.each([
 const staged = { latestFor: [], newerFor: ['Greeter', 'Agent'], olderFor: [] };
 
 it.each([
-  ['the latest for a new service', ['Orders'], true],
-  ['not the latest for any service', [], false],
-])('shows Latest next to Staged when it is %s: %s', (_, latestFor, shown) => {
+  ['all of its services', [], [], 'Staged'],
+  ['all but a new one', ['Orders'], [], 'Staged for 2 of 3'],
+  ['all but an older one', [], ['Batch'], 'Staged for 2 of 3'],
+])('counts the services when staged for %s', (_, latestFor, olderFor, text) => {
   server.adminApiVersion = 6;
-  const lifecycle = getDeploymentLifecycle({ ...staged, latestFor }, false);
+  const lifecycle = getDeploymentLifecycle(
+    { ...staged, latestFor, olderFor },
+    false,
+  );
   render(<DeploymentStatusBadge lifecycle={lifecycle} showLatest />);
-  expect(screen.getByText('Staged')).toBeTruthy();
-  expect(Boolean(screen.queryByText('Latest'))).toBe(shown);
+  expect(screen.getByText(text)).toBeTruthy();
+  expect(screen.queryByText('Latest')).toBeNull();
 });
 
 it('shows a green dot for a staged deployment', () => {

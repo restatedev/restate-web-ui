@@ -60,6 +60,18 @@ const LOOKS: Record<
   drained: { look: 'drained', label: 'Drained' },
 };
 
+function getLabel({
+  status,
+  latestFor,
+  newerFor,
+  olderFor,
+}: DeploymentLifecycle) {
+  const servicesCount = latestFor.length + newerFor.length + olderFor.length;
+  return status === 'staged' && newerFor.length < servicesCount
+    ? `Staged for ${newerFor.length} of ${servicesCount}`
+    : LOOKS[status].label;
+}
+
 function Dot({ look }: { look: BadgeLook }) {
   return (
     <span className="relative flex h-2 w-2 items-center justify-center">
@@ -79,16 +91,16 @@ export function DeploymentStatusBadge({
   showLatest?: boolean;
 }) {
   const supportsVersions = useSupportsDeploymentVersions();
-  const { look, label } = LOOKS[lifecycle.status];
+  const { look } = LOOKS[lifecycle.status];
   return (
     <span className="inline-flex max-w-full min-w-0 shrink-0">
       <HoverTooltip content={<DeploymentStatusDetails lifecycle={lifecycle} />}>
         <span className="flex min-w-0 items-center gap-1.5">
           <Badge intent={INTENTS[look]} className={styles({ look, className })}>
             <Dot look={look} />
-            {label}
+            {getLabel(lifecycle)}
           </Badge>
-          {showLatest && supportsVersions && lifecycle.latestFor.length > 0 && (
+          {showLatest && supportsVersions && lifecycle.status === 'latest' && (
             <LatestBadge />
           )}
         </span>
