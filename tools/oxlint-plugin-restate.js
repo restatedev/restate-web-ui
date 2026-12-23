@@ -42,13 +42,17 @@ const LAYERS = {
   features: ['features', 'data-access', 'ui', 'util'],
 };
 const IMPORTED_LIB =
-  /(?:from|import)\s*\(?\s*['"]@restate\/((?:util|ui|data-access|features)-[^'"/]+)/g;
+  /(typeof\s+)?(?:from|import)\s*(\()?\s*['"]@restate\/((?:util|ui|data-access|features)-[^'"/]+)/g;
 
 function projectOf(path) {
-  const [, root, folder, type, name] =
-    path.match(/^(.*?\/)((?:cloud-)?(?:libs|apps))\/([^/]+)(?:\/([^/]+))?/) ??
-    [];
-  if (!root) return;
+  const cwd = process.cwd().replaceAll('\\', '/');
+  const base = path.startsWith(`${cwd}/`) ? cwd : '';
+  const [, parent, folder, type, name] =
+    path
+      .slice(base.length)
+      .match(/^(.*?\/)((?:cloud-)?(?:libs|apps))\/([^/]+)(?:\/([^/]+))?/) ?? [];
+  if (!parent) return;
+  const root = base + parent;
   return folder.endsWith('apps')
     ? { dir: `${root}${folder}/${type}` }
     : {
@@ -67,6 +71,7 @@ function graphOf(libs) {
   let graph = graphs.get(libs);
   if (!graph) {
     const imports = new Map();
+    const lazy = new Set();
     for (const file of globSync('*/*/src/**/{*,.client/*,.server/*}.{ts,tsx}', {
       cwd: libs,
     })) {
@@ -74,9 +79,12 @@ function graphOf(libs) {
       const targets = imports.get(lib) ?? new Set();
       imports.set(lib, targets);
       const code = readFileSync(`${libs}/${file}`, 'utf8');
-      for (const [, target] of code.matchAll(IMPORTED_LIB)) targets.add(target);
+      for (const [, type, call, target] of code.matchAll(IMPORTED_LIB)) {
+        targets.add(target);
+        if (call && !type) lazy.add(`${lib} ${target}`);
+      }
     }
-    graph = { imports, paths: new Map() };
+    graph = { imports, lazy, paths: new Map() };
     graphs.set(libs, graph);
   }
   return graph;
@@ -215,6 +223,7 @@ export default {
           relative:
             '{{source}} is in another project. Import it by its package name.',
           self: 'Import files of the same lib by a relative path.',
+          lazy: '{{from}} loads {{to}} lazily. A static import puts it back into the main bundle.',
         },
       },
       create(context) {
@@ -227,7 +236,7 @@ export default {
         const { lib: from, libs, dir } = project;
         const exceptions = context.options?.[0]?.exceptions?.[from] ?? [];
 
-        const check = ({ source: node }) => {
+        const check = ({ type, importKind, source: node }) => {
           const source = node?.value;
           if (typeof source !== 'string') return;
           const report = (messageId, data) =>
@@ -254,6 +263,13 @@ export default {
               layer: layerOf(from),
               allowed: allowed.join(', '),
             });
+          }
+          if (
+            type !== 'ImportExpression' &&
+            importKind !== 'type' &&
+            graphOf(libs).lazy.has(`${from} ${to}`)
+          ) {
+            report('lazy', { from, to });
           }
           const path = pathsFrom(libs, to).get(from);
           if (path) report('cycle', { path: [from, ...path].join(' → ') });

@@ -5,6 +5,8 @@
     "emitDeclarationOnly": false,
     "noEmit": true,
     "allowImportingTsExtensions": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
     "types": ["node", "vite/client", "vitest/globals"]
   },
   "include": [
