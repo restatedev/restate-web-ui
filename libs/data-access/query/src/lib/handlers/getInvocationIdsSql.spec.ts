@@ -763,6 +763,14 @@ describe('getInvocationIds SQL', () => {
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT
+              ss.id AS id,
+              ss.created_at AS created_at
+            FROM sys_invocation_status ss
+            WHERE (ss.status = 'completed' AND ss.completion_result = 'failure' AND COALESCE(LOWER(ss.completion_failure), '') NOT IN ('[409] killed', '[409] canceled', '[409] cancelled'))
+              AND ss.target_handler_name = 'run'
+            ORDER BY ss.created_at ASC NULLS LAST
+            LIMIT 1000",
+        "SELECT
               v.entry_id AS id,
               v.created_at AS created_at
             FROM sys_vqueues v
@@ -786,14 +794,6 @@ describe('getInvocationIds SQL', () => {
                 AND ss.status IN ('invoked')
               LIMIT 100001
             ) limited_invocations",
-        "SELECT
-              ss.id AS id,
-              ss.created_at AS created_at
-            FROM sys_invocation_status ss
-            WHERE (ss.status = 'completed' AND ss.completion_result = 'failure' AND COALESCE(LOWER(ss.completion_failure), '') NOT IN ('[409] killed', '[409] canceled', '[409] cancelled'))
-              AND ss.target_handler_name = 'run'
-            ORDER BY ss.created_at ASC NULLS LAST
-            LIMIT 1000",
       ]
     `);
   });

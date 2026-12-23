@@ -13,7 +13,7 @@ const VQUEUES = {
   runAt: 'run_at',
 } as const;
 
-const VQUEUE_ENTRY_STATUS = {
+export const VQUEUE_ENTRY_STATUS = {
   table: 'sys_vqueue_entry_status',
   queueId: 'vqueue_id',
   runAt: 'next_at',
@@ -23,12 +23,8 @@ export type VqueueEntriesTable = typeof VQUEUES | typeof VQUEUE_ENTRY_STATUS;
 
 export function vqueueEntriesTable(
   features: ReadonlySet<string> = new Set(),
-  filters: readonly { field: string }[] = [],
 ): VqueueEntriesTable {
-  return usesQueryEngineV2({ features }) ||
-    filters.some(({ field }) => field === 'deployment')
-    ? VQUEUE_ENTRY_STATUS
-    : VQUEUES;
+  return usesQueryEngineV2({ features }) ? VQUEUE_ENTRY_STATUS : VQUEUES;
 }
 
 export function vqueueEntryPartitionClause(

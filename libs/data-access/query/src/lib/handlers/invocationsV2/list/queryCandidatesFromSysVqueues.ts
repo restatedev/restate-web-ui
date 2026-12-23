@@ -1,5 +1,4 @@
 import type { QueryContext } from '../../shared.js';
-import { vqueueEntriesTable } from '../../vqueue.js';
 import {
   INVOCATIONS_V2_LIMIT,
   sortBoundClauses,
@@ -9,7 +8,12 @@ import {
   invocationStatusSemiJoin,
   invocationStatusSemiJoinPartial,
 } from './invocationStatusSemiJoin.js';
-import { semiJoinReadMode } from './semiJoinReadMode.js';
+import { queryEntryFilterClauses } from './queryEntryFilterClauses.js';
+import {
+  invocationStatusSampleSize,
+  invocationStatusSemiJoinMode,
+  semiJoinReadMode,
+} from './semiJoinReadMode.js';
 import type {
   InvocationCandidateRow,
   SysVqueuesQueryPlan,
@@ -17,7 +21,6 @@ import type {
 } from './types.js';
 import {
   vqueueColumnForSort,
-  vqueueFilterClauses,
   vqueueSampleColumns,
   vqueueSampleStagePin,
   vqueueStatusPredicates,
@@ -31,14 +34,25 @@ import {
 export async function queryCandidatesFromSysVqueues(
   context: QueryContext,
   query: SysVqueuesQueryPlan,
-  mode: ResolvedInvocationModeV2,
+  requestedMode: ResolvedInvocationModeV2,
   limit = INVOCATIONS_V2_LIMIT,
 ): Promise<{
   rows: InvocationCandidateRow[];
   partial?: VqueueListPartialResult;
   mode: ResolvedInvocationModeV2;
 }> {
-  const entries = vqueueEntriesTable(context.features, query.filters);
+  const mode = invocationStatusSemiJoinMode(
+    context,
+    requestedMode,
+    query.invocationStatusFilters,
+  );
+  const { entries, clauses: filterClauses } = await queryEntryFilterClauses(
+    context,
+    mode,
+    query.filters,
+    query.statuses,
+    context.features,
+  );
   const statusPredicates = vqueueStatusPredicates(query.statuses, 'v');
   const sortColumn = query.sort
     ? vqueueColumnForSort(query.sort.field, 'v', entries.table)
@@ -48,11 +62,12 @@ export async function queryCandidatesFromSysVqueues(
     query.statuses,
     'v',
     '        ',
+    invocationStatusSampleSize(context, mode),
   );
   const readMode = semiJoinReadMode(context, mode, semiJoin);
   const clauses = [
     ...statusPredicates,
-    ...vqueueFilterClauses(query.filters, entries.table, 'v', context.features),
+    ...filterClauses,
     ...(semiJoin ? [semiJoin] : []),
     ...sortBoundClauses(query, sortColumn),
   ];
@@ -79,9 +94,9 @@ export async function queryCandidatesFromSysVqueues(
     'invocations-v2/candidates-from-vqueues',
   ) as Promise<{ rows: InvocationCandidateRow[] }>;
 
-  if (readMode.type === 'sampled' || !semiJoin) {
+  if (mode.type === 'sampled') {
     const { rows } = await candidatesPromise;
-    return { rows, mode: readMode };
+    return { rows, mode };
   }
 
   const [candidates, partial] = await Promise.all([
@@ -92,5 +107,5 @@ export async function queryCandidatesFromSysVqueues(
       query.statuses,
     ),
   ]);
-  return { rows: candidates.rows, mode: readMode, ...(partial && { partial }) };
+  return { rows: candidates.rows, mode, ...(partial && { partial }) };
 }

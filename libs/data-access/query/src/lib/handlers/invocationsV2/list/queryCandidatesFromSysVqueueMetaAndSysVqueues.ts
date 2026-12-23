@@ -1,11 +1,11 @@
 import type { QueryContext } from '../../shared.js';
-import { vqueueEntriesTable } from '../../vqueue.js';
 import {
   INVOCATIONS_V2_LIMIT,
   sortBoundClauses,
   type ResolvedInvocationModeV2,
   VQUEUE_SERVICE_QUEUE_LIMIT,
 } from '../shared.js';
+import { queryEntryFilterClauses } from './queryEntryFilterClauses.js';
 import { semiJoinReadMode } from './semiJoinReadMode.js';
 import type {
   InvocationCandidateRow,
@@ -14,7 +14,6 @@ import type {
 } from './types.js';
 import {
   vqueueColumnForSort,
-  vqueueFilterClauses,
   vqueueMetadataPredicates,
   vqueueSampleColumns,
   vqueueSampleStagePin,
@@ -45,20 +44,25 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
     query.statuses,
     'vm',
   );
-  const entries = vqueueEntriesTable(context.features, query.filters);
+  const readMode = semiJoinReadMode(context, mode, true);
+  const { entries, clauses: filterClauses } = await queryEntryFilterClauses(
+    context,
+    readMode,
+    query.filters,
+    query.statuses,
+  );
   const semiJoin = vqueueMetaSemiJoin(
     `v.${entries.queueId}`,
     queuePredicates,
     VQUEUE_SERVICE_QUEUE_LIMIT,
   );
-  const readMode = semiJoinReadMode(context, mode, semiJoin);
   const statusPredicates = vqueueStatusPredicates(query.statuses, 'v');
   const sortColumn = query.sort
     ? vqueueColumnForSort(query.sort.field, 'v', entries.table)
     : undefined;
   const entryPredicates = [
     ...statusPredicates,
-    ...vqueueFilterClauses(query.filters, entries.table, 'v'),
+    ...filterClauses,
     ...sortBoundClauses(query, sortColumn),
   ];
   const orderBy =
