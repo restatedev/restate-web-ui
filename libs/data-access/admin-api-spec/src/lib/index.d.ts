@@ -9273,7 +9273,10 @@ export interface operations {
   };
   list_drained_deployments: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Set to true to check every waiting invocation, also when there are more than 5,000. Scans the whole invocation history then. */
+        checkAllWaitingInvocations?: boolean;
+      };
       header?: never;
       path?: never;
       cookie?: never;

@@ -174,6 +174,58 @@ describe('PruneDrainedDeploymentsDialog', () => {
     ).toEqual(['dp_activeActive', 'dp_staged_idleStaged', 'dp_drainedDrained']);
   });
 
+  it.each([
+    {
+      name: 'deletes only the ones that are still drained',
+      recheck: { isSuccess: true, data: { deployment_ids: ['dp_2', 'dp_3'] } },
+      deleted: [['dp_2']],
+    },
+    {
+      name: 'deletes nothing when the check fails',
+      recheck: { isSuccess: false, data: { deployment_ids: ['dp_1', 'dp_2'] } },
+      deleted: [],
+    },
+  ])('checks drained deployments again: $name', async (testCase) => {
+    const mutateAsync = vi.fn().mockResolvedValue({ failedCount: 1 });
+    useDeleteDeploymentsMock.mockReturnValue({
+      progress: null,
+      isPending: false,
+      mutateAsync,
+    });
+    const refetch = vi.fn().mockResolvedValue(testCase.recheck);
+    useListDrainedDeploymentsMock.mockReturnValue({
+      data: new Set(['dp_1', 'dp_2']),
+      idleDeploymentIds: new Set(['dp_1', 'dp_2']),
+      includesWaitingInvocations: true,
+      isPending: false,
+      error: null,
+      refetch,
+    });
+    useListDeploymentsMock.mockReturnValue({
+      data: { deployments: new Map(), services: new Map() },
+      isPending: false,
+      error: null,
+    });
+    const router = createMemoryRouter(
+      [{ path: '/', element: <PruneDrainedDeploymentsDialog /> }],
+      { initialEntries: ['/?pruneDrainedDeployments=true'] },
+    );
+    render(<RouterProvider router={router} />);
+    const submit = screen.getByRole('button', { name: 'Delete deployments' });
+
+    fireEvent.click(submit);
+
+    await waitFor(() => expect(refetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(submit.hasAttribute('disabled')).toBe(false));
+    expect(mutateAsync.mock.calls.map(([ids]) => ids)).toEqual(
+      testCase.deleted,
+    );
+    expect(useListDrainedDeploymentsMock).toHaveBeenCalledWith(
+      { refetchOnMount: 'always' },
+      true,
+    );
+  });
+
   it('deletes the latest last when the selection needs several requests', async () => {
     const mutateAsync = vi.fn().mockResolvedValue({ failedCount: 1 });
     useDeleteDeploymentsMock.mockReturnValue({

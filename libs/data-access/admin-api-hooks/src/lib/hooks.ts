@@ -489,11 +489,15 @@ export function useSqlQuery(
 
 export function useListDrainedDeployments(
   options?: HookQueryOptions<'/query/deployments/drained', 'get'>,
+  checkAllWaitingInvocations = false,
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
   const queryOptions = adminApi('query', '/query/deployments/drained', 'get', {
     baseUrl,
+    ...(checkAllWaitingInvocations && {
+      parameters: { query: { checkAllWaitingInvocations } },
+    }),
   });
 
   const results = useQuery({

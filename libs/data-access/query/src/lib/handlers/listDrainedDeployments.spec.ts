@@ -50,7 +50,7 @@ describe('listDrainedDeployments', () => {
       if (id === 'deployments/waiting-invocations') {
         return { rows: waitingIds.map((entry_id) => ({ entry_id })) };
       }
-      if (id === 'deployments/waiting-invocation-targets') {
+      if (id.endsWith('waiting-invocation-targets')) {
         return { rows: [{ id: 'dp_awaited' }] };
       }
       return { rows: [{ id: 'dp_drained' }, { id: 'dp_awaited' }] };
@@ -154,5 +154,30 @@ describe('listDrainedDeployments', () => {
     expect(targets).toHaveLength(5);
     expect(targets.join()).toContain("'inv_4999'");
     expect(targets.join()).not.toContain("'inv_5000'");
+  });
+
+  it('checks all of them with one scan when asked to', async () => {
+    const { query, context } = createContext(
+      Array.from({ length: 5_001 }, (_, index) => `inv_${index}`),
+    );
+
+    const response = await listDrainedDeployments.call(context, true);
+
+    expect(await response.json()).toEqual({
+      deployment_ids: ['dp_drained'],
+      includes_waiting_invocations: true,
+    });
+    expect(query.mock.calls.map(([, id]) => id)).toEqual([
+      'deployments/waiting-invocations',
+      'deployments/all-waiting-invocation-targets',
+      'deployments/drained',
+    ]);
+    expect(querySql(query)[1]).toMatchInlineSnapshot(`
+      "SELECT DISTINCT affinity_deployment_id AS id
+        FROM sys_invocation_status
+        WHERE status != 'completed'
+          AND pinned_deployment_id IS NULL
+          AND affinity_deployment_id IS NOT NULL"
+    `);
   });
 });

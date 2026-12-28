@@ -195,15 +195,15 @@ function DeleteDeploymentsDialogContent({
   selectedDeploymentIds?: string[];
   onSuccessClose: VoidFunction;
 }) {
+  const isSelectedMode = mode === 'selected';
   const {
     data: drainedDeploymentIds = new Set(),
     idleDeploymentIds,
     includesWaitingInvocations,
     isPending: isDrainedPending,
     error: drainedDeploymentsError,
-  } = useListDrainedDeployments({
-    refetchOnMount: 'always',
-  });
+    refetch: refetchDrainedDeployments,
+  } = useListDrainedDeployments({ refetchOnMount: 'always' }, !isSelectedMode);
   const {
     data: deploymentsData,
     isPending: isDeploymentsPending,
@@ -213,8 +213,8 @@ function DeleteDeploymentsDialogContent({
   });
   const deleteDeployments = useDeleteDeployments();
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_DEPLOYMENTS);
+  const [isRechecking, setIsRechecking] = useState(false);
 
-  const isSelectedMode = mode === 'selected';
   const isInUse = (deploymentId: string) =>
     !idleDeploymentIds?.has(deploymentId);
   const inUseDeploymentIds = isSelectedMode
@@ -239,10 +239,22 @@ function DeleteDeploymentsDialogContent({
     availableDeploymentIds,
   );
   const run = deleteDeployments.progress;
-  const isRunning = deleteDeployments.isPending;
+  const isRunning = isRechecking || deleteDeployments.isPending;
   const total = run ? run.deploymentIds.length : availableDeploymentIds.length;
   const canSubmit =
-    !run && !isLoading && !loadError && availableDeploymentIds.length > 0;
+    !run &&
+    !isRunning &&
+    !isLoading &&
+    !loadError &&
+    availableDeploymentIds.length > 0;
+
+  const recheckDrained = async () => {
+    setIsRechecking(true);
+    const { data, isSuccess } = await refetchDrainedDeployments();
+    setIsRechecking(false);
+    const stillDrained = new Set(isSuccess ? data?.deployment_ids : []);
+    return availableDeploymentIds.filter((id) => stillDrained.has(id));
+  };
 
   const submitHandler = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -251,14 +263,19 @@ function DeleteDeploymentsDialogContent({
     }
     const isLatest = (deploymentId: string) =>
       Boolean(deploymentsData?.roles?.get(deploymentId)?.latestFor.length);
-    const latestLast = [
-      ...availableDeploymentIds.filter((id) => !isLatest(id)),
-      ...availableDeploymentIds.filter(isLatest),
-    ];
-    const result = await deleteDeployments.mutateAsync(latestLast);
+    const deploymentIds = isSelectedMode
+      ? [
+          ...availableDeploymentIds.filter((id) => !isLatest(id)),
+          ...availableDeploymentIds.filter(isLatest),
+        ]
+      : await recheckDrained();
+    if (deploymentIds.length === 0) {
+      return;
+    }
+    const result = await deleteDeployments.mutateAsync(deploymentIds);
 
     if (result.failedCount === 0) {
-      const deletedCount = availableDeploymentIds.length;
+      const deletedCount = deploymentIds.length;
 
       showSuccessNotification(
         `Successfully deleted ${formatNumber(deletedCount)} ${isSelectedMode ? 'selected' : 'drained'} ${formatPlurals(

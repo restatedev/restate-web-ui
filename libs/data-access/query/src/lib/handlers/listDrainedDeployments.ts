@@ -57,7 +57,28 @@ function drainedDeploymentsQuery(context: QueryContext) {
   return [ENTRIES_DRAINED_DEPLOYMENTS_QUERY, 'deployments/drained'] as const;
 }
 
-async function getWaitingInvocationTargets(context: QueryContext) {
+async function queryWaitingInvocationTargets(
+  context: QueryContext,
+  invocations: string,
+  id:
+    | 'deployments/waiting-invocation-targets'
+    | 'deployments/all-waiting-invocation-targets',
+) {
+  const { rows } = await context.query(
+    `SELECT DISTINCT affinity_deployment_id AS id
+  FROM sys_invocation_status
+  WHERE ${invocations}
+    AND pinned_deployment_id IS NULL
+    AND affinity_deployment_id IS NOT NULL`,
+    id,
+  );
+  return rows.map(({ id }) => id as string);
+}
+
+async function getWaitingInvocationTargets(
+  context: QueryContext,
+  checkAll: boolean,
+) {
   if (!usesInvocationAffinityColumns(context)) {
     return { deploymentIds: new Set<string>(), isComplete: false };
   }
@@ -70,31 +91,38 @@ async function getWaitingInvocationTargets(context: QueryContext) {
   LIMIT ${MAX_WAITING_INVOCATIONS + 1}`,
     'deployments/waiting-invocations',
   );
+  const hasMore = rows.length > MAX_WAITING_INVOCATIONS;
+  if (hasMore && checkAll) {
+    const targets = await queryWaitingInvocationTargets(
+      context,
+      "status != 'completed'",
+      'deployments/all-waiting-invocation-targets',
+    );
+    return { deploymentIds: new Set(targets), isComplete: true };
+  }
   const invocationIds = rows
     .slice(0, MAX_WAITING_INVOCATIONS)
     .map(({ entry_id }) => entry_id as string);
   const targets = await Promise.all(
     chunkIds(invocationIds).map((ids) =>
-      context.query(
-        `SELECT DISTINCT affinity_deployment_id AS id
-  FROM sys_invocation_status
-  WHERE id IN (${ids.map(quoteSqlString).join(', ')})
-    AND pinned_deployment_id IS NULL
-    AND affinity_deployment_id IS NOT NULL`,
+      queryWaitingInvocationTargets(
+        context,
+        `id IN (${ids.map(quoteSqlString).join(', ')})`,
         'deployments/waiting-invocation-targets',
       ),
     ),
   );
-  return {
-    deploymentIds: new Set(
-      targets.flatMap(({ rows }) => rows.map(({ id }) => id as string)),
-    ),
-    isComplete: rows.length <= MAX_WAITING_INVOCATIONS,
-  };
+  return { deploymentIds: new Set(targets.flat()), isComplete: !hasMore };
 }
 
-export async function listDrainedDeployments(this: QueryContext) {
-  const waiting = await getWaitingInvocationTargets(this);
+export async function listDrainedDeployments(
+  this: QueryContext,
+  checkAllWaitingInvocations = false,
+) {
+  const waiting = await getWaitingInvocationTargets(
+    this,
+    checkAllWaitingInvocations,
+  );
   const [sql, id] = drainedDeploymentsQuery(this);
   const { rows } = await this.query(sql, id);
 
