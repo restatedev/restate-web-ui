@@ -2693,7 +2693,7 @@ export function useRestartWorkflowAsNew(
         .catch((error: unknown) => {
           if (error instanceof RestateError && error.status === 404) {
             throw new Error(
-              'This workflow run cannot be restarted because its input is no longer stored. To keep the input of future runs longer, increase the journal retention of the service.',
+              'This workflow run cannot be restarted because its input is no longer stored. To keep the input of future runs longer, increase the journal and workflow retention of the service.',
               { cause: error },
             );
           }
