@@ -15,11 +15,8 @@ const TITLES: Record<HandlerType, string> = {
 const DESCRIPTIONS: Record<HandlerType, ReactNode> = {
   Exclusive: (
     <>
-      <p>Has exclusive access to a Virtual Object's state while it executes.</p>
-      <ul>
-        <li>Only one exclusive handler runs at a time for each key</li>
-        <li>Restate queues other invocations of the same key</li>
-      </ul>
+      <p>Has exclusive access to a Virtual Object's state.</p>
+      <p>Only one runs at a time per key. Restate queues the others.</p>
     </>
   ),
   Shared:

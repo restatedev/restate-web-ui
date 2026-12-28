@@ -22,7 +22,7 @@ export function ServiceDeploymentExplainer({
           </p>
         </>
       }
-      learnMoreHref="https://docs.restate.dev/services/versioning#what-is-a-deployment%3F"
+      learnMoreHref="https://docs.restate.dev/services/versioning#service-deployments"
     >
       {children}
     </InlineTooltip>

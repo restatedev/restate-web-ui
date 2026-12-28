@@ -309,8 +309,7 @@ function RestartAlert() {
   return (
     <RestartNotes section="restart-from-prefix">
       <li>
-        Creates a new invocation with a <strong>different ID</strong> and the
-        journal up to the selected action.
+        Creates a new invocation with a <strong>different ID</strong>.
       </li>
       <li>Takes you to the new invocation once it’s created.</li>
     </RestartNotes>

@@ -188,7 +188,7 @@ export function UpdateForm() {
             This only updates the configuration. To apply code changes or add
             new handlers, you must re-register the deployment.{' '}
             <Link
-              href="https://docs.restate.dev/services/versioning#deploying-new-service-versions"
+              href="https://docs.restate.dev/services/versioning#manual-versioning"
               target="_blank"
               rel="noopener noreferrer"
               intent="warning"

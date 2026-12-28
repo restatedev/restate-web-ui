@@ -8,53 +8,50 @@ function LearnMore(
   props: Pick<ComponentProps<typeof Link>, 'href' | 'intent'>,
 ) {
   return (
-    <p>
-      <Link {...props} target="_blank" rel="noopener noreferrer">
-        Learn more…
-      </Link>
-    </p>
+    <Link {...props} target="_blank" rel="noopener noreferrer">
+      Learn more…
+    </Link>
   );
 }
 
 export function CancelNotes() {
   return (
-    <>
-      <ul>
-        <li>Frees resources and lets your handler roll back its changes.</li>
-        <li>Doesn’t wait for the cleanup, which can finish later.</li>
-        <li>In rare cases it has no effect. Cancel again if needed.</li>
-      </ul>
-      <LearnMore href={`${DOCS}#cancel`} intent="info" />
-    </>
+    <ul>
+      <li>Frees resources and lets your handler roll back its changes.</li>
+      <li>Doesn’t wait for the cleanup, which can finish later.</li>
+      <li>
+        In rare cases it has no effect. Retry if needed.{' '}
+        <LearnMore href={`${DOCS}#cancel`} intent="info" />
+      </li>
+    </ul>
   );
 }
 
 export function KillNotes() {
   return (
-    <>
-      <ul>
-        <li>Immediately stops all calls in the invocation tree.</li>
-        <li>
-          <strong>Doesn’t run compensation logic</strong>, so your service may
-          be left in an inconsistent state.
-        </li>
-      </ul>
-      <p>Use it only as a last resort, after trying other fixes.</p>
-      <LearnMore href={`${DOCS}#kill`} intent="warning" />
-    </>
+    <ul>
+      <li>Immediately stops all calls in the invocation tree.</li>
+      <li>
+        <strong>Doesn’t run compensation logic</strong>, so your service may be
+        left in an inconsistent state.
+      </li>
+      <li>
+        Use it only as a last resort.{' '}
+        <LearnMore href={`${DOCS}#kill`} intent="warning" />
+      </li>
+    </ul>
   );
 }
 
 export function PurgeNotes() {
   return (
-    <>
-      <ul>
-        <li>Deletes the result and the journal before retention ends.</li>
-        <li>For a workflow run, also deletes its state.</li>
-        <li>A request with the same idempotency key will run again.</li>
-      </ul>
-      <LearnMore href={`${DOCS}#purge`} intent="info" />
-    </>
+    <ul>
+      <li>Deletes the retained result, journal and workflow state.</li>
+      <li>
+        The same idempotency key or workflow ID can run again.{' '}
+        <LearnMore href={`${DOCS}#purge`} intent="info" />
+      </li>
+    </ul>
   );
 }
 
@@ -63,12 +60,12 @@ export function RestartNotes({
   section = 'restart-as-new',
 }: PropsWithChildren<{ section?: 'restart-as-new' | 'restart-from-prefix' }>) {
   return (
-    <>
-      <ul>
-        {children}
-        <li>Leaves the original unchanged.</li>
-      </ul>
-      <LearnMore href={`${DOCS}#${section}`} intent="info" />
-    </>
+    <ul>
+      {children}
+      <li>
+        Leaves the original unchanged.{' '}
+        <LearnMore href={`${DOCS}#${section}`} intent="info" />
+      </li>
+    </ul>
   );
 }

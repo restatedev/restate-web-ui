@@ -199,8 +199,8 @@ export function EditTimeoutDialog() {
                         to.
                       </p>
                       <p>
-                        It starts when the inactivity timeout expires. When it
-                        expires too, Restate aborts the invocation.
+                        Starts when the inactivity timeout expires. When it
+                        expires too, Restate aborts the attempt and retries.
                       </p>
                     </>
                   }

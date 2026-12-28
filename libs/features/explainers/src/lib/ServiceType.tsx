@@ -13,12 +13,9 @@ const DESCRIPTIONS: Record<ServiceType, ReactNode> = {
     <>
       <p>
         Handlers grouped into callable units that run to completion with Durable
-        Execution.
+        Execution. They scale horizontally with high concurrency and have no
+        shared state.
       </p>
-      <ul>
-        <li>Scales horizontally with high concurrency</li>
-        <li>Has no shared state</li>
-      </ul>
       <p>
         Good for API calls, sagas, background jobs, parallel tasks and ETL
         operations.
@@ -40,14 +37,11 @@ const DESCRIPTIONS: Record<ServiceType, ReactNode> = {
   ),
   Workflow: (
     <>
-      <p>Multi-step processes that run once per ID.</p>
-      <ul>
-        <li>The run handler executes exactly once per workflow ID</li>
-        <li>
-          Other handlers run concurrently to signal, query state or wait for
-          events
-        </li>
-      </ul>
+      <p>
+        Multi-step processes whose run handler executes exactly once per ID.
+        Other handlers run concurrently to signal, query state or wait for
+        events.
+      </p>
       <p>
         Good for approvals, onboarding, multi-step transactions and complex
         orchestration.
