@@ -27,7 +27,12 @@ export function CallInvokedLoadingError({
             <IssueIcon severity="high" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="max-w-md" placement="right top" isNonModal>
+        <PopoverContent
+          className="max-w-md"
+          placement="right top"
+          isNonModal
+          autoFocus
+        >
           <ErrorBanner error={error} />
         </PopoverContent>
       </Popover>

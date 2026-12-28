@@ -77,7 +77,11 @@ describe('ExpandInvocationButton', () => {
       }),
     );
     expect(screen.getByRole('dialog').textContent).toContain('failed to load');
-    expect(screen.getByRole('button', { name: 'Show error' })).toBeTruthy();
+
+    const icon = screen.getByRole('button', { name: 'Show error' });
+    fireEvent.pointerDown(icon);
+    fireEvent.click(icon);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('keeps the error closed when a loaded invocation fails later', () => {

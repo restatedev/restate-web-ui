@@ -66,16 +66,20 @@ export function useHoverPinPopover(
     }
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
-      if (
-        target instanceof Element &&
-        !triggerRef.current?.contains(target) &&
-        !target.closest('[data-trigger]')
-      ) {
+      const trigger = triggerRef.current;
+      if (!(target instanceof Element) || trigger?.contains(target)) {
+        return;
+      }
+      const popover = target.closest('[data-trigger]');
+      if (!popover || popover.contains(trigger)) {
         setMode('closed');
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (modeRef.current === 'pinned') {
+          triggerRef.current?.focus();
+        }
         setMode('closed');
       }
     };
