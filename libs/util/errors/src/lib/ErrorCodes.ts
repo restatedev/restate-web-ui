@@ -26,7 +26,7 @@ export const ERROR_CODES: Record<string, { summary: string; help?: string }> = {
 Restate keeps a completed invocation until its retention ends:
 
 * **Workflow runs:** workflow retention
-* **Requests with an idempotency key:** idempotency retention
+* **Requests with an idempotency key:** idempotency retention. New clusters add a key to HTTP requests that have none.
 * **All other invocations:** journal retention
 
 [How to change retention](https://docs.restate.dev/services/configuration#retention-of-completed-invocations)`,
