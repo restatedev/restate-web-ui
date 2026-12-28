@@ -1,5 +1,5 @@
 import { InlineTooltip } from '@restate/ui-tooltip';
-import { ComponentProps, PropsWithChildren } from 'react';
+import { ComponentProps, PropsWithChildren, ReactNode } from 'react';
 import * as adminApi from '@restate/data-access-admin-api-spec';
 type HandlerType = Exclude<
   adminApi.components['schemas']['HandlerMetadata']['ty'],
@@ -12,20 +12,25 @@ const TITLES: Record<HandlerType, string> = {
   Workflow: 'Workflow',
 };
 
-const DESCRIPTIONS: Record<HandlerType, string> = {
-  Exclusive:
-    "A handler with exclusive access to a Virtual Object's state while it executes. For any specific object, only one exclusive handler can operate concurrently, granting it exclusive control over the object and its state. If multiple invocations target the same Virtual Object key, they will be queued by Restate.",
+const DESCRIPTIONS: Record<HandlerType, ReactNode> = {
+  Exclusive: (
+    <>
+      <p>Has exclusive access to a Virtual Object's state while it executes.</p>
+      <ul>
+        <li>Only one exclusive handler runs at a time for each key</li>
+        <li>Restate queues other invocations of the same key</li>
+      </ul>
+    </>
+  ),
   Shared:
     "Handler that executes concurrently to the others and doesn't have write access to the K/V state",
   Workflow:
     'The workflow handler that executes exactly one time per workflow execution/object',
 };
 
-const LEARN_MORE: Record<HandlerType, string> = {
-  Exclusive: '',
-  Shared: '',
-  Workflow: '',
-};
+const LEARN_MORE =
+  'https://docs.restate.dev/foundations/handlers#handler-behavior';
+
 export function HandlerTypeExplainer({
   children,
   className,
@@ -41,8 +46,8 @@ export function HandlerTypeExplainer({
       variant={variant}
       className={className}
       title={TITLES[type]}
-      description={<p>{DESCRIPTIONS[type]}</p>}
-      learnMoreHref={LEARN_MORE[type]}
+      description={DESCRIPTIONS[type]}
+      learnMoreHref={LEARN_MORE}
     >
       {children}
     </InlineTooltip>

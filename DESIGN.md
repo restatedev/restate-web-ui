@@ -228,6 +228,7 @@ Depth comes from tonal layers, not shadows: `sunken` < `canvas` < `overlay` < `s
 - **Terms match the API, the CLI and the docs:** use the words in [`TERMINOLOGY.md`](TERMINOLOGY.md). Rename a term everywhere at once or not at all. To tell two similar things apart, add a qualifier ("admin URL", "ingress URL"), not a new word.
 - **Action labels** are a verb plus what it acts on: "Cancel invocation", "Delete deployment". `ActionText` adds "…" when the action opens a follow-up step.
 - **Hover notes:** one short sentence without a final period, no title that repeats the trigger, "Learn more" as a plain link. Explain only terms a reader may not know; don't add (i) icons after every line.
+- **Help text with several facts:** write short `<p>` and `<ul>` items instead of one long paragraph. `InlineTooltip`, `Callout` and the `EmptyState` description space them through the `prose-compact` utility.
 - **Dialogs:** a create dialog says in one line who or what it's for, then lists what it can do. A delete confirmation lists what happens: when it stops working, what stays, and that it can't be undone.
 - **Empty states** say what belongs here and offer the action. Put the count in the list heading ("Deployments · 0") and keep an empty card to one line and its button.
 - **Errors** say what failed and what to do next. Request errors go through `ErrorBanner`, which formats Restate errors; field errors through a field's `errorMessage`. Show "X is required" only after a submit.

@@ -8,6 +8,7 @@ import {
 } from '@restate/util-errors';
 import { Fragment, PropsWithChildren } from 'react';
 import Markdown from 'react-markdown';
+import { ErrorHelp } from './ErrorHelp';
 import { tv } from '@restate/util-styles';
 import { Button as RACButton, Heading } from 'react-aria-components';
 import { Disclosure, DisclosurePanel } from '@restate/ui-disclosure';
@@ -242,11 +243,7 @@ export function RestateServerError({
               {...(hasServerDocs && {
                 learnMoreHref: `https://docs.restate.dev/references/errors#${code?.toLowerCase()}`,
               })}
-              description={
-                <div className="[&_li]:list-inside [&_li]:list-disc [&_ul]:mt-2">
-                  <Markdown>{help}</Markdown>
-                </div>
-              }
+              description={<ErrorHelp>{help}</ErrorHelp>}
             >
               <Markdown>{summary}</Markdown>
             </InlineTooltip>

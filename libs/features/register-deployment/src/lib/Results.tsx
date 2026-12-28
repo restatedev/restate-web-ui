@@ -22,17 +22,18 @@ export function DeploymentProtocolCheck() {
     return (
       <Callout intent="warning" title="Outdated SDK Version" className="mt-2">
         This deployment uses an older SDK version (Service Protocol{' '}
-        {max_protocol_version}) which will be unsupported in upcoming releases.
-        To avoid service interruption, please upgrade your Restate SDK to the
-        latest version and re-register this deployment. For more information,
-        refer to the{' '}
-        <Link
-          href="https://docs.restate.dev/services/versioning#deploying-new-service-versions"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          documentation.
-        </Link>
+        {max_protocol_version}) that upcoming releases won’t support.
+        <p>
+          To avoid service interruption, upgrade your Restate SDK and register
+          this deployment again.{' '}
+          <Link
+            href="https://docs.restate.dev/services/versioning#deploying-new-service-versions"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Learn more…
+          </Link>
+        </p>
       </Callout>
     );
   }

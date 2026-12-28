@@ -4,7 +4,7 @@ import { FIX_HTTP_ACTION } from './utils';
 import { Icon, IconName } from '@restate/ui-icons';
 import { InlineTooltip } from '@restate/ui-tooltip';
 import { ERROR_CODES } from '@restate/util-errors';
-import Markdown from 'react-markdown';
+import { ErrorHelp } from '@restate/ui-error';
 
 const styles = tv({
   base: 'mb-2 flex items-center gap-4 rounded-xl border border-inverse bg-inverse/90 py-1.5 pr-1.5 pl-2 text-sm text-inverse-secondary shadow-[inset_0_0.5px_0_0_var(--box-shadow-color-inverse-edge)] drop-shadow-xl backdrop-blur-xl',
@@ -32,11 +32,7 @@ export function FixHttp1({
           {...(code && {
             learnMoreHref: `https://docs.restate.dev/references/errors#${code?.toLowerCase()}`,
           })}
-          description={
-            <div className="[&_li]:list-inside [&_li]:list-disc [&_ul]:mt-2">
-              <Markdown>{help}</Markdown>
-            </div>
-          }
+          description={<ErrorHelp>{help}</ErrorHelp>}
         />
       </div>
       <SubmitButton

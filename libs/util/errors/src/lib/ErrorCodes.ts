@@ -21,7 +21,15 @@ export const ERROR_CODES: Record<string, { summary: string; help?: string }> = {
   },
   UI0004: {
     summary: 'Invocation not found or no longer available.',
-    help: 'The requested invocation either does not exist or has already completed and has been removed after its retention period expired. Completed invocations are only retained if a journal retention period is explicitly set, if they are part of a workflow, or if they were invoked with an idempotency key. In all cases, they are retained only for the duration of the specified retention period.',
+    help: `The ID is wrong, or the invocation completed and was removed.
+
+Restate keeps a completed invocation until its retention ends:
+
+* **Workflow runs:** workflow retention
+* **Requests with an idempotency key:** idempotency retention
+* **All other invocations:** journal retention
+
+[How to change retention](https://docs.restate.dev/services/configuration#retention-of-completed-invocations)`,
   },
   UI0005: {
     summary: 'Could not reach the Restate server.',

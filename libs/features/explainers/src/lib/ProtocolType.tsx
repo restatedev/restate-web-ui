@@ -16,23 +16,16 @@ export function ProtocolTypeExplainer({
       className={className}
       description={
         <>
-          <p>
-            The communication between a service and Restate can occur through
-            two distinct methods:
-            <br />
-          </p>
-          <ul className="">
+          <p>A service and Restate can communicate in two ways:</p>
+          <ul>
             <li>
-              <code className="font-semibold">Request/Response:</code> At each
-              suspension point, the SDK/service terminates the HTTP request, and
-              the Restate runtime subsequently re-invokes the service when
-              additional tasks arise.
+              <strong>Request/Response:</strong> the SDK ends the HTTP request
+              at each suspension point, and Restate invokes the service again
+              when there is more to do.
             </li>
-            <li className="mt-2">
-              <code className="font-semibold">BidirectionalStream:</code> This
-              method allows Restate to issue multiple simultaneous requests to
-              the service without waiting for responses, thereby enhancing
-              response times and reducing latencies.
+            <li>
+              <strong>Bidirectional:</strong> Restate and the service stream
+              messages both ways over one connection, which reduces latency.
             </li>
           </ul>
         </>

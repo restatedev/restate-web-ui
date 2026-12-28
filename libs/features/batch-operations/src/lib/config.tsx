@@ -1,4 +1,10 @@
 import { ReactNode } from 'react';
+import {
+  CancelNotes,
+  KillNotes,
+  PurgeNotes,
+  RestartNotes,
+} from '@restate/features-explainers';
 import { IconName } from '@restate/ui-icons';
 import type { CalloutIntent } from '@restate/ui-callout';
 import { InlineTooltip } from '@restate/ui-tooltip';
@@ -24,7 +30,7 @@ export interface OperationConfig {
         },
   ) => ReactNode;
   alertIntent?: CalloutIntent;
-  alertContent?: string;
+  alertContent?: ReactNode;
   submitText: string;
   formMethod: 'POST';
   formAction: string;
@@ -100,8 +106,7 @@ export const OPERATION_CONFIG: Record<OperationType, OperationConfig> = {
       </p>
     ),
     alertIntent: 'info',
-    alertContent:
-      'Cancellation frees held resources, cooperates with your handler code to roll back changes, and allows proper cleanup. It is non-blocking, so the call may return before cleanup finishes. In rare cases, cancellation may not take effect, retry the operation if needed.',
+    alertContent: <CancelNotes />,
     progressTitle: 'Cancelling invocations',
     completedText: 'Cancelled',
     emptyMessage: 'Only in-flight invocations can be cancelled.',
@@ -149,8 +154,14 @@ export const OPERATION_CONFIG: Record<OperationType, OperationConfig> = {
       </p>
     ),
     alertIntent: 'info',
-    alertContent:
-      'Creates a new invocation with the same input (if any) as the original leaving the original unchanged. The new invocation will have a different ID',
+    alertContent: (
+      <RestartNotes>
+        <li>
+          Creates a new invocation for each one, with the same input and a{' '}
+          <strong>different ID</strong>.
+        </li>
+      </RestartNotes>
+    ),
     progressTitle: 'Restarting invocations',
     completedText: 'Restarted',
     emptyMessage: 'Only completed invocations can be restarted.',
@@ -218,8 +229,7 @@ export const OPERATION_CONFIG: Record<OperationType, OperationConfig> = {
       </p>
     ),
     alertIntent: 'warning',
-    alertContent:
-      'Killing immediately stops all calls in the invocation tree without executing compensation logic. This may leave your service in an inconsistent state. Only use as a last resort after trying other fixes.',
+    alertContent: <KillNotes />,
     progressTitle: 'Killing invocations',
     completedText: 'Killed',
     emptyMessage: 'Only in-flight invocations can be killed.',
@@ -242,8 +252,7 @@ export const OPERATION_CONFIG: Record<OperationType, OperationConfig> = {
       </p>
     ),
     alertIntent: 'info',
-    alertContent:
-      'After an invocation completes, it will be retained by Restate for some time, in order to introspect it and, in case of idempotent requests, to perform deduplication.',
+    alertContent: <PurgeNotes />,
     progressTitle: 'Purging invocations',
     completedText: 'Purged',
     emptyMessage: 'Only completed invocations can be purged.',

@@ -55,7 +55,7 @@ export function InlineTooltip({
           {title && (
             <h6 className="text-sm font-semibold text-inverse">{title}</h6>
           )}
-          {description}
+          <div className="prose-compact">{description}</div>
           {learnMoreHref && (
             <Link
               className="mt-2 inline-flex items-center gap-2 rounded-lg bg-inverse-emphasis px-2 py-1 text-sm text-inverse hover:bg-inverse-strong pressed:bg-inverse-muted"

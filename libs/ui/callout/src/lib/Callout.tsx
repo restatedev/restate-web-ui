@@ -79,7 +79,7 @@ export function Callout({
       ) : (
         <Icon name={icon ?? ICONS[intent]} size="lg" className={slots.icon()} />
       )}
-      <div>
+      <div className="prose-compact">
         {title && <span className={slots.title()}>{title}: </span>}
         {children}
       </div>

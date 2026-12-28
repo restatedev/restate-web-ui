@@ -1,7 +1,7 @@
+import { KillNotes } from '@restate/features-explainers';
 import { withConfirmation } from '@restate/ui-dialog';
 import { useKillInvocation } from '@restate/data-access-admin-api-hooks';
 import { showSuccessNotification } from '@restate/ui-notification';
-import { Link } from '@restate/ui-link';
 import { IconName } from '@restate/ui-icons';
 import {
   getInvocationActionFormData,
@@ -63,22 +63,7 @@ export const KillInvocation = withConfirmation({
   iconClassName: 'text-danger-subtle',
   description: <p>Are you sure you want to kill this invocation?</p>,
   alertIntent: 'warning',
-  alertContent: (
-    <>
-      Killing immediately stops all calls in the invocation tree{' '}
-      <strong>without executing compensation logic</strong>. This may leave your
-      service in an inconsistent state. Only use as a last resort after trying
-      other fixes.{' '}
-      <Link
-        href="https://docs.restate.dev/services/invocation/managing-invocations#kill"
-        intent="warning"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Learn more…
-      </Link>
-    </>
-  ),
+  alertContent: <KillNotes />,
   submitText: 'Kill',
   submitVariant: 'destructive',
   formMethod: 'PATCH',
