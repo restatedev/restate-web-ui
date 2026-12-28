@@ -7,7 +7,7 @@ const COMPONENTS: Components = {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="text-current decoration-current/50 hover:decoration-current"
+      variant="inherit"
     >
       {children}
     </Link>

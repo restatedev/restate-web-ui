@@ -13,6 +13,7 @@ const meta: Meta<typeof Link> = {
       options: [
         'primary',
         'secondary',
+        'inherit',
         'toolbar',
         'button',
         'secondary-button',
@@ -41,6 +42,15 @@ type Story = StoryObj<typeof meta>;
 export const Primary: Story = { args: { variant: 'primary' } };
 
 export const Secondary: Story = { args: { variant: 'secondary' } };
+
+export const Inherit: Story = {
+  args: { variant: 'inherit' },
+  render: (args) => (
+    <p className="text-sm text-muted">
+      The link takes the color of <Link {...args}>the text around it</Link>.
+    </p>
+  ),
+};
 
 export const Variants: Story = {
   render: (args) => (
