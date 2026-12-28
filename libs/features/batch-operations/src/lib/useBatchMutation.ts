@@ -30,9 +30,9 @@ export function useBatchMutation(
       if (data.successful === 0) {
         showInfoNotification('No invocations matched when the operation ran.');
       } else {
-        const action = OPERATION_CONFIG[type].completedText.toLowerCase();
+        const action = OPERATION_CONFIG[type].completedText;
         showSuccessNotification(
-          `Successfully ${action} ${formatNumber(data.successful)} ${formatPlurals(data.successful, { one: 'invocation', other: 'invocations' })}`,
+          `${action} ${formatNumber(data.successful)} ${formatPlurals(data.successful, { one: 'invocation', other: 'invocations' })}`,
         );
       }
       onOpenChange(false, true);
@@ -78,7 +78,7 @@ export function useBatchMutation(
         if (successful === 0) {
           showInfoNotification('No matching invocations were backing off.');
         } else {
-          showSuccessNotification(`Successfully retried ${retried}`);
+          showSuccessNotification(`Retried ${retried}`);
         }
       }
       if (failed === 0) onOpenChange(false, true);

@@ -93,7 +93,7 @@ describe('batchRestartAsNewInvocations', () => {
         batchRestartAsNewInvocations.call(context, {
           invocationIds: ['inv_a', 'inv_b'],
         }),
-      ).rejects.toThrow('Could not confirm every restart');
+      ).rejects.toThrow('Couldn’t confirm every restart');
       expect(adminApi).toHaveBeenCalledOnce();
     },
   );

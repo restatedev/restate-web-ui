@@ -361,7 +361,7 @@ function InvocationUnavailable({ id, error }: { id?: string; error: Error }) {
   const code = error instanceof RestateError ? error.restate_code : undefined;
   const isNotFound = code === UI_ERROR_CODES.invocationNotFound;
   const entry = code ? ERROR_CODES[code] : undefined;
-  const heading = entry?.summary ?? 'This invocation could not be loaded';
+  const heading = entry?.summary ?? 'Couldn’t load this invocation';
   const help = entry?.help;
 
   return (

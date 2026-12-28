@@ -33,7 +33,7 @@ export function OverrideBreaking() {
           slot="description"
           className="mt-2 block pl-7 text-0.5xs leading-5 text-warning"
         >
-          The new version of a service conflicts with the registered one:
+          The new revision of a service conflicts with the registered one:
           <code className="mt-2 block rounded-lg border bg-emphasis/30 p-2 text-xs mix-blend-tint shadow-[inset_0_0.5px_0.5px_0px_--theme(--box-shadow-color-default/8%)]">
             {error?.message?.split('[META0006]').at(-1)?.trim()}
           </code>

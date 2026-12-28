@@ -64,7 +64,7 @@ See [versioning](https://docs.restate.dev/services/versioning).`,
   META0006: {
     summary:
       'This deployment changes the type of a service that is already registered.',
-    help: `A service must keep its type (Service, Virtual Object or Workflow) between versions. Use a different name for the new service. Registering it despite the breaking change can lose data.
+    help: `A service must keep its type (Basic Service, Virtual Object or Workflow) in every revision. Use a different name for the new service. Registering it despite the breaking change can lose data.
 
 See [versioning](https://docs.restate.dev/services/versioning).`,
   },
@@ -134,7 +134,7 @@ See [versioning](https://docs.restate.dev/services/versioning).`,
   META0017: {
     summary:
       'Two or more deployments already use this URI or ARN, so Restate cannot tell which one to overwrite.',
-    help: `This happens after an in-place update (\`PUT /deployments/{deployment_id}\`) points a deployment at the address of another one. Delete one of them (\`DELETE /deployments/{deployment_id}\`), then try again.
+    help: `This happens after an in-place update (\`PATCH /deployments/{deployment_id}\`) points a deployment at the address of another one. Delete one of them (\`DELETE /deployments/{deployment_id}\`), then try again.
 
 See [versioning](https://docs.restate.dev/services/versioning).`,
   },
@@ -142,7 +142,7 @@ See [versioning](https://docs.restate.dev/services/versioning).`,
     summary:
       'Restate stopped this attempt because it reached the abort timeout or its memory limit.',
     help: `* **Abort timeout:** the handler sent nothing to Restate for too long. Look for a deadlock or a blocking call. If the handler needs more time, [raise the timeout](https://docs.restate.dev/services/configuration#timeouts).
-* **Memory limit:** raise \`worker.invoker.per-invocation-memory-limit\`.`,
+* **Memory limit:** raise \`networking.message-size-limit\`.`,
   },
   RT0002: {
     summary: 'Cannot start Restate because the configuration cannot be parsed.',
@@ -153,11 +153,11 @@ For a complete list of configuration options, and a sample configuration, check 
   RT0003: {
     summary: 'The service sent a message larger than the message size limit.',
     help: `* Look for very large state values, payloads or \`ctx.run\` results.
-* Or raise \`worker.invoker.message-size-limit\`. Restate may need more memory then.`,
+* Or raise \`networking.message-size-limit\`. Restate may need more memory then.`,
   },
   RT0004: {
     summary:
-      'Failed starting process because it could not bind to configured address.',
+      'Cannot start Restate because it cannot bind to the configured address.',
     help: `This happens usually if another process has already bound to this address.
 
 Suggestions:
@@ -234,7 +234,7 @@ Suggestions:
   },
   RT0016: {
     summary:
-      'Journal mismatch: on replay, the handler took different steps than the ones in its journal.',
+      'Journal mismatch: on replay, the handler did not produce the same journal entries as before.',
     help: `Either the code changed without registering a new deployment, or the handler is not deterministic. Common mistakes:
 
 * Branching on a value that \`ctx.run\` did not record, such as the current time or an HTTP response

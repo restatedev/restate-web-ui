@@ -177,7 +177,7 @@ export const RestartWorkflow = withConfirmation({
           <code className="font-semibold">
             {newInvocationId.substring(0, 8)}…{newInvocationId.slice(-5)}
           </code>{' '}
-          was created as the new invocation after restarting{' '}
+          is the new invocation, restarted from{' '}
           <code>
             {invocationId?.substring(0, 8)}…{invocationId?.slice(-5)}
           </code>
