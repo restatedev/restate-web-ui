@@ -1,8 +1,14 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
-import { uiQueryOptions } from '@restate/data-access-admin-api';
+import { metaQueryKey, uiQueryOptions } from '@restate/data-access-admin-api';
 import { invocationJournalQuery } from '@restate/data-access-query';
 import { queryCacheOnSuccess } from './queryCache';
+
+const journalKey = (baseUrl: string): readonly unknown[] =>
+  uiQueryOptions(invocationJournalQuery, baseUrl, {
+    invocationId: 'inv-a',
+    withVqueueSnapshot: true,
+  }).queryKey;
 
 describe('queryCacheOnSuccess', () => {
   it('replaces the matching invocation row from a VQueue snapshot', async () => {
@@ -59,11 +65,7 @@ describe('queryCacheOnSuccess', () => {
     });
 
     const LIST_KEY = ['/query/v2/invocations', { page: 1 }] as const;
-    const JOURNAL_KEY = uiQueryOptions(
-      invocationJournalQuery,
-      'http://localhost:9070',
-      { invocationId: 'inv-a', withVqueueSnapshot: true },
-    ).queryKey;
+    const JOURNAL_KEY = journalKey('http://localhost:9070');
 
     async function setup(rows: { id: string; status: string }[]) {
       const queryClient = new QueryClient({
@@ -142,9 +144,10 @@ describe('queryCacheOnSuccess', () => {
     });
   });
 
-  describe('when the server features change', () => {
-    const META_KEY = ['meta', 'https://restate.test'] as const;
-    const HANDLER_KEY = ['/query/v2/invocations/summary', { baseUrl: '' }];
+  describe('when the server changes', () => {
+    const baseUrl = 'https://restate.test';
+    const META_KEY = metaQueryKey(baseUrl);
+    const HANDLER_KEY = ['/query/v2/invocations/summary', { baseUrl }];
 
     async function setup() {
       const queryClient = new QueryClient({
@@ -158,8 +161,10 @@ describe('queryCacheOnSuccess', () => {
         .getQueryCache()
         .find({ queryKey: META_KEY, exact: true });
       if (!metaQuery) throw new Error('Expected meta query');
-      const receiveVersion = (features: Record<string, boolean>) =>
-        queryCacheOnSuccess(queryClient, { features }, metaQuery);
+      const receiveVersion = (
+        features: Record<string, boolean>,
+        version = '1.8.1',
+      ) => queryCacheOnSuccess(queryClient, { version, features }, metaQuery);
       return { queryClient, receiveVersion };
     }
 
@@ -217,6 +222,51 @@ describe('queryCacheOnSuccess', () => {
       );
       expect(queryFn).toHaveBeenCalledTimes(2);
       unsubscribe();
+    });
+
+    it.each<[string, readonly unknown[]]>([
+      ['a plain read', journalKey(baseUrl)],
+      ['a handler', HANDLER_KEY],
+      ['an object list', ['/query/virtual-objects', {}, { baseUrl }]],
+    ])('loads %s again after an upgrade', async (_, queryKey) => {
+      const { queryClient, receiveVersion } = await setup();
+      receiveVersion({}, '1.8.1');
+      const queryFn = vi
+        .fn()
+        .mockResolvedValueOnce('from 1.8.1')
+        .mockResolvedValue('from 1.8.2');
+      const observer = new QueryObserver(queryClient, { queryKey, queryFn });
+      const unsubscribe = observer.subscribe(() => undefined);
+      await vi.waitFor(() =>
+        expect(observer.getCurrentResult().data).toBe('from 1.8.1'),
+      );
+
+      receiveVersion({}, '1.8.2');
+
+      expect(observer.getCurrentResult().data).toBeUndefined();
+      await vi.waitFor(() =>
+        expect(observer.getCurrentResult().data).toBe('from 1.8.2'),
+      );
+      unsubscribe();
+    });
+
+    it('keeps the reads of other servers and other data', async () => {
+      const { queryClient, receiveVersion } = await setup();
+      receiveVersion({}, '1.8.1');
+      const others = [
+        journalKey('https://other.test'),
+        ['/query/v2/invocations/summary', { baseUrl: 'https://other.test' }],
+        ['/services', { baseUrl }],
+      ];
+      others.forEach((key) => queryClient.setQueryData(key, 'kept'));
+
+      receiveVersion({}, '1.8.2');
+
+      expect(others.map((key) => queryClient.getQueryData(key))).toEqual([
+        'kept',
+        'kept',
+        'kept',
+      ]);
     });
 
     it('leaves failed queries alone when the flags are unchanged', async () => {

@@ -1,6 +1,6 @@
 import type { components } from '@restate/data-access-admin-api-spec';
 import { Query, QueryClient } from '@tanstack/react-query';
-import { retryQueryHandlersOnFeatureChange } from '@restate/data-access-admin-api';
+import { resetUiReadsOnServerChange } from '@restate/data-access-admin-api';
 import {
   isGetInvocationJournalWithInvocationV2,
   isGetVqueue,
@@ -15,7 +15,7 @@ export function queryCacheOnSuccess<TError>(
   data: unknown,
   query: Query<unknown, TError, unknown, readonly unknown[]>,
 ) {
-  retryQueryHandlersOnFeatureChange(queryClient, data, query);
+  resetUiReadsOnServerChange(queryClient, data, query);
   let newInvocation: InvocationV2 | undefined;
   if (isGetInvocationJournalWithInvocationV2(data, query)) {
     const { journal: _journal, ...invocation } = data;

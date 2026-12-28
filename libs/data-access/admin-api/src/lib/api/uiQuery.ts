@@ -1,10 +1,8 @@
 import type { RestateError } from '@restate/util-errors';
 import { toQueryError, type UiQuery } from '@restate/data-access-query';
 import type { UseQueryOptions } from '@tanstack/react-query';
-import { resolveBaseUrl } from './meta';
+import { resolveBaseUrl, UI_QUERY_SCOPE } from './meta';
 import { getQueryContext } from './queryContext';
-
-const UI_QUERY_SCOPE = 'ui-query';
 
 export type UiQueryOptions<Data> = Omit<
   UseQueryOptions<Data, RestateError | Error>,
