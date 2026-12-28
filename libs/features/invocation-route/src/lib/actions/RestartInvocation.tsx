@@ -152,7 +152,7 @@ function RestartInvocationContent() {
         dropdownFooter={
           firstPendingCommand !== -1 ? (
             <div className="mt-1 mr-2 mb-2 ml-4">
-              You can restart only from a point where all earlier actions are
+              You can restart only from actions before the first one that is not
               completed.
             </div>
           ) : undefined

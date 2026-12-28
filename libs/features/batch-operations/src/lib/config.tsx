@@ -73,7 +73,7 @@ function invocationCount(
     <InlineTooltip
       description={
         sampledWithoutMatches
-          ? `The sample ${duration} found no matches, but there may be some.`
+          ? `A sample found no matches ${duration}, but there may be some.`
           : isLowerBound
             ? `At least this many, counted ${duration}. The real number may be higher.`
             : `Counted ${duration}. The number may have changed since then.`

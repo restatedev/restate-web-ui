@@ -20,7 +20,7 @@ export function UseHTTP11() {
           slot="description"
           className="block text-0.5xs leading-5 text-muted"
         >
-          Restate will discover the services over <code>HTTP/1.1</code>.
+          Restate will call this deployment over <code>HTTP/1.1</code>.
         </span>
       </FormFieldCheckbox>
     </div>
