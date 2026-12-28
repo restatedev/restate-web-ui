@@ -173,11 +173,12 @@ Suggestions:
 Suggestions:
 
 * Check no other Restate process is running and using the same db file.
-* Configure a different RocksDB storage directory via \`worker.storage_rocksdb.path\`.`,
+* Configure a different storage directory via \`base-dir\`.`,
   },
   RT0006: {
-    summary: 'Something unexpected went wrong while invoking the service.',
-    help: `The logs of the service and of the Restate server may show the cause.`,
+    summary:
+      'Restate couldn’t read the journal or state of this invocation from its storage.',
+    help: `The logs of the Restate server may show the cause.`,
   },
   RT0007: {
     summary: 'The service failed with an error that can be retried.',
