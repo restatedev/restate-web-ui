@@ -136,7 +136,7 @@ function RestartInvocationContent() {
           <>
             Restart from
             <span slot="description">
-              Journal is retained up to and including this action
+              Journal is retained up to and including this entry
             </span>
           </>
         }
@@ -152,7 +152,7 @@ function RestartInvocationContent() {
         dropdownFooter={
           firstPendingCommand !== -1 ? (
             <div className="mt-1 mr-2 mb-2 ml-4">
-              You can restart only from actions before the first one that is not
+              You can restart only from entries before the first one that is not
               completed.
             </div>
           ) : undefined
