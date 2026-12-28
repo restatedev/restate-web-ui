@@ -206,16 +206,6 @@ function listDeploymentsSelector(
 
   return { services, deployments, sortedServiceNames };
 }
-function listDrainedDeploymentsSelector(
-  data:
-    | {
-        deployment_ids?: string[];
-      }
-    | undefined,
-) {
-  return new Set(data?.deployment_ids ?? []);
-}
-
 export function getListDeploymentsQueryOptions(
   baseUrl: string,
   options?: ListDeploymentsOptions,
@@ -512,7 +502,6 @@ export function useListDrainedDeployments(
     refetchOnWindowFocus: true,
     ...options,
     meta: { ...queryOptions.meta, ...getOverviewRefreshMeta() },
-    select: listDrainedDeploymentsSelector,
     enabled: options?.enabled !== false && enabled,
   });
   const needsFreshData = options?.refetchOnMount === 'always';
@@ -530,7 +519,7 @@ export function useListDrainedDeployments(
     if (!results.data || !roles) {
       return {};
     }
-    const idle = Array.from(results.data).filter(
+    const idle = results.data.deployment_ids.filter(
       (id) => roles.get(id)?.latestFor.length === 0,
     );
     return {
@@ -552,6 +541,9 @@ export function useListDrainedDeployments(
     ...results,
     data: isStale ? undefined : drainedIds,
     idleDeploymentIds: isStale ? undefined : idleIds,
+    includesWaitingInvocations: Boolean(
+      results.data?.includes_waiting_invocations,
+    ),
     isPending,
     error,
     queryKey: queryOptions.queryKey,

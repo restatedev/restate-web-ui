@@ -198,6 +198,7 @@ function DeleteDeploymentsDialogContent({
   const {
     data: drainedDeploymentIds = new Set(),
     idleDeploymentIds,
+    includesWaitingInvocations,
     isPending: isDrainedPending,
     error: drainedDeploymentsError,
   } = useListDrainedDeployments({
@@ -225,9 +226,8 @@ function DeleteDeploymentsDialogContent({
         ...selectedDeploymentIds.filter((id) => !isInUse(id)),
       ]
     : Array.from(drainedDeploymentIds);
-  const affinityWarning = useDeploymentAffinityWarning(
-    availableDeploymentIds.length,
-  );
+  const mayMissWaitingInvocations =
+    Boolean(useDeploymentAffinityWarning()) && !includesWaitingInvocations;
   const isLoading = isDrainedPending || isDeploymentsPending;
   const loadError = drainedDeploymentsError ?? deploymentsError;
   const namedCount = availableDeploymentIds.filter(
@@ -314,8 +314,8 @@ function DeleteDeploymentsDialogContent({
                   ) : (
                     <>
                       {formatPlurals(availableDeploymentIds.length, {
-                        one: "This drained deployment isn't the latest for any service, and no unfinished invocation has started on it.",
-                        other: `These ${formatNumber(availableDeploymentIds.length)} drained deployments aren't the latest for any service, and no unfinished invocation has started on them.`,
+                        one: "This drained deployment isn't the latest for any service and has no unfinished invocations.",
+                        other: `These ${formatNumber(availableDeploymentIds.length)} drained deployments aren't the latest for any service and have no unfinished invocations.`,
                       })}{' '}
                       Review the list below and confirm if you want to proceed.
                     </>
@@ -338,7 +338,16 @@ function DeleteDeploymentsDialogContent({
                     data={deploymentsData}
                     {...latestAfterDelete}
                   />
-                  {affinityWarning && <li>{affinityWarning}</li>}
+                  {mayMissWaitingInvocations && (
+                    <li>
+                      Not all waiting invocations were checked. Ones that need{' '}
+                      {formatPlurals(availableDeploymentIds.length, {
+                        one: 'this deployment',
+                        other: 'these deployments',
+                      })}{' '}
+                      may never start
+                    </li>
+                  )}
                 </ul>
                 {inUseDeploymentIds.length > 0 && (
                   <Callout intent="warning" title="Deployments in use">

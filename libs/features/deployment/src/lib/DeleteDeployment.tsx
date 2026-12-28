@@ -33,15 +33,13 @@ import {
 import { useSupportsDeploymentVersions } from './useSupportsDeploymentVersions';
 import { VersionId } from './VersionId';
 
-export function useDeploymentAffinityWarning(count = 1) {
+export function useDeploymentAffinityWarning() {
   const supportsVersions = useSupportsDeploymentVersions();
   const features = useFeatures();
   if (!supportsVersions && !features.has(INVOCATION_AFFINITY_COLUMNS_FEATURE)) {
     return null;
   }
-  return count === 1
-    ? 'Invocations that require or prefer this deployment may never start'
-    : 'Invocations that require or prefer one of these deployments may never start';
+  return 'Invocations that require or prefer this deployment may never start';
 }
 
 export function DeleteDeployment() {

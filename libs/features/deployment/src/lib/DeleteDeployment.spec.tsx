@@ -55,20 +55,15 @@ afterEach(() => {
 });
 
 it('warns for both affinity policies on servers with affinity columns or version routing', () => {
-  const { result, rerender } = renderHook(
-    (count) => useDeploymentAffinityWarning(count),
-    { initialProps: 1 },
-  );
+  const { result, rerender } = renderHook(useDeploymentAffinityWarning);
   expect(result.current).toBeNull();
   server.features.add('sys_invocation.affinity_columns');
-  rerender(1);
+  rerender();
   expect(result.current).toContain('require or prefer this deployment');
   server.features.clear();
   server.adminApiVersion = 6;
-  rerender(2);
-  expect(result.current).toContain(
-    'require or prefer one of these deployments',
-  );
+  rerender();
+  expect(result.current).toContain('require or prefer this deployment');
 });
 
 const pages: PageDefinition[] = [

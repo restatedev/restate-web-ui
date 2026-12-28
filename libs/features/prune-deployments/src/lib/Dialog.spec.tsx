@@ -28,7 +28,7 @@ vi.mock('@restate/features-restate-context', () => ({
 
 vi.mock('@restate/features-deployment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@restate/features-deployment')>()),
-  useDeploymentAffinityWarning: () => null,
+  useDeploymentAffinityWarning: () => 'Affinity warning',
   getDeploymentLifecycle: (role: { status: string }) => role,
   DeploymentStatusBadge: ({ lifecycle }: { lifecycle: { status: string } }) =>
     lifecycle.status,
@@ -73,6 +73,35 @@ describe('PruneDrainedDeploymentsDialog', () => {
     expect(useListDrainedDeploymentsMock).not.toHaveBeenCalled();
     expect(useListDeploymentsMock).not.toHaveBeenCalled();
   });
+
+  it.each([true, false])(
+    'warns about waiting invocations only when they were not checked: checked %s',
+    (includesWaitingInvocations) => {
+      useListDrainedDeploymentsMock.mockReturnValue({
+        data: new Set(['dp_drained']),
+        idleDeploymentIds: new Set(['dp_drained']),
+        includesWaitingInvocations,
+        isPending: false,
+        error: null,
+      });
+      useListDeploymentsMock.mockReturnValue({
+        data: { deployments: new Map(), services: new Map() },
+        isPending: false,
+        error: null,
+      });
+
+      const router = createMemoryRouter(
+        [{ path: '/', element: <PruneDrainedDeploymentsDialog /> }],
+        { initialEntries: ['/?pruneDrainedDeployments=true'] },
+      );
+      render(<RouterProvider router={router} />);
+
+      expect(screen.getByText('dp_drained')).toBeTruthy();
+      expect(
+        Boolean(screen.queryByText(/Not all waiting invocations were checked/)),
+      ).toBe(!includesWaitingInvocations);
+    },
+  );
 
   it('warns only about the selected deployments in use and lists them first', () => {
     useListDrainedDeploymentsMock.mockReturnValue({

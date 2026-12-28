@@ -14,7 +14,10 @@ describe('drained deployments', () => {
 
     const response = await harness.get('/deployments/drained', INDEX_HEADERS);
 
-    expect(await response.json()).toEqual({ deployment_ids: ['dp_1'] });
+    expect(await response.json()).toEqual({
+      deployment_ids: ['dp_1'],
+      includes_waiting_invocations: false,
+    });
     expect(harness.sql).toMatchInlineSnapshot(`
       [
         "WITH active_deployments AS (
