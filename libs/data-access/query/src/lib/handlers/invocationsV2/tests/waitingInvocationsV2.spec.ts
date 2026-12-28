@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { INVOCATION_ENTRY_INDEX_FEATURES } from '../../../uiFeatures.js';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
 const asOf = '2026-01-01T00:10:00.000Z';
@@ -33,7 +34,15 @@ describe('POST /query/v2/invocations/waiting', () => {
     vi.setSystemTime(asOf);
   });
   const waiting = async () =>
-    (await post('/v2/invocations/waiting', {})).json();
+    (
+      await post(
+        '/v2/invocations/waiting',
+        {},
+        {
+          'x-restate-features': INVOCATION_ENTRY_INDEX_FEATURES.join(','),
+        },
+      )
+    ).json();
 
   it('counts only due invocation entries and follows the exact lock in its scope', async () => {
     setResponder((statement) => {

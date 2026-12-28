@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { listVirtualObjectInstances } from './listVirtualObjectInstances.js';
-import type { QueryContext } from './shared.js';
+import { testContext } from './testContext.js';
 import {
   QUERY_ENGINE_V2_DEFAULT_FEATURE,
   VQUEUE_TARGET_COLUMNS_FEATURE,
@@ -15,7 +15,7 @@ function createContext(
     if (rows instanceof Error) throw rows;
     return { rows };
   });
-  return { context: { query, features } as unknown as QueryContext, query };
+  return { context: testContext({ query, features }), query };
 }
 
 const RANK =

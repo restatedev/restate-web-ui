@@ -9,6 +9,7 @@ import {
   VQUEUES_DISABLED_FEATURE,
 } from '../uiFeatures.js';
 import type { QueryContext } from './shared.js';
+import { testContext } from './testContext.js';
 import {
   getWorkflowRun,
   getWorkflowRunStats,
@@ -60,12 +61,12 @@ function createContext(
     },
   };
   const adminApi = vi.spyOn(adminApiOwner, 'adminApi');
-  const context: QueryContext = {
+  const context = testContext({
     query,
     adminApi: adminApiOwner.adminApi,
     features: new Set(),
     baseUrl: '',
-  };
+  });
   return { adminApi, context, query };
 }
 

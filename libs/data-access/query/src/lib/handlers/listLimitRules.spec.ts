@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { listLimitRules } from './listLimitRules.js';
-import type { QueryContext } from './shared.js';
+import { testContext } from './testContext.js';
 
 function querySql(query: ReturnType<typeof vi.fn>) {
   return query.mock.calls.map(([sql]) => sql);
@@ -11,7 +11,7 @@ describe('listLimitRules', () => {
     'continues past the last pattern in %s order',
     async (order) => {
       const query = vi.fn().mockResolvedValue({ rows: [] });
-      const context = { query } as unknown as QueryContext;
+      const context = testContext({ query });
       const response = await listLimitRules.call(context, {
         sort: { field: 'pattern', order },
         after: "tenant's/*",
@@ -27,7 +27,7 @@ describe('listLimitRules', () => {
 
   it('bounds the rule page and skips statistics for an empty page', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     const response = await listLimitRules.call(context);
 
@@ -48,7 +48,7 @@ describe('listLimitRules', () => {
 
   it('sorts rules by pattern', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     await listLimitRules.call(context, {
       sort: { field: 'pattern', order: 'DESC' },
@@ -70,7 +70,7 @@ describe('listLimitRules', () => {
 
   it('filters rules by exact pattern', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     await listLimitRules.call(context, {
       rulePattern: "tenant's/*",
@@ -114,7 +114,7 @@ describe('listLimitRules', () => {
           },
         ],
       });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     const response = await listLimitRules.call(context);
     expect(querySql(query)).toMatchInlineSnapshot(`
@@ -173,7 +173,7 @@ describe('listLimitRules', () => {
         ],
       })
       .mockResolvedValueOnce({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     const response = await listLimitRules.call(context, { limit: 1 });
     const body = await response.json();
@@ -216,7 +216,7 @@ describe('listLimitRules', () => {
         ],
       })
       .mockResolvedValueOnce({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     const response = await listLimitRules.call(context);
 

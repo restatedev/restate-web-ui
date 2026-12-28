@@ -9,10 +9,11 @@ import {
   SYS_INVOCATION_LIST_SELECT_COLUMNS,
   type QueryContext,
 } from './shared.js';
+import { testContext } from './testContext.js';
 
 function idQueries(invocations: object[], entries: object[] = []) {
   const sql: string[] = [];
-  const context = {
+  const context = testContext({
     features: new Set<string>(),
     async query(statement: string, id: string) {
       sql.push(statement.trim());
@@ -21,7 +22,7 @@ function idQueries(invocations: object[], entries: object[] = []) {
         return { rows: entries };
       throw new Error(`Unexpected query: ${id}`);
     },
-  } as unknown as QueryContext;
+  });
   return { context, sql };
 }
 
@@ -329,13 +330,13 @@ describe('getInvocationIds SQL', () => {
 
   it('selects unfinished invocations without status refinement', async () => {
     const sql: string[] = [];
-    const context = {
+    const context = testContext({
       features: new Set<string>(),
       query(statement: string) {
         sql.push(statement.trim());
         return Promise.resolve({ rows: [] });
       },
-    } as unknown as QueryContext;
+    });
 
     await getInvocationIds.call(context, {
       filters: [
@@ -365,13 +366,13 @@ describe('getInvocationIds SQL', () => {
 
   it('selects the batch page with the complete V2 candidate query', async () => {
     const sql: string[] = [];
-    const context = {
+    const context = testContext({
       features: new Set(),
       query(statement: string) {
         sql.push(statement.trim());
         return Promise.resolve({ rows: [] });
       },
-    } as unknown as QueryContext;
+    });
 
     const result = await getInvocationIds.call(context, {
       filters: [
@@ -414,13 +415,13 @@ describe('getInvocationIds SQL', () => {
 
   it('counts and selects the same inbox invocations of one Virtual Object', async () => {
     const sql: string[] = [];
-    const context = {
+    const context = testContext({
       features: new Set(),
       query(statement: string) {
         sql.push(statement.trim());
         return Promise.resolve({ rows: [] });
       },
-    } as unknown as QueryContext;
+    });
     const filters = [
       {
         field: 'target_service_name',
@@ -483,7 +484,7 @@ describe('getInvocationIds SQL', () => {
 
   it('skips state mutations but pages past them', async () => {
     const sql: string[] = [];
-    const context = {
+    const context = testContext({
       features: new Set(),
       query(statement: string) {
         sql.push(statement.trim());
@@ -494,7 +495,7 @@ describe('getInvocationIds SQL', () => {
           ],
         });
       },
-    } as unknown as QueryContext;
+    });
 
     const result = await getInvocationIds.call(context, {
       filters: [
@@ -535,7 +536,7 @@ describe('getInvocationIds SQL', () => {
       ['inv_5', '2026-08-20T10:00:01.500Z'],
       ['inv_6', '2026-08-20T10:00:01.700Z'],
     ].map(([id = '', created_at = '']) => ({ id, created_at }));
-    const context = {
+    const context = testContext({
       features: new Set(),
       query(statement: string) {
         const [, operator, bound = ''] =
@@ -553,7 +554,7 @@ describe('getInvocationIds SQL', () => {
             .slice(0, limit),
         });
       },
-    } as unknown as QueryContext;
+    });
 
     const killed: string[] = [];
     let page: Awaited<ReturnType<typeof getInvocationIds>> | undefined;
@@ -601,7 +602,7 @@ describe('getInvocationIds SQL', () => {
       ...running(601, 1200),
       { id: 'inv_m2', created_at: at(1300), status: 'backing-off' },
     ];
-    const context = {
+    const context = testContext({
       features: new Set(),
       query(statement: string, id: string) {
         if (id === 'invocations-v2/candidate-invocation-count') {
@@ -634,7 +635,7 @@ describe('getInvocationIds SQL', () => {
             })),
         });
       },
-    } as unknown as QueryContext;
+    });
 
     const pages: string[][] = [];
     let page: Awaited<ReturnType<typeof getInvocationIds>> | undefined;
@@ -667,7 +668,7 @@ describe('getInvocationIds SQL', () => {
 
   it('reads a page of live invocations of a handler from entries', async () => {
     const sql: string[] = [];
-    const context = {
+    const context = testContext({
       features: new Set(),
       query(statement: string, id: string) {
         sql.push(statement.trim());
@@ -681,7 +682,7 @@ describe('getInvocationIds SQL', () => {
                 })),
         });
       },
-    } as unknown as QueryContext;
+    });
 
     const result = await getInvocationIds.call(context, {
       filters: [
@@ -734,13 +735,13 @@ describe('getInvocationIds SQL', () => {
 
   it('selects live invocations from entries and finished ones from invocation status', async () => {
     const sql: string[] = [];
-    const context = {
+    const context = testContext({
       features: new Set(),
       query(statement: string) {
         sql.push(statement.trim());
         return Promise.resolve({ rows: [] });
       },
-    } as unknown as QueryContext;
+    });
 
     await getInvocationIds.call(context, {
       filters: [
