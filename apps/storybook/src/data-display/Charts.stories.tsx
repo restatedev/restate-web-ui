@@ -12,6 +12,7 @@ import { Link } from '@restate/ui-link';
 import { Skeleton } from '@restate/ui-loading';
 import { formatNumber } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
+import { expect, waitFor } from 'storybook/test';
 
 interface Segment {
   name: string;
@@ -223,6 +224,12 @@ const meta = {
   title: 'Data display/Charts',
   component: Chart,
   args: { children: null },
+  play: async ({ canvasElement }) => {
+    await waitFor(
+      () => expect(canvasElement.querySelector('svg')).toBeTruthy(),
+      { timeout: 4000 },
+    );
+  },
 } satisfies Meta<typeof Chart>;
 
 export default meta;
