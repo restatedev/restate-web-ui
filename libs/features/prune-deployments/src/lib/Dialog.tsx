@@ -249,10 +249,12 @@ function DeleteDeploymentsDialogContent({
     availableDeploymentIds.length > 0;
 
   const recheckDrained = async () => {
+    const startedAt = Date.now();
     setIsRechecking(true);
-    const { data, isSuccess } = await refetchDrainedDeployments();
+    const { data, dataUpdatedAt } = await refetchDrainedDeployments();
     setIsRechecking(false);
-    const stillDrained = new Set(isSuccess ? data?.deployment_ids : []);
+    const isFresh = dataUpdatedAt >= startedAt;
+    const stillDrained = new Set(isFresh ? data?.deployment_ids : []);
     return availableDeploymentIds.filter((id) => stillDrained.has(id));
   };
 

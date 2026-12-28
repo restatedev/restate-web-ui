@@ -177,12 +177,15 @@ describe('PruneDrainedDeploymentsDialog', () => {
   it.each([
     {
       name: 'deletes only the ones that are still drained',
-      recheck: { isSuccess: true, data: { deployment_ids: ['dp_2', 'dp_3'] } },
+      recheck: {
+        dataUpdatedAt: Infinity,
+        data: { deployment_ids: ['dp_2', 'dp_3'] },
+      },
       deleted: [['dp_2']],
     },
     {
-      name: 'deletes nothing when the check fails',
-      recheck: { isSuccess: false, data: { deployment_ids: ['dp_1', 'dp_2'] } },
+      name: 'deletes nothing when the check fails or is cancelled',
+      recheck: { dataUpdatedAt: 0, data: { deployment_ids: ['dp_1', 'dp_2'] } },
       deleted: [],
     },
   ])('checks drained deployments again: $name', async (testCase) => {
