@@ -35,7 +35,7 @@ export interface MetaSnapshot {
   invocation_affinity_columns?: boolean;
 }
 
-function resolveBaseUrl(baseUrl: string): string {
+export function resolveBaseUrl(baseUrl: string): string {
   return baseUrl === '' && typeof window !== 'undefined'
     ? window.location.origin
     : baseUrl;

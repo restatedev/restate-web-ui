@@ -65,9 +65,4 @@ export {
   listWorkflowRuns,
   type ListWorkflowRunsArgs,
 } from './workflows.js';
-export {
-  QUERY_HANDLER_DOWNSTREAM_TIMEOUT_LABEL,
-  QUERY_HANDLER_DOWNSTREAM_TIMEOUT_MS,
-  type QueryContext,
-  createQueryContext,
-} from './shared.js';
+export { type QueryContext } from './shared.js';
