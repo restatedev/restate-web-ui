@@ -157,7 +157,15 @@ export function EditTimeoutDialog() {
                 <InlineTooltip
                   variant="indicator-button"
                   title="Inactivity timeout"
-                  description="This timer guards against stalled service/handler invocations. Once it expires, Restate triggers a graceful termination by asking the service invocation to suspend (which preserves intermediate progress)"
+                  description={
+                    <>
+                      <p>Guards against stalled invocations.</p>
+                      <p>
+                        When it expires, Restate asks the invocation to suspend,
+                        which preserves its progress.
+                      </p>
+                    </>
+                  }
                 >
                   <span slot="title" className="text-0.5xs">
                     Inactivity
@@ -184,7 +192,18 @@ export function EditTimeoutDialog() {
                 <InlineTooltip
                   variant="indicator-button"
                   title="Abort timeout"
-                  description="This timer guards against stalled service/handler invocations that are supposed to terminate. The abort timeout is started after the 'inactivity timeout' has expired and the service/handler invocation has been asked to gracefully terminate. Once the timer expires, it will abort the service/handler invocation."
+                  description={
+                    <>
+                      <p>
+                        Guards against invocations that don't suspend when asked
+                        to.
+                      </p>
+                      <p>
+                        Starts when the inactivity timeout expires. When it
+                        expires too, Restate aborts the attempt and retries.
+                      </p>
+                    </>
+                  }
                 >
                   <span slot="title" className="text-0.5xs">
                     Abort

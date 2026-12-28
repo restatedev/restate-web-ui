@@ -1,4 +1,4 @@
-import { ERROR_CODES, UI_ERROR_CODES } from '@restate/util-errors';
+import { UI_ERROR_CODES } from '@restate/util-errors';
 import { convertInvocation } from '../convertInvocation.js';
 import {
   type QueryContext,
@@ -28,7 +28,7 @@ export async function getInvocation(this: QueryContext, invocationId: string) {
 
   return new Response(
     JSON.stringify({
-      message: ERROR_CODES[UI_ERROR_CODES.invocationNotFound]?.help,
+      message: `Invocation '${invocationId}' not found`,
       restate_code: UI_ERROR_CODES.invocationNotFound,
     }),
     {

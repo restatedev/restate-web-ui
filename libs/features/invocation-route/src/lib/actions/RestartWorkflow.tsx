@@ -1,3 +1,4 @@
+import { RestartNotes } from '@restate/features-explainers';
 import { withConfirmation } from '@restate/ui-dialog';
 import { FormEvent } from 'react';
 import {
@@ -135,13 +136,13 @@ export const RestartWorkflow = withConfirmation({
   ),
   alertIntent: 'info',
   alertContent: (
-    <>
-      This creates a new invocation with the same input as the original, leaving
-      the original unchanged. The new invocation will have a{' '}
-      <span className="font-semibold">different ID</span>, and after a
-      successful restart you'll be{' '}
-      <span className="font-semibold">redirected</span> to it.
-    </>
+    <RestartNotes>
+      <li>
+        Creates an invocation with the same input and a{' '}
+        <strong>different ID</strong>.
+      </li>
+      <li>Takes you to the new invocation once it’s created.</li>
+    </RestartNotes>
   ),
   submitText: 'Restart',
   formMethod: 'POST',

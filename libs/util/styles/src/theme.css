@@ -880,6 +880,28 @@
   }
 }
 
+@utility prose-compact {
+  & > :where(p, ul, ol):not(:first-child) {
+    margin-top: 0.5rem;
+  }
+  & :where(ul, ol) {
+    padding-left: 1.25em;
+    text-align: left;
+  }
+  & :where(ul) {
+    list-style-type: disc;
+  }
+  & :where(ol) {
+    list-style-type: decimal;
+  }
+  & :where(li + li, li > ul, li > ol) {
+    margin-top: 0.25rem;
+  }
+  & :where(strong) {
+    font-weight: var(--font-weight-semibold);
+  }
+}
+
 @utility mix-blend-tint {
   mix-blend-mode: var(--mix-blend-tint);
 }

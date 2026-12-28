@@ -1,3 +1,4 @@
+import { RestartNotes } from '@restate/features-explainers';
 import { withConfirmation } from '@restate/ui-dialog';
 import { FormEvent } from 'react';
 import {
@@ -306,13 +307,12 @@ function RestartInvocationContent() {
 
 function RestartAlert() {
   return (
-    <>
-      This creates a new invocation with the journal retained up to the selected
-      action, leaving the original unchanged. The new invocation will have a{' '}
-      <span className="font-semibold">different ID</span>, and after a
-      successful restart you'll be{' '}
-      <span className="font-semibold">redirected</span> to it.
-    </>
+    <RestartNotes section="restart-from-prefix">
+      <li>
+        Creates a new invocation with a <strong>different ID</strong>.
+      </li>
+      <li>Takes you to the new invocation once it’s created.</li>
+    </RestartNotes>
   );
 }
 

@@ -368,7 +368,25 @@ export function VQueueDurationsCard({ data }: { data: VqueueSnapshot }) {
           <InlineTooltip
             variant="indicator-button"
             title="Each timing averages its own events"
-            description="End to end measures entries that complete normally. Stage timings measure exits. Queue measures the wait before the first start. Blocked measures waits sampled at dispatch attempts. These averages do not add up."
+            description={
+              <>
+                <ul>
+                  <li>
+                    <strong>End to end:</strong> entries that complete normally
+                  </li>
+                  <li>
+                    <strong>Stage timings:</strong> exits from the stage
+                  </li>
+                  <li>
+                    <strong>Queue:</strong> the wait before the first start
+                  </li>
+                  <li>
+                    <strong>Blocked:</strong> waits sampled at dispatch attempts
+                  </li>
+                </ul>
+                <p>These averages do not add up.</p>
+              </>
+            }
             ariaLabel="Explain how timings are averaged"
             className="ml-0.5 text-xs text-subtle"
           />

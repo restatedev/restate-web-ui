@@ -740,7 +740,26 @@ export function ConfigurationCard({
           <InlineTooltip
             variant="indicator-button"
             title="Service configuration"
-            description="Access decides whether the ingress may call this service. Retention sets how long completed invocations and idempotency keys are kept. Timeouts govern when an inactive handler is suspended or aborted. The retry policy applies to failing invocations."
+            description={
+              <ul>
+                <li>
+                  <strong>Access:</strong> whether the ingress may call this
+                  service
+                </li>
+                <li>
+                  <strong>Retention:</strong> how long completed invocations and
+                  idempotency keys are kept
+                </li>
+                <li>
+                  <strong>Timeouts:</strong> when inactive handlers suspend or
+                  abort
+                </li>
+                <li>
+                  <strong>Retry policy:</strong> how failing invocations are
+                  retried
+                </li>
+              </ul>
+            }
             learnMoreHref="https://docs.restate.dev/services/configuration"
             className="ml-0.5 text-xs text-subtle"
           />

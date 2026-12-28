@@ -41,6 +41,7 @@ interface LinkProps
   variant?:
     | 'primary'
     | 'secondary'
+    | 'inherit'
     | 'toolbar'
     | 'button'
     | 'secondary-button'
@@ -61,6 +62,7 @@ const styles = tv({
       primary: 'text-accent decoration-accent/60 hover:decoration-accent',
       secondary:
         'text-secondary decoration-secondary/50 hover:decoration-secondary',
+      inherit: 'text-current decoration-current/50 hover:decoration-current',
       toolbar:
         'inline-flex h-(--toolbar-control-height) shrink-0 items-center gap-1 rounded-lg px-2 text-0.5xs font-medium whitespace-nowrap text-muted no-underline transition-colors hover:bg-tint-subtle hover:text-secondary focus-visible:bg-tint-subtle focus-visible:text-secondary pressed:bg-tint',
       icon: 'flex items-center justify-center border-0 p-1 text-tertiary no-underline shadow-none hover:bg-tint disabled:bg-transparent pressed:bg-tint-strong',

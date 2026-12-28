@@ -25,7 +25,8 @@ const styles = tv({
       'flex h-14 w-14 items-center justify-center rounded-2xl border shadow-xs',
     icon: 'h-7 w-7 drop-shadow-md',
     title: 'text-base font-semibold text-primary',
-    description: 'mt-2 text-sm leading-relaxed text-muted',
+    description:
+      'prose-compact mt-2 text-sm leading-relaxed text-balance text-muted [&>ul]:mx-auto [&>ul]:w-fit',
     actions: 'mt-6 flex w-full flex-col items-center gap-4',
   },
   variants: {
@@ -91,7 +92,7 @@ export function EmptyState({
           </div>
         )}
         <h2 className={titleSlot({ hasIcon: Boolean(icon) })}>{title}</h2>
-        {description && <p className={descriptionSlot()}>{description}</p>}
+        {description && <div className={descriptionSlot()}>{description}</div>}
         {(children || onClearFilters) && (
           <div className={actions()}>
             {children}

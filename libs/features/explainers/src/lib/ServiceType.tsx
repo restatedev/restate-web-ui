@@ -1,5 +1,5 @@
 import { InlineTooltip } from '@restate/ui-tooltip';
-import { ComponentProps, PropsWithChildren } from 'react';
+import { ComponentProps, PropsWithChildren, ReactNode } from 'react';
 import type { ServiceType } from '@restate/data-access-admin-api-spec';
 
 export const SERVICE_TYPE_LABELS: Record<ServiceType, string> = {
@@ -8,13 +8,46 @@ export const SERVICE_TYPE_LABELS: Record<ServiceType, string> = {
   Workflow: 'Workflow',
 };
 
-const DESCRIPTIONS: Record<ServiceType, string> = {
-  Service:
-    'Basic Services group handlers into callable units that run to completion with Durable Execution. They scale horizontally with high concurrency and have no shared state, making them ideal for API calls, sagas, background jobs, parallel tasks, and ETL operations.',
-  VirtualObject:
-    'Virtual Objects are stateful entities identified by a unique key. They use Durable Execution, retain key/value state across requests, and scale consistently by allowing only one writer per key while supporting concurrent reads and execution across different keys.',
-  Workflow:
-    'Workflows orchestrate multi-step processes with guaranteed once per ID execution. The run handler executes exactly once per workflow ID, while other handlers can run concurrently to signal, query state, or wait for events, making workflows ideal for approvals, onboarding, multi-step transactions, and complex orchestration.',
+const DESCRIPTIONS: Record<ServiceType, ReactNode> = {
+  Service: (
+    <>
+      <p>
+        Handlers grouped into callable units that run to completion with Durable
+        Execution. They scale horizontally with high concurrency and have no
+        shared state.
+      </p>
+      <p>
+        Good for API calls, sagas, background jobs, parallel tasks and ETL
+        operations.
+      </p>
+    </>
+  ),
+  VirtualObject: (
+    <>
+      <p>
+        Stateful entities, each identified by a unique key, that use Durable
+        Execution.
+      </p>
+      <ul>
+        <li>Keep key/value state across requests</li>
+        <li>Allow one writer per key at a time</li>
+        <li>Run reads and different keys concurrently</li>
+      </ul>
+    </>
+  ),
+  Workflow: (
+    <>
+      <p>
+        Multi-step processes whose run handler executes exactly once per ID.
+        Other handlers run concurrently to signal, query state or wait for
+        events.
+      </p>
+      <p>
+        Good for approvals, onboarding, multi-step transactions and complex
+        orchestration.
+      </p>
+    </>
+  ),
 };
 
 const LEARN_MORE: Record<ServiceType, string> = {
@@ -40,7 +73,7 @@ export function ServiceTypeExplainer({
       variant={variant}
       className={className}
       title={SERVICE_TYPE_LABELS[type]}
-      description={<p>{DESCRIPTIONS[type]}</p>}
+      description={DESCRIPTIONS[type]}
       learnMoreHref={LEARN_MORE[type]}
     >
       {children}

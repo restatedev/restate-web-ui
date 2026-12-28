@@ -1,7 +1,7 @@
+import { PurgeNotes } from '@restate/features-explainers';
 import { withConfirmation } from '@restate/ui-dialog';
 import { usePurgeInvocation } from '@restate/data-access-admin-api-hooks';
 import { showSuccessNotification } from '@restate/ui-notification';
-import { Link } from '@restate/ui-link';
 import { IconName } from '@restate/ui-icons';
 import { useRestateContext } from '@restate/features-restate-context';
 import { useLocation } from 'react-router';
@@ -66,21 +66,7 @@ export const PurgeInvocation = withConfirmation({
   iconClassName: 'text-danger-subtle',
   icon: IconName.Trash,
   alertIntent: 'info',
-  alertContent: (
-    <>
-      After an invocation completes, it will be retained by Restate for some
-      time, in order to introspect it and, in case of idempotent requests, to
-      perform deduplication.{' '}
-      <Link
-        href="https://docs.restate.dev/services/invocation/managing-invocations#cancel"
-        intent="info"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Learn more…
-      </Link>
-    </>
-  ),
+  alertContent: <PurgeNotes />,
   submitText: 'Purge',
   submitVariant: 'destructive',
   formMethod: 'PATCH',

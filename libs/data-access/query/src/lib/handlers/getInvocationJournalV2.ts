@@ -3,7 +3,7 @@ import type {
   JournalRawEntry,
   operations,
 } from '@restate/data-access-admin-api-spec';
-import { ERROR_CODES, UI_ERROR_CODES } from '@restate/util-errors';
+import { UI_ERROR_CODES } from '@restate/util-errors';
 import {
   convertInvocationV2,
   type TransientError,
@@ -335,7 +335,7 @@ export async function getInvocationJournalV2(
     deleteCachedJournal(cacheKey);
     return new Response(
       JSON.stringify({
-        message: ERROR_CODES[UI_ERROR_CODES.invocationNotFound]?.help,
+        message: `Invocation '${invocationId}' not found`,
         restate_code: UI_ERROR_CODES.invocationNotFound,
       }),
       {

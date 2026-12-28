@@ -1,4 +1,4 @@
-import { ErrorBanner } from '@restate/ui-error';
+import { ErrorBanner, ErrorHelp } from '@restate/ui-error';
 import { useParams, useSearchParams } from 'react-router';
 import {
   getRestateError,
@@ -369,7 +369,7 @@ function InvocationUnavailable({ id, error }: { id?: string; error: Error }) {
       icon={isNotFound ? IconName.ScanSearch : IconName.TriangleAlert}
       intent={isNotFound ? 'neutral' : 'danger'}
       title={heading}
-      description={help}
+      description={help && <ErrorHelp>{help}</ErrorHelp>}
     >
       {id && (
         <div className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-default bg-surface py-1 pr-1 pl-2.5 font-mono text-xs text-tertiary shadow-xs">

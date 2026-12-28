@@ -9,6 +9,7 @@ import { LimitKey } from '@restate/features-vqueue-ui';
 import { Card, CardHeader, CardLinkRow, CardRow } from '@restate/ui-card';
 import { Copy } from '@restate/ui-copy';
 import { Icon, IconName } from '@restate/ui-icons';
+import { Link } from '@restate/ui-link';
 import { RelativeDate } from '@restate/ui-tooltip';
 import {
   formatDurations,
@@ -43,7 +44,15 @@ export function WorkflowRunUnavailableBanner() {
           Run invocation not found
         </div>
         <div className="text-2xs text-muted">
-          It may have been removed after its retention period elapsed.
+          It may have been removed after its retention period elapsed.{' '}
+          <Link
+            href="https://docs.restate.dev/services/configuration#retention-of-completed-invocations"
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="secondary"
+          >
+            How to change retention
+          </Link>
         </div>
       </div>
     </div>

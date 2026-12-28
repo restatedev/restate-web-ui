@@ -1,7 +1,7 @@
+import { CancelNotes } from '@restate/features-explainers';
 import { withConfirmation } from '@restate/ui-dialog';
 import { useCancelInvocation } from '@restate/data-access-admin-api-hooks';
 import { showSuccessNotification } from '@restate/ui-notification';
-import { Link } from '@restate/ui-link';
 import { IconName } from '@restate/ui-icons';
 import {
   getInvocationActionFormData,
@@ -63,22 +63,7 @@ export const CancelInvocation = withConfirmation({
   iconClassName: 'text-danger-subtle ',
   description: <p>Are you sure you want to cancel this invocation?</p>,
   alertIntent: 'info',
-  alertContent: (
-    <>
-      Cancellation frees held resources, cooperates with your handler code to
-      roll back changes, and allows proper cleanup. It is non-blocking, so the
-      call may return before cleanup finishes. In rare cases, cancellation may
-      not take effect, retry the operation if needed.{' '}
-      <Link
-        href="https://docs.restate.dev/services/invocation/managing-invocations#cancel"
-        intent="info"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Learn more…
-      </Link>
-    </>
-  ),
+  alertContent: <CancelNotes />,
   submitText: 'Confirm',
   submitVariant: 'destructive',
   formMethod: 'PATCH',
