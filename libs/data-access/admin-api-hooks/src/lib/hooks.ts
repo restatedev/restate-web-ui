@@ -53,6 +53,7 @@ import { useAPIStatus } from '@restate/data-access-admin-api';
 import {
   isUnusedDeployment,
   withLatestDeployments,
+  type DeploymentRole,
   type ListDeploymentsDataValue,
   type ListDeploymentsServiceData,
 } from './latestDeployments';
@@ -397,6 +398,7 @@ export function useServiceCatalog({
     isPending,
     isSuccess: !isPending && !error,
     error,
+    refetch: source.refetch,
   };
 }
 
@@ -410,6 +412,7 @@ export function useListDeployments(options?: ListDeploymentsOptions) {
     isPending: isCatalogPending,
     isSuccess: isCatalogReady,
     error: catalogError,
+    refetch: refetchCatalog,
   } = useServiceCatalog({
     refetchOnMount: needsFreshData ? 'always' : undefined,
   });
@@ -438,8 +441,25 @@ export function useListDeployments(options?: ListDeploymentsOptions) {
         ))
       : null);
 
+  const refetchWithLatest = async () => {
+    const startedAt = Date.now();
+    const [list, catalog] = await Promise.all([
+      results.refetch(),
+      refetchCatalog(),
+    ]);
+    const isFresh =
+      Math.min(list.dataUpdatedAt, catalog.dataUpdatedAt) >= startedAt;
+    return isFresh && catalog.data
+      ? withLatestDeployments(list.data, catalog.data, {
+          isCatalogReady: true,
+          canGuessHighest,
+        })
+      : undefined;
+  };
+
   return {
     ...results,
+    refetchWithLatest,
     data: needsFreshData && (isPending || error) ? undefined : data,
     queryKey: queryOptions.queryKey,
     isPending,
@@ -496,13 +516,30 @@ export function useSqlQuery(
   };
 }
 
+function splitIdleDeployments(
+  deploymentIds: ReadonlySet<string>,
+  roles: Map<string, DeploymentRole>,
+) {
+  const idle = Array.from(deploymentIds).filter(
+    (id) => roles.get(id)?.latestFor.length === 0,
+  );
+  return {
+    idleIds: new Set(idle),
+    drainedIds: new Set(idle.filter((id) => isUnusedDeployment(roles.get(id)))),
+  };
+}
+
 export function useListDrainedDeployments(
   options?: HookQueryOptions<'/query/deployments/drained', 'get'>,
+  checkAllWaitingInvocations = false,
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
   const queryOptions = adminApi('query', '/query/deployments/drained', 'get', {
     baseUrl,
+    ...(checkAllWaitingInvocations && {
+      parameters: { query: { checkAllWaitingInvocations } },
+    }),
   });
 
   const results = useQuery({
@@ -520,24 +557,16 @@ export function useListDrainedDeployments(
     isPending: isDeploymentsPending,
     isLatestPending,
     error: deploymentsError,
+    refetchWithLatest,
   } = useListDeployments({
     enabled: options?.enabled !== false,
     refetchOnMount: needsFreshData ? 'always' : undefined,
   });
-  const { drainedIds, idleIds } = useMemo(() => {
+  const split = useMemo(() => {
     const roles = deployments?.roles;
-    if (!results.data || !roles) {
-      return {};
-    }
-    const idle = Array.from(results.data).filter(
-      (id) => roles.get(id)?.latestFor.length === 0,
-    );
-    return {
-      idleIds: new Set(idle),
-      drainedIds: new Set(
-        idle.filter((id) => isUnusedDeployment(roles.get(id))),
-      ),
-    };
+    return results.data && roles
+      ? splitIdleDeployments(results.data, roles)
+      : undefined;
   }, [results.data, deployments?.roles]);
   const isPending =
     results.isPending ||
@@ -547,10 +576,22 @@ export function useListDrainedDeployments(
   const error = results.error ?? deploymentsError;
   const isStale = needsFreshData && Boolean(isPending || error);
 
+  const recheck = async () => {
+    const startedAt = Date.now();
+    const [idle, latest] = await Promise.all([
+      results.refetch(),
+      refetchWithLatest(),
+    ]);
+    return idle.data && idle.dataUpdatedAt >= startedAt && latest?.roles
+      ? splitIdleDeployments(idle.data, latest.roles)
+      : undefined;
+  };
+
   return {
     ...results,
-    data: isStale ? undefined : drainedIds,
-    idleDeploymentIds: isStale ? undefined : idleIds,
+    recheck,
+    data: isStale ? undefined : split?.drainedIds,
+    idleDeploymentIds: isStale ? undefined : split?.idleIds,
     isPending,
     error,
     queryKey: queryOptions.queryKey,

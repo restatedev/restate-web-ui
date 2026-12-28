@@ -104,7 +104,13 @@ that table, so for "deployment is X" a partial scan reads `sys_vqueues` instead.
 `queryEntryFilterClauses` selects the first attempts (at most 5,000), looks them
 up by ID in `sys_vqueue_entry_status`, and adds the matches:
 `(v.deployment IN (…) OR (v.deployment IS NULL AND v.entry_id IN (…)))`. The
-drained deployments query reads `sys_vqueue_entry_status` too.
+drained deployments query reads `sys_vqueue_entry_status` too. A waiting call has
+no deployment there, only the one it asked for (`affinity_deployment_id` in
+`sys_invocation_status`), so `listDrainedDeployments` looks up at most 5,000
+waiting calls by ID. A join would read the whole history on V1: 3 s instead of
+40 ms on 3.1M calls. With more waiting calls the dialogs that delete several
+deployments scan the history once (`checkAllWaitingInvocations`, 4 s), because a
+deleted deployment leaves the calls that need it retrying forever.
 
 Backoffs (`num_errors`) counts how often an entry went back to the inbox after
 a transient error, the invocation page's Backoffs plus a backoff in progress.

@@ -153,7 +153,9 @@ type BoundHandlers = {
     vqueueId: string,
     stage: VqueueEntryStage,
   ) => Promise<Response>;
-  listDrainedDeployments: () => Promise<Response>;
+  listDrainedDeployments: (
+    checkAllWaitingInvocations: boolean,
+  ) => Promise<Response>;
   listVirtualObjectInstances: (
     args: ListVirtualObjectInstancesArgs,
   ) => Promise<Response>;
@@ -695,7 +697,9 @@ router.map(routes.deployments, {
   actions: {
     async drained(ctx) {
       const { listDrainedDeployments } = ctx.get(handlersKey);
-      return listDrainedDeployments();
+      return listDrainedDeployments(
+        ctx.url.searchParams.get('checkAllWaitingInvocations') === 'true',
+      );
     },
   },
 });

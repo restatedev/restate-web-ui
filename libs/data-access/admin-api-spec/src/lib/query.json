@@ -3087,6 +3087,17 @@
         "summary": "List drained deployments",
         "description": "List drained deployments",
         "operationId": "list_drained_deployments",
+        "parameters": [
+          {
+            "name": "checkAllWaitingInvocations",
+            "in": "query",
+            "description": "Set to true to check every waiting invocation, also when there are more than 5,000. Scans the whole invocation history then.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",

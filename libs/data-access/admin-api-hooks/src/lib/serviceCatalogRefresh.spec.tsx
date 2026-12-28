@@ -383,6 +383,72 @@ describe('service catalog refresh', () => {
     expect(reopened.result.current.service.data?.revision).toBe(2);
   });
 
+  it.each(['rollback', 'failure', 'cancellation'])(
+    'checks drained deployments again with fresh data (%s)',
+    async (change) => {
+      let latest = 3;
+      let catalogError: Error | undefined;
+      let gate: Promise<void> | undefined;
+      fetchApi.mockImplementation(async (path: string) => {
+        if (path === '/query/deployments/drained') {
+          return { deployment_ids: ['dp_1', 'dp_2', 'dp_3'] };
+        }
+        await gate;
+        if (catalogError && path !== '/deployments') {
+          throw catalogError;
+        }
+        if (path === '/query') {
+          return {
+            rows: [
+              {
+                name: 'Greeter',
+                ty: 'service',
+                revision: latest,
+                deployment_id: `dp_${latest}`,
+              },
+            ],
+          };
+        }
+        return {
+          services: [],
+          deployments: [1, 2, 3].map((revision) => ({
+            id: `dp_${revision}`,
+            services: [{ name: 'Greeter', revision }],
+          })),
+        };
+      });
+      const { result } = renderHook(
+        () => useListDrainedDeployments({ refetchOnMount: 'always' }, true),
+        { wrapper },
+      );
+      await waitFor(() =>
+        expect(result.current.data).toEqual(new Set(['dp_1', 'dp_2'])),
+      );
+      if (change === 'rollback') {
+        latest = 1;
+      } else if (change === 'failure') {
+        catalogError = new Error('Catalog unavailable');
+      } else {
+        gate = new Promise(() => undefined);
+      }
+      await act(() => new Promise((resolve) => setTimeout(resolve, 2)));
+
+      const current = await act(() => {
+        const check = result.current.recheck();
+        if (change === 'cancellation') {
+          void client.cancelQueries();
+        }
+        return check;
+      });
+
+      expect(current).toEqual(
+        change === 'rollback'
+          ? { idleIds: new Set(['dp_2', 'dp_3']), drainedIds: new Set() }
+          : undefined,
+      );
+    },
+  );
+
   it('picks up a new latest deployment while the page stays open', async () => {
     const { result } = renderHook(
       () => useServiceCatalog({ refetchInterval: 20 }),

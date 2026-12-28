@@ -1,7 +1,9 @@
+import { useFeatures } from '@restate/data-access-admin-api';
 import {
   useListDeployments,
   useListDrainedDeployments,
 } from '@restate/data-access-admin-api-hooks';
+import { INVOCATION_AFFINITY_COLUMNS_FEATURE } from '@restate/data-access-query';
 import {
   Deployment,
   DeploymentStatusBadge,
@@ -200,9 +202,8 @@ function DeleteDeploymentsDialogContent({
     idleDeploymentIds,
     isPending: isDrainedPending,
     error: drainedDeploymentsError,
-  } = useListDrainedDeployments({
-    refetchOnMount: 'always',
-  });
+    recheck,
+  } = useListDrainedDeployments({ refetchOnMount: 'always' }, true);
   const {
     data: deploymentsData,
     isPending: isDeploymentsPending,
@@ -212,6 +213,8 @@ function DeleteDeploymentsDialogContent({
   });
   const deleteDeployments = useDeleteDeployments();
   const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_DEPLOYMENTS);
+  const [isRechecking, setIsRechecking] = useState(false);
+  const [hasChanged, setHasChanged] = useState(false);
 
   const isSelectedMode = mode === 'selected';
   const isInUse = (deploymentId: string) =>
@@ -225,9 +228,11 @@ function DeleteDeploymentsDialogContent({
         ...selectedDeploymentIds.filter((id) => !isInUse(id)),
       ]
     : Array.from(drainedDeploymentIds);
+  const checksAffinity = useFeatures().has(INVOCATION_AFFINITY_COLUMNS_FEATURE);
   const affinityWarning = useDeploymentAffinityWarning(
     availableDeploymentIds.length,
   );
+  const uncheckedAffinityWarning = checksAffinity ? null : affinityWarning;
   const isLoading = isDrainedPending || isDeploymentsPending;
   const loadError = drainedDeploymentsError ?? deploymentsError;
   const namedCount = availableDeploymentIds.filter(
@@ -239,14 +244,33 @@ function DeleteDeploymentsDialogContent({
     availableDeploymentIds,
   );
   const run = deleteDeployments.progress;
-  const isRunning = deleteDeployments.isPending;
+  const isRunning = isRechecking || deleteDeployments.isPending;
   const total = run ? run.deploymentIds.length : availableDeploymentIds.length;
   const canSubmit =
-    !run && !isLoading && !loadError && availableDeploymentIds.length > 0;
+    !run &&
+    !isRunning &&
+    !isLoading &&
+    !loadError &&
+    availableDeploymentIds.length > 0;
 
   const submitHandler = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!canSubmit) {
+      return;
+    }
+    setIsRechecking(true);
+    const current = await recheck();
+    setIsRechecking(false);
+    if (!current) {
+      return;
+    }
+    const shownIds = isSelectedMode ? idleDeploymentIds : drainedDeploymentIds;
+    const currentIds = isSelectedMode ? current.idleIds : current.drainedIds;
+    const isNeededAgain = availableDeploymentIds.some(
+      (id) => shownIds?.has(id) && !currentIds.has(id),
+    );
+    setHasChanged(isNeededAgain);
+    if (isNeededAgain) {
       return;
     }
     const isLatest = (deploymentId: string) =>
@@ -314,8 +338,8 @@ function DeleteDeploymentsDialogContent({
                   ) : (
                     <>
                       {formatPlurals(availableDeploymentIds.length, {
-                        one: "This drained deployment isn't the latest for any service, and no unfinished invocation has started on it.",
-                        other: `These ${formatNumber(availableDeploymentIds.length)} drained deployments aren't the latest for any service, and no unfinished invocation has started on them.`,
+                        one: `This drained deployment isn't the latest for any service${uncheckedAffinityWarning ? '' : ' and has no unfinished invocations'}.`,
+                        other: `These ${formatNumber(availableDeploymentIds.length)} drained deployments aren't the latest for any service${uncheckedAffinityWarning ? '' : ' and have no unfinished invocations'}.`,
                       })}{' '}
                       Review the list below and confirm if you want to proceed.
                     </>
@@ -338,8 +362,16 @@ function DeleteDeploymentsDialogContent({
                     data={deploymentsData}
                     {...latestAfterDelete}
                   />
-                  {affinityWarning && <li>{affinityWarning}</li>}
+                  {uncheckedAffinityWarning && (
+                    <li>{uncheckedAffinityWarning}</li>
+                  )}
                 </ul>
+                {hasChanged && (
+                  <Callout title="Nothing was deleted">
+                    Some deployments changed while this dialog was open. Check
+                    the list and confirm again.
+                  </Callout>
+                )}
                 {inUseDeploymentIds.length > 0 && (
                   <Callout intent="warning" title="Deployments in use">
                     {formatNumber(inUseDeploymentIds.length)} selected{' '}
