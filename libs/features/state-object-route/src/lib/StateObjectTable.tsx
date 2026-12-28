@@ -154,7 +154,7 @@ function getObjectIdentityColumnName(
     return 'Workflow run';
   }
   if (serviceType === 'virtual_object') {
-    return 'Virtual Object instance';
+    return 'Virtual Object';
   }
   return getObjectKeyColumnName(serviceType);
 }

@@ -44,7 +44,7 @@ describe('breadcrumb pages', () => {
     ]);
   });
 
-  it('puts Virtual Objects above a virtual object instance', () => {
+  it('puts Virtual Objects above one Virtual Object', () => {
     expect(
       labels('/virtual-objects/Counter/user-1', undefined, '?scope=tenant-a'),
     ).toEqual([

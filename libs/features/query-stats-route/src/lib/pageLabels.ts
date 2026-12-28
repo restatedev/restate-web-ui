@@ -11,7 +11,7 @@ const PAGE_TITLES: [RegExp, string][] = [
   [/\/flow-control\/rules$/, 'Rules'],
   [/\/workflows\/[^/]+\/[^/]+$/, 'Workflow run'],
   [/\/workflows$/, 'Workflows'],
-  [/\/virtual-objects\/[^/]+\/[^/]+$/, 'Virtual Object instance'],
+  [/\/virtual-objects\/[^/]+\/[^/]+$/, 'Virtual Object'],
   [/\/virtual-objects$/, 'Virtual Objects'],
   [/\/state\/[^/]+$/, 'Service state'],
   [/\/state$/, 'State'],

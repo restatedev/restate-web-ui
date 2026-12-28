@@ -33,6 +33,7 @@ const queryButtonStyles = tv({
   slots: {
     button: '',
     operation: 'font-mono',
+    compact: 'hidden',
     field: 'shrink-0 whitespace-nowrap',
     value: 'font-semibold',
     chevron: 'h-3.5 w-3.5 shrink-0',
@@ -47,9 +48,11 @@ const queryButtonStyles = tv({
       },
       toolbar: {
         button: 'max-md:-ml-2',
-        field: 'max-sm:sr-only',
-        value: 'font-medium whitespace-nowrap max-sm:sr-only',
-        chevron: 'opacity-80 max-sm:hidden',
+        compact: 'max-sm:inline md:@max-[58rem]/detail-tabs:inline',
+        field: 'max-sm:sr-only md:@max-[58rem]/detail-tabs:sr-only',
+        value:
+          'font-medium whitespace-nowrap max-sm:sr-only md:@max-[58rem]/detail-tabs:sr-only',
+        chevron: 'opacity-80 max-sm:hidden md:@max-[58rem]/detail-tabs:hidden',
       },
     },
   },
@@ -77,11 +80,9 @@ function QueryButton({
       className={s.button()}
     >
       {operation != null && <span className={s.operation()}>{operation}</span>}
-      {variant === 'toolbar' && (
-        <span aria-hidden className="sm:hidden">
-          Sort
-        </span>
-      )}
+      <span aria-hidden className={s.compact()}>
+        Sort
+      </span>
       {field != null && <span className={s.field()}>{field}</span>}
       {value != null && <span className={s.value()}>{value}</span>}
       <Icon name={IconName.ChevronsUpDown} className={s.chevron()} />

@@ -234,7 +234,7 @@ export function getServiceTargetEntityLink({
           key: serviceKey,
           ...identityScope,
         }),
-        ariaLabel: `Open Virtual Object instance ${service} / ${serviceKey}`,
+        ariaLabel: `Open Virtual Object ${service} / ${serviceKey}`,
       }
     : resolvedServiceType === 'Workflow'
       ? {

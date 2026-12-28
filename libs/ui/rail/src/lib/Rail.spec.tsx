@@ -3,12 +3,7 @@ import { Rail, RailLayout, RailMain, type RailProps } from './Rail';
 
 function renderRail(side?: RailProps['side']) {
   const rail = (
-    <Rail
-      side={side}
-      aria-label="Filters"
-      resizeLabel="Resize filters"
-      widthStorageKey="test-filters"
-    >
+    <Rail side={side} aria-label="Filters" resizeLabel="Resize filters">
       Filter options
     </Rail>
   );
@@ -29,7 +24,7 @@ function renderRail(side?: RailProps['side']) {
 }
 
 afterEach(() => {
-  localStorage.removeItem('test-filters');
+  localStorage.removeItem('restate:rail-width');
 });
 
 it.each([
@@ -67,7 +62,9 @@ it.each([
     fireEvent.pointerMove(separator, { pointerId: 1, clientX: 130 });
     expectWidth(256 + sign * 30);
     fireEvent.lostPointerCapture(separator, { pointerId: 1 });
-    expect(localStorage.getItem('test-filters')).toBe(String(256 + sign * 30));
+    expect(localStorage.getItem('restate:rail-width')).toBe(
+      String(256 + sign * 30),
+    );
   },
 );
 
@@ -81,5 +78,5 @@ it('preserves the width limits and restores the default on double click on the r
   expectWidth(416);
   fireEvent.doubleClick(separator);
   expectWidth(256);
-  expect(localStorage.getItem('test-filters')).toBeNull();
+  expect(localStorage.getItem('restate:rail-width')).toBeNull();
 });

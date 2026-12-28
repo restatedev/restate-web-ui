@@ -357,6 +357,29 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
 
   const toolbar = toolbarStyles();
   const s = tableStyles();
+  const rail = (
+    <Rail
+      side={fixedService ? 'right' : 'left'}
+      aria-label="Filters"
+      resizeLabel="Resize filters"
+    >
+      <RailNav
+        variant="filter"
+        groups={statusGroups}
+        selectedId={status?.id ?? ALL_STATUSES}
+      />
+      {hasServiceNav && (
+        <RailNav
+          variant="filter"
+          groups={serviceGroups}
+          selectedId={requestedService}
+          isLoading={isServicesPending}
+          searchLabel="Find a service"
+          emptyLabel={(query) => <>No service matches “{query}”</>}
+        />
+      )}
+    </Rail>
+  );
 
   return (
     <>
@@ -420,23 +443,7 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
       </ContentPanelToolbar>
       <ContentPanelBody>
         <RailLayout>
-          <Rail aria-label="Filters" resizeLabel="Resize filters">
-            <RailNav
-              variant="filter"
-              groups={statusGroups}
-              selectedId={status?.id ?? ALL_STATUSES}
-            />
-            {hasServiceNav && (
-              <RailNav
-                variant="filter"
-                groups={serviceGroups}
-                selectedId={requestedService}
-                isLoading={isServicesPending}
-                searchLabel="Find a service"
-                emptyLabel={(query) => <>No service matches “{query}”</>}
-              />
-            )}
-          </Rail>
+          {!fixedService && rail}
           <RailMain bottomSpace>
             <ContentPanelSection flush>
               <QueryErrorNotice
@@ -625,6 +632,7 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
               </SnapshotTimeProvider>
             </ContentPanelSection>
           </RailMain>
+          {fixedService && rail}
         </RailLayout>
       </ContentPanelBody>
     </>

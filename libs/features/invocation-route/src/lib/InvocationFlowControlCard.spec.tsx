@@ -308,7 +308,7 @@ describe('InvocationFlowControlCard', () => {
     expect(screen.queryByText('Backing off')).toBeNull();
   });
 
-  it('shows the linked Virtual Object instance and invocation holding its lock', () => {
+  it('shows the linked Virtual Object and invocation holding its lock', () => {
     const lockName =
       'ActionSequentialRunner/4d1b3796-21f7-4105-bd7c-d936ab8f72a1';
     const holderId = 'inv-lock-holder';
@@ -372,7 +372,7 @@ describe('InvocationFlowControlCard', () => {
     expect(screen.getByText('has lock on')).toBeTruthy();
     expect(screen.getByRole('link', { name: holderId })).toBeTruthy();
     const objectTarget = screen.getByRole('link', {
-      name: `Virtual Object instance ${lockName.replace('/', ' / ')}`,
+      name: `Virtual Object ${lockName.replace('/', ' / ')}`,
     });
     expect(objectTarget.getAttribute('href')).toBe(
       '/virtual-objects/ActionSequentialRunner/4d1b3796-21f7-4105-bd7c-d936ab8f72a1',
@@ -451,7 +451,7 @@ describe('InvocationFlowControlCard', () => {
     expect(screen.getByRole('link', { name: holderId })).toBeTruthy();
     expect(
       screen.getByRole('link', {
-        name: `Virtual Object instance ${lockName.replace('/', ' / ')}`,
+        name: `Virtual Object ${lockName.replace('/', ' / ')}`,
       }),
     ).toBeTruthy();
   });

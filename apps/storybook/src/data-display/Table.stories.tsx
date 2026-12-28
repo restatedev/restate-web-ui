@@ -837,7 +837,7 @@ const stateObjects: StateObject[] = [
 const stateColumns: PanelTableColumn<StateColumn>[] = [
   {
     id: 'object_key',
-    name: 'Virtual Object instance',
+    name: 'Virtual Object',
     isRowHeader: true,
     defaultWidth: 220,
     minWidth: 180,

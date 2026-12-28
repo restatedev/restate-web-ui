@@ -21,7 +21,7 @@ describe('VirtualObjectStatsCard', () => {
     );
 
     const link = screen.getByRole('link', {
-      name: 'View VQueues for this Virtual Object instance',
+      name: 'View VQueues for this Virtual Object',
     });
     expect(screen.getByRole('heading', { name: 'Inbox' })).toBeTruthy();
     expect(link.getAttribute('href')).toBe(

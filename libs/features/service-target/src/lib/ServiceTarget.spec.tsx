@@ -42,7 +42,7 @@ describe('ServiceTarget', () => {
         .getAttribute('href'),
     ).toBe('/services/Counter');
     const identityLink = screen.getByRole('link', {
-      name: 'Open Virtual Object instance Counter / user-1',
+      name: 'Open Virtual Object Counter / user-1',
     });
     expect(identityLink.getAttribute('href')).toBe(
       '/virtual-objects/Counter/user-1?scope=tenant-a',
@@ -179,7 +179,7 @@ describe('ServiceTarget', () => {
       container.querySelector('[data-chip-group]')?.getAttribute('class'),
     ).toContain('[&_[data-chip]]:[--chip-slope:5px]');
     expect(
-      screen.queryByRole('link', { name: /virtual object instance/i }),
+      screen.queryByRole('link', { name: /open virtual object/i }),
     ).toBeNull();
     expect(screen.queryByRole('link', { name: /workflow run/i })).toBeNull();
     expect(
@@ -562,7 +562,7 @@ describe('Target', () => {
     expect(
       screen
         .getAllByRole('link', {
-          name: 'Open Virtual Object instance Counter / customer/eu',
+          name: 'Open Virtual Object Counter / customer/eu',
         })
         .at(0)
         ?.getAttribute('href'),

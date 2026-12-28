@@ -127,7 +127,11 @@ function OverviewRecentLabel({ recent }: { recent: OverviewRecent }) {
   }
   return (
     <RecentTooltip
-      full={[recent.service, recent.handler].filter(Boolean).join('/')}
+      full={
+        recent.handler
+          ? `${recent.service}/${recent.handler}()`
+          : recent.service
+      }
     >
       <span className="flex min-w-0 flex-auto items-center gap-1">
         <span className="min-w-0 flex-1 truncate">{recent.service}</span>
@@ -135,7 +139,7 @@ function OverviewRecentLabel({ recent }: { recent: OverviewRecent }) {
           <>
             <span className="shrink-0 text-subtle">/</span>
             <span className="max-w-24 shrink-0 truncate font-mono">
-              {recent.handler}
+              {recent.handler}()
             </span>
           </>
         )}

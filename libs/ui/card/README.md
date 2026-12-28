@@ -1,6 +1,6 @@
 # card
 
-Summary/info cards for page-level dashboards (e.g. the Virtual Object instance
+Summary/info cards for page-level dashboards (e.g. the Virtual Object
 page), plus the grid that arranges them.
 
 ## Components

@@ -25,7 +25,7 @@ describe('FilteredResultsCaption', () => {
   it('accepts layout overrides when embedded in a table toolbar', () => {
     render(
       <FilteredResultsCaption
-        noun="virtual object instances"
+        noun="Virtual Objects"
         className="m-0 h-9 w-full rounded-xl"
         onClear={vi.fn()}
       />,

@@ -2,7 +2,7 @@ import { useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { tv } from '@restate/util-styles';
 
 const WIDTH_PROPERTY = '--rail-width';
-const DEFAULT_STORAGE_KEY = 'restate:rail-width';
+const WIDTH_STORAGE_KEY = 'restate:rail-width';
 const DEFAULT_WIDTH = 256;
 const MIN_WIDTH = 208;
 const MAX_WIDTH = 416;
@@ -37,21 +37,21 @@ function clampWidth(width: number) {
   return Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width)));
 }
 
-function readWidth(storageKey: string) {
+function readWidth() {
   try {
-    const stored = Number(window.localStorage.getItem(storageKey));
+    const stored = Number(window.localStorage.getItem(WIDTH_STORAGE_KEY));
     return stored > 0 ? clampWidth(stored) : DEFAULT_WIDTH;
   } catch {
     return DEFAULT_WIDTH;
   }
 }
 
-function saveWidth(storageKey: string, width: number) {
+function saveWidth(width: number) {
   try {
     if (width === DEFAULT_WIDTH) {
-      window.localStorage.removeItem(storageKey);
+      window.localStorage.removeItem(WIDTH_STORAGE_KEY);
     } else {
-      window.localStorage.setItem(storageKey, String(width));
+      window.localStorage.setItem(WIDTH_STORAGE_KEY, String(width));
     }
   } catch {
     return;
@@ -81,14 +81,14 @@ interface RailWidth {
   save: () => void;
 }
 
-function createRailWidth(storageKey: string): RailWidth {
+function createRailWidth(): RailWidth {
   let width: number | undefined;
   let frame: HTMLElement | null = null;
   let separator: HTMLElement | null = null;
 
   const apply = () => {
     if (width === undefined) {
-      width = readWidth(storageKey);
+      width = readWidth();
     }
     frame?.style.setProperty(WIDTH_PROPERTY, `${width}px`);
     separator?.setAttribute('aria-valuenow', String(width));
@@ -103,13 +103,13 @@ function createRailWidth(storageKey: string): RailWidth {
       separator = element;
       apply();
     },
-    getWidth: () => width ?? readWidth(storageKey),
+    getWidth: () => width ?? readWidth(),
     setWidth: (nextWidth) => {
       width = clampWidth(nextWidth);
       apply();
       return width;
     },
-    save: () => saveWidth(storageKey, width ?? readWidth(storageKey)),
+    save: () => saveWidth(width ?? readWidth()),
   };
 }
 
@@ -202,7 +202,6 @@ export interface RailProps {
   side?: RailSide;
   'aria-label': string;
   resizeLabel: string;
-  widthStorageKey?: string;
   children: ReactNode;
 }
 
@@ -211,12 +210,11 @@ export function Rail({
   side = 'left',
   'aria-label': ariaLabel,
   resizeLabel,
-  widthStorageKey = DEFAULT_STORAGE_KEY,
   children,
 }: RailProps) {
   const generatedId = useId();
   const railId = id ?? generatedId;
-  const [width] = useState(() => createRailWidth(widthStorageKey));
+  const [width] = useState(createRailWidth);
   const s = styles({ side });
   return (
     <div className={s.column()}>
