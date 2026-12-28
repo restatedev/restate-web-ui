@@ -11,9 +11,14 @@ type Mode = 'closed' | 'hover' | 'pinned';
 
 const pinnedPopover: { close?: () => void } = {};
 
-export function useHoverPinPopover(onOpenChange?: (isOpen: boolean) => void) {
-  const [mode, setModeState] = useState<Mode>('closed');
-  const modeRef = useRef<Mode>('closed');
+export function useHoverPinPopover(
+  onOpenChange?: (isOpen: boolean) => void,
+  isInitiallyPinned = false,
+) {
+  const [mode, setModeState] = useState<Mode>(
+    isInitiallyPinned ? 'pinned' : 'closed',
+  );
+  const modeRef = useRef(mode);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const modeAtPressStartRef = useRef<Mode>('closed');
   const onOpenChangeRef = useRef(onOpenChange);
@@ -44,14 +49,16 @@ export function useHoverPinPopover(onOpenChange?: (isOpen: boolean) => void) {
     [closeSelf],
   );
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    if (modeRef.current === 'pinned') {
+      setMode('pinned');
+    }
+    return () => {
       if (pinnedPopover.close === closeSelf) {
         pinnedPopover.close = undefined;
       }
-    },
-    [closeSelf],
-  );
+    };
+  }, [closeSelf, setMode]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -59,16 +66,20 @@ export function useHoverPinPopover(onOpenChange?: (isOpen: boolean) => void) {
     }
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target;
-      if (
-        target instanceof Element &&
-        !triggerRef.current?.contains(target) &&
-        !target.closest('[data-trigger]')
-      ) {
+      const trigger = triggerRef.current;
+      if (!(target instanceof Element) || trigger?.contains(target)) {
+        return;
+      }
+      const popover = target.closest('[data-trigger]');
+      if (!popover || popover.contains(trigger)) {
         setMode('closed');
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (modeRef.current === 'pinned') {
+          triggerRef.current?.focus();
+        }
         setMode('closed');
       }
     };
