@@ -100,6 +100,9 @@ describe('PruneDrainedDeploymentsDialog', () => {
       expect(
         Boolean(screen.queryByText(/Not all waiting invocations were checked/)),
       ).toBe(!includesWaitingInvocations);
+      expect(Boolean(screen.queryByText(/no unfinished invocations/))).toBe(
+        includesWaitingInvocations,
+      );
     },
   );
 

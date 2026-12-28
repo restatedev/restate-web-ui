@@ -314,8 +314,8 @@ function DeleteDeploymentsDialogContent({
                   ) : (
                     <>
                       {formatPlurals(availableDeploymentIds.length, {
-                        one: "This drained deployment isn't the latest for any service and has no unfinished invocations.",
-                        other: `These ${formatNumber(availableDeploymentIds.length)} drained deployments aren't the latest for any service and have no unfinished invocations.`,
+                        one: `This drained deployment isn't the latest for any service${mayMissWaitingInvocations ? '' : ' and has no unfinished invocations'}.`,
+                        other: `These ${formatNumber(availableDeploymentIds.length)} drained deployments aren't the latest for any service${mayMissWaitingInvocations ? '' : ' and have no unfinished invocations'}.`,
                       })}{' '}
                       Review the list below and confirm if you want to proceed.
                     </>

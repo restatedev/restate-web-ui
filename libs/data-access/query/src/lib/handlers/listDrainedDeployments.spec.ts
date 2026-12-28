@@ -109,7 +109,34 @@ describe('listDrainedDeployments', () => {
       'deployments/waiting-invocations',
       'deployments/drained-from-stats',
     ]);
-    expect(querySql(query)[0]).toContain('FROM sys_vqueue_entry_status');
+    expect(querySql(query)).toMatchInlineSnapshot(`
+      [
+        "SELECT entry_id
+        FROM sys_vqueue_entry_status
+        WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
+          AND deployment IS NULL
+          AND entry_kind = 'invocation'
+        LIMIT 5001",
+        "WITH active_deployments AS (
+          SELECT deployment_id AS id
+          FROM sys_service
+          WHERE deployment_id IS NOT NULL
+
+          UNION
+
+          SELECT deployment_id AS id
+          FROM sys_deployment_stats
+          WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
+      )
+      SELECT id
+      FROM sys_deployment
+
+      EXCEPT
+
+      SELECT id
+      FROM active_deployments",
+      ]
+    `);
   });
 
   it('says when there are more waiting invocations than it checks', async () => {
