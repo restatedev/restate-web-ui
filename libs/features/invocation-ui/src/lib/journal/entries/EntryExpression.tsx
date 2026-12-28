@@ -229,8 +229,8 @@ export function EntryExpression({
               className="mr-1"
               content={
                 mode === 'paused'
-                  ? 'Invocation is paused!'
-                  : 'Completion not detected!'
+                  ? 'The invocation is paused'
+                  : 'No completion recorded'
               }
             >
               <Icon

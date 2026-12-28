@@ -74,7 +74,7 @@ export function Support({ children }: PropsWithChildren) {
                 tone="secondary"
                 className="h-[1.25em] w-[1.25em]"
               />
-              Open Github issue…
+              Open GitHub issue…
             </Link>
             {children}
           </div>

@@ -310,7 +310,7 @@ const SUPPORT_LINKS: { href: string; label: string; icon: IconName }[] = [
   },
   {
     href: 'https://github.com/restatedev/restate/issues/new',
-    label: 'Open Github issue',
+    label: 'Open GitHub issue',
     icon: IconName.Github,
   },
 ];

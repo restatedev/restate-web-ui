@@ -434,7 +434,7 @@ export function useListDeployments(options?: ListDeploymentsOptions) {
     (needsFreshData && !isPending && !data?.roles
       ? (catalogError ??
         new Error(
-          'Could not determine the latest deployments. Reopen this dialog to try again.',
+          'Couldn’t find the latest deployments. Reopen this dialog to try again.',
         ))
       : null);
 
@@ -2789,7 +2789,7 @@ async function getIngressError(response: Response) {
   const message = typeof body === 'object' ? body?.message : body;
 
   return new RestateError(
-    message || 'An unexpected error occurred. Please try again later.',
+    message || 'An unexpected error occurred. Try again later.',
     undefined,
     undefined,
     undefined,

@@ -127,8 +127,8 @@ export function RegistrationForm() {
           }
           description={
             tunnel?.isEnabled
-              ? "Please provide your service's HTTP endpoint, Lambda function version ARN, or the deployment name of a connected service."
-              : "Please provide your service's HTTP endpoint or Lambda function version ARN."
+              ? "Enter your service's HTTP endpoint, Lambda function version ARN, or the deployment name of a connected service."
+              : "Enter your service's HTTP endpoint or Lambda function version ARN."
           }
         >
           <EndpointForm />
@@ -142,7 +142,7 @@ export function RegistrationForm() {
       {isConfirm && (
         <Container
           title="Services"
-          description="Please confirm the list of registered services in this deployment."
+          description="Check the services in this deployment."
         >
           <DeploymentProtocolCheck />
           <RegisterDeploymentResults />
@@ -178,7 +178,7 @@ export function UpdateForm() {
               </ServiceDeploymentExplainer>
             </>
           }
-          description={'Modify the configuration for this deployment. '}
+          description="Change the configuration of this deployment."
         >
           <Callout
             intent="warning"
@@ -186,7 +186,7 @@ export function UpdateForm() {
             className="mt-2"
           >
             This only updates the configuration. To apply code changes or add
-            new handlers, you must re-register the deployment.{' '}
+            handlers, register the deployment again.{' '}
             <Link
               href="https://docs.restate.dev/services/versioning#manual-versioning"
               target="_blank"
@@ -239,7 +239,7 @@ export function UpdateForm() {
       {isConfirm && (
         <Container
           title="Services"
-          description="Please confirm the list of services in this deployment."
+          description="Check the services in this deployment."
         >
           <DeploymentProtocolCheck />
           <RegisterDeploymentResults />
@@ -336,8 +336,19 @@ function EndpointForm() {
               <InlineTooltip
                 title="Connected service"
                 variant="indicator-button"
-                description="A connected service opens an outbound connection to Restate Cloud itself: restate.connect({ services, name }) with a connect key announces it under this deployment name. No port to expose, nothing else to run."
-                learnMoreHref="https://docs.restate.dev/cloud/connecting-services"
+                description={
+                  <>
+                    <p>
+                      Your service connects to Restate Cloud itself, so you
+                      expose no port and run nothing else.
+                    </p>
+                    <p>
+                      Call <code>{'restate.connect({ services, name })'}</code>{' '}
+                      with a connect key. The name is this deployment name.
+                    </p>
+                  </>
+                }
+                learnMoreHref="https://docs.restate.dev/services/deploy/standalone#connecting-private-services-to-restate-cloud-or-byoc"
               >
                 Connected service
               </InlineTooltip>
@@ -345,8 +356,8 @@ function EndpointForm() {
               <InlineTooltip
                 title="Tunnel"
                 variant="indicator-button"
-                description="A tunnel client runs alongside your service (for example, in your VPC or Kubernetes cluster) and forwards traffic from Restate Cloud to the destination address, so the service stays private."
-                learnMoreHref="https://docs.restate.dev/cloud/connecting-services#3-run-the-tunnel"
+                description="Keeps your service private. A tunnel client runs next to it, for example in your VPC or Kubernetes cluster, and forwards requests from Restate Cloud to the destination address."
+                learnMoreHref="https://docs.restate.dev/services/deploy/standalone#connecting-private-services-to-restate-cloud-or-byoc"
               >
                 Tunnel
               </InlineTooltip>
@@ -406,7 +417,7 @@ function EndpointForm() {
                           return null;
                         }
                       } catch (error) {
-                        return 'Please enter a URL.';
+                        return 'Enter a URL.';
                       }
                     },
                   })}

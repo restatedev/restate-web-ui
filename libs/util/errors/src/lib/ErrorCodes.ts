@@ -10,14 +10,14 @@ export const UI_ERROR_CODES = {
 
 export const ERROR_CODES: Record<string, { summary: string; help?: string }> = {
   UI0001: {
-    summary: 'Could not decode this payload. Showing the original value as-is.',
+    summary: 'Couldn’t decode this payload. Showing the original value.',
   },
   UI0002: {
-    summary: 'Could not encode this payload.',
+    summary: 'Couldn’t encode this payload.',
   },
   UI0003: {
     summary:
-      'Using the latest deployment — decoded or encoded values may not match the original format.',
+      'Using the latest deployment, so values may not match the original format.',
   },
   UI0004: {
     summary: 'Invocation not found or no longer available.',
@@ -32,7 +32,7 @@ Restate keeps a completed invocation until its retention ends:
 [How to change retention](https://docs.restate.dev/services/configuration#retention-of-completed-invocations)`,
   },
   UI0005: {
-    summary: 'Could not reach the Restate server.',
+    summary: 'Couldn’t reach the Restate server.',
   },
   UI0006: {
     summary: 'The Restate server did not respond in time.',
@@ -41,60 +41,47 @@ Restate keeps a completed invocation until its retention ends:
     summary: 'The UI failed while handling this request.',
   },
   META0003: {
-    summary: 'Cannot reach the service endpoint to execute discovery',
-    help: `
-Cannot reach the service endpoint to execute discovery. Make sure:
+    summary: 'Restate couldn’t discover the services at this endpoint.',
+    help: `Make sure that:
 
-* The provided \`URI\`/\`ARN\` is correct
-* The deployment is up and running
-* Restate can reach the deployment through the configured \`URI\`/\`ARN\`
-* If additional authentication is required, make sure it's configured through \`additional_headers\``,
+* The URI or ARN is correct
+* The deployment is running
+* Restate can reach it at that URI or ARN
+* Any authentication it needs is set in \`additional_headers\``,
   },
   META0004: {
-    summary:
-      'Cannot register the provided deployment, because it conflicts with the uri of an already registered deployment.',
-    help: `Cannot register the provided deployment, because it conflicts with the uri of an already registered deployment.
+    summary: 'A deployment with this URI or ARN is already registered.',
+    help: `A deployment is immutable, so give each new version its own URI or ARN.
 
-In Restate deployments have a unique uri/arn and are immutable, thus it's not possible to discover the same deployment twice. 
-Make sure, when updating a deployment, to assign it a new uri/arn. 
+You can overwrite the existing one with \`"force": true\`, but this can leave in-flight invocations with an unrecoverable error.
 
-You can force the override using the \`"force": true\` field in the discover request, but beware that this can lead in-flight invocations to an unrecoverable error state.  
-
-See the [versioning documentation](https://docs.restate.dev/services/versioning) for more information.`,
+See [versioning](https://docs.restate.dev/services/versioning).`,
   },
   META0005: {
-    summary:
-      'Cannot propagate deployment/service metadata to Restate services.',
-    help: `Cannot propagate deployment/service metadata to Restate services. If you see this error when starting Restate, this might indicate a corrupted Meta storage.
-
-We recommend wiping the Meta storage and recreating it by registering deployments in the same order they were registered before.`,
+    summary: 'This service name is reserved.',
+    help: `Names that start with \`restate\` and the name \`openapi\` are reserved. Rename the service and register the deployment again.`,
   },
   META0006: {
     summary:
-      'Cannot register the newly discovered service revision in the provided deployment, because it conflicts with an already existing service revision.',
-    help: `Cannot register the newly discovered service revision in the provided deployment, because it conflicts with an already existing service revision.
+      'This deployment changes the type of a service that is already registered.',
+    help: `A service must keep its type (Service, Virtual Object or Workflow) between versions. Use a different name for the new service. Registering it despite the breaking change can lose data.
 
-When implementing a new service revision, make sure that:
-
-* The service type is the same as the previous revision.
-* The new revision contains at least all the handlers of the previous revision.
-
-See the [versioning documentation](https://docs.restate.dev/services/versioning) for more information.`,
+See [versioning](https://docs.restate.dev/services/versioning).`,
   },
   META0009: {
     summary: 'The provided subscription is invalid.',
-    help: `The provided subscription is invalid. Subscriptions should have:
+    help: `Subscriptions should have:
 
 * A \`source\` field in the format of \`kafka://<CLUSTER_NAME>/<TOPIC_NAME>\`. When registering, the Kafka cluster should be configured in the Restate configuration.
 * A \`sink\` field in the format of \`service://<service_NAME>/<HANDLER_NAME>\`. When registering, service and handler should be available already in the registry, meaning they have been previously registered.
 * Additional constraints may apply depending on the sink service type.
 
-Please look at the Kafka [documentation](https://docs.restate.dev/guides/kafka-quickstart#restate-kafka-quickstart) for more details on subscriptions and event handlers.`,
+Please look at the Kafka [documentation](https://docs.restate.dev/guides/kafka-quickstart) for more details on subscriptions and event handlers.`,
   },
   META0010: {
     summary:
       'Trying to open meta storage directory, configured via `meta.storage_path`, which contains incompatible data.',
-    help: `Trying to open meta storage directory, configured via \`meta.storage_path\`, which contains incompatible data. This indicates that your data was written with a different Restate version than you are running right now.
+    help: `This indicates that your data was written with a different Restate version than you are running right now.
 
 Suggestions:
 
@@ -106,7 +93,7 @@ Suggestions:
   META0011: {
     summary:
       'Non-empty meta storage directory, configured via `meta.storage_path`, is missing the version file.',
-    help: `Non-empty meta storage directory, configured via \`meta.storage_path\`, is missing the version file. This indicates data corruption or that the data has been written with an incompatible Restate version < 0.8.
+    help: `This indicates data corruption or that the data has been written with an incompatible Restate version < 0.8.
 
 Suggestions:
 
@@ -116,110 +103,62 @@ Suggestions:
   },
   META0012: {
     summary:
-      'Trying to register a service endpoint whose supported service protocol versions is incompatible with the server.',
-    help: `Trying to register a service endpoint whose supported service protocol versions is incompatible with the server. This indicates that you have to upgrade your server to make it work together with the deployed SDK.
-
-Suggestions:
-
-* Check the compatibility matrix between SDK and server versions
-  * Try upgrading to a server version which is compatible with your SDK
-  * Try using an SDK version which is compatible with your server`,
+      'This Restate server does not support the service protocol versions of the SDK.',
+    help: `Check [which SDK and server versions work together](https://docs.restate.dev/server/upgrading#service-compatibility), then change one of them.`,
   },
   META0013: {
-    summary:
-      'Received a bad service discovery response from the specified service endpoint.',
-    help: `Received a bad service discovery response from the specified service endpoint. This indicates that you are trying to register a service endpoint with an incompatible server. 
-
-Suggestions:
-
-* Check the compatibility matrix between SDK and server versions
-  * Either deploy a server version which is compatible with your SDK
-  * Or use an SDK version which is compatible with your server`,
+    summary: 'The endpoint sent a discovery response that Restate cannot read.',
+    help: `* Check that the endpoint serves a Restate service.
+* Check [which SDK and server versions work together](https://docs.restate.dev/server/upgrading#service-compatibility), then change one of them.`,
   },
   META0014: {
-    summary:
-      'Service discovery response failed, and the server may have responded in HTTP1.1.',
-    help: `Service discovery response failed, and the server may have responded in HTTP1.1.
-This can happen when discovering locally running dev servers from Faas platforms
-eg \`wrangler dev\`. FaaS platforms in generally will support HTTP2, however, so
-this is only a local development concern.
+    summary: 'Discovery failed. The endpoint may support only HTTP/1.1.',
+    help: `This happens with local dev servers of FaaS platforms, such as \`wrangler dev\`. Register them with HTTP/1.1 (\`--use-http1.1\` in the CLI).
 
-You can try to discover the endpoint with \`--use-http1.1\` when working
-with these local dev servers. This should not be needed in production.`,
+In production these platforms usually support HTTP/2, so you should not need it there.`,
   },
   META0015: {
-    summary: `The service discovery response suggested that the SDK is serving in
-bidirectional protocol mode, but discovery is going over a protocol that does
-not support it (currently only Lambda).`,
-    help: `The service discovery response suggested that the SDK is serving in
-bidirectional protocol mode, but discovery is going over a protocol that does
-not support it (currently only Lambda).
-
-Lambda endpoints do not support the bidirectional protocol mode and should be
-configured to announce themselves as being in request-response mode upon
-discovery.`,
+    summary:
+      'The SDK uses bidirectional mode, but this connection does not support it.',
+    help: `Lambda supports only request-response mode. Configure the endpoint to announce that mode on discovery.`,
   },
   META0016: {
     summary:
-      'Cannot update the provided deployment with the discovered metadata, because the new metadata is insufficiently similar to the old.',
-    help: `Cannot update the provided deployment with the discovered metadata, because the new metadata is insufficiently similar to the old.
+      'The new endpoint supports other service protocol versions than the deployment it updates.',
+    help: `Use the same SDK minor version as the existing deployment, or register a new deployment.
 
-When updating a deployment, make sure that:
+An update must also keep all services, their types and their handlers, or in-flight invocations can fail.
 
-* All services have the same type as they did in the previous deployment.
-* All services contain at least all the handlers that they did in the previous deployment.
-* The updated deployment contains at least all the services that it previously did.
-* The updated deployment has exactly the same supported protocol versions, which generally means you want to use the same SDK minor version.
-
-See the [versioning documentation](https://docs.restate.dev/services/versioning) for more information.`,
+See [versioning](https://docs.restate.dev/services/versioning).`,
   },
   META0017: {
     summary:
-      'Cannot force-add the provided URI/ARN as a new deployment, because two or more existing deployments use this URI.',
-    help: `Cannot force-add the provided URI/ARN as a new deployment, because two or more existing deployments use this URI.
+      'Two or more deployments already use this URI or ARN, so Restate cannot tell which one to overwrite.',
+    help: `This happens after an in-place update (\`PUT /deployments/{deployment_id}\`) points a deployment at the address of another one. Delete one of them (\`DELETE /deployments/{deployment_id}\`), then try again.
 
-Generally Restate enforces that there is only one deployment for a given destination (a HTTP URI or Lambda ARN). This means
-that rediscovering the same destination requires a \`force\` flag. Adding a deployment in force mode instructs Restate to replace the existing deployment
-with that destination, with the discovered metadata. This relies on there being an unambiguous deployment to replace.
-
-When using the \`PUT /deployments/{deployment_id}\` API to update a deployment in place, it is possible to create two deployments that have the same destination.
-This is intended to be a temporary measure to fix failing invocations on a draining deployment. While in this state, it is not possible to force deploy that same destination.
-Instead, one of the two deployments must be deleted (\`DELETE /deployments/{deployment_id}\`) so that there is an unambiguous deployment to replace.
-
-See the [versioning documentation](https://docs.restate.dev/services/versioning) for more information.`,
+See [versioning](https://docs.restate.dev/services/versioning).`,
   },
   RT0001: {
     summary:
-      'The invocation response stream was aborted due to the timeout configured in `worker.invoker.abort_timeout`.',
-    help: `The invocation response stream was aborted due to the timeout configured in \`worker.invoker.abort_timeout\`.
-This timeout is fired when Restate has an open invocation, and it's waiting only for response messages, but no message is seen for the configured time.
-
-Suggestions:
-
-* Check for bugs in your code. Most likely no message was sent to Restate because your code is blocked and/or reached a deadlock.
-* If your code is supposed to not send any message to Restate for longer than the configured timeout, because for example is doing a blocking operation that takes a long time, change the configuration accordingly.`,
+      'Restate stopped this attempt because it reached the abort timeout or its memory limit.',
+    help: `* **Abort timeout:** the handler sent nothing to Restate for too long. Look for a deadlock or a blocking call. If the handler needs more time, [raise the timeout](https://docs.restate.dev/services/configuration#timeouts).
+* **Memory limit:** raise \`worker.invoker.per-invocation-memory-limit\`.`,
   },
   RT0002: {
     summary: 'Cannot start Restate because the configuration cannot be parsed.',
-    help: `Cannot start Restate because the configuration cannot be parsed. Check the configuration file and the environment variables provided.
+    help: `Check the configuration file and the environment variables provided.
 
 For a complete list of configuration options, and a sample configuration, check https://docs.restate.dev/references/server-config`,
   },
   RT0003: {
-    summary:
-      'The invocation failed because Restate received a message from a service larger than the `worker.invoker.message_size_limit`.',
-    help: `The invocation failed because Restate received a message from a service larger than the \`worker.invoker.message_size_limit\`.
-
-Suggestions:
-
-* Check in your code whether there is a case where a very large message can be generated, such as a state entry being too large, a request payload being too large, etc.
-* Increase the limit by tuning the \`worker.invoker.message_size_limit\` config entry, eventually tuning the memory of your operating system/machine where Restate is running.`,
+    summary: 'The service sent a message larger than the message size limit.',
+    help: `* Look for very large state values, payloads or \`ctx.run\` results.
+* Or raise \`worker.invoker.message-size-limit\`. Restate may need more memory then.`,
   },
   RT0004: {
     summary:
       'Failed starting process because it could not bind to configured address.',
-    help: `Failed starting process because it could not bind to configured address.
-This happens usually if another process has already bound to this address.
+    help: `This happens usually if another process has already bound to this address.
 
 Suggestions:
 
@@ -229,8 +168,7 @@ Suggestions:
   },
   RT0005: {
     summary: 'Failed opening RocksDB, because the db file is currently locked.',
-    help: `Failed opening RocksDB, because the db file is currently locked.  
-This happens usually if another process still holds the lock.
+    help: `This happens usually if another process still holds the lock.
 
 Suggestions:
 
@@ -238,22 +176,20 @@ Suggestions:
 * Configure a different RocksDB storage directory via \`worker.storage_rocksdb.path\`.`,
   },
   RT0006: {
-    summary: 'A generic error occurred while invoking the service.',
-    help: `A generic error occurred while invoking the service.
-We suggest checking the service/deployment logs as well to get any hint on the error cause.`,
+    summary: 'Something unexpected went wrong while invoking the service.',
+    help: `The logs of the service and of the Restate server may show the cause.`,
   },
   RT0007: {
-    summary:
-      'A retry-able error was received from the service while processing the invocation.',
-    help: `A retry-able error was received from the service while processing the invocation. Restate will soon retry executing the invocation, replaying from the point where it left. Suggestions:
+    summary: 'The service failed with an error that can be retried.',
+    help: `Restate retries from the last completed step, as the retry policy allows.
 
-* Check the service logs to get more info about the error cause, like the stacktrace.
-* Look at the [error handling docs](https://docs.restate.dev/guides/error-handling#error-handling) for more info about error handling in services.`,
+* Check the service logs for details such as the stack trace.
+* Read [how to handle errors](https://docs.restate.dev/guides/error-handling) in services.`,
   },
   RT0009: {
     summary:
       'Trying to open worker storage directory, configured via `worker.storage_rocksdb.path`, which contains no storage format version information.',
-    help: `Trying to open worker storage directory, configured via \`worker.storage_rocksdb.path\`, which contains no storage format version information. This indicates data corruption or that the data has been written with an incompatible Restate version < 0.8.
+    help: `This indicates data corruption or that the data has been written with an incompatible Restate version < 0.8.
 
 Suggestions:
 
@@ -262,154 +198,103 @@ Suggestions:
 * Downgrade your Restate server to < 0.8.`,
   },
   RT0010: {
-    summary: 'Network error when interacting with the service endpoint.',
-    help: `Network error when interacting with the service endpoint. This can be caused by a variety of reasons including:
+    summary: 'Network error while calling the service.',
+    help: `Possible causes:
 
-* The service is (temporarily) down
-* The service is (temporarily) not reachable over the network
-* Your network security setup blocks Restate from reaching the service
-* A config error where the registered service endpoint and the actually deployed service endpoint differ`,
+* The service is down or restarting
+* A firewall or network policy blocks Restate
+* The service runs at a different address than the registered one`,
   },
   RT0011: {
-    summary: 'No deployment found for the given service. ',
-    help: `No deployment found for the given service. 
-This might indicate that the service and/or the associated deployment was removed from the schema registry before starting to process the invocation. 
-Check whether the deployment still exists.`,
+    summary: 'No deployment found for this service.',
+    help: `The service or its deployment was probably removed while this invocation still needed it. Check that the deployment still exists.`,
   },
   RT0012: {
-    summary: 'Protocol violation error.',
-    help: `Protocol violation error. This can be caused by an incompatible runtime and SDK version, or by an SDK bug. If the error persists, please file a [bug report](https://github.com/restatedev/restate/issues). `,
+    summary:
+      'Restate and the service did not understand each other (protocol violation).',
+    help: `The SDK and server versions may be incompatible, or something else answered, such as a proxy. If the error persists, it may be an SDK bug: [report it](https://github.com/restatedev/restate/issues).`,
   },
   RT0013: {
     summary:
-      'The service endpoint does not support any of the supported service protocol versions of the server.',
-    help: `The service endpoint does not support any of the supported service protocol versions of the server. Please make sure that the service endpoint's SDK and the Restate server are compatible.
-
-Suggestions:
-
-* Register a service endpoint which uses an SDK which is compatible with the used server
-* Upgrade the server to a version which is compatible with the used SDK`,
+      'The SDK and this Restate server have no service protocol version in common.',
+    help: `Check [which SDK and server versions work together](https://docs.restate.dev/server/upgrading#service-compatibility). Then register a deployment with a compatible SDK, or change the server version.`,
   },
   RT0014: {
     summary:
-      'The server cannot resume an in-flight invocation which has been started with a now incompatible service protocol version.',
-    help: `The server cannot resume an in-flight invocation which has been started with a now incompatible service protocol version. Restate does not support upgrading service protocols yet.
-
-Suggestions:
-
-* Downgrade the server to a version which is compatible with the used service protocol version
-* Kill the affected invocation via the CLI.`,
+      'This invocation started with a service protocol version that the server does not support.',
+    help: `An invocation cannot switch to another protocol version. Run a server version that supports it, or kill the invocation.`,
   },
   RT0015: {
-    summary: `The server can't establish an invocation stream because the SDK does not support the service protocol version negotiated during discovery.`,
-    help: `The server can't establish an invocation stream because the SDK does not support the service protocol version negotiated during discovery.
+    summary:
+      'The SDK no longer supports the service protocol version it was registered with.',
+    help: `The SDK was probably upgraded without registering a new deployment.
 
-This indicates that the SDK was updated to a new version that dropped support for old service protocol versions, but no re-registration was performed.  
-
-Suggestions:
-
-* For in-flight invocations, downgrade the SDK version back to the previous version.
-* For new invocations, register a new deployment with a new endpoint as described in [here](https://docs.restate.dev/services/versioning#manual-versioning).  
-* Make sure the new SDK is compatible with this runtime version, for more info check out [here](https://docs.restate.dev/server/upgrading#service-compatibility).`,
+* **In-flight invocations:** go back to the previous SDK version.
+* **New invocations:** [register a new deployment](https://docs.restate.dev/services/versioning#manual-versioning) at a new endpoint. Its SDK must be [compatible with this server](https://docs.restate.dev/server/upgrading#service-compatibility).`,
   },
   RT0016: {
-    summary: `Journal mismatch detected when replaying the invocation: the handler generated a sequence of journal entries (thus context operations) that doesn't exactly match the recorded journal.`,
-    help: `Journal mismatch detected when replaying the invocation: the handler generated a sequence of journal entries (thus context operations) that doesn't exactly match the recorded journal. This indicates that either the service code was changed (e.g. the service container image updated) without registering a new version of the service deployment, or some code within the handler is non-deterministic. Some common mistakes that lead to non-deterministic errors are:
-    
-* Branch the execution flow based on some non-deterministic information, such as the elapsed time between now and another timestamp, or the result of an HTTP request that was not recorded using the \`ctx.run\` feature.
-* A parameter passed to a \`Context\` operation is non-deterministic, for example setting a state key using a random value or the current date-time.
-* Execute a sequence of \`Context\` operations, such as calling other services, while iterating over a data structure with non-deterministic iteration order (such as sets/maps/dictionaries).
-    
-For more info about service versioning, check out [here](https://docs.restate.dev/services/versioning).
-For more info about determinism and journaling of non-deterministic operations, check out [here](https://docs.restate.dev/foundations/actions#actions).`,
+    summary:
+      'Journal mismatch: on replay, the handler took different steps than the ones in its journal.',
+    help: `Either the code changed without registering a new deployment, or the handler is not deterministic. Common mistakes:
+
+* Branching on a value that \`ctx.run\` did not record, such as the current time or an HTTP response
+* Passing a random value or the current time to a \`Context\` operation, for example as a state key
+* Calling \`Context\` operations while iterating over a collection without a fixed order, such as a hash map
+
+Read more about [versioning](https://docs.restate.dev/services/versioning) and [recording non-deterministic steps](https://docs.restate.dev/foundations/actions).`,
   },
   RT0017: {
-    summary: `The entry cannot be processed due to a failed precondition.`,
-    help: `The entry cannot be processed due to a failed precondition. This entry, and all the subsequent received entries, have been discarded and Restate will retry executing the invocation from the last recorded entry.
-    
-Entry preconditions are usually checked by the SDK. If the error persists, please file a bug report [here](https://github.com/restatedev/restate/issues).`,
+    summary: 'Restate rejected a journal entry because a precondition failed.',
+    help: `Restate dropped this entry and the ones after it, and retries from the last recorded entry.
+
+The SDK usually checks preconditions itself. If the error persists, [report a bug](https://github.com/restatedev/restate/issues).`,
   },
   RT0018: {
-    summary: `The request submitted through the \`Context\` API to the given service handler cannot be processed, because the service handler doesn't exist.`,
-    help: `The request submitted through the \`Context\` API to the given service handler cannot be processed, because the service handler doesn't exist.
-    
-Make sure the service/handler is registered:
-
-* If the service/handler is correctly registered, you can ignore this error as it's a transient error, due to internal propagation of the cluster metadata.
-* If the service/handler is not registered, you must register it in order for this invocation to progress.`,
+    summary: 'This invocation called a handler that does not exist.',
+    help: `* **If the handler is registered,** ignore this error. It goes away once the whole cluster knows the handler.
+* **If it is not,** register it so that this invocation can continue.`,
   },
   RT0019: {
-    summary: 'The service replied with Content Too Large/Payload Too Large.',
-    help: `The service replied with Content Too Large/Payload Too Large.
-If you deploy on a serverless platform like Vercel, this might indicate that you're hitting the payload size limit imposed by service providers.
+    summary: 'The service rejected the request as too large.',
+    help: `Serverless platforms such as Vercel limit the payload size.
 
-Suggestions:
-
-* Check in your code whether there is a case where a very large message can be generated, such as a state being too large, a \`ctx.run\` result being too large, etc.
-* Ask the service provider to increase the limits, if possible.`,
+* Look for large state values or \`ctx.run\` results.
+* Or ask the provider for a higher limit.`,
   },
   RT0020: {
-    summary: `The requested service is exposed by a deployment using a deprecated service protocol version. New requests won't be accepted.`,
-    help: `The requested service is exposed by a deployment using a deprecated service protocol version. New requests won't be accepted.
-Upgrade the SDK in your service code and register it as a new deployment to continue accepting requests to the requested service.`,
+    summary:
+      'This service runs on a deprecated service protocol version, so Restate rejects new requests to it.',
+    help: `Upgrade the SDK and register the service as a new deployment.`,
   },
   RT0021: {
     summary:
-      'The `inactivity_timeout` option is ignored when the deployment serving the services/handlers is using Request/Response mode, such as when deploying on Lambda or using HTTP/1.1',
-    help: `The \`inactivity_timeout\` option is ignored when the deployment serving the services/handlers is using Request/Response mode, such as when deploying on Lambda or using HTTP/1.1`,
+      'The inactivity timeout has no effect in request-response mode, such as on Lambda or over HTTP/1.1.',
   },
   RT0022: {
-    summary: `The configured \`journal_retention\` valued was clamped, because it's higher than the maximum value configured for the server.`,
-    help: `The configured \`journal_retention\` valued was clamped, because it's higher than the maximum value configured for the server.`,
+    summary:
+      'The configured retention is above the maximum of the server, so the maximum applies.',
   },
   RT0023: {
     summary:
-      'Restate is being rate limited by the service deployment, meaning the service deployment, or the network infrastructure in front of it, returned status code `429 Too Many Requests` or `503 Service Unavailable`.',
-    help: `Restate is being rate limited by the service deployment, meaning the service deployment, or the network infrastructure in front of it, returned status code \`429 Too Many Requests\` or \`503 Service Unavailable\`.
+      'Restate is being rate limited: the service, or something in front of it, returned 429 Too Many Requests or 503 Service Unavailable.',
+    help: `Usually you don't need to do anything: Restate waits as long as the \`Retry-After\` header asks. If it keeps happening:
 
-This might indicate that:
-* Restate retry policy is too aggressive for this service deployment.
-* The network infrastructure in front of the service, such as gateway or load balancer, is misconfigured.
-* When using a cloud provider for your service deployment, such as Cloud Run or Vercel, the provider might be applying rate limiting due to quota restrictions of your account.
-
-Usually no action is needed, as Restate will dynamically re-adjust its retry policy following the \`Retry-After\` header.`,
+* The retry policy may be too aggressive for this service.
+* A gateway or load balancer in front of the service may be misconfigured.
+* A provider such as Cloud Run or Vercel may be enforcing the quota of your account.`,
   },
   RT0024: {
-    summary: 'Invalid usage of flow control APIs.',
-    help: `Invalid usage of flow control APIs.
+    summary: 'Invalid scope or limit key.',
+    help: `* **Scope:** up to 36 characters: letters, digits, \`_\`, \`.\` and \`-\`.
+* **Limit key:** one level (\`foo\`) or two (\`foo/bar\`), each with the same rules as a scope. It works only together with a scope.
 
-Scope and limit key can be used only when the flow control experimental feature is enabled.
-Check the documentation for more details: https://docs.restate.dev/services/flow-control
-
-The scope MUST be a valid UTF-8 string, containing only \`[a-zA-Z0-9_.-]\` characters with maximum length of 36 characters.
-
-The limit key MUST be a valid UTF-8 string and can be of these two shapes:
-* Only one hierarchical \`{level1}\`, for example \`foo\`
-* Two hierarchical levels \`{level1}/{level2}\`, for example \`foo/bar\`
-
-Each level must be contain only \`[a-zA-Z0-9_.-]\` characters with maximum length of 36 characters.
-
-Limit key can be used only in combination with scope.`,
+See [flow control](https://docs.restate.dev/services/flow-control).`,
   },
   RT0025: {
     summary:
-      'The maximum nesting depth for the futures (promises) an invocation awaits on has been reached.',
-    help: `The maximum nesting depth for the futures (promises) an invocation awaits on has been reached.
+      'This invocation waits on futures (promises) nested deeper than the limit.',
+    help: `Each combinator, such as \`all\` or \`race\`, adds one level. The limit is \`worker.invoker.max-awaited-future-depth\`, 1000 by default.
 
-Restate futures can be composed with combinators (e.g. \`all\`, \`race\`), and each level
-of composition adds one level of nesting. This error is raised when an invocation awaits
-on (or suspends on) a future whose nesting depth exceeds the limit configured in
-\`worker.invoker.max-awaited-future-depth\` (default: \`1000\`).
-
-This is most likely caused by unbounded or runaway recursion in the service code building
-ever-deeper combinator futures.
-
-When this limit is reached, the invocation is **paused**. You can resume the
-invocation manually after addressing the root cause.
-
-Suggestions:
-
-* Check your service code for recursive or loop-based composition of futures (e.g. repeatedly
-  wrapping futures in \`all\`/\`race\` combinators) that grows without a bound.`,
+Look for a loop or recursion that keeps wrapping futures. Restate **paused** the invocation, so resume it after the fix.`,
   },
 };

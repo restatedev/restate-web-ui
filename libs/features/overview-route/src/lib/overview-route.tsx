@@ -617,7 +617,7 @@ function OverviewContent() {
     <Popover>
       <PopoverTrigger>
         <Button
-          aria-label="Could not load invocation data"
+          aria-label="Couldn’t load invocation data"
           variant="secondary"
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-danger/80 bg-danger-subtle p-0 text-danger shadow-none hover:bg-danger-muted"
         >
@@ -684,7 +684,7 @@ function OverviewContent() {
             <div className="relative mt-6 flex w-full flex-col items-center gap-2 text-center">
               <ErrorPopoverPill
                 error={error}
-                label="Could not load the overview"
+                label="Couldn’t load the overview"
               />
               <p className="max-w-md px-4 text-sm text-muted">
                 This may be a temporary issue.

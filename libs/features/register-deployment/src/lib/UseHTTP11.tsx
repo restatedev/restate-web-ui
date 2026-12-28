@@ -7,7 +7,7 @@ export function UseHTTP11() {
   return (
     <div>
       <div slot="title" className="mb-2 text-sm font-medium text-secondary">
-        Use <code>HTTP1.1</code>
+        Use <code>HTTP/1.1</code>
       </div>
       <FormFieldCheckbox
         name="use_http_11"
@@ -20,7 +20,7 @@ export function UseHTTP11() {
           slot="description"
           className="block text-0.5xs leading-5 text-muted"
         >
-          <code>HTTP1.1</code> will be used for service registration.
+          Restate will discover the services over <code>HTTP/1.1</code>.
         </span>
       </FormFieldCheckbox>
     </div>

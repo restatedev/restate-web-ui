@@ -544,9 +544,7 @@ describe('VQueueStageSummaryBar', () => {
       expect(
         screen.getByLabelText('All-status count unavailable'),
       ).toBeTruthy();
-      expect(
-        screen.getByText('Could not load invocation counts.'),
-      ).toBeTruthy();
+      expect(screen.getByText('Couldn’t load invocation counts.')).toBeTruthy();
       expect(
         screen.getByRole('radio', { name: /Not completed/ }).textContent,
       ).toBe('Not completed106');
@@ -572,6 +570,6 @@ describe('VQueueStageSummaryBar', () => {
     expect(
       await screen.findByLabelText('Not-completed count unavailable'),
     ).toBeTruthy();
-    expect(screen.getByText('Could not load invocation counts.')).toBeTruthy();
+    expect(screen.getByText('Couldn’t load invocation counts.')).toBeTruthy();
   });
 });

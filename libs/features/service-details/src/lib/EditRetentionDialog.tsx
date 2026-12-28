@@ -64,9 +64,7 @@ export function EditRetentionDialog() {
         { preventScrollReset: true },
       );
       showSuccessNotification(
-        <>
-          "{variables.parameters?.path.service}" has been successfully updated.
-        </>,
+        <>"{variables.parameters?.path.service}" was updated.</>,
       );
     },
   });
@@ -134,10 +132,8 @@ export function EditRetentionDialog() {
           </p>
           <div className="flex flex-col gap-2 text-sm text-muted">
             <Callout intent="warning" className="mt-2">
-              Any changes made here are{' '}
-              <span className="font-semibold">temporary</span> and remain in
-              effect only until the service is next discovered and registered.
-              Use the SDK to configure retention periods permanently.
+              <span className="font-semibold">Temporary:</span> registering the
+              service again resets this. To keep it, set it in the SDK.
             </Callout>
           </div>
           <Form

@@ -121,8 +121,7 @@ export function createSystemHealthMonitor(
         tracked.invocationIssues = [];
         tracked.queryHealth = issueQueue.add({
           severity: 'high',
-          label:
-            'Cannot retrieve invocation data — some dashboard features may not work as expected',
+          label: 'Couldn’t load invocation data. Some pages may not work.',
           details: toRestateError(state.error),
         });
       } else if (state.status === 'success' && tracked.queryHealth) {

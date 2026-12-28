@@ -20,10 +20,9 @@ export function DeploymentProtocolCheck() {
     max_protocol_version < MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION
   ) {
     return (
-      <Callout intent="warning" title="Outdated SDK Version" className="mt-2">
-        This deployment uses an older SDK version (Service Protocol{' '}
-        {max_protocol_version}) that upcoming releases won’t support. To avoid
-        service interruption, upgrade to the latest Restate SDK and register
+      <Callout intent="warning" title="Outdated SDK version" className="mt-2">
+        Upcoming Restate releases won’t support this SDK version (service
+        protocol {max_protocol_version}). Upgrade to the latest SDK and register
         this deployment again.{' '}
         <Link
           href="https://docs.restate.dev/services/versioning#manual-versioning"

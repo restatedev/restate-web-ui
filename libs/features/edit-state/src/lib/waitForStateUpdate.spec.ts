@@ -53,7 +53,7 @@ describe('waitForStateUpdate', () => {
 
     const result = waitForStateUpdate(refetch, 'v1', { Status: '"done"' });
     const assertion = expect(result).rejects.toThrow(
-      'so the mutation was discarded',
+      'so your change was discarded',
     );
     await vi.runAllTimersAsync();
 

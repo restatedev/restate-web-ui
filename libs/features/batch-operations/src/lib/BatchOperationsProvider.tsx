@@ -208,19 +208,13 @@ export function BatchOperationsProvider({
                     {formatPlurals(successful, {
                       one: 'invocation',
                       other: 'invocations',
-                    })}{' '}
-                    successfully
-                    {failed > 0 ? (
+                    })}
+                    .
+                    {failed > 0 && (
                       <>
-                        , while <span className="font-medium">{failed}</span>{' '}
-                        {formatPlurals(failed, {
-                          one: 'has',
-                          other: 'have',
-                        })}{' '}
-                        failed.
+                        {' '}
+                        <span className="font-medium">{failed}</span> failed.
                       </>
-                    ) : (
-                      '.'
                     )}
                   </span>
                 )}

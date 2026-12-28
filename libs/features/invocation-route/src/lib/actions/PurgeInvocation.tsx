@@ -40,7 +40,7 @@ export const PurgeInvocation = withConfirmation({
     const id = String(formData.get('invocation-id'));
     return (
       <>
-        Failed to purge <InvocationActionId value={id} />
+        Couldn’t purge <InvocationActionId value={id} />
       </>
     );
   },
@@ -61,7 +61,7 @@ export const PurgeInvocation = withConfirmation({
     });
   },
 
-  title: 'Purge Invocation',
+  title: 'Purge invocation',
   description: <p>Are you sure you want to purge this invocation?</p>,
   iconClassName: 'text-danger-subtle',
   icon: IconName.Trash,
@@ -92,7 +92,7 @@ export const PurgeInvocation = withConfirmation({
     }
     showSuccessNotification(
       <>
-        <InvocationActionId value={id} /> has been successfully purged.
+        <InvocationActionId value={id} /> was purged.
       </>,
     );
   },

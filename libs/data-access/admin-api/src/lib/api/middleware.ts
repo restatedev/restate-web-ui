@@ -98,7 +98,7 @@ const errorMiddleware: Middleware = {
         );
       }
       throw new RestateError(
-        body || 'An unexpected error occurred. Please try again later.',
+        body || 'An unexpected error occurred. Try again later.',
         undefined,
         undefined,
         undefined,

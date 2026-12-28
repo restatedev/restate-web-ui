@@ -37,7 +37,7 @@ export const KillInvocation = withConfirmation({
     const id = String(formData.get('invocation-id'));
     return (
       <>
-        Failed to kill <InvocationActionId value={id} />
+        Couldn’t kill <InvocationActionId value={id} />
       </>
     );
   },
@@ -58,7 +58,7 @@ export const KillInvocation = withConfirmation({
     });
   },
 
-  title: 'Kill Invocation',
+  title: 'Kill invocation',
   icon: IconName.Kill,
   iconClassName: 'text-danger-subtle',
   description: <p>Are you sure you want to kill this invocation?</p>,
@@ -75,7 +75,7 @@ export const KillInvocation = withConfirmation({
     const id = String(variables.parameters?.path.invocation_id);
     showSuccessNotification(
       <>
-        <InvocationActionId value={id} /> has been successfully killed.
+        <InvocationActionId value={id} /> was killed.
       </>,
     );
   },

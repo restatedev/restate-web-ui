@@ -343,7 +343,7 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
                     icon={IconName.Invocation}
                     title={
                       error
-                        ? 'Could not load invocations'
+                        ? 'Couldn’t load invocations'
                         : 'No invocations found'
                     }
                     description={

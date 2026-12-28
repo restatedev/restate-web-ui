@@ -97,7 +97,7 @@ describe('healthFailureToError', () => {
     ],
     [
       { kind: 'unreachable', offline: false } as const,
-      'Cannot reach your Restate server. This could be a network issue. Check your connection or browser.',
+      'Couldn’t reach your Restate server. Check your network connection.',
     ],
     [
       { kind: 'unreachable', offline: true } as const,

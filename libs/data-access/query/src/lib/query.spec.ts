@@ -214,7 +214,7 @@ describe('query errors', () => {
     expect(await send(`/services/Cart/keys/a/state`)).toEqual({
       status: 502,
       message:
-        'Could not read the error message in the response: GET http://localhost:9070/query',
+        'Couldn’t read the error message in the response: GET http://localhost:9070/query',
     });
   });
 

@@ -752,7 +752,7 @@ export async function query(req: Request) {
       return errorResponse(
         error.response.status,
         message ||
-          `${sentNoMessage ? 'The server sent no error message' : 'Could not read the error message in the response'}: ${error.request.method} ${error.request.url}`,
+          `${sentNoMessage ? 'The server sent no error message' : 'Couldn’t read the error message in the response'}: ${error.request.method} ${error.request.url}`,
         code,
       );
     } else if (error instanceof DOMException && error.name === 'AbortError') {

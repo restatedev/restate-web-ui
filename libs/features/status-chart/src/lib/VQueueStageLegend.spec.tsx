@@ -53,7 +53,7 @@ describe('VQueueStageLegend', () => {
     ).toBe('CompletedUnavailable');
     expect(screen.queryByRole('link', { name: 'Completed: 0' })).toBeNull();
     expect(
-      screen.getByText('Could not load the completed breakdown.'),
+      screen.getByText('Couldn’t load the completed breakdown.'),
     ).toBeTruthy();
   });
   it('omits metrics when the stage counts are partial', () => {

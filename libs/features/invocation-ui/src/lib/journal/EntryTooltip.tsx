@@ -175,8 +175,8 @@ function EntryContent({
                           size="sm"
                         />
                         {mode === 'paused'
-                          ? 'Paused!'
-                          : 'Completion not detected!'}
+                          ? 'Paused'
+                          : 'No completion recorded'}
                       </span>
                     ) : (
                       <>
