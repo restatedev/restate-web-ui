@@ -880,7 +880,6 @@
   }
 }
 
-/* Paragraphs and bullet lists inside help text: tooltips, callouts, empty states. */
 @utility prose-compact {
   & > :where(p, ul, ol):not(:first-child) {
     margin-top: 0.5rem;

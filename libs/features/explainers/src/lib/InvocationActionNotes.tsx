@@ -58,14 +58,17 @@ export function PurgeNotes() {
   );
 }
 
-export function RestartNotes({ children }: PropsWithChildren) {
+export function RestartNotes({
+  children,
+  section = 'restart-as-new',
+}: PropsWithChildren<{ section?: 'restart-as-new' | 'restart-from-prefix' }>) {
   return (
     <>
       <ul>
         {children}
         <li>Leaves the original unchanged.</li>
       </ul>
-      <LearnMore href={`${DOCS}#restart-as-new`} intent="info" />
+      <LearnMore href={`${DOCS}#${section}`} intent="info" />
     </>
   );
 }

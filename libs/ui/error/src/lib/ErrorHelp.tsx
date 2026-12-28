@@ -14,7 +14,6 @@ const COMPONENTS: Components = {
   ),
 };
 
-/** The Markdown `help` of an error code, with links that open the docs in a new tab. */
 export function ErrorHelp({ children }: { children?: string }) {
   return <Markdown components={COMPONENTS}>{children}</Markdown>;
 }

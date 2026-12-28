@@ -307,7 +307,7 @@ function RestartInvocationContent() {
 
 function RestartAlert() {
   return (
-    <RestartNotes>
+    <RestartNotes section="restart-from-prefix">
       <li>
         Creates a new invocation with a <strong>different ID</strong> and the
         journal up to the selected action.
