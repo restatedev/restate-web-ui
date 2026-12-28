@@ -1,7 +1,6 @@
 import {
   TERMINAL_INVOCATION_STATUSES,
   type components,
-  type JournalEntryV2,
   type operations,
   type VqueueEntryStage,
   type VqueueSnapshot,
@@ -2679,27 +2678,29 @@ export function useRestartWorkflowAsNew(
       const data = await queryClient.ensureQueryData(
         getInvocationV2AdminApi(baseUrl, invocationId, true),
       );
-      const payloadData = await queryClient.ensureQueryData(
-        adminApi(
-          'query',
-          '/query/invocations/{invocationId}/journal/{entryIndex}/payloads',
-          'get',
-          {
-            baseUrl,
-            parameters: { path: { invocationId, entryIndex: 0 } },
-          },
-        ),
-      );
-      const inputEntry = data?.journal?.entries?.find(
-        (entry) => entry.type === 'Input',
-      ) as Extract<JournalEntryV2, { type?: 'Input'; category?: 'command' }>;
-      if (!inputEntry || !payloadData) {
-        throw new RestateError(
-          'The invocation cannot be restarted because the input is not available. In order to restart an invocation, the journal must be available in order to read the input again. Journal can be retained after completion by enabling journal retention.',
-        );
-      }
-      const body = payloadData.parameters;
-      const headers = payloadData.headers;
+      const payloadData = await queryClient
+        .ensureQueryData(
+          adminApi(
+            'query',
+            '/query/invocations/{invocationId}/journal/{entryIndex}/payloads',
+            'get',
+            {
+              baseUrl,
+              parameters: { path: { invocationId, entryIndex: 0 } },
+            },
+          ),
+        )
+        .catch((error: unknown) => {
+          if (error instanceof RestateError && error.status === 404) {
+            throw new Error(
+              'This workflow run cannot be restarted because its input is no longer stored. To keep the input of future runs longer, increase the journal and workflow retention of the service.',
+              { cause: error },
+            );
+          }
+          throw error;
+        });
+      const body = payloadData?.parameters;
+      const headers = payloadData?.headers;
 
       const scope = data?.scope;
       const targetPath = [

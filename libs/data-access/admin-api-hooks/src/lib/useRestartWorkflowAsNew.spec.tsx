@@ -1,11 +1,13 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RestateError } from '@restate/util-errors';
 import type { PropsWithChildren } from 'react';
 import { useRestartWorkflowAsNew } from './hooks';
 
-const { getAuthToken, invocation } = vi.hoisted(() => ({
+const { getAuthToken, invocation, input } = vi.hoisted(() => ({
   getAuthToken: vi.fn<() => string | undefined>(),
   invocation: { scope: undefined as string | undefined },
+  input: { error: undefined as Error | undefined },
 }));
 
 vi.mock('@restate/util-api-config', () => ({ getAuthToken }));
@@ -22,23 +24,28 @@ vi.mock('@restate/data-access-admin-api', () => ({
   useAdminBaseUrl: () => 'http://localhost:9070',
   adminApi: (_type: string, path: string) => ({
     queryKey: [path],
-    queryFn: () =>
-      path === '/query/v2/invocations/{invocationId}'
-        ? {
-            target_service_name: 'Checkout',
-            target_handler_name: 'run',
-            scope: invocation.scope,
-            journal: { entries: [{ type: 'Input', category: 'command' }] },
-          }
-        : {
-            parameters: 'eyJhIjoxfQ==',
-            headers: [
-              { key: 'content-type', value: 'application/json' },
-              { key: 'authorization', value: 'Bearer journal' },
-              { key: 'x-forwarded-for', value: '10.0.0.1' },
-              { key: 'x-restate-id', value: 'inv_old' },
-            ],
-          },
+    queryFn: () => {
+      if (path === '/query/v2/invocations/{invocationId}') {
+        return {
+          target_service_name: 'Checkout',
+          target_handler_name: 'run',
+          scope: invocation.scope,
+          journal: { entries: [{ type: 'Input', category: 'command' }] },
+        };
+      }
+      if (input.error) {
+        throw input.error;
+      }
+      return {
+        parameters: 'eyJhIjoxfQ==',
+        headers: [
+          { key: 'content-type', value: 'application/json' },
+          { key: 'authorization', value: 'Bearer journal' },
+          { key: 'x-forwarded-for', value: '10.0.0.1' },
+          { key: 'x-restate-id', value: 'inv_old' },
+        ],
+      };
+    },
   }),
 }));
 
@@ -55,6 +62,7 @@ describe('useRestartWorkflowAsNew', () => {
     vi.stubGlobal('fetch', fetchMock);
     getAuthToken.mockReset();
     invocation.scope = undefined;
+    input.error = undefined;
   });
 
   afterEach(() => {
@@ -134,4 +142,23 @@ describe('useRestartWorkflowAsNew', () => {
       ['content-type', 'application/json'],
     ]);
   });
+
+  it.each([
+    [404, /its input is no longer stored/],
+    [500, /^Query failed$/],
+  ])(
+    'explains a missing input and passes on other errors (%i)',
+    async (status, message) => {
+      input.error = new RestateError(
+        'Query failed',
+        undefined,
+        undefined,
+        undefined,
+        status,
+      );
+
+      await expect(restartUrl('wf-2')).rejects.toThrow(message);
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
 });
