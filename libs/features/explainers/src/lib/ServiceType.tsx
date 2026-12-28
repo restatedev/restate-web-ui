@@ -29,9 +29,9 @@ const DESCRIPTIONS: Record<ServiceType, ReactNode> = {
         Execution.
       </p>
       <ul>
-        <li>Keeps key/value state across requests</li>
-        <li>Allows one writer per key at a time</li>
-        <li>Runs reads and different keys concurrently</li>
+        <li>Keep key/value state across requests</li>
+        <li>Allow one writer per key at a time</li>
+        <li>Run reads and different keys concurrently</li>
       </ul>
     </>
   ),

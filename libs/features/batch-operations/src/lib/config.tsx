@@ -157,8 +157,8 @@ export const OPERATION_CONFIG: Record<OperationType, OperationConfig> = {
     alertContent: (
       <RestartNotes>
         <li>
-          Creates a new invocation for each one, with the same input and a{' '}
-          <strong>different ID</strong>.
+          Creates a new invocation for each one except workflows, with the same
+          input and a <strong>different ID</strong>.
         </li>
       </RestartNotes>
     ),
