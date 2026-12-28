@@ -78,7 +78,19 @@ function serve(server: Server) {
       return server.vqueueStatus ? [server.vqueueStatus] : [];
     }
     if (/from sys_journal_events where/i.test(statement)) {
-      return server.events;
+      const events = server.events.toSorted((a, b) =>
+        String(a['appended_at']).localeCompare(String(b['appended_at'])),
+      );
+      const since = /AND appended_at >= '([^']+)'/.exec(statement)?.[1];
+      if (!since) return events;
+      return [
+        ...events.filter((event) => String(event['appended_at']) >= since),
+        {
+          total: events.filter(({ event_type }) =>
+            statement.includes(`'${event_type}'`),
+          ).length,
+        },
+      ];
     }
     return [];
   };
@@ -107,6 +119,9 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
     return first;
   }
 
+  const eventQueries = () =>
+    sql.filter((statement) => statement.includes('FROM sys_journal_events '));
+
   async function expectSameAsFullFetch(text: string) {
     clearJournalCache();
     expect(withoutDuration(text)).toBe(withoutDuration((await poll()).text));
@@ -117,7 +132,7 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
   const count = (table: RegExp) =>
     sql.filter((statement) => table.test(statement)).length;
 
-  it('fetches only the rows after the last known one and all supported events', async () => {
+  it('fetches only the rows and events from the last known one on', async () => {
     const server: Server = {
       invocation: invocationRow(),
       rows: [input(), run(1, 1)],
@@ -131,7 +146,7 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
       .toMatchInlineSnapshot(`
       [
         "SELECT id, index, appended_at, entry_type, name, raw_length, entry_lite_json,  version, completed, sleep_wakeup_at, invoked_id, invoked_target, promise_name FROM sys_journal WHERE id = 'inv-a' AND index >= 1 ORDER BY index",
-        "SELECT after_journal_entry_index, appended_at, event_type, event_json FROM sys_journal_events WHERE id = 'inv-a' AND event_type IN ('Paused', 'TransientError', 'Suspended') ORDER BY appended_at",
+        "SELECT after_journal_entry_index, appended_at, event_type, event_json, NULL AS total FROM sys_journal_events WHERE id = 'inv-a' AND event_type IN ('Paused', 'TransientError', 'Suspended') AND appended_at >= '2026-01-01T00:00:05.000Z' UNION ALL SELECT NULL, NULL, NULL, NULL, count(*) FROM sys_journal_events WHERE id = 'inv-a' AND event_type IN ('Paused', 'TransientError', 'Suspended') ORDER BY appended_at",
       ]
     `);
     expect(JSON.parse(text).journal.entries).toContainEqual(
@@ -285,6 +300,142 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
     expect(count(/FROM sys_vqueue_entry_status/)).toBe(1);
     expect(count(/from sys_journal_events/i)).toBe(1);
     await expectSameAsFullFetch(text);
+  });
+
+  describe('events', () => {
+    const TAIL_EVENTS = expect.stringContaining('AND appended_at >=');
+    const ALL_EVENTS = expect.not.stringContaining('AND appended_at >=');
+    const errors = (text: string) =>
+      (
+        JSON.parse(text).journal.entries as {
+          type?: string;
+          message?: string;
+        }[]
+      ).filter(({ type }) => type === 'Event: TransientError').length;
+
+    it.each<[string, (server: Server) => void, number]>([
+      ['nothing new', () => undefined, 2],
+      ['a new event', (s) => s.events.push(failure(6)), 3],
+      [
+        'another event at the last known time',
+        (s) => s.events.push({ ...failure(5), after_journal_entry_index: 2 }),
+        3,
+      ],
+      [
+        'the same event again at the last known time',
+        (s) => s.events.push(failure(5)),
+        3,
+      ],
+    ])('reads only the last ones with %s', async (_, change, total) => {
+      const server: Server = {
+        invocation: invocationRow(),
+        rows: [input(), run(1, 1)],
+        events: [failure(4), failure(5)],
+      };
+      await start(server);
+      change(server);
+      const { text } = await poll();
+
+      expect(errors(text)).toBe(total);
+      expect(eventQueries()).toEqual([TAIL_EVENTS]);
+      await expectSameAsFullFetch(text);
+    });
+
+    it.each<[string, (server: Server) => void, number]>([
+      [
+        'an event came with an earlier time, after the clock went back',
+        (s) => s.events.push(failure(3)),
+        3,
+      ],
+      ['an older event is gone', (s) => s.events.shift(), 1],
+      ['all events are gone', (s) => (s.events = []), 0],
+      [
+        'the invocation was recreated under the same id',
+        (s) => {
+          s.invocation = invocationRow({ created_at: at(40) });
+          s.events = [failure(41), failure(42)];
+        },
+        2,
+      ],
+    ])('reads all of them when %s', async (_, change, total) => {
+      const server: Server = {
+        invocation: invocationRow(),
+        rows: [input(), run(1, 1)],
+        events: [failure(4), failure(5)],
+      };
+      await start(server);
+      change(server);
+      const { text } = await poll();
+
+      expect(errors(text)).toBe(total);
+      expect(eventQueries()).toEqual([TAIL_EVENTS, ALL_EVENTS]);
+      await expectSameAsFullFetch(text);
+    });
+
+    it('stays equal to a full read over many refreshes with a jumping clock', async () => {
+      const server: Server = {
+        invocation: invocationRow(),
+        rows: [input(), run(1, 1)],
+        events: [],
+      };
+      await start(server);
+      for (const second of [9, 9, 10, 4, 5, 10, 11, 11, 11, 2, 12, 13]) {
+        server.events.push(failure(second));
+        const { text } = await poll();
+        const cached = getCachedJournal(
+          journalCacheKey('http://query.test', 'inv-a'),
+        );
+        expect(cached?.events).toEqual(
+          server.events.toSorted((a, b) =>
+            String(a['appended_at']).localeCompare(String(b['appended_at'])),
+          ),
+        );
+        expect(errors(text)).toBe(server.events.length);
+      }
+    });
+
+    it('continues from the last good refresh after a failed one', async () => {
+      const server: Server = {
+        invocation: invocationRow(),
+        rows: [input(), run(1, 1)],
+        events: [failure(4), failure(5)],
+      };
+      await start(server);
+      server.events.push(failure(6));
+      setResponder((statement) => {
+        if (statement.includes('FROM sys_journal_events ')) {
+          throw new Error('connection lost');
+        }
+        return serve(server)(statement);
+      });
+      await poll().catch(() => undefined);
+      setResponder(serve(server));
+      server.events.push(failure(7));
+      sql.length = 0;
+      const { text } = await poll();
+
+      expect(eventQueries()).toEqual([
+        expect.stringContaining(`AND appended_at >= '${at(5)}'`),
+      ]);
+      expect(errors(text)).toBe(4);
+      await expectSameAsFullFetch(text);
+    });
+
+    it('keeps the events of two invocations apart', async () => {
+      const server: Server = {
+        invocation: invocationRow(),
+        rows: [input(), run(1, 1)],
+        events: [failure(4), failure(5)],
+      };
+      await start(server);
+      await get('/v2/invocations/inv-b');
+      await poll();
+
+      expect(eventQueries()).toEqual([
+        expect.stringMatching(/WHERE id = 'inv-b' (?!.*appended_at >=)/),
+        TAIL_EVENTS,
+      ]);
+    });
   });
 
   it('skips the tail for a minute after a fallback', async () => {

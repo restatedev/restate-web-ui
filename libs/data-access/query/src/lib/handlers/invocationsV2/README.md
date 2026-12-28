@@ -463,6 +463,8 @@ All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists ar
 | `POST /query/invocations/statuses` | Narrow `sys_invocation WHERE id IN (...)` `‖` the same entry-status lookup            |
 | `GET /query/v2/invocations/:id`    | `sys_invocation` `‖` `sys_journal` `‖` `sys_journal_events` `‖` entry status          |
 
+While a call runs, a refresh of its journal reads only what is new: entries from the last known `index` on, and events from the last known `appended_at` on together with the number of all its events. The new events replace the held ones of that same time, so events that share a timestamp are neither lost nor doubled. When the held events then don't add up to the server's number, for example because the server's clock went back, all events are read again. `journalCache.ts` holds both parts.
+
 ## Performance rules
 
 - Use `sys_invocation` only after IDs are known.

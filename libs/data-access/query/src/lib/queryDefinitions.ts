@@ -133,7 +133,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Load an invocation’s journal events (errors, pauses, lifecycle) for the journal timeline.',
     shape:
-      "SELECT <event columns> FROM sys_journal_events WHERE id = ? AND event_type IN ('Paused', 'TransientError', 'Suspended') ORDER BY appended_at",
+      "SELECT <event columns> FROM sys_journal_events WHERE id = ? AND event_type IN ('Paused', 'TransientError', 'Suspended') [AND appended_at >= <last known event> UNION ALL SELECT count(*) FROM sys_journal_events WHERE id = ? AND event_type IN (…)] ORDER BY appended_at",
     tables: ['sys_journal_events'],
   },
   'invocations/paused-error': {
