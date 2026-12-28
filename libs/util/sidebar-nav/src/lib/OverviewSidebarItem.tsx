@@ -134,7 +134,7 @@ function OverviewRecentLabel({ recent }: { recent: OverviewRecent }) {
       }
     >
       <span className="flex min-w-0 flex-auto items-center gap-1">
-        <span className="min-w-0 truncate">{recent.service}</span>
+        <span className="min-w-0 flex-1 truncate">{recent.service}</span>
         {recent.handler && (
           <>
             <span className="shrink-0 text-subtle">/</span>
@@ -208,7 +208,7 @@ export function OverviewSidebarItem({
     loc.searchParams.get('view') === 'deployments';
 
   const visibleRecent = current ?? recent;
-  const recentSubItems: SidebarSubItem[] = visibleRecent
+  const extraSubItems: SidebarSubItem[] = visibleRecent
     ? [
         {
           href:
@@ -254,6 +254,7 @@ export function OverviewSidebarItem({
       label="Overview"
       preserveSearchParams={preserveSearchParams}
       disabled={disabled}
+      extraSubItems={extraSubItems}
       subItems={[
         {
           href: servicesHref,
@@ -266,7 +267,6 @@ export function OverviewSidebarItem({
             ),
           },
         },
-        ...(visibleRecent?.type === 'service' ? recentSubItems : []),
         {
           href: deploymentsHref,
           label: 'Deployments',
@@ -279,7 +279,6 @@ export function OverviewSidebarItem({
             preserveSearchParams: true,
           },
         },
-        ...(visibleRecent?.type === 'deployment' ? recentSubItems : []),
         ...subItems,
       ]}
     />

@@ -162,7 +162,6 @@ for (const { type, serviceType, tab, column } of [
   test(`the ${tab} tab of a service keeps the tabs, the table and Status in place`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 1342, height: 900 });
     await mockObjectServer(page, 'acme.Cart', type);
     await page.route(
       ({ pathname }) => pathname === '/services/acme.Cart',
@@ -184,19 +183,22 @@ for (const { type, serviceType, tab, column } of [
           }),
         ),
       );
-    await page.goto('/ui/services/acme.Cart');
-    await expect(
-      page.getByRole('columnheader', { name: /^Invocation\b/ }),
-    ).toBeVisible({ timeout: 15000 });
-    await expect(
-      page.getByRole('complementary', { name: 'Filters' }),
-    ).toBeVisible();
-    await expect(page.getByRole('tab', { name: tab })).toBeVisible();
-    const before = await positions();
-    await page.getByRole('tab', { name: tab }).click();
-    await expect(
-      page.getByRole('columnheader', { name: column }),
-    ).toBeVisible();
-    await expect.poll(positions).toEqual(before);
+    for (const width of [1342, 960, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/ui/services/acme.Cart');
+      await expect(
+        page.getByRole('columnheader', { name: /^Invocation\b/ }),
+      ).toBeVisible({ timeout: 15000 });
+      await expect(
+        page.getByRole('complementary', { name: 'Filters' }),
+      ).toBeVisible();
+      await expect(page.getByRole('tab', { name: tab })).toBeVisible();
+      const before = await positions();
+      await page.getByRole('tab', { name: tab }).click();
+      await expect(
+        page.getByRole('columnheader', { name: column }),
+      ).toBeVisible();
+      await expect.poll(positions).toEqual(before);
+    }
   });
 }

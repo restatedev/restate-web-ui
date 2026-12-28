@@ -149,7 +149,7 @@ const styles = tv({
       true: {
         root: 'min-h-dvh',
         tabsToolbarSlot:
-          'min-h-9.5 pointer-coarse:min-h-12 md:[&>[data-cp-toolbar=search]]:pb-1',
+          'min-h-9.5 pointer-coarse:min-h-12 md:[&>[data-cp-toolbar=search]]:flex-nowrap md:[&>[data-cp-toolbar=search]]:pb-1',
         tabsWrapper:
           '@container/detail-tabs max-md:gap-x-1 max-md:has-[[data-cp-toolbar=actions]]:flex-nowrap max-md:has-[[data-cp-toolbar=actions]]:items-end',
       },
