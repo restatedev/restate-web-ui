@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { UI_ERROR_CODES } from '@restate/util-errors';
 import * as convertJournalModule from '../../../convertJournalV2.js';
 import {
   clearJournalCache,
@@ -6,7 +7,12 @@ import {
   journalCacheKey,
 } from '../../journalCache.js';
 import {
+  invocationJournalQuery,
+  type InvocationJournal,
+} from '../../getInvocationJournalV2.js';
+import {
   createInvocationV2QueryTestHarness,
+  createTestContext,
   rawInvocation,
 } from './testUtils.js';
 
@@ -84,20 +90,30 @@ function serve(server: Server) {
   };
 }
 
-const withoutDuration = (body: string) =>
-  body.replace(/"duration":"[^"]*",?/, '');
+const withoutDuration = ({ duration: _duration, ...data }: InvocationJournal) =>
+  data;
+
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    Object.values(value).forEach(deepFreeze);
+  }
+  return value;
+}
 const TAIL = expect.stringContaining('AND index >=');
 const FULL = expect.stringContaining("WHERE id = 'inv-a' ORDER BY index");
 
-describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
-  const { sql, get, setResponder } = createInvocationV2QueryTestHarness();
+describe('invocationJournalQuery incremental polling', () => {
+  const { sql, setResponder } = createInvocationV2QueryTestHarness();
   const convertJournalV2 = vi.mocked(convertJournalModule.convertJournalV2);
 
-  async function poll() {
-    const response = await get('/v2/invocations/inv-a');
-    const text = await response.text();
-    return { status: response.status, text };
-  }
+  const poll = async () =>
+    deepFreeze(
+      await invocationJournalQuery.fn(createTestContext(), {
+        invocationId: 'inv-a',
+        withVqueueSnapshot: true,
+      }),
+    );
 
   async function start(server: Server) {
     setResponder(serve(server));
@@ -107,9 +123,9 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
     return first;
   }
 
-  async function expectSameAsFullFetch(text: string) {
+  async function expectSameAsFullFetch(data: InvocationJournal) {
     clearJournalCache();
-    expect(withoutDuration(text)).toBe(withoutDuration((await poll()).text));
+    expect(withoutDuration(data)).toEqual(withoutDuration(await poll()));
   }
 
   const journalQueries = () =>
@@ -125,7 +141,7 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
     };
     await start(server);
     server.rows.push(runDone(2, 1));
-    const { text } = await poll();
+    const data = await poll();
 
     expect(sql.filter((statement) => /sys_journal(_events)? /i.test(statement)))
       .toMatchInlineSnapshot(`
@@ -134,14 +150,14 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
         "SELECT after_journal_entry_index, appended_at, event_type, event_json FROM sys_journal_events WHERE id = 'inv-a' AND event_type IN ('Paused', 'TransientError', 'Suspended') ORDER BY appended_at",
       ]
     `);
-    expect(JSON.parse(text).journal.entries).toContainEqual(
+    expect(data.journal?.entries).toContainEqual(
       expect.objectContaining({
         index: 1,
         isPending: false,
         completionIndex: 2,
       }),
     );
-    await expectSameAsFullFetch(text);
+    await expectSameAsFullFetch(data);
   });
 
   it('ignores tracing events before assigning indices and caching the journal', async () => {
@@ -161,8 +177,8 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
       ],
     };
 
-    const { text } = await start(server);
-    const entries = JSON.parse(text).journal.entries;
+    const data = await start(server);
+    const entries = data.journal?.entries;
     expect(entries).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ type: 'Run', index: 1, completionIndex: 2 }),
@@ -180,7 +196,7 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
     server.events.push(trace('UnknownEvent'));
     const next = await poll();
     expect(convertJournalV2).not.toHaveBeenCalled();
-    expect(JSON.parse(next.text).journal.entries).toEqual(entries);
+    expect(next.journal?.entries).toEqual(entries);
   });
 
   it('reuses the converted entries when nothing changed', async () => {
@@ -192,9 +208,35 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
     const second = await poll();
 
     expect(convertJournalV2).not.toHaveBeenCalled();
-    expect(JSON.parse(second.text).journal).toEqual(
-      JSON.parse(first.text).journal,
-    );
+    expect(second.journal?.entries).toBe(first.journal?.entries);
+  });
+
+  it('keeps the entries that did not change', async () => {
+    const server: Server = {
+      invocation: invocationRow(),
+      rows: [
+        input(),
+        run(1, 1),
+        row(2, 'Notification: Run', {
+          Notification: {
+            ty: { Completion: 'Run' },
+            id: { CompletionId: 1 },
+            result: { Failure: { code: 500, message: 'boom' } },
+          },
+        }),
+      ],
+      events: [],
+    };
+    const find = ({ journal }: InvocationJournal, index: number) =>
+      journal?.entries.find((entry) => entry.index === index);
+    const first = await start(server);
+    server.rows.push(run(3, 2));
+    const second = await poll();
+
+    expect(find(second, 3)).toMatchObject({ type: 'Run' });
+    expect(find(second, 0)).toBe(find(first, 0));
+    expect(find(second, 1)).toMatchObject({ error: { message: 'boom' } });
+    expect(find(second, 1)).toBe(find(first, 1));
   });
 
   it.each<[string, (server: Server) => void]>([
@@ -226,11 +268,11 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
     };
     await start(server);
     change(server);
-    const { text } = await poll();
+    const data = await poll();
 
     expect(convertJournalV2).toHaveBeenCalled();
     expect(journalQueries()).toEqual([TAIL]);
-    await expectSameAsFullFetch(text);
+    await expectSameAsFullFetch(data);
   });
 
   it.each<[string, (server: Server) => void]>([
@@ -278,13 +320,13 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
     };
     await start(server);
     change(server);
-    const { text } = await poll();
+    const data = await poll();
 
     expect(journalQueries()).toEqual([TAIL, FULL]);
     expect(count(/FROM sys_invocation/)).toBe(1);
     expect(count(/FROM sys_vqueue_entry_status/)).toBe(1);
     expect(count(/from sys_journal_events/i)).toBe(1);
-    await expectSameAsFullFetch(text);
+    await expectSameAsFullFetch(data);
   });
 
   it('skips the tail for a minute after a fallback', async () => {
@@ -329,7 +371,7 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
     );
     server.rows.push(runDone(3, 1));
 
-    await expectSameAsFullFetch((await poll()).text);
+    await expectSameAsFullFetch(await poll());
   });
 
   it('serves overlapping polls from the same cached journal', async () => {
@@ -344,8 +386,8 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
     const c = await poll();
 
     expect(journalQueries()).toEqual([TAIL, TAIL, TAIL]);
-    expect(withoutDuration(b.text)).toBe(withoutDuration(a.text));
-    await expectSameAsFullFetch(c.text);
+    expect(withoutDuration(b)).toEqual(withoutDuration(a));
+    await expectSameAsFullFetch(c);
   });
 
   it('fetches in full again once the invocation was gone or completed', async () => {
@@ -356,7 +398,10 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
     };
     await start(server);
     server.invocation = undefined;
-    expect((await poll()).status).toBe(404);
+    await expect(poll()).rejects.toMatchObject({
+      status: 404,
+      restateCode: UI_ERROR_CODES.invocationNotFound,
+    });
     server.invocation = invocationRow();
     await poll();
     server.invocation = invocationRow({
@@ -403,21 +448,18 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
     const getInvocationOutput = row(1, 'Command: GetInvocationOutput', {
       Command: { GetInvocationOutput: {} },
     });
-    const isComplete = async () =>
-      JSON.parse((await poll()).text).journal.isComplete;
+    const isComplete = async () => (await poll()).journal?.isComplete;
 
     it('counts rows that have no entry in the response', async () => {
-      const { text } = await start({
+      const data = await start({
         invocation: completed(3),
         rows: [input(), getInvocationOutput, output(2)],
         events: [],
       });
-      const { entries, isComplete } = JSON.parse(text).journal;
+      const { entries = [], isComplete } = data.journal ?? {};
 
       expect(
-        entries.filter(
-          ({ category }: { category?: string }) => category === 'command',
-        ),
+        entries.filter(({ category }) => category === 'command'),
       ).toHaveLength(2);
       expect(isComplete).toBe(true);
     });
@@ -465,7 +507,7 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
     });
 
     it('is true for a V1 journal, whose commands the server does not count', async () => {
-      const { text } = await start({
+      const data = await start({
         invocation: { ...completed(2), journal_commands_size: 1 },
         rows: [
           { ...input(), entry_type: 'Input', version: 1 },
@@ -474,7 +516,7 @@ describe('GET /query/v2/invocations/:invocationId incremental polling', () => {
         events: [],
       });
 
-      expect(JSON.parse(text).journal.isComplete).toBe(true);
+      expect(data.journal?.isComplete).toBe(true);
     });
   });
 });

@@ -25,7 +25,6 @@ export { getVirtualObjectLock } from './getVirtualObjectLock.js';
 export { getVirtualObjectInbox } from './getVirtualObjectInbox.js';
 export { getVirtualObjectInvocations } from './getVirtualObjectInvocations.js';
 export { getVirtualObjectStats } from './getVirtualObjectStats.js';
-export { getInvocationJournalV2 } from './getInvocationJournalV2.js';
 export { getState } from './getState.js';
 export { queryState } from './queryState.js';
 export {

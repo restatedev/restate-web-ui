@@ -2,7 +2,12 @@ export { selectedIdBatches } from './lib/handlers/getInvocationIds.js';
 export {
   createQueryContext,
   type QueryContext,
+  type UiQuery,
 } from './lib/handlers/shared.js';
+export {
+  invocationJournalQuery,
+  type InvocationJournal,
+} from './lib/handlers/getInvocationJournalV2.js';
 export { query, routes } from './lib/query.js';
 export { toQueryError } from './lib/queryErrors.js';
 export { resolveRelativeDateFilters } from './lib/convertFilters.js';

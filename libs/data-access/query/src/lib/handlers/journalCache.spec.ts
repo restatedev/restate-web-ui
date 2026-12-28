@@ -13,10 +13,16 @@ import {
 
 function journalOfBytes(bytes: number) {
   return {
-    rows: [],
+    rows: [
+      {
+        index: 0,
+        entry_type: 'Command: Run' as const,
+        entry_lite_json: 'x'.repeat(bytes - 256),
+      },
+    ],
     events: [],
     entriesKey: '',
-    entriesJson: 'x'.repeat(bytes),
+    entries: [],
   };
 }
 
@@ -38,7 +44,7 @@ describe('journalCache', () => {
     expect(appendJournalRows([row(0)], [row(0), row(1, 1)])).toBeUndefined();
   });
 
-  it('estimates rows, events and the entries JSON', () => {
+  it('estimates rows and events', () => {
     expect(
       estimateJournalBytes({
         rows: [
@@ -47,9 +53,9 @@ describe('journalCache', () => {
         ],
         events: [{ event_json: 'abc' }],
         entriesKey: '',
-        entriesJson: '[1]',
+        entries: [],
       }),
-    ).toBe(3 + 256 * 2 + 2 + 128 + 3);
+    ).toBe(256 * 2 + 2 + 128 + 3);
   });
 
   it('evicts the least recently stored journals over the byte budget', () => {
@@ -65,7 +71,7 @@ describe('journalCache', () => {
   });
 
   it('does not keep a journal that alone exceeds the budget', () => {
-    setCachedJournal('a', journalOfBytes(10));
+    setCachedJournal('a', journalOfBytes(300));
     setCachedJournal('big', journalOfBytes(MAX_CACHED_JOURNAL_BYTES + 1));
 
     expect(getCachedJournal('big')).toBeUndefined();
@@ -74,8 +80,8 @@ describe('journalCache', () => {
 
   it('drops journals nobody polled for a while', () => {
     vi.useFakeTimers();
-    setCachedJournal('a', journalOfBytes(10));
-    setCachedJournal('b', journalOfBytes(10));
+    setCachedJournal('a', journalOfBytes(300));
+    setCachedJournal('b', journalOfBytes(300));
     vi.advanceTimersByTime(CACHED_JOURNAL_IDLE_MS / 2);
     getCachedJournal('a');
     vi.advanceTimersByTime(CACHED_JOURNAL_IDLE_MS / 2);
@@ -89,11 +95,11 @@ describe('journalCache', () => {
   it('hides a journal for a minute after a fallback', () => {
     vi.useFakeTimers();
     noteJournalFallback('a');
-    setCachedJournal('a', journalOfBytes(10));
+    setCachedJournal('a', journalOfBytes(300));
     vi.advanceTimersByTime(JOURNAL_FALLBACK_COOLDOWN_MS - 1);
 
     expect(getCachedJournal('a')).toBeUndefined();
-    setCachedJournal('a', journalOfBytes(10));
+    setCachedJournal('a', journalOfBytes(300));
     vi.advanceTimersByTime(1);
     expect(getCachedJournal('a')).toBeDefined();
   });

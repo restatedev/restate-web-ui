@@ -1,5 +1,7 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
+import { uiQueryOptions } from '@restate/data-access-admin-api';
+import { invocationJournalQuery } from '@restate/data-access-query';
 import { queryCacheOnSuccess } from './queryCache';
 
 describe('queryCacheOnSuccess', () => {
@@ -57,10 +59,11 @@ describe('queryCacheOnSuccess', () => {
     });
 
     const LIST_KEY = ['/query/v2/invocations', { page: 1 }] as const;
-    const JOURNAL_KEY = [
-      '/query/v2/invocations/{invocationId}',
-      { invocationId: 'inv-a' },
-    ] as const;
+    const JOURNAL_KEY = uiQueryOptions(
+      invocationJournalQuery,
+      'http://localhost:9070',
+      { invocationId: 'inv-a', withVqueueSnapshot: true },
+    ).queryKey;
 
     async function setup(rows: { id: string; status: string }[]) {
       const queryClient = new QueryClient({

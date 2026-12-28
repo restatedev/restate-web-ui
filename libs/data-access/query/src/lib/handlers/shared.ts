@@ -129,6 +129,11 @@ export type QueryContext = {
   features: Set<string>;
 };
 
+export interface UiQuery<Args, Data> {
+  key: string;
+  fn: (context: QueryContext, args: Args) => Promise<Data>;
+}
+
 export function scopeClause(explicitScope?: string): string {
   if (explicitScope !== undefined) {
     return ` AND scope = ${quoteSqlString(explicitScope)}`;

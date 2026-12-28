@@ -25,7 +25,6 @@ import {
   waitingInvocationsV2,
   attentionInvocationsV2,
   getInvocation,
-  getInvocationJournalV2,
   getJournalEntryPayloads,
   getJournalEntryMetadata,
   getState,
@@ -98,10 +97,6 @@ type BoundHandlers = {
   getJournalEntryMetadata: (
     invocationId: string,
     entryIndex: number,
-  ) => Promise<Response>;
-  getInvocationJournalV2: (
-    invocationId: string,
-    withVqueueSnapshot?: boolean,
   ) => Promise<Response>;
   getState: (
     service: string,
@@ -208,7 +203,6 @@ function bindHandlers(context: QueryContext): BoundHandlers {
     getInvocation: getInvocation.bind(context),
     getJournalEntryPayloads: getJournalEntryPayloads.bind(context),
     getJournalEntryMetadata: getJournalEntryMetadata.bind(context),
-    getInvocationJournalV2: getInvocationJournalV2.bind(context),
     getState: (service, key, stateKeys) =>
       getState.call(context, service, key, undefined, stateKeys),
     queryState: (service, args) => queryState.call(context, service, args),
@@ -311,7 +305,6 @@ export const routes = createRoutes('/query', {
     },
     waiting: { method: 'POST', pattern: '/v2/invocations/waiting' },
     attention: { method: 'POST', pattern: '/v2/invocations/attention' },
-    get: { method: 'GET', pattern: '/v2/invocations/:invocationId' },
   },
   virtualObjects: {
     instances: { method: 'POST', pattern: '/virtual-objects' },
@@ -503,13 +496,6 @@ router.map(routes.invocationsV2, {
     async attention(ctx) {
       const { attentionInvocationsV2 } = ctx.get(handlersKey);
       return attentionInvocationsV2();
-    },
-    async get(ctx) {
-      const { getInvocationJournalV2 } = ctx.get(handlersKey);
-      return getInvocationJournalV2(
-        ctx.params.invocationId,
-        ctx.url.searchParams.get('vqueueSnapshot') !== 'false',
-      );
     },
   },
 });

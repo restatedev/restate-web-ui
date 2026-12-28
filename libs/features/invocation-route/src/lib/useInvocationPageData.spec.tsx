@@ -12,14 +12,13 @@ vi.mock('@restate/data-access-admin-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@restate/data-access-admin-api')>()),
   useAPIStatus: () => true,
   useAdminBaseUrl: () => 'http://localhost:9070',
-  adminApi: (
-    _type: string,
-    path: string,
-    _method: string,
-    { parameters }: { parameters: { path: { invocationId: string } } },
+  uiQueryOptions: (
+    { key }: { key: string },
+    _baseUrl: string,
+    { invocationId }: { invocationId: string },
   ) => ({
-    queryKey: [path, parameters.path.invocationId],
-    queryFn: () => fetchInvocation(parameters.path.invocationId),
+    queryKey: [key, invocationId],
+    queryFn: () => fetchInvocation(invocationId),
   }),
 }));
 
