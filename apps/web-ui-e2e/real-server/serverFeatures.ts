@@ -12,7 +12,6 @@ declare module 'vitest' {
   }
 }
 
-// Asks the server for its features once, the same way the UI does.
 export default async function readServerFeatures(project: TestProject) {
   const queryClient = new QueryClient();
   setQueryClient(queryClient);

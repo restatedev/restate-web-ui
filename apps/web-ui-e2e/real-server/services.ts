@@ -1,3 +1,4 @@
+import { createServer } from 'node:http2';
 import * as restate from '@restatedev/restate-sdk';
 
 const workForever = (ctx: restate.Context) =>
@@ -75,9 +76,14 @@ const signup = restate.workflow({
 });
 
 const port = Number(process.env['SERVICES_PORT']);
-restate.serve({
-  services: [reports, checkout, shipping, cart, signup],
-  port,
+const deployments = [
+  [reports, checkout, shipping, cart, signup],
+  [reports],
+  [reports],
+];
+deployments.forEach((services, index) => {
+  createServer(restate.createEndpointHandler({ services })).listen(
+    port + index,
+    '127.0.0.1',
+  );
 });
-restate.serve({ services: [reports], port: port + 1 });
-restate.serve({ services: [reports], port: port + 2 });

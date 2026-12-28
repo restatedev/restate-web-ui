@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { servers, services, type Server } from './servers';
+import { servers, services, type Server, type Services } from './servers.ts';
 
 const finalStages = {
   report: 'running',
@@ -61,7 +61,10 @@ async function waitFor(what: string, isDone: () => Promise<boolean>) {
   }
 }
 
-async function seed({ name, features, admin, ingress }: Server): Promise<Seed> {
+export async function seed(
+  { name, features, admin, ingress }: Server,
+  services: Services,
+): Promise<Seed> {
   const query = async (sql: string): Promise<Record<string, string>[]> =>
     (await request(`${admin}/query`, { query: sql })).rows;
   const register = async (uri: string): Promise<string> =>
@@ -168,7 +171,9 @@ async function seed({ name, features, admin, ingress }: Server): Promise<Seed> {
 export default async function seedServers() {
   await Promise.all(
     servers.map(async (server) => {
-      process.env[`SEED_${server.name}`] = JSON.stringify(await seed(server));
+      process.env[`SEED_${server.name}`] = JSON.stringify(
+        await seed(server, services),
+      );
     }),
   );
 }

@@ -1,9 +1,6 @@
 import { afterEach, inject, vi } from 'vitest';
 import type { QueryContext } from './shared.js';
 
-// The specs still get their mocked answers. But every statement they build is
-// also planned by the server at EXPLAIN_ON, if that server has the features the
-// statement was built for.
 const server = process.env['EXPLAIN_ON'];
 const serverFeatures = new Set(inject('features'));
 const statements = new Set<string>();
