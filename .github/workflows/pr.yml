@@ -107,3 +107,18 @@ jobs:
           name: playwright-report-restate-${{ matrix.server }}
           path: apps/web-ui-e2e/test-output/real-server/report/
           retention-days: 3
+  all-checks:
+    needs:
+      - build
+      - test
+      - static-analysis
+      - e2e
+      - restate-servers
+      - e2e-real-server
+    if: always()
+    runs-on: warp-ubuntu-latest-x64-4x
+    name: All checks
+    permissions: {}
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1

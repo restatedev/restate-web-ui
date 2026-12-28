@@ -1,0 +1,41 @@
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    groups:
+      npm-nonmajor:
+        patterns: ['*']
+        exclude-patterns: ['@playwright/test']
+        update-types: [minor, patch]
+      react:
+        patterns: [react, react-dom, '@types/react', '@types/react-dom']
+      react-router:
+        patterns: [react-router, '@react-router/*']
+      storybook:
+        patterns: [storybook, '@storybook/*']
+      vitest:
+        patterns: [vitest, '@vitest/*']
+      security:
+        applies-to: security-updates
+        patterns: ['*']
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    groups:
+      actions-nonmajor:
+        patterns: ['*']
+        update-types: [minor, patch]
