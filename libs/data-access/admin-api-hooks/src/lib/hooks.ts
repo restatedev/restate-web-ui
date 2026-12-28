@@ -54,6 +54,7 @@ import { useAPIStatus } from '@restate/data-access-admin-api';
 import {
   isUnusedDeployment,
   withLatestDeployments,
+  type DeploymentRole,
   type ListDeploymentsDataValue,
   type ListDeploymentsServiceData,
 } from './latestDeployments';
@@ -206,6 +207,16 @@ function listDeploymentsSelector(
 
   return { services, deployments, sortedServiceNames };
 }
+function listDrainedDeploymentsSelector(
+  data:
+    | {
+        deployment_ids?: string[];
+      }
+    | undefined,
+) {
+  return new Set(data?.deployment_ids ?? []);
+}
+
 export function getListDeploymentsQueryOptions(
   baseUrl: string,
   options?: ListDeploymentsOptions,
@@ -388,6 +399,7 @@ export function useServiceCatalog({
     isPending,
     isSuccess: !isPending && !error,
     error,
+    refetch: source.refetch,
   };
 }
 
@@ -401,6 +413,7 @@ export function useListDeployments(options?: ListDeploymentsOptions) {
     isPending: isCatalogPending,
     isSuccess: isCatalogReady,
     error: catalogError,
+    refetch: refetchCatalog,
   } = useServiceCatalog({
     refetchOnMount: needsFreshData ? 'always' : undefined,
   });
@@ -429,8 +442,25 @@ export function useListDeployments(options?: ListDeploymentsOptions) {
         ))
       : null);
 
+  const refetchWithLatest = async () => {
+    const startedAt = Date.now();
+    const [list, catalog] = await Promise.all([
+      results.refetch(),
+      refetchCatalog(),
+    ]);
+    const isFresh =
+      Math.min(list.dataUpdatedAt, catalog.dataUpdatedAt) >= startedAt;
+    return isFresh && catalog.data
+      ? withLatestDeployments(list.data, catalog.data, {
+          isCatalogReady: true,
+          canGuessHighest,
+        })
+      : undefined;
+  };
+
   return {
     ...results,
+    refetchWithLatest,
     data: needsFreshData && (isPending || error) ? undefined : data,
     queryKey: queryOptions.queryKey,
     isPending,
@@ -487,6 +517,19 @@ export function useSqlQuery(
   };
 }
 
+function splitIdleDeployments(
+  deploymentIds: ReadonlySet<string>,
+  roles: Map<string, DeploymentRole>,
+) {
+  const idle = Array.from(deploymentIds).filter(
+    (id) => roles.get(id)?.latestFor.length === 0,
+  );
+  return {
+    idleIds: new Set(idle),
+    drainedIds: new Set(idle.filter((id) => isUnusedDeployment(roles.get(id)))),
+  };
+}
+
 export function useListDrainedDeployments(
   options?: HookQueryOptions<'/query/deployments/drained', 'get'>,
   checkAllWaitingInvocations = false,
@@ -506,6 +549,7 @@ export function useListDrainedDeployments(
     refetchOnWindowFocus: true,
     ...options,
     meta: { ...queryOptions.meta, ...getOverviewRefreshMeta() },
+    select: listDrainedDeploymentsSelector,
     enabled: options?.enabled !== false && enabled,
   });
   const needsFreshData = options?.refetchOnMount === 'always';
@@ -514,24 +558,16 @@ export function useListDrainedDeployments(
     isPending: isDeploymentsPending,
     isLatestPending,
     error: deploymentsError,
+    refetchWithLatest,
   } = useListDeployments({
     enabled: options?.enabled !== false,
     refetchOnMount: needsFreshData ? 'always' : undefined,
   });
-  const { drainedIds, idleIds } = useMemo(() => {
+  const split = useMemo(() => {
     const roles = deployments?.roles;
-    if (!results.data || !roles) {
-      return {};
-    }
-    const idle = results.data.deployment_ids.filter(
-      (id) => roles.get(id)?.latestFor.length === 0,
-    );
-    return {
-      idleIds: new Set(idle),
-      drainedIds: new Set(
-        idle.filter((id) => isUnusedDeployment(roles.get(id))),
-      ),
-    };
+    return results.data && roles
+      ? splitIdleDeployments(results.data, roles)
+      : undefined;
   }, [results.data, deployments?.roles]);
   const isPending =
     results.isPending ||
@@ -541,13 +577,22 @@ export function useListDrainedDeployments(
   const error = results.error ?? deploymentsError;
   const isStale = needsFreshData && Boolean(isPending || error);
 
+  const recheck = async () => {
+    const startedAt = Date.now();
+    const [idle, latest] = await Promise.all([
+      results.refetch(),
+      refetchWithLatest(),
+    ]);
+    return idle.data && idle.dataUpdatedAt >= startedAt && latest?.roles
+      ? splitIdleDeployments(idle.data, latest.roles)
+      : undefined;
+  };
+
   return {
     ...results,
-    data: isStale ? undefined : drainedIds,
-    idleDeploymentIds: isStale ? undefined : idleIds,
-    includesWaitingInvocations: Boolean(
-      results.data?.includes_waiting_invocations,
-    ),
+    recheck,
+    data: isStale ? undefined : split?.drainedIds,
+    idleDeploymentIds: isStale ? undefined : split?.idleIds,
     isPending,
     error,
     queryKey: queryOptions.queryKey,

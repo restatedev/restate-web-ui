@@ -80,7 +80,7 @@ async function getWaitingInvocationTargets(
   checkAll: boolean,
 ) {
   if (!usesInvocationAffinityColumns(context)) {
-    return { deploymentIds: new Set<string>(), isComplete: false };
+    return new Set<string>();
   }
   const { rows } = await context.query(
     `SELECT entry_id
@@ -91,14 +91,13 @@ async function getWaitingInvocationTargets(
   LIMIT ${MAX_WAITING_INVOCATIONS + 1}`,
     'deployments/waiting-invocations',
   );
-  const hasMore = rows.length > MAX_WAITING_INVOCATIONS;
-  if (hasMore && checkAll) {
+  if (checkAll && rows.length > MAX_WAITING_INVOCATIONS) {
     const targets = await queryWaitingInvocationTargets(
       context,
       "status != 'completed'",
       'deployments/all-waiting-invocation-targets',
     );
-    return { deploymentIds: new Set(targets), isComplete: true };
+    return new Set(targets);
   }
   const invocationIds = rows
     .slice(0, MAX_WAITING_INVOCATIONS)
@@ -112,14 +111,14 @@ async function getWaitingInvocationTargets(
       ),
     ),
   );
-  return { deploymentIds: new Set(targets.flat()), isComplete: !hasMore };
+  return new Set(targets.flat());
 }
 
 export async function listDrainedDeployments(
   this: QueryContext,
   checkAllWaitingInvocations = false,
 ) {
-  const waiting = await getWaitingInvocationTargets(
+  const awaitedDeploymentIds = await getWaitingInvocationTargets(
     this,
     checkAllWaitingInvocations,
   );
@@ -129,7 +128,6 @@ export async function listDrainedDeployments(
   return Response.json({
     deployment_ids: rows
       .map(({ id }) => id as string)
-      .filter((id) => !waiting.deploymentIds.has(id)),
-    includes_waiting_invocations: waiting.isComplete,
+      .filter((id) => !awaitedDeploymentIds.has(id)),
   });
 }

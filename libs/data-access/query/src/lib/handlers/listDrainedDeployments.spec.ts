@@ -41,7 +41,6 @@ describe('listDrainedDeployments', () => {
     `);
     expect(await response.json()).toEqual({
       deployment_ids: ['dp_drained'],
-      includes_waiting_invocations: false,
     });
   });
 
@@ -69,7 +68,6 @@ describe('listDrainedDeployments', () => {
 
     expect(await response.json()).toEqual({
       deployment_ids: ['dp_drained'],
-      includes_waiting_invocations: true,
     });
     expect(query.mock.calls.map(([, id]) => id)).toEqual([
       'deployments/waiting-invocations',
@@ -103,7 +101,6 @@ describe('listDrainedDeployments', () => {
 
     expect(await response.json()).toEqual({
       deployment_ids: ['dp_drained', 'dp_awaited'],
-      includes_waiting_invocations: true,
     });
     expect(query.mock.calls.map(([, id]) => id)).toEqual([
       'deployments/waiting-invocations',
@@ -139,7 +136,7 @@ describe('listDrainedDeployments', () => {
     `);
   });
 
-  it('says when there are more waiting invocations than it checks', async () => {
+  it('checks at most 5,000 waiting invocations', async () => {
     const { query, context } = createContext(
       Array.from({ length: 5_001 }, (_, index) => `inv_${index}`),
     );
@@ -148,7 +145,6 @@ describe('listDrainedDeployments', () => {
 
     expect(await response.json()).toEqual({
       deployment_ids: ['dp_drained'],
-      includes_waiting_invocations: false,
     });
     const targets = querySql(query).slice(1, -1);
     expect(targets).toHaveLength(5);
@@ -165,7 +161,6 @@ describe('listDrainedDeployments', () => {
 
     expect(await response.json()).toEqual({
       deployment_ids: ['dp_drained'],
-      includes_waiting_invocations: true,
     });
     expect(query.mock.calls.map(([, id]) => id)).toEqual([
       'deployments/waiting-invocations',

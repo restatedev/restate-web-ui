@@ -16,7 +16,6 @@ describe('drained deployments', () => {
 
     expect(await response.json()).toEqual({
       deployment_ids: ['dp_1'],
-      includes_waiting_invocations: false,
     });
     expect(harness.sql).toMatchInlineSnapshot(`
       [

@@ -7486,17 +7486,13 @@
       },
       "ListDrainedDeploymentsResponse": {
         "type": "object",
-        "required": ["deployment_ids", "includes_waiting_invocations"],
+        "required": ["deployment_ids"],
         "properties": {
           "deployment_ids": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DeploymentId"
             }
-          },
-          "includes_waiting_invocations": {
-            "type": "boolean",
-            "description": "Whether every invocation that waits to start on a deployment was checked."
           }
         }
       },

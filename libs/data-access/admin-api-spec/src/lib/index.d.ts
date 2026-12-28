@@ -3170,8 +3170,6 @@ export interface components {
     };
     ListDrainedDeploymentsResponse: {
       deployment_ids: components['schemas']['DeploymentId'][];
-      /** @description Whether every invocation that waits to start on a deployment was checked. */
-      includes_waiting_invocations: boolean;
     };
     /** @description State storage size grouped by service name. Each size is the sum of value_length for the service's rows in the state table. */
     StateStorageSizeResponse: {

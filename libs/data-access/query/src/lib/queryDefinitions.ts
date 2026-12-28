@@ -49,7 +49,7 @@ export const QUERY_DEFINITIONS = {
   },
   'deployments/all-waiting-invocation-targets': {
     description:
-      'Same, for every waiting invocation. Reads the whole history, so it runs only before drained deployments are deleted and only when more than 5,000 invocations wait.',
+      'Same, for every waiting invocation. Reads the whole history, so it runs only in the dialogs that delete several deployments and only when more than 5,000 invocations wait.',
     shape:
       "SELECT DISTINCT affinity_deployment_id FROM sys_invocation_status WHERE status != 'completed' AND pinned_deployment_id IS NULL AND affinity_deployment_id IS NOT NULL",
     tables: ['sys_invocation_status'],
