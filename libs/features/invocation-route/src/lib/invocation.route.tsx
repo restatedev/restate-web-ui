@@ -97,8 +97,8 @@ function Component() {
   const isPaused = journalAndInvocationData?.status === 'paused';
   const { commandIndex: relatedCommandIndex, pausedError: pausedErrorData } =
     useFailureRelatedCommandIndex(journalAndInvocationData, {
-      refetchOnMount: true,
       staleTime: 0,
+      refetchOnWindowFocus: true,
     });
   const pausedError =
     isPaused && pausedErrorData?.message

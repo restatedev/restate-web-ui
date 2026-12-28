@@ -118,7 +118,6 @@ function RestartInvocationContent() {
     String(invocationId),
     {
       refetchOnMount: false,
-      staleTime: 0,
       enabled: !!invocationId,
     },
   );

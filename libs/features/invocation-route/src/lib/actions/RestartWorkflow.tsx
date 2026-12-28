@@ -24,7 +24,6 @@ function RestartWorkflowContent() {
     String(invocationId),
     {
       refetchOnMount: false,
-      staleTime: 0,
       enabled: !!invocationId,
     },
   );

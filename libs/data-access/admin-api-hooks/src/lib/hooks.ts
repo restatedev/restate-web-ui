@@ -299,6 +299,7 @@ function getServiceCatalogAdminApi(baseUrl: string) {
 }
 
 const SERVICE_CATALOG_STALE_TIME = 10_000;
+const HEAVY_SQL_STALE_TIME = 5 * 60_000;
 
 function shouldRefreshCatalogOnMount({ state }: Query<ServiceCatalogRow[]>) {
   return (
@@ -324,6 +325,7 @@ function useServiceCatalogQuery<TData = ServiceCatalogRow[]>({
   return useQuery<ServiceCatalogRow[], Error, TData>({
     ...queryOptions,
     staleTime: SERVICE_CATALOG_STALE_TIME,
+    refetchOnWindowFocus: true,
     meta: { ...queryOptions.meta, ...getOverviewRefreshMeta() },
     queryFn: async (...args: Parameters<typeof queryFn>) => {
       const startedAt = Date.now();
@@ -506,6 +508,8 @@ export function useListDrainedDeployments(
 
   const results = useQuery({
     ...queryOptions,
+    staleTime: HEAVY_SQL_STALE_TIME,
+    refetchOnWindowFocus: true,
     ...options,
     meta: { ...queryOptions.meta, ...getOverviewRefreshMeta() },
     select: listDrainedDeploymentsSelector,
@@ -565,6 +569,7 @@ export function useGetStateStorageSize(
 
   const results = useQuery({
     ...queryOptions,
+    staleTime: HEAVY_SQL_STALE_TIME,
     ...options,
     enabled: options?.enabled !== false && enabled,
   });
@@ -1093,7 +1098,6 @@ export function useServiceDetails(
   });
 
   const results = useQuery({
-    staleTime: 0,
     ...queryOptions,
     queryFn: (...args: Parameters<typeof queryFn>) =>
       Promise.resolve(queryFn(...args))?.then((data) => {
@@ -1145,7 +1149,6 @@ export function useDeploymentDetails(
   });
 
   const results = useQuery({
-    staleTime: 0,
     ...queryOptions,
     ...options,
     enabled: options?.enabled !== false && enabled,
@@ -1164,7 +1167,6 @@ export function useListSubscriptions(
   });
 
   const results = useQuery({
-    staleTime: 0,
     ...queryOptions,
     ...options,
     enabled: options?.enabled !== false && enabled,
@@ -1520,7 +1522,6 @@ export function useServiceOpenApi(
   });
 
   const results = useQuery({
-    staleTime: 0,
     ...queryOptions,
     ...options,
     enabled: options?.enabled !== false && enabled,
@@ -1899,9 +1900,7 @@ export function useGetInvocationsJournalWithInvocationsV2(
     queries: invocationQueries.map((invocationQuery) => ({
       ...invocationQuery,
       ...options,
-      refetchOnMount: options?.refetchOnMount !== false,
       enabled: options?.enabled !== false && enabled,
-      staleTime: 0,
     })),
     combine,
   });
@@ -1933,13 +1932,6 @@ export function useGetInvocationsJournalWithInvocationsV2(
   };
 }
 
-const LIST_QUERY_OPTIONS = {
-  staleTime: 0,
-  refetchOnMount: true,
-  refetchOnWindowFocus: false,
-  refetchOnReconnect: false,
-} as const;
-
 function useObjectPages<Cursor, Page extends object>({
   queryKey,
   page,
@@ -1962,8 +1954,8 @@ function useObjectPages<Cursor, Page extends object>({
   const baseUrl = useAdminBaseUrl();
   const listKey = [...queryKey, { baseUrl }];
   const result = useInfiniteQuery({
+    ...page(baseUrl),
     queryKey: listKey,
-    meta: page(baseUrl).meta,
     queryFn: async ({ pageParam, signal, client }) => {
       const { queryFn, ...options } = page(
         baseUrl,
@@ -1975,7 +1967,7 @@ function useObjectPages<Cursor, Page extends object>({
     },
     initialPageParam: undefined as Cursor | undefined,
     getNextPageParam: (lastPage) => lastPage && getNext(lastPage),
-    ...LIST_QUERY_OPTIONS,
+    refetchOnReconnect: false,
     retry: false,
     enabled: isEnabled && apiEnabled,
   });
@@ -2026,7 +2018,6 @@ export function useFindVirtualObjects() {
             ],
           },
         }),
-        staleTime: 0,
       });
       if (response?.isIncomplete || response?.nextCursor) return [];
       return response?.rows ?? [];
@@ -2072,7 +2063,6 @@ export function useFindWorkflowRuns() {
             ],
           },
         }),
-        staleTime: 0,
       });
       if (response?.next) return [];
       return (response?.rows ?? []).map(

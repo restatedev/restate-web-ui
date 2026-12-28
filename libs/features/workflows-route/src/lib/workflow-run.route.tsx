@@ -49,8 +49,6 @@ function Component() {
     isPending: isServicePending,
   } = useServiceDetails(service, {
     enabled: Boolean(service),
-    refetchOnMount: true,
-    staleTime: 0,
   });
   const {
     data,
@@ -61,9 +59,6 @@ function Component() {
     refetch: refetchRun,
   } = useGetWorkflowRun(service, workflowId, scope, {
     enabled: Boolean(service) && Boolean(workflowId),
-    refetchOnMount: true,
-    refetchOnWindowFocus: false,
-    staleTime: 0,
   });
   const runInvocation = data?.runInvocation;
   const stats = useGetWorkflowRunStats(
@@ -74,9 +69,6 @@ function Component() {
     {
       enabled:
         Boolean(service) && Boolean(workflowId) && Boolean(runInvocation?.id),
-      refetchOnMount: true,
-      refetchOnWindowFocus: false,
-      staleTime: 0,
     },
   );
   const { data: statsData, dataUpdatedAt: statsDataUpdatedAt } = stats;

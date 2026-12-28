@@ -63,16 +63,13 @@ export function useListInvocationsV2(
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
   const { onFetchStart, pagesOnLeave, ...useQueryOptions } = options ?? {};
-  const { queryKey, meta, refetchOnMount } = adminApi(
-    'query',
-    '/query/v2/invocations',
-    'post',
-    { baseUrl, body },
-  );
+  const queryOptions = adminApi('query', '/query/v2/invocations', 'post', {
+    baseUrl,
+    body,
+  });
+  const { queryKey } = queryOptions;
   const result = useInfiniteQuery({
-    queryKey,
-    meta,
-    refetchOnMount,
+    ...queryOptions,
     ...useQueryOptions,
     queryFn: ({ pageParam, signal }) => {
       if (!pageParam) onFetchStart?.(queryKey);

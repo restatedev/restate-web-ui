@@ -118,10 +118,7 @@ export function useInvocationsTab(
     },
     {
       enabled: enabled && isActive && hasEntryIndexes !== undefined,
-      refetchOnMount: true,
       refetchOnReconnect: false,
-      refetchOnWindowFocus: false,
-      staleTime: 0,
       onFetchStart: summary.refresh,
     },
   );

@@ -22,6 +22,7 @@ vi.mock('@restate/data-access-admin-api', () => ({
     queryKey: [path, method, init?.body],
     meta: {},
     queryFn: () => fetchApi(path, init?.body),
+    staleTime: 0,
   }),
 }));
 

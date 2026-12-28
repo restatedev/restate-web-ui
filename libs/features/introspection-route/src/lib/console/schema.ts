@@ -99,7 +99,6 @@ export function useSchema() {
     ...options,
     enabled,
     staleTime: 5 * 60_000,
-    refetchOnWindowFocus: false,
   });
   const rows = query.data?.rows as SchemaRow[] | undefined;
 

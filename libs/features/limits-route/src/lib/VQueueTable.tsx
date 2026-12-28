@@ -347,9 +347,6 @@ function StructuredBlockedHeadState({
     objectIdentity?.scope,
     {
       enabled: isOpen && Boolean(objectIdentity),
-      refetchOnMount: true,
-      refetchOnWindowFocus: false,
-      staleTime: 0,
     },
   );
   const counter = useListUserLimits(counterRequest ?? { limit: 1 }, {

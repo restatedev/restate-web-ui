@@ -168,7 +168,6 @@ describe('TenantInvocations', () => {
     expect(hooks.list.mock.lastCall?.[1]).toMatchObject({
       refetchInterval: false,
       staleTime: Infinity,
-      refetchOnWindowFocus: false,
       refetchOnReconnect: false,
     });
     expect(hooks.summary.mock.lastCall?.[0].filters).not.toContainEqual(

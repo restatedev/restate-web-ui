@@ -58,7 +58,6 @@ function TenantInvocationContent({ invocationId }: { invocationId: string }) {
       {
         enabled: Boolean(invocationId),
         retry: false,
-        staleTime: 0,
         refetchInterval: (query) =>
           query.state.data?.completed_at
             ? false

@@ -92,7 +92,6 @@ const columns: PanelTableColumn<Column>[] = [
 const snapshotOptions = {
   staleTime: Infinity,
   refetchInterval: false,
-  refetchOnWindowFocus: false,
   refetchOnReconnect: false,
   retry: false,
 } as const;

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useFinishedInvocationsBreakdownV2 } from '@restate/data-access-admin-api-hooks';
-import { getOverviewRefreshMeta } from '@restate/data-access-admin-api';
+import { OVERVIEW_QUERY_OPTIONS } from './overviewPolling';
 import type { BreakdownCountMode } from '@restate/features-user-preference';
 import {
   createCompletionBucket,
@@ -15,8 +15,6 @@ type UseCompletionRangeArgs = {
   summaryIsPartial?: boolean;
   readsExactOnly?: boolean;
 };
-
-const OVERVIEW_REFRESH_META = getOverviewRefreshMeta();
 
 export function useCompletionRange({
   breakdownMode,
@@ -43,9 +41,9 @@ export function useCompletionRange({
       ...(rangeStartTime && { startTime: rangeStartTime }),
     },
     {
+      ...OVERVIEW_QUERY_OPTIONS,
       refetchInterval,
       enabled: usesBreakdown,
-      meta: OVERVIEW_REFRESH_META,
     },
   );
 

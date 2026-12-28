@@ -15,10 +15,7 @@ import {
 } from '@restate/features-prune-deployments';
 import { DeploymentActions } from '@restate/features-register-deployment';
 import { useRestateContext } from '@restate/features-restate-context';
-import {
-  getOverviewRefreshMeta,
-  useFeatures,
-} from '@restate/data-access-admin-api';
+import { useFeatures } from '@restate/data-access-admin-api';
 import {
   useListDeployments,
   useSummaryInvocationsV2,
@@ -56,7 +53,10 @@ import { useSearchParams } from 'react-router';
 import { useOverviewContext } from './OverviewContext';
 import { NotCompletedInvocationsCell } from './NotCompletedInvocationsCell';
 import { OVERVIEW_ROW_WAVE } from './overviewWave';
-import { SUMMARY_RENDER_OPTIONS } from './overviewPolling';
+import {
+  OVERVIEW_QUERY_OPTIONS,
+  SUMMARY_RENDER_OPTIONS,
+} from './overviewPolling';
 import { getNotCompletedInvocationCount } from './ServicesTable';
 import {
   type OverviewDeployment,
@@ -259,9 +259,8 @@ export function useDeploymentStageCounts() {
     {
       enabled: isEnabled,
       refetchInterval: overviewRefetchInterval,
-      refetchOnWindowFocus: false,
+      ...OVERVIEW_QUERY_OPTIONS,
       ...SUMMARY_RENDER_OPTIONS,
-      meta: getOverviewRefreshMeta(),
     },
   );
   const stageCounts = useMemo(

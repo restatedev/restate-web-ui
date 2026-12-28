@@ -286,8 +286,7 @@ export function BatchOperationDialog({
     },
     {
       enabled: paramsWithFilters !== undefined && mutation.isIdle,
-      staleTime: 0,
-      refetchOnMount: true,
+      refetchOnWindowFocus: true,
     },
   );
 

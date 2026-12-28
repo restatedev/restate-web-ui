@@ -239,10 +239,7 @@ function Component() {
     data: serviceKeysData,
     isFetching,
   } = useQueryVirtualObjectState(serviceName, queryFilters, {
-    refetchOnMount: true,
     refetchOnReconnect: false,
-    refetchOnWindowFocus: false,
-    staleTime: 0,
     enabled: isValid,
   });
 
@@ -257,10 +254,7 @@ function Component() {
   );
   const listStateArgs = useMemo(() => ({ items: sortedItems }), [sortedItems]);
   const listObjects = useListVirtualObjectState(serviceName, listStateArgs, {
-    refetchOnMount: true,
     refetchOnReconnect: false,
-    staleTime: 0,
-    refetchOnWindowFocus: false,
   });
 
   const stateObjects = useMemo<StateObjectRecord[]>(() => {

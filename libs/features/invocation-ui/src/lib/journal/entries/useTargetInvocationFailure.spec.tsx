@@ -119,10 +119,7 @@ it('loads the error once the row has stayed on screen', () => {
   });
   expect(apiHooks.useGetTransientError).toHaveBeenLastCalledWith(
     'inv_child',
-    expect.objectContaining({
-      enabled: true,
-      refetchOnWindowFocus: false,
-    }),
+    expect.objectContaining({ enabled: true }),
   );
 });
 

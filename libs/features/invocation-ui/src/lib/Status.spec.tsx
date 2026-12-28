@@ -224,11 +224,7 @@ describe.each<LazyErrorKind>(['paused', 'transient'])(
       expect(await screen.findByText('Cached failure')).toBeTruthy();
       expect(query).toHaveBeenLastCalledWith(
         `inv-${kind}`,
-        expect.objectContaining({
-          enabled: true,
-          staleTime: 0,
-          refetchOnMount: true,
-        }),
+        expect.objectContaining({ enabled: true }),
       );
 
       await user.keyboard('{Escape}');

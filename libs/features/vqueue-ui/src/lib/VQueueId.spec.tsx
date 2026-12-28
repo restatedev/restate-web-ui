@@ -122,10 +122,7 @@ describe('VQueueId', () => {
     expect(useGetVqueue).toHaveBeenLastCalledWith(
       'vq_snapshot',
       'inv_snapshot',
-      {
-        enabled: false,
-        staleTime: 0,
-      },
+      { enabled: false },
     );
   });
 

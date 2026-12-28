@@ -113,8 +113,6 @@ function Component() {
     deploymentId,
     {
       enabled: Boolean(deploymentId),
-      refetchOnMount: true,
-      staleTime: 0,
     },
   );
   const { data: deploymentsData, dataUpdatedAt: deploymentsUpdatedAt } =

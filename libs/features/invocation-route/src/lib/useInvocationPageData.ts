@@ -8,8 +8,7 @@ const FIRST_LOAD_INTERVAL_MS = 1_000;
 
 export function useInvocationPageData(id: string | undefined) {
   const query = useGetInvocationJournalWithInvocationV2(String(id), {
-    refetchOnMount: true,
-    staleTime: 0,
+    refetchOnWindowFocus: true,
     enabled: Boolean(id),
     refetchInterval: ({ state }) =>
       state.data ? false : getPollInterval(state, FIRST_LOAD_INTERVAL_MS),

@@ -258,9 +258,7 @@ const labelStyles = tv({ base: 'min-w-0 truncate' });
 export type AwaitingOnState = 'suspended' | 'running';
 
 // Rendered inside the popover body. The journal query only fires when the
-// popover is open (PopoverContent isn't mounted otherwise), and with
-// `refetchOnMount: false` it just reads from the shared cache when the parent
-// timeline has already loaded the journal.
+// popover is open (PopoverContent isn't mounted otherwise).
 function AwaitingOnContent({
   future,
   invocationId,
@@ -271,9 +269,7 @@ function AwaitingOnContent({
   isPending: boolean;
 }) {
   const { data, isPending: isLoading } =
-    useGetCachedInvocationJournalWithInvocationV2(invocationId, {
-      refetchOnMount: true,
-    });
+    useGetCachedInvocationJournalWithInvocationV2(invocationId);
 
   if (isLoading && !data) {
     return (

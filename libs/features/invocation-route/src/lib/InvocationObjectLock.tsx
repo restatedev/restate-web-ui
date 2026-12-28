@@ -31,9 +31,6 @@ export function useInvocationObjectLock(resource: BlockedResource) {
     identity?.scope,
     {
       enabled: isOpen && Boolean(identity),
-      refetchOnMount: true,
-      refetchOnWindowFocus: false,
-      staleTime: 0,
     },
   );
 

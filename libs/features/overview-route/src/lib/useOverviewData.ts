@@ -15,7 +15,6 @@ import {
   useWaitingInvocationsV2,
   useAttentionInvocationsV2,
 } from '@restate/data-access-admin-api-hooks';
-import { getOverviewRefreshMeta } from '@restate/data-access-admin-api';
 import {
   getServiceIssues,
   MIN_TRAFFIC_THRESHOLD,
@@ -31,6 +30,7 @@ import {
   getMinOverviewRefetchInterval,
   getOverviewRefetchInterval,
   getProblemsRefetchInterval,
+  OVERVIEW_QUERY_OPTIONS,
   SUMMARY_RENDER_OPTIONS,
 } from './overviewPolling';
 import type { OverviewService } from './sortServices';
@@ -114,7 +114,7 @@ export function useOverviewData({
       }
       return overviewRefetchInterval();
     },
-    refetchOnWindowFocus: false,
+    ...OVERVIEW_QUERY_OPTIONS,
     ...SUMMARY_RENDER_OPTIONS,
     select: (data) =>
       data && {
@@ -124,16 +124,14 @@ export function useOverviewData({
           isSummaryFromStats,
         ),
       },
-    meta: getOverviewRefreshMeta(),
   });
   const inboxCount = getInvocationSummaryStageCount(summary.data, 'inbox');
 
   const { baseUrl } = useRestateContext();
   const problemsQueryOptions = {
+    ...OVERVIEW_QUERY_OPTIONS,
     enabled: showsNewOverview,
-    refetchOnWindowFocus: false,
     retry: false,
-    meta: getOverviewRefreshMeta(),
   };
   const attention = useAttentionInvocationsV2({
     ...problemsQueryOptions,

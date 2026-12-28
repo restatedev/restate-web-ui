@@ -29,7 +29,6 @@ function ResumeInvocationContent() {
   });
 
   const { data: listDeployments } = useListDeployments({
-    refetchOnMount: true,
     staleTime: 0,
   });
   const service = listDeployments?.services.get(
