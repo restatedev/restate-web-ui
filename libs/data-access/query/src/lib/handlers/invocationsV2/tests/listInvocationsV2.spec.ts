@@ -1993,6 +1993,81 @@ describe('POST /query/v2/invocations', () => {
       });
     });
 
+    it('keeps the sample bound when one object needs the queue entries', async () => {
+      const filters = [
+        {
+          field: 'target_service_key',
+          type: 'STRING',
+          operation: 'EQUALS',
+          value: 'cart-1',
+        },
+        { field: 'scope', type: 'STRING', operation: 'IS NULL' },
+        {
+          field: 'num_errors',
+          type: 'NUMBER',
+          operation: 'GREATER_THAN',
+          value: 0,
+        },
+      ];
+      const mode = { type: 'sampled', sampleSize: 1_000_000 };
+      const features = [
+        'sys_invocation_status.stage_columns',
+        'sys_vqueues.target_columns',
+      ];
+      const summary = '/v2/invocations/summary';
+      for (const [path, body] of [
+        ['/v2/invocations', { filters, mode }],
+        [summary, { filters, mode }],
+        [summary, { filters, mode, view: 'count' }],
+      ] as const) {
+        sql.length = 0;
+        const response = await post(path, body, features);
+
+        expect(sql.join()).toContain('LIMIT 1000000');
+        expect(await response.json()).toMatchObject({
+          mode: 'sampled',
+          isPartial: true,
+        });
+      }
+    });
+
+    it('pages through one object in a partial scan', async () => {
+      const ids = Array.from({ length: 251 }, (_, index) => `inv_${index}`);
+      const createdAt = (id: string) =>
+        new Date(Date.UTC(2026, 0, 1) - Number(id.slice(4))).toISOString();
+      setResponder((statement) => {
+        if (statement.includes('FROM sys_invocation_status ss')) {
+          return ids.map((id) => ({ id, created_at: createdAt(id) }));
+        }
+        return statement.includes('FROM sys_invocation ')
+          ? ids.map((id) => rawInvocation(id, { created_at: createdAt(id) }))
+          : [];
+      });
+      const request = {
+        filters: [
+          {
+            field: 'target_service_key',
+            type: 'STRING',
+            operation: 'EQUALS',
+            value: 'cart-1',
+          },
+          { field: 'scope', type: 'STRING', operation: 'IS NULL' },
+        ],
+        mode: { type: 'sampled', sampleSize: 1_000_000 },
+        sort: { field: 'created_at', order: 'DESC' },
+      };
+      const first = await (await post('/v2/invocations', request)).json();
+
+      expect(first).toMatchObject({ isPartial: false });
+      expect(first.next).toBeDefined();
+
+      const second = await post('/v2/invocations', {
+        ...request,
+        after: first.next,
+      });
+      expect(second.status).toBe(200);
+    });
+
     it('still samples a key when any scope matches', async () => {
       await post('/v2/invocations', {
         filters: [

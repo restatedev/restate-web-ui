@@ -18,6 +18,7 @@ import {
   badRequest,
   INVOCATIONS_V2_LIMIT,
   normalizeInvocationStatusFilters,
+  resolveInvocationModeV2,
 } from './shared.js';
 
 export type ListInvocationsV2Args =
@@ -87,7 +88,8 @@ export async function readInvocationListV2(
     Boolean(selected.partial) ||
     cappedCandidateHydrationWasIncomplete;
   const next =
-    sort && requestedMode?.type !== 'sampled'
+    sort &&
+    resolveInvocationModeV2(requestedMode, filters).mode?.type === 'exact'
       ? nextInvocationListCursor({
           rows,
           limit: INVOCATIONS_V2_LIMIT,

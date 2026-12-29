@@ -67,7 +67,7 @@ export function namesScope(filters: InvocationFilterV2[]) {
   return hasFilter(filters, 'scope', 'EQUALS', 'IN');
 }
 
-function namesObject(filters: InvocationFilterV2[]) {
+export function namesObject(filters: InvocationFilterV2[]) {
   return (
     hasFilter(filters, 'target_service_key', 'EQUALS', 'IN') &&
     (namesScope(filters) || hasFilter(filters, 'scope', 'IS', 'IS NULL'))
@@ -94,9 +94,13 @@ export function resolveInvocationModeV2(
     };
   }
   return {
-    mode: namesObject(filters)
-      ? { type: 'exact' }
-      : { type: 'sampled', sampleSize },
+    mode:
+      namesObject(filters) &&
+      filters.every(({ field }) =>
+        isInvocationListFieldAvailableOnTable(field, 'sys_invocation_status'),
+      )
+        ? { type: 'exact' }
+        : { type: 'sampled', sampleSize },
   };
 }
 

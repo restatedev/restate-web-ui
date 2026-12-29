@@ -1,6 +1,7 @@
 import { usesVqueueTargetColumns } from '../../../uiFeatures.js';
 import type { QueryContext } from '../../shared.js';
 import {
+  namesObject,
   namesScope,
   type InvocationFilterV2,
   type ResolvedInvocationModeV2,
@@ -21,7 +22,8 @@ export function invocationStatusSemiJoinMode(
   mode: ResolvedInvocationModeV2,
   filters: InvocationFilterV2[] = [],
 ): ResolvedInvocationModeV2 {
-  return !usesVqueueTargetColumns(context) && namesScope(filters)
+  return !usesVqueueTargetColumns(context) &&
+    (namesScope(filters) || namesObject(filters))
     ? { type: 'exact' }
     : mode;
 }
