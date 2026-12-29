@@ -15,12 +15,22 @@ updates:
         update-types: [minor, patch]
       react:
         patterns: [react, react-dom, '@types/react', '@types/react-dom']
+        update-types: [major]
+      react-query:
+        patterns: ['@tanstack/react-query', '@tanstack/react-query-*']
+        update-types: [major]
       react-router:
         patterns: [react-router, '@react-router/*']
+        update-types: [major]
       storybook:
         patterns: [storybook, '@storybook/*']
+        update-types: [major]
+      tailwindcss:
+        patterns: [tailwindcss, '@tailwindcss/vite']
+        update-types: [major]
       vitest:
         patterns: [vitest, '@vitest/*']
+        update-types: [major]
       security:
         applies-to: security-updates
         patterns: ['*']
