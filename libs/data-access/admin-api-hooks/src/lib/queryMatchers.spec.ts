@@ -1,5 +1,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
+import { uiQueryOptions } from '@restate/data-access-admin-api';
+import { invocationJournalQuery } from '@restate/data-access-query';
 import {
   isInvocationQuery,
   isServiceStateQuery,
@@ -92,7 +94,6 @@ describe('isInvocationQuery', () => {
       '/query/v2/invocations',
       '/query/v2/invocations/summary',
       '/query/v2/invocations/inbox',
-      '/query/v2/invocations/{invocationId}',
       '/query/invocations/{invocationId}',
       '/query/invocations/{invocationId}/paused-error',
       '/query/virtual-objects/{service}/instances/{key}/lock',
@@ -104,6 +105,19 @@ describe('isInvocationQuery', () => {
     ]) {
       expect(isInvocationQuery(await cachedQuery(path, {})), path).toBe(true);
     }
+  });
+
+  it('matches the journal and its invocation', async () => {
+    const queryClient = new QueryClient();
+    const { queryKey } = uiQueryOptions(
+      invocationJournalQuery,
+      'http://localhost:9070',
+      { invocationId: 'inv_1', withVqueueSnapshot: true },
+    );
+    queryClient.setQueryData(queryKey, { id: 'inv_1' } as never);
+    const [query] = queryClient.getQueryCache().getAll();
+
+    expect(query && isInvocationQuery(query)).toBe(true);
   });
 
   it('ignores journal payloads, call statuses, ancestors and unrelated queries', async () => {

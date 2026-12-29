@@ -691,7 +691,7 @@ describe('POST /query/v2/invocations', () => {
             },
           ],
         },
-        { 'x-restate-features': 'vqueues.disabled' },
+        ['vqueues.disabled'],
       );
 
       expect(sql).toHaveLength(1);

@@ -1,4 +1,3 @@
-import { query } from '@restate/data-access-query';
 import type { paths } from '@restate/data-access-admin-api-spec';
 import type { BodySerializer } from 'openapi-fetch';
 import createClient from 'openapi-fetch';
@@ -52,10 +51,5 @@ const adminBodySerializer = ((body: unknown, headers?: Headers) => {
 
 export const client = createClient<paths>({
   bodySerializer: adminBodySerializer,
-  fetch: (input: Request) => {
-    if (new URL(input.url).pathname.startsWith('/query/')) {
-      return query(input);
-    }
-    return globalThis.fetch(input);
-  },
+  fetch: (input: Request) => globalThis.fetch(input),
 });

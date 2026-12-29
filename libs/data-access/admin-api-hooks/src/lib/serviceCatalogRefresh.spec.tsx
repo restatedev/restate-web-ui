@@ -30,7 +30,8 @@ vi.mock('@restate/features-restate-context', () => ({
   useRestateContext: () => ({}),
 }));
 
-vi.mock('@restate/data-access-admin-api', () => ({
+vi.mock('@restate/data-access-admin-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@restate/data-access-admin-api')>()),
   useAPIStatus,
   useAdminBaseUrl: () => 'http://localhost:9070',
   getOverviewRefreshMeta: () => ({}),

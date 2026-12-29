@@ -475,7 +475,7 @@ All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists ar
 | ---------------------------------- | ------------------------------------------------------------------------------------- |
 | `GET /query/invocations/:id`       | `sys_invocation WHERE id = ...` `‖` `sys_vqueue_entry_status WHERE entry_id IN (...)` |
 | `POST /query/invocations/statuses` | Narrow `sys_invocation WHERE id IN (...)` `‖` the same entry-status lookup            |
-| `GET /query/v2/invocations/:id`    | `sys_invocation` `‖` `sys_journal` `‖` `sys_journal_events` `‖` entry status          |
+| `invocationJournalQuery`           | `sys_invocation` `‖` `sys_journal` `‖` `sys_journal_events` `‖` entry status          |
 
 ## Performance rules
 

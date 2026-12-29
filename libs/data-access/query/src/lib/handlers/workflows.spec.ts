@@ -4,6 +4,7 @@ import type {
 } from '@restate/data-access-admin-api-spec';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { query as queryRouter } from '../query.js';
+import { createTestContext } from './invocationsV2/tests/testUtils.js';
 import {
   VQUEUE_TARGET_COLUMNS_FEATURE,
   VQUEUES_DISABLED_FEATURE,
@@ -587,9 +588,9 @@ describe('Workflow query handlers', () => {
     const response = await queryRouter(
       new Request('http://localhost/query/workflows', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ services: [] }),
       }),
+      createTestContext(),
     );
 
     expect(await response.json()).toEqual({ rows: [], limit: 250 });
@@ -927,6 +928,7 @@ describe('Workflow query handlers', () => {
       new Request(
         'http://query.test/query/workflows/OrderWorkflow/runs/order-1/stats',
       ),
+      createTestContext(),
     );
 
     expect(response.status).toBe(404);
