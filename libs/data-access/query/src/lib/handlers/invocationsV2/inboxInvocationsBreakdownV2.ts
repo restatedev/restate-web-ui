@@ -156,6 +156,7 @@ export async function inboxInvocationsBreakdownV2(
       where: {
         scope: [`scope = ${sqlString(scope)}`],
         service_name: [`service_name IN (${sqlStringList(serviceNames)})`],
+        kind: ["kind = 'invocation'"],
       },
       id: 'stats/scope-inbox',
     });

@@ -187,5 +187,46 @@ test.describe('with the flag on', () => {
       page.getByText('No active limit counters currently match'),
     ).toBeVisible();
     await expect(counters).toHaveCount(0);
+    await page.getByRole('tab', { name: 'Rules' }).click();
+    await page
+      .getByRole('grid', { name: 'Limit rules', exact: true })
+      .getByRole('row', { name: /^Limit rule eu/ })
+      .getByRole('link')
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/ui\/flow-control\/counters\?rule=rule/);
+    await expect(counters).toContainText('10%');
+  });
+
+  test('the command palette stays inside the scope', async ({ page }) => {
+    await page.goto('/ui/scopes/eu/overview');
+    const search = page.getByRole('searchbox', { name: 'Search commands' });
+    const openPalette = () =>
+      page.getByRole('button', { name: 'Search', exact: true }).click();
+
+    await openPalette();
+    await search.fill('kill');
+    await page
+      .getByRole('menuitem', { name: /^Kill all Not completed invocations/ })
+      .click();
+    const dialog = page.getByRole('dialog', { name: 'Kill Invocations' });
+    await expect(dialog).toContainText(/Scope\s*is\s*eu/);
+    await expect(dialog).toContainText(/kill 3\+? invocations/);
+    await page.keyboard.press('Escape');
+
+    await openPalette();
+    await search.fill('acme.Cart/cart.1');
+    await page.getByRole('menuitem', { name: 'acme.Cart/cart.1' }).click();
+    await expect(page).toHaveURL(
+      /\/ui\/scopes\/eu\/virtual-objects\/acme\.Cart\/cart\.1\?scope=eu/,
+    );
+
+    await openPalette();
+    await search.fill('query inspector');
+    await page.getByRole('menuitem', { name: 'Query inspector' }).click();
+    await expect(page).toHaveURL(/\/ui\/scopes\/eu\/query-stats/);
+    await expect(
+      page.getByRole('button', { name: 'Scope eu, not applied on this page' }),
+    ).toBeVisible();
   });
 });

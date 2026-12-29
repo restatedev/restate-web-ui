@@ -19,6 +19,7 @@ const PAGES = [
   ['flow-control/vqueues', 'routes/vqueues.tsx'],
   ['flow-control/vqueues/:vqueueId', 'routes/vqueue.tsx'],
   ['flow-control/rules', 'routes/limits.tsx'],
+  ['query-stats', 'routes/query-stats.tsx'],
 ] as const;
 
 export default [
@@ -33,7 +34,6 @@ export default [
   route('tenants/:scope/invocations/:id?', 'routes/tenant-view.tsx'),
   route('features', 'routes/features.tsx'),
   route('feature-flags/:flag', 'routes/feature-flags.tsx'),
-  route('query-stats', 'routes/query-stats.tsx'),
   ...(import.meta.env.DEV
     ? [route('design-system', 'routes/design-system.tsx')]
     : []),

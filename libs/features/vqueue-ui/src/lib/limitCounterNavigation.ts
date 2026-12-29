@@ -1,5 +1,6 @@
 import { leaveOtherScope } from '@restate/util-scope';
 import type { components } from '@restate/data-access-admin-api-spec';
+import { splitPattern } from './limitRulePattern';
 
 type VqueueBlockedResource = components['schemas']['VqueueBlockedResource'];
 
@@ -57,7 +58,11 @@ export function limitCountersHref(
 }
 
 export function limitCountersForRuleHref(baseUrl: string, pattern: string) {
-  return limitCountersHref(baseUrl, limitCounterRuleSelection(pattern));
+  const { scope } = splitPattern(pattern);
+  return limitCountersHref(
+    scope === '*' ? baseUrl : leaveOtherScope(baseUrl, scope),
+    limitCounterRuleSelection(pattern),
+  );
 }
 
 function setExactFilter(search: URLSearchParams, field: string, value: string) {

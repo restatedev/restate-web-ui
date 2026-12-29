@@ -128,8 +128,11 @@ const SCOPE_STATS_SOURCE = {
     pinnedValues(filters, 'scope')?.length === 1,
   select: (context: QueryContext, filters: InvocationFilterV2[]) =>
     sumEntriesFromStats(context, SCOPE_STATS, {
-      by: ['service_name', 'handler', 'kind', 'stage', 'status'],
-      where: statsWhere(SCOPE_STATS_COLUMNS, filters),
+      by: ['service_name', 'handler', 'stage', 'status'],
+      where: {
+        ...statsWhere(SCOPE_STATS_COLUMNS, filters),
+        kind: ["kind = 'invocation'"],
+      },
       id: 'stats/scope-services',
     }),
 };

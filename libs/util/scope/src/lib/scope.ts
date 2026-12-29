@@ -6,7 +6,11 @@ const LISTS_WITH_DETAILS = [
   '/workflows',
   '/flow-control/vqueues',
 ];
-const PAGES_WITH_ALL_SCOPES = ['/flow-control/rules', '/introspection'];
+const PAGES_WITH_ALL_SCOPES = [
+  '/flow-control/rules',
+  '/introspection',
+  '/query-stats',
+];
 
 export function isScopeName(value: string) {
   return SCOPE_NAME.test(value);

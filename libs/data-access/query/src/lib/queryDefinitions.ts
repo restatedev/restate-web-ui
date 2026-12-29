@@ -567,16 +567,16 @@ export const QUERY_DEFINITIONS = {
   },
   'stats/scope-inbox': {
     description:
-      'Add up the entries of selected services in one scope per stage and status from the scope stats table, for the issues on a scoped Overview.',
+      'Add up the invocations of selected services in one scope per stage and status from the scope stats table, for the issues on a scoped Overview.',
     shape:
-      'SELECT stage, status, SUM(num_entries) FROM sys_scope_stats WHERE scope = ? AND service_name IN (…) GROUP BY stage, status',
+      "SELECT stage, status, SUM(num_entries) FROM sys_scope_stats WHERE scope = ? AND service_name IN (…) AND kind = 'invocation' GROUP BY stage, status",
     tables: ['sys_scope_stats'],
   },
   'stats/scope-services': {
     description:
-      'Add up entries per service, handler, stage, and status from the scope stats table, for a filter on one scope.',
+      'Add up invocations per service, handler, stage, and status from the scope stats table, for a filter on one scope.',
     shape:
-      'SELECT service_name, handler, kind, stage, status, SUM(num_entries) FROM sys_scope_stats WHERE scope = ? [AND <service/handler filters>] GROUP BY service_name, handler, kind, stage, status',
+      "SELECT service_name, handler, stage, status, SUM(num_entries) FROM sys_scope_stats WHERE scope = ? [AND <service/handler filters>] AND kind = 'invocation' GROUP BY service_name, handler, stage, status",
     tables: ['sys_scope_stats'],
   },
   'stats/scopes': {
