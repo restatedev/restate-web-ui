@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { ReactNode, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RestateError } from '@restate/util-errors';
 import {
@@ -21,7 +21,15 @@ const registration: { error: Error | null } = { error: null };
 const registerOptions = vi.fn();
 const update = vi.fn();
 const updateOptions = vi.fn();
-const deployments = new Map<string, { id: string; uri: string }>();
+const deployments = new Map<
+  string,
+  {
+    id: string;
+    uri: string;
+    http_version?: string;
+    additional_headers?: Record<string, string>;
+  }
+>();
 const fromHttp = (url?: string) =>
   url?.startsWith('https://tunnel.example:9080/env/')
     ? { name: url.split('/')[4] ?? '', tunnelUrl: '' }
@@ -365,6 +373,47 @@ describe('UpdateDeploymentDialog', () => {
       );
     },
   );
+
+  it('keeps HTTP/1.1 for a deployment registered with it', async () => {
+    deployments.set('dp_1', {
+      id: 'dp_1',
+      uri: 'http://localhost:9081/',
+      http_version: 'HTTP/1.1',
+    });
+    const user = open('?update-deployment=dp_1', <UpdateDeploymentDialog />);
+
+    await user.click(await screen.findByRole('button', { name: /Next/ }));
+
+    expect(update).toHaveBeenCalledWith({
+      body: expect.objectContaining({ use_http_11: true, dry_run: true }),
+    });
+  });
+
+  it('keeps the saved settings when it opens before the deployments load', async () => {
+    function OpenedByLink() {
+      const [, setIsLoaded] = useState(false);
+      useEffect(() => {
+        deployments.set('dp_1', {
+          id: 'dp_1',
+          uri: 'http://localhost:9081/',
+          http_version: 'HTTP/1.1',
+          additional_headers: { 'x-team': 'checkout' },
+        });
+        setIsLoaded(true);
+      }, []);
+      return <UpdateDeploymentDialog />;
+    }
+    const user = open('?update-deployment=dp_1', <OpenedByLink />);
+
+    await user.click(await screen.findByRole('button', { name: /Next/ }));
+
+    expect(update).toHaveBeenCalledWith({
+      body: expect.objectContaining({
+        use_http_11: true,
+        additional_headers: { 'x-team': 'checkout' },
+      }),
+    });
+  });
 });
 
 describe('TriggerRegisterDeploymentDialog', () => {
