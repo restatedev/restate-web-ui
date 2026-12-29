@@ -1,9 +1,11 @@
 import type {
+  components,
   JournalEntryV2,
   JournalRawEntry,
-  operations,
+  VqueueSnapshot,
 } from '@restate/data-access-admin-api-spec';
-import { UI_ERROR_CODES } from '@restate/util-errors';
+import { RestateError, UI_ERROR_CODES } from '@restate/util-errors';
+import { replaceEqualDeep } from '@tanstack/react-query';
 import {
   convertInvocationV2,
   type TransientError,
@@ -21,6 +23,7 @@ import {
 } from '@restate/features-service-protocol';
 import {
   type QueryContext,
+  type UiQuery,
   invocationSelectColumns,
   quoteSqlString,
 } from './shared.js';
@@ -44,9 +47,16 @@ import {
   type FocusEntryRow,
 } from './getVqueue.js';
 
-type InvocationJournalV2Response =
-  operations['get_invocation_journal_v2']['responses']['200']['content']['application/json'];
-type InvocationV2 = ReturnType<typeof convertInvocationV2>;
+type InvocationV2 = components['schemas']['InvocationV2'];
+
+export type InvocationJournal = InvocationV2 & {
+  vqueueSnapshot?: VqueueSnapshot;
+  journal?: {
+    version?: number;
+    isComplete: boolean;
+    entries: JournalEntryV2[];
+  };
+};
 
 const journalEventTypesSql = [...JOURNAL_EVENT_TYPES]
   .map(quoteSqlString)
@@ -223,11 +233,17 @@ function convertJournalEntries(
     conversionContext,
     allocateSyntheticIndex,
   );
-  return sortJournalEntries([
+  const allEntries = sortJournalEntries([
     ...entries,
     ...futureEntries,
     ...lifeCycleEntries,
   ]);
+  for (const entry of allEntries) {
+    if (entry.error instanceof RestateError) {
+      entry.error = entry.error.toJSON();
+    }
+  }
+  return allEntries;
 }
 
 function journalEntriesSql(
@@ -253,46 +269,33 @@ function supportedJournalEvents(rows: JournalEventRow[]) {
   );
 }
 
-function journalResponseBody(
-  invocation: Omit<InvocationJournalV2Response, 'journal'>,
-  entriesJson: string,
-  isComplete: boolean,
-  version: number | undefined,
-) {
-  const invocationJson = JSON.stringify(invocation);
-  const journalJson = `{"entries":${entriesJson},"isComplete":${isComplete}${
-    version === undefined ? '' : `,"version":${JSON.stringify(version)}`
-  }}`;
-  return invocationJson === '{}'
-    ? `{"journal":${journalJson}}`
-    : `${invocationJson.slice(0, -1)},"journal":${journalJson}}`;
-}
-
-export async function getInvocationJournalV2(
-  this: QueryContext,
-  invocationId: string,
-  withVqueueSnapshot = true,
-): Promise<Response> {
+async function getInvocationJournalV2(
+  context: QueryContext,
+  {
+    invocationId,
+    withVqueueSnapshot,
+  }: { invocationId: string; withVqueueSnapshot: boolean },
+): Promise<InvocationJournal> {
   const requestTime = new Date().toISOString();
   const invocationIdSql = quoteSqlString(invocationId);
-  const cacheKey = journalCacheKey(this.baseUrl, invocationId);
+  const cacheKey = journalCacheKey(context.baseUrl, invocationId);
   const cached = getCachedJournal(cacheKey);
   const eventsSince = cached?.events.at(-1)?.appended_at;
   const [invocationQuery, journalQuery, eventsQuery, focusEntryQueryResult] =
     await Promise.all([
-      this.query(
-        `SELECT ${invocationSelectColumns(this).join(', ')} FROM sys_invocation WHERE id = ${invocationIdSql}`,
+      context.query(
+        `SELECT ${invocationSelectColumns(context).join(', ')} FROM sys_invocation WHERE id = ${invocationIdSql}`,
         'invocations/get',
       ),
-      this.query(
+      context.query(
         journalEntriesSql(invocationIdSql, false, cached?.rows.at(-1)?.index),
         'invocations/journal-entries',
       ),
-      this.query(
+      context.query(
         journalEventsSql(invocationIdSql, eventsSince),
         'invocations/journal-events',
       ),
-      this.query(focusEntryQuery(invocationId), 'vqueues/focus-entry'),
+      context.query(focusEntryQuery(invocationId), 'vqueues/focus-entry'),
     ]);
 
   const rawInvocation = invocationQuery.rows.at(0);
@@ -318,13 +321,13 @@ export async function getInvocationJournalV2(
     const [fullJournalQuery, fullEventsQuery] = await Promise.all([
       mergedRows
         ? undefined
-        : this.query(
+        : context.query(
             journalEntriesSql(invocationIdSql, false),
             'invocations/journal-entries',
           ),
       mergedEvents
         ? undefined
-        : this.query(
+        : context.query(
             journalEventsSql(invocationIdSql),
             'invocations/journal-events',
           ),
@@ -343,7 +346,7 @@ export async function getInvocationJournalV2(
   );
 
   if (includeRaw) {
-    const rawJournalQuery = await this.query(
+    const rawJournalQuery = await context.query(
       journalEntriesSql(invocationIdSql, true),
       'invocations/journal-entries',
     );
@@ -367,23 +370,19 @@ export async function getInvocationJournalV2(
     : undefined;
   if (!invocation) {
     deleteCachedJournal(cacheKey);
-    return new Response(
-      JSON.stringify({
-        message: `Invocation '${invocationId}' not found`,
-        restate_code: UI_ERROR_CODES.invocationNotFound,
-      }),
-      {
-        status: 404,
-        statusText: 'Not found',
-        headers: { 'Content-Type': 'application/json' },
-      },
+    throw new RestateError(
+      `Invocation '${invocationId}' not found`,
+      UI_ERROR_CODES.invocationNotFound,
+      undefined,
+      undefined,
+      404,
     );
   }
 
   const vqueueId = invocation.vqueue?.vqueue_id ?? invocation.vqueue_id;
   const vqueueSnapshot =
     withVqueueSnapshot && vqueueId
-      ? await getVqueueSnapshot.call(this, vqueueId, invocation.id, {
+      ? await getVqueueSnapshot.call(context, vqueueId, invocation.id, {
           focusedInvocation: invocation,
           focusEntry: focusEntry ?? null,
           requestTime,
@@ -391,13 +390,14 @@ export async function getInvocationJournalV2(
       : undefined;
 
   const entriesKey = JSON.stringify([rawInvocation, vqueueStatus ?? null]);
-  const entriesJson =
+  const entries =
     cached &&
     cached.rows === journalRows &&
     cached.events === eventRows &&
     cached.entriesKey === entriesKey
-      ? cached.entriesJson
-      : JSON.stringify(
+      ? cached.entries
+      : replaceEqualDeep(
+          cached?.entries,
           convertJournalEntries(journalRows, eventRows, invocation),
         );
 
@@ -411,25 +411,24 @@ export async function getInvocationJournalV2(
       rows: journalRows,
       events: eventRows,
       entriesKey,
-      entriesJson,
+      entries,
     });
   } else {
     deleteCachedJournal(cacheKey);
   }
 
-  return new Response(
-    journalResponseBody(
-      {
-        ...invocation,
-        ...(vqueueSnapshot && { vqueueSnapshot }),
-      } satisfies Omit<InvocationJournalV2Response, 'journal'>,
-      entriesJson,
-      journalRows.length >= (invocation.journal_size ?? 0),
-      journalRows.at(0)?.version,
-    ),
-    {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
+  return {
+    ...invocation,
+    ...(vqueueSnapshot && { vqueueSnapshot }),
+    journal: {
+      version: journalRows.at(0)?.version,
+      isComplete: journalRows.length >= (invocation.journal_size ?? 0),
+      entries,
     },
-  );
+  };
 }
+
+export const invocationJournalQuery = {
+  key: 'invocations/journal',
+  fn: getInvocationJournalV2,
+} satisfies UiQuery<never, unknown>;

@@ -1209,26 +1209,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/query/v2/invocations/{invocationId}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /**
-     * Get invocation and journal
-     * @description Get invocation journal v2
-     */
-    get: operations['get_invocation_journal_v2'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/query/services/{name}/state': {
     parameters: {
       query?: never;
@@ -8794,88 +8774,6 @@ export interface operations {
       };
     };
   };
-  get_invocation_journal_v2: {
-    parameters: {
-      query?: {
-        /** @description Set to false to leave out the VQueue snapshot, for journals shown without it. */
-        vqueueSnapshot?: boolean;
-      };
-      header?: never;
-      path: {
-        /** @description Invocation id */
-        invocationId: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['InvocationV2'] & {
-            /** @description Live focused VQueue snapshot captured with this invocation and journal response. */
-            vqueueSnapshot?: components['schemas']['VqueueSnapshotResponse'];
-            journal?: {
-              version?: number;
-              /** @description Whether every row counted in the invocation's journal_size was read, including rows that entries leaves out. */
-              isComplete?: boolean;
-              entries?: components['schemas']['JournalEntryV2'][];
-            };
-          };
-        };
-      };
-      400: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-      500: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ErrorDescriptionResponse'];
-        };
-      };
-    };
-  };
   list_virtual_object_state: {
     parameters: {
       query?: never;
@@ -9271,7 +9169,10 @@ export interface operations {
   };
   list_drained_deployments: {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Set to true to check every waiting invocation, also when there are more than 5,000. Scans the whole invocation history then. */
+        checkAllWaitingInvocations?: boolean;
+      };
       header?: never;
       path?: never;
       cookie?: never;

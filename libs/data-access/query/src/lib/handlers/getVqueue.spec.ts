@@ -1,3 +1,4 @@
+import { UI_ERROR_CODES } from '@restate/util-errors';
 import { describe, expect, it } from 'vitest';
 import {
   createInvocationV2QueryTestHarness,
@@ -64,9 +65,10 @@ describe('GET /query/vqueues/:vqueueId', () => {
       throw new Error('query failed');
     });
 
-    const response = await get('/vqueues/vq_orders');
-
-    expect(response.status).toBe(500);
+    await expect(get('/vqueues/vq_orders')).rejects.toMatchObject({
+      status: 500,
+      restate_code: UI_ERROR_CODES.queryFailed,
+    });
     expect(sql).toMatchInlineSnapshot(`
       [
         "SELECT

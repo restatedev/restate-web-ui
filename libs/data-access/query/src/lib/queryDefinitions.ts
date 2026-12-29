@@ -33,6 +33,27 @@ export const QUERY_DEFINITIONS = {
       "WITH active AS (SELECT deployment_id FROM sys_service WHERE deployment_id IS NOT NULL UNION SELECT deployment_id FROM sys_deployment_stats WHERE stage IN ('inbox', 'running', 'suspended', 'paused')) SELECT id FROM sys_deployment EXCEPT SELECT id FROM active",
     tables: ['sys_deployment', 'sys_service', 'sys_deployment_stats'],
   },
+  'deployments/waiting-invocations': {
+    description:
+      'List unfinished invocations that no deployment has started yet, to find the deployments they wait for.',
+    shape:
+      "SELECT entry_id FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage IN ('inbox', 'running', 'suspended', 'paused') AND deployment IS NULL AND entry_kind = 'invocation' LIMIT 5001",
+    tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
+  },
+  'deployments/waiting-invocation-targets': {
+    description:
+      'Find the deployments that waiting invocations must or prefer to start on, so they do not count as drained.',
+    shape:
+      'SELECT DISTINCT affinity_deployment_id FROM sys_invocation_status WHERE id IN (≤1000 IDs) AND pinned_deployment_id IS NULL AND affinity_deployment_id IS NOT NULL',
+    tables: ['sys_invocation_status'],
+  },
+  'deployments/all-waiting-invocation-targets': {
+    description:
+      'Same, for every waiting invocation. Reads the whole history, so it runs only in the dialogs that delete several deployments and only when more than 5,000 invocations wait.',
+    shape:
+      "SELECT DISTINCT affinity_deployment_id FROM sys_invocation_status WHERE status != 'completed' AND pinned_deployment_id IS NULL AND affinity_deployment_id IS NOT NULL",
+    tables: ['sys_invocation_status'],
+  },
   'indexes/busy-vqueues': {
     description:
       'List VQueues with entry counts per stage from the busy-VQueue index, busiest first.',

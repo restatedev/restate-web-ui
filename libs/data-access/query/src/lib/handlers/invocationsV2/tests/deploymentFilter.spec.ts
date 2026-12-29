@@ -6,10 +6,6 @@ const V1_FEATURES = [
   'sys_vqueues.target_columns',
 ];
 const V2_FEATURES = [...V1_FEATURES, 'query_engine_v2_default'];
-const headers = (features: string[]) => ({
-  'content-type': 'application/json',
-  'x-restate-features': features.join(','),
-});
 const statuses = (...value: string[]) => ({
   field: 'status',
   type: 'STRING_LIST',
@@ -50,7 +46,7 @@ describe('Deployment filter', () => {
       await post(
         '/v2/invocations',
         { filters: [deployment('IN'), statuses('running')], mode: SAMPLED },
-        headers(features),
+        features,
       );
 
       expect(sql).toMatchInlineSnapshot(`
@@ -90,7 +86,7 @@ describe('Deployment filter', () => {
         filters: [deployment('IN'), statuses('suspended', 'succeeded')],
         ...COUNT,
       },
-      headers([]),
+      [],
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -115,7 +111,7 @@ describe('Deployment filter', () => {
         mode: SAMPLED,
         view: 'count',
       },
-      headers([]),
+      [],
     );
 
     expect(lastStatement()).toMatchInlineSnapshot(`
@@ -140,8 +136,8 @@ describe('Deployment filter', () => {
   it('filters entry status in one read on V1 when the request is exact', async () => {
     respondWithFirstAttempts(['inv_1'], ['inv_1']);
     const filters = [deployment('IN'), statuses('running')];
-    await post('/v2/invocations', { filters }, headers([]));
-    await post('/v2/invocations/summary', { filters, ...COUNT }, headers([]));
+    await post('/v2/invocations', { filters }, []);
+    await post('/v2/invocations/summary', { filters, ...COUNT }, []);
 
     expect(sql).toMatchInlineSnapshot(`
       [
@@ -168,7 +164,7 @@ describe('Deployment filter', () => {
       { ...statuses('Payments'), field: 'target_service_name' },
       statuses('running'),
     ];
-    await post('/v2/invocations', { filters, mode: SAMPLED }, headers([]));
+    await post('/v2/invocations', { filters, mode: SAMPLED }, []);
 
     expect(sql).toMatchInlineSnapshot(`
       [
@@ -201,8 +197,8 @@ describe('Deployment filter', () => {
   it('filters entry status on V1 for "is not", and keeps calls without a deployment', async () => {
     respondWithFirstAttempts(['inv_1'], ['inv_1']);
     const filters = [deployment('NOT_IN'), statuses('running')];
-    await post('/v2/invocations', { filters }, headers([]));
-    await post('/v2/invocations', { filters, mode: SAMPLED }, headers([]));
+    await post('/v2/invocations', { filters }, []);
+    await post('/v2/invocations', { filters, mode: SAMPLED }, []);
 
     expect(sql).toMatchInlineSnapshot(`
       [
@@ -236,7 +232,7 @@ describe('Deployment filter', () => {
     await post(
       '/v2/invocations',
       { filters: [deployment('IN'), statuses('running')], mode: SAMPLED },
-      headers([]),
+      [],
     );
 
     expect(sql).toHaveLength(2);
@@ -247,7 +243,7 @@ describe('Deployment filter', () => {
     await post(
       '/v2/invocations/summary',
       { filters: [deployment('IN'), statuses('running')], ...COUNT },
-      headers(V2_FEATURES),
+      V2_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`

@@ -1,9 +1,6 @@
-import type {
-  components,
-  operations,
-} from '@restate/data-access-admin-api-spec';
+import type { components } from '@restate/data-access-admin-api-spec';
 import { Query, QueryClient } from '@tanstack/react-query';
-import { retryQueryHandlersOnFeatureChange } from '@restate/data-access-admin-api';
+import { resetUiReadsOnServerChange } from '@restate/data-access-admin-api';
 import {
   isGetInvocationJournalWithInvocationV2,
   isGetVqueue,
@@ -11,25 +8,18 @@ import {
 } from './hooks';
 import type { InvocationListPages } from './invocationListPages';
 
-type InvocationDetail =
-  operations['get_invocation_journal_v2']['responses']['200']['content']['application/json'];
 type InvocationV2 = components['schemas']['InvocationV2'];
-
-function toListInvocation(detail: InvocationDetail): InvocationV2 {
-  const invocation = { ...detail };
-  delete invocation.journal;
-  return invocation;
-}
 
 export function queryCacheOnSuccess<TError>(
   queryClient: QueryClient,
   data: unknown,
   query: Query<unknown, TError, unknown, readonly unknown[]>,
 ) {
-  retryQueryHandlersOnFeatureChange(queryClient, data, query);
+  resetUiReadsOnServerChange(queryClient, data, query);
   let newInvocation: InvocationV2 | undefined;
   if (isGetInvocationJournalWithInvocationV2(data, query)) {
-    newInvocation = toListInvocation(data);
+    const { journal: _journal, ...invocation } = data;
+    newInvocation = invocation;
   } else if (isGetVqueue(data, query)) {
     newInvocation = data.focusedInvocation;
   }

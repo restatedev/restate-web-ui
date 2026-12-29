@@ -1,4 +1,7 @@
-import type { JournalRawEntry } from '@restate/data-access-admin-api-spec';
+import type {
+  JournalEntryV2,
+  JournalRawEntry,
+} from '@restate/data-access-admin-api-spec';
 
 export type JournalEventRow = {
   after_journal_entry_index?: number;
@@ -12,7 +15,7 @@ export type CachedJournal = {
   rows: JournalRawEntry[];
   events: JournalEventRow[];
   entriesKey: string;
-  entriesJson: string;
+  entries: JournalEntryV2[];
 };
 
 type StoredJournal = {
@@ -32,7 +35,7 @@ const fallbacks = new Map<string, number>();
 let sweepTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function estimateJournalBytes(journal: CachedJournal) {
-  let bytes = journal.entriesJson.length;
+  let bytes = 0;
   for (const row of journal.rows) {
     bytes += ROW_BYTES + (row.entry_lite_json?.length ?? 0);
   }

@@ -12,7 +12,8 @@ const { mutationFn } = vi.hoisted(() => ({
   mutationFn: vi.fn<() => Promise<unknown>>(),
 }));
 
-vi.mock('@restate/data-access-admin-api', () => ({
+vi.mock('@restate/data-access-admin-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@restate/data-access-admin-api')>()),
   useAPIStatus: () => true,
   useAdminBaseUrl: () => 'http://localhost:9070',
   adminApi: (_type: string, path: string) => ({

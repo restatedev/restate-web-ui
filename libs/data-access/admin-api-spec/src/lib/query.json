@@ -2328,138 +2328,6 @@
         }
       }
     },
-    "/query/v2/invocations/{invocationId}": {
-      "get": {
-        "tags": ["get-invocation"],
-        "summary": "Get invocation and journal",
-        "description": "Get invocation journal v2",
-        "operationId": "get_invocation_journal_v2",
-        "parameters": [
-          {
-            "name": "invocationId",
-            "in": "path",
-            "description": "Invocation id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "vqueueSnapshot",
-            "in": "query",
-            "description": "Set to false to leave out the VQueue snapshot, for journals shown without it.",
-            "required": false,
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/InvocationV2"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "vqueueSnapshot": {
-                          "$ref": "#/components/schemas/VqueueSnapshotResponse",
-                          "description": "Live focused VQueue snapshot captured with this invocation and journal response."
-                        },
-                        "journal": {
-                          "type": "object",
-                          "properties": {
-                            "version": {
-                              "type": "integer"
-                            },
-                            "isComplete": {
-                              "type": "boolean",
-                              "description": "Whether every row counted in the invocation's journal_size was read, including rows that entries leaves out."
-                            },
-                            "entries": {
-                              "type": "array",
-                              "items": {
-                                "$ref": "#/components/schemas/JournalEntryV2"
-                              }
-                            }
-                          }
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorDescriptionResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/query/services/{name}/state": {
       "post": {
         "tags": ["list-state"],
@@ -3087,6 +2955,17 @@
         "summary": "List drained deployments",
         "description": "List drained deployments",
         "operationId": "list_drained_deployments",
+        "parameters": [
+          {
+            "name": "checkAllWaitingInvocations",
+            "in": "query",
+            "description": "Set to true to check every waiting invocation, also when there are more than 5,000. Scans the whole invocation history then.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
