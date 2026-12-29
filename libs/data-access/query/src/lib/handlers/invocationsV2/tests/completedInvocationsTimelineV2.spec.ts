@@ -59,7 +59,7 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
         endTime: '2026-01-02T00:00:00.000Z',
         bucket: 'PT1H',
       },
-      { 'x-restate-features': INVOCATION_ENTRY_INDEX_FEATURES.join(',') },
+      [...INVOCATION_ENTRY_INDEX_FEATURES],
     );
 
     expect(sql).toMatchInlineSnapshot(`

@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
-const INDEX_HEADERS = {
-  'content-type': 'application/json',
-  'x-restate-features': 'indexes_v1',
-  'x-restate-ui-features': 'indexes_v1',
-};
+const INDEX_FEATURES = ['indexes_v1', 'ui:indexes_v1'];
 const SORT = { field: 'transitioned_at', order: 'DESC' };
 const service = (value: string) => ({
   field: 'target_service_name',
@@ -32,7 +28,7 @@ describe('invocation list from entry indexes', () => {
   it('lists all stages from the stage index', async () => {
     harness.setResponder(() => []);
 
-    await harness.post('/v2/invocations', { sort: SORT }, INDEX_HEADERS);
+    await harness.post('/v2/invocations', { sort: SORT }, INDEX_FEATURES);
 
     expect(harness.sql).toMatchInlineSnapshot(`
       [
@@ -85,7 +81,7 @@ describe('invocation list from entry indexes', () => {
       return [];
     });
 
-    const response = await harness.post('/v2/invocations', {}, INDEX_HEADERS);
+    const response = await harness.post('/v2/invocations', {}, INDEX_FEATURES);
     const body = (await response.json()) as {
       rows: { id: string; kind?: string }[];
     };
@@ -207,7 +203,7 @@ describe('invocation list from entry indexes', () => {
           },
         ],
       },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(((await response.json()) as { rows: unknown[] }).rows).toEqual([]);
@@ -250,7 +246,7 @@ describe('invocation list from entry indexes', () => {
     await harness.post(
       '/v2/invocations',
       { sort: SORT, filters: [statuses(['running', 'paused'])] },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(harness.sql).toMatchInlineSnapshot(`
@@ -270,7 +266,7 @@ describe('invocation list from entry indexes', () => {
     await harness.post(
       '/v2/invocations',
       { sort: SORT, filters: [service('Greeter')] },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(harness.sql).toMatchInlineSnapshot(`
@@ -292,7 +288,7 @@ describe('invocation list from entry indexes', () => {
     await harness.post(
       '/v2/invocations',
       { sort: SORT, filters: [service('Counter'), objectKey] },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(harness.sql).toMatchInlineSnapshot(`
@@ -319,7 +315,7 @@ describe('invocation list from entry indexes', () => {
         sort: { field: 'transitioned_at', order: 'ASC' },
         filters: [service('Counter'), objectKey],
       },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(response.status).toBe(200);
@@ -342,7 +338,7 @@ describe('invocation list from entry indexes', () => {
     await harness.post(
       '/v2/invocations',
       { sort: SORT, filters: [service('Flow'), objectKey] },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(harness.sql).toMatchInlineSnapshot(`
@@ -358,7 +354,7 @@ describe('invocation list from entry indexes', () => {
     await harness.post(
       '/v2/invocations',
       { sort: SORT, filters: [statuses(['new'])] },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(harness.sql).toMatchInlineSnapshot(`
@@ -381,7 +377,7 @@ describe('invocation list from entry indexes', () => {
     await harness.post(
       '/v2/invocations',
       { filters: [service('Greeter'), statuses(['running'])] },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(harness.sql).toMatchInlineSnapshot(`
@@ -411,7 +407,7 @@ describe('invocation list from entry indexes', () => {
           },
         ],
       },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(response.status).toBe(400);
@@ -425,7 +421,7 @@ describe('invocation list from entry indexes', () => {
     await harness.post(
       '/v2/invocations',
       { sort: { field: 'created_at', order: 'DESC' } },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(harness.sql).toMatchInlineSnapshot(`
@@ -450,7 +446,7 @@ describe('invocation list from entry indexes', () => {
     const response = await harness.post(
       '/v2/invocations/summary',
       { view: 'count', filters: [service('Counter'), objectKey] },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(((await response.json()) as { total: number }).total).toBe(7);

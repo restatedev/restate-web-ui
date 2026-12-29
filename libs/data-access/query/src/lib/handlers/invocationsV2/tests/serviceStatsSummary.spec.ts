@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
-const INDEX_HEADERS = {
-  'content-type': 'application/json',
-  'x-restate-features': 'query_engine.stats_tables',
-};
+const INDEX_FEATURES = ['query_engine.stats_tables'];
 
 const STATS_ROWS = [
   ['Greeter', 'greet', 'inbox', 'scheduled', 2],
@@ -82,7 +79,7 @@ describe('invocation summary from sys_service_stats', () => {
       const response = await harness.post(
         '/v2/invocations/summary',
         { mode: { type: 'exact' }, view: 'all' },
-        INDEX_HEADERS,
+        INDEX_FEATURES,
       );
       const { stageBuckets, statusBuckets, serviceBuckets } =
         (await response.json()) as SummaryResponse;
@@ -100,7 +97,7 @@ describe('invocation summary from sys_service_stats', () => {
     const response = await harness.post(
       '/v2/invocations/summary',
       { mode: { type: 'sampled', sampleSize: 1000 }, view: 'all' },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
     const body = (await response.json()) as SummaryResponse;
 
@@ -256,7 +253,7 @@ describe('invocation summary from sys_service_stats', () => {
           },
         ],
       },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
     const body = (await response.json()) as SummaryResponse;
 
@@ -298,7 +295,7 @@ describe('invocation summary from sys_service_stats', () => {
           },
         ],
       },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(harness.sql).toMatchInlineSnapshot(`
@@ -317,7 +314,7 @@ describe('invocation summary from sys_service_stats', () => {
     const response = await harness.post(
       '/v2/invocations/summary',
       { view: 'live-stages' },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
     const body = (await response.json()) as SummaryResponse;
 
@@ -341,7 +338,7 @@ describe('invocation summary from sys_service_stats', () => {
           },
         ],
       },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
     const body = (await response.json()) as SummaryResponse;
 
@@ -373,7 +370,7 @@ describe('invocation summary from sys_service_stats', () => {
           },
         ],
       },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(harness.sql).toMatchInlineSnapshot(`
@@ -453,7 +450,7 @@ describe('invocation summary from sys_service_stats', () => {
     const response = await harness.post(
       '/v2/invocations/inbox',
       { groupBy: 'status', serviceNames: ['Greeter'] },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
     const body = (await response.json()) as {
       total: number;

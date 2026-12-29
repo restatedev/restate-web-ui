@@ -35,13 +35,9 @@ describe('POST /query/v2/invocations/waiting', () => {
   });
   const waiting = async () =>
     (
-      await post(
-        '/v2/invocations/waiting',
-        {},
-        {
-          'x-restate-features': INVOCATION_ENTRY_INDEX_FEATURES.join(','),
-        },
-      )
+      await post('/v2/invocations/waiting', {}, [
+        ...INVOCATION_ENTRY_INDEX_FEATURES,
+      ])
     ).json();
 
   it('counts only due invocation entries and follows the exact lock in its scope', async () => {

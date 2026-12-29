@@ -25,7 +25,10 @@ import {
   adminApi,
   OperationParameters,
   getOverviewRefreshMeta,
+  getUiQueryKey,
+  uiQueryOptions,
   type DefaultOperationData,
+  type UiQueryOptions,
 } from '@restate/data-access-admin-api';
 import { useAdminBaseUrl } from '@restate/data-access-admin-api';
 import type {
@@ -69,7 +72,9 @@ import {
   refreshAfterInvocationAction,
 } from './queryMatchers';
 import {
+  invocationJournalQuery,
   QUERY_ORIGIN_HEADER,
+  type InvocationJournal,
   type QueryOrigin,
 } from '@restate/data-access-query';
 
@@ -921,13 +926,8 @@ export function isGetVqueue<TError>(
 export function isGetInvocationJournalWithInvocationV2<TError>(
   data: unknown,
   query: Query<unknown, TError, unknown, readonly unknown[]>,
-): data is operations['get_invocation_journal_v2']['responses']['200']['content']['application/json'] {
-  const { queryKey, meta } = query;
-  return (
-    Array.isArray(queryKey) &&
-    queryKey[0] === '/query/v2/invocations/{invocationId}' &&
-    meta?.['method'] === 'get'
-  );
+): data is InvocationJournal {
+  return getUiQueryKey(query) === invocationJournalQuery.key;
 }
 
 export function useRegisterDeployment(
@@ -1807,16 +1807,15 @@ export function useGetJournalEntryMetadata(
 
 export function useGetInvocationJournalWithInvocationV2(
   invocationId: string,
-  options?: HookQueryOptions<'/query/v2/invocations/{invocationId}', 'get'>,
+  options?: UiQueryOptions<InvocationJournal>,
   withVqueueSnapshot = true,
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
-  const query = getInvocationV2AdminApi(
-    baseUrl,
+  const query = uiQueryOptions(invocationJournalQuery, baseUrl, {
     invocationId,
     withVqueueSnapshot,
-  );
+  });
   const results = useQuery({
     ...query,
     ...options,
@@ -1828,13 +1827,16 @@ export function useGetInvocationJournalWithInvocationV2(
 
 export function useGetCachedInvocationJournalWithInvocationV2(
   invocationId: string,
-  options?: HookQueryOptions<'/query/v2/invocations/{invocationId}', 'get'>,
+  options?: UiQueryOptions<InvocationJournal>,
 ) {
   const baseUrl = useAdminBaseUrl();
   const queryClient = useQueryClient();
   const withVqueueSnapshot =
     queryClient.getQueryData(
-      getInvocationV2AdminApi(baseUrl, invocationId, true).queryKey,
+      uiQueryOptions(invocationJournalQuery, baseUrl, {
+        invocationId,
+        withVqueueSnapshot: true,
+      }).queryKey,
     ) !== undefined;
   return useGetInvocationJournalWithInvocationV2(
     invocationId,
@@ -1843,23 +1845,9 @@ export function useGetCachedInvocationJournalWithInvocationV2(
   );
 }
 
-function getInvocationV2AdminApi(
-  baseUrl: string,
-  invocationId: string,
-  withVqueueSnapshot: boolean,
-) {
-  return adminApi('query', '/query/v2/invocations/{invocationId}', 'get', {
-    baseUrl,
-    parameters: {
-      path: { invocationId },
-      ...(!withVqueueSnapshot && { query: { vqueueSnapshot: false } }),
-    },
-  });
-}
-
 export function useGetInvocationsJournalWithInvocationsV2(
   invocationIds: string[],
-  options?: HookQueryOptions<'/query/v2/invocations/{invocationId}', 'get'>,
+  options?: UiQueryOptions<InvocationJournal>,
   vqueueSnapshotInvocationId?: string,
 ) {
   const enabled = useAPIStatus();
@@ -1867,11 +1855,10 @@ export function useGetInvocationsJournalWithInvocationsV2(
   const invocationQueries = useMemo(
     () =>
       invocationIds.map((invocationId) =>
-        getInvocationV2AdminApi(
-          baseUrl,
+        uiQueryOptions(invocationJournalQuery, baseUrl, {
           invocationId,
-          invocationId === vqueueSnapshotInvocationId,
-        ),
+          withVqueueSnapshot: invocationId === vqueueSnapshotInvocationId,
+        }),
       ),
     [baseUrl, invocationIds, vqueueSnapshotInvocationId],
   );
@@ -2717,7 +2704,10 @@ export function useRestartWorkflowAsNew(
       workflowId: string;
     }) => {
       const data = await queryClient.ensureQueryData(
-        getInvocationV2AdminApi(baseUrl, invocationId, true),
+        uiQueryOptions(invocationJournalQuery, baseUrl, {
+          invocationId,
+          withVqueueSnapshot: true,
+        }),
       );
       const payloadData = await queryClient
         .ensureQueryData(
