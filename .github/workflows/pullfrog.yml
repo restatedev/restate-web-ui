@@ -29,12 +29,12 @@ jobs:
 
       # Restate: give the agent a build environment matching CI
       - name: Set up pnpm, Node.js and dependencies
-        uses: pnpm/setup@v3.1.2
+        uses: pnpm/setup@v3.2.0
         with:
           require-lockfile: true
 
       - name: Run agent
-        uses: pullfrog/pullfrog@v0.1.110
+        uses: pullfrog/pullfrog@v0.1.204
         with:
           prompt: ${{ inputs.prompt }}
         env:
