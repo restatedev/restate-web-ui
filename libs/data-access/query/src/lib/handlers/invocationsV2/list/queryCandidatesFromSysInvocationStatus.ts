@@ -2,6 +2,7 @@ import type { FilterItem } from '@restate/data-access-admin-api-spec';
 import { TERMINAL_INVOCATION_STATUSES } from '../../../invocationStatuses.js';
 import { usesQueryEngineV2 } from '../../../uiFeatures.js';
 import type { QueryContext } from '../../shared.js';
+import { getInvocationListFilterColumns } from '../invocationListFields.js';
 import {
   INVOCATIONS_V2_LIMIT,
   sortBoundClauses,
@@ -25,7 +26,13 @@ function columnsNeededFromSample(
 ) {
   const columns = new Set(['id']);
   for (const filter of query.filters) {
-    columns.add(invocationStatusColumnName(filter.field));
+    for (const column of getInvocationListFilterColumns(
+      filter.field,
+      'sys_invocation_status',
+      features,
+    )) {
+      columns.add(column);
+    }
   }
   for (const column of invocationStatusPredicateColumns(
     query.statuses ?? [],
@@ -83,7 +90,7 @@ export function queryCandidatesFromSysInvocationStatus(
     : undefined;
   const clauses = [
     statusPredicate,
-    ...invocationStatusFilterClauses(query.filters, 'ss'),
+    ...invocationStatusFilterClauses(query.filters, 'ss', context.features),
     ...(query.invocationStatusSource?.conditions ?? []),
     ...sortBoundClauses(query, sortColumn),
   ].filter((clause): clause is string => Boolean(clause));

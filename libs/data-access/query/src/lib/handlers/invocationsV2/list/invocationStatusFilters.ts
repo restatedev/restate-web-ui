@@ -6,7 +6,7 @@ import {
   type InvocationListField,
 } from '../invocationListFields.js';
 import {
-  filterToSql,
+  listFilterClause,
   sqlStringList,
   type InvocationFilterV2,
 } from '../shared.js';
@@ -225,12 +225,11 @@ function rawStatusPrefilter(
 export function fieldFilterClause(
   filter: FilterItem,
   source: InvocationColumnSource,
+  features?: ReadonlySet<string>,
 ): string | undefined {
   const table =
     source.type === 'invocation' ? 'sys_invocation' : 'sys_invocation_status';
-  const tableField = getInvocationListFieldOnTable(filter.field, table);
-  if (!tableField) return undefined;
-  return filterToSql(filter, `${source.alias}.${tableField.column}`);
+  return listFilterClause(filter, table, source.alias, features);
 }
 
 export function invocationStatusColumnName(field: InvocationListField) {
@@ -251,11 +250,12 @@ export function invocationStatusColumnForField(
 export function invocationStatusFilterClauses(
   filters: InvocationFilterV2[],
   alias: string,
+  features?: ReadonlySet<string>,
 ) {
   const source = { type: 'invocation-status', alias } as const;
   return (filters as FilterItem[])
     .filter((filter) => filter.field !== 'status')
-    .map((filter) => fieldFilterClause(filter, source))
+    .map((filter) => fieldFilterClause(filter, source, features))
     .filter((clause): clause is string => Boolean(clause));
 }
 

@@ -1,3 +1,4 @@
+import { withoutVqueueTargetColumns } from '../../../uiFeatures.js';
 import type { QueryContext } from '../../shared.js';
 import { getInvocationListFieldOnTable } from '../invocationListFields.js';
 import {
@@ -20,7 +21,12 @@ export function queryVqueueEntryStatusRowsByIds(
 ) {
   const clauses = [
     `v.entry_id IN (${sqlStringList(ids)})`,
-    ...vqueueFilterClauses(filters, 'sys_vqueue_entry_status', 'v'),
+    ...vqueueFilterClauses(
+      filters,
+      'sys_vqueue_entry_status',
+      'v',
+      withoutVqueueTargetColumns(context.features),
+    ),
   ];
   const sortColumn = sort
     ? getInvocationListFieldOnTable(sort.field, 'sys_vqueue_entry_status')

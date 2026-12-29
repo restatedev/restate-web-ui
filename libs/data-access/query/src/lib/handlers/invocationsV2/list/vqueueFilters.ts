@@ -3,10 +3,11 @@ import { INVOCATION_STATUS_DEFINITIONS } from '../../../invocationStatuses.js';
 import {
   getInvocationListField,
   getInvocationListFieldOnTable,
+  getInvocationListFilterColumns,
   type InvocationListTable,
 } from '../invocationListFields.js';
 import {
-  filterToSql,
+  listFilterClause,
   sqlStringList,
   type InvocationFilterV2,
   type InvocationSortV2,
@@ -101,13 +102,7 @@ export function vqueueFilterClauses(
 ) {
   return (filters as FilterItem[]).flatMap((filter) => {
     if (getInvocationListField(filter.field)?.filter !== 'column') return [];
-    const tableField = getInvocationListFieldOnTable(
-      filter.field,
-      table,
-      features,
-    );
-    if (!tableField) return [];
-    const clause = filterToSql(filter, `${alias}.${tableField.column}`);
+    const clause = listFilterClause(filter, table, alias, features);
     return clause ? [clause] : [];
   });
 }
@@ -149,12 +144,7 @@ export function vqueueMetadataPredicates(
   alias: string,
 ) {
   const filterPredicates = (filters as FilterItem[]).flatMap((filter) => {
-    const tableField = getInvocationListFieldOnTable(
-      filter.field,
-      'sys_vqueue_meta',
-    );
-    if (!tableField) return [];
-    const clause = filterToSql(filter, `${alias}.${tableField.column}`);
+    const clause = listFilterClause(filter, 'sys_vqueue_meta', alias);
     return clause ? [clause] : [];
   });
   return [
@@ -188,12 +178,13 @@ export function vqueueSampleColumns(
     columns.add('status');
   }
   for (const filter of filters) {
-    const tableField = getInvocationListFieldOnTable(
+    for (const column of getInvocationListFilterColumns(
       filter.field,
       table,
       features,
-    );
-    if (tableField) columns.add(tableField.column);
+    )) {
+      columns.add(column);
+    }
   }
   const sortColumn = sortField
     ? vqueueColumnNameForSort(sortField, table)
