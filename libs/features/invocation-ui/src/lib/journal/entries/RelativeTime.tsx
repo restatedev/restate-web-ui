@@ -56,7 +56,7 @@ export function RelativeTime({
 // already ended — e.g. a Running/Pending entry that is no longer the live
 // state, where RelativeTime's "since … ago" would wrongly imply it's still
 // ongoing. Shows how long the phase lasted (start → end); the DateTooltip
-// exposes when it began.
+// exposes when it began and ended.
 export function PhaseDuration({
   start,
   end,
@@ -87,7 +87,7 @@ export function PhaseDuration({
   return (
     <span className={styles({ className })}>
       {'for '}
-      <DateTooltip date={startDate} title={tooltipTitle}>
+      <DateTooltip date={startDate} end={endDate} title={tooltipTitle}>
         <span className="font-medium text-muted">{duration}</span>
       </DateTooltip>
     </span>

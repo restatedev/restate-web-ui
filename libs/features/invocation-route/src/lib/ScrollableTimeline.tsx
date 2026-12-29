@@ -21,7 +21,7 @@ import {
   TimelineScale,
   timelineDrawWindowStyle,
 } from './TimelineScale';
-import { IdleGapBreaks, OverviewIdleGaps } from './IdleGapBreaks';
+import { IdleGapBreaks } from './IdleGapBreaks';
 import { useJournalTimelineContext } from '@restate/features-invocation-ui';
 
 const scrollableTimelineStyles = tv({
@@ -164,10 +164,6 @@ export function ScrollableTimeline({
         </div>
       </ZoomControlsPortalContent>
       <ViewportSelectorPortalContent>
-        <OverviewIdleGaps
-          start={renderFrame.overviewStart}
-          end={renderFrame.overviewEnd}
-        />
         <ViewportSelector
           className="absolute inset-0"
           start={renderFrame.overviewStart}

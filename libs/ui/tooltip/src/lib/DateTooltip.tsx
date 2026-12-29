@@ -1,7 +1,6 @@
 import { PropsWithChildren, useCallback, useRef, useState } from 'react';
 import { HoverOverlay } from './TooltipContent';
-import { Copy } from '@restate/ui-copy';
-import { formatDateTime, formatDateToISO } from '@restate/util-intl';
+import { TimeDetails } from './TimeDetails';
 import { useTooltipWithHover } from './useTooltipWithHover';
 import { tv } from '@restate/util-styles';
 
@@ -10,6 +9,7 @@ const styles = tv({
 });
 export function DateTooltip({
   date,
+  end,
   children,
   title,
   className,
@@ -45,11 +45,15 @@ export function DateTooltip({
           offset={5}
           triggerRef={triggerRef}
         >
-          <div
-            ref={contentRef}
-            className="flex items-start gap-4 py-1 break-all **:text-xs **:text-inverse-secondary"
-          >
-            <DateTooltipDetails date={date} title={title} />
+          <div ref={contentRef}>
+            <TimeDetails
+              title={title}
+              start={date}
+              end={end}
+              hasUtc
+              hasDuration={false}
+              isCopyable
+            />
           </div>
         </HoverOverlay>
       )}
@@ -59,25 +63,6 @@ export function DateTooltip({
 
 interface DateTooltipDetailsProps {
   date: Date;
+  end?: Date;
   title: string;
-}
-
-function DateTooltipDetails({ date, title }: DateTooltipDetailsProps) {
-  return (
-    <>
-      <div className="flex flex-col items-start gap-1">
-        <h6 className="mb-2 text-sm font-semibold text-inverse">{title}</h6>
-        <div className="rounded-sm bg-inverse-muted px-1 font-mono">
-          {formatDateTime(date, 'system')}
-        </div>
-        <div className="rounded-sm bg-inverse-muted px-1 font-mono">
-          {formatDateTime(date, 'UTC')}
-        </div>
-      </div>
-      <Copy
-        copyText={formatDateToISO(date)}
-        className="-m-1 -mt-0.5 rounded-xs bg-transparent p-1 hover:bg-inverse-emphasis pressed:bg-inverse-strong [&_svg]:h-3 [&_svg]:w-3 [&_svg]:text-inverse-secondary"
-      />
-    </>
-  );
 }

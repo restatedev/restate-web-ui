@@ -57,13 +57,9 @@ export function getActivityIntervals(
   now: number,
 ): ActivityInterval[] {
   const intervals: ActivityInterval[] = [];
-  const pushPoint = (
-    time?: number,
-    isWaitEdge?: boolean,
-    isRetry?: boolean,
-  ) => {
+  const pushPoint = (time?: number, isRetry?: boolean) => {
     if (time !== undefined && time >= rangeStart && time <= now) {
-      intervals.push({ start: time, end: time, isWaitEdge, isRetry });
+      intervals.push({ start: time, end: time, isRetry });
     }
   };
   for (const entries of entryLists) {
@@ -98,13 +94,10 @@ export function getActivityIntervals(
         });
         continue;
       }
-      const isWaitEdge =
-        entry.category === 'notification' ||
-        (entry.category === 'command' && commandKind(entry) !== undefined);
       const isRetry = entry.type === 'Event: TransientError';
-      pushPoint(start, isWaitEdge, isRetry);
+      pushPoint(start, isRetry);
       if (entry.type !== 'Running') {
-        pushPoint(end, isWaitEdge, isRetry);
+        pushPoint(end, isRetry);
       }
     }
   }
@@ -130,17 +123,22 @@ function commandKind(entry: JournalEntryV2): IdleGapKind | undefined {
   return WAIT_TYPES.has(String(entry.type)) ? 'wait' : undefined;
 }
 
-type TimedEntry = { entry: JournalEntryV2; start?: number; end?: number };
+type TimedEntry = {
+  entry: JournalEntryV2;
+  start?: number;
+  end?: number;
+  isOwn: boolean;
+};
 
 function classifyGap(
   gap: IdleGap,
   entries: TimedEntry[],
 ): IdleGapKind | undefined {
   const near = (time?: number) =>
-    time !== undefined && Math.abs(time - gap.start) <= KIND_TOLERANCE_MS;
+    time !== undefined && Math.abs(time - gap.id) <= KIND_TOLERANCE_MS;
   const covers = ({ entry, start, end }: TimedEntry) =>
     start !== undefined &&
-    start <= gap.start + KIND_TOLERANCE_MS &&
+    start <= gap.id + KIND_TOLERANCE_MS &&
     ((end !== undefined && end >= gap.end - KIND_TOLERANCE_MS) ||
       (end === undefined && entry.isPending === true));
   const spans: { start: number; end: number; kind: IdleGapKind }[] = [];
@@ -148,7 +146,10 @@ function classifyGap(
   for (const timed of entries) {
     const { entry, start } = timed;
     if (entry.category === 'event') {
-      if (entry.type === 'Paused' && near(start)) {
+      if (
+        entry.type === 'Paused' &&
+        (near(start) || (timed.isOwn && covers(timed)))
+      ) {
         return 'paused';
       }
       if (entry.type === 'Scheduled' && covers(timed)) {
@@ -201,20 +202,21 @@ export function classifyGaps(
   if (warp.gaps.length === 0) {
     return warp;
   }
-  const entries = entryLists.flatMap((list) =>
+  const entries = entryLists.flatMap((list, index) =>
     list.map((entry) => ({
       entry,
       start: toTime(entry.start),
       end: toTime(entry.end),
+      isOwn: index === 0,
     })),
   );
   const kinds = new Map(
-    warp.gaps.map((gap) => [gap.start, classifyGap(gap, entries)]),
+    warp.gaps.map((gap) => [gap.id, classifyGap(gap, entries)]),
   );
   return createWarp(
     warp.gaps.map((gap) => {
       const memberKinds = new Set(
-        (gap.group?.starts ?? [gap.start]).map((start) => kinds.get(start)),
+        (gap.group?.starts ?? [gap.id]).map((start) => kinds.get(start)),
       );
       return {
         ...gap,
@@ -255,7 +257,10 @@ function frameWarp(
   let shift = 0;
   const gaps = fullWarp.gaps.map((gap) => {
     const realLength = gap.end - gap.start;
-    const frame = frames.get(gap.start) ?? { length: realLength, reveal: 0 };
+    const frame = frames.get(gap.id) ?? {
+      length: realLength,
+      reveal: 0,
+    };
     const timelineStart = gap.start - shift;
     shift += realLength - frame.length;
     return {
@@ -377,11 +382,11 @@ export function useIdleTimeWarp({
     const next = new Map<number, GapFrame>();
     for (const gap of fullWarp.gaps) {
       const to = targetFrame(gap, isEnabled);
-      const from = animation?.from.get(gap.start) ?? {
+      const from = animation?.from.get(gap.id) ?? {
         length: gap.end - gap.start,
         reveal: 0,
       };
-      next.set(gap.start, {
+      next.set(gap.id, {
         length: from.length + (to.length - from.length) * progress,
         reveal: from.reveal + (to.reveal - from.reveal) * progress,
       });

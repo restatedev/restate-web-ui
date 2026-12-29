@@ -13,8 +13,10 @@ function entry(fields: Partial<JournalEntryV2>) {
 const gapOf = (start: number, end: number) =>
   createWarp([
     {
+      id: start * SECOND,
       start: start * SECOND,
       end: end * SECOND,
+      length: (end - start) * SECOND,
       timelineStart: start * SECOND,
       timelineEnd: start * SECOND + 1,
       isOpen: false,
@@ -85,27 +87,6 @@ describe('getActivityIntervals', () => {
       false,
     ]);
   });
-
-  it('marks the ends of waits', () => {
-    const intervals = getActivityIntervals(
-      [
-        [
-          entry({
-            category: 'command',
-            type: 'Sleep',
-            start: at(1),
-            end: at(31),
-          }),
-          entry({ category: 'notification', type: 'Sleep', start: at(31) }),
-          entry({ category: 'event', type: 'Suspended', start: at(2) }),
-        ],
-      ],
-      0,
-      100 * SECOND,
-    );
-    expect(intervals).toHaveLength(3);
-    expect(intervals.every((interval) => interval.isWaitEdge)).toBe(true);
-  });
 });
 
 describe('breaks of a live poll loop', () => {
@@ -173,6 +154,43 @@ describe('classifyGaps', () => {
       ],
     ]).gaps;
     expect(gap?.kind).toBe('retry');
+  });
+
+  it('names the rest of a pause that a timer has split', () => {
+    const entries = [
+      entry({ category: 'command', type: 'Sleep', start: at(0), end: at(50) }),
+      entry({
+        category: 'event',
+        type: 'Paused',
+        start: at(8),
+        isPending: true,
+      }),
+    ];
+    expect(classifyGaps(gapOf(50, 5_000), [entries]).gaps[0]?.kind).toBe(
+      'paused',
+    );
+  });
+
+  it('names a wait of the parent by its call, not by the paused child', () => {
+    const parent = [
+      entry({
+        category: 'command',
+        type: 'Call',
+        start: at(20),
+        end: at(5_000),
+      }),
+    ];
+    const child = [
+      entry({
+        category: 'event',
+        type: 'Paused',
+        start: at(8),
+        isPending: true,
+      }),
+    ];
+    expect(classifyGaps(gapOf(20, 5_000), [parent, child]).gaps[0]?.kind).toBe(
+      'call',
+    );
   });
 
   it('leaves a pause without a wait unnamed', () => {

@@ -406,7 +406,7 @@ const anchorStyles = tv({
   slots: {
     line: 'invisible absolute top-0 right-0 left-1/2 z-10 border-l',
     anchor:
-      'absolute bottom-0 left-0 z-10 h-2 w-2 -translate-x-1/2 rounded-full border-2 border-surface/60',
+      'absolute bottom-0 left-0 z-10 h-2 w-2 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-surface/60',
   },
   variants: {
     isFailed: {
