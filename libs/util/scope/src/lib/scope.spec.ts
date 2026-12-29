@@ -91,6 +91,25 @@ describe('getScopeLocation', () => {
       }),
     ).toEqual({ pathname: `/scopes/globex${list}`, search: '' });
   });
+
+  it.each([
+    ['a cleared scope', { baseUrl: '/scopes/acme.eu' }, ''],
+    [
+      'the scope of the page',
+      { baseUrl: '', scope: 'acme.eu', keepsPage: true },
+      '/scopes/acme.eu',
+    ],
+  ])('stays on a detail page for %s', (_, { baseUrl, ...target }, expected) => {
+    const page = '/virtual-objects/acme.Cart/cart.1';
+    expect(
+      getScopeLocation({
+        baseUrl,
+        pathname: `${baseUrl}${page}`,
+        search: '?scope=acme.eu',
+        ...target,
+      }),
+    ).toEqual({ pathname: `${expected}${page}`, search: 'scope=acme.eu' });
+  });
 });
 
 describe('showsAllScopes', () => {

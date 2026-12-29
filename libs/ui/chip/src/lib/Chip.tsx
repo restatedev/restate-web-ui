@@ -271,9 +271,7 @@ const groupStyles = tv({
       ],
       fit: [
         ...SMALL_GROUP,
-        '@container/chips flex w-full [&_[data-chip]]:[--chip-gap:8px]',
-        '@max-[16rem]/chips:[&_[data-chip]]:[--chip-gap:7.5px]',
-        '@max-[11rem]/chips:[&_[data-chip]]:[--chip-gap:7px]',
+        '@container/chips flex w-full [&_[data-chip]]:[--chip-gap:clamp(5px,2.35cqi-1px,8px)]',
       ],
     },
     isLink: {

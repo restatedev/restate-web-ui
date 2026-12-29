@@ -64,19 +64,30 @@ export function showsAllScopes(baseUrl: string, pathname: string) {
   return PAGES_WITH_ALL_SCOPES.includes(getPage(baseUrl, pathname));
 }
 
+function getListOfPage(baseUrl: string, pathname: string) {
+  const page = getPage(baseUrl, pathname);
+  return LISTS_WITH_DETAILS.find((path) => page.startsWith(`${path}/`));
+}
+
+export function isPageOfOneScope(baseUrl: string, pathname: string) {
+  return getListOfPage(baseUrl, pathname) !== undefined;
+}
+
 export function getScopeLocation({
   baseUrl,
   pathname,
   search,
   scope,
+  keepsPage = !scope,
 }: {
   baseUrl: string;
   pathname: string;
   search: string;
   scope?: string;
+  keepsPage?: boolean;
 }) {
   const page = getPage(baseUrl, pathname);
-  const list = LISTS_WITH_DETAILS.find((path) => page.startsWith(`${path}/`));
+  const list = keepsPage ? undefined : getListOfPage(baseUrl, pathname);
   const params = new URLSearchParams(list ? undefined : search);
   params.delete('filter_scope');
   return {

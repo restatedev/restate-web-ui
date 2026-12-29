@@ -1,4 +1,4 @@
-import { Chip, ChipSegment } from '@restate/ui-chip';
+import { ChipSegment } from '@restate/ui-chip';
 import { Copy } from '@restate/ui-copy';
 import { Icon, IconName } from '@restate/ui-icons';
 import {
@@ -6,8 +6,10 @@ import {
   TruncateWithTooltip,
 } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
+import { ScopeLinkChip } from './ScopeLinkChip';
 import { ScopeMark } from './ScopeMark';
 import { TargetDetails } from './TargetDetails';
+import type { ScopeLinkFrom } from './useScopeLink';
 
 const styles = tv({
   slots: {
@@ -47,8 +49,7 @@ export interface ScopeProps {
   showChevron?: boolean;
   showTooltip?: boolean;
   left?: 'straight' | 'angled';
-  href?: string;
-  'aria-label'?: string;
+  linkFrom?: ScopeLinkFrom;
 }
 
 export function Scope({
@@ -64,8 +65,7 @@ export function Scope({
   showChevron = false,
   showTooltip = variant === 'table',
   left,
-  href,
-  'aria-label': ariaLabel,
+  linkFrom,
 }: ScopeProps) {
   if (!value) return null;
 
@@ -75,13 +75,13 @@ export function Scope({
     hasRelationship: Boolean(relationship),
   });
   const scopeChip = (
-    <Chip
+    <ScopeLinkChip
+      scope={value}
+      linkFrom={linkFrom}
       left={left}
       right={relationship ? 'angled' : 'straight'}
       size={variant === 'table' ? 'sm' : 'lg'}
       className={chip({ className })}
-      href={href}
-      aria-label={ariaLabel}
     >
       <ChipSegment
         tone="scope"
@@ -95,7 +95,7 @@ export function Scope({
           <Icon name={IconName.ChevronRight} size="sm" tone="subtle" />
         )}
       </ChipSegment>
-    </Chip>
+    </ScopeLinkChip>
   );
 
   return (

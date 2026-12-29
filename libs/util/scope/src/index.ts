@@ -1,5 +1,6 @@
 export {
   getScopeLocation,
+  isPageOfOneScope,
   isScopeName,
   leaveOtherScope,
   omitScopeField,

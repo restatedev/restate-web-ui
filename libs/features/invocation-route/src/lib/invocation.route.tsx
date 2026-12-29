@@ -162,7 +162,7 @@ function Component() {
   const isFailed = !!journalAndInvocationData?.completion_failure;
   const affinityFailure = getAffinityFailure(journalAndInvocationData);
 
-  const { OnboardingGuide } = useRestateContext();
+  const { OnboardingGuide, scope: pickedScope } = useRestateContext();
 
   if (loadError) {
     return <InvocationUnavailable id={id} error={loadError} />;
@@ -188,6 +188,7 @@ function Component() {
           {journalAndInvocationData?.target && (
             <ServiceTarget
               scope={journalAndInvocationData.scope}
+              showScope={journalAndInvocationData.scope !== pickedScope}
               service={journalAndInvocationData.target_service_name}
               serviceKey={journalAndInvocationData.target_service_key}
               handler={journalAndInvocationData.target_handler_name}

@@ -127,15 +127,16 @@ test.describe('with the flag on', () => {
       const ownRow = rows.filter({ hasText: seed.invocations[own] });
       const otherRow = rows.filter({ hasText: seed.invocations[other] });
       const ownScope = ownRow.locator('[data-scope="eu"]');
+      await page.goto(`/ui/scopes/us/${path}`);
+      await expect(page.getByText(/^No .* in this scope$/)).toBeVisible();
       await page.goto(`/ui/${path}`);
       await expect(ownScope).toBeVisible();
       await expect(otherRow).toBeVisible();
-      await page.goto(`/ui/scopes/eu/${path}`);
+      await ownRow.getByRole('link', { name: 'Show only scope eu' }).click();
+      await expect(page).toHaveURL(new RegExp(`/ui/scopes/eu/${path}`));
       await expect(ownRow).toBeVisible();
       await expect(ownScope).toHaveCount(0);
       await expect(otherRow).toHaveCount(0);
-      await page.goto(`/ui/scopes/us/${path}`);
-      await expect(page.getByText(/^No .* in this scope$/)).toBeVisible();
     });
   }
 
@@ -163,6 +164,14 @@ test.describe('with the flag on', () => {
         name: `Open invocation ${seed.invocations.scopedHold}`,
       }),
     ).toBeVisible();
+    await page.getByRole('link', { name: 'Show all scopes' }).click();
+    await expect(page).toHaveURL(
+      /\/ui\/virtual-objects\/acme\.Cart\/cart\.1\?scope=eu/,
+    );
+    await page.getByRole('link', { name: 'Show only scope eu' }).click();
+    await expect(page).toHaveURL(
+      /\/ui\/scopes\/eu\/virtual-objects\/acme\.Cart\/cart\.1\?scope=eu/,
+    );
   });
 
   test('Limit counters shows only the scope, Rules says it shows all', async ({

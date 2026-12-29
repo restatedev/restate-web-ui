@@ -46,7 +46,7 @@ function Component() {
     key: string;
   }>();
   const [searchParams] = useSearchParams();
-  const { baseUrl } = useRestateContext();
+  const { baseUrl, scope: pickedScope } = useRestateContext();
   const scope = virtualObjectScopeFromSearch(searchParams);
   const tab = virtualObjectInstanceTabFromSearch(searchParams);
   const identity = useMemo<VirtualObjectInstanceIdentity>(
@@ -106,6 +106,7 @@ function Component() {
         <Header className="min-w-0" trail={<Breadcrumbs />}>
           <ServiceTarget
             scope={scope}
+            showScope={scope !== pickedScope}
             service={service}
             serviceKey={key}
             serviceType="VirtualObject"

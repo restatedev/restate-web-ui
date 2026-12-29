@@ -299,7 +299,8 @@ function VQueueHeader({
   trail?: ReactNode;
 }) {
   const identity = data?.identity;
-  const { baseUrl } = useRestateContext();
+  const { baseUrl, scope: pickedScope } = useRestateContext();
+  const scope = identity?.scope === pickedScope ? undefined : identity?.scope;
 
   return (
     <Header
@@ -334,17 +335,18 @@ function VQueueHeader({
           />
         ) : null}
       </div>
-      {(identity?.scope || identity?.limitKey) && (
+      {(scope || identity?.limitKey) && (
         <ChipGroup variant="header" className="min-w-0 flex-[0_1_auto]">
           <Scope
-            value={identity.scope}
-            relationship={identity.limitKey ? 'target' : undefined}
+            value={scope}
+            linkFrom="own-page"
+            relationship={identity?.limitKey ? 'target' : undefined}
             segmentClassName="text-0.5xs"
             showTooltip
           />
           <LimitKey
-            value={identity.limitKey}
-            relationship={identity.scope ? 'scope' : undefined}
+            value={identity?.limitKey}
+            relationship={scope ? 'scope' : undefined}
           />
         </ChipGroup>
       )}

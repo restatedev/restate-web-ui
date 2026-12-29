@@ -538,6 +538,7 @@ function renderCell(
               <Scope
                 value={scope ?? undefined}
                 variant="table"
+                linkFrom="list"
                 containerClassName="w-fit shrink-0 data-[scope-relationship]:max-w-1/2"
                 relationship={row.limit_key ? 'target' : undefined}
               />
