@@ -21,14 +21,14 @@ const styles = tv({
       'w-full min-w-0 gap-2 py-0 pr-2.5 pl-0.5 text-left group-data-[collapsed=true]/sidebar:w-8.5 group-data-[collapsed=true]/sidebar:pr-0.5',
     iconBox: 'flex h-7 w-7 shrink-0 items-center justify-center',
     icon: '',
-    name: 'min-w-0 truncate pb-0.5 group-data-[collapsed=true]/sidebar:hidden',
+    name: 'min-w-0 truncate group-data-[collapsed=true]/sidebar:hidden',
     notApplied: '-ml-0.5 group-data-[collapsed=true]/sidebar:hidden',
     chevrons: 'ml-auto group-data-[collapsed=true]/sidebar:hidden',
     clear:
       'absolute top-1/2 right-1 h-6.5 w-6.5 -translate-y-1/2 rounded-lg group-data-[collapsed=true]/sidebar:hidden',
   },
   variants: {
-    hasScope: { true: { trigger: 'pr-9' } },
+    hasScope: { true: { trigger: 'pr-9', name: 'pb-0.5' } },
     isApplied: {
       true: {
         name: 'font-medium text-primary',
