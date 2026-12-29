@@ -312,11 +312,7 @@ describe('POST /query/v2/invocations after a cursor', () => {
         sort: { field: 'transitioned_at', order: 'ASC' },
         mode: { type: 'sampled', sampleSize: 1000 },
       },
-      {
-        'content-type': 'application/json',
-        'x-restate-features': 'indexes_v1',
-        'x-restate-ui-features': 'indexes_v1',
-      },
+      ['indexes_v1', 'ui:indexes_v1'],
     );
     const body = await response.json();
 
@@ -414,11 +410,7 @@ describe('POST /query/v2/invocations after a cursor', () => {
         sort: { field: 'transitioned_at', order: 'DESC' },
         after: { value: AT, ids: ['inv_shown'] },
       },
-      {
-        'content-type': 'application/json',
-        'x-restate-features': 'indexes_v1',
-        'x-restate-ui-features': 'indexes_v1',
-      },
+      ['indexes_v1', 'ui:indexes_v1'],
     );
 
     expect(sql).toMatchInlineSnapshot(`

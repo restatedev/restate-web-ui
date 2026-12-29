@@ -8,7 +8,7 @@ import {
 import { useState, type PropsWithChildren } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { query } from '@restate/data-access-query';
+import { createQueryContext, query } from '@restate/data-access-query';
 import {
   refreshAfterInvocationAction,
   useListInvocationsV2,
@@ -66,13 +66,9 @@ async function execute(path: string, body: SummaryRequest) {
   const response = await query(
     new Request(`http://query.test${path}`, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-restate-version': '1.7.9',
-        'x-restate-features': [...api.features].join(','),
-      },
       body: JSON.stringify(body),
     }),
+    createQueryContext('http://query.test', new Headers(), api.features),
   );
   if (!response.ok) throw new Error(await response.text());
   return response.json();

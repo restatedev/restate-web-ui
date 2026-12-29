@@ -11,10 +11,6 @@ const V2_FEATURES = [
   'indexes',
   'query_engine.stats_tables',
 ];
-const headers = (features: string[]) => ({
-  'content-type': 'application/json',
-  'x-restate-features': features.join(','),
-});
 const QUEUE = 'vq_1605123WyTr04leIR453foXDBAePzw79y4';
 const ENTRY = 'inv_1605123WyTr023lOhryG0yNc1zt3HN7v1L';
 
@@ -32,10 +28,7 @@ describe('VQueue entries on query engine V2', () => {
         : [],
     );
 
-    await get(
-      '/virtual-objects/Account/instances/held-001/inbox',
-      headers(V2_FEATURES),
-    );
+    await get('/virtual-objects/Account/instances/held-001/inbox', V2_FEATURES);
     expect(vqueuesReads()).toEqual([]);
     expect(entryReads()).toMatchInlineSnapshot(`
       [
@@ -58,10 +51,7 @@ describe('VQueue entries on query engine V2', () => {
     `);
 
     sql.length = 0;
-    await get(
-      '/virtual-objects/Account/instances/held-001/inbox',
-      headers(V1_FEATURES),
-    );
+    await get('/virtual-objects/Account/instances/held-001/inbox', V1_FEATURES);
     expect(entryReads()).toEqual([]);
     expect(vqueuesReads()).toMatchInlineSnapshot(`
       [
@@ -87,15 +77,15 @@ describe('VQueue entries on query engine V2', () => {
   it('narrows V2 inbox reads to the partition of the scope or unscoped object key', async () => {
     await get(
       '/virtual-objects/LabObject/instances/a-1/inbox?scope=acme',
-      headers(V2_FEATURES),
+      V2_FEATURES,
     );
     await get(
       '/virtual-objects/LabObject/instances/a-1/stats?scope=acme',
-      headers(V2_FEATURES),
+      V2_FEATURES,
     );
     await get(
       '/virtual-objects/LabObject/instances/a%271/stats',
-      headers(V2_WITHOUT_STATS),
+      V2_WITHOUT_STATS,
     );
 
     expect(vqueuesReads()).toEqual([]);
@@ -173,11 +163,8 @@ describe('VQueue entries on query engine V2', () => {
       return [];
     });
 
-    await get(
-      `/vqueues/${QUEUE}/entries?stage=suspended`,
-      headers(V2_FEATURES),
-    );
-    await get(`/vqueues/${QUEUE}?focusEntryId=${ENTRY}`, headers(V2_FEATURES));
+    await get(`/vqueues/${QUEUE}/entries?stage=suspended`, V2_FEATURES);
+    await get(`/vqueues/${QUEUE}?focusEntryId=${ENTRY}`, V2_FEATURES);
 
     expect(vqueuesReads()).toEqual([]);
     expect(
@@ -235,11 +222,7 @@ describe('VQueue entries on query engine V2', () => {
       return [];
     });
 
-    const response = await post(
-      '/limits/vqueues',
-      {},
-      headers(V2_WITHOUT_STATS),
-    );
+    const response = await post('/limits/vqueues', {}, V2_WITHOUT_STATS);
 
     expect(vqueuesReads()).toEqual([]);
     expect(entryReads()).toEqual([]);
@@ -273,11 +256,7 @@ describe('VQueue entries on query engine V2', () => {
         : [],
     );
 
-    const response = await post(
-      '/limits/vqueues',
-      { limit: 1 },
-      headers(V2_FEATURES),
-    );
+    const response = await post('/limits/vqueues', { limit: 1 }, V2_FEATURES);
 
     expect(sql).toHaveLength(2);
     expect(sql[0]).toContain('LIMIT 2');
@@ -289,17 +268,17 @@ describe('VQueue entries on query engine V2', () => {
     await post(
       '/v2/invocations/inbox',
       { groupBy: 'due', serviceNames: ['Account'] },
-      headers(V2_FEATURES),
+      V2_FEATURES,
     );
     await post(
       '/v2/invocations/inbox',
       { groupBy: 'status' },
-      headers(V2_WITHOUT_STATS),
+      V2_WITHOUT_STATS,
     );
     await post(
       '/v2/invocations/finished-breakdown',
       { mode: { type: 'sampled', sampleSize: 50_000 } },
-      headers(V2_FEATURES),
+      V2_FEATURES,
     );
 
     expect(vqueuesReads()).toEqual([]);
@@ -347,7 +326,7 @@ describe('VQueue entries on query engine V2', () => {
   });
 
   it('finds drained deployments from unfinished entries on V2 without stats', async () => {
-    await get('/deployments/drained', headers(V2_WITHOUT_STATS));
+    await get('/deployments/drained', V2_WITHOUT_STATS);
 
     expect(vqueuesReads()).toEqual([]);
     expect(entryReads()).toMatchInlineSnapshot(`

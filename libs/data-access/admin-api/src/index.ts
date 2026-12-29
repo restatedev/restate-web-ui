@@ -4,6 +4,7 @@ import './lib/api/middleware';
 export * from './lib/api/client';
 export * from './lib/api/adminApi';
 export * from './lib/api/meta';
+export * from './lib/api/uiQuery';
 export * from './lib/AdminBaseUrlProvider';
 export * from './lib/APIStatusProvider';
 export * from './lib/api/basicHooks';

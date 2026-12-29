@@ -70,7 +70,7 @@ describe('createQueryContext', () => {
     expect(request.headers.get('authorization')).toBe('Bearer token');
   });
 
-  it('strips UI meta headers and forwards the rest downstream', async () => {
+  it('sends its headers with SQL queries and admin API calls', async () => {
     const fetch = vi
       .fn()
       .mockImplementation(async () => Response.json({ rows: [] }));
@@ -81,18 +81,14 @@ describe('createQueryContext', () => {
       new Headers({
         authorization: 'Bearer token',
         'x-restate-query-level': 'operator',
-        'x-restate-features': 'track_status_gauges',
-        'x-restate-ui-features': 'indexes_v1',
       }),
-      new Set(['track_status_gauges']),
+      new Set(),
     );
     await context.query('SELECT 1', 'deployments/drained');
     await context.adminApi('/deployments');
 
     expect(fetch).toHaveBeenCalledTimes(2);
     for (const [request] of fetch.mock.calls as [Request][]) {
-      expect(request.headers.has('x-restate-features')).toBe(false);
-      expect(request.headers.has('x-restate-ui-features')).toBe(false);
       expect(request.headers.get('authorization')).toBe('Bearer token');
       expect(request.headers.get('x-restate-query-level')).toBe('operator');
     }

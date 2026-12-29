@@ -1,4 +1,3 @@
-export const UI_FEATURES_HEADER = 'x-restate-ui-features';
 export const INDEXES_V1_UI_FEATURE = 'indexes_v1';
 
 export const UI_FEATURE_SERVER_FEATURES = {
@@ -8,11 +7,6 @@ export const UI_FEATURE_SERVER_FEATURES = {
 type UiFeature = keyof typeof UI_FEATURE_SERVER_FEATURES;
 
 const UI_FEATURE_PREFIX = 'ui:';
-
-export function getUiFeatures(headers: Headers): string[] {
-  const raw = headers.get(UI_FEATURES_HEADER);
-  return raw ? raw.split(',').filter(Boolean) : [];
-}
 
 function usesUiFeature(
   context: { features: ReadonlySet<string> },
