@@ -89,10 +89,7 @@ async function getWaitingInvocationTargets(
   context: QueryContext,
   checkAll: boolean,
 ) {
-  if (
-    !usesInvocationAffinityColumns(context) ||
-    (usesVqueueAffinityColumn(context) && !checkAll)
-  ) {
+  if (!usesInvocationAffinityColumns(context)) {
     return new Set<string>();
   }
   const { rows } = await context.query(

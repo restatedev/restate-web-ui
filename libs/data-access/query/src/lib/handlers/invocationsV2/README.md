@@ -111,9 +111,9 @@ entry tables have it as `affinity_deployment`, never together with `deployment`,
 so the deployment filter and the drained query read `COALESCE(deployment,
 affinity_deployment)`, and `sys_invocation` and `sys_invocation_status` the same
 with their columns. `sys_deployment_stats` counts both, so without this a list
-has fewer rows than its counter. Calls that waited before the upgrade have no
-`affinity_deployment`, so the dialogs that delete deployments, and servers
-without the column, look up at most 5,000 waiting calls by ID in
+has fewer rows than its counter. Calls that waited while a server that already
+had affinity was upgraded have no `affinity_deployment`, so
+`listDrainedDeployments` still looks up at most 5,000 waiting calls by ID in
 `sys_invocation_status`. A join would read the whole history on V1: 3 s instead
 of 40 ms on 3.1M calls. With more waiting calls the dialogs that delete several
 deployments scan the history once (`checkAllWaitingInvocations`, 4 s), because a
