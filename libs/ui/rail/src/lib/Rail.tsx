@@ -19,7 +19,7 @@ const styles = tv({
     rail: 'relative flex min-h-0 [scrollbar-width:thin] flex-col gap-3 overflow-x-hidden overflow-y-auto px-2 pt-[calc(0.5rem+var(--cp-toolbar-tuck,0px))] pb-4',
     main: 'min-w-0 flex-1',
     separator:
-      'group absolute inset-y-0 z-10 w-2.5 cursor-col-resize touch-none scroll-mt-[100dvh] outline-none',
+      'group absolute inset-y-0 z-10 w-2.5 cursor-col-resize touch-none scroll-mt-[100dvh]! outline-none',
     line: 'absolute top-0 bottom-0 left-1/2 w-px -translate-x-1/2 bg-transparent transition-[width,background-color] duration-150 group-hover:w-0.5 group-hover:bg-accent group-hover:delay-600 group-focus-visible:w-0.5 group-focus-visible:bg-accent group-focus-visible:delay-0 group-active:w-0.5 group-active:bg-accent group-active:delay-0',
   },
   variants: {
