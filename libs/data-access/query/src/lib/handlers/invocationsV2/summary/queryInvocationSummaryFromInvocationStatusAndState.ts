@@ -178,7 +178,7 @@ function summaryFilterClauses(
       ...(statuses
         ? [invocationStatusPredicate(statuses, statusAlias, context.features)]
         : []),
-      ...invocationStatusFilterClauses(filters, statusAlias),
+      ...invocationStatusFilterClauses(filters, statusAlias, context.features),
       ...stageFilters(filters).map((filter) =>
         stageColumnFilterClause(filter, statusAlias),
       ),
@@ -215,6 +215,7 @@ function sampleColumns(
       ),
       ...(stageFilters(filters).length ? ['stage'] : []),
     ],
+    context.features,
   );
 }
 

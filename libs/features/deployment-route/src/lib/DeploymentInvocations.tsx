@@ -38,14 +38,14 @@ export function DeploymentInvocations({
 }) {
   return (
     <InvocationsTab
-      ariaLabel={`Invocations pinned to deployment ${deploymentId}`}
+      ariaLabel={`Invocations on deployment ${deploymentId}`}
       columns={DEPLOYMENT_INVOCATION_COLUMNS}
       invocationsTab={invocationsTab}
-      emptyTitle="No pinned invocations"
+      emptyTitle="No invocations"
       emptyDescription={
         invocationsTab.statusFilter
-          ? 'No pinned invocations match the selected status.'
-          : 'Invocations pinned to this deployment will appear here.'
+          ? 'No invocations match the selected status.'
+          : 'Invocations that run on this deployment will appear here.'
       }
     />
   );

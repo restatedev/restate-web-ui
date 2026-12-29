@@ -2,6 +2,7 @@ import type { components } from '@restate/data-access-admin-api-spec';
 import {
   INVOCATION_ENTRY_INDEX_FEATURES,
   INVOCATION_STAGE_COLUMNS_FEATURE,
+  usesVqueueAffinityColumn,
   VQUEUE_TARGET_COLUMNS_FEATURE,
 } from '../../uiFeatures.js';
 
@@ -20,6 +21,7 @@ export type InvocationListTable =
 
 export type InvocationListTableField = {
   column: string;
+  waitingColumn?: string;
   supportingColumns?: Readonly<Record<string, string>>;
   requiresFeatures?: readonly string[];
 };
@@ -156,15 +158,19 @@ export const INVOCATION_LIST_FIELDS = {
     tables: {
       sys_invocation: {
         column: 'pinned_deployment_id',
+        waitingColumn: 'affinity_deployment_id',
       },
       sys_invocation_status: {
         column: 'pinned_deployment_id',
+        waitingColumn: 'affinity_deployment_id',
       },
       sys_vqueues: {
         column: 'deployment',
+        waitingColumn: 'affinity_deployment',
       },
       sys_vqueue_entry_status: {
         column: 'deployment',
+        waitingColumn: 'affinity_deployment',
       },
     },
   },
@@ -399,6 +405,19 @@ export function getInvocationListFieldOnTable(
     return undefined;
   }
   return tableField;
+}
+
+export function getInvocationListFilterColumns(
+  field: string,
+  table: InvocationListTable,
+  features: ReadonlySet<string> = new Set(),
+): string[] {
+  const tableField = getInvocationListFieldOnTable(field, table, features);
+  if (!tableField) return [];
+  const { column, waitingColumn } = tableField;
+  return waitingColumn && usesVqueueAffinityColumn({ features })
+    ? [column, waitingColumn]
+    : [column];
 }
 
 export function getInvocationListField(

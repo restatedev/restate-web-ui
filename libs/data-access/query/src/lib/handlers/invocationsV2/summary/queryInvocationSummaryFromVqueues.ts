@@ -10,7 +10,7 @@ import {
   type InvocationStatus,
 } from '../../../invocationStatuses.js';
 import {
-  filterToSql,
+  listFilterClause,
   VQUEUE_SERVICE_QUEUE_LIMIT,
   type InvocationFilterV2,
   type ResolvedInvocationModeV2,
@@ -84,13 +84,7 @@ function countRows(rows: StatusRow[]) {
 
 function metadataFilterClauses(filters: InvocationFilterV2[], alias: string) {
   return (filters as FilterItem[]).flatMap((filter) => {
-    const field = getInvocationListFieldOnTable(
-      filter.field,
-      'sys_vqueue_meta',
-    );
-    if (!field) return [];
-    const column = `${alias}.${field.column}`;
-    const clause = filterToSql(filter, column);
+    const clause = listFilterClause(filter, 'sys_vqueue_meta', alias);
     return clause ? [clause] : [];
   });
 }

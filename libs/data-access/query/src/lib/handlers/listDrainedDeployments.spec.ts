@@ -175,4 +175,50 @@ describe('listDrainedDeployments', () => {
           AND affinity_deployment_id IS NOT NULL"
     `);
   });
+
+  it('reads waiting deployments from the entries too, and still looks up calls whose entry has none', async () => {
+    const { query, context } = createContext(
+      ['inv_1'],
+      ['sys_vqueues.affinity_column'],
+    );
+
+    const response = await listDrainedDeployments.call(context);
+
+    expect(await response.json()).toEqual({ deployment_ids: ['dp_drained'] });
+    expect(query.mock.calls.map(([, id]) => id)).toEqual([
+      'deployments/waiting-invocations',
+      'deployments/waiting-invocation-targets',
+      'deployments/drained',
+    ]);
+    expect(querySql(query)[0]).toMatchInlineSnapshot(`
+      "SELECT entry_id
+        FROM sys_vqueues
+        WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
+          AND deployment IS NULL
+          AND affinity_deployment IS NULL
+          AND entry_kind = 'invocation'
+        LIMIT 5001"
+    `);
+    expect(querySql(query).at(-1)).toMatchInlineSnapshot(`
+      "WITH active_deployments AS (
+          SELECT deployment_id AS id
+          FROM sys_service
+          WHERE deployment_id IS NOT NULL
+
+          UNION
+
+          SELECT COALESCE(deployment, affinity_deployment) AS id
+          FROM sys_vqueue_entry_status
+          WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
+            AND COALESCE(deployment, affinity_deployment) IS NOT NULL
+      )
+      SELECT id
+      FROM sys_deployment
+
+      EXCEPT
+
+      SELECT id
+      FROM active_deployments"
+    `);
+  });
 });
