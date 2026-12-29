@@ -3,7 +3,10 @@ import {
   BEST_EFFORT_INVOCATION_CANDIDATE_LIMIT,
   type QueryContext,
 } from '../../shared.js';
-import { INVOCATION_LIST_FIELDS } from '../invocationListFields.js';
+import {
+  getInvocationListFilterColumns,
+  INVOCATION_LIST_FIELDS,
+} from '../invocationListFields.js';
 import {
   STATUSES_RESOLVED_FROM_VQUEUE,
   sortBoundClauses,
@@ -61,6 +64,7 @@ function storedStatusFallbackColumns(
 function columnsNeededFromSample(
   query: BestEffortSysInvocationStatusQueryPlan,
   includeInvocationDetails: boolean,
+  features: ReadonlySet<string>,
 ) {
   const statusField =
     INVOCATION_LIST_FIELDS.status.tables.sys_invocation_status;
@@ -76,7 +80,13 @@ function columnsNeededFromSample(
     columns.add(statusField.supportingColumns.completionFailure);
   }
   for (const filter of query.filters) {
-    columns.add(invocationStatusColumnName(filter.field));
+    for (const column of getInvocationListFilterColumns(
+      filter.field,
+      'sys_invocation_status',
+      features,
+    )) {
+      columns.add(column);
+    }
   }
   if (query.sort) {
     columns.add(invocationStatusColumnName(query.sort.field));
@@ -106,7 +116,7 @@ export function queryBestEffortCandidatesFromSysInvocationStatus(
     : undefined;
   const clauses = [
     storedStatusPredicate(query),
-    ...invocationStatusFilterClauses(query.filters, 'ss'),
+    ...invocationStatusFilterClauses(query.filters, 'ss', context.features),
     ...(query.invocationStatusSource?.conditions ?? []),
     ...sortBoundClauses(query, sortColumn),
   ].filter((clause): clause is string => Boolean(clause));
@@ -118,7 +128,7 @@ export function queryBestEffortCandidatesFromSysInvocationStatus(
     : '';
   const source =
     mode.type === 'sampled'
-      ? `(\n          SELECT\n            ${columnsNeededFromSample(query, includeInvocationDetails).join(',\n            ')}\n          FROM sys_invocation_status\n          LIMIT ${mode.sampleSize}\n        ) ss`
+      ? `(\n          SELECT\n            ${columnsNeededFromSample(query, includeInvocationDetails, context.features).join(',\n            ')}\n          FROM sys_invocation_status\n          LIMIT ${mode.sampleSize}\n        ) ss`
       : (query.invocationStatusSource?.from ?? 'sys_invocation_status ss');
 
   return context.query(

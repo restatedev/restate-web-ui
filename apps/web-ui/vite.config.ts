@@ -47,6 +47,24 @@ const failOnIneffectiveLazyImport: Plugin = {
   },
 };
 
+const reactAriaInEnglish: Plugin = {
+  name: 'react-aria-in-english',
+  enforce: 'pre',
+  resolveId(source, importer) {
+    const locale = source.match(/\/([a-z]{2}-[A-Z]{2})\.m?js$/)?.[1];
+    if (
+      locale &&
+      locale !== 'en-US' &&
+      /react-(aria|stately)/.test(importer ?? '')
+    ) {
+      return '\0no-translation';
+    }
+  },
+  load(id) {
+    if (id === '\0no-translation') return 'export default undefined';
+  },
+};
+
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const ADMIN_BASE_URL = env['ADMIN_BASE_URL'] || '';
@@ -90,6 +108,7 @@ export default defineConfig(({ mode, command }) => {
       !process.env.VITEST && reactRouter(),
       tailwindcss(),
       failOnIneffectiveLazyImport,
+      reactAriaInEnglish,
     ] as Plugin[],
     build: {
       outDir: './dist',

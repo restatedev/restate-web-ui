@@ -324,7 +324,9 @@ function Component() {
               )}
             </div>
           )}
-          {error && journalAndInvocationData && <ErrorBanner error={error} />}
+          {error && journalAndInvocationData && (
+            <ErrorBanner error={error} className="mt-4" />
+          )}
         </div>
 
         <ContentPanel

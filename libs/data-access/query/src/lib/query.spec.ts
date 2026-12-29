@@ -1,12 +1,14 @@
 import { Route, type RouteMap } from '@remix-run/fetch-router/routes';
 import ky from 'ky';
+import { UnauthorizedError } from '@restate/util-errors';
 import { describe, expect, it, vi } from 'vitest';
 import { getState } from './handlers/index.js';
+import { createTestContext } from './handlers/invocationsV2/tests/testUtils.js';
 import { query, routes } from './query.js';
 
 vi.mock('./handlers/index.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./handlers/index.js')>();
-  const { createQueryContext, isVqueueEntryStage } = actual;
+  const { isVqueueEntryStage } = actual;
   const echo = (handler: string) =>
     vi.fn((...args: unknown[]) => Response.json({ handler, args }));
   return {
@@ -16,7 +18,6 @@ vi.mock('./handlers/index.js', async (importOriginal) => {
         typeof value === 'function' ? echo(name) : value,
       ]),
     ),
-    createQueryContext,
     isVqueueEntryStage,
   };
 });
@@ -26,6 +27,7 @@ const e = encodeURIComponent;
 async function send(path: string, init?: RequestInit) {
   const response = await query(
     new Request(`http://localhost/query${path}`, init),
+    createTestContext(),
   );
   return { status: response.status, ...(await response.json()) };
 }
@@ -124,6 +126,7 @@ describe('query routes with names', () => {
           method,
           ...(method === 'POST' && { body: '{}' }),
         }),
+        createTestContext(),
       );
       expect(response.status).toBe(200);
       const { args } = await response.json();
@@ -158,12 +161,25 @@ describe('query errors', () => {
         }).json<Response>(),
       );
 
-      expect(await send(`/services/Cart/keys/a/state`)).toMatchObject({
+      await expect(send(`/services/Cart/keys/a/state`)).rejects.toMatchObject({
         status: response.status,
         message,
       });
     },
   );
+
+  it('reports a missing sign-in as one', async () => {
+    vi.mocked(getState).mockImplementationOnce(() =>
+      ky('http://localhost:9070/query', {
+        fetch: async () => new Response(null, { status: 401 }),
+        retry: 0,
+      }).json<Response>(),
+    );
+
+    await expect(send(`/services/Cart/keys/a/state`)).rejects.toBeInstanceOf(
+      UnauthorizedError,
+    );
+  });
 
   it('says so when a server error has no message', async () => {
     vi.mocked(getState).mockImplementationOnce(() =>
@@ -177,7 +193,7 @@ describe('query errors', () => {
       }).json<Response>(),
     );
 
-    expect(await send(`/services/Cart/keys/a/state`)).toEqual({
+    await expect(send(`/services/Cart/keys/a/state`)).rejects.toMatchObject({
       status: 400,
       message:
         'The server sent no error message: GET http://localhost:9070/query',
@@ -192,7 +208,7 @@ describe('query errors', () => {
       }).json<Response>(),
     );
 
-    expect(await send(`/services/Cart/keys/a/state`)).toEqual({
+    await expect(send(`/services/Cart/keys/a/state`)).rejects.toMatchObject({
       status: 502,
       message:
         'The server sent no error message: GET http://localhost:9070/query',
@@ -211,7 +227,7 @@ describe('query errors', () => {
       }).json<Response>(),
     );
 
-    expect(await send(`/services/Cart/keys/a/state`)).toEqual({
+    await expect(send(`/services/Cart/keys/a/state`)).rejects.toMatchObject({
       status: 502,
       message:
         'Couldn’t read the error message in the response: GET http://localhost:9070/query',
@@ -233,7 +249,7 @@ describe('query errors', () => {
       }).json<Response>(),
     );
 
-    expect(await send(`/services/Cart/keys/a/state`)).toEqual({
+    await expect(send(`/services/Cart/keys/a/state`)).rejects.toMatchObject({
       status: 400,
       message: 'Cannot reach the deployment',
       restate_code: 'META0003',
@@ -277,7 +293,7 @@ describe('query errors', () => {
     async (_, handler, status, code) => {
       vi.mocked(getState).mockImplementationOnce(handler);
 
-      expect(await send(`/services/Cart/keys/a/state`)).toMatchObject({
+      await expect(send(`/services/Cart/keys/a/state`)).rejects.toMatchObject({
         status,
         restate_code: code,
       });

@@ -286,10 +286,11 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
           </ContentPanelToolbar>
           <ContentPanelBody className="pb-8">
             {(error || summary.error) && (
-              <ErrorBanner
-                error={error ?? summary.error}
-                className="mx-4 mt-4"
-              />
+              <ContentPanelSection>
+                <div className="px-4">
+                  <ErrorBanner error={error ?? summary.error} />
+                </div>
+              </ContentPanelSection>
             )}
             <div className="border-b border-default/80 px-5 pt-8 pb-4">
               <div className="flex w-full flex-col gap-3">

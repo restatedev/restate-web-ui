@@ -64,7 +64,7 @@ export async function queryEntryFilterClauses(
   mode: ResolvedInvocationModeV2,
   filters: InvocationFilterV2[],
   statuses: readonly InvocationStatusV2[] | undefined,
-  features?: ReadonlySet<string>,
+  features: ReadonlySet<string>,
 ) {
   const clausesOn = (entries: VqueueEntriesTable, ids: string[] = []) => ({
     entries,

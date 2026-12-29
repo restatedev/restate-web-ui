@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { getVirtualObjectInvocations } from '../getVirtualObjectInvocations.js';
 import { getVirtualObjectInbox } from '../getVirtualObjectInbox.js';
-import type { QueryContext } from '../shared.js';
+import { testContext } from '../testContext.js';
 
 function createContext(responder: (sql: string) => Record<string, unknown>[]) {
   const query = vi.fn(async (sql: string) => ({ rows: responder(sql) }));
-  const context = {
+  const context = testContext({
     query,
     features: new Set(['indexes_v1', 'ui:indexes_v1']),
     adminApi: vi.fn(),
     baseUrl: '',
-  } as unknown as QueryContext;
+  });
   return { context, sql: () => query.mock.calls.map(([sql]) => sql) };
 }
 

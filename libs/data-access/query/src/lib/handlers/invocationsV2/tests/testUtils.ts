@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, vi } from 'vitest';
 import { query as queryRouter } from '../../../query.js';
 import { clearJournalCache } from '../../journalCache.js';
+import { createQueryContext } from '../../shared.js';
 
 export type SqlResponder = (
   sql: string,
 ) => Promise<Record<string, unknown>[]> | Record<string, unknown>[];
 
-const DEFAULT_HEADERS = {
-  'content-type': 'application/json',
-};
+const BASE_URL = 'http://query.test';
+
+export function createTestContext(features: string[] = []) {
+  return createQueryContext(BASE_URL, new Headers(), new Set(features));
+}
 
 export function rawInvocation(
   id: string,
@@ -68,25 +71,19 @@ export function createInvocationV2QueryTestHarness() {
     setResponder(nextResponder: SqlResponder) {
       responder = nextResponder;
     },
-    post(
-      path: string,
-      body: unknown,
-      headers: Record<string, string> = DEFAULT_HEADERS,
-    ) {
+    post(path: string, body: unknown, features?: string[]) {
       return queryRouter(
-        new Request(`http://query.test/query${path}`, {
+        new Request(`${BASE_URL}/query${path}`, {
           method: 'POST',
-          headers,
           body: JSON.stringify(body),
         }),
+        createTestContext(features),
       );
     },
-    get(path: string, headers: Record<string, string> = DEFAULT_HEADERS) {
+    get(path: string, features?: string[]) {
       return queryRouter(
-        new Request(`http://query.test/query${path}`, {
-          method: 'GET',
-          headers,
-        }),
+        new Request(`${BASE_URL}/query${path}`),
+        createTestContext(features),
       );
     },
   };

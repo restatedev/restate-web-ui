@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '@restate/data-access-admin-api-spec';
 import { attentionInvocationsV2 } from '../attentionInvocationsV2.js';
 import type { QueryId } from '../../../queryDefinitions.js';
+import { INVOCATION_ENTRY_INDEX_FEATURES } from '../../../uiFeatures.js';
 import type { QueryContext } from '../../shared.js';
+import { testContext } from '../../testContext.js';
 
 type Rows = Record<string, unknown>[];
 type AttentionQueryId = Extract<QueryId, `invocations-v2/attention-${string}`>;
@@ -28,12 +30,12 @@ function contextWith(
     if (deployments instanceof Error) throw deployments;
     return { deployments };
   });
-  const context = {
+  const context = testContext({
     query,
     adminApi: adminApi as QueryContext['adminApi'],
     baseUrl: '',
-    features: new Set<string>(),
-  } satisfies QueryContext;
+    features: new Set(INVOCATION_ENTRY_INDEX_FEATURES),
+  });
   const sql = (name: string) =>
     query.mock.calls
       .filter(([, id]) => id === ID + name)

@@ -25,7 +25,10 @@ import {
   adminApi,
   OperationParameters,
   getOverviewRefreshMeta,
+  getUiQueryKey,
+  uiQueryOptions,
   type DefaultOperationData,
+  type UiQueryOptions,
 } from '@restate/data-access-admin-api';
 import { useAdminBaseUrl } from '@restate/data-access-admin-api';
 import type {
@@ -53,6 +56,7 @@ import { useAPIStatus } from '@restate/data-access-admin-api';
 import {
   isUnusedDeployment,
   withLatestDeployments,
+  type DeploymentRole,
   type ListDeploymentsDataValue,
   type ListDeploymentsServiceData,
 } from './latestDeployments';
@@ -68,7 +72,9 @@ import {
   refreshAfterInvocationAction,
 } from './queryMatchers';
 import {
+  invocationJournalQuery,
   QUERY_ORIGIN_HEADER,
+  type InvocationJournal,
   type QueryOrigin,
 } from '@restate/data-access-query';
 
@@ -397,6 +403,7 @@ export function useServiceCatalog({
     isPending,
     isSuccess: !isPending && !error,
     error,
+    refetch: source.refetch,
   };
 }
 
@@ -410,6 +417,7 @@ export function useListDeployments(options?: ListDeploymentsOptions) {
     isPending: isCatalogPending,
     isSuccess: isCatalogReady,
     error: catalogError,
+    refetch: refetchCatalog,
   } = useServiceCatalog({
     refetchOnMount: needsFreshData ? 'always' : undefined,
   });
@@ -438,8 +446,25 @@ export function useListDeployments(options?: ListDeploymentsOptions) {
         ))
       : null);
 
+  const refetchWithLatest = async () => {
+    const startedAt = Date.now();
+    const [list, catalog] = await Promise.all([
+      results.refetch(),
+      refetchCatalog(),
+    ]);
+    const isFresh =
+      Math.min(list.dataUpdatedAt, catalog.dataUpdatedAt) >= startedAt;
+    return isFresh && catalog.data
+      ? withLatestDeployments(list.data, catalog.data, {
+          isCatalogReady: true,
+          canGuessHighest,
+        })
+      : undefined;
+  };
+
   return {
     ...results,
+    refetchWithLatest,
     data: needsFreshData && (isPending || error) ? undefined : data,
     queryKey: queryOptions.queryKey,
     isPending,
@@ -496,13 +521,30 @@ export function useSqlQuery(
   };
 }
 
+function splitIdleDeployments(
+  deploymentIds: ReadonlySet<string>,
+  roles: Map<string, DeploymentRole>,
+) {
+  const idle = Array.from(deploymentIds).filter(
+    (id) => roles.get(id)?.latestFor.length === 0,
+  );
+  return {
+    idleIds: new Set(idle),
+    drainedIds: new Set(idle.filter((id) => isUnusedDeployment(roles.get(id)))),
+  };
+}
+
 export function useListDrainedDeployments(
   options?: HookQueryOptions<'/query/deployments/drained', 'get'>,
+  checkAllWaitingInvocations = false,
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
   const queryOptions = adminApi('query', '/query/deployments/drained', 'get', {
     baseUrl,
+    ...(checkAllWaitingInvocations && {
+      parameters: { query: { checkAllWaitingInvocations } },
+    }),
   });
 
   const results = useQuery({
@@ -520,24 +562,16 @@ export function useListDrainedDeployments(
     isPending: isDeploymentsPending,
     isLatestPending,
     error: deploymentsError,
+    refetchWithLatest,
   } = useListDeployments({
     enabled: options?.enabled !== false,
     refetchOnMount: needsFreshData ? 'always' : undefined,
   });
-  const { drainedIds, idleIds } = useMemo(() => {
+  const split = useMemo(() => {
     const roles = deployments?.roles;
-    if (!results.data || !roles) {
-      return {};
-    }
-    const idle = Array.from(results.data).filter(
-      (id) => roles.get(id)?.latestFor.length === 0,
-    );
-    return {
-      idleIds: new Set(idle),
-      drainedIds: new Set(
-        idle.filter((id) => isUnusedDeployment(roles.get(id))),
-      ),
-    };
+    return results.data && roles
+      ? splitIdleDeployments(results.data, roles)
+      : undefined;
   }, [results.data, deployments?.roles]);
   const isPending =
     results.isPending ||
@@ -547,10 +581,22 @@ export function useListDrainedDeployments(
   const error = results.error ?? deploymentsError;
   const isStale = needsFreshData && Boolean(isPending || error);
 
+  const recheck = async () => {
+    const startedAt = Date.now();
+    const [idle, latest] = await Promise.all([
+      results.refetch(),
+      refetchWithLatest(),
+    ]);
+    return idle.data && idle.dataUpdatedAt >= startedAt && latest?.roles
+      ? splitIdleDeployments(idle.data, latest.roles)
+      : undefined;
+  };
+
   return {
     ...results,
-    data: isStale ? undefined : drainedIds,
-    idleDeploymentIds: isStale ? undefined : idleIds,
+    recheck,
+    data: isStale ? undefined : split?.drainedIds,
+    idleDeploymentIds: isStale ? undefined : split?.idleIds,
     isPending,
     error,
     queryKey: queryOptions.queryKey,
@@ -880,13 +926,8 @@ export function isGetVqueue<TError>(
 export function isGetInvocationJournalWithInvocationV2<TError>(
   data: unknown,
   query: Query<unknown, TError, unknown, readonly unknown[]>,
-): data is operations['get_invocation_journal_v2']['responses']['200']['content']['application/json'] {
-  const { queryKey, meta } = query;
-  return (
-    Array.isArray(queryKey) &&
-    queryKey[0] === '/query/v2/invocations/{invocationId}' &&
-    meta?.['method'] === 'get'
-  );
+): data is InvocationJournal {
+  return getUiQueryKey(query) === invocationJournalQuery.key;
 }
 
 export function useRegisterDeployment(
@@ -1766,16 +1807,15 @@ export function useGetJournalEntryMetadata(
 
 export function useGetInvocationJournalWithInvocationV2(
   invocationId: string,
-  options?: HookQueryOptions<'/query/v2/invocations/{invocationId}', 'get'>,
+  options?: UiQueryOptions<InvocationJournal>,
   withVqueueSnapshot = true,
 ) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
-  const query = getInvocationV2AdminApi(
-    baseUrl,
+  const query = uiQueryOptions(invocationJournalQuery, baseUrl, {
     invocationId,
     withVqueueSnapshot,
-  );
+  });
   const results = useQuery({
     ...query,
     ...options,
@@ -1787,13 +1827,16 @@ export function useGetInvocationJournalWithInvocationV2(
 
 export function useGetCachedInvocationJournalWithInvocationV2(
   invocationId: string,
-  options?: HookQueryOptions<'/query/v2/invocations/{invocationId}', 'get'>,
+  options?: UiQueryOptions<InvocationJournal>,
 ) {
   const baseUrl = useAdminBaseUrl();
   const queryClient = useQueryClient();
   const withVqueueSnapshot =
     queryClient.getQueryData(
-      getInvocationV2AdminApi(baseUrl, invocationId, true).queryKey,
+      uiQueryOptions(invocationJournalQuery, baseUrl, {
+        invocationId,
+        withVqueueSnapshot: true,
+      }).queryKey,
     ) !== undefined;
   return useGetInvocationJournalWithInvocationV2(
     invocationId,
@@ -1802,23 +1845,9 @@ export function useGetCachedInvocationJournalWithInvocationV2(
   );
 }
 
-function getInvocationV2AdminApi(
-  baseUrl: string,
-  invocationId: string,
-  withVqueueSnapshot: boolean,
-) {
-  return adminApi('query', '/query/v2/invocations/{invocationId}', 'get', {
-    baseUrl,
-    parameters: {
-      path: { invocationId },
-      ...(!withVqueueSnapshot && { query: { vqueueSnapshot: false } }),
-    },
-  });
-}
-
 export function useGetInvocationsJournalWithInvocationsV2(
   invocationIds: string[],
-  options?: HookQueryOptions<'/query/v2/invocations/{invocationId}', 'get'>,
+  options?: UiQueryOptions<InvocationJournal>,
   vqueueSnapshotInvocationId?: string,
 ) {
   const enabled = useAPIStatus();
@@ -1826,11 +1855,10 @@ export function useGetInvocationsJournalWithInvocationsV2(
   const invocationQueries = useMemo(
     () =>
       invocationIds.map((invocationId) =>
-        getInvocationV2AdminApi(
-          baseUrl,
+        uiQueryOptions(invocationJournalQuery, baseUrl, {
           invocationId,
-          invocationId === vqueueSnapshotInvocationId,
-        ),
+          withVqueueSnapshot: invocationId === vqueueSnapshotInvocationId,
+        }),
       ),
     [baseUrl, invocationIds, vqueueSnapshotInvocationId],
   );
@@ -2676,7 +2704,10 @@ export function useRestartWorkflowAsNew(
       workflowId: string;
     }) => {
       const data = await queryClient.ensureQueryData(
-        getInvocationV2AdminApi(baseUrl, invocationId, true),
+        uiQueryOptions(invocationJournalQuery, baseUrl, {
+          invocationId,
+          withVqueueSnapshot: true,
+        }),
       );
       const payloadData = await queryClient
         .ensureQueryData(

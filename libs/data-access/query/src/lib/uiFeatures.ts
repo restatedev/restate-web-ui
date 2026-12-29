@@ -1,4 +1,3 @@
-export const UI_FEATURES_HEADER = 'x-restate-ui-features';
 export const INDEXES_V1_UI_FEATURE = 'indexes_v1';
 
 export const UI_FEATURE_SERVER_FEATURES = {
@@ -8,11 +7,6 @@ export const UI_FEATURE_SERVER_FEATURES = {
 type UiFeature = keyof typeof UI_FEATURE_SERVER_FEATURES;
 
 const UI_FEATURE_PREFIX = 'ui:';
-
-export function getUiFeatures(headers: Headers): string[] {
-  const raw = headers.get(UI_FEATURES_HEADER);
-  return raw ? raw.split(',').filter(Boolean) : [];
-}
 
 function usesUiFeature(
   context: { features: ReadonlySet<string> },
@@ -68,10 +62,14 @@ export const INVOCATION_AFFINITY_COLUMNS = [
   'affinity_deployment_id',
 ] as const;
 
+export const VQUEUE_AFFINITY_COLUMN_FEATURE = 'sys_vqueues.affinity_column';
+
+export const VQUEUE_AFFINITY_COLUMNS = ['affinity_deployment'] as const;
+
 const sqlColumnList = (columns: readonly string[]) =>
   columns.map((column) => `'${column}'`).join(', ');
 
-export const SERVER_COLUMNS_QUERY = `SELECT table_name, column_name FROM information_schema.columns WHERE (table_name = 'sys_invocation_status' AND column_name IN (${sqlColumnList(INVOCATION_STAGE_COLUMNS)})) OR (table_name = 'sys_vqueues' AND column_name IN (${sqlColumnList(VQUEUE_TARGET_COLUMNS)})) OR (table_name = 'sys_invocation' AND column_name IN (${sqlColumnList(INVOCATION_AFFINITY_COLUMNS)}))`;
+export const SERVER_COLUMNS_QUERY = `SELECT table_name, column_name FROM information_schema.columns WHERE (table_name = 'sys_invocation_status' AND column_name IN (${sqlColumnList(INVOCATION_STAGE_COLUMNS)})) OR (table_name = 'sys_vqueues' AND column_name IN (${sqlColumnList([...VQUEUE_TARGET_COLUMNS, ...VQUEUE_AFFINITY_COLUMNS])})) OR (table_name = 'sys_invocation' AND column_name IN (${sqlColumnList(INVOCATION_AFFINITY_COLUMNS)}))`;
 
 function hasColumns(
   rows: unknown,
@@ -99,6 +97,10 @@ export function hasInvocationAffinityColumns(rows: unknown): boolean {
   return hasColumns(rows, 'sys_invocation', INVOCATION_AFFINITY_COLUMNS);
 }
 
+export function hasVqueueAffinityColumn(rows: unknown): boolean {
+  return hasColumns(rows, 'sys_vqueues', VQUEUE_AFFINITY_COLUMNS);
+}
+
 export function usesInvocationStageColumns(context: {
   features: ReadonlySet<string>;
 }) {
@@ -115,6 +117,20 @@ export function usesInvocationAffinityColumns(context: {
   features: ReadonlySet<string>;
 }) {
   return context.features.has(INVOCATION_AFFINITY_COLUMNS_FEATURE);
+}
+
+export function usesVqueueAffinityColumn(context: {
+  features: ReadonlySet<string>;
+}) {
+  return context.features.has(VQUEUE_AFFINITY_COLUMN_FEATURE);
+}
+
+export function withoutVqueueTargetColumns(features: ReadonlySet<string>) {
+  return new Set(
+    [...features].filter(
+      (feature) => feature !== VQUEUE_TARGET_COLUMNS_FEATURE,
+    ),
+  );
 }
 
 export function usesQueryEngineV2(context: { features: ReadonlySet<string> }) {

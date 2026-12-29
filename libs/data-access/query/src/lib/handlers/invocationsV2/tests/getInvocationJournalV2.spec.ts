@@ -1,11 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
+import { invocationJournalQuery } from '../../getInvocationJournalV2.js';
 import {
   createInvocationV2QueryTestHarness,
+  createTestContext,
   rawInvocation,
 } from './testUtils.js';
 
-describe('GET /query/v2/invocations/:invocationId', () => {
-  const { sql, get, setResponder } = createInvocationV2QueryTestHarness();
+const readJournal = (invocationId: string, withVqueueSnapshot = true) =>
+  invocationJournalQuery.fn(createTestContext(), {
+    invocationId,
+    withVqueueSnapshot,
+  });
+
+describe('invocationJournalQuery', () => {
+  const { sql, setResponder } = createInvocationV2QueryTestHarness();
 
   it('includes scopes from V2 call targets in journal entries', async () => {
     setResponder((statement) => {
@@ -63,11 +71,8 @@ describe('GET /query/v2/invocations/:invocationId', () => {
       return [];
     });
 
-    const response = await get('/v2/invocations/inv-a');
-    const body = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(body.journal.entries).toEqual(
+    const body = await readJournal('inv-a');
+    expect(body.journal?.entries).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           type: 'Call',
@@ -145,10 +150,7 @@ describe('GET /query/v2/invocations/:invocationId', () => {
         return [];
       });
 
-      const response = await get('/v2/invocations/inv-a');
-      const body = await response.json();
-
-      expect(response.status).toBe(200);
+      const body = await readJournal('inv-a');
       expect(body.vqueueSnapshot).toMatchObject({
         identity: {
           service: 'Greeter',
@@ -304,10 +306,7 @@ describe('GET /query/v2/invocations/:invocationId', () => {
         return [];
       });
 
-      const response = await get('/v2/invocations/inv-a?vqueueSnapshot=false');
-      const body = await response.json();
-
-      expect(response.status).toBe(200);
+      const body = await readJournal('inv-a', false);
       expect(body.vqueueSnapshot).toBeUndefined();
       expect(body.status).toBe('running');
       expect(
@@ -348,9 +347,7 @@ describe('GET /query/v2/invocations/:invocationId', () => {
         return [];
       });
 
-      const response = await get('/v2/invocations/inv-a');
-
-      expect(response.status).toBe(200);
+      const body = await readJournal('inv-a');
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, last_failure_related_command_type, last_failure_related_command_index, last_failure_related_entry_index, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key, invoked_by_service_name, trace_id, created_using_restate_version, last_failure_related_entry_name, last_failure_related_entry_type, last_failure_related_command_name FROM sys_invocation WHERE id = 'inv-a'",
@@ -436,7 +433,7 @@ describe('GET /query/v2/invocations/:invocationId', () => {
         WHERE id = 'vq-entry'",
         ]
       `);
-      expect(await response.json()).toMatchObject({
+      expect(body).toMatchObject({
         status: 'yielded',
         duration: 'PT3S',
         vqueue: {
@@ -465,9 +462,7 @@ describe('GET /query/v2/invocations/:invocationId', () => {
           : [],
       );
 
-      const response = await get('/v2/invocations/inv-a');
-
-      expect(response.status).toBe(200);
+      const body = await readJournal('inv-a');
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, last_failure_related_command_type, last_failure_related_command_index, last_failure_related_entry_index, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key, invoked_by_service_name, trace_id, created_using_restate_version, last_failure_related_entry_name, last_failure_related_entry_type, last_failure_related_command_name FROM sys_invocation WHERE id = 'inv-a'",
@@ -562,9 +557,7 @@ describe('GET /query/v2/invocations/:invocationId', () => {
           : [],
       );
 
-      const response = await get('/v2/invocations/inv%27a');
-
-      expect(response.status).toBe(200);
+      await readJournal("inv'a");
       expect(sql).toMatchInlineSnapshot(`
         [
           "SELECT id, target, target_service_name, target_service_key, target_handler_name, target_service_ty, idempotency_key, invoked_by, invoked_by_id, invoked_by_subscription_id, invoked_by_target, restarted_from, pinned_deployment_id, pinned_service_protocol_version, journal_size, journal_commands_size, created_at, modified_at, inboxed_at, scheduled_at, scheduled_start_at, running_at, completed_at, completion_retention, journal_retention, retry_count, last_start_at, next_retry_at, last_attempt_deployment_id, last_attempt_server, last_failure, last_failure_error_code, last_failure_related_command_type, last_failure_related_command_index, last_failure_related_entry_index, status, completion_result, completion_failure, last_awaiting_on_future_json, suspended_waiting_for_completions, suspended_waiting_for_signals, suspended_waiting_future_json, scope, vqueue_id, limit_key, invoked_by_service_name, trace_id, created_using_restate_version, last_failure_related_entry_name, last_failure_related_entry_type, last_failure_related_command_name FROM sys_invocation WHERE id = 'inv''a'",

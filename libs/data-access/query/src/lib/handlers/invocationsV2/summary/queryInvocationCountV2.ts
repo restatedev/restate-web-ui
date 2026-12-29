@@ -1,3 +1,4 @@
+import { withoutVqueueTargetColumns } from '../../../uiFeatures.js';
 import type { QueryContext } from '../../shared.js';
 import {
   type InvocationFilterV2,
@@ -129,11 +130,13 @@ async function queryCountFromSysVqueueMetaAndSysVqueues(
     'vm',
   );
   const readMode = semiJoinReadMode(context, mode, true);
+  const features = withoutVqueueTargetColumns(context.features);
   const { entries, ...entryFilters } = await queryEntryFilterClauses(
     context,
     readMode,
     query.filters,
     query.statuses,
+    features,
   );
   const queueId = `v.${entries.queueId}`;
   const unboundedSemiJoin = vqueueMetaSemiJoin(queueId, queuePredicates);
@@ -148,7 +151,7 @@ async function queryCountFromSysVqueueMetaAndSysVqueues(
   ];
   const source =
     readMode.type === 'sampled'
-      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: [entries.queueId, 'entry_kind', ...entryFilters.requiredColumns], table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${readMode.sampleSize}\n      ) v`
+      ? `(\n        SELECT\n          ${vqueueSampleColumns(query.filters, query.statuses, undefined, { requiredColumns: [entries.queueId, 'entry_kind', ...entryFilters.requiredColumns], features, table: entries.table }).join(',\n          ')}\n        FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '        ')}\n        LIMIT ${readMode.sampleSize}\n      ) v`
       : `${entries.table} v`;
   const [{ rows }, partial] = await Promise.all([
     context.query(
@@ -194,14 +197,14 @@ async function queryCountFromSysInvocationStatus(
         : invocationStatusPredicate(query.statuses, 'ss', context.features);
   const clauses = [
     statusPredicate,
-    ...invocationStatusFilterClauses(query.filters, 'ss'),
+    ...invocationStatusFilterClauses(query.filters, 'ss', context.features),
   ].filter((clause): clause is string => Boolean(clause));
   const where = clauses.length
     ? `\n      WHERE ${clauses.join('\n        AND ')}`
     : '';
   const source =
     mode.type === 'sampled'
-      ? `(\n        SELECT\n          ${invocationStatusSampleColumns(query.filters, undefined, invocationStatusRequiredColumns(query, context.features))}\n        FROM sys_invocation_status\n        LIMIT ${mode.sampleSize}\n      ) ss`
+      ? `(\n        SELECT\n          ${invocationStatusSampleColumns(query.filters, undefined, invocationStatusRequiredColumns(query, context.features), context.features)}\n        FROM sys_invocation_status\n        LIMIT ${mode.sampleSize}\n      ) ss`
       : 'sys_invocation_status ss';
   const { rows } = (await context.query(
     `

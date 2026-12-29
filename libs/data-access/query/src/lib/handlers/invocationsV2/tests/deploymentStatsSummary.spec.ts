@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
-const INDEX_HEADERS = {
-  'content-type': 'application/json',
-  'x-restate-features': 'indexes_v1,track_status_gauges',
-};
+const INDEX_FEATURES = ['query_engine.stats_tables'];
 
 const DEPLOYMENT_FILTER = {
   field: 'deployment',
@@ -55,7 +52,7 @@ describe('invocation summary from sys_deployment_stats', () => {
     const response = await harness.post(
       '/v2/invocations/summary',
       { view: 'stages', filters: [DEPLOYMENT_FILTER] },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
     const body = (await response.json()) as SummaryResponse;
 
@@ -113,7 +110,7 @@ describe('invocation summary from sys_deployment_stats', () => {
           },
         ],
       },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(((await response.json()) as SummaryResponse).total).toBe(7);
@@ -145,7 +142,7 @@ describe('invocation summary from sys_deployment_stats', () => {
           },
         ],
       },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(((await response.json()) as SummaryResponse).total).toBe(1);
@@ -187,7 +184,7 @@ describe('invocation summary from sys_deployment_stats', () => {
           },
         ],
       },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
     const body = (await response.json()) as {
       total: number;
@@ -242,10 +239,7 @@ describe('invocation summary from sys_deployment_stats', () => {
     await harness.post(
       '/v2/invocations/summary',
       { view: 'count', filters: [DEPLOYMENT_FILTER] },
-      {
-        ...INDEX_HEADERS,
-        'x-restate-features': 'indexes_v1',
-      },
+      ['indexes_v1'],
     );
 
     expect(harness.sql).toMatchInlineSnapshot(`

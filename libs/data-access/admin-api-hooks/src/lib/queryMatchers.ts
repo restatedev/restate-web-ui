@@ -4,6 +4,7 @@ import {
   type Query,
   type QueryClient,
 } from '@tanstack/react-query';
+import { getUiQueryKey } from '@restate/data-access-admin-api';
 
 const QUERY_HEALTH_META_TAG = 'query-health-check';
 const SKIP_INVOCATION_ACTION_REFRESH_META_TAG = 'skipInvocationActionRefresh';
@@ -31,10 +32,11 @@ const INVOCATION_QUERY_PATHS = [
 ];
 
 function queryPaths(query: Query | QueryCacheNotifyEvent['query']) {
-  const queryPath = Array.isArray(query.queryKey)
-    ? query.queryKey[0]
-    : undefined;
-  return [query.meta?.['path'], queryPath].filter(
+  const uiQueryKey = getUiQueryKey(query);
+  if (uiQueryKey) {
+    return [`/query/${uiQueryKey}`];
+  }
+  return [query.meta?.['path'], query.queryKey[0]].filter(
     (path): path is string => typeof path === 'string',
   );
 }

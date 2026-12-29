@@ -19,20 +19,22 @@ vi.mock('@restate/features-restate-context', () => ({
   }),
 }));
 
-vi.mock('@restate/data-access-admin-api', () => ({
+vi.mock('@restate/data-access-admin-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@restate/data-access-admin-api')>()),
   useAPIStatus: () => true,
   useAdminBaseUrl: () => 'http://localhost:9070',
+  uiQueryOptions: ({ key }: { key: string }) => ({
+    queryKey: [key],
+    queryFn: () => ({
+      target_service_name: 'Checkout',
+      target_handler_name: 'run',
+      scope: invocation.scope,
+      journal: { entries: [{ type: 'Input', category: 'command' }] },
+    }),
+  }),
   adminApi: (_type: string, path: string) => ({
     queryKey: [path],
     queryFn: () => {
-      if (path === '/query/v2/invocations/{invocationId}') {
-        return {
-          target_service_name: 'Checkout',
-          target_handler_name: 'run',
-          scope: invocation.scope,
-          journal: { entries: [{ type: 'Input', category: 'command' }] },
-        };
-      }
       if (input.error) {
         throw input.error;
       }

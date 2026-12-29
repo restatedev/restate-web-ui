@@ -32,7 +32,7 @@ export function queryInvocationRowsByIds(
     .map((filter) =>
       filter.field === 'status'
         ? statusFilterClause(filter, source)
-        : fieldFilterClause(filter, source),
+        : fieldFilterClause(filter, source, context.features),
     )
     .filter((clause): clause is string => Boolean(clause));
   const filterClauses = clauses.length

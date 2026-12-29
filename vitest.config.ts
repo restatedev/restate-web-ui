@@ -17,6 +17,13 @@ const nodeSpecs = [
   'libs/util/styles',
 ].map(specs);
 
+const explainOnServer = process.env.EXPLAIN_ON
+  ? {
+      globalSetup: 'apps/web-ui-e2e/real-server/serverFeatures.ts',
+      setupFiles: 'libs/data-access/query/src/lib/handlers/explain.setup.ts',
+    }
+  : {};
+
 export default defineConfig({
   test: {
     watch: false,
@@ -42,6 +49,7 @@ export default defineConfig({
           environment: 'node',
           env: { TZ: 'UTC' },
           include: nodeSpecs,
+          ...explainOnServer,
         },
       },
       'apps/web-ui/vite.config.ts',

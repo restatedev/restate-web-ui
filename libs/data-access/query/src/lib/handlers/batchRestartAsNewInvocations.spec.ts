@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { BatchInvocationsResponse } from '@restate/data-access-admin-api-spec';
 import { batchRestartAsNewInvocations } from './batchRestartAsNewInvocations.js';
 import type { QueryContext } from './shared.js';
+import { testContext } from './testContext.js';
 
 describe('batchRestartAsNewInvocations', () => {
   it.each(['later', 'same'] as const)(
@@ -17,7 +18,7 @@ describe('batchRestartAsNewInvocations', () => {
             : new Date(Date.parse(timestamp) - i).toISOString(),
       }));
       const submitted: string[] = [];
-      const context = {
+      const context = testContext({
         features: new Set<string>(),
         async query(sql: string) {
           const boundary = sql.match(/created_at <= '([^']+)'/)?.[1];
@@ -28,10 +29,10 @@ describe('batchRestartAsNewInvocations', () => {
               .slice(0, limit),
           };
         },
-        async adminApi(
+        adminApi: (async (
           _: string,
           { json }: { json: { invocation_ids: string[] } },
-        ) {
+        ) => {
           const ids = json.invocation_ids;
           submitted.push(...ids);
           const succeeded = ids.map((old_invocation_id) => ({
@@ -46,8 +47,8 @@ describe('batchRestartAsNewInvocations', () => {
             })),
           );
           return { succeeded, failed: [] };
-        },
-      } as unknown as QueryContext;
+        }) as QueryContext['adminApi'],
+      });
       let after: BatchInvocationsResponse['next'];
       for (let i = 0; i < 5; i++) {
         const response = await batchRestartAsNewInvocations.call(context, {
@@ -118,11 +119,11 @@ describe('batchRestartAsNewInvocations', () => {
 
   it('does not send an empty batch when no matches remain', async () => {
     const adminApi = vi.fn();
-    const context = {
+    const context = testContext({
       features: new Set(),
       query: async () => ({ rows: [] }),
       adminApi,
-    } as unknown as QueryContext;
+    });
     const response = await batchRestartAsNewInvocations.call(context, {
       filters: [],
     });

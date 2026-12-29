@@ -1,4 +1,5 @@
 import { Button } from '@restate/ui-button';
+import { useCopy } from '@restate/ui-copy';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Children, PropsWithChildren, ReactNode, memo, useState } from 'react';
 import { tv } from '@restate/util-styles';
@@ -101,7 +102,7 @@ export function SnippetCopy({
   size,
   children,
 }: PropsWithChildren<SnippetCopyProps>) {
-  const [isCopied, setIsCopied] = useState(false);
+  const { isCopied, copy } = useCopy();
 
   return (
     <Button
@@ -109,13 +110,7 @@ export function SnippetCopy({
       aria-label={children ? undefined : isCopied ? 'Copied' : 'Copy'}
       size={size}
       className={snippetCopyStyles({ hasSize: Boolean(size), className })}
-      onClick={() => {
-        navigator.clipboard.writeText(copyText);
-        setIsCopied(true);
-        setTimeout(() => {
-          setIsCopied(false);
-        }, 1000);
-      }}
+      onClick={() => void copy(copyText)}
     >
       {children}
       {isCopied ? (

@@ -7,6 +7,7 @@ import type {
 import {
   hasInvocationAffinityColumns,
   hasInvocationStageColumns,
+  hasVqueueAffinityColumn,
   hasVqueueTargetColumns,
   INVOCATION_AFFINITY_COLUMNS_FEATURE,
   INVOCATION_STAGE_COLUMNS_FEATURE,
@@ -14,6 +15,7 @@ import {
   SERVER_COLUMNS_QUERY,
   STATS_SERVER_FEATURE,
   STATS_TABLES_QUERY_ENGINE_FEATURE,
+  VQUEUE_AFFINITY_COLUMN_FEATURE,
   VQUEUE_TARGET_COLUMNS_FEATURE,
   VQUEUES_DISABLED_FEATURE,
 } from '@restate/data-access-query';
@@ -33,13 +35,16 @@ export interface MetaSnapshot {
   invocation_stage_columns?: boolean;
   vqueue_target_columns?: boolean;
   invocation_affinity_columns?: boolean;
+  vqueue_affinity_column?: boolean;
 }
 
-function resolveBaseUrl(baseUrl: string): string {
+export function resolveBaseUrl(baseUrl: string): string {
   return baseUrl === '' && typeof window !== 'undefined'
     ? window.location.origin
     : baseUrl;
 }
+
+export const UI_QUERY_SCOPE = 'ui-query';
 
 export const metaQueryKey = (baseUrl: string) =>
   ['meta', resolveBaseUrl(baseUrl)] as const;
@@ -79,6 +84,7 @@ export function getEnabledFeatures(
     ...(meta?.invocation_affinity_columns
       ? [INVOCATION_AFFINITY_COLUMNS_FEATURE]
       : []),
+    ...(meta?.vqueue_affinity_column ? [VQUEUE_AFFINITY_COLUMN_FEATURE] : []),
   ];
   if (!queryEngine || !getServerQueryEngine(meta)) {
     return features;
@@ -91,57 +97,60 @@ export function getEnabledFeatures(
     : others;
 }
 
-const lastEnabledFeatures = new WeakMap<QueryClient, Map<string, string>>();
+const lastServers = new WeakMap<QueryClient, Map<string, string>>();
 
 /**
- * The meta snapshot is persisted across sessions so `/query/*` requests
- * can use last session's server features immediately instead of waiting
- * for `/version` (no startup waterfall). Features rarely change, but when
- * they do (server upgrade/downgrade, a feature toggled off), queries sent
- * with the restored flags may target tables the server no longer has.
+ * The meta snapshot is persisted across sessions so UI reads can use last
+ * session's server features immediately instead of waiting for `/version`
+ * (no startup waterfall). When the server changed since then
+ * (upgrade/downgrade, a feature toggled off), reads sent with the restored
+ * flags may target tables the server no longer has, or miss what it has now.
  *
- * Called for every successful query: when a `meta` snapshot's enabled
- * features differ from the previous one for the same base URL (typically
- * the restored snapshot followed by the fresh `/version`), reset the
- * `/query/*` queries that already failed or are still in flight with the
- * old flags, so they rerun with the new ones. Queries that succeeded are
- * left alone.
+ * Called for every successful query: when a `meta` snapshot's version or
+ * enabled features differ from the previous one for the same base URL
+ * (typically the restored snapshot followed by the fresh `/version`), reset
+ * the UI reads of that server, so they rerun with the new flags. The fallback
+ * of a failed `/version` says nothing about the server, so it doesn't count.
  */
-export function retryQueryHandlersOnFeatureChange<TError>(
+export function resetUiReadsOnServerChange<TError>(
   queryClient: QueryClient,
   data: unknown,
   query: Query<unknown, TError, unknown, readonly unknown[]>,
 ) {
   const [scope, baseUrl] = query.queryKey;
-  if (scope !== 'meta' || typeof baseUrl !== 'string') {
+  if (
+    scope !== 'meta' ||
+    typeof baseUrl !== 'string' ||
+    data === metaFallback
+  ) {
     return;
   }
-  const seen = lastEnabledFeatures.get(queryClient) ?? new Map();
-  lastEnabledFeatures.set(queryClient, seen);
-  const features = getEnabledFeatures(data as MetaSnapshot)
-    .sort()
-    .join(',');
+  const seen = lastServers.get(queryClient) ?? new Map();
+  lastServers.set(queryClient, seen);
+  const meta = data as MetaSnapshot;
+  const server = [meta.version, ...getEnabledFeatures(meta).sort()].join(',');
   const previous = seen.get(baseUrl);
-  seen.set(baseUrl, features);
-  if (previous === undefined || previous === features) {
+  seen.set(baseUrl, server);
+  if (previous === undefined || previous === server) {
     return;
   }
+  void queryClient.resetQueries({
+    predicate: ({ queryKey }) => isUiReadOf(queryKey, baseUrl),
+  });
+}
 
-  // `reset()` cancels in-flight fetches. Each query is reset by its own key
-  // because `resetQueries` re-applies its filter for the refetch step after
-  // resetting, when no query is `error`/`fetching` any more, so a status
-  // predicate there would refetch nothing.
-  queryClient
-    .getQueryCache()
-    .findAll({
-      predicate: ({ queryKey: [path], state }) =>
-        typeof path === 'string' &&
-        path.startsWith('/query/') &&
-        (state.status === 'error' || state.fetchStatus === 'fetching'),
-    })
-    .forEach(({ queryKey }) => {
-      void queryClient.resetQueries({ queryKey, exact: true });
-    });
+function isUiReadOf([scope, ...rest]: readonly unknown[], baseUrl: string) {
+  if (scope === UI_QUERY_SCOPE) {
+    return rest[0] === baseUrl;
+  }
+  return (
+    String(scope).startsWith('/query/') &&
+    (rest as ({ baseUrl?: string } | undefined)[]).some(
+      (part) =>
+        typeof part?.baseUrl === 'string' &&
+        resolveBaseUrl(part.baseUrl) === baseUrl,
+    )
+  );
 }
 
 /** App-registered fallback. Surfaced as `placeholderData` and as a graceful-failure value. */
@@ -171,6 +180,7 @@ async function fetchServerColumns(
     | 'invocation_stage_columns'
     | 'vqueue_target_columns'
     | 'invocation_affinity_columns'
+    | 'vqueue_affinity_column'
   >
 > {
   try {
@@ -185,6 +195,7 @@ async function fetchServerColumns(
       invocation_stage_columns: hasInvocationStageColumns(data?.rows),
       vqueue_target_columns: hasVqueueTargetColumns(data?.rows),
       invocation_affinity_columns: hasInvocationAffinityColumns(data?.rows),
+      vqueue_affinity_column: hasVqueueAffinityColumn(data?.rows),
     };
   } catch {
     return {};

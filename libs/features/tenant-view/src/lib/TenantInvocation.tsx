@@ -99,7 +99,11 @@ function TenantInvocationContent({ invocationId }: { invocationId: string }) {
             </>
           )}
         </InvocationStatusHeader>
-        {error && <ErrorBanner error={error} />}
+        {error && (
+          <div className="mx-5 mt-2 max-md:mx-4">
+            <ErrorBanner error={error} />
+          </div>
+        )}
         {isPending && (
           <div
             role="status"

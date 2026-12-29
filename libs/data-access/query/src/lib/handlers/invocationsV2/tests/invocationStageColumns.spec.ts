@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
-const STAGE_COLUMNS_HEADERS = {
-  'content-type': 'application/json',
-  'x-restate-features': 'sys_invocation_status.stage_columns',
-};
+const STAGE_COLUMNS_FEATURES = ['sys_invocation_status.stage_columns'];
 const TRANSITION_SORT = { field: 'transitioned_at', order: 'DESC' };
 const handler = (value: string) => ({
   field: 'target_handler_name',
@@ -27,7 +24,7 @@ describe('invocation queries on servers with stage columns', () => {
     const response = await post(
       '/v2/invocations',
       { filters: [handler('run')], sort: TRANSITION_SORT },
-      STAGE_COLUMNS_HEADERS,
+      STAGE_COLUMNS_FEATURES,
     );
 
     expect(response.status).toBe(200);
@@ -51,7 +48,7 @@ describe('invocation queries on servers with stage columns', () => {
         filters: [handler('run'), statuses('NOT_IN', TERMINAL)],
         sort: TRANSITION_SORT,
       },
-      STAGE_COLUMNS_HEADERS,
+      STAGE_COLUMNS_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -75,7 +72,7 @@ describe('invocation queries on servers with stage columns', () => {
         filters: [handler('run'), statuses('IN', TERMINAL)],
         sort: { field: 'created_at', order: 'DESC' },
       },
-      STAGE_COLUMNS_HEADERS,
+      STAGE_COLUMNS_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -99,7 +96,7 @@ describe('invocation queries on servers with stage columns', () => {
         filters: [handler('run'), statuses('IN', ['paused', 'failed'])],
         sort: TRANSITION_SORT,
       },
-      STAGE_COLUMNS_HEADERS,
+      STAGE_COLUMNS_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -123,7 +120,7 @@ describe('invocation queries on servers with stage columns', () => {
         filters: [handler('run'), statuses('IN', ['running', 'backing-off'])],
         sort: TRANSITION_SORT,
       },
-      STAGE_COLUMNS_HEADERS,
+      STAGE_COLUMNS_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -150,7 +147,7 @@ describe('invocation queries on servers with stage columns', () => {
         ],
         sort: TRANSITION_SORT,
       },
-      STAGE_COLUMNS_HEADERS,
+      STAGE_COLUMNS_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -210,7 +207,7 @@ describe('invocation queries on servers with stage columns', () => {
         filters: [statuses('NOT_IN', TERMINAL)],
         sort: TRANSITION_SORT,
       },
-      STAGE_COLUMNS_HEADERS,
+      STAGE_COLUMNS_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -235,7 +232,7 @@ describe('invocation queries on servers with stage columns', () => {
         sort: TRANSITION_SORT,
         mode: { type: 'sampled', sampleSize: 50000 },
       },
-      STAGE_COLUMNS_HEADERS,
+      STAGE_COLUMNS_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -267,7 +264,7 @@ describe('invocation queries on servers with stage columns', () => {
         filters: [handler('run'), statuses('NOT_IN', TERMINAL)],
         view: 'count',
       },
-      STAGE_COLUMNS_HEADERS,
+      STAGE_COLUMNS_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -295,7 +292,7 @@ describe('invocation queries on servers with stage columns', () => {
     const response = await post(
       '/v2/invocations/summary',
       { filters: [handler('run')], mode: { type: 'exact' } },
-      STAGE_COLUMNS_HEADERS,
+      STAGE_COLUMNS_FEATURES,
     );
     const body = await response.json();
 
@@ -376,7 +373,7 @@ describe('invocation queries on servers with stage columns', () => {
         ],
         mode: { type: 'exact' },
       },
-      STAGE_COLUMNS_HEADERS,
+      STAGE_COLUMNS_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -403,7 +400,7 @@ describe('invocation queries on servers with stage columns', () => {
         filters: [handler('run'), statuses('IN', ['backing-off'])],
         mode: { type: 'sampled', sampleSize: 1000 },
       },
-      STAGE_COLUMNS_HEADERS,
+      STAGE_COLUMNS_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -442,7 +439,7 @@ describe('invocation queries on servers with stage columns', () => {
         ],
         view: 'count',
       },
-      STAGE_COLUMNS_HEADERS,
+      STAGE_COLUMNS_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`

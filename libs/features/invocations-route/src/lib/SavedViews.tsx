@@ -6,6 +6,7 @@ import {
   showErrorNotification,
   showSuccessNotification,
 } from '@restate/ui-notification';
+import { copyToClipboard } from '@restate/ui-copy';
 import { SavedViewsPicker } from '@restate/ui-saved-views';
 import {
   describeStatusView,
@@ -187,17 +188,17 @@ export function InvocationsSavedViews({
           new URLSearchParams(view.value),
           view.name,
         );
-        navigator.clipboard
-          .writeText(new URL(href, window.location.origin).toString())
-          .then(
-            () => {
-              onAnalyticsEvent?.('saved_view_link_copied', {
-                views: views.length,
-              });
-              showSuccessNotification('Link copied');
-            },
-            () => showErrorNotification('Couldn’t copy the link'),
-          );
+        void copyToClipboard(
+          new URL(href, window.location.origin).toString(),
+        ).then(
+          () => {
+            onAnalyticsEvent?.('saved_view_link_copied', {
+              views: views.length,
+            });
+            showSuccessNotification('Link copied');
+          },
+          () => showErrorNotification('Couldn’t copy the link'),
+        );
       }}
     />
   );

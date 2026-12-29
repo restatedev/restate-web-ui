@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { QueryContext } from '../../shared.js';
+import { testContext } from '../../testContext.js';
 import { selectInvocationCandidatesV2 } from '../selectInvocationCandidatesV2.js';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
@@ -13,12 +13,6 @@ const V2_FEATURES = [
   'query_engine_v2_default',
   'query_engine.stats_tables',
 ];
-const headers = (features: string[]) => ({
-  'content-type': 'application/json',
-  'x-restate-features': features.join(','),
-});
-const V1_HEADERS = headers(V1_FEATURES);
-const V2_HEADERS = headers(V2_FEATURES);
 const CREATED_SORT = { field: 'created_at', order: 'DESC' };
 const backoffs = (operation: string, value: unknown) => ({
   field: 'num_errors',
@@ -79,7 +73,7 @@ describe('Backoffs filter', () => {
         ],
         sort: CREATED_SORT,
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
 
     expect(response.status).toBe(200);
@@ -105,7 +99,7 @@ describe('Backoffs filter', () => {
         filters: [statuses(['running']), backoffs('GREATER_THAN', 0)],
         sort: CREATED_SORT,
       },
-      V1_HEADERS,
+      V1_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -129,7 +123,7 @@ describe('Backoffs filter', () => {
         filters: [backoffs('GREATER_THAN', 3)],
         sort: CREATED_SORT,
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -158,7 +152,7 @@ describe('Backoffs filter', () => {
         filters: [statuses(['running']), backoffs('EQUALS', 2)],
         sort: CREATED_SORT,
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
 
     const entryRead = sql.find((statement) =>
@@ -213,7 +207,7 @@ describe('Backoffs filter', () => {
         mode: { type: 'exact' },
         view: 'stages',
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
     const body = await response.json();
 
@@ -308,7 +302,7 @@ describe('Backoffs filter', () => {
         mode: { type: 'sampled', sampleSize: 1000 },
         view: 'all',
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
     const body = await response.json();
 
@@ -361,7 +355,7 @@ describe('Backoffs filter', () => {
         mode: { type: 'exact' },
         view: 'live-stages',
       },
-      V1_HEADERS,
+      V1_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -393,7 +387,7 @@ describe('Backoffs filter', () => {
         mode: { type: 'exact' },
         view: 'stages',
       },
-      headers([]),
+      [],
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -426,7 +420,7 @@ describe('Backoffs filter', () => {
         mode: { type: 'exact' },
         view: 'stages',
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -453,7 +447,7 @@ describe('Backoffs filter', () => {
         mode: { type: 'exact' },
         view: 'count',
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -487,7 +481,7 @@ describe('Backoffs filter', () => {
         ],
         sort: CREATED_SORT,
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
     const body = await response.json();
 
@@ -549,7 +543,7 @@ describe('Backoffs filter', () => {
         mode: { type: 'exact' },
         view: 'count',
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
     const body = await response.json();
 
@@ -593,7 +587,7 @@ describe('Backoffs filter', () => {
         mode: { type: 'exact' },
         view: 'stages',
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
     const body = await response.json();
 
@@ -638,12 +632,12 @@ describe('Backoffs filter', () => {
           backoffs('GREATER_THAN', 0),
         ],
       },
-      V1_HEADERS,
+      V1_FEATURES,
     );
     const v2WithoutStatus = await post(
       '/v2/invocations',
       { filters: [handlers(['build']), backoffs('GREATER_THAN', 0)] },
-      V2_HEADERS,
+      V2_FEATURES,
     );
 
     expect([v1.status, v2WithoutStatus.status]).toEqual([200, 200]);
@@ -707,7 +701,7 @@ describe('Backoffs filter', () => {
         mode: sampled,
         view: 'stages',
       },
-      headers([]),
+      [],
     );
     expect(sql).toMatchInlineSnapshot(`
       [
@@ -735,7 +729,7 @@ describe('Backoffs filter', () => {
         mode: sampled,
         view: 'count',
       },
-      headers([]),
+      [],
     );
     const list = await post(
       '/v2/invocations',
@@ -744,7 +738,7 @@ describe('Backoffs filter', () => {
         sort: CREATED_SORT,
         mode: sampled,
       },
-      headers([]),
+      [],
     );
     const semiJoins = sql.filter((statement) =>
       statement.includes('v.entry_id IN ('),
@@ -776,16 +770,16 @@ describe('Backoffs filter', () => {
     const filters = [INVOCATION_IDS, backoffs('GREATER_THAN', 0)];
 
     const responses = [
-      await post('/v2/invocations', { filters }, V2_HEADERS),
+      await post('/v2/invocations', { filters }, V2_FEATURES),
       await post(
         '/v2/invocations/summary',
         { filters, mode: { type: 'exact' }, view: 'count' },
-        V2_HEADERS,
+        V2_FEATURES,
       ),
       await post(
         '/v2/invocations/summary',
         { filters, mode: { type: 'exact' }, view: 'stages' },
-        V2_HEADERS,
+        V2_FEATURES,
       ),
     ];
 
@@ -840,12 +834,12 @@ describe('Backoffs filter', () => {
   });
 
   it('gives batch actions only the invocation IDs that match Backoffs', async () => {
-    const context = {
+    const context = testContext({
       features: new Set(V2_FEATURES),
       query: async (statement: string) => ({
         rows: ONLY_FIRST_ID_BACKED_OFF(statement),
       }),
-    } as unknown as QueryContext;
+    });
 
     const result = await selectInvocationCandidatesV2(context, {
       filters: [INVOCATION_IDS, backoffs('GREATER_THAN', 0)],
@@ -860,7 +854,7 @@ describe('Backoffs filter', () => {
     await post(
       '/v2/invocations/summary',
       { filters: [INVOCATION_IDS], mode: { type: 'exact' }, view: 'count' },
-      V2_HEADERS,
+      V2_FEATURES,
     );
 
     expect(sql.join('\n')).not.toContain('sys_vqueue_entry_status');
@@ -870,7 +864,7 @@ describe('Backoffs filter', () => {
     await post(
       '/v2/invocations',
       { filters: [services(['Builds']), backoffs('GREATER_THAN', 0)] },
-      V2_HEADERS,
+      V2_FEATURES,
     );
 
     expect(sql[0]).toContain('FROM sys_vqueue_meta vm');
@@ -890,12 +884,12 @@ describe('Backoffs filter', () => {
           },
         ],
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
     const withText = await post(
       '/v2/invocations',
       { filters: [backoffs('GREATER_THAN', '0 OR TRUE')] },
-      V2_HEADERS,
+      V2_FEATURES,
     );
 
     expect(asText.status).toBe(400);

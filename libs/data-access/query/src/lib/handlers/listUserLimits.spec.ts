@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { listUserLimits } from './listUserLimits.js';
-import type { QueryContext } from './shared.js';
+import { testContext } from './testContext.js';
 
 const counter = {
   scope: 'tenant',
@@ -28,7 +28,7 @@ describe('listUserLimits', () => {
           rows: [counter, { ...counter, l2: 'fast', level: '2' }],
         })
         .mockResolvedValueOnce({ rows: [] });
-      const context = { query } as unknown as QueryContext;
+      const context = testContext({ query });
       const sort = { field: 'counter', order } as const;
       const first = await listUserLimits.call(context, { sort, limit: 1 });
       const { next } = await first.json();
@@ -55,7 +55,7 @@ describe('listUserLimits', () => {
 
   it('does not continue on a mutable counter ordering', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [counter, counter] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
     const first = await listUserLimits.call(context, { limit: 1 });
     expect(await first.json()).toEqual({ limits: [counter], hasMore: true });
     const more = await listUserLimits.call(context, {
@@ -68,7 +68,7 @@ describe('listUserLimits', () => {
 
   it('bounds the global counter list', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [counter] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     const response = await listUserLimits.call(context);
 
@@ -89,7 +89,7 @@ describe('listUserLimits', () => {
 
   it('includes unlimited counters only when requested', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     await listUserLimits.call(context, { includeUnlimited: true });
 
@@ -105,7 +105,7 @@ describe('listUserLimits', () => {
 
   it('filters counters by an exact rule pattern', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     await listUserLimits.call(context, {
       includeUnlimited: true,
@@ -125,7 +125,7 @@ describe('listUserLimits', () => {
 
   it('sorts usage by utilization and ranks unlimited counters last', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     await listUserLimits.call(context, {
       sort: { field: 'usage', order: 'DESC' },
@@ -144,7 +144,7 @@ describe('listUserLimits', () => {
 
   it('sorts waiting first, then usage and rule pattern', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     await listUserLimits.call(context, {
       sort: { field: 'waiting', order: 'ASC' },
@@ -163,7 +163,7 @@ describe('listUserLimits', () => {
 
   it('sorts by rule pattern', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     await listUserLimits.call(context, {
       sort: { field: 'pattern', order: 'ASC' },
@@ -182,7 +182,7 @@ describe('listUserLimits', () => {
 
   it('rejects unsupported sort fields', async () => {
     const query = vi.fn();
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     const response = await listUserLimits.call(context, {
       sort: { field: 'limit', order: 'ASC' },
@@ -194,7 +194,7 @@ describe('listUserLimits', () => {
 
   it('pushes search into the bounded server query', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     await listUserLimits.call(context, { search: "Tenant's checkout" });
 
@@ -215,7 +215,7 @@ describe('listUserLimits', () => {
 
   it('splits hierarchical searches into positional filters', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     await listUserLimits.call(context, {
       search: 'Tenant / Checkout / Priority',
@@ -238,7 +238,7 @@ describe('listUserLimits', () => {
 
   it('pushes structured scope and whole limit-key filters into the query', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     await listUserLimits.call(context, {
       filters: [
@@ -270,7 +270,7 @@ describe('listUserLimits', () => {
 
   it('matches a one-segment whole limit key without an L2 value', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     await listUserLimits.call(context, {
       filters: [
@@ -296,7 +296,7 @@ describe('listUserLimits', () => {
 
   it('supports literal contains for an assembled limit key', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     await listUserLimits.call(context, {
       filters: [
@@ -322,7 +322,7 @@ describe('listUserLimits', () => {
 
   it('rejects unsupported structured filters', async () => {
     const query = vi.fn();
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     const response = await listUserLimits.call(context, {
       filters: [
@@ -346,7 +346,7 @@ describe('listUserLimits', () => {
     const query = vi.fn().mockResolvedValue({
       rows: [counter, { ...counter, l1: 'payments' }],
     });
-    const context = { query } as unknown as QueryContext;
+    const context = testContext({ query });
 
     const response = await listUserLimits.call(context, { limit: 1 });
     const body = await response.json();

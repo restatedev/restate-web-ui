@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
-const INDEX_HEADERS = {
-  'content-type': 'application/json',
-  'x-restate-features': 'indexes_v1,track_status_gauges',
-};
+const INDEX_FEATURES = ['query_engine.stats_tables'];
 
 const OBJECT_FILTERS = [
   {
@@ -75,7 +72,7 @@ describe('invocation summary from sys_virtual_object_stats', () => {
           },
         ],
       },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
     const body = (await response.json()) as SummaryResponse;
 
@@ -105,7 +102,7 @@ describe('invocation summary from sys_virtual_object_stats', () => {
           { field: 'scope', type: 'STRING', operation: 'EQUALS', value: 'a' },
         ],
       },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
     const body = (await response.json()) as SummaryResponse;
 
@@ -133,7 +130,7 @@ describe('invocation summary from sys_virtual_object_stats', () => {
     const response = await harness.post(
       '/v2/invocations/summary',
       { view: 'all', filters: OBJECT_FILTERS.slice(0, 1) },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
     const body = (await response.json()) as SummaryResponse;
 
@@ -168,7 +165,7 @@ describe('invocation summary from sys_virtual_object_stats', () => {
       const response = await harness.post(
         '/v2/invocations/summary',
         { view, filters: OBJECT_FILTERS },
-        INDEX_HEADERS,
+        INDEX_FEATURES,
       );
       return ((await response.json()) as SummaryResponse).total;
     };
@@ -183,7 +180,7 @@ describe('invocation summary from sys_virtual_object_stats', () => {
     await harness.post(
       '/v2/invocations/summary',
       { view: 'count', filters: OBJECT_FILTERS.slice(1) },
-      INDEX_HEADERS,
+      INDEX_FEATURES,
     );
 
     expect(harness.sql).toMatchInlineSnapshot(`

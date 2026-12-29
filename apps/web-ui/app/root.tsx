@@ -18,15 +18,8 @@ import {
   SidebarFooter,
   SidebarHeader,
   SidebarNav,
-  useSidebar,
 } from '@restate/ui-layout';
-import { HoverTooltip } from '@restate/ui-tooltip';
-import {
-  THEME_SCRIPT,
-  ThemeSwitch,
-  useThemePreference,
-} from '@restate/features-theme';
-import { tv } from '@restate/util-styles';
+import { THEME_SCRIPT, useThemePreference } from '@restate/features-theme';
 import {
   OverviewSidebarItem,
   InvocationsSidebarItem,
@@ -36,14 +29,13 @@ import {
   IntrospectionSidebarItem,
 } from '@restate/util-sidebar-nav';
 import { RouterProvider } from 'react-aria-components';
-import { Link } from '@restate/ui-link';
 import { Button } from '@restate/ui-button';
 import { useCallback } from 'react';
 import { QueryProvider } from '@restate/util-react-query';
 import { retryUnavailable } from '@restate/util-errors';
 import { Nav, NavItem } from '@restate/ui-nav';
 import { BreadcrumbsProvider } from '@restate/features-breadcrumbs';
-import { Icon, IconName, Restate } from '@restate/ui-icons';
+import { IconName, Restate } from '@restate/ui-icons';
 import { RestateContextProvider } from '@restate/features-restate-context';
 import { CodecRuntimeProvider } from '@restate/features-codec';
 import { createSystemHealthMonitor } from '@restate/features-system-health';
@@ -54,7 +46,7 @@ import {
 } from '@restate/features-health';
 import { Spinner } from '@restate/ui-loading';
 import { InvocationActions } from '@restate/features-invocation-route';
-import { Support } from '@restate/features-support';
+import { SidebarSupport, Support } from '@restate/features-support';
 import { EditState } from '@restate/features-edit-state';
 import { FeatureFlags } from '@restate/util-feature-flag';
 import { QueryCache, QueryClient, timeoutManager } from '@tanstack/react-query';
@@ -282,39 +274,6 @@ function getCookieValue(name: string) {
   return cookieValue && decodeURIComponent(cookieValue);
 }
 
-const SUPPORT_LINKS: { href: string; label: string; icon: IconName }[] = [
-  {
-    href: 'https://docs.restate.dev/',
-    label: 'Documentation',
-    icon: IconName.Docs,
-  },
-  {
-    href: 'https://github.com/restatedev/examples',
-    label: 'Examples',
-    icon: IconName.Example,
-  },
-  {
-    href: 'https://github.com/restatedev/ai-examples',
-    label: 'AI Examples',
-    icon: IconName.AiExample,
-  },
-  {
-    href: 'https://discord.gg/skW3AZ6uGd',
-    label: 'Discord',
-    icon: IconName.Discord,
-  },
-  {
-    href: 'https://slack.restate.dev/',
-    label: 'Slack',
-    icon: IconName.Slack,
-  },
-  {
-    href: 'https://github.com/restatedev/restate/issues/new',
-    label: 'Open GitHub issue',
-    icon: IconName.Github,
-  },
-];
-
 function SidebarHeaderContent() {
   return (
     <>
@@ -332,65 +291,6 @@ function SidebarHeaderContent() {
       </div>
       <HealthCheckNotification />
     </>
-  );
-}
-
-const footerItemStyles = tv({
-  slots: {
-    item: 'flex w-full items-center gap-2 rounded-xl border border-transparent p-0.5 text-0.5xs text-muted no-underline outline-offset-2 outline-focus transition-all duration-300 group-data-[collapsed=false]/sidebar:w-full group-data-[collapsed=false]/sidebar:translate-x-0 group-data-[collapsed=false]/sidebar:gap-2 group-data-[collapsed=true]/sidebar:w-fit group-data-[collapsed=true]/sidebar:translate-x-[5px] group-data-[collapsed=true]/sidebar:gap-0 hover:bg-tint-subtle hover:text-secondary focus-visible:outline-2 max-xl:w-fit max-xl:translate-x-[5px] max-xl:gap-0',
-    iconBox: 'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg',
-    icon: 'h-4.5 w-4.5 shrink-0 text-subtle',
-    label:
-      'max-w-full min-w-0 flex-auto truncate overflow-hidden pr-1 text-left opacity-100 transition-[max-width,opacity,padding] duration-300 group-data-[collapsed=false]/sidebar:max-w-full group-data-[collapsed=false]/sidebar:pr-1 group-data-[collapsed=false]/sidebar:opacity-100 group-data-[collapsed=true]/sidebar:max-w-0 group-data-[collapsed=true]/sidebar:pr-0 group-data-[collapsed=true]/sidebar:opacity-0 max-xl:max-w-0 max-xl:pr-0 max-xl:opacity-0',
-  },
-})();
-
-function SidebarFooterContent() {
-  const { isCollapsed } = useSidebar();
-  return (
-    <div className="flex flex-col gap-0.5">
-      {SUPPORT_LINKS.map((item) => (
-        <HoverTooltip
-          key={item.href}
-          content={item.label}
-          placement="right"
-          disabled={!isCollapsed}
-          offset={12}
-        >
-          <Link
-            href={item.href}
-            preserveQueryParams={false}
-            target="_blank"
-            rel="noreferrer noopener"
-            className={footerItemStyles.item()}
-          >
-            <span className={footerItemStyles.iconBox()}>
-              <Icon name={item.icon} className={footerItemStyles.icon()} />
-            </span>
-            <span className={footerItemStyles.label()}>{item.label}</span>
-          </Link>
-        </HoverTooltip>
-      ))}
-      <HoverTooltip
-        content="Theme"
-        placement="right"
-        disabled={!isCollapsed}
-        offset={12}
-      >
-        <ThemeSwitch
-          className={footerItemStyles.item({ className: 'cursor-default' })}
-        >
-          {({ icon, label }) => (
-            <>
-              <span className={footerItemStyles.iconBox()}>
-                <Icon name={icon} className={footerItemStyles.icon()} />
-              </span>
-              <span className={footerItemStyles.label()}>Theme: {label}</span>
-            </>
-          )}
-        </ThemeSwitch>
-      </HoverTooltip>
-    </div>
   );
 }
 
@@ -414,7 +314,7 @@ function SidebarPanels() {
         />
       </SidebarNav>
       <SidebarFooter>
-        <SidebarFooterContent />
+        <SidebarSupport />
       </SidebarFooter>
     </>
   );

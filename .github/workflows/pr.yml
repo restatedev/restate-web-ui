@@ -10,7 +10,7 @@ jobs:
     name: Build
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: pnpm/setup@v3.1.2
+      - uses: pnpm/setup@v3.2.0
         with:
           require-lockfile: true
       - run: pnpm build
@@ -24,7 +24,7 @@ jobs:
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: pnpm/setup@v3.1.2
+      - uses: pnpm/setup@v3.2.0
         with:
           require-lockfile: true
       - run: pnpm vitest run --shard=${{ matrix.shard }}/3
@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
-      - uses: pnpm/setup@v3.1.2
+      - uses: pnpm/setup@v3.2.0
         with:
           require-lockfile: true
       - run: pnpm lint
@@ -59,7 +59,7 @@ jobs:
       VERSION: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: pnpm/setup@v3.1.2
+      - uses: pnpm/setup@v3.2.0
         with:
           require-lockfile: true
       - run: pnpm e2e
@@ -97,7 +97,7 @@ jobs:
       E2E_SERVER: ${{ matrix.server }}
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: pnpm/setup@v3.1.2
+      - uses: pnpm/setup@v3.2.0
         with:
           require-lockfile: true
       - run: pnpm playwright test -c apps/web-ui-e2e/playwright.real-server.config.ts
@@ -107,3 +107,18 @@ jobs:
           name: playwright-report-restate-${{ matrix.server }}
           path: apps/web-ui-e2e/test-output/real-server/report/
           retention-days: 3
+  all-checks:
+    needs:
+      - build
+      - test
+      - static-analysis
+      - e2e
+      - restate-servers
+      - e2e-real-server
+    if: always()
+    runs-on: warp-ubuntu-latest-x64-4x
+    name: All checks
+    permissions: {}
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
+        run: exit 1

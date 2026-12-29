@@ -13,6 +13,7 @@ import {
 } from '../../invocationStatuses.js';
 import {
   getInvocationListField,
+  getInvocationListFilterColumns,
   isInvocationListFieldAvailableOnTable,
   type InvocationListTable,
 } from './invocationListFields.js';
@@ -225,6 +226,24 @@ function orIsNull(clause: string, filter: FilterItem, column: string) {
   return FIELDS_THAT_ALWAYS_HAVE_A_VALUE.has(filter.field)
     ? clause
     : `(${clause} OR ${column} IS NULL)`;
+}
+
+export function listFilterClause(
+  filter: FilterItem,
+  table: InvocationListTable,
+  alias: string,
+  features?: ReadonlySet<string>,
+): string | undefined {
+  const columns = getInvocationListFilterColumns(
+    filter.field,
+    table,
+    features,
+  ).map((column) => `${alias}.${column}`);
+  if (columns.length === 0) return undefined;
+  return filterToSql(
+    filter,
+    columns.length > 1 ? `COALESCE(${columns.join(', ')})` : `${columns[0]}`,
+  );
 }
 
 export function filterToSql(

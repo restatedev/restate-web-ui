@@ -1,4 +1,7 @@
-import type { JournalRawEntry } from '@restate/data-access-admin-api-spec';
+import type {
+  JournalEntryV2,
+  JournalRawEntry,
+} from '@restate/data-access-admin-api-spec';
 
 export type JournalEventRow = {
   after_journal_entry_index?: number;
@@ -12,7 +15,7 @@ export type CachedJournal = {
   rows: JournalRawEntry[];
   events: JournalEventRow[];
   entriesKey: string;
-  entriesJson: string;
+  entries: JournalEntryV2[];
 };
 
 type StoredJournal = {
@@ -32,7 +35,7 @@ const fallbacks = new Map<string, number>();
 let sweepTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function estimateJournalBytes(journal: CachedJournal) {
-  let bytes = journal.entriesJson.length;
+  let bytes = 0;
   for (const row of journal.rows) {
     bytes += ROW_BYTES + (row.entry_lite_json?.length ?? 0);
   }
@@ -162,6 +165,20 @@ export function appendJournalRows(
     expectedIndex++;
   }
   return newRows.length > 0 ? cachedRows.concat(newRows) : cachedRows;
+}
+
+export function appendJournalEvents(
+  cachedEvents: JournalEventRow[],
+  tailEvents: JournalEventRow[],
+  total: number | undefined,
+) {
+  const last = cachedEvents.at(-1)?.appended_at;
+  const olderEvents = cachedEvents.slice(
+    0,
+    cachedEvents.findIndex((event) => event.appended_at === last),
+  );
+  const events = olderEvents.concat(tailEvents);
+  return events.length === total ? events : undefined;
 }
 
 export function isSameJournalEvents(

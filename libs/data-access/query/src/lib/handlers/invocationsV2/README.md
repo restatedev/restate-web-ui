@@ -89,9 +89,9 @@ Each keeps the 100,000-queue bound (the list and the count also run the
 sentinel), the response says `mode: 'exact'` without `sample`, and the read
 scans the whole stage instead of `LIMIT S` rows.
 
-| Filters                                                                                                                                                    | Sorts                       |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| ID/status, target service/type/key/handler, pinned deployment, caller fields, idempotency, created/modified/completed time, scope, limit key, and backoffs | none, created, transitioned |
+| Filters                                                                                                                                             | Sorts                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| ID/status, target service/type/key/handler, deployment, caller fields, idempotency, created/modified/completed time, scope, limit key, and backoffs | none, created, transitioned |
 
 `invocationListFields.ts` is the source of truth for API filter/sort exposure
 and the physical column names per table.
@@ -105,6 +105,20 @@ that table, so for "deployment is X" a partial scan reads `sys_vqueues` instead.
 up by ID in `sys_vqueue_entry_status`, and adds the matches:
 `(v.deployment IN (…) OR (v.deployment IS NULL AND v.entry_id IN (…)))`. The
 drained deployments query reads `sys_vqueue_entry_status` too.
+
+A waiting call has no deployment, only the one it asked for. Since 1.8.3 the
+entry tables have it as `affinity_deployment`, never together with `deployment`,
+so the deployment filter and the drained query read `COALESCE(deployment,
+affinity_deployment)`, and `sys_invocation` and `sys_invocation_status` the same
+with their columns. `sys_deployment_stats` counts both, so without this a list
+has fewer rows than its counter. Calls that waited while a server that already
+had affinity was upgraded have no `affinity_deployment`, so
+`listDrainedDeployments` still looks up the calls whose entry names no
+deployment, at most 5,000, by ID in `sys_invocation_status`. A join would read
+the whole history on V1: 3 s instead of 40 ms on 3.1M calls. With more of them
+the dialogs that delete several deployments scan the history once
+(`checkAllWaitingInvocations`, 4 s), because a deleted deployment leaves the
+calls that need it retrying forever.
 
 Backoffs (`num_errors`) counts how often an entry went back to the inbox after
 a transient error, the invocation page's Backoffs plus a backoff in progress.
@@ -461,7 +475,9 @@ All queries for one ID or a bounded ID list run in parallel. `IN (...)` lists ar
 | ---------------------------------- | ------------------------------------------------------------------------------------- |
 | `GET /query/invocations/:id`       | `sys_invocation WHERE id = ...` `‖` `sys_vqueue_entry_status WHERE entry_id IN (...)` |
 | `POST /query/invocations/statuses` | Narrow `sys_invocation WHERE id IN (...)` `‖` the same entry-status lookup            |
-| `GET /query/v2/invocations/:id`    | `sys_invocation` `‖` `sys_journal` `‖` `sys_journal_events` `‖` entry status          |
+| `invocationJournalQuery`           | `sys_invocation` `‖` `sys_journal` `‖` `sys_journal_events` `‖` entry status          |
+
+While a call runs, a refresh of its journal reads only what is new: entries from the last known `index` on, and events from the last known `appended_at` on together with the number of all its events. The new events replace the held ones of that same time, so events that share a timestamp are neither lost nor doubled. When the held events then don't add up to the server's number, for example because the server's clock went back, all events are read again. `journalCache.ts` holds both parts.
 
 ## Performance rules
 
