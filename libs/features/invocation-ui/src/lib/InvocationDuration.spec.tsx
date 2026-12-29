@@ -8,9 +8,9 @@ describe('InvocationDuration', () => {
     vi.restoreAllMocks();
   });
 
-  it('only formats the exact range on hover in the compact table', async () => {
+  it('only formats the exact times on hover in the compact table', async () => {
     const user = userEvent.setup();
-    const range = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatRange');
+    const format = vi.spyOn(Date.prototype, 'toISOString');
     const invocation = {
       created_at: '2026-08-17T12:00:00Z',
       completed_at: '2026-08-17T12:01:02Z',
@@ -22,13 +22,12 @@ describe('InvocationDuration', () => {
       </InvocationTableLookContext.Provider>,
     );
 
-    expect(range).not.toHaveBeenCalled();
+    expect(format).not.toHaveBeenCalled();
     await user.hover(screen.getByText('1m'));
     const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip.textContent).toContain('Duration');
-    expect(range).toHaveBeenCalledWith(
-      new Date(invocation.created_at),
-      new Date(invocation.completed_at),
-    );
+    expect(format).toHaveBeenCalled();
+    expect(tooltip.textContent).toMatch(/Created.*12:00:00/);
+    expect(tooltip.textContent).toMatch(/Completed.*12:01:02/);
+    expect(tooltip.textContent).toContain('Duration1m 2s');
   });
 });

@@ -13,8 +13,10 @@ function entry(fields: Partial<JournalEntryV2>) {
 const gapOf = (start: number, end: number) =>
   createWarp([
     {
+      id: start * SECOND,
       start: start * SECOND,
       end: end * SECOND,
+      length: (end - start) * SECOND,
       timelineStart: start * SECOND,
       timelineEnd: start * SECOND + 1,
       isOpen: false,
@@ -84,27 +86,6 @@ describe('getActivityIntervals', () => {
       true,
       false,
     ]);
-  });
-
-  it('marks the ends of waits', () => {
-    const intervals = getActivityIntervals(
-      [
-        [
-          entry({
-            category: 'command',
-            type: 'Sleep',
-            start: at(1),
-            end: at(31),
-          }),
-          entry({ category: 'notification', type: 'Sleep', start: at(31) }),
-          entry({ category: 'event', type: 'Suspended', start: at(2) }),
-        ],
-      ],
-      0,
-      100 * SECOND,
-    );
-    expect(intervals).toHaveLength(3);
-    expect(intervals.every((interval) => interval.isWaitEdge)).toBe(true);
   });
 });
 

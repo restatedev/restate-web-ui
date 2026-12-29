@@ -1,11 +1,13 @@
 import type { Invocation } from '@restate/data-access-admin-api-spec';
 import { Badge } from '@restate/ui-badge';
-import { HoverTooltip, TableDurationValue } from '@restate/ui-tooltip';
+import {
+  HoverTooltip,
+  TableDurationValue,
+  TimeDetails,
+} from '@restate/ui-tooltip';
 import {
   durationToMilliseconds,
-  formatDateTime,
   formatDurations,
-  formatRange,
   normaliseDuration,
   parseISODuration,
 } from '@restate/util-intl';
@@ -62,24 +64,15 @@ interface DurationDetailsProps extends InvocationDurationProps {
 
 function DurationDetails({ invocation, duration }: DurationDetailsProps) {
   const createdAt = new Date(invocation.created_at);
-  const completedAt = invocation.completed_at
-    ? new Date(invocation.completed_at)
-    : undefined;
   return (
-    <div className="flex flex-col gap-3">
-      <div className="text-base font-semibold capitalize">Duration</div>
-      <div className="inline font-medium">
-        <div className="inline font-normal opacity-80">
-          {completedAt ? (
-            formatRange(createdAt, completedAt)
-          ) : (
-            <span>{formatDateTime(createdAt, 'system')} – now</span>
-          )}
-        </div>
-        <div className="inline font-semibold">
-          {'  '}({formatDurations(duration)})
-        </div>
-      </div>
-    </div>
+    <TimeDetails
+      start={createdAt}
+      end={
+        invocation.completed_at ? new Date(invocation.completed_at) : undefined
+      }
+      now={new Date(createdAt.getTime() + durationToMilliseconds(duration))}
+      startLabel="Created"
+      endLabel="Completed"
+    />
   );
 }

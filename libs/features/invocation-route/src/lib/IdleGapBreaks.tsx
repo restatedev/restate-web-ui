@@ -15,9 +15,8 @@ import { Button } from '@restate/ui-button';
 import { focusRing } from '@restate/ui-focus';
 import { Icon, IconName } from '@restate/ui-icons';
 import { HoverTooltip } from '@restate/ui-tooltip';
-import { formatDurations } from '@restate/util-intl';
-import { getDuration } from '@restate/util-snapshot-time';
 import { tv } from '@restate/util-styles';
+import { formatIdleDuration } from './formatIdleDuration';
 
 const IdleGapActionsContext = createContext<
   ((gapStarts: number[]) => void) | undefined
@@ -106,21 +105,6 @@ const breakStyles = tv({
   },
 });
 
-export function formatIdleDuration(durationMs: number) {
-  const step =
-    durationMs >= 36_000_000
-      ? 3_600_000
-      : durationMs >= 3_600_000
-        ? 60_000
-        : durationMs >= 10_000
-          ? 1_000
-          : 100;
-  const round = step === 3_600_000 ? Math.floor : Math.round;
-  return formatDurations(
-    getDuration(Math.max(step, round(durationMs / step) * step)),
-  );
-}
-
 const KIND_LABELS: Record<IdleGapKind, string> = {
   sleep: 'Sleep',
   call: 'Call',
@@ -142,18 +126,19 @@ const KIND_SENTENCES: Record<IdleGapKind, string> = {
 };
 
 function isGroupLead(gap: IdleGap) {
-  return !gap.group || gap.group.starts[0] === gap.start;
+  return !gap.group || gap.group.starts[0] === gap.id;
 }
 
-export function getGapText(gap: IdleGap) {
-  const prefix = gap.kind ? `${KIND_LABELS[gap.kind]} ` : '';
-  if (gap.group) {
-    const { starts, totalLength, shortest, longest } = gap.group;
+export function getGapText({ group, kind, length }: IdleGap) {
+  const label = kind ? KIND_LABELS[kind] : 'Idle';
+  if (group) {
+    const { starts, totalLength, shortest, longest } = group;
     const approximately = longest > shortest * 1.15 ? '≈' : '';
-    return `${prefix}${starts.length}× ${approximately}${formatIdleDuration(totalLength / starts.length)}`;
+    const shortText = `${starts.length}× ${approximately}${formatIdleDuration(totalLength / starts.length)}`;
+    return { text: `${label} ${shortText}`, shortText };
   }
-  const duration = formatIdleDuration(gap.end - gap.start);
-  return `${prefix}${duration}${gap.isOpen ? ' so far' : ''}`;
+  const shortText = formatIdleDuration(length);
+  return { text: `${label} ${shortText}`, shortText };
 }
 
 function getGapTooltip(gap: IdleGap) {
@@ -166,7 +151,7 @@ function getGapTooltip(gap: IdleGap) {
         : `about ${formatIdleDuration(totalLength / starts.length)} each`;
     return `${starts.length} similar pauses, ${each}, ${formatIdleDuration(totalLength)} in total. ${action}`;
   }
-  const duration = formatIdleDuration(gap.end - gap.start);
+  const duration = formatIdleDuration(gap.length);
   const sentence = gap.kind
     ? `${KIND_SENTENCES[gap.kind]} ${duration}`
     : `No journal entries for ${duration}`;
@@ -174,12 +159,13 @@ function getGapTooltip(gap: IdleGap) {
 }
 
 const NOW_BADGE_PX = 44;
+const SCALE_END_INSET_PX = 8;
 const LABEL_ROW_HEIGHT_PX = 18;
 const LABEL_GAP_PX = 4;
 
 type LabelPlacement = {
   row: number;
-  isCompact: boolean;
+  text: string;
   shiftPx: number;
   left: number;
   right: number;
@@ -194,6 +180,7 @@ function estimateLabelWidth(text: string) {
 export function placeLabels(
   centersPx: number[],
   texts: string[],
+  shortTexts: string[],
   containerWidthPx: number,
   isExpanded: boolean[],
   isOpen: boolean[],
@@ -203,7 +190,8 @@ export function placeLabels(
     .map((_, index) => index)
     .sort((a, b) => Number(isOpen[b]) - Number(isOpen[a]) || a - b);
   const placements: (LabelPlacement | undefined)[] = [];
-  const place = (index: number, width: number, isCompact: boolean) => {
+  const place = (index: number, text: string, lastRow = rows.length - 1) => {
+    const width = text === '…' ? COMPACT_LABEL_PX : estimateLabelWidth(text);
     const rawCenter = centersPx[index] ?? 0;
     const rightEdge = containerWidthPx - (isOpen[index] ? NOW_BADGE_PX : 0);
     const center = Math.min(
@@ -214,6 +202,7 @@ export function placeLabels(
     const right = center + width / 2;
     const row = rows.findIndex(
       (taken, rowIndex) =>
+        rowIndex <= lastRow &&
         (!isExpanded[index] || rowIndex > 0) &&
         taken.every(
           (other) =>
@@ -225,12 +214,17 @@ export function placeLabels(
       return undefined;
     }
     rows[row]!.push({ left, right });
-    return { row, isCompact, shiftPx: center - rawCenter, left, right };
+    return { row, text, shiftPx: center - rawCenter, left, right };
   };
   for (const index of order) {
+    const text = texts[index] ?? '';
+    const shortText = shortTexts[index] ?? '';
+    const firstRow = isExpanded[index] ? 1 : 0;
     placements[index] =
-      place(index, estimateLabelWidth(texts[index] ?? ''), false) ??
-      place(index, COMPACT_LABEL_PX, true);
+      place(index, text, firstRow) ??
+      place(index, shortText, firstRow) ??
+      place(index, shortText) ??
+      place(index, '…');
   }
   return placements;
 }
@@ -246,19 +240,20 @@ export function useIdleGapLabelLayout({
 }) {
   const { warp } = useJournalTimelineContext();
   const span = Math.max(1, end - start);
-  const toPx = (value: number) => ((value - start) / span) * widthPx;
+  const scaleWidthPx = widthPx - SCALE_END_INSET_PX;
+  const toPx = (value: number) => ((value - start) / span) * scaleWidthPx;
   const gaps = warp.gaps.filter(isGroupLead);
   const texts = gaps.map(getGapText);
   const placements = placeLabels(
     gaps.map((gap) => toPx((gap.timelineStart + gap.timelineEnd) / 2)),
-    texts,
+    texts.map(({ text }) => text),
+    texts.map(({ shortText }) => shortText),
     widthPx,
     gaps.map((gap) => gap.isExpanded),
     gaps.map((gap) => gap.isOpen),
   );
   return {
     gaps,
-    texts,
     placements,
     toPx,
     overlapsLabel: (left: number, right: number) =>
@@ -287,7 +282,7 @@ export function IdleGapLabels({
         }
         return (
           <div
-            key={gap.start}
+            key={gap.id}
             className="absolute top-0 w-0"
             style={{
               left: layout.toPx((gap.timelineStart + gap.timelineEnd) / 2),
@@ -295,7 +290,6 @@ export function IdleGapLabels({
           >
             <GapLabel
               gap={gap}
-              text={layout.texts[index] ?? ''}
               placement={placement}
               onToggle={(gapStarts) => {
                 toggleGap?.(gapStarts);
@@ -316,12 +310,10 @@ export function IdleGapLabels({
 
 function GapLabel({
   gap,
-  text,
   placement,
   onToggle,
 }: {
   gap: IdleGap;
-  text: string;
   placement: LabelPlacement;
   onToggle: (gapStarts: number[]) => void;
 }) {
@@ -336,10 +328,10 @@ function GapLabel({
           opacity: gap.reveal ?? 1,
           transform: `translateX(calc(-50% + ${placement.shiftPx}px))`,
         }}
-        onPress={() => onToggle(gap.group?.starts ?? [gap.start])}
+        onPress={() => onToggle(gap.group?.starts ?? [gap.id])}
       >
         {gap.isExpanded && <Icon name={IconName.FoldHorizontal} size="xs" />}
-        {placement.isCompact ? '…' : text}
+        {placement.text}
       </AriaButton>
     </HoverTooltip>
   );
@@ -365,7 +357,7 @@ export function IdleGapBreaks({ start, end }: { start: number; end: number }) {
             const width = toPercent(gap.timelineEnd) - left;
             return (
               <div
-                key={gap.start}
+                key={gap.id}
                 className={band()}
                 style={{
                   left: `${left}%`,
@@ -383,36 +375,6 @@ export function IdleGapBreaks({ start, end }: { start: number; end: number }) {
           })}
         </div>
       </div>
-    </div>
-  );
-}
-
-export function OverviewIdleGaps({
-  start,
-  end,
-}: {
-  start: number;
-  end: number;
-}) {
-  const { warp } = useJournalTimelineContext();
-  if (warp.gaps.length === 0) {
-    return null;
-  }
-  const span = Math.max(1, end - start);
-  return (
-    <div className="pointer-events-none absolute inset-y-0 right-2 left-2">
-      {warp.gaps
-        .filter((gap) => !gap.isExpanded)
-        .map((gap) => (
-          <div
-            key={gap.start}
-            className="absolute inset-y-1 w-[3px] -translate-x-1/2 bg-surface"
-            style={{
-              left: `${(((gap.timelineStart + gap.timelineEnd) / 2 - start) / span) * 100}%`,
-              opacity: gap.reveal ?? 1,
-            }}
-          />
-        ))}
     </div>
   );
 }

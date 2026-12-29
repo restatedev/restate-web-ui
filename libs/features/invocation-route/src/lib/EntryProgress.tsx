@@ -35,6 +35,8 @@ import {
   TIMELINE_ENTRY_DRAW_WINDOW_MARGINS,
   timelineEntrySpanStyle,
 } from './TimelineScale';
+import { MarchingDashes } from './MarchingDashes';
+import { getFoldMask, type SpanFold } from './foldCut';
 import {
   SegmentWidthContext,
   type SegmentWidthStore,
@@ -138,23 +140,36 @@ const lineStyles = tv({
       info: {
         line: 'from-info-strong to-info-strong',
       },
+      state: {
+        line: 'border-[var(--background-color-info-strong)] from-info-subtle to-info-subtle shadow-none',
+      },
+      working: {
+        line: 'border-transparent from-info-muted to-info-muted text-[var(--background-color-info-vivid)] shadow-none',
+      },
+      retrying: {
+        line: 'border-transparent from-warning-muted to-warning-muted text-[var(--background-color-warning-vivid)] shadow-none',
+      },
       default: {
-        line: 'h-3 border-dashed border-neutral-strong/40 bg-transparent *:mix-blend-burn',
+        line: 'border-dashed border-neutral-strong/40 bg-transparent *:mix-blend-burn',
       },
       idleWarning: {
-        line: 'h-3 border-dashed border-warning-strong/60 from-warning-vivid/10 to-warning-vivid/10',
+        line: 'border-dashed border-warning-strong/60 from-warning-vivid/10 to-warning-vivid/10',
       },
       idlePending: {
-        line: 'h-3 border-dashed border-pending-strong/60 from-pending-vivid/10 to-pending-vivid/10',
+        line: 'border-dashed border-pending-strong/60 from-pending-vivid/10 to-pending-vivid/10',
       },
       idleNeutral: {
-        line: 'h-3 border-dashed border-neutral-strong/40 from-tint to-tint',
+        line: 'border-dashed border-neutral-strong/40 from-tint to-tint',
       },
     },
     isAmbiguous: {
       true: {
         line: 'to-tint',
       },
+      false: {},
+    },
+    isOpenEnded: {
+      true: { line: 'rounded-r-none border-r-0' },
       false: {},
     },
   },
@@ -191,6 +206,18 @@ const lineStyles = tv({
   defaultVariants: { variant: 'info', isAmbiguous: false },
 });
 
+const failurePeriodStyles = tv({
+  base: 'absolute top-px bottom-px max-w-full rounded-full bg-[linear-gradient(to_right,--theme(--background-color-warning-strong/0)_0px,--theme(--background-color-warning-strong/1)_20px,--theme(--background-color-warning-strong/1)_calc(100%-20px),--theme(--background-color-warning-strong/0)_100%)] transition-all duration-300',
+  variants: { isWorking: { true: 'opacity-30', false: '' } },
+});
+
+const WORK_VARIANTS: Partial<
+  Record<ReturnType<typeof getLineVariant>, 'working' | 'retrying'>
+> = {
+  info: 'working',
+  warning: 'retrying',
+};
+
 const DASHED_LINE_VARIANTS = new Set<string | undefined>([
   'default',
   'idleNeutral',
@@ -204,10 +231,12 @@ function Line({
   variant,
   children,
   isAmbiguous,
+  isOpenEnded,
 }: PropsWithChildren<{
   className?: string;
   style?: CSSProperties;
   isAmbiguous?: boolean;
+  isOpenEnded?: boolean;
   variant?:
     | 'success'
     | 'info'
@@ -217,11 +246,15 @@ function Line({
     | 'idleNeutral'
     | 'idleWarning'
     | 'idlePending'
-    | 'backingOff';
+    | 'backingOff'
+    | 'state'
+    | 'working'
+    | 'retrying';
 }>) {
-  const { line } = lineStyles({ variant, isAmbiguous });
+  const { line } = lineStyles({ variant, isAmbiguous, isOpenEnded });
   return (
     <div style={style} className={line({ className })}>
+      {(variant === 'working' || variant === 'retrying') && <MarchingDashes />}
       {children}
     </div>
   );
@@ -231,37 +264,16 @@ const progressStyles = tv({
   base: 'relative flex h-full min-w-[4px] -translate-x-px flex-col items-start justify-center gap-0.5 transition-all duration-300',
   slots: {
     segmentContainer:
-      'flex w-full items-center transition-all duration-300 *:w-full',
+      'flex h-2 w-full items-center transition-all duration-300 *:w-full',
+    durationRow: 'absolute inset-x-0 top-[calc(50%+6px)] flex',
+    duration:
+      'ml-auto font-sans text-xs leading-3 whitespace-nowrap text-muted',
   },
   variants: {
     hasPastRetries: {
       true: { segmentContainer: 'relative' },
       false: {},
     },
-    isPending: {
-      true: {
-        base: '',
-        segmentContainer: 'h-3.5',
-      },
-      false: {
-        base: '',
-        segmentContainer: 'h-2',
-      },
-    },
-    isPoint: {
-      true: {
-        base: '',
-        segmentContainer: '',
-      },
-      false: {
-        base: '',
-        segmentContainer: '',
-      },
-    },
-  },
-  defaultVariants: {
-    isPending: false,
-    isPoint: false,
   },
 });
 
@@ -365,6 +377,7 @@ export const EntryProgress = memo(function EntryProgress(
     className?: string;
     style?: CSSProperties;
     showDuration?: boolean;
+    isSummary?: boolean;
     onError?: () => void;
     invocation?: ReturnType<
       typeof useGetInvocationJournalWithInvocationV2
@@ -389,22 +402,18 @@ export const EntryProgress = memo(function EntryProgress(
 });
 
 const markerStyles = tv({
-  base: 'absolute right-2 left-2',
+  base: 'pointer-events-none absolute top-1/2 right-2 left-2 h-2 -translate-y-1/2',
   variants: {
-    isPending: {
-      true: 'top-[0.225rem] h-3.5',
-      false: 'top-[0.4rem] h-2',
-    },
     hideWhenNarrow: {
       true: '@max-[1rem]/segment:hidden',
       false: '',
     },
   },
-  defaultVariants: { isPending: false, hideWhenNarrow: true },
+  defaultVariants: { hideWhenNarrow: true },
 });
 
 const relatedEntryStyles = tv({
-  base: 'absolute inset-0',
+  base: 'pointer-events-auto absolute inset-0',
   variants: {
     hideWhenNarrow: {
       true: '@max-[1rem]/segment:hidden',
@@ -439,6 +448,7 @@ function InnerEntryProgress({
   children,
   style,
   showDuration = true,
+  isSummary = false,
   entry,
   invocation,
   precomputedRelatedEntries,
@@ -453,6 +463,7 @@ function InnerEntryProgress({
   className?: string;
   style?: CSSProperties;
   showDuration?: boolean;
+  isSummary?: boolean;
   invocation?: ReturnType<
     typeof useGetInvocationJournalWithInvocationV2
   >['data'];
@@ -494,10 +505,7 @@ function InnerEntryProgress({
   );
 
   const isPoint = Boolean(!entryEnd && !entry?.isPending);
-  const { base, segmentContainer } = progressStyles({
-    isPending: entry?.isPending,
-    isPoint,
-  });
+  const { base, segmentContainer, durationRow, duration } = progressStyles();
   const {
     isAmbiguous: entryCompletionIsAmbiguous,
     unambiguousEnd,
@@ -589,12 +597,26 @@ function InnerEntryProgress({
     targetInvocationStatus,
     isTargetInvocationStatusPending,
   );
-  const isLineDashed = !isPoint && DASHED_LINE_VARIANTS.has(lineVariant);
+  const isStateRow =
+    !isSummary && entry.type === 'Running' && entry.category === 'event';
+  const workVariant =
+    isPending && !isPoint && isLive && !isStateRow && !isSummary
+      ? WORK_VARIANTS[lineVariant]
+      : undefined;
+  const isLineDashed =
+    !isPoint && (Boolean(workVariant) || DASHED_LINE_VARIANTS.has(lineVariant));
+  const folds =
+    !isPoint && timeline.warp.gaps.length > 0
+      ? getFoldsInSpan(
+          getEntrySpan(entry, invocation, timeline),
+          timeline.warp,
+          toFraction,
+        )
+      : [];
   const segmentWidthStore = use(SegmentWidthContext);
   const markers = Boolean(precomputedRelatedEntries?.length) && (
     <div
       className={markerStyles({
-        isPending: entry.isPending,
         hideWhenNarrow: !segmentWidthStore,
       })}
     >
@@ -612,7 +634,7 @@ function InnerEntryProgress({
       })}
       {startTransientError !== undefined && endTransientError !== undefined && (
         <div
-          className="absolute top-px bottom-px max-w-full rounded-full bg-[linear-gradient(to_right,--theme(--background-color-warning-strong/0)_0px,--theme(--background-color-warning-strong/1)_20px,--theme(--background-color-warning-strong/1)_calc(100%-20px),--theme(--background-color-warning-strong/0)_100%)] transition-all duration-300"
+          className={failurePeriodStyles({ isWorking: Boolean(workVariant) })}
           style={{
             left: `max(calc(${scaleTimelinePercent(toFraction(startTransientError))} - 20px), 0px)`,
             right: `max(calc(${scaleTimelinePercentFromEnd(toFraction(endTransientError))} - 20px), ${entryEnd || unambiguousEnd ? scaleTimelinePercentFromEnd(toFraction(new Date((entryEnd || unambiguousEnd)!).getTime())) : '0%'}, 0px)`,
@@ -621,6 +643,25 @@ function InnerEntryProgress({
       )}
     </div>
   );
+  const barLine = (
+    <Line
+      variant={isStateRow ? 'state' : (workVariant ?? lineVariant)}
+      isOpenEnded={isStateRow && Boolean(entry.isPending)}
+      isAmbiguous={entryCompletionIsAmbiguous}
+      style={isLineDashed ? TIMELINE_ENTRY_DRAW_WINDOW_MARGINS : undefined}
+    >
+      {isPending && !workVariant && !isStateRow && (
+        <div className="absolute inset-0 overflow-hidden rounded-md">
+          <Pending isLive={isLive && isSummary} />
+        </div>
+      )}
+    </Line>
+  );
+  const foldMask =
+    folds.length > 0
+      ? getFoldMask(folds, { shiftPx: BAR_SHIFT_PX })
+      : undefined;
+  const line = <FoldCut mask={foldMask}>{barLine}</FoldCut>;
   return (
     <>
       <EntryProgressContainer
@@ -630,61 +671,39 @@ function InnerEntryProgress({
         hasDashedLine={isLineDashed}
       >
         <div className={segmentContainer({ hasPastRetries })}>
-          {isPoint ? (
-            <Point variant={getPointVariant(entry)} />
-          ) : (
-            <BreakCut
-              style={
-                timeline.warp.gaps.length
-                  ? getBreakCutStyle(
-                      getEntrySpan(entry, invocation, timeline),
-                      timeline.warp,
-                      toFraction,
-                    )
-                  : undefined
-              }
-            >
-              <Line
-                variant={lineVariant}
-                isAmbiguous={entryCompletionIsAmbiguous}
-                style={
-                  isLineDashed ? TIMELINE_ENTRY_DRAW_WINDOW_MARGINS : undefined
-                }
-              >
-                {isPending && (
-                  <div className="absolute inset-0 overflow-hidden rounded-md">
-                    <Pending isLive={isLive} />
-                  </div>
-                )}
-              </Line>
-            </BreakCut>
-          )}
+          {isPoint ? <Point variant={getPointVariant(entry)} /> : line}
           {hasPastRetries && (
             <span className="absolute top-1/2 -right-2 h-1.5 w-1.5! -translate-y-1/2 rounded-full bg-warning shadow-xs" />
           )}
         </div>
         {showDuration && !isPoint && (
-          <div className="ml-auto translate-y-1 font-sans text-xs leading-3 whitespace-nowrap text-muted">
-            {isPending ? (
-              <Ellipsis>
-                {formatDurations(
-                  getDuration(dataUpdatedAt - new Date(entry.start).getTime()),
-                )}
-              </Ellipsis>
-            ) : entryCompletionIsAmbiguous ? (
-              <Icon
-                name={mode === 'paused' ? IconName.Pause : IconName.ClockAlert}
-                size="xs"
-              />
-            ) : (
-              formatDurations(
-                getDuration(
-                  (entryEnd ??
-                    new Date(unambiguousEnd ?? dataUpdatedAt).getTime()) -
-                    new Date(entry.start).getTime(),
-                ),
-              )
-            )}
+          <div className={durationRow()}>
+            <div className={duration()}>
+              {isPending ? (
+                <Ellipsis>
+                  {formatDurations(
+                    getDuration(
+                      dataUpdatedAt - new Date(entry.start).getTime(),
+                    ),
+                  )}
+                </Ellipsis>
+              ) : entryCompletionIsAmbiguous ? (
+                <Icon
+                  name={
+                    mode === 'paused' ? IconName.Pause : IconName.ClockAlert
+                  }
+                  size="xs"
+                />
+              ) : (
+                formatDurations(
+                  getDuration(
+                    (entryEnd ??
+                      new Date(unambiguousEnd ?? dataUpdatedAt).getTime()) -
+                      new Date(entry.start).getTime(),
+                  ),
+                )
+              )}
+            </div>
           </div>
         )}
         <EntryTooltip
@@ -718,71 +737,45 @@ function InnerEntryProgress({
   );
 }
 
-const MASK_SOLID = 'var(--background-color-surface)';
+function getFoldsInSpan(
+  span: { relativeStart?: number; relativeEnd?: number },
+  warp: TimelineWarp,
+  toFraction: (time: number) => number,
+): SpanFold[] {
+  const { relativeStart = 0, relativeEnd = 0 } = span;
+  const width = relativeEnd - relativeStart;
+  if (!(width > 0)) {
+    return [];
+  }
+  return warp.gaps.flatMap((gap) => {
+    const from = Math.max(toFraction(gap.start), relativeStart);
+    const to = Math.min(toFraction(gap.end), relativeEnd);
+    return gap.isExpanded || to <= from
+      ? []
+      : [
+          {
+            from: ((from - relativeStart) / width) * 100,
+            to: ((to - relativeStart) / width) * 100,
+            reveal: gap.reveal ?? 1,
+          },
+        ];
+  });
+}
 
-function BreakCut({
-  style,
-  children,
-}: PropsWithChildren<{ style?: CSSProperties }>) {
-  if (!style) {
+const BAR_SHIFT_PX = 1;
+
+function FoldCut({ mask, children }: PropsWithChildren<{ mask?: string }>) {
+  if (!mask) {
     return children;
   }
   return (
     <div
       className="-my-1 flex h-[calc(100%+0.5rem)] items-center py-1 *:w-full"
-      style={style}
+      style={{ maskImage: mask, WebkitMaskImage: mask }}
     >
       {children}
     </div>
   );
-}
-
-function getBreakCutStyle(
-  span: { relativeStart?: number; relativeEnd?: number },
-  warp: TimelineWarp,
-  toFraction: (time: number) => number,
-): CSSProperties | undefined {
-  const { relativeStart, relativeEnd } = span;
-  if (
-    relativeStart === undefined ||
-    relativeEnd === undefined ||
-    relativeEnd <= relativeStart
-  ) {
-    return undefined;
-  }
-  const width = relativeEnd - relativeStart;
-  const toPercent = (fraction: number) =>
-    ((fraction - relativeStart) / width) * 100;
-  const stops: string[] = [];
-  for (const gap of warp.gaps) {
-    if (gap.isExpanded) {
-      continue;
-    }
-    const fullStart = toFraction(gap.start);
-    const fullEnd = toFraction(gap.end);
-    const gapStart = Math.max(fullStart, relativeStart);
-    const gapEnd = Math.min(fullEnd, relativeEnd);
-    const isWait = width <= (fullEnd - fullStart) * 1.3;
-    if (gapEnd - gapStart < (fullEnd - fullStart) / 2 || isWait) {
-      continue;
-    }
-    const reveal = gap.reveal ?? 1;
-    const inset = ((gapEnd - gapStart) * (1 - reveal)) / 2;
-    const from = toPercent(gapStart + inset);
-    const to = toPercent(gapEnd - inset);
-    const inside = `color-mix(in srgb, ${MASK_SOLID} ${100 - 75 * reveal}%, transparent)`;
-    stops.push(
-      `${MASK_SOLID} calc(${from}% + 1px)`,
-      `${inside} calc(${from}% + 1px)`,
-      `${inside} calc(${to}% + 1px)`,
-      `${MASK_SOLID} calc(${to}% + 1px)`,
-    );
-  }
-  if (stops.length === 0) {
-    return undefined;
-  }
-  const mask = `linear-gradient(90deg, ${MASK_SOLID} 0%, ${stops.join(', ')}, ${MASK_SOLID} 100%)`;
-  return { maskImage: mask, WebkitMaskImage: mask };
 }
 
 function getEntrySpan(
@@ -947,13 +940,19 @@ function useTimelinePosition() {
 const FADE_OUT =
   'mask-[linear-gradient(to_right,black_calc(100%-72px),transparent)]';
 
+const DOTTED_LINE =
+  'absolute top-1/2 h-[2.5px] -translate-y-1/2 bg-[radial-gradient(circle_at_center,currentColor_1.05px,transparent_1.4px)] bg-size-[7px_2.5px]';
+
+const FADE_IN =
+  'mask-[linear-gradient(to_right,--theme(--background-color-surface/35%),var(--background-color-surface))]';
+
 const sendTrailStyles = tv({
   slots: {
     root: 'pointer-events-none absolute inset-y-0 right-2 left-2',
     hoverLayer: 'absolute inset-y-0 right-2 left-2',
-    wait: 'absolute top-1/2 h-0 -translate-y-1/2 border-t-[1.5px] border-dashed border-neutral-strong/50',
-    trail:
-      'absolute top-1/2 h-0 -translate-y-1/2 border-t-[1.5px] border-dashed',
+    lines: 'absolute inset-0 mask-(image:--fold-cut)',
+    wait: [DOTTED_LINE, 'text-(--border-color-neutral-strong)/60'],
+    trail: DOTTED_LINE,
     anchor: 'absolute inset-y-0 w-0',
     arrow:
       'absolute top-1/2 right-0 h-2.5 w-1.5 -translate-y-1/2 overflow-visible fill-none',
@@ -963,28 +962,28 @@ const sendTrailStyles = tv({
   variants: {
     tone: {
       success: {
-        trail: 'border-success-strong/60',
-        arrow: 'stroke-(--border-color-success-strong)/60',
+        trail: 'text-(--border-color-success-strong)',
+        arrow: 'stroke-(--border-color-success-strong)',
       },
       danger: {
-        trail: 'border-danger-strong/60',
-        arrow: 'stroke-(--border-color-danger-strong)/60',
+        trail: 'text-(--border-color-danger-strong)',
+        arrow: 'stroke-(--border-color-danger-strong)',
       },
       info: {
-        trail: 'border-info-strong/60',
-        arrow: 'stroke-(--border-color-info-strong)/60',
+        trail: 'text-(--border-color-info-strong)',
+        arrow: 'stroke-(--border-color-info-strong)',
       },
       warning: {
-        trail: 'border-warning-strong/70',
-        arrow: 'stroke-(--border-color-warning-strong)/70',
+        trail: 'text-(--border-color-warning-strong)',
+        arrow: 'stroke-(--border-color-warning-strong)',
       },
       pending: {
-        trail: 'border-pending-strong/60',
-        arrow: 'stroke-(--border-color-pending-strong)/60',
+        trail: 'text-(--border-color-pending-strong)',
+        arrow: 'stroke-(--border-color-pending-strong)',
       },
       neutral: {
-        trail: 'border-neutral-strong/50',
-        arrow: 'stroke-(--border-color-neutral-strong)/50',
+        trail: 'text-(--border-color-neutral-strong)',
+        arrow: 'stroke-(--border-color-neutral-strong)',
       },
     },
     labelSide: {
@@ -1001,7 +1000,7 @@ const sendTrailStyles = tv({
     },
     fadeTrail: {
       true: { trail: FADE_OUT },
-      false: {},
+      false: { trail: FADE_IN },
     },
   },
 });
@@ -1093,6 +1092,26 @@ function SendTrail({
   });
   const segmentLeft = (time: number) =>
     `max(${position.left(position.clamp(time))}, calc(${sendLeft} + ${SEND_LINE_GAP}))`;
+  const lines = layout && (
+    <>
+      {layout.runAt > sendAt && (
+        <div
+          className={styles.wait()}
+          style={{
+            left: segmentLeft(sendAt),
+            right: position.right(position.clamp(layout.runAt)),
+          }}
+        />
+      )}
+      <div
+        className={styles.trail()}
+        style={{
+          left: segmentLeft(layout.runAt),
+          right: position.right(position.clamp(layout.lineEnd)),
+        }}
+      />
+    </>
+  );
 
   return (
     <>
@@ -1109,22 +1128,7 @@ function SendTrail({
         />
         {layout && summary && (
           <>
-            {layout.runAt > sendAt && (
-              <div
-                className={styles.wait()}
-                style={{
-                  left: segmentLeft(sendAt),
-                  right: position.right(position.clamp(layout.runAt)),
-                }}
-              />
-            )}
-            <div
-              className={styles.trail()}
-              style={{
-                left: segmentLeft(layout.runAt),
-                right: position.right(position.clamp(layout.lineEnd)),
-              }}
-            />
+            <div className={styles.lines()}>{lines}</div>
             <div
               className={styles.anchor()}
               style={{

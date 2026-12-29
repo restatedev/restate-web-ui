@@ -1,6 +1,7 @@
 import { CSSProperties, PropsWithChildren } from 'react';
 import { useJournalTimelineContext } from '@restate/features-invocation-ui';
 import { useTimelineEngineContext } from '@restate/ui-timeline-zoom';
+import { getFoldMask } from './foldCut';
 
 const TIMELINE_SCALE_VAR = '--timeline-scale';
 const DRAW_START_VAR = '--timeline-draw-start';
@@ -101,10 +102,27 @@ export function TimelineScale({
     presentedEnd: coordinateEnd,
   });
 
+  const span = Math.max(1, coordinateEnd - start);
+  const folds = warp.gaps
+    .filter((gap) => !gap.isExpanded)
+    .map((gap) => ({
+      from: ((gap.timelineStart - start) / span) * 100,
+      to: ((gap.timelineEnd - start) / span) * 100,
+      reveal: gap.reveal ?? 1,
+    }));
+
   return (
     <div
       className={className}
-      style={{ [TIMELINE_SCALE_VAR]: scale } as CSSProperties}
+      style={
+        {
+          [TIMELINE_SCALE_VAR]: scale,
+          ...(folds.length > 0 && {
+            '--fold-cut': getFoldMask(folds),
+            '--fold-hide': getFoldMask(folds, { inside: 0 }),
+          }),
+        } as CSSProperties
+      }
     >
       {children}
     </div>

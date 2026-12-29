@@ -6,6 +6,7 @@ export * from './lib/InlineTooltip';
 export * from './lib/TruncateWithTooltip';
 export * from './lib/TruncateMiddle';
 export * from './lib/DateTooltip';
+export { TimeDetails } from './lib/TimeDetails';
 export * from './lib/HoverTooltip';
 export * from './lib/HintTooltip';
 export * from './lib/RelativeDate';

@@ -24,6 +24,10 @@ function markScrollSuppressed() {
   scrollSuppressUntil = Date.now() + SCROLL_SUPPRESS_MS;
 }
 
+const overlayStyles = tv({
+  variants: { isClickThrough: { true: 'pointer-events-none', false: '' } },
+});
+
 const contentStyles = tv({
   base: '"flex **:text-inverse-secondary" items-start gap-4 py-0 break-all **:text-xs',
 });
@@ -269,6 +273,9 @@ export function HoverTooltip({
           crossOffset={crossOffset}
           placement={placement}
           triggerRef={tooltipTriggerRef}
+          className={overlayStyles({
+            isClickThrough: followCursor && size === 'sm',
+          })}
         >
           <div
             ref={contentRef}
