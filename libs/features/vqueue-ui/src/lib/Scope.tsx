@@ -84,7 +84,7 @@ export function Scope({
       aria-label={ariaLabel}
     >
       <ChipSegment
-        tone="subtle"
+        tone="scope"
         className={segment({ className: segmentClassName })}
       >
         {icon && <Icon aria-hidden name={icon} className={iconClassName} />}

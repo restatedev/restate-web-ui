@@ -1,15 +1,17 @@
 import { useState } from 'react';
+import { useLocation } from 'react-router';
 import { useRestateContext } from '@restate/features-restate-context';
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { useSidebar } from '@restate/ui-layout';
+import { Link } from '@restate/ui-link';
 import { Popover, PopoverContent, PopoverTrigger } from '@restate/ui-popover';
 import { HoverTooltip } from '@restate/ui-tooltip';
+import { showsAllScopes } from '@restate/util-scope';
 import { tv } from '@restate/util-styles';
 import { ScopeMenu } from './ScopeMenu';
 import { scopeRowStyles } from './scopeRowStyles';
-import { ShowAllScopes } from './ShowAllScopes';
-import { useAppliedScope } from './useAppliedScope';
+import { useScopeHref } from './useScopeHref';
 
 const styles = tv({
   slots: {
@@ -30,19 +32,21 @@ const styles = tv({
     isApplied: {
       true: {
         name: 'font-medium text-primary',
-        icon: 'text-accent group-hover/scope-row:text-accent',
+        icon: 'text-scope group-hover/scope-row:text-scope',
       },
     },
   },
 });
 
 export function ScopeSwitcher() {
-  const { scope } = useRestateContext();
-  const isApplied = Boolean(useAppliedScope());
+  const { scope, baseUrl } = useRestateContext();
+  const { pathname } = useLocation();
+  const getScopeHref = useScopeHref();
   const { isCollapsed } = useSidebar();
   const [isOpen, setIsOpen] = useState(false);
   const hasScope = Boolean(scope);
-  const isIgnored = hasScope && !isApplied;
+  const isIgnored = hasScope && showsAllScopes(baseUrl, pathname);
+  const isApplied = hasScope && !isIgnored;
   const s = styles({ hasScope, isApplied });
   const label = scope ? `Scope ${scope}` : 'All scopes';
 
@@ -97,7 +101,17 @@ export function ScopeSwitcher() {
           </PopoverContent>
         </Popover>
       </HoverTooltip>
-      {hasScope && <ShowAllScopes className={s.clear()} />}
+      {hasScope && (
+        <Link
+          variant="icon"
+          href={getScopeHref()}
+          preserveQueryParams={false}
+          aria-label="Show all scopes"
+          className={s.clear()}
+        >
+          <Icon name={IconName.X} size="xs" />
+        </Link>
+      )}
     </li>
   );
 }

@@ -2,18 +2,13 @@ import { StateMovedNotice } from '@restate/features-state-object-route';
 import { ContentPanel } from '@restate/ui-content-panel';
 import { IconName } from '@restate/ui-icons';
 import { ListPageHeader } from '@restate/ui-layout';
-import { ScopeChip } from '@restate/features-scope-switcher';
 import { Link } from '@restate/ui-link';
 import { WorkflowRuns } from './WorkflowRuns';
 
 function Component() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <ListPageHeader
-        icon={IconName.Workflow}
-        title="Workflows"
-        trailing={<ScopeChip />}
-      >
+      <ListPageHeader icon={IconName.Workflow} title="Workflows">
         Multi-step processes that keep their progress, one per workflow ID.{' '}
         <Link
           href="https://docs.restate.dev/foundations/services#workflow"

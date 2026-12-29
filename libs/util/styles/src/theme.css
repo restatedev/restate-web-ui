@@ -141,6 +141,7 @@
   --text-color-pending: var(--color-amber-600);
   --text-color-pending-strong: var(--color-amber-800);
   --text-color-on-pending: var(--color-amber-50);
+  --text-color-scope: oklch(0.55 0.12 285);
 
   --border-color-muted: var(--color-gray-100);
   --border-color-default: var(--color-gray-200);
@@ -332,9 +333,11 @@
     --mix-blend-tone: luminosity;
     --raised-subtle: var(--background-color-subtle);
     --raised-muted: var(--background-color-muted);
+    --raised-scope: oklch(0.95 0.013 285);
     --raised-on-tint: var(--background-color-raised);
     --raised-on-tint-subtle: var(--raised-subtle);
     --raised-on-tint-muted: var(--raised-muted);
+    --raised-on-tint-scope: var(--raised-scope);
     --queued-swatch-start: var(--background-color-queued-start);
     --queued-swatch-mid: var(--background-color-queued-mid);
     --queued-swatch: var(--background-color-queued);
@@ -423,9 +426,11 @@
     --background-color-raised: oklch(0.375 0.022 264);
     --raised-subtle: oklch(0.35 0.022 264);
     --raised-muted: oklch(0.33 0.022 264);
+    --raised-scope: oklch(0.41 0.041 276);
     --raised-on-tint: --alpha(var(--color-black) / 30%);
     --raised-on-tint-subtle: --alpha(var(--color-black) / 22%);
     --raised-on-tint-muted: --alpha(var(--color-black) / 16%);
+    --raised-on-tint-scope: --alpha(var(--text-color-scope) / 16%);
     --background-color-hatch: --alpha(var(--color-white) / 8%);
     --background-color-hatch-pending: --alpha(var(--color-black) / 18%);
     --background-color-queued-start: color-mix(
@@ -796,6 +801,7 @@
       from var(--color-amber-400) 0.74 calc(c * 0.55) h
     );
     --text-color-on-pending: var(--color-amber-950);
+    --text-color-scope: oklch(0.73 0.072 285);
 
     --border-color-muted: --alpha(var(--color-white) / 3.5%);
     --border-color-default: --alpha(var(--color-white) / 5.5%);

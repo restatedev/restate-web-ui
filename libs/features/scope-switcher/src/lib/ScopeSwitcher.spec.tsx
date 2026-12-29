@@ -13,7 +13,6 @@ import { RouterProvider } from 'react-aria-components';
 import { MemoryRouter, useHref, useLocation, useNavigate } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { splitScopedBaseUrl } from '@restate/util-scope';
-import { ScopeChip } from './ScopeChip';
 import { ScopeSwitcher } from './ScopeSwitcher';
 
 const { useListScopesMock } = vi.hoisted(() => ({
@@ -52,7 +51,6 @@ function renderAt(entry: string) {
         <ul>
           <ScopeSwitcher />
         </ul>
-        <ScopeChip />
         <Address />
       </Links>
     </MemoryRouter>,
@@ -151,8 +149,7 @@ describe('ScopeSwitcher', () => {
   it('goes back to all scopes', async () => {
     const user = userEvent.setup();
     renderAt('/scopes/acme.eu/overview');
-    const [clear] = screen.getAllByRole('link', { name: 'Show all scopes' });
-    await user.click(clear as HTMLElement);
+    await user.click(screen.getByRole('link', { name: 'Show all scopes' }));
     await waitFor(() => expect(address()).toBe('/overview'));
     expect(screen.queryByRole('link', { name: 'Show all scopes' })).toBeNull();
   });

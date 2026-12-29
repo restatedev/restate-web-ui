@@ -48,7 +48,6 @@ import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useCompletionChart } from './useCompletionChart';
 import { coversLastHour } from './problems';
 import { useInFlightChart } from './useInFlightChart';
-import { ScopeChip } from '@restate/features-scope-switcher';
 
 const LINE_COUNT = 7;
 
@@ -554,7 +553,7 @@ function OverviewContent() {
   const deploymentsCount = deploymentsMap?.size ?? 0;
   const isOverviewRefreshing = isSummaryLoading || isDeploymentsFetching;
 
-  const { GettingStarted, scope, status } = useRestateContext();
+  const { GettingStarted, status } = useRestateContext();
 
   const adminQueryPredicate = {
     predicate(query: { meta?: Record<string, unknown> }) {
@@ -781,9 +780,8 @@ function OverviewContent() {
           onPress={onRefresh}
           aria-label="Refresh"
           belowServer={
-            scope || showsBreakdownMode || summaryErrorIndicator ? (
-              <div className="flex items-center gap-2 whitespace-nowrap">
-                <ScopeChip />
+            showsBreakdownMode || summaryErrorIndicator ? (
+              <div className="flex items-center gap-2">
                 {showsBreakdownMode && (
                   <BreakdownMode
                     mode={breakdownMode}
@@ -799,11 +797,6 @@ function OverviewContent() {
         <CompletionHero gaugeRef={logsRef} />
         <div data-overview-refresh-bounce="" className={summaryStackStyles()}>
           <div className="pointer-events-auto flex items-center justify-center gap-2 whitespace-nowrap @max-[30rem]/hero:scale-90">
-            {scope && (
-              <span className="@min-[64rem]/hero:hidden">
-                <ScopeChip />
-              </span>
-            )}
             {showsBreakdownMode && (
               <span className="@min-[64rem]/hero:hidden">
                 <BreakdownMode

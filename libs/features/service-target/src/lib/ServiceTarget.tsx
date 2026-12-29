@@ -410,7 +410,7 @@ export function ServiceTargetContent({
         ? [
             {
               segment: 'scope' as const,
-              tone: 'subtle' as const,
+              tone: 'scope' as const,
               containerClassName: fit.scopeChip(),
               link: scopeLink,
               content: (

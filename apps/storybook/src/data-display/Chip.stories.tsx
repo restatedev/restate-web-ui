@@ -42,7 +42,7 @@ export const Sizes: Story = {
 export const Tones: Story = {
   render: () => (
     <div className="flex items-center gap-2">
-      {(['raised', 'subtle', 'muted'] as const).map((tone) => (
+      {(['raised', 'subtle', 'muted', 'scope'] as const).map((tone) => (
         <Chip key={tone} size="lg">
           <ChipSegment tone={tone}>{tone}</ChipSegment>
         </Chip>

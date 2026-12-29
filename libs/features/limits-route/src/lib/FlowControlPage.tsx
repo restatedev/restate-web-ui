@@ -3,7 +3,6 @@ import { useLocation } from 'react-router';
 import type { ContentPanelTabs } from '@restate/ui-content-panel';
 import { Icon, IconName } from '@restate/ui-icons';
 import { ListPageHeader } from '@restate/ui-layout';
-import { ScopeChip } from '@restate/features-scope-switcher';
 import { Link } from '@restate/ui-link';
 
 export type FlowControlTabId = 'rules' | 'counters' | 'vqueues';
@@ -73,11 +72,7 @@ export function useFlowControlTabs(
 
 export function FlowControlHeader() {
   return (
-    <ListPageHeader
-      icon={IconName.FlowControl}
-      title="Flow control"
-      trailing={<ScopeChip />}
-    >
+    <ListPageHeader icon={IconName.FlowControl} title="Flow control">
       Set concurrency limits, check usage, and inspect queues.{' '}
       <Link
         href="https://docs.restate.dev/services/flow-control"

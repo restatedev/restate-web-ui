@@ -77,7 +77,7 @@ Answer in order and stop at the first yes. The design-system page shows the same
 
 Some components change what a token means for their content instead of adding public tokens. The values they read are private CSS variables in `theme.css` (`--raised-*`, `--raised-on-tint*`, `--raised-text*`, `--queued-swatch*`, `--sheen*`, `--overlay-*`, `--lens-*`), listed under Internals on the design-system page. They have no utility class; never use them outside their owner.
 
-- **`ChipSegment tone`:** `raised` (default look of a chip), `subtle` and `muted` for quieter segments such as a key or scope value. Pick a tone instead of a background.
+- **`ChipSegment tone`:** `raised` (default look of a chip), `subtle` and `muted` for quieter segments such as a key, and `scope` for a scope value. Pick a tone instead of a background.
 - **`Header`:** points `bg-raised` and the chip tones at the on-tint values, so chips and buttons sit correctly on a status-tinted bar. Header chips also brighten their text tiers.
 - **`swatch` utility:** on legend dots, points the queued fills at lighter swatch variants.
 - **Floating layers:** `PopoverOverlay` reads `--overlay-edge` and `--overlay-shadow`. Light keeps `border-tint` and `shadow-lg`; dark uses a brighter white edge and a deeper but soft shadow, because a translucent frame over dark content needs both to separate.
@@ -216,6 +216,8 @@ Mask gradients (`mask-[…]`) keep black and white, because there they mean opac
 ## Categorical palette
 
 `bg-category-1` … `bg-category-7`, each with a lighter `-emphasis` tone, color things that have no status meaning and only need to look different from each other (for example the flow-control block types in the VQueue cards). Use status families only when the color carries meaning.
+
+`text-scope` is only for the scope icon. Show a scope with `Scope`, `ScopeMark` or `ChipSegment tone="scope"`, which already carry its color.
 
 ## Colors in JavaScript
 

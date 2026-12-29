@@ -152,7 +152,6 @@ import {
   SCAN_QUERY_PARAM,
   SHARED_VIEW_NAME_PARAM,
 } from '@restate/util-sidebar-nav';
-import { ScopeChip } from '@restate/features-scope-switcher';
 import { omitScopeField, splitScopedBaseUrl } from '@restate/util-scope';
 import {
   getScopeFilterAction,
@@ -981,11 +980,7 @@ function Component() {
   return (
     <SnapshotTimeProvider lastSnapshot={dataUpdate}>
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <ListPageHeader
-          icon={IconName.Invocation}
-          title="Invocations"
-          trailing={<ScopeChip />}
-        >
+        <ListPageHeader icon={IconName.Invocation} title="Invocations">
           Track requests to your handlers and inspect their journals.{' '}
           <Link
             href="https://docs.restate.dev/services/invocation/managing-invocations"
