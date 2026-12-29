@@ -32,18 +32,25 @@ vi.mock(import('./testContext.js'), async (importOriginal) => {
   return { testContext: (context) => recorded(testContext(context)) };
 });
 
+function withRealIds(sql: string) {
+  const invocationId = `'inv_138QuP7fV6QE6YrUowPnkKY10bRmU7ySaM'`;
+  const vqueueId = `'vq_138QuP7fV6QE0NoD4EkPlLMQGoAPcsKI4T'`;
+  return sql
+    .replace(/'(inv|mut)(?![a-z])([^']|'')*'/g, invocationId)
+    .replace(/'vq(?![a-z])([^']|'')*'/g, vqueueId)
+    .replace(/('(inv|vq)_\w+')(, \1)+/g, '$1');
+}
+
 async function explain(sql: string) {
   const response = await fetch(`${server}/query`, {
     method: 'POST',
     headers: { accept: 'application/json', 'content-type': 'application/json' },
-    body: JSON.stringify({ query: `EXPLAIN ${sql}` }),
+    body: JSON.stringify({ query: `EXPLAIN ${withRealIds(sql)}` }),
   });
   if (!response.ok) return [`${await response.text()}\n${sql}`];
   const { rows } = await response.json();
   const { plan_type, plan } = rows.at(-1);
-  const planned = plan_type === 'physical_plan';
-  const stoppedAtMadeUpId = plan.startsWith('External error: non valid');
-  return planned || stoppedAtMadeUpId ? [] : [`${plan}\n${sql}`];
+  return plan_type === 'physical_plan' ? [] : [`${plan}\n${sql}`];
 }
 
 afterEach(async () => {
