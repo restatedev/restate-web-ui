@@ -45,7 +45,7 @@ export function ScopeAndSearch() {
             offset={12}
           >
             <Button
-              variant="secondary"
+              variant="frosted"
               onClick={open}
               aria-label="Search"
               className={scopeRowStyles.button({

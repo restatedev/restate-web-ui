@@ -6,6 +6,7 @@ import { MAX_SAVED_VIEWS } from '@restate/ui-saved-views';
 import { InvocationsSavedViews } from './SavedViews';
 
 const onAnalyticsEvent = vi.fn();
+let scope: string | undefined;
 
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
   useInvocationTransitionSort: () => 'entry-tables',
@@ -17,7 +18,7 @@ vi.mock('./useSchema', () => ({
 
 vi.mock('@restate/features-restate-context', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  useRestateContext: () => ({ baseUrl: '', onAnalyticsEvent }),
+  useRestateContext: () => ({ baseUrl: '', scope, onAnalyticsEvent }),
 }));
 
 const PAYMENTS = new URLSearchParams([
@@ -55,6 +56,7 @@ function renderViews(
 describe('InvocationsSavedViews', () => {
   beforeEach(() => {
     localStorage.clear();
+    scope = undefined;
     onAnalyticsEvent.mockClear();
   });
 
@@ -140,6 +142,45 @@ describe('InvocationsSavedViews', () => {
       views: 1,
       is_default: false,
     });
+  });
+
+  it('keeps the scope of a view when saving changes inside that scope', async () => {
+    const pinned = new URLSearchParams(PAYMENTS);
+    const pinnedScope = JSON.stringify({
+      operation: 'EQUALS',
+      value: 'acme.eu',
+    });
+    pinned.set('filter_scope', pinnedScope);
+    localStorage.setItem(
+      'invocations-saved-views',
+      JSON.stringify({
+        '': [
+          {
+            id: 'pay',
+            name: 'Payments',
+            value: `${pinned}&scan=partial`,
+            createdAt: 1,
+          },
+        ],
+      }),
+    );
+    scope = 'acme.eu';
+    const user = renderViews(
+      new URLSearchParams(`${PAYMENTS}&view=pay`),
+      'complete',
+    );
+    await user.click(
+      screen.getByRole('button', { name: /Payments.*unsaved changes/ }),
+    );
+    await user.click(
+      await screen.findByRole('button', { name: 'Save changes' }),
+    );
+    const [saved] = JSON.parse(
+      localStorage.getItem('invocations-saved-views') ?? '{}',
+    )[''];
+    const value = new URLSearchParams(saved.value);
+    expect(value.get('scan')).toBe('complete');
+    expect(value.get('filter_scope')).toBe(pinnedScope);
   });
 
   it('keeps a status narrowing out of saved changes', async () => {

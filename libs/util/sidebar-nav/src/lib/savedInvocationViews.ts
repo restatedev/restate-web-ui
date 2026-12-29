@@ -1,6 +1,8 @@
 import { describeStatusFilter } from './describeStatusFilter';
 
 import type { SavedView } from '@restate/ui-saved-views';
+import { toFilterParams } from '@restate/util-invocation-links';
+import { toScopeFilters } from '@restate/util-scope';
 
 export type SavedInvocationView = SavedView;
 
@@ -62,6 +64,18 @@ export function findSavedInvocationView(
 ): SavedInvocationView | undefined {
   const id = params.get(SAVED_VIEW_QUERY_PARAM);
   return id ? views.find((view) => view.id === id) : undefined;
+}
+
+export function withPinnedScope(
+  view: SavedInvocationView,
+  params: URLSearchParams,
+  scope?: string,
+) {
+  const next = new URLSearchParams(params);
+  for (const [key, value] of toFilterParams(toScopeFilters(scope))) {
+    if (new URLSearchParams(view.value).has(key)) next.set(key, value);
+  }
+  return next;
 }
 
 export interface SavedViewState {

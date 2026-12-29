@@ -103,6 +103,7 @@ describe('showsAllScopes', () => {
     ['/flow-control/counters', false],
     ['/introspection', true],
     ['/query-stats', true],
+    ['/features', true],
     ['/flow-control/rules/', true],
   ])('%s: %s', (page, expected) => {
     expect(showsAllScopes('/scopes/acme', `/scopes/acme${page}`)).toBe(

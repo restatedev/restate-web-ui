@@ -25,6 +25,7 @@ import {
   findSavedInvocationView,
   getSavedViewState,
   savedViewHref,
+  withPinnedScope,
   type SavedInvocationView,
 } from './savedInvocationViews';
 import { splitScopedBaseUrl } from '@restate/util-scope';
@@ -503,7 +504,7 @@ export function InvocationsSidebarItem({
 }: InvocationsSidebarItemProps) {
   const path = `${baseUrl}/invocations`;
   const { recent } = useInvocationsRecent();
-  const { defaultInvocationsPreset } = useRestateContext();
+  const { defaultInvocationsPreset, scope } = useRestateContext();
   const transitionSort = useInvocationTransitionSort();
   const location = useLocation();
   const shortcuts = INVOCATION_SHORTCUTS;
@@ -567,7 +568,7 @@ export function InvocationsSidebarItem({
       current.id === view.id &&
       getSavedViewState(
         view,
-        locationParams,
+        withPinnedScope(view, locationParams, scope),
         (key) => key === 'scan' && !locationParams.has('scan'),
       ).isEdited;
     return {

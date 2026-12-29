@@ -7,6 +7,7 @@ const LISTS_WITH_DETAILS = [
   '/flow-control/vqueues',
 ];
 const PAGES_WITH_ALL_SCOPES = [
+  '/features',
   '/flow-control/rules',
   '/introspection',
   '/query-stats',

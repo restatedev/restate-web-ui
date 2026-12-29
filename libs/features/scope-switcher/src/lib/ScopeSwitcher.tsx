@@ -29,7 +29,7 @@ const styles = tv({
     hasScope: { true: { trigger: 'pr-9' } },
     isApplied: {
       true: {
-        trigger: 'font-medium text-primary hover:text-primary',
+        name: 'font-medium text-primary',
         icon: 'text-accent group-hover/scope-row:text-accent',
       },
     },
@@ -60,7 +60,7 @@ export function ScopeSwitcher() {
         <Popover isOpen={isOpen} onOpenChange={setIsOpen}>
           <PopoverTrigger>
             <Button
-              variant="secondary"
+              variant="frosted"
               className={scopeRowStyles.button({ className: s.trigger() })}
               aria-label={
                 isIgnored ? `${label}, not applied on this page` : label

@@ -23,6 +23,7 @@ import {
   suggestSavedViewName,
   toSavedViewSearch,
   useSavedInvocationViews,
+  withPinnedScope,
 } from '@restate/util-sidebar-nav';
 import type { ScanMode } from './ScanMenu';
 import { describeSavedViewValue } from './savedViewDetails';
@@ -53,14 +54,15 @@ export function InvocationsSavedViews({
   const navigate = useNavigate();
   const transitionSort = useInvocationTransitionSort();
   const { schema } = useSchema();
-  const { onAnalyticsEvent } = useRestateContext();
+  const { onAnalyticsEvent, scope } = useRestateContext();
   const path = `${baseUrl}/invocations`;
   const pathHref = useHref(path);
   const search = searchParams.toString();
 
   const model = useMemo(() => {
-    const params = new URLSearchParams(search);
-    const view = findSavedInvocationView(views, params);
+    const urlParams = new URLSearchParams(search);
+    const view = findSavedInvocationView(views, urlParams);
+    const params = view ? withPinnedScope(view, urlParams, scope) : urlParams;
     const state = view
       ? getSavedViewState(view, withScan(params, scan))
       : { isEdited: false, narrowStatus: undefined };
@@ -90,7 +92,7 @@ export function InvocationsSavedViews({
           (preset === 'custom' && hasSavedViewFilters(params))),
       suggestedName: sharedName ?? suggestSavedViewName(params),
     };
-  }, [search, views, scan, transitionSort]);
+  }, [search, views, scan, scope, transitionSort]);
 
   const go = (href: string, replace = false) =>
     navigate(href, { preventScrollReset: true, replace });
