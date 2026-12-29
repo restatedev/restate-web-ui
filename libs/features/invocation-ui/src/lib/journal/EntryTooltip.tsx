@@ -42,6 +42,7 @@ export function EntryTooltip({
   isCopiedFromRestart,
   targetInvocationStatus,
   note,
+  now,
 }: {
   entry?: JournalEntryV2;
   invocation?: Invocation;
@@ -50,6 +51,7 @@ export function EntryTooltip({
   isCopiedFromRestart?: boolean;
   targetInvocationStatus?: InvocationStatus;
   note?: ReactNode;
+  now?: number;
 }) {
   if (!entry) {
     return children;
@@ -64,6 +66,7 @@ export function EntryTooltip({
           isCopiedFromRestart={isCopiedFromRestart}
           targetInvocationStatus={targetInvocationStatus}
           note={note}
+          now={now}
         />
       }
       className={entryTooltipStyles({ className })}
@@ -82,6 +85,7 @@ function EntryContent({
   isCopiedFromRestart,
   targetInvocationStatus,
   note,
+  now,
 }: {
   entry: JournalEntryV2;
   invocation?: ReturnType<
@@ -90,6 +94,7 @@ function EntryContent({
   isCopiedFromRestart?: boolean;
   targetInvocationStatus?: InvocationStatus;
   note?: ReactNode;
+  now?: number;
 }) {
   const isScheduled = entry.type === 'Scheduled' && Boolean(entry.end);
   const { isAmbiguous: entryCompletionIsAmbiguous, mode } =
@@ -126,7 +131,7 @@ function EntryContent({
             ? new Date(entry.end)
             : undefined
         }
-        now={entry.isPending ? new Date(end) : undefined}
+        now={entry.isPending && !isScheduled ? new Date(now ?? end) : undefined}
         endNote={
           entryCompletionIsAmbiguous && (
             <span className="flex items-center gap-1">

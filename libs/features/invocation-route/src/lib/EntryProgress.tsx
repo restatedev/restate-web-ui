@@ -1172,8 +1172,8 @@ function SendTrail({
             entry={getChildTooltipEntry(
               entry,
               layout || isChildShown ? summary : undefined,
-              now,
             )}
+            now={now}
             className="absolute inset-0"
             note={
               <>

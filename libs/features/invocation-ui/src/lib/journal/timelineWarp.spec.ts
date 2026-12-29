@@ -186,6 +186,36 @@ describe('buildTimelineWarp', () => {
     expect(warp).toBe(LINEAR_WARP);
   });
 
+  it.each([
+    [30, 600],
+    [40, 800],
+    [40, 350],
+  ])('folds a loop of %i short polls at %i px', (polls, widthPx) => {
+    const { activity } = withPauses(
+      ...Array.from({ length: polls }, () => MINUTE),
+    );
+    const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx });
+    expect(warp.gaps).toHaveLength(polls);
+  });
+
+  it('folds the current wait of a long loop of polls too', () => {
+    const activity = Array.from({ length: 31 }, (_, index) => ({
+      start: index * MINUTE,
+      end: index * MINUTE + 100,
+    }));
+    const lastEnd = 30 * MINUTE + 100;
+    const openUntil = lastEnd + 40 * SECOND;
+    const warp = buildTimelineWarp({
+      activity,
+      rangeStart: 0,
+      openUntil,
+      widthPx: 800,
+    });
+    const stepPx = (warp.toTimeline(100) / warp.toTimeline(openUntil)) * 800;
+    expect(foldIds(warp).at(-1)).toBe(lastEnd);
+    expect(stepPx).toBeGreaterThan(8);
+  });
+
   it('gives every wait the same width', () => {
     const { activity, end } = withPauses(2 * MINUTE, 20 * MINUTE, 120 * MINUTE);
     const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });

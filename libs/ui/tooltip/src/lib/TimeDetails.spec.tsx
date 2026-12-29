@@ -38,6 +38,13 @@ describe('TimeDetails', () => {
     ]);
   });
 
+  it('never shows a negative duration', () => {
+    const { container } = render(
+      <TimeDetails start={start} now={new Date(start.getTime() - 100)} />,
+    );
+    expect(getRows(container)[1]).toEqual(['Duration', '0ms so far']);
+  });
+
   it('says why there is no end', () => {
     const { container } = render(
       <TimeDetails start={start} now={start} endNote="Not detected" />,

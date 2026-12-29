@@ -41,7 +41,9 @@ export function formatTimestamp(
   if (isNaN(value.valueOf())) {
     return '';
   }
-  const hasYear = value.getFullYear() !== referenceDate.getFullYear();
+  const year =
+    timeZone === 'UTC' ? value.getUTCFullYear() : value.getFullYear();
+  const hasYear = year !== referenceDate.getFullYear();
   return getFormatter(hasYear, hasMilliseconds, timeZone).format(value);
 }
 

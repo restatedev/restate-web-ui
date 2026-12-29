@@ -60,6 +60,7 @@ const MIN_FOLD_PX = 24;
 const MAX_BREAKS = 10;
 const MIN_ACTIVITY_MS = 1;
 const READABLE_SHARE = 0.05;
+const READABLE_STEP_PX = 4;
 const FOLD_MARGIN_PX = 26;
 const FOLD_NOW_MARGIN_PX = 44;
 const MAX_FOLDS_SHARE = 0.45;
@@ -171,34 +172,46 @@ function pickGaps(
   widthPx: number,
 ) {
   const isThinGroup = (group: Hole[]) => group.length >= THIN_FROM;
-  const sumFoldsPx = (groups: Hole[][], foldPx: number) =>
+  const getMinFoldsShare = (groups: Hole[][]) =>
     groups.reduce(
       (sum, group) =>
-        sum + group.length * (isThinGroup(group) ? THIN_PX : foldPx),
+        sum +
+        group.length *
+          (isThinGroup(group) ? THIN_PX / referencePx : MIN_FOLD_PX / widthPx),
+      0,
+    );
+  const sumFoldsPx = (groups: Hole[][]) =>
+    groups.reduce(
+      (sum, group) =>
+        sum + group.length * (isThinGroup(group) ? THIN_PX : FOLD_PX),
       0,
     );
   const groups = groupSimilar(holes);
   const workLength =
     totalSpan - groups.flat().reduce((sum, hole) => sum + lengthOf(hole), 0);
+  const readableShare = Math.max(
+    READABLE_SHARE,
+    ((groups.flat().length + 1) * READABLE_STEP_PX) / widthPx,
+  );
   const picked: Hole[][] = [];
   let shownLength = totalSpan;
   let breaks = 0;
   for (const group of groups) {
-    if (workLength / shownLength >= READABLE_SHARE) {
+    if (workLength / shownLength >= readableShare) {
       break;
     }
     shownLength -= group.reduce((sum, hole) => sum + lengthOf(hole), 0);
     breaks += isThinGroup(group) ? 1 : group.length;
     if (
       breaks > MAX_BREAKS ||
-      sumFoldsPx([...picked, group], MIN_FOLD_PX) > widthPx * MAX_FOLDS_SHARE
+      getMinFoldsShare([...picked, group]) > MAX_FOLDS_SHARE
     ) {
       break;
     }
     picked.push(group);
   }
   while (picked.length > 0) {
-    const foldsPx = sumFoldsPx(picked, FOLD_PX);
+    const foldsPx = sumFoldsPx(picked);
     const hiddenLength = picked
       .flat()
       .reduce((sum, hole) => sum + lengthOf(hole), 0);

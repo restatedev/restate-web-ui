@@ -25,6 +25,17 @@ describe('formatTimestamp', () => {
     ).toBe('Nov 16, 2025, 1:54:03 PM');
   });
 
+  it('shows the year when UTC is already in the next one', () => {
+    const newYearsEve = Object.assign(new Date('2027-01-01T01:00:00Z'), {
+      getFullYear: () => 2026,
+    });
+    expect(
+      plain(
+        formatTimestamp(newYearsEve, { timeZone: 'UTC', referenceDate: now }),
+      ),
+    ).toBe('Jan 1, 2027, 1:00:00 AM');
+  });
+
   it('returns nothing for an invalid date', () => {
     expect(formatTimestamp(new Date('nope'))).toBe('');
   });
