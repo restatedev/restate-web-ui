@@ -1019,6 +1019,24 @@
   }
   --animate-moveAndGrow: moveAndGrow 1s linear infinite;
 
+  @keyframes logoRun {
+    from {
+      opacity: 0;
+      transform: translateX(-14%);
+    }
+    30%,
+    50% {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    78%,
+    to {
+      opacity: 0;
+      transform: translateX(14%);
+    }
+  }
+  --animate-logoRun: logoRun 2s ease-in-out infinite;
+
   @keyframes dashRight {
     to {
       transform: translateX(8px);

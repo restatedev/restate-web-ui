@@ -43,10 +43,10 @@ describe('ExpandInvocationButton', () => {
         isPending: { inv_child: true },
       }),
     );
-    expect(container.querySelector('.animate-spin')).not.toBeNull();
+    expect(container.querySelector('.animate-logoRun')).not.toBeNull();
 
     rerender(journal({ invocationIds: ['inv_parent', 'inv_child'] }));
-    expect(container.querySelector('.animate-spin')).toBeNull();
+    expect(container.querySelector('.animate-logoRun')).toBeNull();
     fireEvent.click(
       screen.getByRole('button', { name: 'Collapse invocation' }),
     );
