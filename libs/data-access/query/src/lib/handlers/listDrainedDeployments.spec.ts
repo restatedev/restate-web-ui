@@ -54,10 +54,10 @@ describe('listDrainedDeployments', () => {
       }
       return { rows: [{ id: 'dp_drained' }, { id: 'dp_awaited' }] };
     });
-    const context = {
+    const context = testContext({
       query,
       features: new Set(['sys_invocation.affinity_columns', ...features]),
-    } as unknown as QueryContext;
+    });
     return { query, context };
   }
 
