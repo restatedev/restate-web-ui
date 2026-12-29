@@ -84,8 +84,6 @@ interface DropdownNavItemProps extends Omit<
 > {
   href: string;
   routerOptions?: AriaMenuItemProps['routerOptions'];
-  target?: AriaMenuItemProps['target'];
-  rel?: AriaMenuItemProps['rel'];
   value?: string;
 }
 

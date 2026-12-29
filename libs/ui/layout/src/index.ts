@@ -21,4 +21,3 @@ export type {
   SidebarMatch,
   SidebarSubItem,
 } from './lib/SidebarNavItem';
-export { sidebarButtonStyles } from './lib/sidebarButtonStyles';

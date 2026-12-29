@@ -1,17 +1,9 @@
 import { ThemeSwitch } from '@restate/features-theme';
-import {
-  Dropdown,
-  DropdownItem,
-  DropdownMenu,
-  DropdownPopover,
-  DropdownSection,
-  DropdownTrigger,
-} from '@restate/ui-dropdown';
 import { Icon, IconName } from '@restate/ui-icons';
-import { sidebarButtonStyles, useSidebar } from '@restate/ui-layout';
+import { useSidebar } from '@restate/ui-layout';
 import { Link } from '@restate/ui-link';
 import { HoverTooltip } from '@restate/ui-tooltip';
-import { Button } from 'react-aria-components';
+import { tv } from '@restate/util-styles';
 
 interface SupportLink {
   href: string;
@@ -19,137 +11,85 @@ interface SupportLink {
   icon: IconName;
 }
 
-const DISCORD = {
-  href: 'https://discord.gg/skW3AZ6uGd',
-  label: 'Discord',
-  description: 'Ask the team and other users',
-  icon: IconName.Discord,
-};
-
-const SLACK = {
-  href: 'https://slack.restate.dev/',
-  label: 'Slack',
-  description: 'The same help, if you prefer Slack',
-  icon: IconName.Slack,
-};
-
-const GITHUB = {
-  href: 'https://github.com/restatedev/restate',
-  label: 'GitHub',
-  icon: IconName.Github,
-};
-
-const LEARN = [
+const LEARN: SupportLink[] = [
   {
     href: 'https://docs.restate.dev/',
     label: 'Documentation',
-    description: 'Guides, SDK references and server settings',
     icon: IconName.Docs,
   },
   {
     href: 'https://github.com/restatedev/examples',
     label: 'Examples',
-    description: 'Services and workflows you can run',
     icon: IconName.Example,
   },
   {
     href: 'https://github.com/restatedev/ai-examples',
     label: 'AI examples',
-    description: 'Agents, MCP and A2A',
     icon: IconName.AiExample,
   },
 ];
 
-const REPORT = {
-  href: 'https://github.com/restatedev/restate/issues/new',
-  label: 'Report an issue',
-  description: 'Bugs and feature requests on GitHub',
-  icon: IconName.Github,
-};
+const COMMUNITY: SupportLink[] = [
+  {
+    href: 'https://discord.gg/skW3AZ6uGd',
+    label: 'Discord',
+    icon: IconName.Discord,
+  },
+  {
+    href: 'https://slack.restate.dev/',
+    label: 'Slack',
+    icon: IconName.Slack,
+  },
+  {
+    href: 'https://github.com/restatedev/restate',
+    label: 'GitHub',
+    icon: IconName.Github,
+  },
+];
 
-const ICON_LINKS: SupportLink[] = [DISCORD, SLACK, GITHUB];
-const MENU_LINKS = [...LEARN, REPORT];
-const COLLAPSED_MENU_LINKS = [...LEARN, DISCORD, SLACK, REPORT];
-
-const styles = sidebarButtonStyles();
-
-function SupportMenu() {
-  const { isCollapsed } = useSidebar();
-  const links = isCollapsed ? COLLAPSED_MENU_LINKS : MENU_LINKS;
-  return (
-    <HoverTooltip
-      content="Docs and help"
-      placement="right"
-      disabled={!isCollapsed}
-      offset={12}
-    >
-      <Dropdown>
-        <DropdownTrigger>
-          <Button
-            aria-label="Docs and help"
-            className={styles.button({
-              className: 'cursor-default text-secondary hover:text-primary',
-            })}
-          >
-            <span className={styles.iconBox()}>
-              <Icon name={IconName.Docs} size="md" tone="subtle" />
-            </span>
-            <span className={styles.label()}>Docs and help</span>
-            {!isCollapsed && (
-              <Icon
-                name={IconName.ChevronsUpDown}
-                size="xs"
-                tone="subtle"
-                className="mr-2 shrink-0"
-              />
-            )}
-          </Button>
-        </DropdownTrigger>
-        <DropdownPopover placement={isCollapsed ? 'right bottom' : 'top left'}>
-          <DropdownSection className="mt-1">
-            <DropdownMenu aria-label="Docs and help">
-              {links.map((link) => (
-                <DropdownItem
-                  key={link.href}
-                  href={link.href}
-                  value={link.label}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                >
-                  <Icon
-                    name={link.icon}
-                    size="md"
-                    tone="dimmed"
-                    className="mt-0.5 shrink-0 self-start"
-                  />
-                  <span className="flex flex-col gap-0.5 whitespace-normal">
-                    <span>{link.label}</span>
-                    <span className="text-xs font-normal opacity-70">
-                      {link.description}
-                    </span>
-                  </span>
-                </DropdownItem>
-              ))}
-            </DropdownMenu>
-          </DropdownSection>
-        </DropdownPopover>
-      </Dropdown>
-    </HoverTooltip>
-  );
-}
+const styles = tv({
+  slots: {
+    item: 'flex w-full items-center gap-2 rounded-xl border border-transparent p-0.5 text-0.5xs text-muted no-underline outline-offset-2 outline-focus transition-all duration-300 group-data-[collapsed=true]/sidebar:w-fit group-data-[collapsed=true]/sidebar:translate-x-[5px] group-data-[collapsed=true]/sidebar:gap-0 hover:bg-tint-subtle hover:text-secondary focus-visible:outline-2',
+    iconBox: 'flex h-7 w-7 shrink-0 items-center justify-center rounded-lg',
+    icon: 'h-4.5 w-4.5 shrink-0 text-subtle',
+    label:
+      'max-w-full min-w-0 flex-auto truncate overflow-hidden pr-1 text-left opacity-100 transition-[max-width,opacity,padding] duration-300 group-data-[collapsed=true]/sidebar:max-w-0 group-data-[collapsed=true]/sidebar:pr-0 group-data-[collapsed=true]/sidebar:opacity-0',
+  },
+})();
 
 export function SidebarSupport() {
   const { isCollapsed } = useSidebar();
   return (
-    <div className="flex flex-col gap-1.5">
-      <SupportMenu />
+    <div className="flex flex-col gap-0.5">
+      {(isCollapsed ? [...LEARN, ...COMMUNITY] : LEARN).map((link) => (
+        <HoverTooltip
+          key={link.href}
+          content={link.label}
+          placement="right"
+          disabled={!isCollapsed}
+          offset={12}
+        >
+          <Link
+            href={link.href}
+            preserveQueryParams={false}
+            target="_blank"
+            rel="noreferrer noopener"
+            className={styles.item()}
+          >
+            <span className={styles.iconBox()}>
+              <Icon name={link.icon} className={styles.icon()} />
+            </span>
+            <span className={styles.label()}>{link.label}</span>
+          </Link>
+        </HoverTooltip>
+      ))}
       {isCollapsed ? (
         <div className="flex w-11 justify-center">
           <ThemeSwitch isCompact />
         </div>
       ) : (
-        <div className="flex items-center gap-1 pr-px">
-          {ICON_LINKS.map((link) => (
+        <div className="mt-1 flex items-center gap-1 px-px">
+          {COMMUNITY.map((link) => (
             <HoverTooltip key={link.href} content={link.label} placement="top">
               <Link
                 variant="icon"
