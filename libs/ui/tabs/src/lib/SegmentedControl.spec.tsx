@@ -1,6 +1,7 @@
 import '../test-setup';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { IconName } from '@restate/ui-icons';
 import { useState } from 'react';
 import { SegmentedControl } from './SegmentedControl';
 
@@ -52,5 +53,23 @@ describe('SegmentedControl', () => {
     expect(document.activeElement).toBe(
       screen.getByRole('radio', { name: 'File' }),
     );
+  });
+
+  it('names options that show only an icon', async () => {
+    const onChange = vi.fn();
+    render(
+      <SegmentedControl
+        label="Theme"
+        value="light"
+        onChange={onChange}
+        options={[
+          { value: 'light', label: 'Light', icon: IconName.Sun },
+          { value: 'dark', label: 'Dark', icon: IconName.Moon },
+        ]}
+      />,
+    );
+    expect(screen.queryByText('Dark')).toBeNull();
+    await userEvent.click(screen.getByRole('radio', { name: 'Dark' }));
+    expect(onChange).toHaveBeenCalledWith('dark');
   });
 });

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { userEvent, within } from 'storybook/test';
 import { useState } from 'react';
+import { IconName } from '@restate/ui-icons';
 import { SegmentedControl } from '@restate/ui-tabs';
 
 const meta = {
@@ -124,4 +125,25 @@ export const Medium: Story = {
       { timeout: 3000 },
     );
   },
+};
+
+function IconsExample() {
+  const [value, setValue] = useState<'system' | 'light' | 'dark'>('system');
+  return (
+    <SegmentedControl
+      label="Theme"
+      value={value}
+      onChange={setValue}
+      options={[
+        { value: 'system', label: 'Same as system', icon: IconName.Laptop },
+        { value: 'light', label: 'Light', icon: IconName.Sun },
+        { value: 'dark', label: 'Dark', icon: IconName.Moon },
+      ]}
+    />
+  );
+}
+
+export const Icons: Story = {
+  args: { label: '', options: [], value: '', onChange: () => undefined },
+  render: () => <IconsExample />,
 };
