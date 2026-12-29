@@ -38,7 +38,12 @@ async function explain(sql: string) {
     headers: { accept: 'application/json', 'content-type': 'application/json' },
     body: JSON.stringify({ query: `EXPLAIN ${sql}` }),
   });
-  return response.ok ? [] : [`${await response.text()}\n${sql}`];
+  if (!response.ok) return [`${await response.text()}\n${sql}`];
+  const { rows } = await response.json();
+  const { plan_type, plan } = rows.at(-1);
+  const planned = plan_type === 'physical_plan';
+  const stoppedAtMadeUpId = plan.startsWith('External error: non valid');
+  return planned || stoppedAtMadeUpId ? [] : [`${plan}\n${sql}`];
 }
 
 afterEach(async () => {
