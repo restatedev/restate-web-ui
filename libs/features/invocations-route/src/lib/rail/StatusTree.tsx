@@ -62,6 +62,7 @@ export function StatusTree({
   selected,
   isLoading,
   isRefreshing,
+  countsKey,
   onChange,
 }: {
   byStatus: PopulationEntry[];
@@ -71,6 +72,7 @@ export function StatusTree({
   selected?: Set<string>;
   isLoading: boolean;
   isRefreshing?: boolean;
+  countsKey?: string;
   onChange: (statuses: string[] | undefined) => void;
 }) {
   const revealed = useRevealedStatuses(byStatus, selected);
@@ -100,6 +102,7 @@ export function StatusTree({
         value={formatCount(value)}
         tone={value === 0 ? 'empty' : tone}
         isLoading={isCountPending}
+        rollKey={countsKey}
       />
     );
   };
