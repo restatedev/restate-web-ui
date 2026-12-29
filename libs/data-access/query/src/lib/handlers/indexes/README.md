@@ -102,8 +102,9 @@ compaction), so no `> 0` filter is needed.
 - `status` is the raw VQueue status (`new`, `scheduled`,
   `started`, `backing-off`, `yielded`, `succeeded`, `failed`, `cancelled`,
   `killed`, …); map to UI statuses with `getInvocationStatusFromVqueue`.
-- Deployment stats only count entries that already have a deployment
-  (assigned once an entry starts running).
+- Deployment stats count entries pinned to a deployment (once they start
+  running). Since 1.8.3 they also count waiting ones under the deployment they
+  asked for (`assignment = 'affinity'`).
 - One VO stats row per `(object, handler, kind, stage, status)` — not per
   object; group by `key, scope` to get objects.
 

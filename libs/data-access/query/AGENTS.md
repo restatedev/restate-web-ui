@@ -4,13 +4,14 @@ The `/query/*` handlers here run in the browser and send SQL to the Restate serv
 
 ## Three kinds of servers
 
-The same SQL can be right on one and wrong or slow on another. Check all three.
+The same SQL can be right on one and wrong or slow on another. Check all of them.
 
-| Server                     | How it differs                                                                       | Check in code                                                         |
-| -------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| 1.8.1                      | Entries have no service or scope, `sys_invocation_status` has no live status         | none of the checks below                                              |
-| 1.8.2 (engine V1, default) | Adds `effective_status`, `stage`, `completed`, `transitioned_at` and entry targets   | `usesInvocationStageColumns`, `usesVqueueTargetColumns`               |
-| 1.8.2 with engine V2       | Adds indexes and `sys_*_stats`; `sys_vqueues` is a view of `sys_vqueue_entry_status` | `usesQueryEngineV2`, `readsInvocationEntryIndexes`, `usesStatsTables` |
+| Server                     | How it differs                                                                           | Check in code                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| 1.8.1                      | Entries have no service or scope, `sys_invocation_status` has no live status             | none of the checks below                                              |
+| 1.8.2 (engine V1, default) | Adds `effective_status`, `stage`, `completed`, `transitioned_at` and entry targets       | `usesInvocationStageColumns`, `usesVqueueTargetColumns`               |
+| 1.8.2 with engine V2       | Adds indexes and `sys_*_stats`; `sys_vqueues` is a view of `sys_vqueue_entry_status`     | `usesQueryEngineV2`, `readsInvocationEntryIndexes`, `usesStatsTables` |
+| 1.8.3 (not released yet)   | Adds affinity: `affinity_deployment_id` on invocations, `affinity_deployment` on entries | `usesInvocationAffinityColumns`, `usesVqueueAffinityColumn`           |
 
 Ask `uiFeatures.ts`, never the version number. Older servers only have to keep working.
 

@@ -57,7 +57,7 @@ test('a deployment lists its running invocation', async ({ page, seed }) => {
   await expect(page.getByRole('tab', { name: 'Invocations 1' })).toBeVisible();
   await expectInvocations(
     page.getByRole('grid', {
-      name: `Invocations pinned to deployment ${seed.deployments.busy}`,
+      name: `Invocations on deployment ${seed.deployments.busy}`,
       exact: true,
     }),
     seed,

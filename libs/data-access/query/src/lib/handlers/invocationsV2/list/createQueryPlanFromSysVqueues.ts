@@ -9,6 +9,7 @@ import {
   INVOCATION_STAGE_COLUMNS_FEATURE,
   VQUEUES_DISABLED_FEATURE,
   VQUEUE_TARGET_COLUMNS_FEATURE,
+  withoutVqueueTargetColumns,
 } from '../../../uiFeatures.js';
 import { isInvocationListFieldAvailableOnTable } from '../invocationListFields.js';
 import { vqueueEntriesTable } from '../../vqueue.js';
@@ -32,11 +33,7 @@ function featuresForSelectedStages(
   if (!readsFinishedEntries || !features?.has(VQUEUE_TARGET_COLUMNS_FEATURE)) {
     return features;
   }
-  return new Set(
-    [...features].filter(
-      (feature) => feature !== VQUEUE_TARGET_COLUMNS_FEATURE,
-    ),
-  );
+  return withoutVqueueTargetColumns(features);
 }
 
 /** Reports whether VQueue entries can satisfy the complete candidate query. */
