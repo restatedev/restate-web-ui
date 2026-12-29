@@ -5,6 +5,7 @@ import type {
 import { describe, expect, it, vi } from 'vitest';
 import { getVirtualObjectInbox } from './getVirtualObjectInbox.js';
 import type { QueryContext } from './shared.js';
+import { testContext } from './testContext.js';
 
 const serviceMetadata = {
   handlers: [
@@ -47,12 +48,12 @@ function contextWith(
   query: QueryContext['query'],
   adminApi: QueryContext['adminApi'] = createAdminApiMock(),
 ) {
-  return {
+  return testContext({
     query,
     adminApi,
     baseUrl: '',
     features: new Set<string>(),
-  } satisfies QueryContext;
+  });
 }
 
 function withoutInboxCountQuery(query: ReturnType<typeof vi.fn>) {

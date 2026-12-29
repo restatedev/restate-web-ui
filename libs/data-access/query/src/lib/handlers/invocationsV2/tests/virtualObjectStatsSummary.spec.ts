@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
-const INDEX_FEATURES = ['indexes_v1', 'track_status_gauges'];
+const INDEX_FEATURES = ['query_engine.stats_tables'];
 
 const OBJECT_FILTERS = [
   {

@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { queryState } from './queryState.js';
-import type { QueryContext } from './shared.js';
+import { testContext } from './testContext.js';
 
 function createContext() {
   const query = vi.fn<
     (sql: string, id: string) => Promise<{ rows: unknown[] }>
   >(async () => ({ rows: [] }));
-  const context = {
+  const context = testContext({
     query,
     features: new Set(),
     baseUrl: '',
-  } as unknown as QueryContext;
+  });
   return {
     context,
     sql: () => query.mock.calls.map(([statement]) => statement.trim()),

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { listDrainedDeployments } from './listDrainedDeployments.js';
-import type { QueryContext } from './shared.js';
+import { testContext } from './testContext.js';
 
 function querySql(query: ReturnType<typeof vi.fn>) {
   return query.mock.calls.map(([sql]) => sql);
@@ -9,10 +9,10 @@ function querySql(query: ReturnType<typeof vi.fn>) {
 describe('listDrainedDeployments', () => {
   it('uses unfinished invocation VQueues to identify active deployments', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [{ id: 'dp_drained' }] });
-    const context = {
+    const context = testContext({
       query,
       features: new Set(),
-    } as unknown as QueryContext;
+    });
 
     const response = await listDrainedDeployments.call(context);
 
@@ -54,10 +54,10 @@ describe('listDrainedDeployments', () => {
       }
       return { rows: [{ id: 'dp_drained' }, { id: 'dp_awaited' }] };
     });
-    const context = {
+    const context = testContext({
       query,
       features: new Set(['sys_invocation.affinity_columns', ...features]),
-    } as unknown as QueryContext;
+    });
     return { query, context };
   }
 

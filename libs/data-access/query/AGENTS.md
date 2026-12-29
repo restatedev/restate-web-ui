@@ -65,8 +65,8 @@ Find the IDs with one narrow query, then read the details by ID. Send separate q
 
 1. Reuse a query if `queryDefinitions.ts` has one. A new or changed query gets its real `shape` and `tables` there.
 2. Escape every value: `quoteSqlString`, `quoteSqlContainsPattern` (a typed `%` or `_` is not a wildcard), `scopeClause`. No scope means `scope IS NULL`, not any scope.
-3. Assert the full SQL in a spec, once per kind of server (the `features` argument of the test harness). A spec doesn't prove that the SQL is right, so do step 4 too.
-4. Run it on real servers: 1.8.1, 1.8.2, and 1.8.2 started with `RESTATE_EXPERIMENTAL_ENABLE_INDEXES=true` and `RESTATE_EXPERIMENTAL_ENABLE_QUERY_ENGINE_V2_DEFAULT=true`. On that last one the header `x-restate-query-engine: v1` or `v2` picks the engine per request. Compare the rows with a plain, slow query that is obviously right. Include calls on their first attempt, calls without a key, caller or scope, and a filter that matches nothing.
+3. Assert the full SQL in a spec, once per kind of server (the `features` argument of the test harness). A spec that answers `query` itself builds its context with `testContext`. Then plan the statements on a server: `EXPLAIN_ON=<admin URL> pnpm vitest run --project node libs/data-access/query` fails on SQL that this server can't plan, and CI does the same on every supported server. It doesn't prove that the rows are right, so do step 4 too.
+4. Run it on real servers: `pnpm dev:server 1.8.1`, `1.8.2` and `1.8.2-engine-v2`. On that last one the header `x-restate-query-engine: v1` or `v2` picks the engine per request. Compare the rows with a plain, slow query that is obviously right. Include calls on their first attempt, calls without a key, caller or scope, and a filter that matches nothing.
 5. Read `EXPLAIN ANALYZE` on many rows: how many rows leave the scan matters more than the time. `/query-stats` in the dev UI shows every query of a page.
 
 The exact plans of the invocation list and counts are in `src/lib/handlers/invocationsV2/README.md`; stats and index tables are in `src/lib/handlers/indexes/README.md`. Update them when a query changes.
