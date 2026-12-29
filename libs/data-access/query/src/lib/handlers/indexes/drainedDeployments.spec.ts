@@ -3,7 +3,7 @@ import { createInvocationV2QueryTestHarness } from '../invocationsV2/tests/testU
 
 const INDEX_HEADERS = {
   'content-type': 'application/json',
-  'x-restate-features': 'indexes_v1,track_status_gauges',
+  'x-restate-features': 'query_engine.stats_tables',
 };
 
 describe('drained deployments', () => {
