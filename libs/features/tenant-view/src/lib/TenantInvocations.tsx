@@ -340,19 +340,18 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
                   search: listSearch.toString(),
                 })}
                 emptyPlaceholder={
-                  <EmptyState
-                    icon={IconName.Invocation}
-                    title={
-                      error
-                        ? 'Couldn’t load invocations'
-                        : 'No invocations found'
-                    }
-                    description={
-                      error
-                        ? undefined
-                        : 'Invocations matching this tenant and your filters will appear here.'
-                    }
-                  />
+                  error ? (
+                    <EmptyState
+                      icon={IconName.TriangleAlert}
+                      intent="danger"
+                      title="Couldn’t load invocations"
+                    />
+                  ) : (
+                    <EmptyState
+                      title="No invocations found"
+                      description="Invocations matching this tenant and your filters will appear here."
+                    />
+                  )
                 }
                 footer={
                   data && (

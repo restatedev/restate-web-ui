@@ -731,7 +731,6 @@ function Component() {
               emptyPlaceholder={
                 <EmptyState
                   onClearFilters={clearFilters}
-                  icon={IconName.Filters}
                   title={
                     selectedPattern ? 'No matching rules' : 'No limit rules'
                   }

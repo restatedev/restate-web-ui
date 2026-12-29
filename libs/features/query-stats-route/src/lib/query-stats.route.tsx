@@ -818,7 +818,6 @@ function Component() {
               ]}
               emptyPlaceholder={
                 <EmptyState
-                  icon={IconName.Gauge}
                   title={
                     stats.length === 0
                       ? 'No queries recorded yet'

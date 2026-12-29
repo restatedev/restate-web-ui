@@ -1,7 +1,9 @@
 import { Button } from '@restate/ui-button';
-import { PropsWithChildren, ReactNode } from 'react';
+import { createContext, PropsWithChildren, ReactNode, use } from 'react';
 import { tv, type Intent } from '@restate/util-styles';
 import { Icon, IconName } from '@restate/ui-icons';
+
+export const EmptyStateGhostRowsContext = createContext<ReactNode>(null);
 
 export type EmptyStateIntent = Exclude<Intent, 'pending'>;
 
@@ -26,7 +28,7 @@ const styles = tv({
     icon: 'h-7 w-7 drop-shadow-md',
     title: 'text-base font-semibold text-primary',
     description:
-      'prose-compact mt-2 text-sm leading-relaxed text-balance text-muted [&>ul]:mx-auto [&>ul]:w-fit',
+      'prose-compact mt-2 max-w-full text-sm leading-relaxed text-balance text-muted [&>ul]:mx-auto [&>ul]:w-fit',
     actions: 'mt-6 flex w-full flex-col items-center gap-4',
   },
   variants: {
@@ -55,8 +57,10 @@ const styles = tv({
     hasIcon: {
       true: { title: 'mt-5' },
     },
+    hasGhostRows: {
+      true: { base: 'pt-4', actions: 'mt-4' },
+    },
   },
-  defaultVariants: { intent: 'neutral' },
 });
 
 export function EmptyState({
@@ -66,11 +70,13 @@ export function EmptyState({
   description,
   icon,
   iconClassName,
-  intent,
+  intent = 'neutral',
   className,
   contentClassName,
   children,
 }: PropsWithChildren<EmptyStateProps>) {
+  const ghostRows = use(EmptyStateGhostRowsContext);
+  const hasGhostRows = Boolean(ghostRows) && intent === 'neutral';
   const {
     base,
     content,
@@ -79,36 +85,41 @@ export function EmptyState({
     title: titleSlot,
     description: descriptionSlot,
     actions,
-  } = styles({ intent });
+  } = styles({ intent, hasGhostRows });
   return (
-    <div className={base({ className })}>
-      <div className={content({ className: contentClassName })}>
-        {icon && (
-          <div className={badge()}>
-            <Icon
-              name={icon}
-              className={iconSlot({ className: iconClassName })}
-            />
-          </div>
-        )}
-        <h2 className={titleSlot({ hasIcon: Boolean(icon) })}>{title}</h2>
-        {description && <div className={descriptionSlot()}>{description}</div>}
-        {(children || onClearFilters) && (
-          <div className={actions()}>
-            {children}
-            {onClearFilters && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={onClearFilters}
-              >
-                {clearLabel}
-              </Button>
-            )}
-          </div>
-        )}
+    <>
+      {hasGhostRows && ghostRows}
+      <div className={base({ className })}>
+        <div className={content({ className: contentClassName })}>
+          {icon && (
+            <div className={badge()}>
+              <Icon
+                name={icon}
+                className={iconSlot({ className: iconClassName })}
+              />
+            </div>
+          )}
+          <h2 className={titleSlot({ hasIcon: Boolean(icon) })}>{title}</h2>
+          {description && (
+            <div className={descriptionSlot()}>{description}</div>
+          )}
+          {(children || onClearFilters) && (
+            <div className={actions()}>
+              {children}
+              {onClearFilters && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={onClearFilters}
+                >
+                  {clearLabel}
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

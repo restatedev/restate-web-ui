@@ -26,7 +26,6 @@ import {
   useFilterBuilder,
   writeFilterClauses,
 } from '@restate/ui-filter-builder';
-import { IconName } from '@restate/ui-icons';
 import { useCallback, useMemo, useRef } from 'react';
 
 import { Form, useSearchParams } from 'react-router';
@@ -325,7 +324,6 @@ function CountersComponent() {
                 <EmptyState
                   onClearFilters={clearFilters}
                   clearLabel="Show all counters"
-                  icon={hasFilters ? IconName.Search : IconName.Gauge}
                   title={emptyTitle}
                   description={emptyDescription}
                 />

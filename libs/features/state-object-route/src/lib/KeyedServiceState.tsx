@@ -83,7 +83,6 @@ export function KeyedServiceState({
         scope={identity.scope}
         emptyPlaceholder={
           <EmptyState
-            icon={IconName.Database}
             title="No state found"
             description={`State stored by this ${resourceName} will appear here.`}
           />

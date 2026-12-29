@@ -100,7 +100,6 @@ export function ServiceHandlersTable({
       }
       emptyPlaceholder={
         <EmptyState
-          icon={IconName.Function}
           title="No handlers"
           description="This service does not expose any handler."
         />

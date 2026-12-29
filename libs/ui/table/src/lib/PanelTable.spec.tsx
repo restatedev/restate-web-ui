@@ -18,6 +18,7 @@ import {
   MenuTrigger,
   Popover,
 } from 'react-aria-components';
+import { EmptyState } from '@restate/ui-empty-state';
 import { vi } from 'vitest';
 import { columnKey } from './keys';
 import { Cell, Row } from './Row';
@@ -2653,6 +2654,72 @@ describe('PanelTable column windowing', () => {
 
     expect(renderedColumns()).toContain(cellText(14));
     expect(renderedColumns()).not.toContain(cellText(15));
+  });
+});
+
+describe('PanelTable without rows', () => {
+  beforeEach(() => {
+    globalThis.ResizeObserver = ResizeObserverMock;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 100,
+    } as DOMRect);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const table = (
+    props: Partial<PanelTableProps<{ id: string }, 'id' | 'size' | 'menu'>>,
+  ) => (
+    <PanelTable
+      aria-label="Items"
+      columns={[
+        { id: 'id', name: 'ID', isRowHeader: true, width: 100 },
+        { id: 'size', name: 'Size', numeric: true, width: 100 },
+        { id: 'menu', name: 'Menu', hideLabel: true, width: 40 },
+      ]}
+      items={[]}
+      renderCell={() => <Cell />}
+      {...props}
+    />
+  );
+  const ghostCells = (container: HTMLElement) =>
+    [...container.querySelectorAll('[data-table-empty] > svg rect')].map(
+      (rect) => ({
+        start: Number(rect.getAttribute('x')),
+        end:
+          Number(rect.getAttribute('x')) + Number(rect.getAttribute('width')),
+      }),
+    );
+
+  it('draws ghost rows that follow the columns above the empty state', () => {
+    const { container } = render(
+      table({ emptyPlaceholder: <EmptyState title="No items yet" /> }),
+    );
+
+    const [name, size, nextRow] = ghostCells(container);
+    expect(screen.getByText('No items yet')).toBeTruthy();
+    expect(size!.end - name!.start).toBe(183);
+    expect(nextRow!.start).toBe(name!.start);
+  });
+
+  it.each([
+    [
+      'the empty state reports a problem',
+      { emptyPlaceholder: <EmptyState title="Failed" intent="danger" /> },
+    ],
+    [
+      'the table has an error',
+      {
+        error: new Error('Unavailable'),
+        emptyPlaceholder: <EmptyState title="No items yet" />,
+      },
+    ],
+  ])('draws no ghost rows when %s', (_, props) => {
+    const { container } = render(table(props));
+    expect(container.querySelector('[data-table-empty]')).toBeTruthy();
+    expect(ghostCells(container)).toEqual([]);
   });
 });
 

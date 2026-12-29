@@ -500,7 +500,6 @@ function Component() {
                       ) : (
                         <EmptyState
                           onClearFilters={clearFilters}
-                          icon={IconName.Database}
                           title="No state found"
                           description={
                             hasActiveFilters

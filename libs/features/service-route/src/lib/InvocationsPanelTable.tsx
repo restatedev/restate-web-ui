@@ -14,7 +14,6 @@ import {
 } from '@restate/features-invocations-route';
 import { useRestateContext } from '@restate/features-restate-context';
 import { EmptyState } from '@restate/ui-empty-state';
-import { IconName } from '@restate/ui-icons';
 import {
   BatchBannerCell,
   Cell,
@@ -173,16 +172,11 @@ export function InvocationsPanelTable({
             <CountsDisagreeEmptyState />
           ) : scan === 'partial' && isMissingMatches ? (
             <EmptyState
-              icon={IconName.Invocation}
               title="No matches in the partial scan"
               description="Choose Complete in the Scan menu to search all invocations."
             />
           ) : (
-            <EmptyState
-              icon={IconName.Invocation}
-              title={emptyTitle}
-              description={emptyDescription}
-            />
+            <EmptyState title={emptyTitle} description={emptyDescription} />
           )
         }
         renderCell={(invocation, column) =>

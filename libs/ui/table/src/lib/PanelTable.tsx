@@ -27,6 +27,7 @@ import type {
   Key,
   SortDescriptor,
 } from 'react-aria-components';
+import { EmptyStateGhostRowsContext } from '@restate/ui-empty-state';
 import { useHeldWhileLoading } from '@restate/ui-loading';
 import {
   SnapshotTimeProvider,
@@ -50,6 +51,7 @@ import { Cell, Row, spacerCellStyles, type RowDataAttributes } from './Row';
 import { Column, TableHeader, TableBody } from './Table';
 import { getNextSortDescriptor } from './sort';
 import { FlatTable } from './window/FlatTable';
+import { GhostRows } from './GhostRows';
 import { WindowedTable } from './WindowedTable';
 import { ScrollEdgeButtons, ScrollEdgeFades } from './ScrollEdges';
 import {
@@ -861,7 +863,24 @@ function PanelTableView<
         numOfColumns={dataTableColumns.length}
         loadingColumns={dataTableColumns}
         numOfRows={numOfRows}
-        emptyPlaceholder={emptyPlaceholder}
+        emptyPlaceholder={
+          <EmptyStateGhostRowsContext
+            value={
+              <GhostRows
+                offset={SPACER_WIDTH}
+                selectionWidth={dataTableSelectionWidth}
+                rowHeight={estimatedRowHeight}
+                columns={columns.map(({ id, numeric, hideLabel }) => ({
+                  width: dataTableColumnWidths.get(columnKey(id)) ?? 0,
+                  numeric,
+                  hideLabel,
+                }))}
+              />
+            }
+          >
+            {emptyPlaceholder}
+          </EmptyStateGhostRowsContext>
+        }
         hasLoadingLeadingCell
         areLoadingRowsHidden={areLoadingRowsHidden}
       >
