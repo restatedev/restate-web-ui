@@ -36,6 +36,7 @@ import {
 } from '@restate/features-vqueue-ui';
 import { Badge } from '@restate/ui-badge';
 import { ChipGroup } from '@restate/ui-chip';
+import { useRestateContext } from '@restate/features-restate-context';
 import { Cell, type PanelTableColumn } from '@restate/ui-table';
 import { TableDate } from '@restate/ui-tooltip';
 import { formatCompactISODuration, formatNumber } from '@restate/util-intl';
@@ -116,6 +117,17 @@ const COLUMNS: PanelTableColumn<VQueueColumn>[] = [
     minWidth: 150,
   },
 ];
+
+const COLUMNS_IN_SCOPE = COLUMNS.map((column) =>
+  column.id === 'scope'
+    ? {
+        ...column,
+        name: 'Limit key',
+        defaultWidth: '1.5fr' as const,
+        minWidth: 120,
+      }
+    : column,
+);
 
 const rowStyles = tv({
   base: 'cursor-default [content-visibility:auto]',
@@ -470,6 +482,7 @@ function renderCell(
   row: VQueueRow,
   column: PanelTableColumn<VQueueColumn>,
   baseUrl: string,
+  pickedScope?: string,
 ) {
   switch (column.id) {
     case 'vqueue':
@@ -516,21 +529,22 @@ function renderCell(
         </Cell>
       );
     }
-    case 'scope':
+    case 'scope': {
+      const scope = row.scope === pickedScope ? undefined : row.scope;
       return (
         <Cell className="min-w-0">
-          {row.scope || row.limit_key ? (
+          {scope || row.limit_key ? (
             <ChipGroup density="tight" className="w-full min-w-0">
               <Scope
-                value={row.scope ?? undefined}
+                value={scope ?? undefined}
                 variant="table"
-                containerClassName="w-fit shrink-0 data-[scope-relationship]:max-w-[45%]"
+                containerClassName="w-fit shrink-0 data-[scope-relationship]:max-w-1/2"
                 relationship={row.limit_key ? 'target' : undefined}
               />
               <LimitKey
                 value={row.limit_key ?? undefined}
                 variant="table"
-                relationship={row.scope ? 'scope' : undefined}
+                relationship={scope ? 'scope' : undefined}
               />
             </ChipGroup>
           ) : (
@@ -538,6 +552,7 @@ function renderCell(
           )}
         </Cell>
       );
+    }
     case 'head':
       return (
         <Cell className="min-w-0">
@@ -578,6 +593,7 @@ export function VQueueTable({
   sortDescriptor?: SortDescriptor;
   onSortChange: (descriptor: SortDescriptor | undefined) => void;
 }) {
+  const { scope: pickedScope } = useRestateContext();
   const pages = useMemo(
     () =>
       vqueues.pages?.map(
@@ -598,7 +614,7 @@ export function VQueueTable({
     <LimitPanelTable
       aria-label="VQueues"
       label="VQueues"
-      columns={COLUMNS}
+      columns={pickedScope ? COLUMNS_IN_SCOPE : COLUMNS}
       pages={pages}
       pagination={vqueues}
       onSortForPagination={
@@ -614,7 +630,9 @@ export function VQueueTable({
       rowClassName={rowStyles()}
       caption={caption}
       emptyPlaceholder={emptyPlaceholder}
-      renderCell={(row, column) => renderCell(row, column, baseUrl)}
+      renderCell={(row, column) =>
+        renderCell(row, column, baseUrl, pickedScope)
+      }
     />
   );
 }

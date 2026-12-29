@@ -21,6 +21,31 @@ describe('ServiceTarget', () => {
     serviceCatalog.clear();
   });
 
+  it.each(['fit', 'tight'] as const)(
+    'hides the scope of a %s target but keeps it in the link',
+    (density) => {
+      renderTarget(
+        <ServiceTarget
+          scope="acme.eu"
+          service="acme.Cart"
+          serviceKey="cart.1"
+          serviceType="VirtualObject"
+          density={density}
+          showScope={false}
+        />,
+      );
+
+      expect(screen.queryByText('acme.eu')).toBeNull();
+      expect(
+        screen
+          .getByRole('link', {
+            name: 'Open Virtual Object acme.Cart / cart.1',
+          })
+          .getAttribute('href'),
+      ).toContain('scope=acme.eu');
+    },
+  );
+
   it('separates a scoped Virtual Object identity from its handler link', () => {
     const { container } = renderTarget(
       <ServiceTarget
@@ -33,7 +58,7 @@ describe('ServiceTarget', () => {
       />,
     );
 
-    expect(screen.getByText('SCOPE')).toBeTruthy();
+    expect(screen.getByText('Scope')).toBeTruthy();
     expect(screen.getByText('tenant-a')).toBeTruthy();
     expect(screen.queryByText('/')).toBeNull();
     expect(

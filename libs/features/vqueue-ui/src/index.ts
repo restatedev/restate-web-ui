@@ -35,12 +35,12 @@ export {
 } from './lib/limitCounterNavigation';
 export {
   Scope,
-  type ScopeLabelVariant,
-  type ScopePresentation,
   type ScopeProps,
   type ScopeRelationship,
   type ScopeVariant,
 } from './lib/Scope';
+export { ScopeMark, type ScopeMarkProps } from './lib/ScopeMark';
+export { TargetDetails, type TargetDetailsProps } from './lib/TargetDetails';
 export { VQueueId, type VQueueIdProps } from './lib/VQueueId';
 export {
   VQueueIdDisplay,

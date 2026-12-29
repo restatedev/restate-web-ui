@@ -339,6 +339,8 @@ function VQueueHeader({
           <Scope
             value={identity.scope}
             relationship={identity.limitKey ? 'target' : undefined}
+            segmentClassName="text-0.5xs"
+            showTooltip
           />
           <LimitKey
             value={identity.limitKey}

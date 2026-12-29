@@ -68,6 +68,7 @@ export interface WorkflowRunTargetProps {
   density?: ChipGroupDensity;
   href?: string;
   serviceHref?: string;
+  showScope?: boolean;
   showService?: boolean;
 }
 
@@ -79,10 +80,11 @@ export function WorkflowRunTarget({
   density,
   href,
   serviceHref,
+  showScope = true,
   showService = true,
 }: WorkflowRunTargetProps) {
   const { service, id, scope } = identity;
-  const hasVisibleScope = Boolean(scope);
+  const hasVisibleScope = showScope && Boolean(scope);
   const resolvedDensity =
     density ?? (variant === 'header' ? 'default' : 'compact');
   const copyText = formatWorkflowRunIdentity(identity);
@@ -116,6 +118,7 @@ export function WorkflowRunTarget({
     <TruncateWithTooltip
       tooltipContent={copyText}
       copyText={copyText}
+      alwaysShow={hasVisibleScope}
       overflowVisible
     >
       <ChipGroup

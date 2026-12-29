@@ -659,6 +659,7 @@ export function VirtualObjectInstances({
                                 <VirtualObjectInstanceTarget
                                   identity={row}
                                   href={rowHref(row)}
+                                  showScope={row.scope !== scope}
                                   showService={showsService}
                                   density="tight"
                                   containerClassName="max-w-full min-w-0"

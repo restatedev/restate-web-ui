@@ -406,7 +406,6 @@
     --raised-text: var(--text-color-tertiary);
     --raised-text-muted: var(--text-color-muted);
     --raised-text-subtle: var(--text-color-subtle);
-    --raised-text-quiet: var(--text-color-tertiary);
     --raised-on-tint-border: var(--border-color-surface);
   }
 

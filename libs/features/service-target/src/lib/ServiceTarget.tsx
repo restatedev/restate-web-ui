@@ -3,7 +3,7 @@ import { useServiceCatalog } from '@restate/data-access-admin-api-hooks';
 import { SERVICE_TYPE_LABELS } from '@restate/features-explainers';
 import { useRestateContext } from '@restate/features-restate-context';
 import { virtualObjectInstanceHref } from '@restate/features-virtual-object-instance';
-import { Scope } from '@restate/features-vqueue-ui';
+import { Scope, ScopeMark, TargetDetails } from '@restate/features-vqueue-ui';
 import { workflowRunHref } from '@restate/features-workflow-run';
 import {
   Chip,
@@ -34,6 +34,7 @@ const styles = tv({
   slots: {
     root: 'inline-flex max-w-full min-w-0 flex-auto items-center align-middle',
     group: 'w-full',
+    scope: 'max-w-none',
     scopeChip:
       'flex-[0_1_auto] [&_[data-chip-root]]:w-full [&>[data-chip]]:w-full',
     serviceChip: 'flex-[0_1_auto] [&>[data-chip-root]]:w-full',
@@ -62,11 +63,12 @@ const styles = tv({
     },
     isHeader: {
       true: {
+        scope: 'text-0.5xs',
         service: 'text-0.5xs',
         key: 'text-tertiary',
         handler: 'text-0.5xs text-tertiary',
         group:
-          'mix-blend-normal! [&>[data-chip]]:mix-blend-tone [&>[data-scope]]:mix-blend-normal! [&>[data-scope]]:[--text-color-tertiary:var(--raised-text-quiet)]',
+          'mix-blend-normal! [&>[data-chip]]:mix-blend-tone [&>[data-scope]]:mix-blend-tone',
       },
       false: {},
     },
@@ -86,7 +88,7 @@ const fitStyles = tv({
     handlerChip: 'min-w-7 flex-[0_1_auto]',
     trailingChip: 'min-w-7 flex-[0_1_auto]',
     scopeIcon:
-      '-ml-[3.5px] size-3 shrink-0 text-subtle @max-[16rem]/chips:mr-[calc(var(--chip-pr)-3.5px)]',
+      '-ml-px @max-[16rem]/chips:mr-[calc(var(--chip-pr)-3.5px)] @max-[16rem]/chips:-ml-[3.5px]',
     scopeValue: '@max-[16rem]/chips:sr-only',
     muted: 'text-muted',
     fitIcon: '-ml-0.5 size-3 shrink-0 text-subtle',
@@ -144,20 +146,13 @@ const flatSegmentStyles = tv({
   },
 });
 
-const tooltipStyles = tv({
-  slots: {
-    root: 'grid max-w-96 min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 py-0.5 text-left',
-    term: 'font-sans font-medium whitespace-nowrap opacity-55',
-    description: 'min-w-0 font-mono break-all',
-  },
-});
-
 export interface ServiceTargetProps {
   scope?: string;
   service: string;
   serviceKey?: string;
   handler?: string;
   serviceType?: ServiceType | 'service' | 'virtual_object' | 'workflow';
+  showScope?: boolean;
   showHandler?: boolean;
   links?: ServiceTargetLinks;
   className?: string;
@@ -280,7 +275,6 @@ function ServiceTargetDetails({
   ServiceTargetProps,
   'scope' | 'service' | 'serviceKey' | 'handler' | 'serviceType'
 >) {
-  const { root: tooltip, term, description } = tooltipStyles();
   const serviceLabel =
     resolvedServiceType === 'Service' ||
     resolvedServiceType === 'VirtualObject' ||
@@ -294,28 +288,14 @@ function ServiceTargetDetails({
         ? 'Object key'
         : 'Service key';
   return (
-    <dl className={tooltip()} data-service-target-tooltip>
-      {Boolean(scope) && (
-        <>
-          <dt className={term()}>Scope</dt>
-          <dd className={description()}>{scope}</dd>
-        </>
-      )}
-      <dt className={term()}>{serviceLabel}</dt>
-      <dd className={description()}>{service}</dd>
-      {typeof serviceKey === 'string' && (
-        <>
-          <dt className={term()}>{keyLabel}</dt>
-          <dd className={description()}>{serviceKey}</dd>
-        </>
-      )}
-      {Boolean(handler) && (
-        <>
-          <dt className={term()}>Handler</dt>
-          <dd className={description()}>{handler}()</dd>
-        </>
-      )}
-    </dl>
+    <TargetDetails
+      items={[
+        { term: 'Scope', description: scope },
+        { term: serviceLabel, description: service },
+        { term: keyLabel, description: serviceKey },
+        { term: 'Handler', description: handler && `${handler}()` },
+      ]}
+    />
   );
 }
 
@@ -326,6 +306,7 @@ export function ServiceTargetContent({
   serviceKey,
   handler,
   serviceType,
+  showScope = true,
   showHandler = true,
   links,
   className,
@@ -344,7 +325,7 @@ export function ServiceTargetContent({
   const resolvedDensity =
     density ?? (variant === 'header' ? 'default' : 'compact');
   const hasServiceKey = typeof serviceKey === 'string';
-  const hasVisibleScope = Boolean(scope);
+  const hasVisibleScope = showScope && Boolean(scope);
   const hasVisibleHandler = showHandler && Boolean(handler);
   const hasTrailingContent = Boolean(children);
   const target = [
@@ -434,7 +415,7 @@ export function ServiceTargetContent({
               link: scopeLink,
               content: (
                 <>
-                  <Icon name={IconName.Scope} className={fit.scopeIcon()} />
+                  <ScopeMark className={fit.scopeIcon()} />
                   <ChipText className={fit.scopeValue()}>{scope}</ChipText>
                 </>
               ),
@@ -570,6 +551,7 @@ export function ServiceTargetContent({
   const {
     root,
     group,
+    scope: scopeStyle,
     scopeChip,
     serviceChip: serviceChipContainer,
     keyChip: keyChipContainer,
@@ -708,7 +690,7 @@ export function ServiceTargetContent({
               containerClassName={scopeChip({
                 className: segmentClassNames?.scope,
               })}
-              segmentClassName="max-w-none"
+              segmentClassName={scopeStyle()}
               relationship="target"
               href={scopeLink?.href}
               aria-label={scopeLink?.ariaLabel}
@@ -725,6 +707,7 @@ export function ServiceTargetContent({
                     isFirst: segment === 'service' && !hasVisibleScope,
                     className: segmentClassNames?.[segment],
                   })}
+                  alwaysShow={hasVisibleScope}
                   overflowVisible
                 >
                   {segmentChip}
@@ -742,6 +725,7 @@ export function ServiceTargetContent({
         tooltipContent={tooltipContent}
         copyText={target}
         containerClassName="min-w-0 flex-auto"
+        alwaysShow={hasVisibleScope}
         overflowVisible
       >
         <ChipGroup
@@ -754,7 +738,7 @@ export function ServiceTargetContent({
               value={scope}
               className={chip({ className: chipClassName })}
               containerClassName={scopeChip()}
-              segmentClassName="max-w-none"
+              segmentClassName={scopeStyle()}
               relationship="target"
               href={scopeLink?.href}
               aria-label={scopeLink?.ariaLabel}

@@ -619,6 +619,7 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                                 <WorkflowRunTarget
                                   identity={toIdentity(row)}
                                   href={rowHref(row)}
+                                  showScope={row.scope !== scope}
                                   showService={showsService}
                                   density="tight"
                                   containerClassName="max-w-full min-w-0"

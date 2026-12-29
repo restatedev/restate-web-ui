@@ -70,6 +70,7 @@ export interface VirtualObjectInstanceTargetProps {
   density?: ChipGroupDensity;
   href?: string;
   serviceHref?: string;
+  showScope?: boolean;
   showService?: boolean;
   showKeyIcon?: boolean;
 }
@@ -82,11 +83,12 @@ export function VirtualObjectInstanceTarget({
   density,
   href,
   serviceHref,
+  showScope = true,
   showService = true,
   showKeyIcon = true,
 }: VirtualObjectInstanceTargetProps) {
   const { service, key, scope } = identity;
-  const hasVisibleScope = Boolean(scope);
+  const hasVisibleScope = showScope && Boolean(scope);
   const resolvedDensity =
     density ?? (variant === 'header' ? 'default' : 'compact');
   const copyText = formatVirtualObjectInstanceIdentity(identity);
@@ -176,6 +178,7 @@ export function VirtualObjectInstanceTarget({
     <TruncateWithTooltip
       tooltipContent={copyText}
       copyText={copyText}
+      alwaysShow={hasVisibleScope}
       overflowVisible
     >
       <ChipGroup
