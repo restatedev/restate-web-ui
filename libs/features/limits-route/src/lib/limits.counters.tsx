@@ -140,12 +140,13 @@ function CountersComponent() {
     );
   }, []);
   const [sortDescriptor, setSortDescriptor] = useTableSort(TABLE_SORT);
+  const pickedFilters = useMemo(
+    () => toLimitCounterFilters(committedCounterFilters),
+    [committedCounterFilters],
+  );
   const filters = useMemo(
-    () => [
-      ...toLimitCounterFilters(committedCounterFilters),
-      ...toScopeFilters(scope),
-    ],
-    [committedCounterFilters, scope],
+    () => [...pickedFilters, ...toScopeFilters(scope)],
+    [pickedFilters, scope],
   );
   const commonRequest = useMemo<ListLimitCountersRequestBody>(
     () => ({
@@ -200,7 +201,7 @@ function CountersComponent() {
     },
     [ruleOptions],
   );
-  const hasFilters = committedCounterFilters.length > 0;
+  const hasFilters = pickedFilters.length > 0;
   const hasFilteredResults = hasFilters || ruleSelection !== ALL_LIMIT_COUNTERS;
   const clearFilters = hasFilteredResults
     ? () => {

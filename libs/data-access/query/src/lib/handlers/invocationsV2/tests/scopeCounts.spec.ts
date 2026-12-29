@@ -6,9 +6,13 @@ const headers = (features: string) => ({
   'x-restate-features': features,
 });
 const TARGET_COLUMNS = headers('sys_vqueues.target_columns');
-const STATS = headers(
+const STATS_WITHOUT_FLAG = headers(
   'sys_vqueues.target_columns,query_engine_v2_default,query_engine.stats_tables',
 );
+const STATS = {
+  ...STATS_WITHOUT_FLAG,
+  'x-restate-ui-features': 'scope_switcher',
+};
 const LEGACY_STATS = headers('track_status_gauges');
 const SCOPE_FILTER = {
   field: 'scope',
@@ -50,6 +54,7 @@ describe('counts of one scope', () => {
     it.each([
       ['without stats tables', TARGET_COLUMNS],
       ['with stats tables that have no scopes', LEGACY_STATS],
+      ['with the scope switcher off', STATS_WITHOUT_FLAG],
     ])('reads VQueue metadata %s', async (_, requestHeaders) => {
       await get('/scopes', requestHeaders);
       expect(sql).toEqual([
@@ -117,11 +122,14 @@ LIMIT 1001`,
       expect(sql.join()).not.toContain('sys_scope_stats');
     });
 
-    it('does not read scope stats on servers that only have the older ones', async () => {
+    it.each([
+      ['on servers that only have the older ones', LEGACY_STATS],
+      ['with the scope switcher off', STATS_WITHOUT_FLAG],
+    ])('does not read scope stats %s', async (_, requestHeaders) => {
       await post(
         '/v2/invocations/summary',
         { filters: [SCOPE_FILTER], mode: { type: 'exact' }, view: 'stages' },
-        LEGACY_STATS,
+        requestHeaders,
       );
       expect(sql.join()).not.toContain('sys_scope_stats');
     });

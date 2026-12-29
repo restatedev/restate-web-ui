@@ -78,11 +78,15 @@ function VQueuesComponent() {
       0,
     );
   }, []);
-  const filters = useMemo(
-    () => [...toVQueueFilters(committedFilters), ...toScopeFilters(scope)],
-    [committedFilters, scope],
+  const pickedFilters = useMemo(
+    () => toVQueueFilters(committedFilters),
+    [committedFilters],
   );
-  const hasFilters = committedFilters.length > 0;
+  const filters = useMemo(
+    () => [...pickedFilters, ...toScopeFilters(scope)],
+    [pickedFilters, scope],
+  );
+  const hasFilters = pickedFilters.length > 0;
   const [sortDescriptor, setSortDescriptor] = useTableSort(
     filters.length > 0 ? FILTERED_TABLE_SORT : TABLE_SORT,
   );

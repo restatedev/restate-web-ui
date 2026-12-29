@@ -67,15 +67,19 @@ export function useIsMetaLoaded(): boolean {
 export function useQueryHandlerFeatures(): Set<string> {
   const features = useFeatures();
   const isIndexesEnabled = useIsFeatureFlagEnabled('FEATURE_INDEXES_V1');
+  const isScopeSwitcherEnabled = useIsFeatureFlagEnabled(
+    'FEATURE_SCOPE_SWITCHER',
+  );
   return useMemo(() => {
     const flags: Partial<Record<FeatureFlag, boolean>> = {
       FEATURE_INDEXES_V1: isIndexesEnabled,
+      FEATURE_SCOPE_SWITCHER: isScopeSwitcherEnabled,
     };
     return withUiFeatures(
       features,
       getEnabledUiFeatures(features, (flag) => Boolean(flags[flag])),
     );
-  }, [features, isIndexesEnabled]);
+  }, [features, isIndexesEnabled, isScopeSwitcherEnabled]);
 }
 
 export function useHealth(options?: HookQueryOptions<'/health', 'get'>) {

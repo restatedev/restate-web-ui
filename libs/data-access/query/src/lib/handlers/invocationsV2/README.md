@@ -293,7 +293,7 @@ the aggregate population.
 | VQueue breakdowns                  | Independent stage-pruned inbox and finished status aggregates from `sys_vqueues`                                                              |
 | VQueue, sampled scope/limit filter | Exact filtered metadata counters; breakdowns use a bounded metadata-ID semi-join, sampled only when entries have target columns (else exact)  |
 | The same on V2, scope `=` or `IN`  | Both breakdowns filter `v.scope` inside the sample, which reads only that scope's partition; exact unless the sample fills                    |
-| One scope with `sys_scope_stats`   | `sys_scope_stats WHERE scope = ? [AND service_name/handler]`, summed by service, handler, stage and status: exact, one partition              |
+| One scope, `usesScopeStats`        | `sys_scope_stats WHERE scope = ? [AND service_name/handler]`, summed by service, handler, stage and status: exact, one partition              |
 | Count-only, VQueue-compatible      | Scalar filtered `COUNT(1)` from `sys_vqueues`: entry filters for live statuses when entries name their target, else a metadata semi-join      |
 | Count-only fallback                | Scalar filtered `COUNT(1)` from `sys_invocation_status`; without the stage columns, joining state only for statuses that require it           |
 | Applied service or other filter    | Filtered `sys_invocation_status`, grouped by service and response-defined bucket; without the stage columns, `LEFT JOIN sys_invocation_state` |
@@ -345,8 +345,9 @@ mutations.
 | Status   | VQueue selected services | Same aggregate with the same service filter as Due                                                                                                                                                                              |
 
 `scope` narrows the status breakdown of selected services, for the Overview of
-one scope. It reads `sys_scope_stats` where the server has it
-(`query_engine.stats_tables`); otherwise it adds `v.scope = ?` next to the
+one scope. It reads `sys_scope_stats` with `usesScopeStats`, that is where the
+server has it (`query_engine.stats_tables`) and `FEATURE_SCOPE_SWITCHER` is on;
+otherwise it adds `v.scope = ?` next to the
 service filter, or `vm.scope = ?` inside the metadata subquery. Without
 `serviceNames`, or with `groupBy: 'due'`, the request is rejected.
 

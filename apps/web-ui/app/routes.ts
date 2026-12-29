@@ -1,9 +1,4 @@
-import {
-  type RouteConfig,
-  route,
-  index,
-  prefix,
-} from '@react-router/dev/routes';
+import { type RouteConfig, route, index } from '@react-router/dev/routes';
 
 const PAGES = [
   ['overview', 'routes/overview.tsx'],
@@ -29,7 +24,7 @@ const PAGES = [
 export default [
   index('routes/_index.tsx'),
   ...PAGES.map(([path, file]) => route(path, file)),
-  ...prefix('scopes/:scope', [
+  route('scopes/:scope', 'routes/scope.tsx', [
     index('routes/_index.tsx', { id: 'scoped/index' }),
     ...PAGES.map(([path, file]) => route(path, file, { id: `scoped/${path}` })),
   ]),

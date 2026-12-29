@@ -507,7 +507,7 @@ describe('/query UI table flags', () => {
         const statements = await handlerSql(
           { indexes: true, query_engine_v2_default: serverEngine === 'v2' },
           scopeSummary,
-          { default_engine: serverEngine, stats_tables: false },
+          { default_engine: serverEngine, stats_tables: true },
           { sys_vqueues: TARGET_COLUMNS },
         );
         const breakdowns = statements.filter((statement) =>
