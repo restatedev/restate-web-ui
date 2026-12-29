@@ -6,6 +6,7 @@ import {
 } from '@restate/data-access-admin-api-spec';
 import { isCompletedInvocationStatus } from '@restate/data-access-admin-api-hooks';
 import { drawBadgedIcon, type TabBadge } from './tabIcon';
+import { useInvocationWhileHidden } from './useInvocationWhileHidden';
 
 const STATUS_BADGES: Record<InvocationStatus, TabBadge> = {
   scheduled: 'waiting',
@@ -52,11 +53,7 @@ function useBadgedIcon(badge: TabBadge | undefined) {
   return icon;
 }
 
-export function InvocationTab({
-  invocation: { status, target },
-}: {
-  invocation: Pick<Invocation, 'status' | 'target'>;
-}) {
+function StatusTab({ status, target }: Pick<Invocation, 'status' | 'target'>) {
   const isLive = !isCompletedInvocationStatus(status);
   const [wasLive, setWasLive] = useState(isLive);
   if (isLive && !wasLive) {
@@ -79,4 +76,15 @@ export function InvocationTab({
         ))}
     </>
   );
+}
+
+export function InvocationTab({
+  invocation,
+  dataUpdatedAt,
+}: {
+  invocation: Pick<Invocation, 'id' | 'status' | 'target'>;
+  dataUpdatedAt: number;
+}) {
+  const latest = useInvocationWhileHidden(invocation, dataUpdatedAt);
+  return latest && <StatusTab status={latest.status} target={latest.target} />;
 }
