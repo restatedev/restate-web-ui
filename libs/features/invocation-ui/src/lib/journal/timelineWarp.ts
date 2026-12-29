@@ -56,16 +56,15 @@ const SIMILAR_RATIO = 1.5;
 const THIN_FROM = 4;
 const THIN_PX = 10;
 const SHORT_FOLD_PX = 40;
-const MIN_FOLD_PX = 24;
+const MIN_FOLD_PX = 18;
 const MIN_FOLD_GAIN_PX = 12;
 const MAX_BREAKS = 10;
 const MIN_ACTIVITY_MS = 1;
-const READABLE_SHARE = 0.05;
-const READABLE_STEP_PX = 4;
+const READABLE_STEP_PX = 16;
 const FOLD_MARGIN_PX = 26;
 const FOLD_NOW_MARGIN_PX = 44;
-const MAX_FOLDS_SHARE = 0.45;
-const MAX_FOLD_MARGINS_SHARE = 0.3;
+const MAX_FOLDS_SHARE = 0.35;
+const MAX_FOLD_MARGINS_SHARE = 0.15;
 
 type Hole = { start: number; end: number; isOpen: boolean };
 type PickedHole = Hole & { isThin: boolean; group?: Hole[] };
@@ -169,8 +168,17 @@ function describeGroup(group: Hole[]): IdleGapGroup {
   };
 }
 
+function getTypicalStep(activity: ActivityInterval[]) {
+  const lengths = activity
+    .map(({ start, end }) => end - start)
+    .filter((length) => length >= MIN_ACTIVITY_MS)
+    .sort((a, b) => a - b);
+  return lengths[lengths.length >> 1] ?? 0;
+}
+
 function pickGaps(
   holes: Hole[],
+  typicalStep: number,
   totalSpan: number,
   referencePx: number,
   widthPx: number,
@@ -194,18 +202,15 @@ function pickGaps(
       0,
     );
   const groups = groupSimilar(holes);
-  const workLength =
-    totalSpan - groups.flat().reduce((sum, hole) => sum + lengthOf(hole), 0);
-  const readableShare = Math.max(
-    READABLE_SHARE,
-    ((groups.flat().length + 1) * READABLE_STEP_PX) / widthPx,
-  );
   const picked: Hole[][] = [];
   let shownLength = totalSpan;
   let breaks = 0;
   for (const group of groups) {
     const isNextWait = group[0]!.isOpen && picked.length > 0;
-    if (!isNextWait && workLength / shownLength >= readableShare) {
+    if (
+      !isNextWait &&
+      (typicalStep / shownLength) * widthPx >= READABLE_STEP_PX
+    ) {
       continue;
     }
     shownLength -= group.reduce((sum, hole) => sum + lengthOf(hole), 0);
@@ -313,6 +318,7 @@ export function buildTimelineWarp({
   const referencePx = Math.max(width, REFERENCE_WIDTH_PX);
   const picked = pickGaps(
     joinRetries(holes, activity),
+    getTypicalStep(activity),
     totalSpan,
     referencePx,
     width,

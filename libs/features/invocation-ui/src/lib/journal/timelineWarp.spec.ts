@@ -138,7 +138,10 @@ describe('buildTimelineWarp', () => {
   it('folds the longest waits first and stops once the steps are readable', () => {
     const openUntil = 23_500 + 20 * MINUTE;
     const warp = buildTimelineWarp({
-      activity: points(0, 500, 13_500, 14_000, 23_000, 23_500),
+      activity: [0, 13_500, 23_000].map((start) => ({
+        start,
+        end: start + 500,
+      })),
       rangeStart: 0,
       openUntil,
       widthPx: 800,
@@ -174,10 +177,10 @@ describe('buildTimelineWarp', () => {
   });
 
   it.each([
-    ['one long pause', [...busy(0, 30), ...busy(70 * SECOND, 30)]],
+    ['one long pause', [...busy(0, 15), ...busy(35 * SECOND, 15)]],
     [
       'a loop of polls',
-      Array.from({ length: 41 }, (_, index) =>
+      Array.from({ length: 10 }, (_, index) =>
         busy(index * 6 * SECOND, 1),
       ).flat(),
     ],
@@ -239,6 +242,20 @@ describe('buildTimelineWarp', () => {
     },
   );
 
+  it('keeps short polls visible when the pause between them doubles', () => {
+    const pauses = [1, 2, 4, 8, 16, 32, 64, 128, 256, 300];
+    const activity: { start: number; end: number }[] = [];
+    let time = 0;
+    for (const pause of pauses) {
+      activity.push({ start: time, end: time + 150 });
+      time += 150 + pause * SECOND;
+    }
+    activity.push({ start: time, end: time + 1_500 });
+    const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 600 });
+    const pollPx = (warp.toTimeline(150) / warp.toTimeline(time + 1_500)) * 600;
+    expect(pollPx).toBeGreaterThan(8);
+  });
+
   it('gives a longer wait a wider fold', () => {
     const { activity, end } = withPauses(2 * MINUTE, 20 * MINUTE, 120 * MINUTE);
     const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });
@@ -253,9 +270,9 @@ describe('buildTimelineWarp', () => {
     const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1000 });
     const widths = breakWidthsPx(warp, end, 1000);
     expect(widths).toHaveLength(8);
-    expect(widths.reduce((sum, width) => sum + width, 0)).toBeCloseTo(450, 0);
+    expect(widths.reduce((sum, width) => sum + width, 0)).toBeCloseTo(350, 0);
     expect(widths).toEqual(widths.toSorted((a, b) => a - b));
-    expect(widths[0]).toBeGreaterThan(24);
+    expect(widths[0]).toBeGreaterThan(18);
   });
 
   it('shows four similar pauses as one thin group', () => {
