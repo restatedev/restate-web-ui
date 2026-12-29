@@ -8,8 +8,10 @@ export type IdleGapKind =
   | 'queued';
 
 export interface IdleGap {
+  id: number;
   start: number;
   end: number;
+  length: number;
   timelineStart: number;
   timelineEnd: number;
   isOpen: boolean;
@@ -42,7 +44,6 @@ export const LINEAR_WARP: TimelineWarp = {
 export interface ActivityInterval {
   start: number;
   end: number;
-  isWaitEdge?: boolean;
   isRetry?: boolean;
 }
 
@@ -51,20 +52,27 @@ const REFERENCE_WIDTH_PX = 1200;
 const FALLBACK_WIDTH_PX = 800;
 const MIN_WORTH_PX = 84;
 const MIN_SAVED_SHARE = 0.25;
-const MAX_BREAKS_SHARE = 0.4;
 const SIMILAR_RATIO = 1.5;
 const THIN_FROM = 4;
 const THIN_PX = 10;
-const MIN_BREAK_PX = 14;
-const JOIN_ISLAND_MS = 100;
+const SHORT_FOLD_PX = 40;
+const MIN_FOLD_PX = 18;
+const MIN_FOLD_GAIN_PX = 12;
 const MAX_BREAKS = 10;
 const MIN_ACTIVITY_MS = 1;
-const MIN_SHARE_OF_LONGEST = 0.01;
+const READABLE_STEP_PX = 16;
+const FOLD_MARGIN_PX = 26;
+const FOLD_NOW_MARGIN_PX = 44;
+const MAX_FOLDS_SHARE = 0.35;
+const MAX_FOLD_MARGINS_SHARE = 0.15;
 
 type Hole = { start: number; end: number; isOpen: boolean };
 type PickedHole = Hole & { isThin: boolean; group?: Hole[] };
 
 const lengthOf = (hole: Hole) => hole.end - hole.start;
+
+const getFoldPx = (hole: Hole) =>
+  Math.max(SHORT_FOLD_PX, 30 + 11 * Math.log10(lengthOf(hole) / 1_000));
 
 function findHoles(
   intervals: ActivityInterval[],
@@ -91,10 +99,7 @@ function findHoles(
   };
 }
 
-function joinHoles(holes: Hole[], activity: ActivityInterval[]) {
-  const steps = activity
-    .filter((interval) => interval.end > interval.start || !interval.isWaitEdge)
-    .sort((a, b) => a.start - b.start);
+function joinRetries(holes: Hole[], activity: ActivityInterval[]) {
   const retryOnly = new Map<number, boolean>();
   for (const interval of activity) {
     retryOnly.set(
@@ -106,7 +111,6 @@ function joinHoles(holes: Hole[], activity: ActivityInterval[]) {
   }
   const startsAtRetry = (hole: Hole) =>
     retryOnly.get(hole.start) === true && lengthOf(hole) >= MIN_GAP_MS;
-  let stepIndex = 0;
   const joined: Hole[] = [];
   for (const hole of holes) {
     const previous = joined.at(-1);
@@ -117,49 +121,18 @@ function joinHoles(holes: Hole[], activity: ActivityInterval[]) {
       startsAtRetry(previous) &&
       startsAtRetry(hole)
     ) {
-      joined[joined.length - 1] = {
-        start: previous.start,
-        end: hole.end,
-        isOpen: false,
-      };
-      continue;
+      joined[joined.length - 1] = { ...previous, end: hole.end };
+    } else {
+      joined.push(hole);
     }
-    if (
-      previous &&
-      retryOnly.get(previous.start) !== true &&
-      hole.start - previous.end <= JOIN_ISLAND_MS
-    ) {
-      while (stepIndex < steps.length && steps[stepIndex]!.end < previous.end) {
-        stepIndex++;
-      }
-      const step = steps[stepIndex];
-      if (!step || step.start > hole.start) {
-        joined[joined.length - 1] = {
-          start: previous.start,
-          end: hole.end,
-          isOpen: hole.isOpen,
-        };
-        continue;
-      }
-    }
-    joined.push(hole);
   }
   return joined;
 }
 
-function getBreakWidthPx(durationMs: number) {
-  return Math.min(
-    100,
-    Math.max(18, 8 + 24 * Math.log10(Math.max(1, durationMs / 1_000))),
-  );
-}
-
 function groupSimilar(holes: Hole[]) {
-  const sorted = holes
+  const candidates = holes
     .filter((hole) => lengthOf(hole) >= MIN_GAP_MS)
     .sort((a, b) => lengthOf(b) - lengthOf(a));
-  const cutoff = sorted[0] ? lengthOf(sorted[0]) * MIN_SHARE_OF_LONGEST : 0;
-  const candidates = sorted.filter((hole) => lengthOf(hole) >= cutoff);
   const groups: Hole[][] = [];
   for (const hole of candidates) {
     if (hole.isOpen) {
@@ -195,59 +168,88 @@ function describeGroup(group: Hole[]): IdleGapGroup {
   };
 }
 
-function getUncappedWidthsPx(gaps: { length: number; isThin: boolean }[]) {
-  const labeled = gaps.filter((gap) => !gap.isThin).length;
-  const countScale = Math.min(1, (2 / Math.max(1, labeled)) ** 0.75);
-  return gaps.map((gap) =>
-    gap.isThin
-      ? THIN_PX
-      : Math.max(MIN_BREAK_PX, getBreakWidthPx(gap.length) * countScale),
-  );
+function getShortStep(activity: ActivityInterval[], openUntil = Infinity) {
+  const lengths = activity
+    .filter(({ end }) => end < openUntil)
+    .map(({ start, end }) => end - start)
+    .filter((length) => length >= MIN_ACTIVITY_MS)
+    .sort((a, b) => a - b);
+  return lengths[(lengths.length - 1) >> 2] ?? 0;
 }
 
 function pickGaps(
   holes: Hole[],
+  shortStep: number,
   totalSpan: number,
   referencePx: number,
   widthPx: number,
 ) {
   const isThinGroup = (group: Hole[]) => group.length >= THIN_FROM;
-  const sumBreaksPx = (groups: Hole[][]) =>
-    getUncappedWidthsPx(
-      groups.flatMap((group) =>
-        group.map((hole) => ({
-          length: lengthOf(hole),
-          isThin: isThinGroup(group),
-        })),
-      ),
-    ).reduce((sum, px) => sum + px, 0);
+  const getMinFoldsShare = (groups: Hole[][]) =>
+    groups.reduce(
+      (sum, group) =>
+        sum +
+        group.length *
+          (isThinGroup(group) ? THIN_PX / referencePx : MIN_FOLD_PX / widthPx),
+      0,
+    );
+  const sumFoldsPx = (groups: Hole[][]) =>
+    groups.reduce(
+      (sum, group) =>
+        sum +
+        (isThinGroup(group)
+          ? group.length * THIN_PX
+          : group.reduce((px, hole) => px + getFoldPx(hole), 0)),
+      0,
+    );
+  const getStepsPx = (groups: Hole[][]) => {
+    const marginsPx =
+      groups.filter((group) => !isThinGroup(group)).flat().length *
+      2 *
+      FOLD_MARGIN_PX;
+    return (
+      widthPx -
+      Math.min(sumFoldsPx(groups), widthPx * MAX_FOLDS_SHARE) -
+      Math.min(marginsPx, widthPx * MAX_FOLD_MARGINS_SHARE)
+    );
+  };
+  const groups = groupSimilar(holes);
   const picked: Hole[][] = [];
+  let shownLength = totalSpan;
   let breaks = 0;
-  for (const group of groupSimilar(holes)) {
+  for (const group of groups) {
+    const isNextWait = group[0]!.isOpen && picked.length > 0;
+    if (
+      !isNextWait &&
+      (shortStep / shownLength) * getStepsPx(picked) >= READABLE_STEP_PX
+    ) {
+      continue;
+    }
+    shownLength -= group.reduce((sum, hole) => sum + lengthOf(hole), 0);
     breaks += isThinGroup(group) ? 1 : group.length;
     if (
       breaks > MAX_BREAKS ||
-      sumBreaksPx([...picked, group]) > referencePx * MAX_BREAKS_SHARE
+      getMinFoldsShare([...picked, group]) > MAX_FOLDS_SHARE
     ) {
       break;
     }
     picked.push(group);
   }
   while (picked.length > 0) {
-    const breaksPx = sumBreaksPx(picked);
+    const foldsPx = sumFoldsPx(picked);
     const hiddenLength = picked
       .flat()
       .reduce((sum, hole) => sum + lengthOf(hole), 0);
     const keptLength = Math.max(1, totalSpan - hiddenLength);
-    const shownBreaksPx = Math.min(breaksPx, widthPx * MAX_BREAKS_SHARE);
-    const shownPxPerMs = (widthPx - shownBreaksPx) / keptLength;
-    const referencePxPerMs = (referencePx - breaksPx) / keptLength;
-    const notWorth = picked.findLastIndex(
-      (group) =>
-        lengthOf(group.at(-1)!) *
-          (isThinGroup(group) ? referencePxPerMs : shownPxPerMs) <
-        MIN_WORTH_PX,
-    );
+    const pxPerMs = (width: number) =>
+      (width - Math.min(foldsPx, width * MAX_FOLDS_SHARE)) / keptLength;
+    const notWorth = picked.findLastIndex((group) => {
+      const shortest = group.at(-1)!;
+      return isThinGroup(group)
+        ? lengthOf(shortest) * pxPerMs(referencePx) < MIN_WORTH_PX
+        : lengthOf(shortest) * pxPerMs(widthPx) <
+            Math.max(MIN_WORTH_PX, getFoldPx(shortest) + MIN_FOLD_GAIN_PX);
+    });
     if (notWorth < 0) {
       break;
     }
@@ -265,13 +267,45 @@ function pickGaps(
     .sort((a, b) => a.start - b.start);
 }
 
-function getBreakWidthsPx(picked: PickedHole[], widthPx: number) {
-  const widthsPx = getUncappedWidthsPx(
-    picked.map((gap) => ({ length: lengthOf(gap), isThin: gap.isThin })),
+function getFoldWidthsPx(picked: PickedHole[], widthPx: number) {
+  const folds = picked.map((gap) => {
+    const minPx = gap.isThin ? 0 : MIN_FOLD_PX;
+    return { minPx, extraPx: (gap.isThin ? THIN_PX : getFoldPx(gap)) - minPx };
+  });
+  const totalMinPx = folds.reduce((sum, { minPx }) => sum + minPx, 0);
+  const totalExtraPx = folds.reduce((sum, { extraPx }) => sum + extraPx, 0);
+  const scale = Math.min(
+    1,
+    Math.max(0, widthPx * MAX_FOLDS_SHARE - totalMinPx) / totalExtraPx,
   );
-  const totalPx = widthsPx.reduce((sum, px) => sum + px, 0);
-  const capScale = Math.min(1, (widthPx * MAX_BREAKS_SHARE) / totalPx);
-  return widthsPx.map((px) => px * capScale);
+  return folds.map(({ minPx, extraPx }) => minPx + extraPx * scale);
+}
+
+function getFoldMarginsPx(
+  picked: PickedHole[],
+  widthPx: number,
+  isExpanded: (gap: { start: number }) => boolean,
+) {
+  const margins = picked.map((gap) =>
+    gap.isThin || isExpanded(gap)
+      ? { before: 0, after: 0 }
+      : {
+          before: FOLD_MARGIN_PX,
+          after: gap.isOpen ? FOLD_NOW_MARGIN_PX : FOLD_MARGIN_PX,
+        },
+  );
+  const totalPx = margins.reduce(
+    (sum, { before, after }) => sum + before + after,
+    0,
+  );
+  const scale = Math.min(
+    1,
+    (widthPx * MAX_FOLD_MARGINS_SHARE) / Math.max(1, totalPx),
+  );
+  return margins.map(({ before, after }) => ({
+    before: before * scale,
+    after: after * scale,
+  }));
 }
 
 export function buildTimelineWarp({
@@ -295,46 +329,64 @@ export function buildTimelineWarp({
   const width = widthPx > 0 ? widthPx : FALLBACK_WIDTH_PX;
   const referencePx = Math.max(width, REFERENCE_WIDTH_PX);
   const picked = pickGaps(
-    joinHoles(holes, activity),
+    joinRetries(holes, activity),
+    getShortStep(activity, openUntil),
     totalSpan,
     referencePx,
     width,
   );
   const hiddenLength = picked.reduce((sum, gap) => sum + lengthOf(gap), 0);
-  const referenceBreaksPx = getBreakWidthsPx(picked, referencePx).reduce(
+  const referenceFoldsPx = getFoldWidthsPx(picked, referencePx).reduce(
     (sum, px) => sum + px,
     0,
   );
   if (
     picked.length === 0 ||
     totalSpan - hiddenLength < MIN_ACTIVITY_MS ||
-    hiddenLength / totalSpan - referenceBreaksPx / referencePx < MIN_SAVED_SHARE
+    hiddenLength / totalSpan - referenceFoldsPx / referencePx < MIN_SAVED_SHARE
   ) {
     return LINEAR_WARP;
   }
   const isExpanded = (gap: { start: number }) =>
     Boolean(expandedGapStarts?.has(gap.start));
-  const breakShares = getBreakWidthsPx(picked, width).map((px, index) =>
+  const breakShares = getFoldWidthsPx(picked, width).map((px, index) =>
     isExpanded(picked[index]!) ? 0 : px / width,
+  );
+  const marginsPx = getFoldMarginsPx(picked, width, isExpanded);
+  const marginShare = marginsPx.reduce(
+    (sum, { before, after }) => sum + (before + after) / width,
+    0,
   );
   const shareSum = breakShares.reduce((sum, share) => sum + share, 0);
   const keptLength =
     totalSpan -
     picked.reduce((sum, gap) => sum + (isExpanded(gap) ? 0 : lengthOf(gap)), 0);
-  const timelineSpan = Math.max(1, keptLength) / (1 - shareSum);
+  const timelineSpan = Math.max(1, keptLength) / (1 - shareSum - marginShare);
+  const msPerPx = timelineSpan / width;
 
   const gaps: IdleGap[] = [];
   let shift = 0;
-  for (const [index, gap] of picked.entries()) {
+  for (const [index, pickedGap] of picked.entries()) {
+    const expanded = isExpanded(pickedGap);
+    const maxMargin = lengthOf(pickedGap) * 0.2;
+    const gap = {
+      ...pickedGap,
+      start:
+        pickedGap.start +
+        Math.min(maxMargin, marginsPx[index]!.before * msPerPx),
+      end:
+        pickedGap.end - Math.min(maxMargin, marginsPx[index]!.after * msPerPx),
+    };
     const realLength = lengthOf(gap);
-    const expanded = isExpanded(gap);
     const breakLength = expanded
       ? realLength
       : Math.min(realLength, timelineSpan * breakShares[index]!);
     const timelineStart = gap.start - shift;
     gaps.push({
+      id: pickedGap.start,
       start: gap.start,
       end: gap.end,
+      length: lengthOf(pickedGap),
       timelineStart,
       timelineEnd: timelineStart + breakLength,
       isOpen: gap.isOpen,

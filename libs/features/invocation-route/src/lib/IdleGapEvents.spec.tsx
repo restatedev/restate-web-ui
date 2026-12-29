@@ -48,8 +48,10 @@ describe('idle time events', () => {
   it('sends the kind and new state when a break is clicked', async () => {
     const toggleGap = vi.fn();
     const gap: IdleGap = {
+      id: 0,
       start: 0,
       end: 5 * MINUTE,
+      length: 5 * MINUTE,
       timelineStart: 0,
       timelineEnd: 100,
       isOpen: false,

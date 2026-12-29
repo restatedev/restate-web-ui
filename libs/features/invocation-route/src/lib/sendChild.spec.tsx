@@ -347,71 +347,43 @@ describe('getSendLabel', () => {
 
 describe('getChildTooltipEntry', () => {
   it('keeps the send entry when the child is unknown', () => {
-    expect(getChildTooltipEntry(send(), undefined, now)).toEqual(send());
+    expect(getChildTooltipEntry(send(), undefined)).toEqual(send());
   });
 
   it("shows a finished child's run as a range", () => {
     expect(
-      getChildTooltipEntry(
-        send(),
-        {
-          status: 'succeeded',
-          createdAt: ms(10),
-          runningAt: ms(11),
-          endAt: ms(13),
-          isOpen: false,
-          label: '2s',
-        },
-        now,
-      ),
+      getChildTooltipEntry(send(), {
+        status: 'succeeded',
+        createdAt: ms(10),
+        runningAt: ms(11),
+        endAt: ms(13),
+        isOpen: false,
+        label: '2s',
+      }),
     ).toMatchObject({ start: at(11), end: at(13), isPending: false });
   });
 
-  it('runs an open child until now', () => {
+  it('leaves an open child without an end', () => {
     expect(
-      getChildTooltipEntry(
-        send(),
-        {
-          status: 'running',
-          createdAt: ms(10),
-          runningAt: ms(11),
-          isOpen: true,
-          label: '9m',
-        },
-        now,
-      ),
-    ).toMatchObject({ start: at(11), end: at(600) });
-  });
-
-  it('never ends before the child started when now lags behind', () => {
-    expect(
-      getChildTooltipEntry(
-        send(),
-        {
-          status: 'running',
-          createdAt: ms(10),
-          runningAt: ms(700),
-          isOpen: true,
-          label: '0ms',
-        },
-        now,
-      ),
-    ).toMatchObject({ start: at(700), end: at(700) });
+      getChildTooltipEntry(send(), {
+        status: 'running',
+        createdAt: ms(10),
+        runningAt: ms(11),
+        isOpen: true,
+        label: '9m',
+      }),
+    ).toMatchObject({ start: at(11), end: undefined, isPending: true });
   });
 
   it('shows when a scheduled child starts', () => {
     expect(
-      getChildTooltipEntry(
-        send(),
-        {
-          status: 'scheduled',
-          createdAt: ms(10),
-          endAt: ms(900),
-          isOpen: true,
-          label: 'in 5m',
-        },
-        now,
-      ),
+      getChildTooltipEntry(send(), {
+        status: 'scheduled',
+        createdAt: ms(10),
+        endAt: ms(900),
+        isOpen: true,
+        label: 'in 5m',
+      }),
     ).toMatchObject({ start: at(900), end: undefined });
   });
 });

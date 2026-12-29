@@ -1,6 +1,4 @@
 import { tv } from '@restate/util-styles';
-import { formatDurations } from '@restate/util-intl';
-import { getDuration } from '@restate/util-snapshot-time';
 import {
   LIVE_TRANSITION_DURATION_MS,
   useTimelineEngineContext,
@@ -10,6 +8,7 @@ import { DateTooltip } from '@restate/ui-tooltip';
 import { useJournalTimelineContext } from '@restate/features-invocation-ui';
 import { useContainerWidth } from './useContainerWidth';
 import { IdleGapLabels, useIdleGapLabelLayout } from './IdleGapBreaks';
+import { getTickLabels } from './tickLabels';
 import { CSSProperties } from 'react';
 
 const intervalBoundaryStyles = tv({
@@ -17,7 +16,7 @@ const intervalBoundaryStyles = tv({
 });
 
 const intervalLabelStyles = tv({
-  base: 'pointer-events-none absolute top-0 right-0 pt-0 pr-0.5 text-right font-sans text-2xs whitespace-nowrap text-muted',
+  base: 'pointer-events-none absolute top-0 right-0 pt-[3px] pr-0.5 text-right font-sans text-2xs whitespace-nowrap text-muted',
 });
 
 const tickContainerStyles = tv({
@@ -82,18 +81,9 @@ const nowMarkerStyles = tv({
   },
 });
 
-const TICK_LABEL_WIDTH_PX = 64;
+const FOLD_EDGE_PX = 8;
 
-function formatTickOffset(offsetMs: number, intervalMs: number) {
-  const rounded = Math.round(offsetMs);
-  if (intervalMs >= 1000 || rounded < 60_000) {
-    return formatDurations(getDuration(rounded));
-  }
-  const wholeMinutes = Math.floor(rounded / 60_000) * 60_000;
-  const decimals = intervalMs >= 100 ? 1 : intervalMs >= 10 ? 2 : 3;
-  const seconds = ((rounded - wholeMinutes) / 1000).toFixed(decimals);
-  return `${formatDurations(getDuration(wholeMinutes))} ${seconds}s`;
-}
+const estimateTickLabelWidth = (text: string) => text.length * 5.5 + 6;
 
 export function Units({
   className,
@@ -134,6 +124,28 @@ export function Units({
     targetIntervalMs: engine.tickInterval,
     mode: engine.mode,
     transitionDurationMs,
+  });
+
+  const visibleFolds = warp.gaps.filter(
+    (gap) => !gap.isExpanded && gap.timelineEnd >= engine.viewportStart,
+  );
+  const tickLabels = getTickLabels({
+    ticks: segments.flatMap((segment) =>
+      segment.labelBoundaryMs === null ||
+      (mergeTransition !== null && segment.gridIndex % 2 === 0)
+        ? []
+        : [{ key: segment.key, time: start + segment.labelBoundaryMs }],
+    ),
+    folds: visibleFolds,
+    intervalMs: engine.tickInterval,
+    toOffset: (time) => warp.toTime(time) - start,
+    isFree: (time, text) => {
+      const right = gapLabels.toPx(time);
+      return !gapLabels.overlapsLabel(
+        right - estimateTickLabelWidth(text),
+        right,
+      );
+    },
   });
 
   const clampedNowMs = Math.max(start, Math.min(nowMs, end));
@@ -204,22 +216,18 @@ export function Units({
                 mergeTransition === null
                   ? segment.isEven
                   : segment.mergedIsEven;
+              const boundaryPx = gapLabels.toPx(
+                start + (segment.labelBoundaryMs ?? 0),
+              );
+              const isBoundaryAtFold = visibleFolds.some(
+                (fold) =>
+                  boundaryPx >=
+                    gapLabels.toPx(fold.timelineStart) - FOLD_EDGE_PX &&
+                  boundaryPx <= gapLabels.toPx(fold.timelineEnd) + FOLD_EDGE_PX,
+              );
               const shouldShowBoundary =
-                mergeTransition === null || !isLeftSlot;
-              const labelTime =
-                segment.labelBoundaryMs === null
-                  ? null
-                  : start + segment.labelBoundaryMs;
-              const labelPx =
-                labelTime === null ? null : gapLabels.toPx(labelTime);
-              const isLabelInGap =
-                labelPx !== null &&
-                gapLabels.overlapsLabel(labelPx - TICK_LABEL_WIDTH_PX, labelPx);
-              const shouldShowLabel =
-                segment.labelBoundaryMs !== null &&
-                !isLabelInGap &&
-                (mergeTransition === null || !isLeftSlot);
-              const labelBoundaryMs = segment.labelBoundaryMs;
+                !isBoundaryAtFold && (mergeTransition === null || !isLeftSlot);
+              const tickLabel = tickLabels.get(segment.key);
 
               return (
                 <div
@@ -245,14 +253,8 @@ export function Units({
                   {shouldShowBoundary && (
                     <div className={intervalBoundaryStyles()} />
                   )}
-                  {shouldShowLabel && labelBoundaryMs !== null && (
-                    <div className={intervalLabelStyles()}>
-                      +
-                      {formatTickOffset(
-                        warp.toTime(start + labelBoundaryMs) - start,
-                        engine.tickInterval,
-                      )}
-                    </div>
+                  {tickLabel && (
+                    <div className={intervalLabelStyles()}>{tickLabel}</div>
                   )}
                 </div>
               );

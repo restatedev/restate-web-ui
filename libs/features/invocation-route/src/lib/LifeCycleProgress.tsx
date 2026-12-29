@@ -44,6 +44,7 @@ export function LifeCycleProgress({
               invocation={invocation}
               entry={entry}
               showDuration={false}
+              isSummary
               className="*:h-3.5"
             />
           </div>
