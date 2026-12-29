@@ -1,9 +1,7 @@
 import ky, { HTTPError, NetworkError, TimeoutError } from 'ky';
 import type { QueryId } from '../queryDefinitions.js';
-import { RESTATE_FEATURES_HEADER } from '../getFeatures.js';
 import {
   INVOCATION_AFFINITY_COLUMNS,
-  UI_FEATURES_HEADER,
   usesInvocationAffinityColumns,
 } from '../uiFeatures.js';
 import {
@@ -131,6 +129,11 @@ export type QueryContext = {
   features: Set<string>;
 };
 
+export interface UiQuery<Args, Data> {
+  key: string;
+  fn: (context: QueryContext, args: Args) => Promise<Data>;
+}
+
 export function scopeClause(explicitScope?: string): string {
   if (explicitScope !== undefined) {
     return ` AND scope = ${quoteSqlString(explicitScope)}`;
@@ -142,7 +145,7 @@ export function scopeClause(explicitScope?: string): string {
 // fetch rejects with a TypeError when the request never got a response, so one
 // that ky didn't recognize as a network error still is one. Other failures (an
 // unparsable body) carry no request context, so append the real downstream
-// call and the /query proxy reports what actually failed.
+// call and toQueryError reports what actually failed.
 function withRequestContext(method: string, url: string) {
   return (error: unknown): never => {
     if (error instanceof TypeError) {
@@ -246,10 +249,6 @@ export function createQueryContext(
   features: Set<string>,
   signal?: AbortSignal,
 ): QueryContext {
-  const downstreamHeaders = new Headers(headers);
-  downstreamHeaders.delete(RESTATE_FEATURES_HEADER);
-  downstreamHeaders.delete(UI_FEATURES_HEADER);
-
   return {
     query: (sql: string, id: QueryId) => {
       const page = getCurrentQueryPage();
@@ -268,7 +267,7 @@ export function createQueryContext(
         });
       return queryFetcher(sql, id, {
         baseUrl,
-        headers: downstreamHeaders,
+        headers,
         signal,
       }).then(
         ({ result, response }) => {
@@ -290,7 +289,7 @@ export function createQueryContext(
     ) =>
       adminApiFetcher<T>(path, {
         baseUrl,
-        headers: downstreamHeaders,
+        headers,
         method: options?.method,
         json: options?.json,
         signal,

@@ -1,19 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
-const headers = (features: string) => ({
-  'content-type': 'application/json',
-  'x-restate-features': features,
-});
-const TARGET_COLUMNS = headers('sys_vqueues.target_columns');
-const STATS_WITHOUT_FLAG = headers(
-  'sys_vqueues.target_columns,query_engine_v2_default,query_engine.stats_tables',
-);
-const STATS = {
-  ...STATS_WITHOUT_FLAG,
-  'x-restate-ui-features': 'scope_switcher',
-};
-const LEGACY_STATS = headers('track_status_gauges');
+const TARGET_COLUMNS = ['sys_vqueues.target_columns'];
+const STATS_WITHOUT_FLAG = [
+  ...TARGET_COLUMNS,
+  'query_engine_v2_default',
+  'query_engine.stats_tables',
+];
+const STATS = [...STATS_WITHOUT_FLAG, 'ui:scope_switcher'];
+const LEGACY_STATS = ['track_status_gauges'];
 const SCOPE_FILTER = {
   field: 'scope',
   type: 'STRING',
@@ -55,8 +50,8 @@ describe('counts of one scope', () => {
       ['without stats tables', TARGET_COLUMNS],
       ['with stats tables that have no scopes', LEGACY_STATS],
       ['with the scope switcher off', STATS_WITHOUT_FLAG],
-    ])('reads VQueue metadata %s', async (_, requestHeaders) => {
-      await get('/scopes', requestHeaders);
+    ])('reads VQueue metadata %s', async (_, features) => {
+      await get('/scopes', features);
       expect(sql).toEqual([
         `SELECT scope, SUM(num_inbox) + SUM(num_running) + SUM(num_suspended) + SUM(num_paused) AS not_completed
 FROM sys_vqueue_meta
@@ -86,7 +81,6 @@ LIMIT 1001`,
         {
           service_name: 'acme.Cart',
           handler: 'add',
-          kind: 'invocation',
           stage: 'running',
           status: 'started',
           num_entries: 3,
@@ -100,10 +94,11 @@ LIMIT 1001`,
 
       expect(sql).toMatchInlineSnapshot(`
         [
-          "SELECT service_name, handler, kind, stage, status, SUM(num_entries) AS num_entries
+          "SELECT service_name, handler, stage, status, SUM(num_entries) AS num_entries
         FROM sys_scope_stats
         WHERE scope = 'acme.eu''1'
-        GROUP BY service_name, handler, kind, stage, status",
+          AND kind = 'invocation'
+        GROUP BY service_name, handler, stage, status",
         ]
       `);
       expect(await response.json()).toMatchObject({ total: 3 });
@@ -125,11 +120,11 @@ LIMIT 1001`,
     it.each([
       ['on servers that only have the older ones', LEGACY_STATS],
       ['with the scope switcher off', STATS_WITHOUT_FLAG],
-    ])('does not read scope stats %s', async (_, requestHeaders) => {
+    ])('does not read scope stats %s', async (_, features) => {
       await post(
         '/v2/invocations/summary',
         { filters: [SCOPE_FILTER], mode: { type: 'exact' }, view: 'stages' },
-        requestHeaders,
+        features,
       );
       expect(sql.join()).not.toContain('sys_scope_stats');
     });
@@ -222,6 +217,7 @@ LIMIT 1001`,
         FROM sys_scope_stats
         WHERE scope = 'acme.eu''1'
           AND service_name IN ('acme.Cart')
+          AND kind = 'invocation'
         GROUP BY stage, status",
         ]
       `);

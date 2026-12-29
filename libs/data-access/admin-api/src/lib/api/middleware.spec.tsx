@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
+import { RestateError } from '@restate/util-errors';
 import { setQueryClient } from '@restate/util-react-query';
 import { setFeatureFlag, setQueryEngine } from '@restate/util-feature-flag';
 import { SERVER_COLUMNS_QUERY } from '@restate/data-access-query';
@@ -134,6 +135,48 @@ describe('/query origin headers', () => {
     );
     expect(sqlRequest?.headers.get('X-Restate-Query-Engine')).toBe('v2');
     expect(versionRequest?.headers.has('X-Restate-Query-Engine')).toBe(false);
+  });
+});
+
+describe('/query/* errors', () => {
+  beforeEach(() => setQueryClient(new QueryClient()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  const pausedError = (sqlResponse: Response) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) =>
+        new URL(request.url).searchParams.get('name') ===
+        'invocations/paused-error'
+          ? sqlResponse
+          : Response.json({ version: '1.8.2', rows: [] }),
+      ),
+    );
+    return client.GET('/query/invocations/{invocationId}/paused-error', {
+      baseUrl: 'https://restate.test',
+      params: { path: { invocationId: 'inv_1' } },
+    });
+  };
+
+  it('keeps the status and code of a failed SQL query', async () => {
+    const failure = pausedError(
+      Response.json(
+        { message: 'Too many queries', restate_code: 'RT0001' },
+        { status: 429 },
+      ),
+    );
+    await expect(failure).rejects.toBeInstanceOf(RestateError);
+    await expect(failure).rejects.toMatchObject({
+      message: 'Too many queries',
+      restateCode: 'RT0001',
+      status: 429,
+    });
+  });
+
+  it('throws when the handler answers with an error', async () => {
+    await expect(
+      pausedError(Response.json({ rows: [] })),
+    ).rejects.toMatchObject({ status: 404 });
   });
 });
 

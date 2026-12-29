@@ -11,15 +11,6 @@ const V2_FEATURES = [
   'query_engine_v2_default',
   'query_engine.stats_tables',
 ];
-const headers = (features: string[]) => ({
-  'content-type': 'application/json',
-  'x-restate-features': features.join(','),
-});
-const V1_HEADERS = headers(V1_FEATURES);
-const V2_HEADERS = headers(V2_FEATURES);
-const V2_WITHOUT_STATS_HEADERS = headers(
-  V2_FEATURES.filter((feature) => feature !== 'query_engine.stats_tables'),
-);
 const CREATED_SORT = { field: 'created_at', order: 'DESC' };
 const filter = (field: string, value: string) => ({
   field,
@@ -50,7 +41,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
         filters: [services(['Lab']), statuses(['suspended'])],
         sort: CREATED_SORT,
       },
-      V1_HEADERS,
+      V1_FEATURES,
     );
 
     expect(response.status).toBe(200);
@@ -75,7 +66,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
         filters: [filter('scope', 'acme'), statuses(['new'])],
         sort: CREATED_SORT,
       },
-      V1_HEADERS,
+      V1_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -100,7 +91,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
         filters: [filter('limit_key', 'eu/team-a'), statuses(['new'])],
         sort: CREATED_SORT,
       },
-      V1_HEADERS,
+      V1_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -124,7 +115,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
         filters: [filter('limit_key', 'eu/team-a'), statuses(['new'])],
         sort: CREATED_SORT,
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -149,7 +140,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
         filters: [filter('target_handler_name', 'run'), statuses(['paused'])],
         sort: CREATED_SORT,
       },
-      V1_HEADERS,
+      V1_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -173,7 +164,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
         filters: [filter('target_handler_name', 'run'), statuses(['paused'])],
         sort: CREATED_SORT,
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -198,7 +189,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
         sort: CREATED_SORT,
         mode: { type: 'sampled', sampleSize: 1000 },
       },
-      V1_HEADERS,
+      V1_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -231,7 +222,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
         view: 'count',
         filters: [services(['Lab']), statuses(['running'])],
       },
-      V1_HEADERS,
+      V1_FEATURES,
     );
 
     expect(await response.json()).toMatchObject({ isPartial: false });
@@ -254,7 +245,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
         filters: [filter('limit_key', 'tenant-1'), statuses(['running'])],
         mode: { type: 'sampled', sampleSize: 1000 },
       },
-      V1_HEADERS,
+      V1_FEATURES,
     );
 
     expect(await response.json()).toMatchObject({
@@ -296,7 +287,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
         filters: [filter('limit_key', 'tenant-1'), statuses(['running'])],
         mode: { type: 'sampled', sampleSize: 1000 },
       },
-      V1_HEADERS,
+      V1_FEATURES,
     );
 
     expect(await response.json()).toMatchObject({
@@ -335,12 +326,12 @@ describe('VQueue queries on servers whose entries name their target', () => {
     const due = await post(
       '/v2/invocations/inbox',
       { groupBy: 'due', serviceNames: ['Lab'] },
-      V1_HEADERS,
+      V1_FEATURES,
     );
     const status = await post(
       '/v2/invocations/inbox',
       { groupBy: 'status', serviceNames: ['Lab'] },
-      V1_HEADERS,
+      V1_FEATURES,
     );
 
     expect(await due.json()).toMatchObject({ isPartial: false });
@@ -379,7 +370,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
     await post(
       '/v2/invocations',
       { filters: [services(['Lab'])], sort: CREATED_SORT },
-      V2_HEADERS,
+      V2_FEATURES,
     );
     await post(
       '/v2/invocations',
@@ -387,12 +378,12 @@ describe('VQueue queries on servers whose entries name their target', () => {
         filters: [services(['Lab']), statuses(['running', 'succeeded'])],
         sort: CREATED_SORT,
       },
-      V1_HEADERS,
+      V1_FEATURES,
     );
     await post(
       '/v2/invocations/summary',
       { view: 'count', filters: [services(['Lab']), statuses(['succeeded'])] },
-      V1_HEADERS,
+      V1_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -444,7 +435,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
         filters: [services(['Lab']), statuses(['running', 'succeeded'])],
         sort: CREATED_SORT,
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
     await post(
       '/v2/invocations/summary',
@@ -452,7 +443,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
         view: 'count',
         filters: [services(['Lab']), statuses(['running', 'succeeded'])],
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
     await post(
       '/v2/invocations',
@@ -460,7 +451,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
         filters: [filter('idempotency_key', 'order-1'), statuses(['ready'])],
         sort: CREATED_SORT,
       },
-      V2_HEADERS,
+      V2_FEATURES,
     );
 
     expect(sql).toMatchInlineSnapshot(`
@@ -491,42 +482,38 @@ describe('VQueue queries on servers whose entries name their target', () => {
   it('scans for filters that match few finished rows instead of walking the V2 index', async () => {
     const orderBy = async (
       filters: Record<string, unknown>[],
-      requestHeaders: Record<string, string>,
+      features: string[],
     ) => {
       sql.length = 0;
-      await post(
-        '/v2/invocations',
-        { filters, sort: CREATED_SORT },
-        requestHeaders,
-      );
+      await post('/v2/invocations', { filters, sort: CREATED_SORT }, features);
       return sql[0]?.match(/ORDER BY .*/)?.[0];
     };
     const key = filter('idempotency_key', 'order-1');
     const byScan = 'ORDER BY CAST(ss.created_at AS BIGINT) DESC NULLS LAST';
     const byIndex = 'ORDER BY ss.created_at DESC NULLS LAST';
 
-    expect(await orderBy([key], V2_HEADERS)).toBe(byScan);
-    expect(await orderBy([filter('invoked_by_id', 'inv_1')], V2_HEADERS)).toBe(
+    expect(await orderBy([key], V2_FEATURES)).toBe(byScan);
+    expect(await orderBy([filter('invoked_by_id', 'inv_1')], V2_FEATURES)).toBe(
       byScan,
     );
     expect(
-      await orderBy([key, statuses(['running', 'failed'])], V2_HEADERS),
+      await orderBy([key, statuses(['running', 'failed'])], V2_FEATURES),
     ).toBe(byScan);
-    expect(await orderBy([key, statuses(['running'])], V2_HEADERS)).toBe(
+    expect(await orderBy([key, statuses(['running'])], V2_FEATURES)).toBe(
       byIndex,
     );
-    expect(await orderBy([key], V1_HEADERS)).toBe(byIndex);
+    expect(await orderBy([key], V1_FEATURES)).toBe(byIndex);
     expect(
       await orderBy(
         [{ ...key, operation: 'IS NOT NULL', value: undefined }],
-        V2_HEADERS,
+        V2_FEATURES,
       ),
     ).toBe(byIndex);
   });
 
   const scopedSummary = async (
     scopeFilter: Record<string, unknown>,
-    requestHeaders: Record<string, string>,
+    features: string[],
   ) => {
     const response = await post(
       '/v2/invocations/summary',
@@ -534,7 +521,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
         filters: [scopeFilter],
         mode: { type: 'sampled', sampleSize: 10 },
       },
-      requestHeaders,
+      features,
     );
     const summary = (await response.json()) as {
       stageBuckets: { key: string; breakdownIsPartial: boolean }[];
@@ -545,7 +532,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
   };
 
   it('keeps scoped summary breakdowns on queue metadata on V1', async () => {
-    expect(await scopedSummary(filter('scope', 'acme'), V1_HEADERS)).toEqual([
+    expect(await scopedSummary(filter('scope', 'acme'), V1_FEATURES)).toEqual([
       ['inbox', true],
       ['finished', true],
     ]);
@@ -593,10 +580,8 @@ describe('VQueue queries on servers whose entries name their target', () => {
     `);
   });
 
-  it('samples one scope’s entries inside its partition on V2 without stats', async () => {
-    expect(
-      await scopedSummary(filter('scope', 'acme'), V2_WITHOUT_STATS_HEADERS),
-    ).toEqual([
+  it('samples one scope’s entries inside its partition on V2', async () => {
+    expect(await scopedSummary(filter('scope', 'acme'), V2_FEATURES)).toEqual([
       ['inbox', false],
       ['finished', false],
     ]);
@@ -636,7 +621,7 @@ describe('VQueue queries on servers whose entries name their target', () => {
     expect(
       await scopedSummary(
         { field: 'scope', type: 'STRING', operation: 'CONTAINS', value: 'ac' },
-        V2_HEADERS,
+        V2_FEATURES,
       ),
     ).toEqual([
       ['inbox', true],

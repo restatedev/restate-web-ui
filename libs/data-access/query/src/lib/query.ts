@@ -1,11 +1,9 @@
-import { HTTPError, NetworkError, TimeoutError } from 'ky';
 import type {
   FilterItem,
   BatchInvocationsRequestBody,
   components,
   VqueueEntryStage,
 } from '@restate/data-access-admin-api-spec';
-import { UI_ERROR_CODES } from '@restate/util-errors';
 import {
   createContextKey,
   createRouter,
@@ -13,9 +11,7 @@ import {
 } from '@remix-run/fetch-router';
 import { createRoutes } from '@remix-run/fetch-router/routes';
 import {
-  QUERY_HANDLER_DOWNSTREAM_TIMEOUT_LABEL,
   type QueryContext,
-  createQueryContext,
   listInvocationsV2,
   type ListInvocationsV2Args,
   summaryInvocationsV2,
@@ -29,7 +25,6 @@ import {
   waitingInvocationsV2,
   attentionInvocationsV2,
   getInvocation,
-  getInvocationJournalV2,
   getJournalEntryPayloads,
   getJournalEntryMetadata,
   getState,
@@ -68,7 +63,7 @@ import {
   getWorkflowRun,
   getWorkflowRunStats,
 } from './handlers/index.js';
-import { getFeatures } from './getFeatures.js';
+import { toQueryError } from './queryErrors.js';
 
 type BoundHandlers = {
   listInvocationsV2: (args: ListInvocationsV2Args) => Promise<Response>;
@@ -104,10 +99,6 @@ type BoundHandlers = {
   getJournalEntryMetadata: (
     invocationId: string,
     entryIndex: number,
-  ) => Promise<Response>;
-  getInvocationJournalV2: (
-    invocationId: string,
-    withVqueueSnapshot?: boolean,
   ) => Promise<Response>;
   getState: (
     service: string,
@@ -215,7 +206,6 @@ function bindHandlers(context: QueryContext): BoundHandlers {
     getInvocation: getInvocation.bind(context),
     getJournalEntryPayloads: getJournalEntryPayloads.bind(context),
     getJournalEntryMetadata: getJournalEntryMetadata.bind(context),
-    getInvocationJournalV2: getInvocationJournalV2.bind(context),
     getState: (service, key, stateKeys) =>
       getState.call(context, service, key, undefined, stateKeys),
     queryState: (service, args) => queryState.call(context, service, args),
@@ -247,61 +237,18 @@ function bindHandlers(context: QueryContext): BoundHandlers {
 }
 
 const handlersKey = createContextKey<BoundHandlers>();
+const queryContexts = new WeakMap<Request, QueryContext>();
 
 const handlersMiddleware: Middleware<{
   key: typeof handlersKey;
   value: BoundHandlers;
 }> = (ctx, next) => {
-  const baseUrl = `${ctx.url.protocol}//${ctx.url.host}`;
-  const features = getFeatures(ctx.headers);
-  const queryContext = createQueryContext(
-    baseUrl,
-    ctx.headers,
-    features,
-    ctx.request.signal,
-  );
-  const handlers = bindHandlers(queryContext);
-  ctx.set(handlersKey, handlers);
+  const queryContext = queryContexts.get(ctx.request);
+  if (queryContext) {
+    ctx.set(handlersKey, bindHandlers(queryContext));
+  }
   return next();
 };
-
-function extractErrorPayload(data: unknown): {
-  message?: string;
-  code?: string;
-} {
-  if (typeof data === 'string') {
-    return { message: data.trim() || undefined };
-  }
-  if (data && typeof data === 'object') {
-    const { message, error, restate_code } = data as {
-      message?: unknown;
-      error?: unknown;
-      restate_code?: unknown;
-    };
-    const nestedError =
-      error && typeof error === 'object'
-        ? (error as { message?: unknown }).message
-        : error;
-    const detail = message ?? nestedError;
-    const code =
-      typeof restate_code === 'string' && restate_code
-        ? restate_code
-        : undefined;
-    if (typeof detail === 'string' && detail.trim()) {
-      return { message: detail.trim(), code };
-    }
-    // JSON we don't recognize — surface it raw rather than swallow it.
-    return { message: JSON.stringify(data), code };
-  }
-  return {};
-}
-
-function errorResponse(status: number, message: string, code?: string) {
-  return Response.json(
-    { message, ...(code && { restate_code: code }) },
-    { status },
-  );
-}
 
 // Service names, keys, workflow IDs and scopes can contain dots, so capture them
 // with `*param`. `:param` stops at a dot: the request fails with 501 or matches
@@ -361,7 +308,6 @@ export const routes = createRoutes('/query', {
     },
     waiting: { method: 'POST', pattern: '/v2/invocations/waiting' },
     attention: { method: 'POST', pattern: '/v2/invocations/attention' },
-    get: { method: 'GET', pattern: '/v2/invocations/:invocationId' },
   },
   virtualObjects: {
     instances: { method: 'POST', pattern: '/virtual-objects' },
@@ -557,13 +503,6 @@ router.map(routes.invocationsV2, {
       const { attentionInvocationsV2 } = ctx.get(handlersKey);
       return attentionInvocationsV2();
     },
-    async get(ctx) {
-      const { getInvocationJournalV2 } = ctx.get(handlersKey);
-      return getInvocationJournalV2(
-        ctx.params.invocationId,
-        ctx.url.searchParams.get('vqueueSnapshot') !== 'false',
-      );
-    },
   },
 });
 
@@ -756,44 +695,9 @@ router.map(routes.limits.rules, {
   },
 });
 
-async function queryHandler(req: Request) {
-  return router.fetch(req);
-}
-
-export async function query(req: Request) {
-  return queryHandler(req).catch((error) => {
-    if (error instanceof HTTPError) {
-      const { message, code } = extractErrorPayload(error.data);
-      const sentNoMessage =
-        typeof error.data === 'string' ||
-        !error.response.headers.get('content-type')?.includes('json') ||
-        error.response.headers.get('content-length') === '0';
-      return errorResponse(
-        error.response.status,
-        message ||
-          `${sentNoMessage ? 'The server sent no error message' : 'Could not read the error message in the response'}: ${error.request.method} ${error.request.url}`,
-        code,
-      );
-    } else if (error instanceof DOMException && error.name === 'AbortError') {
-      throw error;
-    } else if (error instanceof TimeoutError) {
-      // ky's message is "Request timed out: <method> <url>"; add the threshold.
-      return errorResponse(
-        504,
-        `${error.message} (after ${QUERY_HANDLER_DOWNSTREAM_TIMEOUT_LABEL})`,
-        UI_ERROR_CODES.queryTimeout,
-      );
-    } else {
-      // Network failures are enriched with the real downstream call in the
-      // fetchers (see withRequestContext); other errors carry their own message.
-      const detail = error instanceof Error ? error.message?.trim() : undefined;
-      return errorResponse(
-        500,
-        detail || 'Oops something went wrong!',
-        error instanceof NetworkError
-          ? UI_ERROR_CODES.queryUnreachable
-          : UI_ERROR_CODES.queryFailed,
-      );
-    }
+export async function query(request: Request, context: QueryContext) {
+  queryContexts.set(request, context);
+  return router.fetch(request).catch((error) => {
+    throw toQueryError(error);
   });
 }

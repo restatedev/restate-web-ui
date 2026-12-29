@@ -950,10 +950,14 @@ function OverviewContent() {
           </Tooltip>
         </ContentPanelToolbar>
         <ContentPanelBody className="pb-20">
+          {isError && !isDeploymentsFetching && error && (
+            <ContentPanelSection>
+              <div className="px-2">
+                <ErrorBanner error={error} />
+              </div>
+            </ContentPanelSection>
+          )}
           <ContentPanelSection flush>
-            {isError && !isDeploymentsFetching && error && (
-              <ErrorBanner error={error} className="mx-2 mb-3" />
-            )}
             {mode === 'services' ? <ServicesTable /> : <DeploymentsTable />}
           </ContentPanelSection>
         </ContentPanelBody>

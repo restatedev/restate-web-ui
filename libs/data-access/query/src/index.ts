@@ -1,5 +1,15 @@
 export { selectedIdBatches } from './lib/handlers/getInvocationIds.js';
+export {
+  createQueryContext,
+  type QueryContext,
+  type UiQuery,
+} from './lib/handlers/shared.js';
+export {
+  invocationJournalQuery,
+  type InvocationJournal,
+} from './lib/handlers/getInvocationJournalV2.js';
 export { query, routes } from './lib/query.js';
+export { toQueryError } from './lib/queryErrors.js';
 export { resolveRelativeDateFilters } from './lib/convertFilters.js';
 export {
   getInvocationTransitionSort,
@@ -23,7 +33,6 @@ export {
   STATS_SERVER_FEATURE,
   STATS_TABLES_QUERY_ENGINE_FEATURE,
   UI_FEATURE_SERVER_FEATURES,
-  UI_FEATURES_HEADER,
   usesStatsTables,
   VQUEUE_TARGET_COLUMNS_FEATURE,
   VQUEUES_DISABLED_FEATURE,
@@ -37,7 +46,6 @@ export {
   QUERY_ORIGIN_HEADER,
   type QueryOrigin,
 } from './lib/queryOrigin.js';
-export { RESTATE_FEATURES_HEADER } from './lib/getFeatures.js';
 export {
   QUERY_DEFINITIONS,
   type QueryDefinition,
