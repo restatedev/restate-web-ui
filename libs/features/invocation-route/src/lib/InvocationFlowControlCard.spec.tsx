@@ -759,9 +759,7 @@ describe('InvocationFlowControlCard', () => {
     expect(screen.getByText('Transient errors')).toBeTruthy();
     expect(screen.queryByText(/backoffs followed transient errors/)).toBeNull();
     expect(
-      screen.getByText(
-        'Deduplicated transient errors from the invocation journal.',
-      ),
+      screen.getByText('The same error several times in a row is shown once.'),
     ).toBeTruthy();
     expect(screen.getAllByText('Database unavailable')).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: '#2' })).toHaveLength(2);
@@ -1475,7 +1473,7 @@ describe('InvocationFlowControlCard', () => {
         ?.textContent,
     ).toContain('at 39s ago');
     expect(
-      screen.getByText('Showing the latest 10 of 12 transient-error events.'),
+      screen.getByText('Showing the latest 10 of 12 errors.'),
     ).toBeTruthy();
     fireEvent.click(retriesButton);
 

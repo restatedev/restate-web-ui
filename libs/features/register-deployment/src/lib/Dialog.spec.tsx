@@ -313,7 +313,7 @@ describe('RegisterDeploymentDialog', () => {
 
     expect(
       screen.getByText(
-        'Cannot reach the service endpoint to execute discovery',
+        'Restate couldn’t discover the services at this endpoint.',
       ),
     ).toBeVisible();
     expect(screen.getByText(/Connection refused/)).toBeVisible();

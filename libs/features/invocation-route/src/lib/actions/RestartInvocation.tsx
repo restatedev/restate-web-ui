@@ -136,7 +136,7 @@ function RestartInvocationContent() {
           <>
             Restart from
             <span slot="description">
-              Journal is retained up to and including this action
+              Journal is retained up to and including this entry
             </span>
           </>
         }
@@ -152,8 +152,8 @@ function RestartInvocationContent() {
         dropdownFooter={
           firstPendingCommand !== -1 ? (
             <div className="mt-1 mr-2 mb-2 ml-4">
-              Remaining actions unavailable. Restart requires all prior actions
-              to be completed.
+              You can restart only from entries before the first one that is not
+              completed.
             </div>
           ) : undefined
         }
@@ -347,7 +347,7 @@ export const RestartInvocation = withConfirmation({
     const id = String(formData.get('invocation-id'));
     return (
       <>
-        Failed to restart{' '}
+        Couldn’t restart{' '}
         <code className="font-semibold">
           {id.substring(0, 8)}…{id.slice(-5)}
         </code>
@@ -405,7 +405,7 @@ export const RestartInvocation = withConfirmation({
     });
   },
 
-  title: 'Restart as new Invocation',
+  title: 'Restart as new invocation',
   icon: IconName.Restart,
   description: (
     <p>Are you sure you want to restart this invocation as a new one?</p>
@@ -451,7 +451,7 @@ export const RestartInvocation = withConfirmation({
           <code className="font-semibold">
             {newInvocationId.substring(0, 8)}…{newInvocationId.slice(-5)}
           </code>{' '}
-          was created as the new invocation after restarting{' '}
+          is the new invocation, restarted from{' '}
           <code>
             {invocationId?.substring(0, 8)}…{invocationId?.slice(-5)}
           </code>

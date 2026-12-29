@@ -60,7 +60,7 @@ export function toQueryError(error: unknown) {
       error.response.headers.get('content-length') === '0';
     return queryError(
       message ||
-        `${sentNoMessage ? 'The server sent no error message' : 'Could not read the error message in the response'}: ${error.request.method} ${error.request.url}`,
+        `${sentNoMessage ? 'The server sent no error message' : 'Couldn’t read the error message in the response'}: ${error.request.method} ${error.request.url}`,
       code,
       error.response.status,
     );
@@ -77,7 +77,7 @@ export function toQueryError(error: unknown) {
   // fetchers (see withRequestContext); other errors carry their own message.
   const detail = error instanceof Error ? error.message?.trim() : undefined;
   return queryError(
-    detail || 'Oops something went wrong!',
+    detail || 'Something went wrong. Try again.',
     error instanceof NetworkError
       ? UI_ERROR_CODES.queryUnreachable
       : UI_ERROR_CODES.queryFailed,

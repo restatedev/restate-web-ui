@@ -83,7 +83,7 @@ export function StageBreakdownPopoverContent({
       </div>
       {isError && (
         <div className="rounded-lg bg-danger-subtle px-2.5 py-2 text-xs text-danger-strong">
-          Could not load this breakdown.
+          Couldn’t load this breakdown.
         </div>
       )}
       <div className="flex flex-col gap-0.5">

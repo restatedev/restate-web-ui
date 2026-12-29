@@ -47,7 +47,7 @@ export class ErrorBoundary extends Component<
             <PopoverContent>
               <DropdownSection title="Error">
                 <div className="px-4 py-2 text-sm text-danger">
-                  Failed to display {this.props.entry?.category}:
+                  Couldn’t display {this.props.entry?.category}:
                   {this.props.entry?.type} entry
                 </div>
               </DropdownSection>

@@ -437,7 +437,7 @@ export function DeploymentRegistrationState({
             <code className="wrap-anywhere">
               {data?.version_id ?? data?.id}
             </code>{' '}
-            has been successfully registered.
+            was registered.
             {isStaged ? " It's staged." : ''}
           </>,
         );
@@ -462,7 +462,7 @@ export function DeploymentRegistrationState({
           close?.();
           showSuccessNotification(
             <>
-              <code>{data?.id}</code> has been successfully updated.
+              <code>{data?.id}</code> was updated.
             </>,
           );
         } else {

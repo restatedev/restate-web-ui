@@ -182,9 +182,7 @@ function EditStateInner({
     resolveCodecMetadata,
     onSuccess(data, variables) {
       onOpenChange(false);
-      showSuccessNotification(
-        'The state mutation has been successfully accepted for processing.',
-      );
+      showSuccessNotification('The state change was accepted.');
     },
   });
   const isPartial = typeof key === 'string';
@@ -382,9 +380,6 @@ function EditStateInner({
       >
         {isDeleting && (
           <>
-            <p className="mt-2 text-sm text-muted">
-              Please confirm to proceed or close to keep the state.
-            </p>
             <FormFieldInput
               autoFocus
               required
@@ -410,7 +405,7 @@ function EditStateInner({
         {query.data && !isDeleting && !isPartial && (
           <>
             <p className="mt-2 text-sm text-muted">
-              Please update the current keys and values:
+              Update the keys and values:
             </p>
             {decodedValues && (
               <StateFormRows
@@ -429,9 +424,7 @@ function EditStateInner({
         {query.data && !isDeleting && isPartial && !valueProblem && (
           <>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <p className="text-sm text-muted">
-                Please update the current value:
-              </p>
+              <p className="text-sm text-muted">Update the value:</p>
               {isPartial && (
                 <ValueFormatSelect
                   key={`${service}/${objectKey}/${key}/${stateVersion}`}
@@ -735,15 +728,11 @@ function StateDialogContent({
           className="mt-2"
         >
           {hasActiveInvocations
-            ? 'Currently, there are active invocations associated with this key. This mutation will be queued for processing once those invocations are complete.'
-            : 'This mutation will be enqueued to be processed after any active invocations on this key.'}
-          {hasActiveInvocations && !isDeleting && (
-            <>
-              <br />
-              If the state of this key changes before this mutation is
-              processed, the mutation will be discarded.
-            </>
-          )}
+            ? 'This key has active invocations, so your change waits for them.'
+            : 'If invocations start on this key first, your change waits for them.'}
+          {hasActiveInvocations &&
+            !isDeleting &&
+            ' If they change the state first, your change is discarded.'}
           {!isPartial && (
             <>
               <br />

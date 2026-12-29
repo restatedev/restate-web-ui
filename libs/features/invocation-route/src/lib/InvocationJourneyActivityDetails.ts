@@ -71,9 +71,9 @@ function errorBackoffActivityDetails(
     items,
     {
       invocation,
-      itemNoun: 'transient-error events',
-      summary: 'Deduplicated transient errors from the invocation journal.',
-      emptyMessage: 'No retained transient-error journal events are available.',
+      itemNoun: 'errors',
+      summary: 'The same error several times in a row is shown once.',
+      emptyMessage: 'The journal has no details about these errors.',
     },
     journalEntries,
   );
@@ -97,7 +97,7 @@ function pauseActivityDetails(
     {
       invocation,
       itemNoun: 'pauses',
-      emptyMessage: 'No retained pause journal events are available.',
+      emptyMessage: 'The journal has no details about these pauses.',
     },
     journalEntries,
   );
@@ -119,8 +119,7 @@ function suspensionActivityDetails(
   return capActivityDetails(items, {
     invocation,
     itemNoun: 'suspensions',
-    emptyMessage:
-      'No retained protocol-v7 suspension journal events are available.',
+    emptyMessage: 'The journal has no details about these suspensions.',
   });
 }
 

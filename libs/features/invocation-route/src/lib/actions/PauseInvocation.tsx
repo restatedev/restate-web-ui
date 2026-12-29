@@ -52,18 +52,17 @@ export const PauseInvocation = withConfirmation({
     const id = String(formData.get('invocation-id'));
     return (
       <>
-        Failed to pause <InvocationActionId value={id} />
+        Couldn’t pause <InvocationActionId value={id} />
       </>
     );
   },
 
-  title: 'Pause Invocation',
+  title: 'Pause invocation',
   icon: IconName.Pause,
   iconClassName: 'text-danger-subtle ',
   description: (
     <p className="mt-2 text-sm text-muted">
-      Do you want to pause a this invocation? The pause may not take effect
-      right away.
+      Do you want to pause this invocation? It may not pause right away.
     </p>
   ),
   submitText: 'Pause',
@@ -78,8 +77,7 @@ export const PauseInvocation = withConfirmation({
 
     showSuccessNotification(
       <>
-        <InvocationActionId value={id} /> has been successfully registered to be
-        paused.
+        <InvocationActionId value={id} /> will be paused.
       </>,
     );
   },

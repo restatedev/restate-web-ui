@@ -230,7 +230,7 @@ describe('BatchOperationDialog', () => {
     });
     gate.reject(new Error('Cannot count invocations'));
     expect(
-      await screen.findByText(/Could not verify which invocations match/),
+      await screen.findByText(/Couldn’t check which invocations match/),
     ).toBeTruthy();
     expect(screen.queryByLabelText('Loading invocation count')).toBeNull();
     expect(submit.disabled).toBe(true);

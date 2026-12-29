@@ -92,7 +92,7 @@ export function GithubMetadata({
     <div className={githubStyles({ className })}>
       <span className="flex flex-auto items-center pl-1">
         <Icon name={IconName.Github} size="md" className="mr-2.5" />
-        Github
+        GitHub
       </span>
       <div className="flex gap-2">
         {commitUrl && (

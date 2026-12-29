@@ -8,7 +8,7 @@ export function ServiceDeploymentExplainer({
   return (
     <InlineTooltip
       className={className}
-      title="Service Deployment"
+      title="Service deployment"
       description={
         <>
           <p>

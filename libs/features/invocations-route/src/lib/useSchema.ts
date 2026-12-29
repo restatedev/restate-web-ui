@@ -160,7 +160,7 @@ export function useSchema() {
         options: [
           { value: 'service', label: 'Service' },
           { value: 'ingress', label: 'Ingress' },
-          { value: 'restart_as_new', label: 'Restart as New' },
+          { value: 'restart_as_new', label: 'Restart as new' },
           { value: 'subscription', label: 'Subscription' },
         ],
       },

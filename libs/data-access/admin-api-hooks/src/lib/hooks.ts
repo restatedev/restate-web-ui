@@ -442,7 +442,7 @@ export function useListDeployments(options?: ListDeploymentsOptions) {
     (needsFreshData && !isPending && !data?.roles
       ? (catalogError ??
         new Error(
-          'Could not determine the latest deployments. Reopen this dialog to try again.',
+          'Couldn’t find the latest deployments. Reopen this dialog to try again.',
         ))
       : null);
 
@@ -969,7 +969,7 @@ export function useRegisterDeployment(
           );
           if (worksWithHttp1) {
             throw new RestateError(
-              'Service discovery response failed, and the server may have responded in HTTP1.1.',
+              'Discovery failed over HTTP/2, but works over HTTP/1.1.',
               'META0014',
             );
           }
@@ -1054,7 +1054,7 @@ export function useUpdateDeployment(
           );
           if (worksWithHttp1) {
             throw new RestateError(
-              'Service discovery response failed, and the server may have responded in HTTP1.1.',
+              'Discovery failed over HTTP/2, but works over HTTP/1.1.',
               'META0014',
             );
           }
@@ -2820,7 +2820,7 @@ async function getIngressError(response: Response) {
   const message = typeof body === 'object' ? body?.message : body;
 
   return new RestateError(
-    message || 'An unexpected error occurred. Please try again later.',
+    message || 'An unexpected error occurred. Try again later.',
     undefined,
     undefined,
     undefined,

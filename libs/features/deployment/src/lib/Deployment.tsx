@@ -201,10 +201,10 @@ export function Deployment({
           </PopoverTrigger>
           <PopoverContent className="max-w-md">
             <div className="p-4 text-0.5xs text-warning">
-              <span className="font-semibold">Unsupported SDK Version:</span>{' '}
-              This deployment uses an obsolete SDK version (Service Protocol{' '}
-              {deployment.max_protocol_version}) that is no longer supported.
-              Please upgrade…
+              <span className="font-semibold">Unsupported SDK version:</span>{' '}
+              This deployment uses service protocol{' '}
+              {deployment.max_protocol_version}, which Restate no longer
+              supports. Upgrade the SDK and register a new deployment.
             </div>
           </PopoverContent>
         </Popover>

@@ -78,7 +78,7 @@ describe('Batch notifications', () => {
   it('reports the completed action for a matching target', async () => {
     await runOperation(1, 0, false, 'kill');
     expect(showSuccessNotification).toHaveBeenCalledExactlyOnceWith(
-      'Successfully killed 1 invocation',
+      'Killed 1 invocation',
     );
     expect(showInfoNotification).not.toHaveBeenCalled();
   });
@@ -116,7 +116,7 @@ describe('Batch notifications', () => {
   it('keeps the success notification when every selected invocation retried', async () => {
     await runOperation(2);
     expect(showSuccessNotification).toHaveBeenCalledExactlyOnceWith(
-      'Successfully retried 2 invocations',
+      'Retried 2 invocations',
     );
     expect(showInfoNotification).not.toHaveBeenCalled();
   });

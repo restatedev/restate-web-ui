@@ -166,9 +166,8 @@ function WaitingQueuesExplainer() {
       ariaLabel="Explain waiting VQueues"
       description={
         <p className="max-w-72 text-xs leading-4 text-faint">
-          VQueues enter this limit counter’s waiter set after a permit check
-          fails. Each VQueue waits only at its narrowest constrained limit
-          counter.
+          VQueues held back because this limit counter is full. A VQueue blocked
+          at several levels counts only at the deepest one.
         </p>
       }
     >
