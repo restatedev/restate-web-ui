@@ -212,16 +212,17 @@ const ROW_HEIGHT_PX = 36;
 const observeNearby = createVisibilityObserver({ scrollMargin: '600px' });
 
 function LazyRow({
+  isLazy,
   isFirst,
   children,
-}: PropsWithChildren<{ isFirst: boolean }>) {
+}: PropsWithChildren<{ isLazy: boolean; isFirst: boolean }>) {
   const ref = useRef<HTMLDivElement>(null);
   const [emptySize, setEmptySize] = useState<CSSProperties | undefined>(
-    isFirst ? undefined : { height: ROW_HEIGHT_PX },
+    isLazy && !isFirst ? { height: ROW_HEIGHT_PX } : undefined,
   );
   useEffect(() => {
     const row = ref.current;
-    if (!row) {
+    if (!row || !isLazy) {
       return;
     }
     return observeNearby(row, (isNearby) => {
@@ -232,10 +233,11 @@ function LazyRow({
         setEmptySize((current) => current ?? size);
       }
     });
-  }, []);
+  }, [isLazy]);
+  const isEmpty = isLazy && emptySize !== undefined;
   return (
-    <div ref={ref} style={emptySize}>
-      {!emptySize && children}
+    <div ref={ref} style={isEmpty ? emptySize : undefined}>
+      {!isEmpty && children}
     </div>
   );
 }
@@ -273,17 +275,17 @@ function FutureNode({
     );
   }
 
-  const entry = (
-    <FutureEntry
-      future={future}
-      invocation={invocation}
-      isPending={isPending}
-    />
-  );
-  return firstRows ? (
-    <LazyRow isFirst={firstRows.has(future)}>{entry}</LazyRow>
-  ) : (
-    entry
+  return (
+    <LazyRow
+      isLazy={firstRows !== undefined}
+      isFirst={firstRows?.has(future) ?? false}
+    >
+      <FutureEntry
+        future={future}
+        invocation={invocation}
+        isPending={isPending}
+      />
+    </LazyRow>
   );
 }
 

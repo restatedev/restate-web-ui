@@ -155,20 +155,24 @@ describe('AwaitingOnEntries', () => {
     );
   });
 
-  it('mounts only the rows near the visible part of a long list', () => {
-    const ids = Array.from({ length: 2000 }, (_, i) => i + 1);
-    render(
+  describe('with many entries', () => {
+    const range = (count: number) =>
+      Array.from({ length: count }, (_, i) => i + 1);
+    const list = (count: number) => (
       <AwaitingOnEntries
         future={
           {
-            FirstCompleted: [cancel, { AllCompleted: ids.map(completion) }],
+            FirstCompleted: [
+              cancel,
+              { AllCompleted: range(count).map(completion) },
+            ],
           } as InvocationFuture
         }
         invocation={
           {
             id: 'inv_parent',
             journal: {
-              entries: ids.map((completionId) => ({
+              entries: range(count).map((completionId) => ({
                 category: 'command',
                 type: 'Call',
                 completionId,
@@ -179,25 +183,43 @@ describe('AwaitingOnEntries', () => {
           >
         }
         isPending
-      />,
+      />
     );
     const shownIds = () =>
       screen.getAllByTestId('entry').map((row) => Number(row.textContent));
-    const rows = [...rowListeners.keys()];
-    const moveRow = (index: number, isNearby: boolean) =>
-      act(() => rowListeners.get(rows[index] as Element)?.(isNearby));
 
-    expect(screen.getByText('all completed')).toBeTruthy();
-    expect(rows).toHaveLength(2000);
-    expect(shownIds()).toEqual(ids.slice(0, 40));
+    it('mounts only the rows near the visible part', () => {
+      render(list(2000));
+      const rows = [...rowListeners.keys()];
+      const moveRow = (index: number, isNearby: boolean) =>
+        act(() => rowListeners.get(rows[index] as Element)?.(isNearby));
 
-    moveRow(1999, true);
-    expect(shownIds()).toEqual([...ids.slice(0, 40), 2000]);
+      expect(screen.getByText('all completed')).toBeTruthy();
+      expect(rows).toHaveLength(2000);
+      expect(shownIds()).toEqual(range(40));
 
-    moveRow(0, false);
-    expect(shownIds()).toEqual([...ids.slice(1, 40), 2000]);
+      moveRow(1999, true);
+      expect(shownIds()).toEqual([...range(40), 2000]);
 
-    moveRow(0, true);
-    expect(shownIds()).toEqual([...ids.slice(0, 40), 2000]);
+      moveRow(0, false);
+      expect(shownIds()).toEqual([...range(40).slice(1), 2000]);
+
+      moveRow(0, true);
+      expect(shownIds()).toEqual([...range(40), 2000]);
+    });
+
+    it('keeps the shown rows mounted when the list becomes short', () => {
+      const { rerender } = render(list(41));
+      const [firstRow] = screen.getAllByTestId('entry');
+
+      rerender(list(39));
+
+      expect(shownIds()).toEqual(range(39));
+      expect(screen.getAllByTestId('entry')[0]).toBe(firstRow);
+
+      rerender(list(41));
+
+      expect(screen.getAllByTestId('entry')[0]).toBe(firstRow);
+    });
   });
 });
