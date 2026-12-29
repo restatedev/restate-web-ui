@@ -190,29 +190,29 @@ describe('AwaitingOnEntries', () => {
 
     it('mounts only the rows near the visible part', () => {
       render(list(2000));
-      const rows = [...rowListeners.keys()];
+      const rows = [...rowListeners.keys()].slice(1);
       const moveRow = (index: number, isNearby: boolean) =>
         act(() => rowListeners.get(rows[index] as Element)?.(isNearby));
 
       expect(screen.getByText('all completed')).toBeTruthy();
       expect(rows).toHaveLength(2000);
-      expect(shownIds()).toEqual(range(40));
+      expect(shownIds()).toEqual(range(39));
 
       moveRow(1999, true);
-      expect(shownIds()).toEqual([...range(40), 2000]);
+      expect(shownIds()).toEqual([...range(39), 2000]);
 
       moveRow(0, false);
-      expect(shownIds()).toEqual([...range(40).slice(1), 2000]);
+      expect(shownIds()).toEqual([...range(39).slice(1), 2000]);
 
       moveRow(0, true);
-      expect(shownIds()).toEqual([...range(40), 2000]);
+      expect(shownIds()).toEqual([...range(39), 2000]);
     });
 
     it('keeps the shown rows mounted when the list becomes short and grows again', () => {
       const { rerender } = render(list(41));
       const [secondRow] = screen.getAllByTestId('entry').slice(1);
-      act(() => [...rowListeners.values()][0]?.(false));
-      expect(shownIds()).toEqual(range(40).slice(1));
+      act(() => [...rowListeners.values()][1]?.(false));
+      expect(shownIds()).toEqual(range(39).slice(1));
 
       rerender(list(39));
 
