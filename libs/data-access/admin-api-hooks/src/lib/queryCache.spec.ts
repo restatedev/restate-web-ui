@@ -1,6 +1,10 @@
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { QueryCache, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
-import { metaQueryKey, uiQueryOptions } from '@restate/data-access-admin-api';
+import {
+  metaQueryKey,
+  setMetaFallback,
+  uiQueryOptions,
+} from '@restate/data-access-admin-api';
 import { invocationJournalQuery } from '@restate/data-access-query';
 import { queryCacheOnSuccess } from './queryCache';
 
@@ -267,6 +271,31 @@ describe('queryCacheOnSuccess', () => {
         'kept',
         'kept',
       ]);
+    });
+
+    it('keeps loaded reads when the version request fails', async () => {
+      const queryClient: QueryClient = new QueryClient({
+        queryCache: new QueryCache({
+          onSuccess: (data, query) =>
+            queryCacheOnSuccess(queryClient, data, query),
+        }),
+      });
+      const fallback = { version: '9999999.0.0', features: { vqueues: true } };
+      setMetaFallback(fallback);
+      const receive = (meta: object) =>
+        queryClient.fetchQuery({
+          queryKey: META_KEY,
+          queryFn: async () => meta,
+        });
+      await receive({ version: '1.8.1', features: {} });
+      queryClient.setQueryData(HANDLER_KEY, 'from 1.8.1');
+
+      await receive(fallback);
+      expect(queryClient.getQueryData(HANDLER_KEY)).toBe('from 1.8.1');
+
+      await receive({ version: '1.8.2', features: {} });
+      expect(queryClient.getQueryData(HANDLER_KEY)).toBeUndefined();
+      setMetaFallback({});
     });
 
     it('leaves failed queries alone when the flags are unchanged', async () => {

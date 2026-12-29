@@ -105,7 +105,8 @@ const lastServers = new WeakMap<QueryClient, Map<string, string>>();
  * Called for every successful query: when a `meta` snapshot's version or
  * enabled features differ from the previous one for the same base URL
  * (typically the restored snapshot followed by the fresh `/version`), reset
- * the UI reads of that server, so they rerun with the new flags.
+ * the UI reads of that server, so they rerun with the new flags. The fallback
+ * of a failed `/version` says nothing about the server, so it doesn't count.
  */
 export function resetUiReadsOnServerChange<TError>(
   queryClient: QueryClient,
@@ -113,7 +114,11 @@ export function resetUiReadsOnServerChange<TError>(
   query: Query<unknown, TError, unknown, readonly unknown[]>,
 ) {
   const [scope, baseUrl] = query.queryKey;
-  if (scope !== 'meta' || typeof baseUrl !== 'string') {
+  if (
+    scope !== 'meta' ||
+    typeof baseUrl !== 'string' ||
+    data === metaFallback
+  ) {
     return;
   }
   const seen = lastServers.get(queryClient) ?? new Map();
