@@ -1,5 +1,6 @@
 import {
   getInvocationListFieldOnTable,
+  getInvocationListFilterColumns,
   INVOCATION_LIST_FIELDS,
 } from '../invocationListFields.js';
 import type { InvocationFilterV2, InvocationSortV2 } from '../shared.js';
@@ -11,15 +12,17 @@ export function invocationStatusSampleColumns(
   filters: InvocationFilterV2[],
   sortField: InvocationSortV2['field'] | undefined,
   requiredColumns: string[] = ['id'],
+  features?: ReadonlySet<string>,
 ): string {
   const columns = new Set(requiredColumns);
   for (const filter of filters) {
-    const tableField = getInvocationListFieldOnTable(
+    for (const column of getInvocationListFilterColumns(
       filter.field,
       'sys_invocation_status',
-    );
-    if (!tableField) continue;
-    columns.add(tableField.column);
+      features,
+    )) {
+      columns.add(column);
+    }
     if (filter.field !== 'status') continue;
     const values =
       filter.type === 'STRING_LIST'

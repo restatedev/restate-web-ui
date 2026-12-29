@@ -7,6 +7,7 @@ import type {
 import {
   hasInvocationAffinityColumns,
   hasInvocationStageColumns,
+  hasVqueueAffinityColumn,
   hasVqueueTargetColumns,
   INVOCATION_AFFINITY_COLUMNS_FEATURE,
   INVOCATION_STAGE_COLUMNS_FEATURE,
@@ -14,6 +15,7 @@ import {
   SERVER_COLUMNS_QUERY,
   STATS_SERVER_FEATURE,
   STATS_TABLES_QUERY_ENGINE_FEATURE,
+  VQUEUE_AFFINITY_COLUMN_FEATURE,
   VQUEUE_TARGET_COLUMNS_FEATURE,
   VQUEUES_DISABLED_FEATURE,
 } from '@restate/data-access-query';
@@ -33,6 +35,7 @@ export interface MetaSnapshot {
   invocation_stage_columns?: boolean;
   vqueue_target_columns?: boolean;
   invocation_affinity_columns?: boolean;
+  vqueue_affinity_column?: boolean;
 }
 
 function resolveBaseUrl(baseUrl: string): string {
@@ -79,6 +82,7 @@ export function getEnabledFeatures(
     ...(meta?.invocation_affinity_columns
       ? [INVOCATION_AFFINITY_COLUMNS_FEATURE]
       : []),
+    ...(meta?.vqueue_affinity_column ? [VQUEUE_AFFINITY_COLUMN_FEATURE] : []),
   ];
   if (!queryEngine || !getServerQueryEngine(meta)) {
     return features;
@@ -171,6 +175,7 @@ async function fetchServerColumns(
     | 'invocation_stage_columns'
     | 'vqueue_target_columns'
     | 'invocation_affinity_columns'
+    | 'vqueue_affinity_column'
   >
 > {
   try {
@@ -185,6 +190,7 @@ async function fetchServerColumns(
       invocation_stage_columns: hasInvocationStageColumns(data?.rows),
       vqueue_target_columns: hasVqueueTargetColumns(data?.rows),
       invocation_affinity_columns: hasInvocationAffinityColumns(data?.rows),
+      vqueue_affinity_column: hasVqueueAffinityColumn(data?.rows),
     };
   } catch {
     return {};

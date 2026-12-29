@@ -12,6 +12,7 @@ export { canSummarizeInvocationsFromStats } from './lib/handlers/invocationsV2/s
 export {
   hasInvocationAffinityColumns,
   hasInvocationStageColumns,
+  hasVqueueAffinityColumn,
   hasVqueueTargetColumns,
   INDEXES_V1_UI_FEATURE,
   INVOCATION_AFFINITY_COLUMNS_FEATURE,
@@ -24,6 +25,7 @@ export {
   UI_FEATURE_SERVER_FEATURES,
   UI_FEATURES_HEADER,
   usesStatsTables,
+  VQUEUE_AFFINITY_COLUMN_FEATURE,
   VQUEUE_TARGET_COLUMNS_FEATURE,
   VQUEUES_DISABLED_FEATURE,
   withUiFeatures,

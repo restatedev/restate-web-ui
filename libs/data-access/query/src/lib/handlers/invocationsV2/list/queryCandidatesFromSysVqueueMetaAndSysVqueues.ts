@@ -1,3 +1,4 @@
+import { withoutVqueueTargetColumns } from '../../../uiFeatures.js';
 import type { QueryContext } from '../../shared.js';
 import {
   INVOCATIONS_V2_LIMIT,
@@ -45,11 +46,13 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
     'vm',
   );
   const readMode = semiJoinReadMode(context, mode, true);
+  const features = withoutVqueueTargetColumns(context.features);
   const { entries, clauses: filterClauses } = await queryEntryFilterClauses(
     context,
     readMode,
     query.filters,
     query.statuses,
+    features,
   );
   const semiJoin = vqueueMetaSemiJoin(
     `v.${entries.queueId}`,
@@ -71,7 +74,7 @@ export async function queryCandidatesFromSysVqueueMetaAndSysVqueues(
       : '';
   const source =
     readMode.type === 'sampled'
-      ? `(\n          SELECT\n            ${[entries.queueId, ...vqueueSampleColumns(query.filters, query.statuses, query.sort?.field, { table: entries.table })].join(',\n            ')}\n          FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '          ')}\n          LIMIT ${readMode.sampleSize}\n        ) v`
+      ? `(\n          SELECT\n            ${[entries.queueId, ...vqueueSampleColumns(query.filters, query.statuses, query.sort?.field, { features, table: entries.table })].join(',\n            ')}\n          FROM ${entries.table}${vqueueSampleStagePin(query.statuses, '          ')}\n          LIMIT ${readMode.sampleSize}\n        ) v`
       : `${entries.table} v`;
 
   const candidatesPromise = context.query(

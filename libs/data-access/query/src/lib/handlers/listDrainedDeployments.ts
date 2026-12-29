@@ -2,23 +2,26 @@ import { chunkIds, type QueryContext, quoteSqlString } from './shared.js';
 import {
   usesInvocationAffinityColumns,
   usesStatsTables,
+  usesVqueueAffinityColumn,
 } from '../uiFeatures.js';
 import { DEPLOYMENT_STATS } from './indexes/index.js';
 import { vqueueEntriesTable } from './vqueue.js';
 
 const MAX_WAITING_INVOCATIONS = 5_000;
 
-const ENTRIES_DRAINED_DEPLOYMENTS_QUERY = `WITH active_deployments AS (
+const entriesDrainedDeploymentsQuery = (
+  deployment: string,
+) => `WITH active_deployments AS (
     SELECT deployment_id AS id
     FROM sys_service
     WHERE deployment_id IS NOT NULL
 
     UNION
 
-    SELECT deployment AS id
+    SELECT ${deployment} AS id
     FROM sys_vqueue_entry_status
     WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
-      AND deployment IS NOT NULL
+      AND ${deployment} IS NOT NULL
 )
 SELECT id
 FROM sys_deployment
@@ -54,7 +57,14 @@ function drainedDeploymentsQuery(context: QueryContext) {
       'deployments/drained-from-stats',
     ] as const;
   }
-  return [ENTRIES_DRAINED_DEPLOYMENTS_QUERY, 'deployments/drained'] as const;
+  return [
+    entriesDrainedDeploymentsQuery(
+      usesVqueueAffinityColumn(context)
+        ? 'COALESCE(deployment, affinity_deployment)'
+        : 'deployment',
+    ),
+    'deployments/drained',
+  ] as const;
 }
 
 async function queryWaitingInvocationTargets(
@@ -79,7 +89,10 @@ async function getWaitingInvocationTargets(
   context: QueryContext,
   checkAll: boolean,
 ) {
-  if (!usesInvocationAffinityColumns(context)) {
+  if (
+    !usesInvocationAffinityColumns(context) ||
+    (usesVqueueAffinityColumn(context) && !checkAll)
+  ) {
     return new Set<string>();
   }
   const { rows } = await context.query(
