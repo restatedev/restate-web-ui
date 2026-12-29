@@ -124,7 +124,7 @@ export function FormFieldCombobox({
       {label && <FormFieldLabel>{label}</FormFieldLabel>}
       <Group className="relative">
         <AriaInput
-          className={inputStyles}
+          className={inputStyles()}
           placeholder={placeholder}
           aria-label={placeholder}
           pattern={pattern}

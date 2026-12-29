@@ -50,7 +50,7 @@ export function FormFieldTextarea({
       {!label && <Label className="sr-only">{placeholder}</Label>}
       {label && <FormFieldLabel>{label}</FormFieldLabel>}
       <AriaTextArea
-        className={inputStyles}
+        className={inputStyles()}
         placeholder={placeholder}
         aria-label={placeholder}
       />
