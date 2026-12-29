@@ -13,7 +13,8 @@ vi.mock('@restate/features-restate-context', () => ({
   useRestateContext: () => ({ scope: scopeRef.current }),
 }));
 
-vi.mock('@restate/features-scope-switcher', () => ({
+vi.mock('@restate/features-scope-switcher', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   ScopeSwitcher: () => <li>Scope switcher</li>,
 }));
 

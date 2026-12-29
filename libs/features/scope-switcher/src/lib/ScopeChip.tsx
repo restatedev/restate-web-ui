@@ -1,9 +1,7 @@
-import { useLocation } from 'react-router';
 import { TruncateWithTooltip } from '@restate/ui-tooltip';
-import { useRestateContext } from '@restate/features-restate-context';
-import { showsAllScopes } from '@restate/util-scope';
 import { tv } from '@restate/util-styles';
 import { ShowAllScopes } from './ShowAllScopes';
+import { useAppliedScope } from './useAppliedScope';
 
 const styles = tv({
   slots: {
@@ -13,9 +11,8 @@ const styles = tv({
 })();
 
 export function ScopeChip() {
-  const { scope, baseUrl } = useRestateContext();
-  const { pathname } = useLocation();
-  if (!scope || showsAllScopes(baseUrl, pathname)) return null;
+  const scope = useAppliedScope();
+  if (!scope) return null;
 
   return (
     <span className={styles.root()}>
