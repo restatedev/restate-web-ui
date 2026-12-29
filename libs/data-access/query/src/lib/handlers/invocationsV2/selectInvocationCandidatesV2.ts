@@ -141,7 +141,10 @@ export async function selectInvocationCandidatesV2(
   const sortError = validateInvocationSortV2(sort);
   if (sortError) return { error: sortError };
 
-  const { mode, error: modeError } = resolveInvocationModeV2(requestedMode);
+  const { mode, error: modeError } = resolveInvocationModeV2(
+    requestedMode,
+    filters,
+  );
   if (modeError || !mode) return { error: modeError ?? 'Invalid mode' };
   const cursorError = validateInvocationCursorV2(after, sort, mode);
   if (cursorError) return { error: cursorError };

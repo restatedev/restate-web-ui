@@ -1942,39 +1942,103 @@ describe('POST /query/v2/invocations', () => {
       });
     });
 
-    it.each([
-      ['a key without a scope', { type: 'STRING', operation: 'IS NULL' }],
-      ['a scope', { type: 'STRING', operation: 'EQUALS', value: 'team-a' }],
-    ])('does not sample one object on 1.8.1, with %s', async (_, scope) => {
-      const filters = [
-        {
-          field: 'target_service_key',
-          type: 'STRING',
-          operation: 'EQUALS',
-          value: 'cart-1',
-        },
-        { field: 'scope', ...scope },
-        {
-          field: 'status',
-          type: 'STRING_LIST',
-          operation: 'IN',
-          value: ['backing-off'],
-        },
-      ];
-      const mode = { type: 'sampled', sampleSize: 1_000_000 };
-      const responses = [
-        await post('/v2/invocations', { filters, mode }),
-        await post('/v2/invocations/summary', { filters, mode, view: 'count' }),
-      ];
+    describe.each([
+      ['1.8.1', []],
+      [
+        '1.8.2',
+        ['sys_invocation_status.stage_columns', 'sys_vqueues.target_columns'],
+      ],
+    ])('for one object on %s', (_, features) => {
+      it.each([
+        ['without a scope', { operation: 'IS NULL' }, undefined],
+        ['in a scope', { operation: 'EQUALS', value: 'team-a' }, undefined],
+        ['with live calls', { operation: 'IS NULL' }, 'backing-off'],
+        ['with finished calls', { operation: 'IS NULL' }, 'failed'],
+      ])('does not sample %s', async (_, scope, status) => {
+        const filters = [
+          {
+            field: 'target_service_key',
+            type: 'STRING',
+            operation: 'EQUALS',
+            value: 'cart-1',
+          },
+          { field: 'scope', type: 'STRING', ...scope },
+          ...(status
+            ? [
+                {
+                  field: 'status',
+                  type: 'STRING_LIST',
+                  operation: 'IN',
+                  value: [status],
+                },
+              ]
+            : []),
+        ];
+        const mode = { type: 'sampled', sampleSize: 1_000_000 };
+        const summary = '/v2/invocations/summary';
+        const responses = [
+          await post('/v2/invocations', { filters, mode }, features),
+          await post(summary, { filters, mode }, features),
+          await post(summary, { filters, mode, view: 'count' }, features),
+        ];
 
-      expect(sql.join()).toContain('FROM sys_invocation_status ss');
+        expect(sql.join()).toContain('FROM sys_invocation_status ss');
+        expect(sql.join()).not.toContain('LIMIT 1000000');
+        for (const response of responses) {
+          expect(await response.json()).toMatchObject({
+            mode: 'exact',
+            isPartial: false,
+          });
+        }
+      });
+    });
+
+    it('still samples a key when any scope matches', async () => {
+      await post('/v2/invocations', {
+        filters: [
+          {
+            field: 'target_service_key',
+            type: 'STRING',
+            operation: 'EQUALS',
+            value: 'cart-1',
+          },
+        ],
+        mode: { type: 'sampled', sampleSize: 1_000_000 },
+      });
+
+      expect(sql.join()).toContain('LIMIT 1000000');
+    });
+
+    it('does not sample the calls of a scope on 1.8.1', async () => {
+      const response = await post('/v2/invocations', {
+        filters: [
+          {
+            field: 'target_handler_name',
+            type: 'STRING',
+            operation: 'EQUALS',
+            value: 'add',
+          },
+          {
+            field: 'scope',
+            type: 'STRING',
+            operation: 'EQUALS',
+            value: 'team-a',
+          },
+          {
+            field: 'status',
+            type: 'STRING_LIST',
+            operation: 'IN',
+            value: ['backing-off'],
+          },
+        ],
+        mode: { type: 'sampled', sampleSize: 1_000_000 },
+      });
+
       expect(sql.join()).not.toContain('LIMIT 1000000');
-      for (const response of responses) {
-        expect(await response.json()).toMatchObject({
-          mode: 'exact',
-          isPartial: false,
-        });
-      }
+      expect(await response.json()).toMatchObject({
+        mode: 'exact',
+        isPartial: false,
+      });
     });
 
     it('reads entries exactly before a service semi-join when entries lack target columns', async () => {
