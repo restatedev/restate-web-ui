@@ -87,13 +87,13 @@
     "tailwindcss-animate": "^1.0.7",
     "tailwindcss-react-aria-components": "^2.2.0",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "vite": "8.3.4",
+    "vite": "8.3.8",
     "vitest": "5.0.4"
   },
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "26.12.0",
+      "version": "26.15.1",
       "onFail": "download"
     }
   },
