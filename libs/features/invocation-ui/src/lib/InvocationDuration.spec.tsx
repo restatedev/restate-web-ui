@@ -51,6 +51,24 @@ describe('InvocationDuration', () => {
     expect(tooltip.textContent).not.toContain('Created');
   });
 
+  it('agrees with the cell after a delay shorter than a second', async () => {
+    const user = userEvent.setup();
+    render(
+      <InvocationDuration
+        invocation={{
+          created_at: '2026-08-17T12:00:00.000Z',
+          completed_at: '2026-08-17T12:00:00.757Z',
+          duration: 'PT0.049S',
+        }}
+      />,
+    );
+
+    await user.hover(screen.getByText('49ms'));
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.textContent).toMatch(/Scheduled for.*12:00:00\.708/);
+    expect(tooltip.textContent).toContain('Duration49ms');
+  });
+
   it('counts an unfinished delayed invocation from its planned start too', async () => {
     const user = userEvent.setup();
     render(

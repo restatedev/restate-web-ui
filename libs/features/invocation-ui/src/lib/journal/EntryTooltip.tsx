@@ -104,7 +104,7 @@ function EntryContent({
   const isScheduled = entry.type === 'Scheduled' && Boolean(entry.end);
   const { isAmbiguous: entryCompletionIsAmbiguous, mode } =
     isEntryCompletionAmbiguous(entry, invocation);
-  const { end } = useJournalTimelineContext();
+  const { dataUpdatedAt } = useJournalTimelineContext();
   const categoryTitles: Record<string, string> =
     entry.category === 'command'
       ? ENTRY_COMMANDS_TITLES
@@ -136,7 +136,11 @@ function EntryContent({
             ? new Date(entry.end)
             : undefined
         }
-        now={entry.isPending && !isScheduled ? new Date(now ?? end) : undefined}
+        now={
+          entry.isPending && !isScheduled
+            ? new Date(now ?? dataUpdatedAt)
+            : undefined
+        }
         startLabel={startLabel}
         endNote={
           entryCompletionIsAmbiguous && (

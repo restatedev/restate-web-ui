@@ -3,6 +3,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { EntryTooltip } from './EntryTooltip';
+import { JournalContextProvider } from './JournalContext';
+import { COMPACT_DETAIL } from './useJournalDetail';
 
 async function getTooltipText(
   entry: Partial<JournalEntryV2>,
@@ -67,5 +69,35 @@ describe('EntryTooltip', () => {
     );
     expect(text).toMatch(/Queued.*12:00:00/);
     expect(text).not.toContain('Started');
+  });
+
+  it('counts a running step until the last update, not until a planned retry', async () => {
+    const user = userEvent.setup();
+    render(
+      <JournalContextProvider
+        invocationIds={[]}
+        start={Date.parse('2026-08-17T12:00:00Z')}
+        end={Date.parse('2026-08-17T12:17:24Z')}
+        dataUpdatedAt={Date.parse('2026-08-17T12:03:37Z')}
+        isLive={false}
+        detail={COMPACT_DETAIL}
+      >
+        <EntryTooltip
+          entry={
+            {
+              type: 'Run',
+              category: 'command',
+              start: '2026-08-17T12:00:00Z',
+              isPending: true,
+            } as JournalEntryV2
+          }
+        >
+          <span>bar</span>
+        </EntryTooltip>
+      </JournalContextProvider>,
+    );
+    await user.hover(screen.getByText('bar'));
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.textContent).toContain('3m 37s so far');
   });
 });
