@@ -66,6 +66,7 @@ import {
   useNavigation,
 } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import { adminApi, useAdminBaseUrl } from '@restate/data-access-admin-api';
 import {
   useHasInvocationEntryIndexes,
   useInvocationTransitionSort,
@@ -339,6 +340,7 @@ function Component() {
   const { sampleSize, slowQueryMs, listSampledDefault } =
     invocationsListOptions;
   const queryClient = useQueryClient();
+  const adminBaseUrl = useAdminBaseUrl();
   const { saveLastQuery } = useInvocationsLastQuery();
   const { setRecent } = useInvocationsRecent();
   const { selectedColumns, sortedColumnsList, columnSelection } = useColumns();
@@ -458,9 +460,10 @@ function Component() {
   const pageError = isFetchNextPageError ? null : error;
   const listError = pageError ?? healthError;
   const isServerUnreachable =
-    healthFailure?.kind === 'unreachable' ||
-    (pageError instanceof RestateError &&
-      pageError.restateCode === UI_ERROR_CODES.queryUnreachable);
+    healthFailure?.kind === 'unreachable'
+      ? !healthFailure.offline
+      : pageError instanceof RestateError &&
+        pageError.restateCode === UI_ERROR_CODES.queryUnreachable;
   const [listResets, setListResets] = useState(0);
   const loadedPageCount = pages?.length ?? 0;
   const refreshList = useCallback(() => {
@@ -857,7 +860,14 @@ function Component() {
               >
                 <Button
                   variant="secondary"
-                  onClick={() => void refreshList()}
+                  onClick={() => {
+                    void queryClient.resetQueries({
+                      queryKey: adminApi('query', '/health', 'get', {
+                        baseUrl: adminBaseUrl,
+                      }).queryKey,
+                    });
+                    void refreshList();
+                  }}
                   size="sm"
                 >
                   Try again

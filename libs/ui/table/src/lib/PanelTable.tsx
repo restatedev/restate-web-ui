@@ -460,9 +460,10 @@ function PanelTableView<
     [columns, actionWidth],
   );
   const isResizingRef = useRef(false);
+  const hasRows = items.length > 0;
   const [stickyHeaderScrollEl, setStickyHeaderScrollEl] =
     useState<HTMLDivElement | null>(null);
-  const scrollEdgesElement = items.length > 0 ? stickyHeaderScrollEl : null;
+  const scrollEdgesElement = hasRows ? stickyHeaderScrollEl : null;
   const [dataTableScrollEl, setDataTableScrollEl] =
     useState<HTMLDivElement | null>(null);
 
@@ -507,7 +508,7 @@ function PanelTableView<
         });
       const next = measureWidths(stickyHeaderScrollEl);
       if (dataTableScrollEl) syncDataTableColumns(dataTableScrollEl, next);
-      if (isResizingRef.current) return;
+      if (isResizingRef.current && hasRows) return;
       setColumnWidths((prev) => keepIfSame(prev, next));
     };
     const observer = new ResizeObserver(update);
@@ -520,6 +521,7 @@ function PanelTableView<
     widthVersion,
     headerColumns,
     measureWidths,
+    hasRows,
   ]);
 
   const [bodyState, setBodyState] = useState({ listKey, isHeld, key: 0 });
