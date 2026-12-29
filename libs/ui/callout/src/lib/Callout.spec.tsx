@@ -13,8 +13,11 @@ describe('Callout', () => {
   });
 
   it('shows a spinner in place of the icon while pending', () => {
-    const { container } = render(<Callout isPending>Checking…</Callout>);
-    expect(container.querySelectorAll('svg.animate-spin')).toHaveLength(1);
-    expect(container.querySelectorAll('svg')).toHaveLength(1);
+    const { container, rerender } = render(<Callout>Checking…</Callout>);
+    expect(container.querySelector('.lucide')).not.toBeNull();
+
+    rerender(<Callout isPending>Checking…</Callout>);
+    expect(container.querySelector('.lucide')).toBeNull();
+    expect(container.querySelector('.animate-logoRun')).not.toBeNull();
   });
 });
