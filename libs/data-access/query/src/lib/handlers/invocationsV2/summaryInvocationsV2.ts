@@ -46,7 +46,10 @@ export async function summaryInvocationsV2(
 ): Promise<Response> {
   const queryStartedAt = performance.now();
   const filters = normalizeInvocationStatusFilters(requestedFilters);
-  const { mode, error: modeError } = resolveInvocationModeV2(requestedMode);
+  const { mode, error: modeError } = resolveInvocationModeV2(
+    requestedMode,
+    filters,
+  );
   if (modeError || !mode) return badRequest(modeError ?? 'Invalid query mode');
 
   const needsLiveStatus =

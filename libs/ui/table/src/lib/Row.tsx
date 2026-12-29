@@ -33,7 +33,12 @@ export type RowDataAttributes = { [key: `data-${string}`]: string };
 
 interface RowProps<T extends object> extends Pick<
   AriaRowProps<T>,
-  'id' | 'columns' | 'children' | 'dependencies' | 'hasChildItems'
+  | 'id'
+  | 'columns'
+  | 'children'
+  | 'dependencies'
+  | 'hasChildItems'
+  | 'isDisabled'
 > {
   className?: string;
   dataAttributes?: RowDataAttributes;

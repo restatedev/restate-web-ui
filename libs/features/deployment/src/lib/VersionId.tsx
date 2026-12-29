@@ -15,7 +15,7 @@ export function VersionId({ value, hideCopy }: VersionIdProps) {
       copyText={value}
       hideCopy={hideCopy}
     >
-      <TruncateMiddle text={value} start={4} end={7} className="flex" />
+      <TruncateMiddle text={value} start={4} end={7} />
     </TruncateWithTooltip>
   );
 }

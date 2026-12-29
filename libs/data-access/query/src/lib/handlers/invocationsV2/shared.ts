@@ -53,7 +53,31 @@ export function badRequest(message: string): Response {
   return Response.json({ message }, { status: 400 });
 }
 
-export function resolveInvocationModeV2(mode?: InvocationModeV2): {
+function hasFilter(
+  filters: InvocationFilterV2[],
+  field: string,
+  ...operations: string[]
+) {
+  return filters.some(
+    (filter) => filter.field === field && operations.includes(filter.operation),
+  );
+}
+
+export function namesScope(filters: InvocationFilterV2[]) {
+  return hasFilter(filters, 'scope', 'EQUALS', 'IN');
+}
+
+export function namesObject(filters: InvocationFilterV2[]) {
+  return (
+    hasFilter(filters, 'target_service_key', 'EQUALS', 'IN') &&
+    (namesScope(filters) || hasFilter(filters, 'scope', 'IS', 'IS NULL'))
+  );
+}
+
+export function resolveInvocationModeV2(
+  mode?: InvocationModeV2,
+  filters: InvocationFilterV2[] = [],
+): {
   mode?: ResolvedInvocationModeV2;
   error?: string;
 } {
@@ -69,7 +93,15 @@ export function resolveInvocationModeV2(mode?: InvocationModeV2): {
       error: `mode.sampleSize must be at most ${MAX_SAMPLE_SIZE}`,
     };
   }
-  return { mode: { type: 'sampled', sampleSize } };
+  return {
+    mode:
+      namesObject(filters) &&
+      filters.every(({ field }) =>
+        isInvocationListFieldAvailableOnTable(field, 'sys_invocation_status'),
+      )
+        ? { type: 'exact' }
+        : { type: 'sampled', sampleSize },
+  };
 }
 
 export function validateInvocationFiltersV2(

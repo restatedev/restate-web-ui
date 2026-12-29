@@ -95,7 +95,7 @@ const endpointStyles = tv({
       primary: 'text-base font-medium text-secondary',
     },
     hasVersionChip: {
-      true: 'flex-initial basis-auto',
+      true: 'flex-[0_99999_auto]',
       false: '',
     },
   },
