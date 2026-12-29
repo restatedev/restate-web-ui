@@ -73,7 +73,7 @@ type PickedHole = Hole & { isThin: boolean; group?: Hole[] };
 const lengthOf = (hole: Hole) => hole.end - hole.start;
 
 const getFoldPx = (hole: Hole) =>
-  Math.max(SHORT_FOLD_PX, 8 + 24 * Math.log10(lengthOf(hole) / 1_000));
+  Math.max(SHORT_FOLD_PX, 30 + 11 * Math.log10(lengthOf(hole) / 1_000));
 
 function findHoles(
   intervals: ActivityInterval[],

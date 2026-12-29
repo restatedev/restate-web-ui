@@ -243,7 +243,7 @@ describe('buildTimelineWarp', () => {
     const { activity, end } = withPauses(2 * MINUTE, 20 * MINUTE, 120 * MINUTE);
     const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });
     const widths = breakWidthsPx(warp, end, 1200);
-    expect(widths.map(Math.round)).toEqual([58, 82, 101]);
+    expect(widths.map(Math.round)).toEqual([53, 64, 72]);
   });
 
   it('narrows the folds when there are many', () => {
