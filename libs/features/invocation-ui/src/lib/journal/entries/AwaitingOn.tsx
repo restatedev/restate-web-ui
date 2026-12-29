@@ -220,6 +220,9 @@ function LazyRow({
   const [emptySize, setEmptySize] = useState<CSSProperties | undefined>(
     isLazy && !isFirst ? { height: ROW_HEIGHT_PX } : undefined,
   );
+  if (!isLazy && emptySize) {
+    setEmptySize(undefined);
+  }
   useEffect(() => {
     const row = ref.current;
     if (!row || !isLazy) {
@@ -234,10 +237,9 @@ function LazyRow({
       }
     });
   }, [isLazy]);
-  const isEmpty = isLazy && emptySize !== undefined;
   return (
-    <div ref={ref} style={isEmpty ? emptySize : undefined}>
-      {!isEmpty && children}
+    <div ref={ref} style={emptySize}>
+      {!emptySize && children}
     </div>
   );
 }

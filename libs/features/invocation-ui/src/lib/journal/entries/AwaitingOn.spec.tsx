@@ -208,18 +208,22 @@ describe('AwaitingOnEntries', () => {
       expect(shownIds()).toEqual([...range(40), 2000]);
     });
 
-    it('keeps the shown rows mounted when the list becomes short', () => {
+    it('keeps the shown rows mounted when the list becomes short and grows again', () => {
       const { rerender } = render(list(41));
-      const [firstRow] = screen.getAllByTestId('entry');
+      const [secondRow] = screen.getAllByTestId('entry').slice(1);
+      act(() => [...rowListeners.values()][0]?.(false));
+      expect(shownIds()).toEqual(range(40).slice(1));
 
       rerender(list(39));
 
+      const [firstRow] = screen.getAllByTestId('entry');
       expect(shownIds()).toEqual(range(39));
-      expect(screen.getAllByTestId('entry')[0]).toBe(firstRow);
+      expect(screen.getAllByTestId('entry')[1]).toBe(secondRow);
 
       rerender(list(41));
 
       expect(screen.getAllByTestId('entry')[0]).toBe(firstRow);
+      expect(screen.getAllByTestId('entry')[1]).toBe(secondRow);
     });
   });
 });
