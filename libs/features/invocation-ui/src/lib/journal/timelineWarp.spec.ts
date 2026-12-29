@@ -239,12 +239,11 @@ describe('buildTimelineWarp', () => {
     },
   );
 
-  it('gives every wait the same width', () => {
+  it('gives a longer wait a wider fold', () => {
     const { activity, end } = withPauses(2 * MINUTE, 20 * MINUTE, 120 * MINUTE);
     const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });
     const widths = breakWidthsPx(warp, end, 1200);
-    expect(widths).toHaveLength(3);
-    widths.forEach((width) => expect(width).toBeCloseTo(72, 0));
+    expect(widths.map(Math.round)).toEqual([58, 82, 101]);
   });
 
   it('narrows the folds when there are many', () => {
@@ -255,6 +254,8 @@ describe('buildTimelineWarp', () => {
     const widths = breakWidthsPx(warp, end, 1000);
     expect(widths).toHaveLength(8);
     expect(widths.reduce((sum, width) => sum + width, 0)).toBeCloseTo(450, 0);
+    expect(widths).toEqual(widths.toSorted((a, b) => a - b));
+    expect(widths[0]).toBeGreaterThan(24);
   });
 
   it('shows four similar pauses as one thin group', () => {

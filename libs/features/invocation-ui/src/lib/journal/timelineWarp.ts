@@ -55,8 +55,9 @@ const MIN_SAVED_SHARE = 0.25;
 const SIMILAR_RATIO = 1.5;
 const THIN_FROM = 4;
 const THIN_PX = 10;
-const FOLD_PX = 72;
+const SHORT_FOLD_PX = 40;
 const MIN_FOLD_PX = 24;
+const MIN_FOLD_GAIN_PX = 12;
 const MAX_BREAKS = 10;
 const MIN_ACTIVITY_MS = 1;
 const READABLE_SHARE = 0.05;
@@ -70,6 +71,9 @@ type Hole = { start: number; end: number; isOpen: boolean };
 type PickedHole = Hole & { isThin: boolean; group?: Hole[] };
 
 const lengthOf = (hole: Hole) => hole.end - hole.start;
+
+const getFoldPx = (hole: Hole) =>
+  Math.max(SHORT_FOLD_PX, 8 + 24 * Math.log10(lengthOf(hole) / 1_000));
 
 function findHoles(
   intervals: ActivityInterval[],
@@ -183,7 +187,10 @@ function pickGaps(
   const sumFoldsPx = (groups: Hole[][]) =>
     groups.reduce(
       (sum, group) =>
-        sum + group.length * (isThinGroup(group) ? THIN_PX : FOLD_PX),
+        sum +
+        (isThinGroup(group)
+          ? group.length * THIN_PX
+          : group.reduce((px, hole) => px + getFoldPx(hole), 0)),
       0,
     );
   const groups = groupSimilar(holes);
@@ -219,12 +226,13 @@ function pickGaps(
     const keptLength = Math.max(1, totalSpan - hiddenLength);
     const pxPerMs = (width: number) =>
       (width - Math.min(foldsPx, width * MAX_FOLDS_SHARE)) / keptLength;
-    const notWorth = picked.findLastIndex(
-      (group) =>
-        lengthOf(group.at(-1)!) *
-          pxPerMs(isThinGroup(group) ? referencePx : widthPx) <
-        MIN_WORTH_PX,
-    );
+    const notWorth = picked.findLastIndex((group) => {
+      const shortest = group.at(-1)!;
+      return isThinGroup(group)
+        ? lengthOf(shortest) * pxPerMs(referencePx) < MIN_WORTH_PX
+        : lengthOf(shortest) * pxPerMs(widthPx) <
+            Math.max(MIN_WORTH_PX, getFoldPx(shortest) + MIN_FOLD_GAIN_PX);
+    });
     if (notWorth < 0) {
       break;
     }
@@ -243,10 +251,17 @@ function pickGaps(
 }
 
 function getFoldWidthsPx(picked: PickedHole[], widthPx: number) {
-  const widthsPx = picked.map((gap) => (gap.isThin ? THIN_PX : FOLD_PX));
-  const totalPx = widthsPx.reduce((sum, px) => sum + px, 0);
-  const scale = Math.min(1, (widthPx * MAX_FOLDS_SHARE) / totalPx);
-  return widthsPx.map((px) => px * scale);
+  const folds = picked.map((gap) => {
+    const minPx = gap.isThin ? 0 : MIN_FOLD_PX;
+    return { minPx, extraPx: (gap.isThin ? THIN_PX : getFoldPx(gap)) - minPx };
+  });
+  const totalMinPx = folds.reduce((sum, { minPx }) => sum + minPx, 0);
+  const totalExtraPx = folds.reduce((sum, { extraPx }) => sum + extraPx, 0);
+  const scale = Math.min(
+    1,
+    Math.max(0, widthPx * MAX_FOLDS_SHARE - totalMinPx) / totalExtraPx,
+  );
+  return folds.map(({ minPx, extraPx }) => minPx + extraPx * scale);
 }
 
 function getFoldMarginsPx(
