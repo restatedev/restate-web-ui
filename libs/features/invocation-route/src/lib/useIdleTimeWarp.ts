@@ -123,7 +123,12 @@ function commandKind(entry: JournalEntryV2): IdleGapKind | undefined {
   return WAIT_TYPES.has(String(entry.type)) ? 'wait' : undefined;
 }
 
-type TimedEntry = { entry: JournalEntryV2; start?: number; end?: number };
+type TimedEntry = {
+  entry: JournalEntryV2;
+  start?: number;
+  end?: number;
+  isOwn: boolean;
+};
 
 function classifyGap(
   gap: IdleGap,
@@ -141,7 +146,10 @@ function classifyGap(
   for (const timed of entries) {
     const { entry, start } = timed;
     if (entry.category === 'event') {
-      if (entry.type === 'Paused' && (near(start) || covers(timed))) {
+      if (
+        entry.type === 'Paused' &&
+        (near(start) || (timed.isOwn && covers(timed)))
+      ) {
         return 'paused';
       }
       if (entry.type === 'Scheduled' && covers(timed)) {
@@ -194,11 +202,12 @@ export function classifyGaps(
   if (warp.gaps.length === 0) {
     return warp;
   }
-  const entries = entryLists.flatMap((list) =>
+  const entries = entryLists.flatMap((list, index) =>
     list.map((entry) => ({
       entry,
       start: toTime(entry.start),
       end: toTime(entry.end),
+      isOwn: index === 0,
     })),
   );
   const kinds = new Map(

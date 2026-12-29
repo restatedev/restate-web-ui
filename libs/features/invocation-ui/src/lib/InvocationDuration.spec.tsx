@@ -50,4 +50,23 @@ describe('InvocationDuration', () => {
     expect(tooltip.textContent).toContain('Duration2s');
     expect(tooltip.textContent).not.toContain('Created');
   });
+
+  it('counts an unfinished delayed invocation from its planned start too', async () => {
+    const user = userEvent.setup();
+    render(
+      <InvocationDuration
+        invocation={{
+          created_at: '2026-08-17T12:00:00Z',
+          scheduled_start_at: '2026-08-17T20:00:00Z',
+          duration: 'PT5S',
+        }}
+      />,
+    );
+
+    await user.hover(screen.getByText('5s'));
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.textContent).toMatch(/Scheduled for.*8:00:00/);
+    expect(tooltip.textContent).toContain('Duration5s so far');
+    expect(tooltip.textContent).not.toContain('Created');
+  });
 });

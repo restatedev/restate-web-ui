@@ -171,6 +171,28 @@ describe('classifyGaps', () => {
     );
   });
 
+  it('names a wait of the parent by its call, not by the paused child', () => {
+    const parent = [
+      entry({
+        category: 'command',
+        type: 'Call',
+        start: at(20),
+        end: at(5_000),
+      }),
+    ];
+    const child = [
+      entry({
+        category: 'event',
+        type: 'Paused',
+        start: at(8),
+        isPending: true,
+      }),
+    ];
+    expect(classifyGaps(gapOf(20, 5_000), [parent, child]).gaps[0]?.kind).toBe(
+      'call',
+    );
+  });
+
   it('leaves a pause without a wait unnamed', () => {
     const [gap] = classifyGaps(gapOf(5, 20), [
       [entry({ category: 'command', type: 'Run', start: at(1), end: at(5) })],

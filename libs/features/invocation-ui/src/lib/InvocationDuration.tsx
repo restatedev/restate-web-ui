@@ -21,7 +21,10 @@ const durationTextStyles = tv({
 });
 
 export interface InvocationDurationProps {
-  invocation: Pick<Invocation, 'duration' | 'created_at' | 'completed_at'>;
+  invocation: Pick<
+    Invocation,
+    'duration' | 'created_at' | 'scheduled_start_at' | 'completed_at'
+  >;
 }
 
 export function InvocationDuration({ invocation }: InvocationDurationProps) {
@@ -72,7 +75,7 @@ function DurationDetails({ invocation, duration }: DurationDetailsProps) {
     : undefined;
   const countedFrom = completedAt
     ? new Date(completedAt.getTime() - milliseconds)
-    : createdAt;
+    : new Date(invocation.scheduled_start_at ?? createdAt);
   const isDelayed =
     countedFrom.getTime() - createdAt.getTime() >= MIN_START_DELAY_MS;
   const start = isDelayed ? countedFrom : createdAt;
