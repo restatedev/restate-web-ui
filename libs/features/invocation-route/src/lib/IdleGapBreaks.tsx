@@ -77,12 +77,6 @@ const HATCH_STYLE: CSSProperties = {
   backgroundSize: '6px 6px',
 };
 
-const TIMELINE_BACKGROUND: CSSProperties = {
-  backgroundColor: 'var(--background-color-surface)',
-  backgroundImage:
-    'linear-gradient(var(--background-color-tint-subtle), var(--background-color-tint-subtle))',
-};
-
 const gapLabelStyles = tv({
   extend: focusRing,
   base: 'pointer-events-auto absolute left-1/2 flex cursor-pointer items-center gap-0.5 rounded-full border bg-surface px-1.5 font-sans text-2xs whitespace-nowrap text-muted shadow-xs hover:bg-muted hover:text-secondary pressed:bg-emphasis',
@@ -100,7 +94,7 @@ const breakStyles = tv({
         fill: 'border-dashed border-strong',
         hatch: 'hidden',
       },
-      false: {},
+      false: { band: 'bg-surface', fill: 'bg-tint-subtle' },
     },
   },
 });
@@ -365,10 +359,7 @@ export function IdleGapBreaks({ start, end }: { start: number; end: number }) {
                   opacity: gap.reveal ?? 1,
                 }}
               >
-                <div
-                  className={fill()}
-                  style={gap.isExpanded ? undefined : TIMELINE_BACKGROUND}
-                />
+                <div className={fill()} />
                 <div className={hatch()} style={HATCH_STYLE} />
               </div>
             );
