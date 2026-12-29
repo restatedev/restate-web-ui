@@ -4,10 +4,18 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { EntryTooltip } from './EntryTooltip';
 
-async function getTooltipText(entry: Partial<JournalEntryV2>, now: string) {
+async function getTooltipText(
+  entry: Partial<JournalEntryV2>,
+  now: string,
+  startLabel?: string,
+) {
   const user = userEvent.setup();
   render(
-    <EntryTooltip entry={entry as JournalEntryV2} now={Date.parse(now)}>
+    <EntryTooltip
+      entry={entry as JournalEntryV2}
+      now={Date.parse(now)}
+      startLabel={startLabel}
+    >
       <span>bar</span>
     </EntryTooltip>,
   );
@@ -44,5 +52,20 @@ describe('EntryTooltip', () => {
     );
     expect(text).toContain('Duration10m so far');
     expect(text).not.toContain('Ended');
+  });
+
+  it('names the start of an entry that has not run yet', async () => {
+    const text = await getTooltipText(
+      {
+        category: 'command',
+        type: 'OneWayCall',
+        start: '2020-11-16T12:00:00Z',
+        isPending: true,
+      },
+      '2020-11-16T12:10:00Z',
+      'Queued',
+    );
+    expect(text).toMatch(/Queued.*12:00:00/);
+    expect(text).not.toContain('Started');
   });
 });

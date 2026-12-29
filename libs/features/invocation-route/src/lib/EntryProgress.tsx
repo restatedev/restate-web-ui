@@ -1174,6 +1174,9 @@ function SendTrail({
               layout || isChildShown ? summary : undefined,
             )}
             now={now}
+            startLabel={
+              summary && summary.runningAt === undefined ? 'Queued' : undefined
+            }
             className="absolute inset-0"
             note={
               <>

@@ -156,6 +156,21 @@ describe('classifyGaps', () => {
     expect(gap?.kind).toBe('retry');
   });
 
+  it('names the rest of a pause that a timer has split', () => {
+    const entries = [
+      entry({ category: 'command', type: 'Sleep', start: at(0), end: at(50) }),
+      entry({
+        category: 'event',
+        type: 'Paused',
+        start: at(8),
+        isPending: true,
+      }),
+    ];
+    expect(classifyGaps(gapOf(50, 5_000), [entries]).gaps[0]?.kind).toBe(
+      'paused',
+    );
+  });
+
   it('leaves a pause without a wait unnamed', () => {
     const [gap] = classifyGaps(gapOf(5, 20), [
       [entry({ category: 'command', type: 'Run', start: at(1), end: at(5) })],

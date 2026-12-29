@@ -58,20 +58,30 @@ export function InvocationDuration({ invocation }: InvocationDurationProps) {
   );
 }
 
+const MIN_START_DELAY_MS = 1_000;
+
 interface DurationDetailsProps extends InvocationDurationProps {
   duration: ReturnType<typeof normaliseDuration>;
 }
 
 function DurationDetails({ invocation, duration }: DurationDetailsProps) {
   const createdAt = new Date(invocation.created_at);
+  const milliseconds = durationToMilliseconds(duration);
+  const completedAt = invocation.completed_at
+    ? new Date(invocation.completed_at)
+    : undefined;
+  const countedFrom = completedAt
+    ? new Date(completedAt.getTime() - milliseconds)
+    : createdAt;
+  const isDelayed =
+    countedFrom.getTime() - createdAt.getTime() >= MIN_START_DELAY_MS;
+  const start = isDelayed ? countedFrom : createdAt;
   return (
     <TimeDetails
-      start={createdAt}
-      end={
-        invocation.completed_at ? new Date(invocation.completed_at) : undefined
-      }
-      now={new Date(createdAt.getTime() + durationToMilliseconds(duration))}
-      startLabel="Created"
+      start={start}
+      end={completedAt}
+      now={new Date(start.getTime() + milliseconds)}
+      startLabel={isDelayed ? 'Scheduled for' : 'Created'}
       endLabel="Completed"
     />
   );

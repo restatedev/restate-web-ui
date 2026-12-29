@@ -141,7 +141,7 @@ function classifyGap(
   for (const timed of entries) {
     const { entry, start } = timed;
     if (entry.category === 'event') {
-      if (entry.type === 'Paused' && near(start)) {
+      if (entry.type === 'Paused' && (near(start) || covers(timed))) {
         return 'paused';
       }
       if (entry.type === 'Scheduled' && covers(timed)) {

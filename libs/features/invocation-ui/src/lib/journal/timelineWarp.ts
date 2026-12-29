@@ -197,8 +197,9 @@ function pickGaps(
   let shownLength = totalSpan;
   let breaks = 0;
   for (const group of groups) {
-    if (workLength / shownLength >= readableShare) {
-      break;
+    const isWaitOfFoldedLoop = group[0]!.isOpen && picked.some(isThinGroup);
+    if (!isWaitOfFoldedLoop && workLength / shownLength >= readableShare) {
+      continue;
     }
     shownLength -= group.reduce((sum, hole) => sum + lengthOf(hole), 0);
     breaks += isThinGroup(group) ? 1 : group.length;

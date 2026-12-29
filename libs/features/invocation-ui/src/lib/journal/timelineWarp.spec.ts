@@ -216,6 +216,26 @@ describe('buildTimelineWarp', () => {
     expect(stepPx).toBeGreaterThan(8);
   });
 
+  it('keeps the steps of a live loop of polls about as wide during every wait', () => {
+    const poll = 1.2 * SECOND;
+    const loop = poll + MINUTE;
+    const stepsPx = [15, 30, 45, 59].map((waited) => {
+      const openUntil = 10 * loop + poll + waited * SECOND;
+      const activity = Array.from({ length: 11 }, (_, index) => ({
+        start: index * loop,
+        end: index * loop + poll,
+      }));
+      const warp = buildTimelineWarp({
+        activity,
+        rangeStart: 0,
+        openUntil,
+        widthPx: 600,
+      });
+      return (warp.toTimeline(poll) / warp.toTimeline(openUntil)) * 600;
+    });
+    expect(Math.max(...stepsPx) / Math.min(...stepsPx)).toBeLessThan(1.2);
+  });
+
   it('gives every wait the same width', () => {
     const { activity, end } = withPauses(2 * MINUTE, 20 * MINUTE, 120 * MINUTE);
     const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 1200 });
