@@ -167,6 +167,20 @@ export function appendJournalRows(
   return newRows.length > 0 ? cachedRows.concat(newRows) : cachedRows;
 }
 
+export function appendJournalEvents(
+  cachedEvents: JournalEventRow[],
+  tailEvents: JournalEventRow[],
+  total: number | undefined,
+) {
+  const last = cachedEvents.at(-1)?.appended_at;
+  const olderEvents = cachedEvents.slice(
+    0,
+    cachedEvents.findIndex((event) => event.appended_at === last),
+  );
+  const events = olderEvents.concat(tailEvents);
+  return events.length === total ? events : undefined;
+}
+
 export function isSameJournalEvents(
   cachedEvents: JournalEventRow[],
   events: JournalEventRow[],

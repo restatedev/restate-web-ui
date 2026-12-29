@@ -1,7 +1,8 @@
 import { Button } from '@restate/ui-button';
 import { Icon, IconName, type IconTone } from '@restate/ui-icons';
-import { PropsWithChildren, useState } from 'react';
+import type { PropsWithChildren } from 'react';
 import { tv } from '@restate/util-styles';
+import { useCopy } from './useCopy';
 
 export type CopySize = '2xs' | 'xs' | 'sm' | 'md';
 
@@ -29,7 +30,7 @@ export function Copy({
   size,
   tone,
 }: PropsWithChildren<CopyProps>) {
-  const [isCopied, setIsCopied] = useState(false);
+  const { isCopied, copy } = useCopy();
 
   return (
     <Button
@@ -38,11 +39,7 @@ export function Copy({
       size={size}
       className={copyStyles({ hasSize: Boolean(size), className })}
       onClick={() => {
-        navigator.clipboard.writeText(copyText);
-        setIsCopied(true);
-        setTimeout(() => {
-          setIsCopied(false);
-        }, 1000);
+        void copy(copyText);
         onClick?.();
       }}
     >

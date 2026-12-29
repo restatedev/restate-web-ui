@@ -378,6 +378,7 @@ Types: export the props as `<Name>Props`, and type closed sets as string unions 
 
 - **One `tv()` per component,** imported from `@restate/util-styles`. Parts are `slots`, options are `variants` with `defaultVariants`, combinations are `compoundVariants`. Never build class names with template literals; `restate/no-classname-template-literal` rejects them.
 - **React Aria state** comes through render props: `className={composeRenderProps(className, (className, state) => styles({ ...state, variant, className }))}`. Style states with the React Aria variants (`pressed:`, `selected:`, `disabled:`, `invalid:`, `highlighted:`, `entering:`, `exiting:`) and focus with `extend: focusRing` from `@restate/ui-focus`.
+- **Copy with `copyToClipboard`** from `@restate/ui-copy` when a menu item or another control copies something, not with `navigator.clipboard`: it doesn't exist on a plain-HTTP address.
 - **Share looks by extending, not copying.** When two components must look alike, export the style function and `extend` it: `Link`'s button variants extend `buttonStyles` from `@restate/ui-button`.
 - **Why the layout-only rule matters:** `tv()` merges the caller's `className` last, and tailwind-merge lets it win every conflict. An override is one prop away, so the component's API has to cover real needs.
 
