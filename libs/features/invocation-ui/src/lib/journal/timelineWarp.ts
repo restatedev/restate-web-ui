@@ -168,17 +168,18 @@ function describeGroup(group: Hole[]): IdleGapGroup {
   };
 }
 
-function getTypicalStep(activity: ActivityInterval[]) {
+function getShortStep(activity: ActivityInterval[], openUntil = Infinity) {
   const lengths = activity
+    .filter(({ end }) => end < openUntil)
     .map(({ start, end }) => end - start)
     .filter((length) => length >= MIN_ACTIVITY_MS)
     .sort((a, b) => a - b);
-  return lengths[lengths.length >> 1] ?? 0;
+  return lengths[(lengths.length - 1) >> 2] ?? 0;
 }
 
 function pickGaps(
   holes: Hole[],
-  typicalStep: number,
+  shortStep: number,
   totalSpan: number,
   referencePx: number,
   widthPx: number,
@@ -201,6 +202,17 @@ function pickGaps(
           : group.reduce((px, hole) => px + getFoldPx(hole), 0)),
       0,
     );
+  const getStepsPx = (groups: Hole[][]) => {
+    const marginsPx =
+      groups.filter((group) => !isThinGroup(group)).flat().length *
+      2 *
+      FOLD_MARGIN_PX;
+    return (
+      widthPx -
+      Math.min(sumFoldsPx(groups), widthPx * MAX_FOLDS_SHARE) -
+      Math.min(marginsPx, widthPx * MAX_FOLD_MARGINS_SHARE)
+    );
+  };
   const groups = groupSimilar(holes);
   const picked: Hole[][] = [];
   let shownLength = totalSpan;
@@ -209,7 +221,7 @@ function pickGaps(
     const isNextWait = group[0]!.isOpen && picked.length > 0;
     if (
       !isNextWait &&
-      (typicalStep / shownLength) * widthPx >= READABLE_STEP_PX
+      (shortStep / shownLength) * getStepsPx(picked) >= READABLE_STEP_PX
     ) {
       continue;
     }
@@ -318,7 +330,7 @@ export function buildTimelineWarp({
   const referencePx = Math.max(width, REFERENCE_WIDTH_PX);
   const picked = pickGaps(
     joinRetries(holes, activity),
-    getTypicalStep(activity),
+    getShortStep(activity, openUntil),
     totalSpan,
     referencePx,
     width,

@@ -136,9 +136,9 @@ describe('buildTimelineWarp', () => {
   });
 
   it('folds the longest waits first and stops once the steps are readable', () => {
-    const openUntil = 23_500 + 20 * MINUTE;
+    const openUntil = 16_500 + 20 * MINUTE;
     const warp = buildTimelineWarp({
-      activity: [0, 13_500, 23_000].map((start) => ({
+      activity: [0, 9_500, 16_000].map((start) => ({
         start,
         end: start + 500,
       })),
@@ -146,7 +146,7 @@ describe('buildTimelineWarp', () => {
       openUntil,
       widthPx: 800,
     });
-    expect(foldIds(warp)).toEqual([23_500]);
+    expect(foldIds(warp)).toEqual([16_500]);
   });
 
   it('folds a much shorter pause too while the steps are not readable', () => {
@@ -254,6 +254,69 @@ describe('buildTimelineWarp', () => {
     const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx: 600 });
     const pollPx = (warp.toTimeline(150) / warp.toTimeline(time + 1_500)) * 600;
     expect(pollPx).toBeGreaterThan(8);
+  });
+
+  it('counts the room that the folds take when it checks the steps', () => {
+    const waits = [14 * 24 * 60, 0.67, 3 * 24 * 60, 6, 30 * 24 * 60, 120, 0.33];
+    const activity: { start: number; end: number }[] = [];
+    let time = 0;
+    for (const wait of waits) {
+      activity.push({ start: time, end: time + 600 });
+      time += 600 + wait * MINUTE;
+    }
+    activity.push({ start: time, end: time + 600 });
+    for (const widthPx of [500, 640, 800]) {
+      const warp = buildTimelineWarp({ activity, rangeStart: 0, widthPx });
+      const stepPx =
+        (warp.toTimeline(600) / warp.toTimeline(time + 600)) * widthPx;
+      expect(stepPx).toBeGreaterThan(16);
+    }
+  });
+
+  it('folds a wait between a short step and a long one', () => {
+    const end = 5 * MINUTE + 5_200;
+    const warp = buildTimelineWarp({
+      activity: [
+        { start: 0, end: 200 },
+        { start: 5 * MINUTE + 200, end },
+      ],
+      rangeStart: 0,
+      widthPx: 1200,
+    });
+    expect(warp.gaps).toHaveLength(1);
+    expect(
+      (warp.toTimeline(200) / warp.toTimeline(end)) * 1200,
+    ).toBeGreaterThan(16);
+  });
+
+  it('keeps a finished wait folded while an agent runs on', () => {
+    const steps = [
+      12, 1.5, 6, 0.4, 20, 3, 9, 0.8, 15, 2.2, 7, 0.3, 18, 3.6, 5, 1.1,
+    ];
+    const waitStart = 70 * SECOND;
+    const waitEnd = waitStart + 3 * MINUTE;
+    const activity: { start: number; end: number }[] = [];
+    let time = 0;
+    for (const seconds of steps) {
+      if (time > waitStart && time < waitEnd) {
+        time = waitEnd;
+      }
+      activity.push({ start: time, end: time + seconds * SECOND });
+      time += seconds * SECOND + 10;
+    }
+    const foldCounts = [];
+    for (let now = waitEnd + SECOND; now < time; now += SECOND) {
+      const warp = buildTimelineWarp({
+        activity: activity
+          .filter(({ start }) => start < now)
+          .map(({ start, end }) => ({ start, end: Math.min(end, now) })),
+        rangeStart: 0,
+        openUntil: now,
+        widthPx: 1000,
+      });
+      foldCounts.push(warp.gaps.length);
+    }
+    expect(new Set(foldCounts)).toEqual(new Set([1]));
   });
 
   it('gives a longer wait a wider fold', () => {
