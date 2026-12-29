@@ -96,7 +96,7 @@ async function getWaitingInvocationTargets(
     `SELECT entry_id
   FROM ${vqueueEntriesTable(context.features).table}
   WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
-    AND deployment IS NULL
+    AND deployment IS NULL${usesVqueueAffinityColumn(context) ? '\n    AND affinity_deployment IS NULL' : ''}
     AND entry_kind = 'invocation'
   LIMIT ${MAX_WAITING_INVOCATIONS + 1}`,
     'deployments/waiting-invocations',

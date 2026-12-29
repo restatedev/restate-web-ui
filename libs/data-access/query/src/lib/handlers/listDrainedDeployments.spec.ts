@@ -190,6 +190,15 @@ describe('listDrainedDeployments', () => {
       'deployments/waiting-invocation-targets',
       'deployments/drained',
     ]);
+    expect(querySql(query)[0]).toMatchInlineSnapshot(`
+      "SELECT entry_id
+        FROM sys_vqueues
+        WHERE stage IN ('inbox', 'running', 'suspended', 'paused')
+          AND deployment IS NULL
+          AND affinity_deployment IS NULL
+          AND entry_kind = 'invocation'
+        LIMIT 5001"
+    `);
     expect(querySql(query).at(-1)).toMatchInlineSnapshot(`
       "WITH active_deployments AS (
           SELECT deployment_id AS id

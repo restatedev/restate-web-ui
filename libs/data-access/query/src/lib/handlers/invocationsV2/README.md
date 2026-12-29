@@ -113,11 +113,12 @@ affinity_deployment)`, and `sys_invocation` and `sys_invocation_status` the same
 with their columns. `sys_deployment_stats` counts both, so without this a list
 has fewer rows than its counter. Calls that waited while a server that already
 had affinity was upgraded have no `affinity_deployment`, so
-`listDrainedDeployments` still looks up at most 5,000 waiting calls by ID in
-`sys_invocation_status`. A join would read the whole history on V1: 3 s instead
-of 40 ms on 3.1M calls. With more waiting calls the dialogs that delete several
-deployments scan the history once (`checkAllWaitingInvocations`, 4 s), because a
-deleted deployment leaves the calls that need it retrying forever.
+`listDrainedDeployments` still looks up the calls whose entry names no
+deployment, at most 5,000, by ID in `sys_invocation_status`. A join would read
+the whole history on V1: 3 s instead of 40 ms on 3.1M calls. With more of them
+the dialogs that delete several deployments scan the history once
+(`checkAllWaitingInvocations`, 4 s), because a deleted deployment leaves the
+calls that need it retrying forever.
 
 Backoffs (`num_errors`) counts how often an entry went back to the inbox after
 a transient error, the invocation page's Backoffs plus a backoff in progress.

@@ -35,9 +35,9 @@ export const QUERY_DEFINITIONS = {
   },
   'deployments/waiting-invocations': {
     description:
-      'List unfinished invocations that no deployment has started yet, to find the deployments they wait for.',
+      'List unfinished invocations whose entry names no deployment, to find the deployments they wait for.',
     shape:
-      "SELECT entry_id FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage IN ('inbox', 'running', 'suspended', 'paused') AND deployment IS NULL AND entry_kind = 'invocation' LIMIT 5001",
+      "SELECT entry_id FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage IN ('inbox', 'running', 'suspended', 'paused') AND deployment IS NULL [AND affinity_deployment IS NULL, where the server has it] AND entry_kind = 'invocation' LIMIT 5001",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
   },
   'deployments/waiting-invocation-targets': {
