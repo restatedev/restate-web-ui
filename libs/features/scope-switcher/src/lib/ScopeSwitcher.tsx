@@ -22,8 +22,6 @@ const styles = tv({
     iconBox: 'flex h-7 w-7 shrink-0 items-center justify-center',
     icon: 'h-4 w-4 shrink-0 text-subtle',
     name: 'ml-2 min-w-0 truncate group-data-[collapsed=true]/sidebar:hidden',
-    alert:
-      'ml-1.5 h-3.5 w-3.5 shrink-0 text-warning-subtle group-data-[collapsed=true]/sidebar:absolute group-data-[collapsed=true]/sidebar:-top-1 group-data-[collapsed=true]/sidebar:-right-1 group-data-[collapsed=true]/sidebar:ml-0',
     chevrons:
       'mr-1.5 ml-auto h-3.5 w-3.5 shrink-0 text-subtle group-data-[collapsed=true]/sidebar:hidden',
     clear:
@@ -81,9 +79,6 @@ export function ScopeSwitcher() {
           <Icon name={IconName.Scope} className={s.icon()} />
         </span>
         <span className={s.name()}>{scope ?? 'All scopes'}</span>
-        {isIgnored && (
-          <Icon name={IconName.TriangleAlert} className={s.alert()} />
-        )}
         {scope ? (
           <ShowAllScopes className={s.clear()} />
         ) : (
