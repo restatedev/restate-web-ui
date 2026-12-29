@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { listVqueues } from './listVqueues.js';
-import type { QueryContext } from './shared.js';
+import { testContext } from './testContext.js';
 
 const vqueue = {
   id: 'vq_checkout',
@@ -74,10 +74,10 @@ describe('listVqueues', () => {
       })
       .mockResolvedValueOnce({ rows: [recentVqueue, vqueue] })
       .mockResolvedValueOnce({ rows: [] });
-    const context = {
+    const context = testContext({
       query,
       features: new Set(['indexes_v1', 'ui:indexes_v1']),
-    } as unknown as QueryContext;
+    });
 
     const response = await listVqueues.call(context, {
       sort: { field: 'unfinished', order: 'DESC' },
@@ -124,7 +124,7 @@ describe('listVqueues', () => {
       .mockResolvedValueOnce({ rows: [vqueue] })
       .mockResolvedValueOnce({ rows: [recentVqueue] })
       .mockResolvedValueOnce({ rows: [scheduler] });
-    const context = { query, features: new Set() } as unknown as QueryContext;
+    const context = testContext({ query, features: new Set() });
 
     const response = await listVqueues.call(context);
 
@@ -197,7 +197,7 @@ describe('listVqueues', () => {
           rows: [vqueue, { ...vqueue, id: 'vq_other' }],
         })
         .mockResolvedValue({ rows: [] });
-      const context = { query, features: new Set() } as unknown as QueryContext;
+      const context = testContext({ query, features: new Set() });
       const sort = { field: 'id', order } as const;
       const first = await listVqueues.call(context, { sort, limit: 1 });
       const { next } = await first.json();
@@ -227,7 +227,7 @@ describe('listVqueues', () => {
 
   it('rejects continuation for landing and volatile queue orders', async () => {
     const query = vi.fn();
-    const context = { query, features: new Set() } as unknown as QueryContext;
+    const context = testContext({ query, features: new Set() });
     for (const sort of [
       undefined,
       { field: 'unfinished', order: 'DESC' } as const,
@@ -243,7 +243,7 @@ describe('listVqueues', () => {
 
   it('filters VQueue IDs by exact identity', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query, features: new Set() } as unknown as QueryContext;
+    const context = testContext({ query, features: new Set() });
 
     await listVqueues.call(context, {
       filters: [
@@ -268,7 +268,7 @@ describe('listVqueues', () => {
 
   it('combines specific structured filters with AND', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query, features: new Set() } as unknown as QueryContext;
+    const context = testContext({ query, features: new Set() });
 
     await listVqueues.call(context, {
       filters: [
@@ -304,7 +304,7 @@ describe('listVqueues', () => {
 
   it('matches the exact service-key portion of a lock', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query, features: new Set() } as unknown as QueryContext;
+    const context = testContext({ query, features: new Set() });
 
     await listVqueues.call(context, {
       filters: [
@@ -329,7 +329,7 @@ describe('listVqueues', () => {
 
   it('combines exact service and service-key filters into a lock lookup', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query, features: new Set() } as unknown as QueryContext;
+    const context = testContext({ query, features: new Set() });
 
     await listVqueues.call(context, {
       filters: [
@@ -366,7 +366,7 @@ describe('listVqueues', () => {
 
   it('matches a literal scope substring and an exact whole limit key', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query, features: new Set() } as unknown as QueryContext;
+    const context = testContext({ query, features: new Set() });
 
     await listVqueues.call(context, {
       filters: [
@@ -397,7 +397,7 @@ describe('listVqueues', () => {
 
   it('matches exact L1 and L2 limit-key segments', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query, features: new Set() } as unknown as QueryContext;
+    const context = testContext({ query, features: new Set() });
 
     await listVqueues.call(context, {
       filters: [
@@ -434,7 +434,7 @@ describe('listVqueues', () => {
 
   it('sorts scope and limit key together', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query, features: new Set() } as unknown as QueryContext;
+    const context = testContext({ query, features: new Set() });
 
     await listVqueues.call(context, {
       sort: { field: 'scope', order: 'ASC' },
@@ -452,7 +452,7 @@ describe('listVqueues', () => {
 
   it('sorts by every stage count', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
-    const context = { query, features: new Set() } as unknown as QueryContext;
+    const context = testContext({ query, features: new Set() });
 
     for (const field of [
       'inbox',
@@ -510,7 +510,7 @@ describe('listVqueues', () => {
         rows: [vqueue, { ...vqueue, id: 'vq_payments' }],
       })
       .mockResolvedValueOnce({ rows: [] });
-    const context = { query, features: new Set() } as unknown as QueryContext;
+    const context = testContext({ query, features: new Set() });
 
     const response = await listVqueues.call(context, { limit: 1 });
 
@@ -552,7 +552,7 @@ describe('listVqueues', () => {
 
   it('rejects unsupported sorts and filters before querying', async () => {
     const query = vi.fn();
-    const context = { query, features: new Set() } as unknown as QueryContext;
+    const context = testContext({ query, features: new Set() });
 
     const sortFieldResponse = await listVqueues.call(context, {
       sort: { field: 'createdAt', order: 'ASC' },

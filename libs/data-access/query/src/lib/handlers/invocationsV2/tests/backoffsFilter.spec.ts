@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { QueryContext } from '../../shared.js';
+import { testContext } from '../../testContext.js';
 import { selectInvocationCandidatesV2 } from '../selectInvocationCandidatesV2.js';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
@@ -834,12 +834,12 @@ describe('Backoffs filter', () => {
   });
 
   it('gives batch actions only the invocation IDs that match Backoffs', async () => {
-    const context = {
+    const context = testContext({
       features: new Set(V2_FEATURES),
       query: async (statement: string) => ({
         rows: ONLY_FIRST_ID_BACKED_OFF(statement),
       }),
-    } as unknown as QueryContext;
+    });
 
     const result = await selectInvocationCandidatesV2(context, {
       filters: [INVOCATION_IDS, backoffs('GREATER_THAN', 0)],

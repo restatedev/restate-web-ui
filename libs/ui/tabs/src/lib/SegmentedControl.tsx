@@ -4,6 +4,7 @@ import {
   ToggleButton,
   ToggleButtonGroup,
 } from 'react-aria-components';
+import { Icon, type IconName } from '@restate/ui-icons';
 import { HintTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 
@@ -13,6 +14,7 @@ const groupStyles = tv({
     size: {
       sm: 'inline-flex shrink-0 items-center gap-0.5 rounded-[0.5625rem] bg-tint-subtle p-[3px] shadow-[inset_0_0_0_0.5px_--theme(--box-shadow-color-default/10%),inset_0_1px_2px_0_--theme(--box-shadow-color-default/6%)]',
       md: 'relative flex max-w-full gap-0 rounded-xl border-[0.5px] border-tint-subtle bg-tint-subtle shadow-[inset_0_1px_0_0_--theme(--box-shadow-color-default/3%)]',
+      icon: 'inline-flex shrink-0 items-center',
     },
     wrap: { true: 'max-w-full shrink flex-wrap' },
     hasDescriptions: { true: 'max-w-full shrink flex-wrap items-stretch' },
@@ -26,6 +28,7 @@ const itemStyles = tv({
     size: {
       sm: 'rounded-md px-2.5 py-px text-0.5xs font-medium transition-colors duration-150',
       md: 'flex min-h-0 cursor-default items-baseline justify-center gap-1.5 rounded-xl px-3 py-1.5 font-sans text-xs whitespace-nowrap transition forced-color-adjust-none [-webkit-tap-highlight-color:transparent]',
+      icon: 'flex h-7 w-7 cursor-default items-center justify-center rounded-lg transition-colors duration-150',
     },
     isSelected: {
       true: 'text-primary',
@@ -47,6 +50,12 @@ const itemStyles = tv({
       isSelected: false,
       className: 'text-tertiary hover:text-primary pressed:text-primary',
     },
+    {
+      size: 'icon',
+      isSelected: false,
+      className: 'text-subtle hover:text-secondary',
+    },
+    { size: 'icon', isSelected: true, className: 'text-secondary' },
   ],
   defaultVariants: { size: 'sm' },
 });
@@ -57,6 +66,7 @@ const indicatorStyles = tv({
     size: {
       sm: 'rounded-md bg-raised shadow-[0_1px_2px_0_--theme(--box-shadow-color-default/12%),0_0_0_0.5px_--theme(--box-shadow-color-default/16%)]',
       md: 'rounded-xl border border-tint bg-raised shadow-xs',
+      icon: 'rounded-lg bg-tint',
     },
   },
   defaultVariants: { size: 'sm' },
@@ -67,6 +77,7 @@ export type SegmentedControlSize = 'sm' | 'md';
 export interface SegmentedControlOption<T extends string> {
   value: T;
   label: string;
+  icon?: IconName;
   description?: string;
   hint?: ReactNode;
   count?: ReactNode;
@@ -92,6 +103,7 @@ export function SegmentedControl<T extends string>({
   className,
 }: SegmentedControlProps<T>) {
   const id = useId();
+  const look = options.some((option) => option.icon) ? 'icon' : size;
   const hasDescriptions = options.some((option) => option.description);
   const onSelectionChange = (keys: Set<Key>) => {
     const [key] = keys;
@@ -108,27 +120,37 @@ export function SegmentedControl<T extends string>({
       disallowEmptySelection
       selectedKeys={value ? [value] : []}
       onSelectionChange={onSelectionChange}
-      className={groupStyles({ size, wrap, hasDescriptions, className })}
+      className={groupStyles({ size: look, wrap, hasDescriptions, className })}
     >
       {options.map((option) => {
         const descriptionId = `${id}-${option.value}`;
         return (
-          <HintTooltip key={option.value} hint={option.hint} placement="bottom">
+          <HintTooltip
+            key={option.value}
+            hint={option.hint ?? (option.icon && option.label)}
+            placement="bottom"
+          >
             <ToggleButton
               id={option.value}
-              aria-label={option.description ? option.label : undefined}
+              aria-label={
+                option.description || option.icon ? option.label : undefined
+              }
               aria-describedby={option.description ? descriptionId : undefined}
               className={({ isSelected }) =>
                 itemStyles({
-                  size,
+                  size: look,
                   isSelected,
                   wrap,
                   hasDescription: Boolean(option.description),
                 })
               }
             >
-              <SelectionIndicator className={indicatorStyles({ size })} />
-              <span>{option.label}</span>
+              <SelectionIndicator className={indicatorStyles({ size: look })} />
+              {option.icon ? (
+                <Icon name={option.icon} size="md" />
+              ) : (
+                <span>{option.label}</span>
+              )}
               {option.count}
               {option.description && (
                 <span

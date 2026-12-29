@@ -14,6 +14,9 @@ pnpm install
 - Scripts in the root `package.json` run everything:
 
 ```sh
+# Start a Restate server on localhost:9070 with calls in every state
+pnpm dev:server
+
 # Run the web ui app in dev mode (proxies the admin API to a Restate server on localhost:9070)
 pnpm dev
 

@@ -5,6 +5,7 @@ import type {
 import { describe, expect, it, vi } from 'vitest';
 import { getVirtualObjectInvocations } from './getVirtualObjectInvocations.js';
 import type { QueryContext } from './shared.js';
+import { testContext } from './testContext.js';
 
 const serviceMetadata = {
   handlers: [
@@ -47,12 +48,12 @@ function contextWith(
   query: QueryContext['query'],
   adminApi: QueryContext['adminApi'] = createAdminApiMock(),
 ) {
-  return {
+  return testContext({
     query,
     adminApi,
     baseUrl: '',
     features: new Set<string>(),
-  } satisfies QueryContext;
+  });
 }
 
 function queryStatements(query: ReturnType<typeof vi.fn>) {

@@ -30,21 +30,13 @@ export default defineConfig<object, { server: string }>({
       },
       port: services.port,
     },
-    ...servers.map(({ name, version, env, admin, ingress, node }) => {
+    ...servers.map(({ name, version, env, admin }) => {
       const dataDir = path.join(output, 'data', name);
       return {
         name,
         command: `rm -rf '${dataDir}' && exec pnpm dlx @restatedev/restate-server@${version} --no-logo`,
         env: {
           RESTATE_BASE_DIR: dataDir,
-          RESTATE_LISTEN_MODE: 'tcp',
-          RESTATE_BIND_ADDRESS: new URL(node).host,
-          RESTATE_ADVERTISED_ADDRESS: node,
-          RESTATE_ADMIN__BIND_ADDRESS: new URL(admin).host,
-          RESTATE_INGRESS__BIND_ADDRESS: new URL(ingress).host,
-          RESTATE_DEFAULT_NUM_PARTITIONS: '4',
-          RESTATE_DISABLE_TELEMETRY: 'true',
-          RESTATE_LOG_FILTER: 'error',
           ...env,
         },
         cwd: root,

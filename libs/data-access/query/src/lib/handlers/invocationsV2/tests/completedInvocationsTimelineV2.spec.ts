@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { INVOCATION_ENTRY_INDEX_FEATURES } from '../../../uiFeatures.js';
 import { createInvocationV2QueryTestHarness } from './testUtils.js';
 
 describe('POST /query/v2/invocations/completed-timeline', () => {
@@ -51,11 +52,15 @@ describe('POST /query/v2/invocations/completed-timeline', () => {
       },
     ]);
 
-    const response = await post('/v2/invocations/completed-timeline', {
-      startTime: '2026-01-01T00:00:00.000Z',
-      endTime: '2026-01-02T00:00:00.000Z',
-      bucket: 'PT1H',
-    });
+    const response = await post(
+      '/v2/invocations/completed-timeline',
+      {
+        startTime: '2026-01-01T00:00:00.000Z',
+        endTime: '2026-01-02T00:00:00.000Z',
+        bucket: 'PT1H',
+      },
+      [...INVOCATION_ENTRY_INDEX_FEATURES],
+    );
 
     expect(sql).toMatchInlineSnapshot(`
       [

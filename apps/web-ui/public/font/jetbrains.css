@@ -3,12 +3,12 @@
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url('JetBrainsMono-VariableFont_wght.ttf') format('truetype');
+  src: url('JetBrainsMono-VariableFont_wght.woff2') format('woff2');
 }
 @font-face {
   font-family: JetBrainsMonoVariable;
   font-style: italic;
   font-weight: 100 900;
   font-display: swap;
-  src: url('JetBrainsMono-Italic-VariableFont_wght.ttf') format('truetype');
+  src: url('JetBrainsMono-Italic-VariableFont_wght.woff2') format('woff2');
 }

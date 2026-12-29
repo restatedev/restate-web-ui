@@ -1,57 +1,50 @@
-import {
-  Dropdown,
-  DropdownItem,
-  DropdownMenu,
-  DropdownPopover,
-  DropdownTrigger,
-} from '@restate/ui-dropdown';
+import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
-import type { ReactNode } from 'react';
-import { Button } from 'react-aria-components';
-import type { ThemePreference } from './themePreference';
+import { SegmentedControl } from '@restate/ui-tabs';
+import { HoverTooltip } from '@restate/ui-tooltip';
 import { useThemePreference } from './useThemePreference';
 
-const OPTIONS: { value: ThemePreference; label: string; icon: IconName }[] = [
-  { value: 'system', label: 'System', icon: IconName.Monitor },
-  { value: 'light', label: 'Light', icon: IconName.Sun },
-  { value: 'dark', label: 'Dark', icon: IconName.Moon },
+const OPTIONS = [
+  {
+    value: 'system' as const,
+    label: 'Same as system',
+    icon: IconName.Laptop,
+  },
+  { value: 'light' as const, label: 'Light', icon: IconName.Sun },
+  { value: 'dark' as const, label: 'Dark', icon: IconName.Moon },
 ];
 
-export function ThemeSwitch({
-  className,
-  children,
-}: {
-  className?: string;
-  children: (option: { label: string; icon: IconName }) => ReactNode;
-}) {
+export function ThemeSwitch({ isCompact = false }: { isCompact?: boolean }) {
   const [preference, setPreference] = useThemePreference();
-  const current =
-    OPTIONS.find((option) => option.value === preference) ?? OPTIONS[0]!;
 
+  if (!isCompact) {
+    return (
+      <SegmentedControl
+        label="Theme"
+        options={OPTIONS}
+        value={preference}
+        onChange={setPreference}
+      />
+    );
+  }
+
+  const index = OPTIONS.findIndex((option) => option.value === preference);
+  const current = OPTIONS[index]!;
+  const next = OPTIONS[(index + 1) % OPTIONS.length]!;
   return (
-    <Dropdown>
-      <DropdownTrigger>
-        <Button className={className} aria-label="Theme">
-          {children(current)}
-        </Button>
-      </DropdownTrigger>
-      <DropdownPopover placement="right bottom">
-        <DropdownMenu
-          selectable
-          selectedItems={[preference]}
-          onSelect={(key) => setPreference(key as ThemePreference)}
-          aria-label="Theme"
-        >
-          {OPTIONS.map((option) => (
-            <DropdownItem key={option.value} value={option.value}>
-              <span className="flex items-center gap-2">
-                <Icon name={option.icon} size="md" />
-                {option.label}
-              </span>
-            </DropdownItem>
-          ))}
-        </DropdownMenu>
-      </DropdownPopover>
-    </Dropdown>
+    <HoverTooltip
+      content={`Theme: ${current.label.toLowerCase()}`}
+      placement="right"
+      offset={12}
+    >
+      <Button
+        variant="icon"
+        size="lg"
+        aria-label={`Theme: ${current.label}. Switch to ${next.label}`}
+        onClick={() => setPreference(next.value)}
+      >
+        <Icon name={current.icon} size="md" tone="subtle" />
+      </Button>
+    </HoverTooltip>
   );
 }

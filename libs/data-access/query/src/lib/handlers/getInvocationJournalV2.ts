@@ -28,6 +28,7 @@ import {
   quoteSqlString,
 } from './shared.js';
 import {
+  appendJournalEvents,
   appendJournalRows,
   deleteCachedJournal,
   getCachedJournal,
@@ -253,6 +254,21 @@ function journalEntriesSql(
   return `SELECT id, index, appended_at, entry_type, name, raw_length, entry_lite_json, ${includeRaw ? 'raw,' : ''} version, completed, sleep_wakeup_at, invoked_id, invoked_target, promise_name FROM sys_journal WHERE id = ${invocationIdSql}${typeof fromIndex === 'number' ? ` AND index >= ${fromIndex}` : ''} ORDER BY index`;
 }
 
+function journalEventsSql(invocationIdSql: string, since?: string) {
+  const columns =
+    'after_journal_entry_index, appended_at, event_type, event_json';
+  const from = `FROM sys_journal_events WHERE id = ${invocationIdSql} AND event_type IN (${journalEventTypesSql})`;
+  return since === undefined
+    ? `SELECT ${columns} ${from} ORDER BY appended_at`
+    : `SELECT ${columns}, NULL AS total ${from} AND appended_at >= ${quoteSqlString(since)} UNION ALL SELECT NULL, NULL, NULL, NULL, count(*) ${from} ORDER BY appended_at`;
+}
+
+function supportedJournalEvents(rows: JournalEventRow[]) {
+  return rows.filter(
+    (row) => row.event_type && JOURNAL_EVENT_TYPES.has(row.event_type),
+  );
+}
+
 async function getInvocationJournalV2(
   context: QueryContext,
   {
@@ -264,6 +280,7 @@ async function getInvocationJournalV2(
   const invocationIdSql = quoteSqlString(invocationId);
   const cacheKey = journalCacheKey(context.baseUrl, invocationId);
   const cached = getCachedJournal(cacheKey);
+  const eventsSince = cached?.events.at(-1)?.appended_at;
   const [invocationQuery, journalQuery, eventsQuery, focusEntryQueryResult] =
     await Promise.all([
       context.query(
@@ -275,7 +292,7 @@ async function getInvocationJournalV2(
         'invocations/journal-entries',
       ),
       context.query(
-        `SELECT after_journal_entry_index, appended_at, event_type, event_json FROM sys_journal_events WHERE id = ${invocationIdSql} AND event_type IN (${journalEventTypesSql}) ORDER BY appended_at`,
+        journalEventsSql(invocationIdSql, eventsSince),
         'invocations/journal-events',
       ),
       context.query(focusEntryQuery(invocationId), 'vqueues/focus-entry'),
@@ -283,26 +300,43 @@ async function getInvocationJournalV2(
 
   const rawInvocation = invocationQuery.rows.at(0);
   let journalRows = journalQuery.rows as JournalRawEntry[];
-  let eventRows = (eventsQuery.rows as JournalEventRow[]).filter(
-    (row) => row.event_type && JOURNAL_EVENT_TYPES.has(row.event_type),
-  );
+  let eventRows = supportedJournalEvents(eventsQuery.rows);
   if (cached && rawInvocation) {
-    if (isSameJournalEvents(cached.events, eventRows)) {
-      eventRows = cached.events;
-    }
     const mergedRows = isJournalReplaced(cached, rawInvocation)
       ? undefined
       : appendJournalRows(cached.rows, journalRows);
-    if (mergedRows) {
-      journalRows = mergedRows;
-    } else {
+    if (!mergedRows) {
       deleteCachedJournal(cacheKey);
       noteJournalFallback(cacheKey);
-      const fullJournalQuery = await context.query(
-        journalEntriesSql(invocationIdSql, false),
-        'invocations/journal-entries',
-      );
-      journalRows = fullJournalQuery.rows as JournalRawEntry[];
+    }
+    const mergedEvents =
+      eventsSince === undefined
+        ? eventRows
+        : mergedRows &&
+          appendJournalEvents(
+            cached.events,
+            eventRows,
+            eventsQuery.rows.find((row) => !row.event_type)?.total,
+          );
+    const [fullJournalQuery, fullEventsQuery] = await Promise.all([
+      mergedRows
+        ? undefined
+        : context.query(
+            journalEntriesSql(invocationIdSql, false),
+            'invocations/journal-entries',
+          ),
+      mergedEvents
+        ? undefined
+        : context.query(
+            journalEventsSql(invocationIdSql),
+            'invocations/journal-events',
+          ),
+    ]);
+    journalRows = mergedRows ?? (fullJournalQuery?.rows as JournalRawEntry[]);
+    eventRows =
+      mergedEvents ?? supportedJournalEvents(fullEventsQuery?.rows ?? []);
+    if (isSameJournalEvents(cached.events, eventRows)) {
+      eventRows = cached.events;
     }
   }
 

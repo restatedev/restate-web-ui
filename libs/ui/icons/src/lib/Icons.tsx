@@ -115,6 +115,8 @@ import {
   Layers,
   Blocks,
   LifeBuoy,
+  BookOpenText,
+  LaptopMinimal,
   Component as ComponentIcon,
   Focus,
   Scan,
@@ -137,7 +139,6 @@ import { RestateEnvironment } from './custom-icons/RestateEnvironment';
 import { Restate } from './custom-icons/Restate';
 import { CircleX } from './custom-icons/CircleX';
 import { Lambda } from './custom-icons/Lambda';
-import { Docs } from './custom-icons/Docs';
 import { Github } from './custom-icons/Github';
 import { Discord } from './custom-icons/Discord';
 import { Slack } from './custom-icons/Slack';
@@ -311,6 +312,7 @@ export const enum IconName {
   Sun = 'Sun',
   Moon = 'Moon',
   Monitor = 'Monitor',
+  Laptop = 'Laptop',
   SidebarPanel = 'SidebarPanel',
   Affinity = 'Affinity',
   Sigma = 'Sigma',
@@ -372,7 +374,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   [IconName.Wallet]: Wallet,
   [IconName.X]: X,
   [IconName.Restate]: Restate,
-  [IconName.Docs]: Docs,
+  [IconName.Docs]: BookOpenText,
   [IconName.Github]: Github,
   [IconName.Discord]: Discord,
   [IconName.SupportTicket]: SupportTicket,
@@ -492,6 +494,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   [IconName.Sun]: Sun,
   [IconName.Moon]: Moon,
   [IconName.Monitor]: Monitor,
+  [IconName.Laptop]: LaptopMinimal,
   [IconName.SidebarPanel]: SidebarPanel,
   [IconName.Affinity]: Magnet,
   [IconName.Sigma]: Sigma,

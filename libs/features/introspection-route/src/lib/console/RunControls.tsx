@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button as AriaButton } from 'react-aria-components';
 import { Button } from '@restate/ui-button';
+import { copyToClipboard } from '@restate/ui-copy';
 import {
   Dropdown,
   DropdownItem,
@@ -10,7 +11,10 @@ import {
 } from '@restate/ui-dropdown';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Spinner } from '@restate/ui-loading';
-import { showSuccessNotification } from '@restate/ui-notification';
+import {
+  showErrorNotification,
+  showSuccessNotification,
+} from '@restate/ui-notification';
 import { SubmitShortcutKey } from '@restate/ui-keyboard';
 import { HoverTooltip } from '@restate/ui-tooltip';
 import { useAdminBaseUrl } from '@restate/data-access-admin-api';
@@ -282,8 +286,10 @@ export function CopyAsMenu({
         : format === 'cli'
           ? toRestateSql(toSingleLine(statement))
           : linkTo(statement);
-    await navigator.clipboard.writeText(text);
-    showSuccessNotification(COPY_DONE[format]);
+    await copyToClipboard(text).then(
+      () => showSuccessNotification(COPY_DONE[format]),
+      () => showErrorNotification('Couldn’t copy the statement'),
+    );
   };
   return (
     <Dropdown>

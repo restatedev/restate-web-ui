@@ -8,9 +8,12 @@ import {
 } from 'react';
 import { Input as AriaInput, SearchField } from 'react-aria-components';
 import { Button } from '@restate/ui-button';
-import { Copy } from '@restate/ui-copy';
+import { Copy, copyToClipboard } from '@restate/ui-copy';
 import { Icon, IconName } from '@restate/ui-icons';
-import { showSuccessNotification } from '@restate/ui-notification';
+import {
+  showErrorNotification,
+  showSuccessNotification,
+} from '@restate/ui-notification';
 import { HoverTooltip } from '@restate/ui-tooltip';
 import { formatNumber } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
@@ -427,9 +430,10 @@ function RecordPanel({
           size="xs"
           className={s.copy()}
           onClick={() => {
-            void navigator.clipboard
-              .writeText(JSON.stringify(row, null, 2))
-              .then(() => showSuccessNotification('Copied the row as JSON'));
+            void copyToClipboard(JSON.stringify(row, null, 2)).then(
+              () => showSuccessNotification('Copied the row as JSON'),
+              () => showErrorNotification('Couldn’t copy the row'),
+            );
           }}
         >
           Copy as JSON
