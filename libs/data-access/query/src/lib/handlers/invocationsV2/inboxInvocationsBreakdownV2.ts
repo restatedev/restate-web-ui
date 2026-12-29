@@ -3,12 +3,19 @@ import {
   badRequest,
   INVOCATION_STATUSES,
   resolveInvocationModeV2,
+  sqlString,
+  sqlStringList,
   type InvocationStatusV2,
 } from './shared.js';
 import { getInvocationStatusFromVqueue } from '../../invocationStatuses.js';
 import type { QueryContext } from '../shared.js';
-import { SERVICE_STATS, selectFromIndex } from '../indexes/index.js';
-import { usesStatsTables } from '../../uiFeatures.js';
+import {
+  SCOPE_STATS,
+  SERVICE_STATS,
+  selectFromIndex,
+  sumEntriesFromStats,
+} from '../indexes/index.js';
+import { usesScopeStats, usesStatsTables } from '../../uiFeatures.js';
 import { queryOverallInboxDueBreakdownFromVqueues } from './inboxDue/queryOverallInboxDueBreakdownFromVqueues.js';
 import { queryInboxDueBreakdownForServicesFromVqueues } from './inboxDue/queryInboxDueBreakdownForServicesFromVqueues.js';
 import { queryOverallInboxStatusBreakdownFromVqueues } from './inboxStatus/queryOverallInboxStatusBreakdownFromVqueues.js';
@@ -104,9 +111,14 @@ export async function inboxInvocationsBreakdownV2(
     groupBy,
     mode: requestedMode,
     serviceNames = [],
+    scope,
   }: InboxInvocationsBreakdownV2Args,
 ): Promise<Response> {
   const needsService = serviceNames.length > 0;
+
+  if (scope !== undefined && (groupBy !== 'status' || !needsService)) {
+    return badRequest('scope needs groupBy status and serviceNames');
+  }
 
   if (groupBy === 'due') {
     const asOf = new Date().toISOString();
@@ -136,7 +148,23 @@ export async function inboxInvocationsBreakdownV2(
     rows: StatusBreakdownRow[];
     partial?: InboxBreakdownPartialResult;
   };
-  if (usesStatsTables(this)) {
+  const readsStats =
+    scope === undefined ? usesStatsTables(this) : usesScopeStats(this);
+  if (scope !== undefined && readsStats) {
+    const rows = await sumEntriesFromStats(this, SCOPE_STATS, {
+      by: ['stage', 'status'],
+      where: {
+        scope: [`scope = ${sqlString(scope)}`],
+        service_name: [`service_name IN (${sqlStringList(serviceNames)})`],
+      },
+      id: 'stats/scope-inbox',
+    });
+    result = {
+      rows: rows
+        .filter((row) => row.stage === 'inbox')
+        .map((row) => ({ status: row.status, count: row.num_entries })),
+    };
+  } else if (readsStats) {
     const rows = await selectFromIndex(this, SERVICE_STATS, {
       keys: { service_name: needsService ? serviceNames : undefined },
       id: 'stats/services',
@@ -149,13 +177,14 @@ export async function inboxInvocationsBreakdownV2(
   } else if (needsService) {
     result = await queryInboxStatusBreakdownForServicesFromVqueues(this, {
       serviceNames,
+      scope,
     });
   } else {
     result = await queryOverallInboxStatusBreakdownFromVqueues(this, mode);
   }
 
   const sampledPopulationIsPartial =
-    !usesStatsTables(this) &&
+    !readsStats &&
     !needsService &&
     mode.type === 'sampled' &&
     result.rows.reduce((total, row) => total + Number(row.count ?? 0), 0) >=

@@ -46,6 +46,7 @@ export { batchRestartAsNewInvocations } from './batchRestartAsNewInvocations.js'
 export { getInvocationsStatus } from './getInvocationsStatus.js';
 export { getStateStorageSize } from './getStateStorageSize.js';
 export { listLimitRules } from './listLimitRules.js';
+export { listScopes } from './listScopes.js';
 export { listUserLimits } from './listUserLimits.js';
 export { listVqueues } from './listVqueues.js';
 export { getJournalEntryPayloads } from './getJournalEntryPayloads.js';

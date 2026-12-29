@@ -363,7 +363,7 @@ export function useInboxInvocationsBreakdownV2(
   return { ...result, queryKey: queryOptions.queryKey };
 }
 
-export function useLazyServiceInboxStatusBreakdownsV2() {
+export function useLazyServiceInboxStatusBreakdownsV2(scope?: string) {
   const enabled = useAPIStatus();
   const baseUrl = useAdminBaseUrl();
   const [serviceNames, setServiceNames] = useState<string[]>([]);
@@ -371,7 +371,11 @@ export function useLazyServiceInboxStatusBreakdownsV2() {
     queries: serviceNames.map((serviceName) => ({
       ...adminApi('query', '/query/v2/invocations/inbox', 'post', {
         baseUrl,
-        body: { groupBy: 'status' as const, serviceNames: [serviceName] },
+        body: {
+          groupBy: 'status' as const,
+          serviceNames: [serviceName],
+          ...(scope && { scope }),
+        },
       }),
       enabled,
       staleTime: Infinity,

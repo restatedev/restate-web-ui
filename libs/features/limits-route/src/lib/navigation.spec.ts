@@ -120,3 +120,19 @@ function readVQueueFilters(href: string) {
     (clause) => [clause.id, clause.value.operation, clause.value.value],
   );
 }
+
+describe('links out of the scope of the page', () => {
+  it.each([
+    ['acme', '/ui/scopes/acme'],
+    ['globex', '/ui'],
+  ])('%s: %s', (scope, base) => {
+    const path = (href: string) =>
+      new URL(href, 'https://example.com').pathname;
+    expect(path(vqueuesForLimitCounterHref('/ui/scopes/acme', { scope }))).toBe(
+      `${base}/flow-control/vqueues`,
+    );
+    expect(
+      path(limitCountersForIdentityHref('/ui/scopes/acme', { scope })),
+    ).toBe(`${base}/flow-control/counters`);
+  });
+});

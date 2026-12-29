@@ -44,7 +44,11 @@ import { retryUnavailable } from '@restate/util-errors';
 import { Nav, NavItem } from '@restate/ui-nav';
 import { BreadcrumbsProvider } from '@restate/features-breadcrumbs';
 import { Icon, IconName, Restate } from '@restate/ui-icons';
-import { RestateContextProvider } from '@restate/features-restate-context';
+import {
+  RestateContextProvider,
+  useRestateContext,
+} from '@restate/features-restate-context';
+import { scopedBaseUrl } from '@restate/util-scope';
 import { CodecRuntimeProvider } from '@restate/features-codec';
 import { createSystemHealthMonitor } from '@restate/features-system-health';
 import { Version } from '@restate/features-version';
@@ -84,7 +88,7 @@ import { BatchOperationsProvider } from '@restate/features-batch-operations';
 import { CreateRuleDialog } from '@restate/features-vqueue-ui';
 import {
   CommandPaletteProvider,
-  CommandPaletteTrigger,
+  ScopeAndSearch,
 } from '@restate/features-command-palette';
 import { PRESERVED_QUERY_PARAMS } from '@restate/util-panel';
 import {
@@ -395,21 +399,36 @@ function SidebarFooterContent() {
 }
 
 function SidebarPanels() {
+  const { baseUrl } = useRestateContext();
   return (
     <>
       <SidebarHeader>
         <SidebarHeaderContent />
       </SidebarHeader>
       <SidebarNav>
-        <CommandPaletteTrigger />
-        <OverviewSidebarItem preserveSearchParams={PRESERVED_QUERY_PARAMS} />
-        <InvocationsSidebarItem preserveSearchParams={PRESERVED_QUERY_PARAMS} />
-        <WorkflowsSidebarItem preserveSearchParams={PRESERVED_QUERY_PARAMS} />
-        <VirtualObjectsSidebarItem
+        <ScopeAndSearch />
+        <OverviewSidebarItem
+          baseUrl={baseUrl}
           preserveSearchParams={PRESERVED_QUERY_PARAMS}
         />
-        <LimitsSidebarItem preserveSearchParams={PRESERVED_QUERY_PARAMS} />
+        <InvocationsSidebarItem
+          baseUrl={baseUrl}
+          preserveSearchParams={PRESERVED_QUERY_PARAMS}
+        />
+        <WorkflowsSidebarItem
+          baseUrl={baseUrl}
+          preserveSearchParams={PRESERVED_QUERY_PARAMS}
+        />
+        <VirtualObjectsSidebarItem
+          baseUrl={baseUrl}
+          preserveSearchParams={PRESERVED_QUERY_PARAMS}
+        />
+        <LimitsSidebarItem
+          baseUrl={baseUrl}
+          preserveSearchParams={PRESERVED_QUERY_PARAMS}
+        />
         <IntrospectionSidebarItem
+          baseUrl={baseUrl}
           preserveSearchParams={PRESERVED_QUERY_PARAMS}
         />
       </SidebarNav>
@@ -421,6 +440,7 @@ function SidebarPanels() {
 }
 
 function TopbarPanels() {
+  const { baseUrl } = useRestateContext();
   const navItems = [
     { href: '/overview', label: 'Overview' },
     { href: '/invocations', label: 'Invocations' },
@@ -456,7 +476,7 @@ function TopbarPanels() {
                 <NavItem
                   key={href}
                   preserveSearchParams={PRESERVED_QUERY_PARAMS}
-                  href={href}
+                  href={`${baseUrl}${href}`}
                 >
                   {label}
                 </NavItem>
@@ -473,6 +493,7 @@ function TopbarPanels() {
 function AppContent() {
   // Tenant view uses a separate shell and URL prefix for shared invocation links.
   const tenantMatch = useMatch('/tenants/:scope/*');
+  const scope = useMatch('/scopes/:scope/*')?.params.scope;
 
   return (
     <QueryProvider queryClient={queryClient}>
@@ -484,6 +505,7 @@ function AppContent() {
               ? `/tenants/${encodeURIComponent(tenantMatch.params.scope ?? '')}`
               : ''
           }
+          scope={scope}
           GettingStarted={RestateGettingStarted}
           systemHealthMonitor={monitor}
           queryHealthCheckEnabled
@@ -499,7 +521,9 @@ function AppContent() {
               <BatchOperationsProvider>
                 <EditState>
                   <CommandPaletteProvider>
-                    <BreadcrumbsProvider>
+                    <BreadcrumbsProvider
+                      patternPrefix={scopedBaseUrl('', scope)}
+                    >
                       <LayoutOutlet zone={LayoutZone.Content}>
                         <Outlet />
                       </LayoutOutlet>

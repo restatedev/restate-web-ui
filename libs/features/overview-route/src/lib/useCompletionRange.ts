@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useFinishedInvocationsBreakdownV2 } from '@restate/data-access-admin-api-hooks';
+import { useRestateContext } from '@restate/features-restate-context';
 import { OVERVIEW_QUERY_OPTIONS } from './overviewPolling';
 import type { BreakdownCountMode } from '@restate/features-user-preference';
 import {
@@ -23,6 +24,7 @@ export function useCompletionRange({
   summaryIsPartial = false,
   readsExactOnly = false,
 }: UseCompletionRangeArgs) {
+  const { scope } = useRestateContext();
   const countMode = readsExactOnly ? 'exact' : breakdownMode;
   const [selectedTimeRange, setTimeRange] = useState<CompletionTimeRange>();
   const timeRange = selectedTimeRange ?? 'ALL';
@@ -39,6 +41,7 @@ export function useCompletionRange({
           ? { type: 'sampled', sampleSize: 1_000_000 }
           : { type: 'exact' },
       ...(rangeStartTime && { startTime: rangeStartTime }),
+      ...(scope && { scope }),
     },
     {
       ...OVERVIEW_QUERY_OPTIONS,

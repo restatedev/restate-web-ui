@@ -77,6 +77,16 @@ export type VirtualObjectStatsRow = {
   num_entries: number;
 };
 
+export type ScopeStatsRow = {
+  scope: string;
+  service_name: string;
+  handler: string | null;
+  kind: EntryKind;
+  stage: VqueueStage;
+  status: string;
+  num_entries: number;
+};
+
 const TRANSITIONED_AT_DESC = 'transitioned_at DESC';
 const NEXT_AT_ASC = 'next_at ASC, seq ASC';
 
@@ -201,6 +211,20 @@ export const VIRTUAL_OBJECT_STATS = defineIndexTable<VirtualObjectStatsRow>()({
     'service_name',
     'scope',
     'key',
+    'handler',
+    'kind',
+    'stage',
+    'status',
+    'num_entries',
+  ],
+});
+
+export const SCOPE_STATS = defineIndexTable<ScopeStatsRow>()({
+  name: 'sys_scope_stats',
+  keys: ['scope', 'service_name', 'handler', 'kind'],
+  columns: [
+    'scope',
+    'service_name',
     'handler',
     'kind',
     'stage',

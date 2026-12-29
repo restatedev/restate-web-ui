@@ -1,8 +1,9 @@
 import type { FilterItem } from '@restate/data-access-admin-api-spec';
 import type { QueryId } from '../../../queryDefinitions.js';
-import { usesStatsTables } from '../../../uiFeatures.js';
+import { usesScopeStats, usesStatsTables } from '../../../uiFeatures.js';
 import {
   DEPLOYMENT_STATS,
+  SCOPE_STATS,
   SERVICE_STATS,
   VIRTUAL_OBJECT_STATS,
   selectFromIndex,
@@ -84,6 +85,12 @@ const VIRTUAL_OBJECT_STATS_COLUMNS = {
   target_handler_name: 'handler',
 } as const;
 
+const SCOPE_STATS_COLUMNS = {
+  scope: 'scope',
+  target_service_name: 'service_name',
+  target_handler_name: 'handler',
+} as const;
+
 const STATS_SOURCES = [
   statsSource({
     table: SERVICE_STATS,
@@ -115,14 +122,31 @@ const STATS_SOURCES = [
   },
 ];
 
-type AnyStatsSource = (typeof STATS_SOURCES)[number];
+const SCOPE_STATS_SOURCE = {
+  columns: SCOPE_STATS_COLUMNS,
+  isPinned: (filters: InvocationFilterV2[]) =>
+    pinnedValues(filters, 'scope')?.length === 1,
+  select: (context: QueryContext, filters: InvocationFilterV2[]) =>
+    sumEntriesFromStats(context, SCOPE_STATS, {
+      by: ['service_name', 'handler', 'kind', 'stage', 'status'],
+      where: statsWhere(SCOPE_STATS_COLUMNS, filters),
+      id: 'stats/scope-services',
+    }),
+};
+
+type AnyStatsSource =
+  | (typeof STATS_SOURCES)[number]
+  | typeof SCOPE_STATS_SOURCE;
 
 function findStatsSource(
   context: Pick<QueryContext, 'features'>,
   filters: InvocationFilterV2[],
 ): AnyStatsSource | undefined {
   if (!usesStatsTables(context)) return undefined;
-  return STATS_SOURCES.find(
+  const sources: AnyStatsSource[] = usesScopeStats(context)
+    ? [...STATS_SOURCES, SCOPE_STATS_SOURCE]
+    : STATS_SOURCES;
+  return sources.find(
     (source) =>
       filters.every(
         ({ field }) => ROW_FILTER_FIELDS.has(field) || field in source.columns,

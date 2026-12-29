@@ -19,6 +19,7 @@ const finalStages = {
   scopedPear: 'inbox',
   bob: 'suspended',
   ann: 'finished',
+  scopedEve: 'suspended',
   charge: 'finished',
 };
 
@@ -120,6 +121,7 @@ async function seed({ name, features, admin, ingress }: Server): Promise<Seed> {
     scopedPear: await send(`${scopedCart}/add`, 'pear'),
     bob: await send('Signup/bob/run/send', 'trial'),
     ann: await send('Signup/ann/run/send', 'pro'),
+    scopedEve: await send('restate/scope/eu/send/Signup/eve/run', 'trial'),
     charge: '',
   };
   await request(

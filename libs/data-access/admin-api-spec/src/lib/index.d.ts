@@ -1389,6 +1389,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/query/scopes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List scopes
+     * @description Scopes with their number of not completed invocations, busiest first. Returns at most 1,000 scopes.
+     */
+    get: operations['list_scopes'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/query/limits/user-limits': {
     parameters: {
       query?: never;
@@ -3207,6 +3227,13 @@ export interface components {
       l2: string | null;
       level: string | null;
     };
+    ListScopesResponse: {
+      scopes: {
+        scope: string;
+        notCompleted: number;
+      }[];
+      hasMore: boolean;
+    };
     /** @description Effective limit rows and usage from the sys_user_limits table. */
     ListUserLimitsResponse: {
       next?: components['schemas']['LimitCounterCursor'];
@@ -3741,6 +3768,8 @@ export interface components {
       mode?: components['schemas']['InvocationQueryModeV2'];
       /** @description Filter by service. VQueue mode bounds the metadata population to one million queues and conservatively reports the result as partial without a separate population-count query. */
       serviceNames?: string[];
+      /** @description Count only the invocations of this scope. Needs groupBy status and serviceNames. */
+      scope?: string;
     };
     InboxInvocationsDueBreakdownV2Response: {
       /** @enum {string} */
@@ -3793,6 +3822,8 @@ export interface components {
        * @description Exclusive completion-time upper bound on transitioned_at.
        */
       endTime?: string;
+      /** @description Count only the invocations of this scope. */
+      scope?: string;
     };
     FinishedInvocationOutcomeBreakdownV2: {
       /** @enum {string} */
@@ -9425,6 +9456,25 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['ListLimitRulesResponse'];
+        };
+      };
+    };
+  };
+  list_scopes: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ListScopesResponse'];
         };
       };
     };

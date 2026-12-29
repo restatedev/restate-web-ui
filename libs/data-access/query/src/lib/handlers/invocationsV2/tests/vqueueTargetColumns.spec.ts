@@ -17,6 +17,9 @@ const headers = (features: string[]) => ({
 });
 const V1_HEADERS = headers(V1_FEATURES);
 const V2_HEADERS = headers(V2_FEATURES);
+const V2_WITHOUT_STATS_HEADERS = headers(
+  V2_FEATURES.filter((feature) => feature !== 'query_engine.stats_tables'),
+);
 const CREATED_SORT = { field: 'created_at', order: 'DESC' };
 const filter = (field: string, value: string) => ({
   field,
@@ -590,8 +593,10 @@ describe('VQueue queries on servers whose entries name their target', () => {
     `);
   });
 
-  it('samples one scope’s entries inside its partition on V2', async () => {
-    expect(await scopedSummary(filter('scope', 'acme'), V2_HEADERS)).toEqual([
+  it('samples one scope’s entries inside its partition on V2 without stats', async () => {
+    expect(
+      await scopedSummary(filter('scope', 'acme'), V2_WITHOUT_STATS_HEADERS),
+    ).toEqual([
       ['inbox', false],
       ['finished', false],
     ]);

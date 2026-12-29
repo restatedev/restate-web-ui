@@ -16,25 +16,41 @@ const styles = tv({
       'max-w-full min-w-0 flex-auto truncate overflow-hidden text-left opacity-100 transition-[max-width,opacity] duration-300 group-data-[collapsed=true]/sidebar:max-w-0 group-data-[collapsed=true]/sidebar:opacity-0',
     kbd: 'mr-1 shrink-0 rounded-md border bg-surface px-1 font-sans text-2xs leading-5 text-subtle transition-opacity duration-300 group-data-[collapsed=true]/sidebar:hidden',
   },
-})();
+  variants: {
+    isIconOnly: {
+      true: {
+        row: 'mb-0 shrink-0',
+        button:
+          'group-data-[collapsed=false]/sidebar:w-fit group-data-[collapsed=false]/sidebar:gap-0',
+        label: 'sr-only',
+        kbd: 'hidden',
+      },
+    },
+  },
+});
 
-export function CommandPaletteTrigger() {
+export function CommandPaletteTrigger({
+  isIconOnly,
+}: {
+  isIconOnly?: boolean;
+}) {
+  const s = styles({ isIconOnly });
   const { open, shortcut } = useCommandPalette();
   const { isCollapsed } = useSidebar();
   return (
-    <li className={styles.row()}>
+    <li className={s.row()}>
       <HoverTooltip
         content={`Search ${shortcut}`}
         placement="right"
-        disabled={!isCollapsed}
+        disabled={!isCollapsed && !isIconOnly}
         offset={12}
       >
-        <Button onPress={open} className={styles.button()}>
-          <span className={styles.iconBox()}>
-            <Icon name={IconName.Search} className={styles.icon()} />
+        <Button onPress={open} className={s.button()}>
+          <span className={s.iconBox()}>
+            <Icon name={IconName.Search} className={s.icon()} />
           </span>
-          <span className={styles.label()}>Search</span>
-          <kbd className={styles.kbd()}>{shortcut}</kbd>
+          <span className={s.label()}>Search</span>
+          <kbd className={s.kbd()}>{shortcut}</kbd>
         </Button>
       </HoverTooltip>
     </li>

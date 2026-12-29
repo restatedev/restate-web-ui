@@ -12,6 +12,7 @@ import {
   type SortMenuItem,
 } from '@restate/features-invocations-route';
 import { useRestateContext } from '@restate/features-restate-context';
+import { omitScopeField, toScopeFilters } from '@restate/util-scope';
 import {
   ALL_SERVICES,
   ALL_STATUSES,
@@ -185,7 +186,7 @@ export interface WorkflowRunsProps {
 export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { baseUrl } = useRestateContext();
+  const { baseUrl, scope } = useRestateContext();
   const isRailVisible = useIsRailVisible();
   const {
     data: serviceData,
@@ -223,8 +224,12 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
 
   const searchString = searchParams.toString();
   const committedFilters = useMemo(
-    () => readWorkflowFilters(new URLSearchParams(searchString)),
-    [searchString],
+    () =>
+      omitScopeField(
+        readWorkflowFilters(new URLSearchParams(searchString)),
+        scope,
+      ),
+    [searchString, scope],
   );
   const filterQuery = useFilterBuilder(committedFilters);
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -247,10 +252,10 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
       }),
     [setSearchParams],
   );
-  const { filters, stateFilters } = useMemo(
-    () => toWorkflowFilters(committedFilters),
-    [committedFilters],
-  );
+  const { filters, stateFilters } = useMemo(() => {
+    const { filters, stateFilters } = toWorkflowFilters(committedFilters);
+    return { filters: [...filters, ...toScopeFilters(scope)], stateFilters };
+  }, [committedFilters, scope]);
   const hasFilters = committedFilters.length > 0;
   const status = readStatus(searchParams, WORKFLOW_STATUSES);
   const clearFilters = hasFilters ? () => applyFilters([]) : undefined;
@@ -410,7 +415,7 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
         >
           <FilterBuilder
             query={filterQuery}
-            schema={WORKFLOW_FILTER_SCHEMA}
+            schema={omitScopeField(WORKFLOW_FILTER_SCHEMA, scope)}
             multiple
           >
             <AddFilterTrigger
@@ -554,7 +559,11 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                       ) : services.length > 0 ? (
                         <EmptyState
                           icon={IconName.Workflow}
-                          title="No Workflow runs found"
+                          title={
+                            scope
+                              ? 'No Workflow runs in this scope'
+                              : 'No Workflow runs found'
+                          }
                           description="Runs appear after a Workflow has been invoked."
                         />
                       ) : (

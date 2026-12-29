@@ -5,41 +5,37 @@ import {
   prefix,
 } from '@react-router/dev/routes';
 
+const PAGES = [
+  ['overview', 'routes/overview.tsx'],
+  ['introspection', 'routes/introspection.tsx'],
+  ['virtual-objects', 'routes/virtual-objects.tsx'],
+  ['virtual-objects/:service/:key', 'routes/virtual-object-instance.tsx'],
+  ['workflows', 'routes/workflows.tsx'],
+  ['workflows/:service/:workflowId', 'routes/workflow-run.tsx'],
+  ['state', 'routes/state.tsx'],
+  ['state/:virtualObject', 'routes/virtual-object.tsx'],
+  ['invocations', 'routes/invocations.tsx'],
+  ['invocations/:id', 'routes/invocation.tsx'],
+  ['services', 'routes/services.tsx'],
+  ['services/:service', 'routes/service.tsx'],
+  ['deployments', 'routes/deployments.tsx'],
+  ['deployments/:deployment', 'routes/deployment.tsx'],
+  ['flow-control/counters', 'routes/limit-counters.tsx'],
+  ['flow-control/vqueues', 'routes/vqueues.tsx'],
+  ['flow-control/vqueues/:vqueueId', 'routes/vqueue.tsx'],
+  ['flow-control/rules', 'routes/limits.tsx'],
+] as const;
+
 export default [
   index('routes/_index.tsx'),
-  route('overview', 'routes/overview.tsx'),
-  route('introspection', 'routes/introspection.tsx'),
-  ...prefix('virtual-objects', [
-    index('routes/virtual-objects.tsx'),
-    route(':service/:key', 'routes/virtual-object-instance.tsx'),
-  ]),
-  ...prefix('workflows', [
-    index('routes/workflows.tsx'),
-    route(':service/:workflowId', 'routes/workflow-run.tsx'),
-  ]),
-  ...prefix('state', [
-    index('routes/state.tsx'),
-    route(':virtualObject', 'routes/virtual-object.tsx'),
-  ]),
-  ...prefix('invocations', [
-    index('routes/invocations.tsx'),
-    route(':id', 'routes/invocation.tsx'),
+  ...PAGES.map(([path, file]) => route(path, file)),
+  ...prefix('scopes/:scope', [
+    index('routes/_index.tsx', { id: 'scoped/index' }),
+    ...PAGES.map(([path, file]) => route(path, file, { id: `scoped/${path}` })),
   ]),
   // Tenant view has its own list/journal path, outside the main admin routes.
   route('tenants/:scope', 'routes/tenant-index.tsx'),
   route('tenants/:scope/invocations/:id?', 'routes/tenant-view.tsx'),
-  ...prefix('services', [
-    index('routes/services.tsx'),
-    route(':service', 'routes/service.tsx'),
-  ]),
-  ...prefix('deployments', [
-    index('routes/deployments.tsx'),
-    route(':deployment', 'routes/deployment.tsx'),
-  ]),
-  route('flow-control/counters', 'routes/limit-counters.tsx'),
-  route('flow-control/vqueues', 'routes/vqueues.tsx'),
-  route('flow-control/vqueues/:vqueueId', 'routes/vqueue.tsx'),
-  route('flow-control/rules', 'routes/limits.tsx'),
   route('features', 'routes/features.tsx'),
   route('feature-flags/:flag', 'routes/feature-flags.tsx'),
   route('query-stats', 'routes/query-stats.tsx'),

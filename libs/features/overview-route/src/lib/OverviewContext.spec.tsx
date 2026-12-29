@@ -22,7 +22,6 @@ describe('OverviewProvider', () => {
     useOverviewDataMock.mockReturnValue({
       isSummaryLoading: false,
       isSummaryError: false,
-      appliedFilters: [],
     });
   });
 
@@ -78,7 +77,6 @@ describe('OverviewProvider', () => {
     (showsNewOverview, sort, column) => {
       useOverviewDataMock.mockReturnValue({
         isSummaryLoading: false,
-        appliedFilters: [],
         showsNewOverview,
       });
       function SortProbe() {

@@ -6,6 +6,7 @@ import {
 } from '@restate/data-access-admin-api-hooks';
 import type { components } from '@restate/data-access-admin-api-spec';
 import { useRestateContext } from '@restate/features-restate-context';
+import { omitScopeField, toScopeFilters } from '@restate/util-scope';
 import {
   ContentPanel,
   ContentPanelBody,
@@ -66,7 +67,11 @@ type ListLimitCountersRequestBody =
   components['schemas']['ListLimitCountersRequestBody'];
 
 function CountersComponent() {
-  const { baseUrl } = useRestateContext();
+  const { baseUrl, scope } = useRestateContext();
+  const counterSchema = useMemo(
+    () => omitScopeField(LIMIT_COUNTER_FILTER_SCHEMA, scope),
+    [scope],
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const tabs = useFlowControlTabs(baseUrl, 'counters');
   const searchString = searchParams.toString();
@@ -103,16 +108,12 @@ function CountersComponent() {
     [ruleOptions],
   );
   const filterSchema = useMemo(
-    () => [ruleFilterSchema, ...LIMIT_COUNTER_FILTER_SCHEMA],
-    [ruleFilterSchema],
+    () => [ruleFilterSchema, ...counterSchema],
+    [ruleFilterSchema, counterSchema],
   );
   const committedCounterFilters = useMemo(
-    () =>
-      readFilterClauses(
-        new URLSearchParams(searchString),
-        LIMIT_COUNTER_FILTER_SCHEMA,
-      ),
-    [searchString],
+    () => readFilterClauses(new URLSearchParams(searchString), counterSchema),
+    [searchString, counterSchema],
   );
   const committedFilters = useMemo(
     () => [
@@ -140,8 +141,11 @@ function CountersComponent() {
   }, []);
   const [sortDescriptor, setSortDescriptor] = useTableSort(TABLE_SORT);
   const filters = useMemo(
-    () => toLimitCounterFilters(committedCounterFilters),
-    [committedCounterFilters],
+    () => [
+      ...toLimitCounterFilters(committedCounterFilters),
+      ...toScopeFilters(scope),
+    ],
+    [committedCounterFilters, scope],
   );
   const commonRequest = useMemo<ListLimitCountersRequestBody>(
     () => ({
@@ -196,7 +200,7 @@ function CountersComponent() {
     },
     [ruleOptions],
   );
-  const hasFilters = filters.length > 0;
+  const hasFilters = committedCounterFilters.length > 0;
   const hasFilteredResults = hasFilters || ruleSelection !== ALL_LIMIT_COUNTERS;
   const clearFilters = hasFilteredResults
     ? () => {

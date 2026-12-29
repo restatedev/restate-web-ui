@@ -35,6 +35,10 @@ export function usesStatsTables(context: { features: ReadonlySet<string> }) {
   );
 }
 
+export function usesScopeStats(context: { features: ReadonlySet<string> }) {
+  return context.features.has(STATS_TABLES_QUERY_ENGINE_FEATURE);
+}
+
 export function usesIndexesV1(context: { features: ReadonlySet<string> }) {
   return usesUiFeature(context, INDEXES_V1_UI_FEATURE);
 }

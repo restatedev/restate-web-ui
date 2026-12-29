@@ -1,3 +1,4 @@
+import { leaveOtherScope } from '@restate/util-scope';
 import type { components } from '@restate/data-access-admin-api-spec';
 
 type VqueueBlockedResource = components['schemas']['VqueueBlockedResource'];
@@ -87,7 +88,7 @@ export function limitCountersForIdentityHref(
   } else if (identity.l1) {
     setExactFilter(search, 'l1', identity.l1);
   }
-  return `${baseUrl}/flow-control/counters?${search}`;
+  return `${leaveOtherScope(baseUrl, identity.scope)}/flow-control/counters?${search}`;
 }
 
 export function blockedLimitCounterIdentity(

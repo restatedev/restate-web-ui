@@ -293,6 +293,7 @@ the aggregate population.
 | VQueue breakdowns                  | Independent stage-pruned inbox and finished status aggregates from `sys_vqueues`                                                              |
 | VQueue, sampled scope/limit filter | Exact filtered metadata counters; breakdowns use a bounded metadata-ID semi-join, sampled only when entries have target columns (else exact)  |
 | The same on V2, scope `=` or `IN`  | Both breakdowns filter `v.scope` inside the sample, which reads only that scope's partition; exact unless the sample fills                    |
+| One scope with `sys_scope_stats`   | `sys_scope_stats WHERE scope = ? [AND service_name/handler]`, summed by service, handler, stage and status: exact, one partition              |
 | Count-only, VQueue-compatible      | Scalar filtered `COUNT(1)` from `sys_vqueues`: entry filters for live statuses when entries name their target, else a metadata semi-join      |
 | Count-only fallback                | Scalar filtered `COUNT(1)` from `sys_invocation_status`; without the stage columns, joining state only for statuses that require it           |
 | Applied service or other filter    | Filtered `sys_invocation_status`, grouped by service and response-defined bucket; without the stage columns, `LEFT JOIN sys_invocation_state` |
@@ -343,6 +344,12 @@ mutations.
 | Status   | VQueue overall           | Exact: aggregate the `stage = 'inbox'` scan. Sampled: aggregate `SELECT v.status ... LIMIT sampleSize`; saturation reports `isPartial: true`                                                                                    |
 | Status   | VQueue selected services | Same aggregate with the same service filter as Due                                                                                                                                                                              |
 
+`scope` narrows the status breakdown of selected services, for the Overview of
+one scope. It reads `sys_scope_stats` where the server has it
+(`query_engine.stats_tables`); otherwise it adds `v.scope = ?` next to the
+service filter, or `vm.scope = ?` inside the metadata subquery. Without
+`serviceNames`, or with `groupBy: 'due'`, the request is rejected.
+
 Without target columns, VQueue service filtering remains bounded.
 Service-filtered results then conservatively set `isPartial` and
 `partial.reason: 'vqueue-limit'` without a second metadata scan.
@@ -355,6 +362,23 @@ Sampled is the default mode. Time bounds are applied before `LIMIT S`.
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | VQueue exact   | `SELECT status, COUNT(*) FROM sys_vqueues WHERE stage = 'finished' AND entry_kind = 'invocation' [AND transitioned_at range] GROUP BY status` |
 | VQueue sampled | Aggregate `(SELECT status FROM sys_vqueues WHERE stage = 'finished' AND entry_kind = 'invocation' [AND transitioned_at range] LIMIT S)`       |
+
+With `scope`, both shapes add `scope = ?` when entries name their target.
+Otherwise they add `id IN (SELECT id FROM sys_vqueue_meta WHERE scope = ? AND
+num_finished > 0 LIMIT 100000)`, read exactly and reported as partial.
+
+## `GET /query/scopes`
+
+The 1,000 scopes with the most invocations that aren't completed, for the scope
+switcher. `hasMore` tells that there are others.
+
+| Server                 | Query shape                                                                                                                 |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| With `sys_scope_stats` | `SELECT scope, SUM(live entries) FROM sys_scope_stats WHERE kind = 'invocation' GROUP BY scope ORDER BY 2 DESC LIMIT 1001`  |
+| Without                | `SELECT scope, SUM(live counters) FROM sys_vqueue_meta WHERE scope IS NOT NULL GROUP BY scope ...`, which reads every queue |
+
+The second one is a full scan of the queue metadata, so the menu asks for it only
+when it opens and keeps the answer for 30 seconds.
 
 ## Overview checks
 
