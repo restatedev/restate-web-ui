@@ -14,12 +14,20 @@ import {
   useWarmInvocationStatusDetails,
 } from '@restate/data-access-admin-api-hooks';
 import { isTargetInvocationEntry } from './EntryCodecProvider';
+import { createVisibilityObserver } from './createVisibilityObserver';
 import { tv } from '@restate/util-styles';
 import {
   JournalEntriesContext,
   useJournalEntriesContext,
 } from '../JournalContext';
-import { useMemo } from 'react';
+import {
+  type CSSProperties,
+  type PropsWithChildren,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { formatPlurals } from '@restate/util-intl';
 import { useInvocationTableLook } from '../../InvocationTableLook';
 import { statusFitStyles, useStatusFit } from '../../StatusFit';
@@ -117,6 +125,10 @@ function countFutureLeaves(future: InvocationFuture): number {
   return getSingleRef(future) ? 1 : 0;
 }
 
+function getFutureLeaves(future: InvocationFuture): InvocationFuture[] {
+  return getFutureGroup(future)?.children.flatMap(getFutureLeaves) ?? [future];
+}
+
 // The runtime wraps the user's awaitable in an implicit FirstCompleted with a
 // cancellation signal (SignalIndex 1) so cancellation can preempt it. Before
 // protocol v7 the same set arrives as a flat Unknown group, which the runtime
@@ -195,12 +207,47 @@ function fallbackLabel(ref: SingleRef): string {
   return '';
 }
 
+const FIRST_ROWS = 40;
+const ROW_HEIGHT_PX = 36;
+const observeNearby = createVisibilityObserver({ scrollMargin: '600px' });
+
+function LazyRow({
+  isFirst,
+  children,
+}: PropsWithChildren<{ isFirst: boolean }>) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [emptySize, setEmptySize] = useState<CSSProperties | undefined>(
+    isFirst ? undefined : { height: ROW_HEIGHT_PX },
+  );
+  useEffect(() => {
+    const row = ref.current;
+    if (!row) {
+      return;
+    }
+    return observeNearby(row, (isNearby) => {
+      if (isNearby) {
+        setEmptySize(undefined);
+      } else if (!row.contains(document.activeElement)) {
+        const size = { height: row.offsetHeight, minWidth: row.offsetWidth };
+        setEmptySize((current) => current ?? size);
+      }
+    });
+  }, []);
+  return (
+    <div ref={ref} style={emptySize}>
+      {!emptySize && children}
+    </div>
+  );
+}
+
 function FutureNode({
   future,
+  firstRows,
   invocation,
   isPending,
 }: {
   future: InvocationFuture;
+  firstRows?: Set<InvocationFuture>;
   invocation: Invocation;
   isPending: boolean;
 }) {
@@ -216,6 +263,7 @@ function FutureNode({
             <FutureNode
               key={i}
               future={child}
+              firstRows={firstRows}
               invocation={invocation}
               isPending={isPending}
             />
@@ -225,6 +273,29 @@ function FutureNode({
     );
   }
 
+  const entry = (
+    <FutureEntry
+      future={future}
+      invocation={invocation}
+      isPending={isPending}
+    />
+  );
+  return firstRows ? (
+    <LazyRow isFirst={firstRows.has(future)}>{entry}</LazyRow>
+  ) : (
+    entry
+  );
+}
+
+function FutureEntry({
+  future,
+  invocation,
+  isPending,
+}: {
+  future: InvocationFuture;
+  invocation: Invocation;
+  isPending: boolean;
+}) {
   const single = getSingleRef(future);
   const entry = single?.SignalName
     ? synthesizeSignalEntry(single.SignalName, isPending)
@@ -309,6 +380,9 @@ export function AwaitingOnEntries({
   isPending: boolean;
 }) {
   const roots = unwrapCancelWrapper(future);
+  const rows = roots.flatMap(getFutureLeaves);
+  const firstRows =
+    rows.length > FIRST_ROWS ? new Set(rows.slice(0, FIRST_ROWS)) : undefined;
   const awaitedInvocationIds = useMemo(
     () => getAwaitedInvocationIds(future, invocation.journal?.entries),
     [future, invocation],
@@ -337,6 +411,7 @@ export function AwaitingOnEntries({
           <FutureNode
             key={i}
             future={root}
+            firstRows={firstRows}
             invocation={invocation}
             isPending={isPending}
           />

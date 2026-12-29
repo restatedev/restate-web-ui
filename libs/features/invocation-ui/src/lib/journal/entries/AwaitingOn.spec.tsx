@@ -2,7 +2,7 @@ import type {
   InvocationFuture,
   JournalEntryV2,
 } from '@restate/data-access-admin-api-spec';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { useWarmInvocationStatusDetails } from '@restate/data-access-admin-api-hooks';
 import {
   AwaitingOn,
@@ -17,7 +17,36 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   useWarmInvocationStatusDetails: vi.fn(),
 }));
 
-vi.mock('../Entry', () => ({ Entry: () => null }));
+vi.mock('../Entry', () => ({
+  Entry: ({ entry }: { entry: JournalEntryV2 }) => (
+    <div data-testid="entry">{entry.completionId}</div>
+  ),
+}));
+
+const rowListeners = new Map<Element, (isNearby: boolean) => void>();
+
+class FakeIntersectionObserver {
+  constructor(private callback: IntersectionObserverCallback) {}
+  observe(target: Element) {
+    rowListeners.set(target, (isIntersecting) =>
+      this.callback(
+        [{ target, isIntersecting } as IntersectionObserverEntry],
+        this as unknown as IntersectionObserver,
+      ),
+    );
+  }
+  unobserve(target: Element) {
+    rowListeners.delete(target);
+  }
+}
+
+beforeAll(() => {
+  vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 const cancel = { Single: { SignalIndex: 1 } };
 const completion = (id: number) => ({ Single: { CompletionId: id } });
@@ -124,5 +153,51 @@ describe('AwaitingOnEntries', () => {
       'inv_parent',
       expect.objectContaining({ enabled: true, refetchInterval: false }),
     );
+  });
+
+  it('mounts only the rows near the visible part of a long list', () => {
+    const ids = Array.from({ length: 2000 }, (_, i) => i + 1);
+    render(
+      <AwaitingOnEntries
+        future={
+          {
+            FirstCompleted: [cancel, { AllCompleted: ids.map(completion) }],
+          } as InvocationFuture
+        }
+        invocation={
+          {
+            id: 'inv_parent',
+            journal: {
+              entries: ids.map((completionId) => ({
+                category: 'command',
+                type: 'Call',
+                completionId,
+              })),
+            },
+          } as NonNullable<
+            Parameters<typeof AwaitingOnEntries>[0]['invocation']
+          >
+        }
+        isPending
+      />,
+    );
+    const shownIds = () =>
+      screen.getAllByTestId('entry').map((row) => Number(row.textContent));
+    const rows = [...rowListeners.keys()];
+    const moveRow = (index: number, isNearby: boolean) =>
+      act(() => rowListeners.get(rows[index] as Element)?.(isNearby));
+
+    expect(screen.getByText('all completed')).toBeTruthy();
+    expect(rows).toHaveLength(2000);
+    expect(shownIds()).toEqual(ids.slice(0, 40));
+
+    moveRow(1999, true);
+    expect(shownIds()).toEqual([...ids.slice(0, 40), 2000]);
+
+    moveRow(0, false);
+    expect(shownIds()).toEqual([...ids.slice(1, 40), 2000]);
+
+    moveRow(0, true);
+    expect(shownIds()).toEqual([...ids.slice(0, 40), 2000]);
   });
 });
