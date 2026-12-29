@@ -646,7 +646,7 @@ export interface paths {
     put?: never;
     /**
      * List invocations using the v2 query planner
-     * @description Uses durable invocation status for statuses represented there and VQueue entries only for running, backing-off, ready, and yielded. Deployment filters always mean the pinned deployment.
+     * @description Uses durable invocation status for statuses represented there and VQueue entries only for running, backing-off, ready, and yielded. Deployment filters match the pinned deployment and, where the server has `affinity_deployment`, the one a waiting invocation asked for.
      */
     post: operations['list_invocations_v2'];
     delete?: never;
