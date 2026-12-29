@@ -2710,6 +2710,32 @@ describe('PanelTable while loading', () => {
     expect(screen.queryByText('orders')).toBeNull();
   });
 
+  it('does not act on loading rows', () => {
+    const onRowAction = vi.fn();
+    const onSelectionChange = vi.fn();
+    const { container } = render(
+      table([], {
+        isLoading: true,
+        selectionMode: 'multiple',
+        selectedKeys: new Set(),
+        onRowAction,
+        onSelectionChange,
+      }),
+    );
+    wait(300);
+
+    const skeleton = skeletons(container)[0] as Element;
+    fireEvent.click(skeleton);
+    fireEvent.click(
+      skeleton
+        .closest('[role="row"]')
+        ?.querySelector('input[type="checkbox"]') as Element,
+    );
+
+    expect(onRowAction).not.toHaveBeenCalled();
+    expect(onSelectionChange).not.toHaveBeenCalled();
+  });
+
   it('keeps the old footer with the old rows and hides it while the body is blank', () => {
     const { rerender, unmount } = render(
       table(['orders'], { footer: '1 instance' }),
