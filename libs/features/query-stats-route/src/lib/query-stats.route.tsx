@@ -27,6 +27,7 @@ import {
   useFilterBuilder,
 } from '@restate/ui-filter-builder';
 import { Icon, IconName } from '@restate/ui-icons';
+import { PageTitle } from '@restate/ui-layout';
 import { Link } from '@restate/ui-link';
 import { SplitButton } from '@restate/ui-split-button';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
@@ -739,6 +740,7 @@ function Component() {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      <PageTitle name="Query inspector" />
       <ContentPanel>
         <ContentPanelToolbar variant="search" isPageHeader>
           <div className="min-w-0 flex-auto">

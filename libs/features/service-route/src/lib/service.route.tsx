@@ -16,6 +16,7 @@ import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
 import { Header } from '@restate/ui-header';
 import { Icon, IconName } from '@restate/ui-icons';
+import { PageTitle } from '@restate/ui-layout';
 import { HoverTooltip } from '@restate/ui-tooltip';
 import { HANDLER_QUERY_PARAM } from '@restate/util-panel';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
@@ -58,6 +59,7 @@ function Component() {
       lastSnapshot={Math.max(dataUpdatedAt, deploymentsUpdatedAt)}
     >
       <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        <PageTitle name={service} kind="Service" />
         <h1 className="sr-only">Service {service}</h1>
         <Header
           actions={

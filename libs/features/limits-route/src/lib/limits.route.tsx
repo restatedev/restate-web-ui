@@ -710,7 +710,7 @@ function Component() {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <FlowControlHeader />
+      <FlowControlHeader page="Rules" />
       <ContentPanel tabs={tabs}>
         <ContentPanelToolbar variant="search" className="max-sm:flex-wrap">
           {pageToolbar}

@@ -40,7 +40,7 @@ import {
 } from '@restate/ui-filter-builder';
 import { IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
-import { ListPageHeader } from '@restate/ui-layout';
+import { ListPageHeader, PageTitle } from '@restate/ui-layout';
 import {
   VQueueStageSummaryBar,
   VQueueStageLegend,
@@ -241,6 +241,7 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
   return (
     <SnapshotTimeProvider lastSnapshot={rowsSnapshot}>
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <PageTitle name="Invocations" scope={scope} />
         <ListPageHeader icon={IconName.Invocation} title="Invocations">
           Browse invocations and their journals in{' '}
           <span className="font-mono">{scope}</span>.{' '}

@@ -10,13 +10,14 @@ import {
   workflowScopeFromSearch,
   type WorkflowRunIdentity,
 } from '@restate/features-workflow-run';
-import { Actions } from '@restate/features-invocation-route';
+import { Actions, InvocationTabIcon } from '@restate/features-invocation-route';
 import { InvocationStatusHeader } from '@restate/features-invocation-ui';
 import { Breadcrumbs } from '@restate/ui-breadcrumbs';
 import { CardGrid } from '@restate/ui-card';
 import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner, QueryErrorNotice } from '@restate/ui-error';
 import { IconName } from '@restate/ui-icons';
+import { PageTitle } from '@restate/ui-layout';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router';
@@ -59,6 +60,7 @@ function Component() {
     refetch: refetchRun,
   } = useGetWorkflowRun(service, workflowId, scope, {
     enabled: Boolean(service) && Boolean(workflowId),
+    refetchOnWindowFocus: true,
   });
   const runInvocation = data?.runInvocation;
   const stats = useGetWorkflowRunStats(
@@ -69,6 +71,7 @@ function Component() {
     {
       enabled:
         Boolean(service) && Boolean(workflowId) && Boolean(runInvocation?.id),
+      refetchOnWindowFocus: true,
     },
   );
   const { data: statsData, dataUpdatedAt: statsDataUpdatedAt } = stats;
@@ -81,6 +84,15 @@ function Component() {
       lastSnapshot={Math.max(dataUpdatedAt, statsDataUpdatedAt)}
     >
       <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        <PageTitle
+          name={`${service}/${workflowId}`}
+          scope={scope}
+          kind="Workflow run"
+        />
+        <InvocationTabIcon
+          invocation={runInvocation}
+          dataUpdatedAt={dataUpdatedAt}
+        />
         <h1 className="sr-only">
           Workflow {formatWorkflowRunIdentity(identity)}
         </h1>
