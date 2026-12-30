@@ -19,6 +19,7 @@ import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner, QueryErrorNotice } from '@restate/ui-error';
 import { Header } from '@restate/ui-header';
 import { IconName } from '@restate/ui-icons';
+import { PageTitle } from '@restate/ui-layout';
 import { RestateError } from '@restate/util-errors';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useMemo } from 'react';
@@ -46,7 +47,7 @@ function Component() {
     key: string;
   }>();
   const [searchParams] = useSearchParams();
-  const { baseUrl } = useRestateContext();
+  const { baseUrl, scope: pickedScope } = useRestateContext();
   const scope = virtualObjectScopeFromSearch(searchParams);
   const tab = virtualObjectInstanceTabFromSearch(searchParams);
   const identity = useMemo<VirtualObjectInstanceIdentity>(
@@ -100,12 +101,18 @@ function Component() {
   return (
     <SnapshotTimeProvider lastSnapshot={lock.dataUpdatedAt}>
       <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        <PageTitle
+          name={`${service}/${key}`}
+          scope={scope}
+          kind="Virtual Object"
+        />
         <h1 className="sr-only">
           Virtual Object {formatVirtualObjectInstanceIdentity(identity)}
         </h1>
         <Header className="min-w-0" trail={<Breadcrumbs />}>
           <ServiceTarget
             scope={scope}
+            showScope={scope !== pickedScope}
             service={service}
             serviceKey={key}
             serviceType="VirtualObject"

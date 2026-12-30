@@ -400,6 +400,7 @@ export function Status({
             {status === 'running' && (
               <AwaitingOn
                 future={invocation.last_awaiting_on_future_json}
+                journalSize={invocation.journal_size}
                 invocationId={invocation.id}
                 state="running"
                 isPending
@@ -409,6 +410,7 @@ export function Status({
             {status === 'suspended' && (
               <AwaitingOn
                 future={invocation.suspended_waiting_future_json}
+                journalSize={invocation.journal_size}
                 invocationId={invocation.id}
                 state="suspended"
                 isPending

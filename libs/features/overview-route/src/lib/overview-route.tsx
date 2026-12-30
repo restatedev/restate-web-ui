@@ -44,6 +44,7 @@ import { DeploymentsTable } from './DeploymentsTable';
 import { CompletionTimeRangeToggle } from './TimeRangeToggle';
 import { CompletedTimelineCard } from './CompletedTimelineCard';
 import { ProblemsCard } from './ProblemsCard';
+import { PageTitle } from '@restate/ui-layout';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useCompletionChart } from './useCompletionChart';
 import { coversLastHour } from './problems';
@@ -962,6 +963,7 @@ function OverviewContent() {
 function Component() {
   return (
     <OverviewProvider>
+      <PageTitle name="Overview" />
       <OverviewContent />
       <OverviewDialogs />
     </OverviewProvider>

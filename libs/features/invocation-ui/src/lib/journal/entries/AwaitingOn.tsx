@@ -336,10 +336,12 @@ export type AwaitingOnState = 'suspended' | 'running';
 // popover is open (PopoverContent isn't mounted otherwise).
 function AwaitingOnContent({
   future,
+  journalSize,
   invocationId,
   isPending,
 }: {
   future: InvocationFuture;
+  journalSize?: number;
   invocationId: string;
   isPending: boolean;
 }) {
@@ -360,6 +362,7 @@ function AwaitingOnContent({
   return (
     <AwaitingOnEntries
       future={future}
+      journalSize={journalSize}
       invocation={data}
       isPending={isPending}
     />
@@ -376,10 +379,12 @@ export function countAwaitedEntries(future?: InvocationFuture) {
 
 export function AwaitingOnEntries({
   future,
+  journalSize,
   invocation,
   isPending,
 }: {
   future: InvocationFuture;
+  journalSize?: number;
   invocation: NonNullable<Invocation>;
   isPending: boolean;
 }) {
@@ -404,8 +409,9 @@ export function AwaitingOnEntries({
       hideOutput: true,
       disableAwaitingHighlight: true,
       referenceInvocationId: String(invocation.id),
+      awaitedJournalSize: journalSize,
     }),
-    [parentContext, invocation.id],
+    [parentContext, invocation.id, journalSize],
   );
 
   return (
@@ -427,6 +433,7 @@ export function AwaitingOnEntries({
 
 export function AwaitingOn({
   future,
+  journalSize,
   invocationId,
   invocation,
   state = 'running',
@@ -434,6 +441,7 @@ export function AwaitingOn({
   className,
 }: {
   future?: InvocationFuture;
+  journalSize?: number;
   invocationId: string;
   invocation?: NonNullable<Invocation>;
   state?: AwaitingOnState;
@@ -488,12 +496,14 @@ export function AwaitingOn({
           {invocation ? (
             <AwaitingOnEntries
               future={future}
+              journalSize={journalSize}
               invocation={invocation}
               isPending={isPending}
             />
           ) : (
             <AwaitingOnContent
               future={future}
+              journalSize={journalSize}
               invocationId={invocationId}
               isPending={isPending}
             />

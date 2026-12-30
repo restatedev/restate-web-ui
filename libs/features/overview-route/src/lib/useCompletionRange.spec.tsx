@@ -6,12 +6,19 @@ const { useFinishedInvocationsBreakdownV2Mock } = vi.hoisted(() => ({
   useFinishedInvocationsBreakdownV2Mock: vi.fn(),
 }));
 
+const context = vi.hoisted(() => ({ scope: undefined as string | undefined }));
+
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
   useFinishedInvocationsBreakdownV2: useFinishedInvocationsBreakdownV2Mock,
 }));
 
+vi.mock('@restate/features-restate-context', () => ({
+  useRestateContext: () => context,
+}));
+
 describe('useCompletionRange', () => {
   beforeEach(() => {
+    context.scope = undefined;
     useFinishedInvocationsBreakdownV2Mock.mockReset();
     useFinishedInvocationsBreakdownV2Mock.mockReturnValue({
       data: undefined,
@@ -33,6 +40,21 @@ describe('useCompletionRange', () => {
       expect.objectContaining({
         meta: { overviewRefresh: true },
       }),
+    );
+  });
+
+  it('counts only the selected scope', () => {
+    context.scope = 'acme.eu';
+    renderHook(() =>
+      useCompletionRange({
+        breakdownMode: 'exact',
+        refetchInterval: () => 30_000,
+      }),
+    );
+
+    expect(useFinishedInvocationsBreakdownV2Mock).toHaveBeenCalledWith(
+      { mode: { type: 'exact' }, scope: 'acme.eu' },
+      expect.any(Object),
     );
   });
 

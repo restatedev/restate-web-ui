@@ -4,6 +4,7 @@ import { EntryProps } from './types';
 import { EntryExpression } from './EntryExpression';
 import { LazyJournalEntryPayload } from './LazyJournalEntryPayload';
 import { CompleteSignalAction } from './CompleteSignalAction';
+import { useJournalEntriesContext } from '../JournalContext';
 
 export function SignalNotification({
   entry,
@@ -12,6 +13,8 @@ export function SignalNotification({
   Extract<JournalEntryV2, { type?: 'Signal'; category?: 'notification' }>
 >) {
   const { isVersionGte } = useRestateContext();
+  const { awaitedJournalSize = invocation?.journal_size } =
+    useJournalEntriesContext();
 
   return (
     <>
@@ -44,7 +47,8 @@ export function SignalNotification({
         isVersionGte?.('1.8.2') && (
           <CompleteSignalAction
             signalName={entry.signalName}
-            invocationId={invocation.id}
+            invocation={invocation}
+            journalSize={awaitedJournalSize}
           />
         )}
     </>

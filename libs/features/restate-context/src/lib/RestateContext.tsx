@@ -17,6 +17,7 @@ import {
   useMemo,
 } from 'react';
 import semverGt from 'semver/functions/gte';
+import { scopedBaseUrl } from '@restate/util-scope';
 import {
   classifyHealthFailure,
   healthFailureToError,
@@ -93,6 +94,7 @@ type RestateContext = {
   isVersionGte?: (version: string) => boolean;
   ingressUrl: string;
   baseUrl: string;
+  scope?: string;
   observabilityDashboardUrl?: string;
   // Preset applied when landing on /invocations without an explicit query (e.g.
   // the Invocations nav link) — falls back to the "All" view when unset. A
@@ -156,6 +158,7 @@ function InternalRestateContextProvider({
   systemHealthMonitor,
   ingressUrl,
   baseUrl = '',
+  scope,
   observabilityDashboardUrl,
   defaultInvocationsPreset,
   EncodingWaterMark,
@@ -174,6 +177,7 @@ function InternalRestateContextProvider({
   isPending?: boolean;
   ingressUrl?: string;
   baseUrl?: string;
+  scope?: string;
   observabilityDashboardUrl?: string;
   defaultInvocationsPreset?: string;
   EncodingWaterMark?: ComponentType<{
@@ -281,7 +285,8 @@ function InternalRestateContextProvider({
         healthError,
         ingressUrl: resolvedIngress,
         isVersionGte,
-        baseUrl,
+        baseUrl: scopedBaseUrl(baseUrl, scope),
+        scope,
         observabilityDashboardUrl,
         defaultInvocationsPreset,
         EncodingWaterMark,
@@ -310,6 +315,7 @@ export function RestateContextProvider({
   ingressUrl,
   isPending,
   baseUrl,
+  scope,
   observabilityDashboardUrl,
   defaultInvocationsPreset,
   EncodingWaterMark,
@@ -330,6 +336,7 @@ export function RestateContextProvider({
   ingressUrl?: string;
   isPending?: boolean;
   baseUrl?: string;
+  scope?: string;
   observabilityDashboardUrl?: string;
   defaultInvocationsPreset?: string;
   EncodingWaterMark?: ComponentType<{
@@ -356,6 +363,7 @@ export function RestateContextProvider({
         ingressUrl={ingressUrl}
         isPending={isPending}
         baseUrl={baseUrl}
+        scope={scope}
         observabilityDashboardUrl={observabilityDashboardUrl}
         defaultInvocationsPreset={defaultInvocationsPreset}
         EncodingWaterMark={EncodingWaterMark}

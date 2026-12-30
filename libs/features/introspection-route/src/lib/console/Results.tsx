@@ -640,7 +640,6 @@ const ResultTable = memo(function ResultTable({
               numOfRows={Math.min(items.length || 3, 8)}
               emptyPlaceholder={
                 <EmptyState
-                  icon={IconName.ScanSearch}
                   title="No rows"
                   description="The query ran and returned no rows."
                 />

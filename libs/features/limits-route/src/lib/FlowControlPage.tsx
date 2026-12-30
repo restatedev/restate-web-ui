@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router';
 import type { ContentPanelTabs } from '@restate/ui-content-panel';
 import { Icon, IconName } from '@restate/ui-icons';
-import { ListPageHeader } from '@restate/ui-layout';
+import { ListPageHeader, PageTitle } from '@restate/ui-layout';
 import { Link } from '@restate/ui-link';
 
 export type FlowControlTabId = 'rules' | 'counters' | 'vqueues';
@@ -70,18 +70,21 @@ export function useFlowControlTabs(
   };
 }
 
-export function FlowControlHeader() {
+export function FlowControlHeader({ page }: { page: string }) {
   return (
-    <ListPageHeader icon={IconName.FlowControl} title="Flow control">
-      Set concurrency limits, check usage, and inspect queues.{' '}
-      <Link
-        href="https://docs.restate.dev/services/flow-control"
-        variant="secondary"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        Learn more
-      </Link>
-    </ListPageHeader>
+    <>
+      <PageTitle name={page} />
+      <ListPageHeader icon={IconName.FlowControl} title="Flow control">
+        Set concurrency limits, check usage, and inspect queues.{' '}
+        <Link
+          href="https://docs.restate.dev/services/flow-control"
+          variant="secondary"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Learn more
+        </Link>
+      </ListPageHeader>
+    </>
   );
 }

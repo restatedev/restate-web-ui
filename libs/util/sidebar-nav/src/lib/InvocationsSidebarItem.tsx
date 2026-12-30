@@ -25,8 +25,10 @@ import {
   findSavedInvocationView,
   getSavedViewState,
   savedViewHref,
+  withPinnedScope,
   type SavedInvocationView,
 } from './savedInvocationViews';
+import { splitScopedBaseUrl } from '@restate/util-scope';
 
 // ─────────────────────────────────────────────────────────────
 // Preset definitions
@@ -502,7 +504,7 @@ export function InvocationsSidebarItem({
 }: InvocationsSidebarItemProps) {
   const path = `${baseUrl}/invocations`;
   const { recent } = useInvocationsRecent();
-  const { defaultInvocationsPreset } = useRestateContext();
+  const { defaultInvocationsPreset, scope } = useRestateContext();
   const transitionSort = useInvocationTransitionSort();
   const location = useLocation();
   const shortcuts = INVOCATION_SHORTCUTS;
@@ -518,7 +520,10 @@ export function InvocationsSidebarItem({
   }, [resolvedDefaultInvocationsPreset]);
 
   useEffect(() => {
-    transitionSortByBaseUrl.set(baseUrl, transitionSort);
+    transitionSortByBaseUrl.set(
+      splitScopedBaseUrl(baseUrl).baseUrl,
+      transitionSort,
+    );
   }, [baseUrl, transitionSort]);
 
   // The Invocations nav link lands on the configured preset.
@@ -563,7 +568,7 @@ export function InvocationsSidebarItem({
       current.id === view.id &&
       getSavedViewState(
         view,
-        locationParams,
+        withPinnedScope(view, locationParams, scope),
         (key) => key === 'scan' && !locationParams.has('scan'),
       ).isEdited;
     return {

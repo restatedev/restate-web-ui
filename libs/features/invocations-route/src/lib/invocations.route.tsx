@@ -43,9 +43,10 @@ import {
 } from 'react';
 import { useSubmitShortcut } from '@restate/ui-keyboard';
 import { RelativeDate } from '@restate/ui-tooltip';
+import { RestateError, UI_ERROR_CODES } from '@restate/util-errors';
 import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
-import { ListPageHeader } from '@restate/ui-layout';
+import { ListPageHeader, PageTitle } from '@restate/ui-layout';
 import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
 import {
@@ -64,6 +65,7 @@ import {
   useNavigation,
 } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import { adminApi, useAdminBaseUrl } from '@restate/data-access-admin-api';
 import {
   useHasInvocationEntryIndexes,
   useInvocationTransitionSort,
@@ -137,11 +139,7 @@ import { INVOCATION_SUMMARY_STAGES } from '@restate/data-access-admin-api-spec';
 import { hasStatusFilter, renameLegacyStatusFilterParam } from './statusFilter';
 import { showInfoNotification } from '@restate/ui-notification';
 import { groupFilterFields } from './rail/filterGroups';
-import {
-  parseServiceIds,
-  parseStatuses,
-  withoutFiltersHref,
-} from './rail/model';
+import { parseServiceIds, parseStatuses, withoutFilters } from './rail/model';
 import { RailInfoButton, useIsRailVisible } from '@restate/ui-rail';
 import { Link } from '@restate/ui-link';
 import { InvocationsPanel } from './rail/InvocationsPanel';
@@ -152,6 +150,12 @@ import {
   SCAN_QUERY_PARAM,
   SHARED_VIEW_NAME_PARAM,
 } from '@restate/util-sidebar-nav';
+import { omitScopeField, splitScopedBaseUrl } from '@restate/util-scope';
+import {
+  getScopeFilterAction,
+  isScopeFilterParam,
+  removeScopeFilter,
+} from './scopeFilterParam';
 
 const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   id: INVOCATION_TABLE_COLUMN_CONFIG.id.defaultWidth,
@@ -329,13 +333,16 @@ function Component() {
   const {
     OnboardingGuide,
     baseUrl,
+    scope,
     observabilityDashboardUrl,
     invocationsListOptions,
     healthError,
+    healthFailure,
   } = useRestateContext();
   const { sampleSize, slowQueryMs, listSampledDefault } =
     invocationsListOptions;
   const queryClient = useQueryClient();
+  const adminBaseUrl = useAdminBaseUrl();
   const { saveLastQuery } = useInvocationsLastQuery();
   const { setRecent } = useInvocationsRecent();
   const { selectedColumns, sortedColumnsList, columnSelection } = useColumns();
@@ -454,6 +461,11 @@ function Component() {
   const isFetching = isFetchingAnyPage && !isFetchingNextPage;
   const pageError = isFetchNextPageError ? null : error;
   const listError = pageError ?? healthError;
+  const isServerUnreachable =
+    healthFailure?.kind === 'unreachable'
+      ? !healthFailure.offline
+      : pageError instanceof RestateError &&
+        pageError.restateCode === UI_ERROR_CODES.queryUnreachable;
   const [listResets, setListResets] = useState(0);
   const loadedPageCount = pages?.length ?? 0;
   const refreshList = useCallback(() => {
@@ -833,11 +845,34 @@ function Component() {
             isTransitionSortError ? (
               <EmptyState
                 icon={IconName.ChevronsUpDown}
+                intent="warning"
                 title="Can’t sort by Last status change with these filters"
                 description="Some filters, such as handler or idempotency key, can only be sorted by creation time."
               >
                 <Button variant="secondary" onClick={sortByCreatedAt} size="xs">
                   Sort by Created at
+                </Button>
+              </EmptyState>
+            ) : listError && isServerUnreachable ? (
+              <EmptyState
+                icon={IconName.TriangleAlert}
+                intent="danger"
+                title="Restate isn’t answering"
+                description="Check that the server is running and that this browser can reach it."
+              >
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    void queryClient.resetQueries({
+                      queryKey: adminApi('query', '/health', 'get', {
+                        baseUrl: adminBaseUrl,
+                      }).queryKey,
+                    });
+                    void refreshList();
+                  }}
+                  size="sm"
+                >
+                  Try again
                 </Button>
               </EmptyState>
             ) : listError ? (
@@ -852,7 +887,6 @@ function Component() {
               <CountsDisagreeEmptyState />
             ) : offerCompleteScan ? (
               <EmptyState
-                icon={IconName.ScanSearch}
                 title="No matches in this partial scan"
                 description="Some invocations match, but this scan didn’t reach them. Run a complete scan to search every invocation."
               >
@@ -866,24 +900,23 @@ function Component() {
               </EmptyState>
             ) : (
               <EmptyState
-                icon={IconName.Invocation}
-                title="No invocations found"
+                title={
+                  hasActiveFilters
+                    ? 'No invocations match these filters'
+                    : 'No invocations yet'
+                }
                 description={
-                  hasActiveFilters ? (
-                    <>
-                      No invocations match the current filters. Try adjusting
-                      them or{' '}
-                      <Link
-                        href={withoutFiltersHref(baseUrl, searchParams)}
-                        variant="secondary"
-                      >
-                        clear all filters
-                      </Link>
-                      .
-                    </>
-                  ) : (
-                    'Invocations will appear here as your services handle requests.'
-                  )
+                  hasActiveFilters
+                    ? undefined
+                    : 'Invocations will appear here as your services handle requests.'
+                }
+                onClearFilters={
+                  hasActiveFilters
+                    ? () =>
+                        setSearchParams(withoutFilters(searchParams), {
+                          preventScrollReset: true,
+                        })
+                    : undefined
                 }
               />
             )
@@ -960,7 +993,7 @@ function Component() {
     </>
   );
   const formProps = {
-    schema,
+    schema: omitScopeField(schema, scope),
     isLoading,
     selectedColumns,
     isFetching,
@@ -973,6 +1006,7 @@ function Component() {
   return (
     <SnapshotTimeProvider lastSnapshot={dataUpdate}>
       <div className="relative flex min-h-0 flex-1 flex-col">
+        <PageTitle name="Invocations" />
         <ListPageHeader icon={IconName.Invocation} title="Invocations">
           Track requests to your handlers and inspect their journals.{' '}
           <Link
@@ -1368,8 +1402,10 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   const path = url.pathname.startsWith(basename)
     ? url.pathname.slice(basename.length)
     : url.pathname;
-  const scope = path.replace(/\/invocations$/, '');
-  const knownTransitionSort = getInvocationsTransitionSort(scope);
+  const { baseUrl, scope } = splitScopedBaseUrl(
+    path.replace(/\/invocations$/, ''),
+  );
+  const knownTransitionSort = getInvocationsTransitionSort(baseUrl);
   const transitionSort = knownTransitionSort
     ? knownTransitionSort.transitionSort
     : isFeatureEnabled('FEATURE_INDEXES_V1')
@@ -1379,6 +1415,13 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   const originalParams = new URLSearchParams(url.searchParams);
   originalParams.sort();
   const originalSearch = originalParams.toString();
+  const scopeFilterAction = getScopeFilterAction(params, scope);
+  if (scopeFilterAction === 'leave-scope') {
+    return redirect(`${baseUrl}/invocations?${params.toString()}`);
+  }
+  if (scopeFilterAction === 'remove') {
+    removeScopeFilter(params);
+  }
   // remove: why removing here
   for (const field of [
     'scheduled_at',
@@ -1395,7 +1438,7 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   // both carry params, so only a truly empty URL reaches here — this avoids
   // trapping a user who explicitly cleared their filters back to the All view.
   if (originalSearch === '') {
-    const defaultView = getDefaultInvocationView(scope);
+    const defaultView = getDefaultInvocationView(baseUrl);
     if (defaultView) {
       return redirect(savedViewHref('', defaultView));
     }
@@ -1416,7 +1459,7 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   // URL with the restored filter_*/sort_*/column keys.
   if (params.get('restore') === '1') {
     params.delete('restore');
-    const lastQuery = getInvocationsLastQuery(scope);
+    const lastQuery = getInvocationsLastQuery(baseUrl);
     if (lastQuery) {
       Array.from(lastQuery.keys()).forEach((k) => {
         // Only restore keys the caller hasn't already set — explicit
@@ -1427,7 +1470,7 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
         // preset-specific columns (idempotency_key, scheduled_start_at, …).
         // The `column` key repeats per value, but the guard makes the first
         // occurrence append all of them and the rest no-op.
-        if (!params.has(k)) {
+        if (!params.has(k) && !(scope && isScopeFilterParam(k))) {
           lastQuery.getAll(k).forEach((v) => params.append(k, v));
         }
       });

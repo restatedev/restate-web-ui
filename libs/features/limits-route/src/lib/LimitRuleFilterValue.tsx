@@ -10,7 +10,6 @@ export function LimitRuleFilterValue({ pattern }: { pattern: string }) {
       pattern={pattern}
       density="tight"
       className="min-w-0"
-      showIcon={false}
       showTooltip={false}
     />
   );

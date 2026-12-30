@@ -52,13 +52,10 @@ export function ServiceInvocations({
       ariaLabel={`Invocations of ${service}`}
       columns={SERVICE_INVOCATION_COLUMNS}
       invocationsTab={invocationsTab}
-      emptyTitle="No invocations"
       emptyDescription={
-        invocationsTab.statusFilter
-          ? 'No invocations match the selected status.'
-          : handler
-            ? `Invocations of ${handler}() will appear here.`
-            : 'Invocations of this service will appear here.'
+        handler
+          ? `Invocations of ${handler}() will appear here.`
+          : 'Invocations of this service will appear here.'
       }
     />
   );

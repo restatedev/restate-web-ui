@@ -25,7 +25,8 @@ export interface ButtonProps {
     | 'destructive'
     | 'icon'
     | 'ghost'
-    | 'floating';
+    | 'floating'
+    | 'frosted';
   size?: ButtonSize;
   className?: string;
   form?: string;
@@ -50,6 +51,8 @@ export const buttonStyles = tv({
         'flex h-6 items-center gap-1 rounded-md border-0 px-1.5 py-0 text-xs text-muted shadow-none hover:bg-tint hover:text-secondary pressed:bg-tint-strong',
       floating:
         'flex items-center gap-1.5 rounded-full bg-surface/80 py-1.5 pr-4 pl-3 text-secondary shadow-lg shadow-default/5 backdrop-blur-xl backdrop-saturate-200 hover:wash-tint pressed:scale-95 pressed:wash-tint-strong pressed:shadow-xs',
+      frosted:
+        'flex h-8.5 items-center border-tint-subtle bg-surface/70 text-muted transition-colors duration-200 hover:bg-surface hover:text-secondary pressed:bg-muted',
     },
     size: {
       '2xs': '',

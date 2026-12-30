@@ -6,6 +6,8 @@ export const FEATURE_FLAGS = [
   'FEATURE_INDEXES_V1',
 
   'FEATURE_NEW_OVERVIEW',
+
+  'FEATURE_SCOPE_SWITCHER',
 ] as const;
 export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
 

@@ -16,7 +16,6 @@ import {
 import { useRestateContext } from '@restate/features-restate-context';
 import { VQueueHeadBlockedStatus } from '@restate/features-vqueue-ui';
 import { EmptyState } from '@restate/ui-empty-state';
-import { IconName } from '@restate/ui-icons';
 import {
   Cell,
   PanelTable,
@@ -282,8 +281,6 @@ export function VQueueEntriesTable({
       }
       emptyPlaceholder={
         <EmptyState
-          icon={IconName.Layers}
-          iconClassName="rotate-90"
           title={`No ${stage} entries`}
           description={`Entries will appear here while they are in the ${label} stage.`}
         />

@@ -1,3 +1,5 @@
+import { leaveOtherScope } from '@restate/util-scope';
+
 export const WORKFLOWS_PATH = '/workflows';
 export const WORKFLOW_SCOPE_QUERY_PARAM = 'scope';
 
@@ -11,7 +13,7 @@ export function workflowRunHref(
   baseUrl: string,
   { service, id, scope }: WorkflowRunIdentity,
 ): string {
-  const pathname = `${baseUrl}${WORKFLOWS_PATH}/${encodeURIComponent(service)}/${encodeURIComponent(id)}`;
+  const pathname = `${leaveOtherScope(baseUrl, scope)}${WORKFLOWS_PATH}/${encodeURIComponent(service)}/${encodeURIComponent(id)}`;
   if (scope === undefined) return pathname;
   const searchParams = new URLSearchParams();
   searchParams.set(WORKFLOW_SCOPE_QUERY_PARAM, scope);

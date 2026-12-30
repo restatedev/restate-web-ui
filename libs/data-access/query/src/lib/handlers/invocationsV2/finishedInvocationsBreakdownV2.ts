@@ -17,6 +17,7 @@ export async function finishedInvocationsBreakdownV2(
     mode: requestedMode,
     startTime,
     endTime,
+    scope,
   }: FinishedInvocationsBreakdownV2Args,
 ): Promise<Response> {
   const { mode, error } = resolveFinishedMode(requestedMode);
@@ -25,5 +26,6 @@ export async function finishedInvocationsBreakdownV2(
     mode,
     startTime,
     endTime,
+    scope,
   });
 }

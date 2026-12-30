@@ -46,5 +46,6 @@ export {
   sharedViewHref,
   suggestSavedViewName,
   toSavedViewSearch,
+  withPinnedScope,
 } from './lib/savedInvocationViews';
 export type { SavedInvocationView } from './lib/savedInvocationViews';

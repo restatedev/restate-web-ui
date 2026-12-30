@@ -269,7 +269,6 @@ function ListPage({
               }
               emptyPlaceholder={
                 <EmptyState
-                  icon={IconName.Invocation}
                   title="No invocations found"
                   description={
                     hasFilters

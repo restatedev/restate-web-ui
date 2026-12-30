@@ -40,7 +40,7 @@ import {
 } from '@restate/ui-filter-builder';
 import { IconName } from '@restate/ui-icons';
 import { Link } from '@restate/ui-link';
-import { ListPageHeader } from '@restate/ui-layout';
+import { ListPageHeader, PageTitle } from '@restate/ui-layout';
 import {
   VQueueStageSummaryBar,
   VQueueStageLegend,
@@ -147,6 +147,10 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
   const status: string[] = INVOCATION_STATUSES.filter((value) =>
     searchParams.get('status')?.split(',').includes(value),
   );
+  const clearFilters =
+    service || status.length > 0
+      ? () => setSearchParams({}, { preventScrollReset: true })
+      : undefined;
   const completedStatuses = new Set<string>(TERMINAL_INVOCATION_STATUSES);
   const focus: VQueueSummaryFocus =
     status.length === 0
@@ -241,6 +245,7 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
   return (
     <SnapshotTimeProvider lastSnapshot={rowsSnapshot}>
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <PageTitle name="Invocations" scope={scope} />
         <ListPageHeader icon={IconName.Invocation} title="Invocations">
           Browse invocations and their journals in{' '}
           <span className="font-mono">{scope}</span>.{' '}
@@ -340,19 +345,27 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
                   search: listSearch.toString(),
                 })}
                 emptyPlaceholder={
-                  <EmptyState
-                    icon={IconName.Invocation}
-                    title={
-                      error
-                        ? 'Couldn’t load invocations'
-                        : 'No invocations found'
-                    }
-                    description={
-                      error
-                        ? undefined
-                        : 'Invocations matching this tenant and your filters will appear here.'
-                    }
-                  />
+                  error ? (
+                    <EmptyState
+                      icon={IconName.TriangleAlert}
+                      intent="danger"
+                      title="Couldn’t load invocations"
+                    />
+                  ) : (
+                    <EmptyState
+                      title={
+                        clearFilters
+                          ? 'No invocations match these filters'
+                          : 'No invocations yet'
+                      }
+                      description={
+                        clearFilters
+                          ? undefined
+                          : 'Invocations of this tenant will appear here.'
+                      }
+                      onClearFilters={clearFilters}
+                    />
+                  )
                 }
                 footer={
                   data && (

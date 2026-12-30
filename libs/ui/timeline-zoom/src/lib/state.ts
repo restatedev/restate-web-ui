@@ -100,6 +100,7 @@ export function deriveTimelineFrame(
   });
   const shouldLockFollowWindowDurationBetweenPolls =
     timelineMode === 'follow-latest' &&
+    !inputs.isNowPaused &&
     !modeChanged &&
     state.latestInputs.nowMs === inputs.nowMs &&
     state.previousVisibleWindowDurationMs > 0;

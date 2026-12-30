@@ -40,6 +40,7 @@ import { EmptyState } from '@restate/ui-empty-state';
 import { QueryErrorNotice } from '@restate/ui-error';
 import { Header } from '@restate/ui-header';
 import { Icon, IconName } from '@restate/ui-icons';
+import { PageTitle } from '@restate/ui-layout';
 import { Spinner, Skeleton } from '@restate/ui-loading';
 import type {
   QueryClauseSchema,
@@ -47,9 +48,15 @@ import type {
 } from '@restate/ui-query-builder';
 import { formatNumber } from '@restate/util-intl';
 import { serviceHref } from '@restate/util-panel';
+import { getScopeLocation } from '@restate/util-scope';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useMemo, type ReactNode } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import {
+  Navigate,
+  useLocation,
+  useParams,
+  useSearchParams,
+} from 'react-router';
 import { VQueueActivityCard, VQueueDurationsCard } from './VQueueCards';
 import {
   hasBlockedVqueueHeadInRows,
@@ -299,7 +306,8 @@ function VQueueHeader({
   trail?: ReactNode;
 }) {
   const identity = data?.identity;
-  const { baseUrl } = useRestateContext();
+  const { baseUrl, scope: pickedScope } = useRestateContext();
+  const scope = identity?.scope === pickedScope ? undefined : identity?.scope;
 
   return (
     <Header
@@ -334,15 +342,18 @@ function VQueueHeader({
           />
         ) : null}
       </div>
-      {(identity?.scope || identity?.limitKey) && (
+      {(scope || identity?.limitKey) && (
         <ChipGroup variant="header" className="min-w-0 flex-[0_1_auto]">
           <Scope
-            value={identity.scope}
-            relationship={identity.limitKey ? 'target' : undefined}
+            value={scope}
+            linkFrom="own-page"
+            relationship={identity?.limitKey ? 'target' : undefined}
+            segmentClassName="text-0.5xs"
+            showTooltip
           />
           <LimitKey
-            value={identity.limitKey}
-            relationship={identity.scope ? 'scope' : undefined}
+            value={identity?.limitKey}
+            relationship={scope ? 'scope' : undefined}
           />
         </ChipGroup>
       )}
@@ -356,6 +367,8 @@ function VQueueHeader({
 }
 
 function Component() {
+  const { baseUrl, scope: pickedScope } = useRestateContext();
+  const { pathname, search } = useLocation();
   const { vqueueId = '' } = useParams<{ vqueueId: string }>();
   const [searchParams] = useSearchParams();
   const stage = vqueueStageFromSearch(searchParams);
@@ -366,6 +379,9 @@ function Component() {
     enabled: Boolean(vqueueId),
   });
   const data = snapshot.data;
+  const isOutsidePickedScope = Boolean(
+    pickedScope && data && data.identity.scope !== pickedScope,
+  );
   const selectedStageCount = displayedVqueueStageCount(
     data?.counts[stage],
     entries.data?.stage === stage ? entries.data.rows.length : undefined,
@@ -417,6 +433,20 @@ function Component() {
   return (
     <SnapshotTimeProvider lastSnapshot={lastSnapshot}>
       <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        {isOutsidePickedScope && (
+          <Navigate
+            to={getScopeLocation({ baseUrl, pathname, search })}
+            replace
+          />
+        )}
+        <PageTitle
+          name={[data?.identity.service, data?.identity.objectKey]
+            .filter(Boolean)
+            .join('/')}
+          scope={data?.identity.scope}
+          kind="VQueue"
+          id={vqueueId}
+        />
         <h1 className="sr-only">VQueue {vqueueId}</h1>
         <VQueueHeader data={data} trail={<Breadcrumbs />} />
         <QueryErrorNotice

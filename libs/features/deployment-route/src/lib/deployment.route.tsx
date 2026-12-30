@@ -4,6 +4,7 @@ import {
   useListDrainedDeployments,
 } from '@restate/data-access-admin-api-hooks';
 import {
+  deploymentName,
   DeploymentStatusBadge,
   getDeploymentLifecycle,
   MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION,
@@ -21,6 +22,7 @@ import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
 import { Header } from '@restate/ui-header';
 import { Icon, IconName } from '@restate/ui-icons';
+import { PageTitle } from '@restate/ui-layout';
 import {
   HoverTooltip,
   TruncateTooltipTrigger,
@@ -136,6 +138,11 @@ function Component() {
       lastSnapshot={Math.max(dataUpdatedAt, deploymentsUpdatedAt)}
     >
       <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        <PageTitle
+          name={deploymentName(data, tunnel)}
+          kind="Deployment"
+          id={deploymentId}
+        />
         <h1 className="sr-only">Deployment {deploymentId}</h1>
         <Header
           actions={

@@ -710,7 +710,7 @@ function Component() {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <FlowControlHeader />
+      <FlowControlHeader page="Rules" />
       <ContentPanel tabs={tabs}>
         <ContentPanelToolbar variant="search" className="max-sm:flex-wrap">
           {pageToolbar}
@@ -731,13 +731,14 @@ function Component() {
               emptyPlaceholder={
                 <EmptyState
                   onClearFilters={clearFilters}
-                  icon={IconName.Filters}
                   title={
-                    selectedPattern ? 'No matching rules' : 'No limit rules'
+                    selectedPattern
+                      ? 'No limit rules match these filters'
+                      : 'No limit rules'
                   }
                   description={
                     selectedPattern
-                      ? 'No configured rule matches the selected pattern.'
+                      ? undefined
                       : 'Create a rule to configure concurrency capacity.'
                   }
                 />

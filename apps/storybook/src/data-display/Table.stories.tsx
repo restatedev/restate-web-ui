@@ -459,8 +459,7 @@ export const Empty: Story = {
     items: [],
     emptyPlaceholder: (
       <EmptyState
-        icon={IconName.Invocation}
-        title="No invocations found"
+        title="No invocations yet"
         description="Invocations will appear here as your services handle requests."
       />
     ),

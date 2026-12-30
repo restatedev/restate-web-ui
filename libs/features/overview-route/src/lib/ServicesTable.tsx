@@ -935,7 +935,6 @@ export function ServicesTable() {
       rowDependencies={rowDependencies}
       emptyPlaceholder={
         <EmptyState
-          icon={IconName.Search}
           title="No matching services or handlers"
           description="Try adjusting your search."
         />

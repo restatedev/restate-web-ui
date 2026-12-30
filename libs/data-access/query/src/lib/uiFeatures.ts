@@ -1,7 +1,13 @@
 export const INDEXES_V1_UI_FEATURE = 'indexes_v1';
+export const SCOPE_SWITCHER_UI_FEATURE = 'scope_switcher';
+
+export const STATS_SERVER_FEATURE = 'track_status_gauges';
+export const STATS_TABLES_QUERY_ENGINE_FEATURE = 'query_engine.stats_tables';
+export const QUERY_ENGINE_V2_DEFAULT_FEATURE = 'query_engine_v2_default';
 
 export const UI_FEATURE_SERVER_FEATURES = {
   [INDEXES_V1_UI_FEATURE]: 'indexes_v1',
+  [SCOPE_SWITCHER_UI_FEATURE]: STATS_TABLES_QUERY_ENGINE_FEATURE,
 } as const;
 
 type UiFeature = keyof typeof UI_FEATURE_SERVER_FEATURES;
@@ -18,15 +24,15 @@ function usesUiFeature(
   );
 }
 
-export const STATS_SERVER_FEATURE = 'track_status_gauges';
-export const STATS_TABLES_QUERY_ENGINE_FEATURE = 'query_engine.stats_tables';
-export const QUERY_ENGINE_V2_DEFAULT_FEATURE = 'query_engine_v2_default';
-
 export function usesStatsTables(context: { features: ReadonlySet<string> }) {
   return (
     context.features.has(STATS_SERVER_FEATURE) ||
     context.features.has(STATS_TABLES_QUERY_ENGINE_FEATURE)
   );
+}
+
+export function usesScopeStats(context: { features: ReadonlySet<string> }) {
+  return usesUiFeature(context, SCOPE_SWITCHER_UI_FEATURE);
 }
 
 export function usesIndexesV1(context: { features: ReadonlySet<string> }) {
