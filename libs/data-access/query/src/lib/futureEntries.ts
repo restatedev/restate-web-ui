@@ -6,7 +6,6 @@ import type {
 } from '@restate/data-access-admin-api-spec';
 // eslint-disable-next-line no-restricted-imports
 import {
-  assignGroupIds,
   getAwakeableId,
   type GroupIds,
   type JournalEntryConversionContext,
@@ -317,27 +316,14 @@ function createPendingSignalEntries(
     }
   }
 
-  const signalNameRefCount = new Map<string, number>();
   for (const ref of registry.signalNameRefs) {
-    const index = signalNameRefCount.get(ref.signalName) ?? 0;
-    signalNameRefCount.set(ref.signalName, index + 1);
-
-    const signalEntry = context.signalEntriesByName.get(ref.signalName)?.[
-      index
-    ];
-    if (signalEntry) {
-      signalEntry.isAwaitingOn = true;
-      assignGroupIds(signalEntry, ref.groupIds);
-      signalNameEntryByRef.set(ref, signalEntry);
-    } else {
-      const pendingEntry = createPendingSignalNameEntry(
-        allocateSyntheticIndex(),
-        ref.signalName,
-        ref.groupIds,
-      );
-      pendingEntries.push(pendingEntry);
-      signalNameEntryByRef.set(ref, pendingEntry);
-    }
+    const pendingEntry = createPendingSignalNameEntry(
+      allocateSyntheticIndex(),
+      ref.signalName,
+      ref.groupIds,
+    );
+    pendingEntries.push(pendingEntry);
+    signalNameEntryByRef.set(ref, pendingEntry);
   }
 
   return { pendingEntries, signalIndexEntryByIndex, signalNameEntryByRef };

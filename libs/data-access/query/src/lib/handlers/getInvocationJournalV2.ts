@@ -169,7 +169,6 @@ function convertJournalEntries(
     future: futureEntriesRegistry,
     completionEntryById: new Map<number, JournalEntryV2>(),
     signalEntryByIndex: new Map<number, JournalEntryV2>(),
-    signalEntriesByName: new Map<string, JournalEntryV2[]>(),
   };
 
   let commandCount = 0;
