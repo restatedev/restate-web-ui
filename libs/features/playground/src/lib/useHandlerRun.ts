@@ -173,6 +173,9 @@ export function useHandlerRun({
   });
   const scope =
     isScoped && canScope ? run.runner.roleValue('scope') : undefined;
+  const changesFlowControl =
+    canScope &&
+    (scope !== pickedScope || Boolean(run.runner.roleValue('limitKey')));
 
   return {
     ...run,
@@ -184,8 +187,7 @@ export function useHandlerRun({
     setIsScoped,
     canScope,
     scope,
-    changedOptions:
-      run.filledOptions + (canScope && scope !== pickedScope ? 1 : 0),
+    changedOptions: run.filledOptions + (changesFlowControl ? 1 : 0),
   };
 }
 
