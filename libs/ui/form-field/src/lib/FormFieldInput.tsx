@@ -80,7 +80,7 @@ export const FormFieldInput = forwardRef<
         {label && <FormFieldLabel>{label}</FormFieldLabel>}
         <div className="relative min-h-8.5">
           <AriaInput
-            className={inputStyles}
+            className={inputStyles()}
             placeholder={placeholder}
             aria-label={placeholder}
             ref={ref}

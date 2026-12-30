@@ -50,7 +50,7 @@ function decodeBase64StateValue(key: string, base64: string) {
     return uint8ArrayToUtf8OrByteArray(base64ToUint8Array(base64));
   } catch {
     throw new RestateError(
-      `The value for "${key}" is not valid Base64. Please fix it or switch the value format to Text.`,
+      `The value for "${key}" is not valid Base64. Fix it or switch the value format to Text.`,
     );
   }
 }
@@ -129,7 +129,7 @@ export function useEditState(
     }) => {
       if (!version && variables.partial) {
         throw new RestateError(
-          'Partial updates to the state are not supported. Please replace the entire state instead.',
+          'You cannot change a single key here. Replace the whole state instead.',
         );
       }
 
@@ -138,7 +138,7 @@ export function useEditState(
         typeof variables.state !== 'object' ||
         !isValidJSON(variables.state)
       ) {
-        throw new RestateError('Please enter a valid value');
+        throw new RestateError('Enter a valid value');
       }
 
       const encodedVariables = convertStateToObject(

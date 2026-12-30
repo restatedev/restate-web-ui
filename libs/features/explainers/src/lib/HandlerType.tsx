@@ -20,9 +20,8 @@ const DESCRIPTIONS: Record<HandlerType, ReactNode> = {
     </>
   ),
   Shared:
-    "Handler that executes concurrently to the others and doesn't have write access to the K/V state",
-  Workflow:
-    'The workflow handler that executes exactly one time per workflow execution/object',
+    'Runs at the same time as other handlers. It can read the state but not change it.',
+  Workflow: 'Runs exactly once per workflow ID.',
 };
 
 const LEARN_MORE =

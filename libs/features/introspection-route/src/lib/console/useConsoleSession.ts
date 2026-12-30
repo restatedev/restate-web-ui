@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import type { ConsoleEditorHandle, EditorMark } from './editorTypes';
 import { parseSqlError, type SqlFix, type SqlProblem } from './errors';
@@ -90,11 +90,22 @@ export function useConsoleSession({
     };
   });
   const editorRef = useRef<ConsoleEditorHandle | null>(null);
+  const [isEditorReady, setIsEditorReady] = useState(false);
+  const waiting = useRef<(() => void)[]>([]);
   const nextId = useRef(initial.request?.id ?? 0);
   const [limit, setLimit] = useState<RowLimit>(initial.limit);
   const [request, setRequest] = useState<RunRequest | null>(initial.request);
   const run = useRun(request, tables);
   const { problem, mark } = useProblem(run.error, request, tables);
+
+  useEffect(() => {
+    if (isEditorReady) waiting.current.splice(0).forEach((action) => action());
+  }, [isEditorReady]);
+  const onEditorReady = useCallback(() => setIsEditorReady(true), []);
+  const whenEditorReady = useCallback((action: () => void) => {
+    if (editorRef.current) action();
+    else waiting.current.push(action);
+  }, []);
 
   const start = useCallback(
     (mode: RunMode = 'run') => {
@@ -183,6 +194,8 @@ export function useConsoleSession({
 
   return {
     editorRef,
+    onEditorReady,
+    whenEditorReady,
     initialValue: initial.value,
     limit,
     run,

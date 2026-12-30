@@ -219,10 +219,10 @@ describe('EditState', () => {
     await waitFor(() => expect(saves).toHaveLength(1));
     await answerState({ state: { items: '1', coupon: '"SPRING"' } });
 
-    await screen.findByText(/so the mutation was discarded/);
+    await screen.findByText(/so your change was discarded/);
     await waitFor(() => expect(shownKeys()).toEqual(['items', 'coupon']));
     await user.type(screen.getAllByRole('textbox', { name: 'value' })[0]!, '3');
-    expect(screen.queryByText(/so the mutation was discarded/)).not.toBeNull();
+    expect(screen.queryByText(/so your change was discarded/)).not.toBeNull();
 
     await user.click(button('Save'));
     await waitFor(() => expect(saves).toHaveLength(2));
@@ -245,7 +245,7 @@ describe('EditState', () => {
       await answerState({
         state: { items: '1', [removed]: '"x"', visits: '9' },
       });
-      await screen.findByText(/so the mutation was discarded/);
+      await screen.findByText(/so your change was discarded/);
 
       await waitFor(() => expect(shownKeys()).toContain(removed));
       await user.click(button(`Remove ${removed}`));
@@ -296,10 +296,10 @@ describe('EditState', () => {
 
     await user.click(button('Edit items'));
     await waitFor(() => expect(button('Save').disabled).toBe(true));
-    expect(screen.queryByText('Please update the current value:')).toBeNull();
+    expect(screen.queryByText('Update the value:')).toBeNull();
 
     await answerState({ state: { items: '2' } });
-    await screen.findByText('Please update the current value:');
+    await screen.findByText('Update the value:');
     expect(
       screen.getByLabelText<HTMLInputElement>('hidden', { selector: 'input' })
         .value,
@@ -409,9 +409,7 @@ describe('EditState', () => {
     await user.click(button('Save'));
     await answerState({ state: { items: '1' } });
     await waitFor(() =>
-      expect(
-        screen.queryByText('Please update the current keys and values:'),
-      ).not.toBeNull(),
+      expect(screen.queryByText('Update the keys and values:')).not.toBeNull(),
     );
     await new Promise((resolve) => setTimeout(resolve, 50));
     const save = screen.queryByRole<HTMLButtonElement>('button', {

@@ -97,8 +97,7 @@ export function DeleteDeployment() {
         }
         showSuccessNotification(
           <>
-            <code>{variables.parameters?.path.deployment}</code> has been
-            successfully deleted.
+            <code>{variables.parameters?.path.deployment}</code> was deleted.
           </>,
         );
       },
@@ -120,7 +119,7 @@ export function DeleteDeployment() {
     <QueryDialog query={DELETE_DEPLOYMENT_QUERY_PARAM}>
       <DialogContent className="max-w-lg">
         <div className="flex flex-col gap-2">
-          <DialogTitle>Confirm Deployment deletion</DialogTitle>
+          <DialogTitle>Delete deployment</DialogTitle>
           <p className="text-sm text-muted">
             Are you sure you want to delete this deployment?
             <code className="my-1 flex w-fit max-w-full items-center gap-1 rounded-md bg-danger-subtle p-0.5 text-danger-strong ring-danger/10">
@@ -152,8 +151,7 @@ export function DeleteDeployment() {
             {affinityWarning && <li>{affinityWarning}</li>}
           </ul>
           <Callout intent="warning" className="mt-4">
-            This might break in-flight invocations, use with{' '}
-            <span className="font-medium">caution</span>.{' '}
+            This can break in-flight invocations.{' '}
             <Link
               rel="noopener noreferrer"
               target="_blank"
@@ -169,9 +167,6 @@ export function DeleteDeployment() {
             action={`/deployments/${deploymentId}`}
             onSubmit={submitHandler}
           >
-            <p className="mt-2 text-sm text-muted">
-              Please confirm to proceed or close to keep the Deployment.
-            </p>
             <FormFieldInput
               autoFocus
               required

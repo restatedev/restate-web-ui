@@ -14,7 +14,7 @@ function copyWithCopyEvent(text: string) {
   target.textContent = '.';
   target.style.cssText =
     'position:fixed;top:0;opacity:0;-webkit-user-select:text;user-select:text';
-  document.body.append(target);
+  document.body.appendChild(target);
   selection?.selectAllChildren(target);
   window.addEventListener('copy', onCopy, true);
   try {

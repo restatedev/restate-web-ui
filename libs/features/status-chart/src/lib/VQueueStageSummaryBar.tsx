@@ -478,7 +478,7 @@ export function VQueueStageSummaryBar({
       {focusedCountUnavailable ? (
         <span role="status" className="self-center text-xs text-muted">
           {isError || isBreakdownError?.('finished')
-            ? 'Could not load invocation counts.'
+            ? 'Couldn’t load invocation counts.'
             : 'Invocation counts are unavailable.'}
         </span>
       ) : focusedPopulationTotal === 0 && !completedStageIsLoading ? (

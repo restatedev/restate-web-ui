@@ -61,8 +61,8 @@ export function showCompletedNotification(
 ) {
   showSuccessNotification(
     <>
-      <span className="font-mono">{target}</span> has been successfully
-      registered for {action === 'resolve' ? 'resolution' : 'rejection'}.
+      <span className="font-mono">{target}</span> will be{' '}
+      {action === 'resolve' ? 'resolved' : 'rejected'}.
     </>,
   );
 }

@@ -272,12 +272,12 @@ function SlowQueryOverlay({
             </span>
             <Icon name={IconName.ScanSearch} className={scannerLens()} />
           </span>
-          <span>Hang tight — this is taking a moment</span>
+          <span>Still loading</span>
         </div>
         <p className="max-w-sm text-xs text-muted">
           {isComplete
-            ? 'A complete scan reads every invocation, which can take a while on large datasets. You can switch to a faster partial view, or keep waiting for exact results.'
-            : 'Larger datasets can take a little longer to load — thanks for your patience.'}
+            ? 'A complete scan reads every invocation, so it can take a while. Wait for exact results, or switch to a faster partial view.'
+            : 'Large datasets take longer to load.'}
         </p>
         {(isComplete || dashboardUrl) && (
           <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
@@ -861,7 +861,7 @@ function Component() {
               <EmptyState
                 icon={IconName.ScanSearch}
                 title="No matches in this partial scan"
-                description="Some invocations match, but this partial scan didn’t surface them. Run a complete scan to search every invocation."
+                description="Some invocations match, but this scan didn’t reach them. Run a complete scan to search every invocation."
               >
                 <Button
                   variant="primary"

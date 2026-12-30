@@ -73,10 +73,10 @@ function invocationCount(
     <InlineTooltip
       description={
         sampledWithoutMatches
-          ? `The sample found no matching invocations ${duration}, but matching invocations may still exist.`
+          ? `A sample found no matches ${duration}, but there may be some.`
           : isLowerBound
-            ? `This is a lower bound estimate calculated ${duration}. The actual count may be higher and may have changed.`
-            : `This count was calculated ${duration} and may have changed.`
+            ? `At least this many, counted ${duration}. The real number may be higher.`
+            : `Counted ${duration}. The number may have changed since then.`
       }
       variant="inline-help"
       className="[&_button]:invisible"
@@ -89,7 +89,7 @@ function invocationCount(
 
 export const OPERATION_CONFIG: Record<OperationType, OperationConfig> = {
   cancel: {
-    title: 'Cancel Invocations',
+    title: 'Cancel invocations',
     submitText: 'Confirm',
     icon: IconName.Cancel,
     iconClassName: 'text-danger-subtle',
@@ -112,7 +112,7 @@ export const OPERATION_CONFIG: Record<OperationType, OperationConfig> = {
     emptyMessage: 'Only in-flight invocations can be cancelled.',
   },
   pause: {
-    title: 'Pause Invocations',
+    title: 'Pause invocations',
     submitText: 'Pause',
     icon: IconName.Pause,
     iconClassName: 'text-danger-subtle',
@@ -126,7 +126,7 @@ export const OPERATION_CONFIG: Record<OperationType, OperationConfig> = {
         {'filters' in params && params.filters?.length > 0
           ? 'matching the following criteria?'
           : '?'}{' '}
-        The pause may not take effect right away.
+        They may not pause right away.
       </p>
     ),
     alertIntent: 'info',
@@ -137,7 +137,7 @@ export const OPERATION_CONFIG: Record<OperationType, OperationConfig> = {
     emptyMessage: 'Only running or suspended invocations can be paused.',
   },
   'restart-as-new': {
-    title: 'Restart as New Invocations',
+    title: 'Restart as new invocations',
     submitText: 'Restart',
     icon: IconName.Restart,
     submitVariant: 'primary',
@@ -167,7 +167,7 @@ export const OPERATION_CONFIG: Record<OperationType, OperationConfig> = {
     emptyMessage: 'Only completed invocations can be restarted.',
   },
   resume: {
-    title: 'Resume Invocations',
+    title: 'Resume invocations',
     submitText: 'Resume',
     icon: IconName.Resume,
     submitVariant: 'primary',
@@ -188,7 +188,7 @@ export const OPERATION_CONFIG: Record<OperationType, OperationConfig> = {
     emptyMessage: 'Only paused invocations can be resumed.',
   },
   'retry-now': {
-    title: 'Retry Invocations now',
+    title: 'Retry invocations now',
     submitText: 'Retry',
     icon: IconName.RetryNow,
     iconClassName: '',
@@ -206,13 +206,13 @@ export const OPERATION_CONFIG: Record<OperationType, OperationConfig> = {
     ),
     alertIntent: 'info',
     alertContent:
-      'These invocations are backing off after a failed attempt. Retrying triggers a new attempt immediately instead of waiting for the next scheduled retry, keeping their current deployment.',
+      'Starts a new attempt now instead of waiting for the next retry. The invocations stay on their current deployment.',
     progressTitle: 'Retrying invocations',
     completedText: 'Retried',
     emptyMessage: 'Only backing-off invocations can be retried.',
   },
   kill: {
-    title: 'Kill Invocations',
+    title: 'Kill invocations',
     submitText: 'Kill',
     icon: IconName.Kill,
     iconClassName: 'text-danger-subtle',
@@ -235,7 +235,7 @@ export const OPERATION_CONFIG: Record<OperationType, OperationConfig> = {
     emptyMessage: 'Only in-flight invocations can be killed.',
   },
   purge: {
-    title: 'Purge Invocations',
+    title: 'Purge invocations',
     icon: IconName.Trash,
     iconClassName: 'text-danger-subtle',
     submitText: 'Purge',

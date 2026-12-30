@@ -309,7 +309,7 @@ describe('TenantInvocations', () => {
     await user.hover(rowActions('inv-acme'));
     await user.click(screen.getByRole('link', { name: /Cancel/ }));
     expect(
-      await screen.findByRole('heading', { name: 'Cancel Invocation' }),
+      await screen.findByRole('heading', { name: 'Cancel invocation' }),
     ).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(hooks.cancel).toHaveBeenCalledWith({
@@ -415,7 +415,7 @@ describe('TenantInvocations', () => {
       await user.click(batchActions);
       await user.click(await screen.findByRole('menuitem', { name: /Cancel/ }));
       expect(
-        await screen.findByRole('heading', { name: 'Cancel Invocations' }),
+        await screen.findByRole('heading', { name: 'Cancel invocations' }),
       ).toBeTruthy();
       const dialog = within(screen.getByRole('dialog'));
       expect(dialog.queryByText('scope')).toBeNull();

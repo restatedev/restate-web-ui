@@ -288,7 +288,7 @@ export function VQueueStageLegend({
       })}
       {focus !== 'not-completed' && isBreakdownError?.('finished') && (
         <span className="text-xs text-danger-strong">
-          Could not load the completed breakdown.
+          Couldn’t load the completed breakdown.
         </span>
       )}
     </div>

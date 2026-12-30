@@ -181,8 +181,7 @@ const metadataPanelValueStyles = tv({
 });
 
 const DEFAULT_ERROR: { summary: string; help?: string } = {
-  summary:
-    'An error has occurred! Check the details below for more information:',
+  summary: 'Something went wrong. See the details below.',
   help: undefined,
 };
 

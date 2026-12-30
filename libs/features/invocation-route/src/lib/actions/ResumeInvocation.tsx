@@ -175,7 +175,7 @@ export const ResumeInvocation = withConfirmation({
     const id = String(formData.get('invocation-id'));
     return (
       <>
-        Failed to resume{' '}
+        Couldn’t resume{' '}
         <code className="font-semibold">
           {id.substring(0, 8)}…{id.slice(-5)}
         </code>
@@ -226,12 +226,11 @@ export const ResumeInvocation = withConfirmation({
     });
   },
 
-  title: 'Resume Invocation',
+  title: 'Resume invocation',
   icon: IconName.Resume,
   description: (
     <p className="mt-2 text-sm text-muted">
-      Select the deployment you'd like to run this invocation on, then resume
-      execution.
+      Choose the deployment to run this invocation on.
     </p>
   ),
   submitText: 'Resume',
@@ -247,7 +246,7 @@ export const ResumeInvocation = withConfirmation({
         <code className="font-semibold">
           {id.substring(0, 8)}…{id.slice(-5)}
         </code>{' '}
-        has been successfully resumed.
+        was resumed.
       </>,
     );
   },

@@ -129,7 +129,7 @@ describe('TenantInvocation', () => {
     ).toBe('/tenants/acme%20team/invocations?service=Greeter&status=running');
     await user.click(screen.getByRole('link', { name: /Purge/ }));
     expect(
-      await screen.findByRole('heading', { name: 'Purge Invocation' }),
+      await screen.findByRole('heading', { name: 'Purge invocation' }),
     ).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Purge' }));
     expect(hooks.purge).toHaveBeenCalledWith({

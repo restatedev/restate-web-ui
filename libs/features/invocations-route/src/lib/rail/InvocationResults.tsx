@@ -211,11 +211,11 @@ export function InvocationResults({
   );
   const countsMessage =
     countsError === 'load'
-      ? 'Could not load counts'
+      ? 'Couldn’t load counts'
       : countsError === 'refresh'
-        ? 'Could not refresh counts'
+        ? 'Couldn’t refresh counts'
         : unavailableStatuses.size > 0
-          ? 'Could not load some counts'
+          ? 'Couldn’t load some counts'
           : undefined;
   const statusBar = countsMessage ? undefined : (
     <StackedStatusBar

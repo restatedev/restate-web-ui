@@ -7,6 +7,7 @@ import {
 import { useJournalEntriesContext } from '../JournalContext';
 import { TARGET_INVOCATION_NOTES } from '../EntryTooltip';
 import { getJournalErrorKind, type LastErrorKind } from '../../lastErrorKind';
+import { createVisibilityObserver } from './createVisibilityObserver';
 
 const TARGET_FAILURE_STALE_TIME = 60_000;
 export const TARGET_FAILURE_SETTLE_MS = 500;
@@ -21,24 +22,7 @@ export interface TargetInvocationFailure {
   stacktrace?: string;
 }
 
-type VisibilityListener = (isVisible: boolean) => void;
-
-const visibilityListeners = new Map<Element, VisibilityListener>();
-let visibilityObserver: IntersectionObserver | undefined;
-
-function observeVisibility(element: Element, listener: VisibilityListener) {
-  visibilityObserver ??= new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      visibilityListeners.get(entry.target)?.(entry.isIntersecting);
-    }
-  });
-  visibilityListeners.set(element, listener);
-  visibilityObserver.observe(element);
-  return () => {
-    visibilityListeners.delete(element);
-    visibilityObserver?.unobserve(element);
-  };
-}
+const observeOnScreen = createVisibilityObserver();
 
 function useSettledOnScreen(element: Element | null) {
   const [isSettled, setIsSettled] = useState(false);
@@ -47,7 +31,7 @@ function useSettledOnScreen(element: Element | null) {
       return;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const stopObserving = observeVisibility(element, (isVisible) => {
+    const stopObserving = observeOnScreen(element, (isVisible) => {
       clearTimeout(timer);
       if (isVisible) {
         timer = setTimeout(() => setIsSettled(true), TARGET_FAILURE_SETTLE_MS);

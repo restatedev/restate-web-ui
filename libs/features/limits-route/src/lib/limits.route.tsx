@@ -138,9 +138,8 @@ function CounterSummaryExplainer() {
       ariaLabel="Explain backlogged limit counters"
       description={
         <p className="max-w-72 text-xs leading-4 text-faint">
-          A backlogged limit counter currently has at least one VQueue waiting
-          for capacity. The ratio compares backlogged limit counters with all
-          concrete limit counters governed by this rule.
+          Limit counters with VQueues waiting for capacity, out of all limit
+          counters under this rule.
         </p>
       }
     >

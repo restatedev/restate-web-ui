@@ -1024,6 +1024,52 @@
   }
   --animate-moveAndGrow: moveAndGrow 1s linear infinite;
 
+  @keyframes logoRun {
+    from {
+      opacity: 0;
+      transform: translateX(-14%);
+    }
+    30%,
+    50% {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    78%,
+    to {
+      opacity: 0;
+      transform: translateX(14%);
+    }
+  }
+  --animate-logoRun: logoRun 2s ease-in-out infinite;
+
+  @keyframes dashRight {
+    to {
+      transform: translateX(8px);
+    }
+  }
+  --animate-dashRight: dashRight 0.8s linear infinite;
+
+  @keyframes dashLeft {
+    to {
+      transform: translateX(-8px);
+    }
+  }
+  --animate-dashLeft: dashLeft 0.8s linear infinite;
+
+  @keyframes dashDown {
+    to {
+      transform: translateY(8px);
+    }
+  }
+  --animate-dashDown: dashDown 0.8s linear infinite;
+
+  @keyframes dashUp {
+    to {
+      transform: translateY(-8px);
+    }
+  }
+  --animate-dashUp: dashUp 0.8s linear infinite;
+
   @keyframes runningFlow {
     from {
       transform: translateX(0);

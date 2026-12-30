@@ -15,8 +15,8 @@ export function RetentionExplainer({
       title="Retention"
       description={
         <p>
-          The duration an invocation is retained after completion. You can
-          configure the retention period at the service level through the SDK.
+          How long Restate keeps an invocation after it completes. Set it per
+          service in the SDK.
         </p>
       }
       className={className}

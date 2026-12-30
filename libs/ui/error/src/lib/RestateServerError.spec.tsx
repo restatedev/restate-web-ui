@@ -26,9 +26,7 @@ describe('RestateServerError', () => {
     render(<RestateServerError error={new RestateError('Boom')} />);
 
     expect(
-      screen.getByText(
-        'An error has occurred! Check the details below for more information:',
-      ),
+      screen.getByText('Something went wrong. See the details below.'),
     ).toBeTruthy();
   });
 
@@ -47,9 +45,7 @@ describe('RestateServerError', () => {
       />,
     );
 
-    expect(
-      screen.getByText('Could not reach the Restate server.'),
-    ).toBeTruthy();
+    expect(screen.getByText('Couldn’t reach the Restate server.')).toBeTruthy();
     expect(screen.queryByText('Request failed with status 500.')).toBeNull();
   });
 
@@ -66,15 +62,9 @@ describe('RestateServerError', () => {
       />,
     );
 
+    expect(screen.getByText(/Restate is being rate limited/)).toBeTruthy();
     expect(
-      screen.getByText(
-        /Restate is being rate limited by the service deployment/,
-      ),
-    ).toBeTruthy();
-    expect(
-      screen.queryByText(
-        'An error has occurred! Check the details below for more information:',
-      ),
+      screen.queryByText('Something went wrong. See the details below.'),
     ).toBeNull();
   });
 

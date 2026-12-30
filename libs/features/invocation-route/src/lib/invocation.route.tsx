@@ -364,7 +364,7 @@ function InvocationUnavailable({ id, error }: { id?: string; error: Error }) {
   const code = error instanceof RestateError ? error.restate_code : undefined;
   const isNotFound = code === UI_ERROR_CODES.invocationNotFound;
   const entry = code ? ERROR_CODES[code] : undefined;
-  const heading = entry?.summary ?? 'This invocation could not be loaded';
+  const heading = entry?.summary ?? 'Couldn’t load this invocation';
   const help = entry?.help;
 
   return (
@@ -407,7 +407,7 @@ const anchorStyles = tv({
   slots: {
     line: 'invisible absolute top-0 right-0 left-1/2 z-10 border-l',
     anchor:
-      'absolute bottom-0 left-0 z-10 h-2 w-2 -translate-x-1/2 rounded-full border-2 border-surface/60',
+      'absolute bottom-0 left-0 z-10 h-2 w-2 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-surface/60',
   },
   variants: {
     isFailed: {

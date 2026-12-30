@@ -512,7 +512,7 @@ export function JournalV2({
   const gapLayout =
     warp.gaps.length > 0
       ? `${layoutWidthPx}|${warp.gaps
-          .map((gap) => `${gap.start}:${gap.isExpanded}:${gap.isOpen}`)
+          .map((gap) => `${gap.id}:${gap.isExpanded}:${gap.isOpen}`)
           .join(',')}`
       : '';
   const rangeKey = isAnimating
@@ -1928,10 +1928,12 @@ const TimelineRow = memo(function TimelineRow({
     >
       {hasProgress && (
         <>
-          <div
-            className={timelineBaselineStyles({ isHidden: hasSendTrail })}
-            style={TIMELINE_DRAW_WINDOW_INSET}
-          />
+          <div className="pointer-events-none absolute inset-0 mask-(image:--fold-hide) mask-size-[calc(100%-1rem)_100%] mask-position-[0.5rem_0]">
+            <div
+              className={timelineBaselineStyles({ isHidden: hasSendTrail })}
+              style={TIMELINE_DRAW_WINDOW_INSET}
+            />
+          </div>
           <EntryProgress
             onError={handle.touch}
             entry={entry}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatIdleDuration, getGapText, placeLabels } from './IdleGapBreaks';
+import { formatIdleDuration } from './formatIdleDuration';
+import { getGapText, placeLabels } from './IdleGapBreaks';
 
 describe('placeLabels', () => {
   it('never lets labels overlap', () => {
@@ -7,6 +8,7 @@ describe('placeLabels', () => {
     const placements = placeLabels(
       centers,
       centers.map(() => 'Retry 6s'),
+      centers.map(() => '6s'),
       1200,
       centers.map(() => false),
       centers.map(() => false),
@@ -25,12 +27,31 @@ describe('placeLabels', () => {
   it('places the open label first', () => {
     const placements = placeLabels(
       [1000, 1010],
-      ['Retry 1h 13m', 'Paused 23h 56m so far'],
+      ['Retry 1h 13m', 'Paused 23h 56m'],
+      ['1h 13m', '23h 56m'],
       1100,
       [false, false],
       [false, true],
     );
-    expect(placements[1]).toMatchObject({ row: 0, isCompact: false });
+    expect(placements[1]).toMatchObject({
+      row: 0,
+      text: 'Paused 23h 56m',
+    });
+  });
+
+  it('drops the reason before it drops the duration', () => {
+    const placements = placeLabels(
+      [100, 180],
+      ['Waiting 4m', 'Waiting 40d 21h'],
+      ['4m', '40d 21h'],
+      600,
+      [false, false],
+      [false, false],
+    );
+    expect(placements).toMatchObject([
+      { row: 0, text: 'Waiting 4m' },
+      { row: 0, text: '40d 21h' },
+    ]);
   });
 });
 
@@ -49,8 +70,10 @@ describe('getGapText', () => {
   it('writes the count of similar pauses next to the times sign', () => {
     expect(
       getGapText({
+        id: 0,
         start: 0,
         end: 30_000,
+        length: 30_000,
         timelineStart: 0,
         timelineEnd: 10,
         isOpen: false,
@@ -64,6 +87,28 @@ describe('getGapText', () => {
           longest: 30_000,
         },
       }),
-    ).toBe('Sleep 4× 30s');
+    ).toEqual({ text: 'Sleep 4× 30s', shortText: '4× 30s' });
+  });
+
+  const fold = {
+    id: 0,
+    start: 0,
+    end: 22 * 3_600_000,
+    length: 22 * 3_600_000,
+    timelineStart: 0,
+    timelineEnd: 10,
+    isOpen: true,
+    isExpanded: false,
+  };
+
+  it('names the reason and leaves out "so far"', () => {
+    expect(getGapText({ ...fold, kind: 'sleep' })).toEqual({
+      text: 'Sleep 22h',
+      shortText: '22h',
+    });
+  });
+
+  it('calls a wait without a known reason idle', () => {
+    expect(getGapText(fold).text).toBe('Idle 22h');
   });
 });

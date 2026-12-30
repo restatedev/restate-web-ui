@@ -5,37 +5,32 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/claude.yml':
         - 'actions/checkout@v7.0.1'
-        - 'anthropics/claude-code-action@v1.0.265'
+        - 'anthropics/claude-code-action@v1.0.298'
     '.github/workflows/pr.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
-        - 'pnpm/setup@v3.1.2'
+        - 'pnpm/setup@v3.2.0'
     '.github/workflows/pullfrog.yml':
-        - 'actions/checkout@v6.1.0'
-        - 'pnpm/setup@v3.1.2'
-        - 'pullfrog/pullfrog@v0.1.110'
+        - 'actions/checkout@v7.0.1'
+        - 'pnpm/setup@v3.2.0'
+        - 'pullfrog/pullfrog@v0.1.204'
     '.github/workflows/release.yml':
         - 'actions/checkout@v7.0.1'
-        - 'actions/create-github-app-token@v3.3.0'
+        - 'actions/create-github-app-token@v3.5.0'
         - 'dsaltares/fetch-gh-release-asset@master'
         - 'ncipollo/release-action@v1.21.0'
-        - 'peter-evans/create-pull-request@v8.1.1'
-        - 'pnpm/setup@v3.1.2'
+        - 'peter-evans/create-pull-request@v8.1.4'
+        - 'pnpm/setup@v3.2.0'
     '.github/workflows/verify-lockfile.yml': []
 dependencies:
-    'actions/checkout@v6.1.0':
-        ref: 'v6.1.0'
-        commit: 'sha1-d23441a48e516b6c34aea4fa41551a30e30af803'
-        owner_id: 44036562
-        repo_id: 197814629
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
-    'actions/create-github-app-token@v3.3.0':
-        ref: 'v3.3.0'
-        commit: 'sha1-64ab729a6294000f5aa4a4bc0b73d1f32bc45510'
+    'actions/create-github-app-token@v3.5.0':
+        ref: 'v3.5.0'
+        commit: 'sha1-acaece7d8da19e4b5d04e168913c70a76932682e'
         owner_id: 44036562
         repo_id: 642580244
     'actions/upload-artifact@v7.0.2':
@@ -43,9 +38,9 @@ dependencies:
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
-    'anthropics/claude-code-action@v1.0.265':
-        ref: 'v1.0.265'
-        commit: 'sha1-6d5ae526d25ce88daa2200be073e1a373167f064'
+    'anthropics/claude-code-action@v1.0.298':
+        ref: 'v1.0.298'
+        commit: 'sha1-bbf0250c9672175517039bce8e01e0ec1dfc7b23'
         owner_id: 76263028
         repo_id: 986421638
         uses:
@@ -65,18 +60,18 @@ dependencies:
         commit: 'sha1-0c5077e51419868618aeaa5fe8019c62421857d6'
         owner_id: 108928776
         repo_id: 512644635
-    'peter-evans/create-pull-request@v8.1.1':
-        ref: 'v8.1.1'
-        commit: 'sha1-5f6978faf089d4d20b00c7766989d076bb2fc7f1'
+    'peter-evans/create-pull-request@v8.1.4':
+        ref: 'v8.1.4'
+        commit: 'sha1-197560e40247a4a511e4a792e6dbcfbcabd37b03'
         owner_id: 18365890
         repo_id: 197176365
-    'pnpm/setup@v3.1.2':
-        ref: 'v3.1.2'
-        commit: 'sha1-fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e'
+    'pnpm/setup@v3.2.0':
+        ref: 'v3.2.0'
+        commit: 'sha1-731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1'
         owner_id: 21320719
         repo_id: 1235693694
-    'pullfrog/pullfrog@v0.1.110':
-        ref: 'v0.1.110'
-        commit: 'sha1-895164fc90f5c493e72693c919c6cf269af158eb'
+    'pullfrog/pullfrog@v0.1.204':
+        ref: 'v0.1.204'
+        commit: 'sha1-688120843bcb22ed96d190c407c781ca03b6a729'
         owner_id: 223181266
         repo_id: 1032749534

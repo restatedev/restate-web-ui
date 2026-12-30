@@ -32,6 +32,7 @@ export function LoadingRows({
     .map((_, index) => (
       <Row
         key={index}
+        isDisabled
         hasLeadingCell={hasLoadingLeadingCell}
         className={loadingRowStyles({ isHidden: areLoadingRowsHidden })}
       >

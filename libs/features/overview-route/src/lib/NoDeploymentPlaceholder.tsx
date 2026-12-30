@@ -28,7 +28,7 @@ export function NoDeploymentPlaceholder({
             Refreshing…
           </p>
         ) : error ? (
-          <ErrorPopoverPill error={error} label="Could not load deployments" />
+          <ErrorPopoverPill error={error} label="Couldn’t load deployments" />
         ) : (
           <Heading level={3} size="sm" tone="tertiary">
             No{' '}

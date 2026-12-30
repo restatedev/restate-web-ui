@@ -13,13 +13,13 @@ type RailSide = 'left' | 'right';
 const styles = tv({
   slots: {
     layout: 'flex min-h-0 flex-1',
-    column: 'flex shrink-0 border-default/80 max-md:hidden',
+    column: 'relative flex shrink-0 border-default/80 max-md:hidden',
     frame:
       'sticky top-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)-var(--cp-toolbar-tuck,0px)-var(--cp-toolbar-tuck,0px))] flex max-h-[calc(100dvh-var(--cp-toolbar-top,0px)-var(--cp-toolbar-height,0px)+var(--cp-toolbar-tuck,0px)+var(--cp-toolbar-tuck,0px))] w-[var(--rail-width,16rem)] shrink-0 flex-col self-start',
     rail: 'relative flex min-h-0 [scrollbar-width:thin] flex-col gap-3 overflow-x-hidden overflow-y-auto px-2 pt-[calc(0.5rem+var(--cp-toolbar-tuck,0px))] pb-4',
     main: 'min-w-0 flex-1',
     separator:
-      'group absolute inset-y-0 z-10 w-2.5 cursor-col-resize touch-none outline-none',
+      'group absolute inset-y-0 z-10 w-2.5 cursor-col-resize touch-none scroll-mt-[100dvh]! outline-none',
     line: 'absolute top-0 bottom-0 left-1/2 w-px -translate-x-1/2 bg-transparent transition-[width,background-color] duration-150 group-hover:w-0.5 group-hover:bg-accent group-hover:delay-600 group-focus-visible:w-0.5 group-focus-visible:bg-accent group-focus-visible:delay-0 group-active:w-0.5 group-active:bg-accent group-active:delay-0',
   },
   variants: {
@@ -227,13 +227,13 @@ export function Rail({
         >
           {children}
         </aside>
-        <RailResizer
-          rail={width}
-          controls={railId}
-          label={resizeLabel}
-          side={side}
-        />
       </div>
+      <RailResizer
+        rail={width}
+        controls={railId}
+        label={resizeLabel}
+        side={side}
+      />
     </div>
   );
 }

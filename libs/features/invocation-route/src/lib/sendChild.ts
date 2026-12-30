@@ -218,7 +218,6 @@ function toIso(time?: number) {
 export function getChildTooltipEntry(
   entry: JournalEntryV2,
   summary: SendChildSummary | undefined,
-  now: number,
 ): JournalEntryV2 {
   if (!summary) {
     return entry;
@@ -231,11 +230,10 @@ export function getChildTooltipEntry(
       isPending: false,
     };
   }
-  const startedAt = summary.runningAt ?? summary.createdAt;
   return {
     ...entry,
-    start: toIso(startedAt),
-    end: toIso(summary.isOpen ? Math.max(now, startedAt) : summary.endAt),
-    isPending: false,
+    start: toIso(summary.runningAt ?? summary.createdAt),
+    end: summary.isOpen ? undefined : toIso(summary.endAt),
+    isPending: summary.isOpen,
   };
 }

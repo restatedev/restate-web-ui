@@ -3,16 +3,9 @@ import type {
   InvocationStatus,
   JournalEntryV2,
 } from '@restate/data-access-admin-api-spec';
-import { Ellipsis } from '@restate/ui-loading';
-import {
-  formatDateTime,
-  formatDurations,
-  formatRange,
-} from '@restate/util-intl';
-import { getDuration } from '@restate/util-snapshot-time';
 import { DOMAttributes, ReactElement, ReactNode } from 'react';
 import { useJournalTimelineContext } from './JournalContext';
-import { HoverTooltip } from '@restate/ui-tooltip';
+import { HoverTooltip, TimeDetails } from '@restate/ui-tooltip';
 import {
   CommandEntryType,
   EventEntryType,
@@ -49,6 +42,8 @@ export function EntryTooltip({
   isCopiedFromRestart,
   targetInvocationStatus,
   note,
+  now,
+  startLabel,
 }: {
   entry?: JournalEntryV2;
   invocation?: Invocation;
@@ -57,6 +52,8 @@ export function EntryTooltip({
   isCopiedFromRestart?: boolean;
   targetInvocationStatus?: InvocationStatus;
   note?: ReactNode;
+  now?: number;
+  startLabel?: string;
 }) {
   if (!entry) {
     return children;
@@ -71,10 +68,12 @@ export function EntryTooltip({
           isCopiedFromRestart={isCopiedFromRestart}
           targetInvocationStatus={targetInvocationStatus}
           note={note}
+          now={now}
+          startLabel={startLabel}
         />
       }
       className={entryTooltipStyles({ className })}
-      size="lg"
+      size={entry.type === 'Event: TransientError' ? 'lg' : 'sm'}
       followCursor
       suppressOnScroll
     >
@@ -89,6 +88,8 @@ function EntryContent({
   isCopiedFromRestart,
   targetInvocationStatus,
   note,
+  now,
+  startLabel,
 }: {
   entry: JournalEntryV2;
   invocation?: ReturnType<
@@ -97,16 +98,13 @@ function EntryContent({
   isCopiedFromRestart?: boolean;
   targetInvocationStatus?: InvocationStatus;
   note?: ReactNode;
+  now?: number;
+  startLabel?: string;
 }) {
-  const isPoint = !entry.end && !entry.isPending;
+  const isScheduled = entry.type === 'Scheduled' && Boolean(entry.end);
   const { isAmbiguous: entryCompletionIsAmbiguous, mode } =
     isEntryCompletionAmbiguous(entry, invocation);
-  const inProgress =
-    entry?.isPending &&
-    !entryCompletionIsAmbiguous &&
-    (!entry.isRetrying || invocation?.status !== 'backing-off');
-  const isFinished = !!entry.end;
-  const { end } = useJournalTimelineContext();
+  const { dataUpdatedAt } = useJournalTimelineContext();
   const categoryTitles: Record<string, string> =
     entry.category === 'command'
       ? ENTRY_COMMANDS_TITLES
@@ -120,96 +118,46 @@ function EntryContent({
     ? TARGET_INVOCATION_NOTES[targetInvocationStatus]
     : undefined;
   return (
-    <div className="flex max-w-6xl flex-col gap-3">
-      <div className="text-base font-semibold">
-        {title}{' '}
-        {isCopiedFromRestart ? (
-          <span className="inline-flex font-normal opacity-80">
-            (Retained from{' '}
-            <span className="flex">
-              {invocation?.restarted_from?.substring(0, 8)}…
-              {invocation?.restarted_from?.slice(-5)}
-            </span>
-            )
-          </span>
-        ) : (
-          ''
-        )}
-      </div>
-      <div className="flex gap-5 font-medium">
-        <div className="text-right font-normal">
-          <div className="flex items-center gap-2">
-            {entry.type === 'Scheduled' && entry.end ? (
-              <div className="opacity-80">
-                {formatDateTime(new Date(String(entry.end)), 'system')}
-              </div>
-            ) : (
-              <>
-                {isPoint && (
-                  <div className="opacity-80">
-                    {formatDateTime(new Date(String(entry.start)), 'system')}
-                  </div>
-                )}
-                {isFinished && (
-                  <div className="opacity-80">
-                    {formatRange(
-                      new Date(String(entry.start)),
-                      new Date(String(entry.end)),
-                    )}
-                  </div>
-                )}
-                {(entry.isPending || entryCompletionIsAmbiguous) && (
-                  <div className="flex items-center gap-1 opacity-80">
-                    {`${formatDateTime(
-                      new Date(String(entry.start)),
-                      'system',
-                    )} – `}
-                    {entryCompletionIsAmbiguous ? (
-                      <span className="flex items-center gap-1">
-                        <Icon
-                          name={
-                            mode === 'paused'
-                              ? IconName.Pause
-                              : IconName.ClockAlert
-                          }
-                          size="sm"
-                        />
-                        {mode === 'paused'
-                          ? 'Paused!'
-                          : 'Completion not detected!'}
-                      </span>
-                    ) : (
-                      <>
-                        now
-                        {inProgress && <Ellipsis> </Ellipsis>}
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {entry.start &&
-                  (entry.end || entry.isPending) &&
-                  !entryCompletionIsAmbiguous && (
-                    <div className="font-semibold">
-                      (
-                      {formatDurations(
-                        getDuration(
-                          new Date(entry.end || end).getTime() -
-                            new Date(entry.start).getTime(),
-                        ),
-                      )}
-                      )
-                    </div>
-                  )}
-              </>
+    <div className="flex max-w-6xl flex-col gap-1.5">
+      <TimeDetails
+        title={
+          <>
+            {title}
+            {isCopiedFromRestart && (
+              <span className="font-normal text-inverse-secondary">
+                {` (Retained from ${invocation?.restarted_from?.substring(0, 8)}…${invocation?.restarted_from?.slice(-5)})`}
+              </span>
             )}
-          </div>
-        </div>
-      </div>
+          </>
+        }
+        start={new Date(String(isScheduled ? entry.end : entry.start))}
+        end={
+          entry.end && !isScheduled && !entryCompletionIsAmbiguous
+            ? new Date(entry.end)
+            : undefined
+        }
+        now={
+          entry.isPending && !isScheduled
+            ? new Date(now ?? dataUpdatedAt)
+            : undefined
+        }
+        startLabel={startLabel}
+        endNote={
+          entryCompletionIsAmbiguous && (
+            <span className="flex items-center gap-1">
+              <Icon
+                name={mode === 'paused' ? IconName.Pause : IconName.ClockAlert}
+                size="sm"
+              />
+              {mode === 'paused' ? 'Paused' : 'Not detected'}
+            </span>
+          )
+        }
+      />
       {targetInvocationNote && (
-        <div className="font-medium">{targetInvocationNote}</div>
+        <div className="pb-1 text-xs">{targetInvocationNote}</div>
       )}
-      {note && <div className="font-medium">{note}</div>}
+      {note && <div className="pb-1 text-xs">{note}</div>}
       {entry.type === 'Event: TransientError' && entry.error && (
         <ErrorBanner
           error={

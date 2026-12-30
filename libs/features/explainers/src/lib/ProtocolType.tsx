@@ -11,7 +11,7 @@ export function ProtocolTypeExplainer({
 }>) {
   return (
     <InlineTooltip
-      title="Protocol Type"
+      title="Protocol type"
       variant={variant}
       className={className}
       description={

@@ -164,7 +164,7 @@ function VQueueIdWithPopover({
               isFetching
                 ? 'Loading VQueue…'
                 : error
-                  ? 'Unable to load VQueue'
+                  ? 'Couldn’t load VQueue'
                   : 'VQueue details unavailable'
             }
           />

@@ -174,7 +174,7 @@ export function Helper({
             Connect your service.{' '}
             <Link
               target="_blank"
-              href="https://docs.restate.dev/cloud/connecting-services"
+              href="https://docs.restate.dev/services/deploy/standalone#connecting-private-services-to-restate-cloud-or-byoc"
               intent="info"
             >
               Learn more…
@@ -219,7 +219,7 @@ export function Helper({
                 <span className="font-medium text-tertiary">
                   Authenticate with Google ID token
                 </span>{' '}
-                above so Restate can mint OIDC tokens to invoke it.
+                above, so that Restate can invoke it.
               </div>
               {identityKey && (
                 <>
@@ -240,16 +240,14 @@ export function Helper({
           ) : impersonateServiceAccount ? (
             <>
               <div className="mb-3 px-1.5 font-sans text-0.5xs text-muted">
-                Restate will mint tokens as{' '}
-                <code>{impersonateServiceAccount}</code> (the account you
-                entered). Two grants are needed:
+                Restate calls your service as{' '}
+                <code>{impersonateServiceAccount}</code>. This needs two grants:
               </div>
               <div className="mb-2 px-1.5 font-sans text-0.5xs text-muted">
-                <span className="font-medium text-tertiary">1.</span> Let your
-                environment mint tokens as it — grant{' '}
-                <code>roles/iam.serviceAccountOpenIdTokenCreator</code> on{' '}
-                <code>{impersonateServiceAccount}</code> to Restate's own
-                service account:
+                <span className="font-medium text-tertiary">1.</span> Let
+                Restate create tokens for this account. Grant{' '}
+                <code>roles/iam.serviceAccountOpenIdTokenCreator</code> on it to
+                Restate's own service account:
               </div>
               <ScriptSnippet
                 script={getImpersonateGrantScript(
@@ -258,9 +256,9 @@ export function Helper({
                 )}
               />
               <div className="mt-3 mb-2 px-1.5 font-sans text-0.5xs text-muted">
-                <span className="font-medium text-tertiary">2.</span> Let it
-                invoke your service — grant <code>roles/run.invoker</code> to{' '}
-                <code>{impersonateServiceAccount}</code>:
+                <span className="font-medium text-tertiary">2.</span> Let this
+                account invoke your service. Grant it{' '}
+                <code>roles/run.invoker</code>:
               </div>
               <ScriptSnippet
                 script={getCloudRunScript(impersonateServiceAccount)}

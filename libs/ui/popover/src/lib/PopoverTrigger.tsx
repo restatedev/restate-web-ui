@@ -348,9 +348,9 @@ export function PopoverHoverTrigger({
     (x: number, y: number, target: EventTarget | null) => {
       const triggerEl = getTriggerEl();
       const popoverEl = getPopoverElement(triggerEl);
-      if (
-        !(triggerEl instanceof HTMLElement && popoverEl instanceof HTMLElement)
-      ) {
+      if (!(
+        triggerEl instanceof HTMLElement && popoverEl instanceof HTMLElement
+      )) {
         return false;
       }
 

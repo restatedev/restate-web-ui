@@ -1,10 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { useMove } from 'react-aria';
 import { tv } from '@restate/util-styles';
-import { formatDurations, formatRange } from '@restate/util-intl';
 import { useJournalTimelineContext } from '@restate/features-invocation-ui';
-import { getDuration } from '@restate/util-snapshot-time';
-import { Tooltip, TooltipContent } from '@restate/ui-tooltip';
+import { TimeDetails, Tooltip, TooltipContent } from '@restate/ui-tooltip';
 
 const styles = tv({
   base: '',
@@ -248,24 +246,6 @@ export function ViewportSelector({
 
   const isZoomed = displayStart > start || displayEnd < end;
   const isTooltipOpen = isZoomed && (isHovering || isDragging);
-  const tooltipContent = isZoomed ? (
-    <span>
-      {formatRange(
-        new Date(warp.toTime(displayStart)),
-        new Date(warp.toTime(displayEnd)),
-      )}{' '}
-      <strong>
-        (
-        {formatDurations(
-          getDuration(
-            Math.round(warp.toTime(displayEnd) - warp.toTime(displayStart)),
-          ),
-        )}
-        )
-      </strong>
-    </span>
-  ) : null;
-
   const shouldAnimate = animate && !isDragging && !isMinWidthClamped;
 
   const leftPercent = ((displayStart - start) / traceDuration) * 100;
@@ -329,11 +309,14 @@ export function ViewportSelector({
           />
         </div>
         <TooltipContent size="sm" triggerRef={panRef}>
-          <div className="flex items-start gap-4 py-0 break-all **:text-xs **:text-inverse-secondary">
-            <div className="flex flex-col items-start gap-1">
-              {tooltipContent}
-            </div>
-          </div>
+          {isZoomed && (
+            <TimeDetails
+              start={new Date(warp.toTime(displayStart))}
+              end={new Date(warp.toTime(displayEnd))}
+              startLabel="From"
+              endLabel="To"
+            />
+          )}
         </TooltipContent>
       </Tooltip>
 

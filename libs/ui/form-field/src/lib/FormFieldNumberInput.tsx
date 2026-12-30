@@ -83,7 +83,7 @@ export const FormFieldNumberInput = forwardRef<
               <Icon name={IconName.Minus} size="md" />
             </Button>
             <AriaInput
-              className={inputStyles}
+              className={inputStyles()}
               placeholder={placeholder}
               aria-label={placeholder}
               ref={ref}

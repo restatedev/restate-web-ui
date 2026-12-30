@@ -1,11 +1,13 @@
 import type { Invocation } from '@restate/data-access-admin-api-spec';
 import { Badge } from '@restate/ui-badge';
-import { HoverTooltip, TableDurationValue } from '@restate/ui-tooltip';
+import {
+  HoverTooltip,
+  TableDurationValue,
+  TimeDetails,
+} from '@restate/ui-tooltip';
 import {
   durationToMilliseconds,
-  formatDateTime,
   formatDurations,
-  formatRange,
   normaliseDuration,
   parseISODuration,
 } from '@restate/util-intl';
@@ -19,7 +21,10 @@ const durationTextStyles = tv({
 });
 
 export interface InvocationDurationProps {
-  invocation: Pick<Invocation, 'duration' | 'created_at' | 'completed_at'>;
+  invocation: Pick<
+    Invocation,
+    'duration' | 'created_at' | 'scheduled_start_at' | 'completed_at'
+  >;
 }
 
 export function InvocationDuration({ invocation }: InvocationDurationProps) {
@@ -62,24 +67,22 @@ interface DurationDetailsProps extends InvocationDurationProps {
 
 function DurationDetails({ invocation, duration }: DurationDetailsProps) {
   const createdAt = new Date(invocation.created_at);
+  const milliseconds = durationToMilliseconds(duration);
   const completedAt = invocation.completed_at
     ? new Date(invocation.completed_at)
     : undefined;
+  const countedFrom = completedAt
+    ? new Date(completedAt.getTime() - milliseconds)
+    : new Date(invocation.scheduled_start_at ?? createdAt);
+  const isDelayed = countedFrom.getTime() > createdAt.getTime();
+  const start = isDelayed ? countedFrom : createdAt;
   return (
-    <div className="flex flex-col gap-3">
-      <div className="text-base font-semibold capitalize">Duration</div>
-      <div className="inline font-medium">
-        <div className="inline font-normal opacity-80">
-          {completedAt ? (
-            formatRange(createdAt, completedAt)
-          ) : (
-            <span>{formatDateTime(createdAt, 'system')} – now</span>
-          )}
-        </div>
-        <div className="inline font-semibold">
-          {'  '}({formatDurations(duration)})
-        </div>
-      </div>
-    </div>
+    <TimeDetails
+      start={start}
+      end={completedAt}
+      now={new Date(start.getTime() + milliseconds)}
+      startLabel={isDelayed ? 'Scheduled for' : 'Created'}
+      endLabel="Completed"
+    />
   );
 }

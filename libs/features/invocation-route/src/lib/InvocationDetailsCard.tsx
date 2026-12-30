@@ -167,19 +167,17 @@ export function InvocationDetailsCard({
         })
       : undefined;
 
-  if (
-    !(
-      isVirtualObject ||
-      isWorkflow ||
-      restartedFrom ||
-      subscriptionId ||
-      restateVersion ||
-      idempotencyId ||
-      vqueueId ||
-      limitKey ||
-      traceId
-    )
-  ) {
+  if (!(
+    isVirtualObject ||
+    isWorkflow ||
+    restartedFrom ||
+    subscriptionId ||
+    restateVersion ||
+    idempotencyId ||
+    vqueueId ||
+    limitKey ||
+    traceId
+  )) {
     return null;
   }
 

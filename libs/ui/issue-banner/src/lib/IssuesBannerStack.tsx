@@ -74,11 +74,12 @@ export function IssuesBannerStack({ className }: { className?: string }) {
             />
           </span>
           <span>
-            <span className="font-semibold text-inverse">Attention</span>
-            <span className="mx-1.5 text-inverse-subtle">—</span>
             {issues.length}{' '}
-            {formatPlurals(issues.length, { one: 'issue', other: 'issues' })}{' '}
-            detected that may need your attention
+            {formatPlurals(issues.length, {
+              one: 'issue needs',
+              other: 'issues need',
+            })}{' '}
+            your attention
           </span>
           <Icon
             name={IconName.ChevronDown}

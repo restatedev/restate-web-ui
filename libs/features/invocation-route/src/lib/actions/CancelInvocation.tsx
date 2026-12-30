@@ -53,12 +53,12 @@ export const CancelInvocation = withConfirmation({
     const id = String(formData.get('invocation-id'));
     return (
       <>
-        Failed to cancel <InvocationActionId value={id} />
+        Couldn’t cancel <InvocationActionId value={id} />
       </>
     );
   },
 
-  title: 'Cancel Invocation',
+  title: 'Cancel invocation',
   icon: IconName.Cancel,
   iconClassName: 'text-danger-subtle ',
   description: <p>Are you sure you want to cancel this invocation?</p>,
@@ -76,8 +76,7 @@ export const CancelInvocation = withConfirmation({
 
     showSuccessNotification(
       <>
-        <InvocationActionId value={id} /> has been successfully registered for
-        cancellation.
+        <InvocationActionId value={id} /> will be cancelled.
       </>,
     );
   },

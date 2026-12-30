@@ -60,6 +60,7 @@ export interface InvocationTableRow {
   created_at?: string;
   modified_at?: string;
   duration?: string;
+  scheduled_start_at?: string;
   completed_at?: string;
 }
 
@@ -269,6 +270,7 @@ function visibleCellContent(
           invocation={{
             created_at: row.created_at,
             duration: row.duration,
+            scheduled_start_at: row.scheduled_start_at,
             completed_at: row.completed_at,
           }}
         />
