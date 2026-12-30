@@ -317,6 +317,12 @@ export function Status({
   const codeErrorKind = getInvocationCodeErrorKind(invocation);
   const retryLimitFor =
     status === 'backing-off' && !isFit ? invocation : undefined;
+  const awaitedFuture =
+    status === 'running'
+      ? invocation.last_awaiting_on_future_json
+      : status === 'suspended'
+        ? invocation.suspended_waiting_future_json
+        : undefined;
   return (
     <StatusFitContext.Provider value={isFit}>
       <div className={row.root()}>
@@ -330,15 +336,7 @@ export function Status({
           details={
             isFit ? <StatusDetails invocation={invocation} /> : undefined
           }
-          hasAwaitingOn={
-            countAwaitedEntries(
-              status === 'running'
-                ? invocation.last_awaiting_on_future_json
-                : status === 'suspended'
-                  ? invocation.suspended_waiting_future_json
-                  : undefined,
-            ) > 0
-          }
+          hasAwaitingOn={countAwaitedEntries(awaitedFuture) > 0}
         >
           {/* Secondary detail (error chip, awaiting-on, duration) — hidden
             below `md` so the status stays a single compact pill where space
@@ -397,20 +395,12 @@ export function Status({
                 )}
               />
             )}
-            {status === 'running' && (
+            {(status === 'running' || status === 'suspended') && (
               <AwaitingOn
-                future={invocation.last_awaiting_on_future_json}
+                key={invocation.id}
+                future={awaitedFuture}
                 invocationId={invocation.id}
-                state="running"
-                isPending
-                className=""
-              />
-            )}
-            {status === 'suspended' && (
-              <AwaitingOn
-                future={invocation.suspended_waiting_future_json}
-                invocationId={invocation.id}
-                state="suspended"
+                state={status}
                 isPending
               />
             )}

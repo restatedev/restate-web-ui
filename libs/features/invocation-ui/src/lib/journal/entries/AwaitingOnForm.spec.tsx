@@ -1,4 +1,5 @@
 import type {
+  Invocation,
   InvocationFuture,
   JournalEntryV2,
 } from '@restate/data-access-admin-api-spec';
@@ -6,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState, type PropsWithChildren } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
+import { Status } from '../../Status';
 import { AwaitingOnEntries } from './AwaitingOn';
 
 const sent = vi.hoisted(() => vi.fn());
@@ -16,6 +18,9 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   >()),
   useWarmInvocationStatusDetails: vi.fn(),
   useGetPausedError: () => ({}),
+  useGetCachedInvocationJournalWithInvocationV2: (id: string) => ({
+    data: { id, status: 'suspended', journal: { entries: [] } },
+  }),
   useCompleteAwakeable: () => ({ mutate: sent, reset: vi.fn() }),
   useSendInvocationSignal: () => ({ mutate: sent, reset: vi.fn() }),
 }));
@@ -241,5 +246,53 @@ describe('a form opened from the awaited entries', () => {
       action: 'reject',
       message: 'for 19',
     });
+  });
+});
+
+describe('a form opened from the status', () => {
+  const waiting = (id: string, status: 'running' | 'suspended') => ({
+    id,
+    status,
+    [status === 'running'
+      ? 'last_awaiting_on_future_json'
+      : 'suspended_waiting_future_json']: signal('approve'),
+  });
+
+  function renderStatus(initialInvocation: unknown) {
+    let setInvocation: (invocation: unknown) => void = () => undefined;
+    function InvocationStatus() {
+      const [value, set] = useState(initialInvocation);
+      setInvocation = set;
+      return <Status invocation={value as Invocation} timeline={false} />;
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider
+          router={createMemoryRouter([
+            { path: '/', element: <InvocationStatus /> },
+          ])}
+        />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /awaiting 1 entry/ }));
+    return (value: unknown) => act(() => setInvocation(value));
+  }
+
+  it('keeps its text when the invocation suspends', () => {
+    const update = renderStatus(waiting('inv_1', 'running'));
+    openForm(0, 'mine');
+
+    update(waiting('inv_1', 'suspended'));
+
+    expect(screen.getByDisplayValue('mine')).toBeTruthy();
+  });
+
+  it('closes when the page shows another invocation', () => {
+    const update = renderStatus(waiting('inv_1', 'suspended'));
+    openForm(0, 'mine');
+
+    update(waiting('inv_2', 'suspended'));
+
+    expect(screen.queryByDisplayValue('mine')).toBeNull();
   });
 });
