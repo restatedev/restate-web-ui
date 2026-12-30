@@ -248,7 +248,9 @@ test.describe('with the flag on', () => {
     expect(await send()).toBe('/restate/scope/eu/send/acme.Cart/cart.1/add');
     await page.keyboard.press('Escape');
     await page.getByRole('link', { name: 'Show all scopes' }).click();
-    await expect(page).toHaveURL(/\/ui\/overview/);
+    await expect(
+      page.getByRole('button', { name: 'All scopes' }),
+    ).toBeVisible();
     expect(await send()).toBe('/restate/send/acme.Cart/cart.1/add');
   });
 
