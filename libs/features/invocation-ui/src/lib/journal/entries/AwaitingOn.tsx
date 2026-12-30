@@ -217,18 +217,18 @@ function flattenFuture(
   ];
 }
 
-function getAwaitedRows(roots: InvocationFuture[]) {
-  const sameLabelBelow = new Map<string, number>();
+function getAwaitedRows(roots: InvocationFuture[], journalSize?: number) {
+  const seen = new Map<string, number>();
   return roots
     .flatMap((root) => flattenFuture(root))
-    .reverse()
     .map((row) => {
       const label = getFutureLabel(row.future);
-      const count = sameLabelBelow.get(label) ?? 0;
-      sameLabelBelow.set(label, count + 1);
-      return { ...row, key: `${label}:${count}` };
-    })
-    .reverse();
+      const isSignal = Boolean(getSingleRef(row.future)?.SignalName);
+      const id = isSignal ? `${label}:${journalSize}` : label;
+      const repeats = seen.get(id) ?? 0;
+      seen.set(id, repeats + 1);
+      return { ...row, key: `${id}:${repeats}` };
+    });
 }
 
 const DEPTH_INDENT_PX = 13;
@@ -331,10 +331,12 @@ export type AwaitingOnState = 'suspended' | 'running';
 // popover is open (PopoverContent isn't mounted otherwise).
 function AwaitingOnContent({
   future,
+  journalSize,
   invocationId,
   isPending,
 }: {
   future: InvocationFuture;
+  journalSize?: number;
   invocationId: string;
   isPending: boolean;
 }) {
@@ -355,6 +357,7 @@ function AwaitingOnContent({
   return (
     <AwaitingOnEntries
       future={future}
+      journalSize={journalSize}
       invocation={data}
       isPending={isPending}
     />
@@ -371,14 +374,16 @@ export function countAwaitedEntries(future?: InvocationFuture) {
 
 export function AwaitingOnEntries({
   future,
+  journalSize,
   invocation,
   isPending,
 }: {
   future: InvocationFuture;
+  journalSize?: number;
   invocation: NonNullable<Invocation>;
   isPending: boolean;
 }) {
-  const rows = getAwaitedRows(unwrapCancelWrapper(future));
+  const rows = getAwaitedRows(unwrapCancelWrapper(future), journalSize);
   const awaitedInvocationIds = useMemo(
     () => getAwaitedInvocationIds(future, invocation.journal?.entries),
     [future, invocation],
@@ -430,6 +435,7 @@ export function AwaitingOnEntries({
 
 export function AwaitingOn({
   future,
+  journalSize,
   invocationId,
   invocation,
   state = 'running',
@@ -437,6 +443,7 @@ export function AwaitingOn({
   className,
 }: {
   future?: InvocationFuture;
+  journalSize?: number;
   invocationId: string;
   invocation?: NonNullable<Invocation>;
   state?: AwaitingOnState;
@@ -491,12 +498,14 @@ export function AwaitingOn({
           {invocation ? (
             <AwaitingOnEntries
               future={future}
+              journalSize={journalSize}
               invocation={invocation}
               isPending={isPending}
             />
           ) : (
             <AwaitingOnContent
               future={future}
+              journalSize={journalSize}
               invocationId={invocationId}
               isPending={isPending}
             />

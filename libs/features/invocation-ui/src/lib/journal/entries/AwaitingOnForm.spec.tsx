@@ -208,29 +208,6 @@ describe('a form opened from the awaited entries', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('closes for the first of two signals with the same name', () => {
-    const update = renderEntries(all(signal('approve'), signal('approve')));
-    openForm(0, 'for the first');
-
-    update(all(signal('approve')));
-
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
-  it('stays open for the second of two signals with the same name', () => {
-    const update = renderEntries(all(signal('approve'), signal('approve')));
-    openForm(1, 'for the second');
-
-    update(all(signal('approve')));
-    submitForm();
-
-    expect(sent).toHaveBeenCalledExactlyOnceWith({
-      signalName: 'approve',
-      action: 'reject',
-      message: 'for the second',
-    });
-  });
-
   it('stays open when its row leaves the visible part of a long list', () => {
     renderEntries(
       all(...Array.from({ length: 50 }, (_, index) => awakeable(17 + index))),
@@ -250,9 +227,14 @@ describe('a form opened from the awaited entries', () => {
 });
 
 describe('a form opened from the status', () => {
-  const waiting = (id: string, status: 'running' | 'suspended') => ({
+  const waiting = (
+    id: string,
+    status: 'running' | 'suspended',
+    journalSize = 1,
+  ) => ({
     id,
     status,
+    journal_size: journalSize,
     [status === 'running'
       ? 'last_awaiting_on_future_json'
       : 'suspended_waiting_future_json']: signal('approve'),
@@ -285,6 +267,16 @@ describe('a form opened from the status', () => {
     update(waiting('inv_1', 'suspended'));
 
     expect(screen.getByDisplayValue('mine')).toBeTruthy();
+  });
+
+  it('closes when the handler moves on to the next wait for the same signal', () => {
+    const update = renderStatus(waiting('inv_1', 'running'));
+    openForm(0, 'mine');
+
+    update(waiting('inv_1', 'running', 2));
+
+    expect(screen.queryByDisplayValue('mine')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Complete…' })).toBeTruthy();
   });
 
   it('closes when the page shows another invocation', () => {

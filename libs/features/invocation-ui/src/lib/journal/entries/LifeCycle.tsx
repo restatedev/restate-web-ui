@@ -165,6 +165,7 @@ export function LifeCycle({
       {invocation?.id && (
         <AwaitingOn
           future={awaitingOn}
+          journalSize={invocation.journal_size}
           invocationId={String(invocation.id)}
           invocation={invocation}
           state={awaitingState}

@@ -399,6 +399,7 @@ export function Status({
               <AwaitingOn
                 key={invocation.id}
                 future={awaitedFuture}
+                journalSize={invocation.journal_size}
                 invocationId={invocation.id}
                 state={status}
                 isPending
