@@ -35,9 +35,13 @@ function CompleteSignalForm({
 }: CompleteSignalProps) {
   const { close } = useDialog();
   const { encode } = useCodecRuntime();
-  const [sizeWhenOpened] = useState(journalSize);
   const [movedOnWarning, setMovedOnWarning] = useState<string>();
-  const warning = movedOnWarning ?? getWaitWarning(signalName, invocation);
+  const [warningWhenOpened] = useState(() =>
+    getWaitWarning(signalName, invocation),
+  );
+  const [sizeWhenOpened] = useState(
+    warningWhenOpened ? invocation.journal_size : journalSize,
+  );
   const mutation = useSendInvocationSignal(invocation.id, {
     encode,
     onSuccess(_data, variables) {
@@ -61,12 +65,12 @@ function CompleteSignalForm({
       error={
         mutation.error instanceof InvocationMovedOnError ? null : mutation.error
       }
-      warning={warning}
+      warning={movedOnWarning ?? warningWhenOpened}
       onReset={mutation.reset}
       onComplete={(values) =>
         mutation.mutate({
           signalName,
-          journalSize: warning ? undefined : sizeWhenOpened,
+          journalSize: movedOnWarning ? undefined : sizeWhenOpened,
           ...values,
         })
       }

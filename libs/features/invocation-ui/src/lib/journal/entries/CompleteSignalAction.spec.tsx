@@ -183,6 +183,11 @@ function submit(name: string) {
   fireEvent.click(dialog.getByRole('button', { name }));
 }
 
+function pressEnter() {
+  const form = screen.getByPlaceholderText('Failure message').closest('form');
+  fireEvent.submit(form as HTMLFormElement);
+}
+
 describe('a signal form', () => {
   beforeEach(() => {
     sent.mockClear();
@@ -284,6 +289,53 @@ describe('a signal form', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['the signal', running, signal('approve')],
+    [
+      'another signal',
+      awaitingFirst({ SignalName: 'reject' }),
+      signal('reject'),
+    ],
+  ])(
+    'asks first when %s arrives on a live page while the form is open',
+    async (_name, awaited, arrival) => {
+      let refresh: VoidFunction = () => undefined;
+      function LivePage() {
+        const [journalSize, setJournalSize] = useState(1);
+        refresh = () => setJournalSize(server.journalSize);
+        return (
+          <Status
+            invocation={
+              {
+                id: 'inv_1',
+                journal_size: journalSize,
+                ...awaited,
+              } as Invocation
+            }
+            timeline={false}
+          />
+        );
+      }
+      Object.assign(server, { entries: [command('Input')], awaited });
+      openRowForm(<LivePage />);
+      Object.assign(server, {
+        journalSize: 2,
+        entries: [command('Input'), arrival],
+      });
+      act(() => refresh());
+      pressEnter();
+
+      expect(await screen.findByText(/has moved on/)).toBeTruthy();
+      expect(screen.getByDisplayValue('mine')).toBeTruthy();
+      expect(sent).not.toHaveBeenCalled();
+
+      submit('Reject anyway');
+      await waitFor(() =>
+        expect(sent).toHaveBeenCalledExactlyOnceWith({ message: 'mine' }),
+      );
+    },
+  );
+
   it('warns that the signal has already arrived while the server still lists it', async () => {
     openAwaitedForm(running, [command('Input'), signal('approve')]);
 
@@ -293,6 +345,34 @@ describe('a signal form', () => {
     await waitFor(() =>
       expect(sent).toHaveBeenCalledExactlyOnceWith({ message: 'mine' }),
     );
+  });
+
+  it('asks only once when an old row opens the form with a warning', async () => {
+    Object.assign(server, {
+      journalSize: 2,
+      entries: [command('Input'), signal('approve')],
+      awaited: running,
+    });
+    openRowForm(
+      <Status
+        invocation={{ ...rowInvocation, ...running } as Invocation}
+        timeline={false}
+      />,
+    );
+    submit('Reject anyway');
+
+    await waitFor(() =>
+      expect(sent).toHaveBeenCalledExactlyOnceWith({ message: 'mine' }),
+    );
+  });
+
+  it('asks again when the invocation moves on after the form opened with a warning', async () => {
+    openAwaitedForm(running, [command('Input'), signal('approve')]);
+    server.journalSize = 3;
+    submit('Reject anyway');
+
+    expect(await screen.findByText(/has moved on/)).toBeTruthy();
+    expect(sent).not.toHaveBeenCalled();
   });
 
   it.each([
