@@ -18,7 +18,6 @@ import {
   useFilterBuilder,
   writeFilterClauses,
 } from '@restate/ui-filter-builder';
-import { IconName } from '@restate/ui-icons';
 import { useCallback, useMemo, useRef } from 'react';
 
 import { Form, useSearchParams } from 'react-router';
@@ -109,9 +108,11 @@ function VQueuesComponent() {
           preventScrollReset: true,
         })
     : undefined;
-  const emptyTitle = hasFilters ? 'No matching VQueues' : 'No VQueues';
+  const emptyTitle = hasFilters
+    ? 'No VQueues match these filters'
+    : 'No VQueues';
   const emptyDescription = hasFilters
-    ? 'Try adjusting the active filters.'
+    ? undefined
     : 'VQueues appear as invocations enter service queues.';
 
   const applyVQueueId = useCallback(
@@ -186,7 +187,6 @@ function VQueuesComponent() {
                 emptyPlaceholder={
                   <EmptyState
                     onClearFilters={clearFilters}
-                    icon={hasFilters ? IconName.Search : IconName.Layers}
                     title={emptyTitle}
                     description={emptyDescription}
                   />

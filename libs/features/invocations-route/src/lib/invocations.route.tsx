@@ -43,6 +43,7 @@ import {
 } from 'react';
 import { useSubmitShortcut } from '@restate/ui-keyboard';
 import { RelativeDate } from '@restate/ui-tooltip';
+import { RestateError, UI_ERROR_CODES } from '@restate/util-errors';
 import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
 import { ListPageHeader, PageTitle } from '@restate/ui-layout';
@@ -64,6 +65,7 @@ import {
   useNavigation,
 } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import { adminApi, useAdminBaseUrl } from '@restate/data-access-admin-api';
 import {
   useHasInvocationEntryIndexes,
   useInvocationTransitionSort,
@@ -137,11 +139,7 @@ import { INVOCATION_SUMMARY_STAGES } from '@restate/data-access-admin-api-spec';
 import { hasStatusFilter, renameLegacyStatusFilterParam } from './statusFilter';
 import { showInfoNotification } from '@restate/ui-notification';
 import { groupFilterFields } from './rail/filterGroups';
-import {
-  parseServiceIds,
-  parseStatuses,
-  withoutFiltersHref,
-} from './rail/model';
+import { parseServiceIds, parseStatuses, withoutFilters } from './rail/model';
 import { RailInfoButton, useIsRailVisible } from '@restate/ui-rail';
 import { Link } from '@restate/ui-link';
 import { InvocationsPanel } from './rail/InvocationsPanel';
@@ -332,10 +330,12 @@ function Component() {
     observabilityDashboardUrl,
     invocationsListOptions,
     healthError,
+    healthFailure,
   } = useRestateContext();
   const { sampleSize, slowQueryMs, listSampledDefault } =
     invocationsListOptions;
   const queryClient = useQueryClient();
+  const adminBaseUrl = useAdminBaseUrl();
   const { saveLastQuery } = useInvocationsLastQuery();
   const { setRecent } = useInvocationsRecent();
   const { selectedColumns, sortedColumnsList, columnSelection } = useColumns();
@@ -454,6 +454,11 @@ function Component() {
   const isFetching = isFetchingAnyPage && !isFetchingNextPage;
   const pageError = isFetchNextPageError ? null : error;
   const listError = pageError ?? healthError;
+  const isServerUnreachable =
+    healthFailure?.kind === 'unreachable'
+      ? !healthFailure.offline
+      : pageError instanceof RestateError &&
+        pageError.restateCode === UI_ERROR_CODES.queryUnreachable;
   const [listResets, setListResets] = useState(0);
   const loadedPageCount = pages?.length ?? 0;
   const refreshList = useCallback(() => {
@@ -833,11 +838,34 @@ function Component() {
             isTransitionSortError ? (
               <EmptyState
                 icon={IconName.ChevronsUpDown}
+                intent="warning"
                 title="Can’t sort by Last status change with these filters"
                 description="Some filters, such as handler or idempotency key, can only be sorted by creation time."
               >
                 <Button variant="secondary" onClick={sortByCreatedAt} size="xs">
                   Sort by Created at
+                </Button>
+              </EmptyState>
+            ) : listError && isServerUnreachable ? (
+              <EmptyState
+                icon={IconName.TriangleAlert}
+                intent="danger"
+                title="Restate isn’t answering"
+                description="Check that the server is running and that this browser can reach it."
+              >
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    void queryClient.resetQueries({
+                      queryKey: adminApi('query', '/health', 'get', {
+                        baseUrl: adminBaseUrl,
+                      }).queryKey,
+                    });
+                    void refreshList();
+                  }}
+                  size="sm"
+                >
+                  Try again
                 </Button>
               </EmptyState>
             ) : listError ? (
@@ -852,7 +880,6 @@ function Component() {
               <CountsDisagreeEmptyState />
             ) : offerCompleteScan ? (
               <EmptyState
-                icon={IconName.ScanSearch}
                 title="No matches in this partial scan"
                 description="Some invocations match, but this scan didn’t reach them. Run a complete scan to search every invocation."
               >
@@ -866,24 +893,23 @@ function Component() {
               </EmptyState>
             ) : (
               <EmptyState
-                icon={IconName.Invocation}
-                title="No invocations found"
+                title={
+                  hasActiveFilters
+                    ? 'No invocations match these filters'
+                    : 'No invocations yet'
+                }
                 description={
-                  hasActiveFilters ? (
-                    <>
-                      No invocations match the current filters. Try adjusting
-                      them or{' '}
-                      <Link
-                        href={withoutFiltersHref(baseUrl, searchParams)}
-                        variant="secondary"
-                      >
-                        clear all filters
-                      </Link>
-                      .
-                    </>
-                  ) : (
-                    'Invocations will appear here as your services handle requests.'
-                  )
+                  hasActiveFilters
+                    ? undefined
+                    : 'Invocations will appear here as your services handle requests.'
+                }
+                onClearFilters={
+                  hasActiveFilters
+                    ? () =>
+                        setSearchParams(withoutFilters(searchParams), {
+                          preventScrollReset: true,
+                        })
+                    : undefined
                 }
               />
             )

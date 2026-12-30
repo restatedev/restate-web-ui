@@ -28,6 +28,7 @@ export {
 export {
   getFilteredObject,
   getScopeFilters,
+  clearObjectFilters,
   writeObjectFilters,
 } from './lib/objectFilters';
 export {

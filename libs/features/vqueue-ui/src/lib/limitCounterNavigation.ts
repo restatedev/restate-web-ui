@@ -10,12 +10,10 @@ export interface LimitCounterIdentity {
 
 export const LIMIT_COUNTER_RULE_QUERY_PARAM = 'rule';
 export const LIMIT_RULE_PATTERN_FILTER_ID = 'pattern';
-export const ALL_LIMIT_COUNTERS = 'all';
 export const ANY_RULE_LIMIT_COUNTERS = 'any';
 const RULE_LIMIT_COUNTERS_PREFIX = 'rule:';
 
 export type LimitCounterRuleSelection =
-  | typeof ALL_LIMIT_COUNTERS
   | typeof ANY_RULE_LIMIT_COUNTERS
   | `rule:${string}`;
 
@@ -27,8 +25,7 @@ export function limitCounterRuleSelection(
 
 export function parseLimitCounterRuleSelection(
   value: string | null,
-): LimitCounterRuleSelection {
-  if (value === ALL_LIMIT_COUNTERS) return ALL_LIMIT_COUNTERS;
+): LimitCounterRuleSelection | undefined {
   if (value === ANY_RULE_LIMIT_COUNTERS) return ANY_RULE_LIMIT_COUNTERS;
   if (
     value?.startsWith(RULE_LIMIT_COUNTERS_PREFIX) &&
@@ -36,27 +33,22 @@ export function parseLimitCounterRuleSelection(
   ) {
     return value as LimitCounterRuleSelection;
   }
-  return ANY_RULE_LIMIT_COUNTERS;
+  return undefined;
 }
 
-export function selectedLimitCounterRule(selection: LimitCounterRuleSelection) {
-  return selection.startsWith(RULE_LIMIT_COUNTERS_PREFIX)
+export function selectedLimitCounterRule(
+  selection: LimitCounterRuleSelection | undefined,
+) {
+  return selection?.startsWith(RULE_LIMIT_COUNTERS_PREFIX)
     ? selection.slice(RULE_LIMIT_COUNTERS_PREFIX.length)
     : undefined;
 }
 
-export function limitCountersHref(
-  baseUrl: string,
-  selection: LimitCounterRuleSelection = ANY_RULE_LIMIT_COUNTERS,
-) {
+export function limitCountersForRuleHref(baseUrl: string, pattern: string) {
   const search = new URLSearchParams({
-    [LIMIT_COUNTER_RULE_QUERY_PARAM]: selection,
+    [LIMIT_COUNTER_RULE_QUERY_PARAM]: limitCounterRuleSelection(pattern),
   });
   return `${baseUrl}/flow-control/counters?${search}`;
-}
-
-export function limitCountersForRuleHref(baseUrl: string, pattern: string) {
-  return limitCountersHref(baseUrl, limitCounterRuleSelection(pattern));
 }
 
 function setExactFilter(search: URLSearchParams, field: string, value: string) {
@@ -74,11 +66,11 @@ export function limitCountersForIdentityHref(
   identity: LimitCounterIdentity,
   pattern?: string,
 ) {
-  const search = new URLSearchParams({
-    [LIMIT_COUNTER_RULE_QUERY_PARAM]: pattern
-      ? limitCounterRuleSelection(pattern)
-      : ALL_LIMIT_COUNTERS,
-  });
+  const search = new URLSearchParams(
+    pattern
+      ? { [LIMIT_COUNTER_RULE_QUERY_PARAM]: limitCounterRuleSelection(pattern) }
+      : undefined,
+  );
   setExactFilter(search, 'scope', identity.scope);
   if (identity.l1 && identity.l2) {
     setExactFilter(search, 'limitKey', `${identity.l1}/${identity.l2}`);

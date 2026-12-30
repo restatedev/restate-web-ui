@@ -7,14 +7,12 @@ import {
 } from './limits.vqueueFilters';
 
 export {
-  ALL_LIMIT_COUNTERS,
   ANY_RULE_LIMIT_COUNTERS,
   LIMIT_COUNTER_RULE_QUERY_PARAM,
   LIMIT_RULE_PATTERN_FILTER_ID,
   limitCounterRuleSelection,
   limitCountersForIdentityHref,
   limitCountersForRuleHref,
-  limitCountersHref,
   limitRulesForPatternHref,
   parseLimitCounterRuleSelection,
   selectedLimitCounterRule,

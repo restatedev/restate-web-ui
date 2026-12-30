@@ -77,7 +77,7 @@ describe('listUserLimits', () => {
         "SELECT scope, l1, l2, level, usage, concurrency_limit, rule_pattern, available, num_waiters
           FROM sys_user_limits
           WHERE rule_pattern IS NOT NULL
-          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
+          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, usage, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
           LIMIT 1001",
       ]
     `);
@@ -97,7 +97,7 @@ describe('listUserLimits', () => {
       [
         "SELECT scope, l1, l2, level, usage, concurrency_limit, rule_pattern, available, num_waiters
           FROM sys_user_limits
-          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
+          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, usage, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
           LIMIT 1001",
       ]
     `);
@@ -117,13 +117,13 @@ describe('listUserLimits', () => {
         "SELECT scope, l1, l2, level, usage, concurrency_limit, rule_pattern, available, num_waiters
           FROM sys_user_limits
           WHERE rule_pattern = 'tenant''s/*'
-          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
+          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, usage, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
           LIMIT 1001",
       ]
     `);
   });
 
-  it('sorts usage by utilization and ranks unlimited counters last', async () => {
+  it('sorts usage by utilization, then unlimited counters by their count', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
     const context = testContext({ query });
 
@@ -136,7 +136,7 @@ describe('listUserLimits', () => {
         "SELECT scope, l1, l2, level, usage, concurrency_limit, rule_pattern, available, num_waiters
           FROM sys_user_limits
           WHERE rule_pattern IS NOT NULL
-          ORDER BY (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, 0) DESC, COALESCE(num_waiters, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
+          ORDER BY (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, usage, 0) DESC, COALESCE(num_waiters, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
           LIMIT 1001",
       ]
     `);
@@ -155,7 +155,7 @@ describe('listUserLimits', () => {
         "SELECT scope, l1, l2, level, usage, concurrency_limit, rule_pattern, available, num_waiters
           FROM sys_user_limits
           WHERE rule_pattern IS NOT NULL
-          ORDER BY COALESCE(num_waiters, 0) ASC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
+          ORDER BY COALESCE(num_waiters, 0) ASC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, usage, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
           LIMIT 1001",
       ]
     `);
@@ -174,7 +174,7 @@ describe('listUserLimits', () => {
         "SELECT scope, l1, l2, level, usage, concurrency_limit, rule_pattern, available, num_waiters
           FROM sys_user_limits
           WHERE rule_pattern IS NOT NULL
-          ORDER BY COALESCE(rule_pattern, '') ASC, COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, 0) DESC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
+          ORDER BY COALESCE(rule_pattern, '') ASC, COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, usage, 0) DESC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
           LIMIT 1001",
       ]
     `);
@@ -207,7 +207,7 @@ describe('listUserLimits', () => {
           OR l1 ILIKE '%Tenant''s checkout%'
           OR l2 ILIKE '%Tenant''s checkout%'
         )
-          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
+          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, usage, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
           LIMIT 1001",
       ]
     `);
@@ -230,7 +230,7 @@ describe('listUserLimits', () => {
           AND l1 ILIKE '%Checkout%'
           AND l2 ILIKE '%Priority%'
         )
-          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
+          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, usage, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
           LIMIT 1001",
       ]
     `);
@@ -262,7 +262,7 @@ describe('listUserLimits', () => {
         "SELECT scope, l1, l2, level, usage, concurrency_limit, rule_pattern, available, num_waiters
           FROM sys_user_limits
           WHERE rule_pattern IS NOT NULL AND scope ILIKE '%Tenant''s%' AND (l1 = 'Checkout' AND l2 = 'Priority')
-          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
+          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, usage, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
           LIMIT 1001",
       ]
     `);
@@ -288,7 +288,7 @@ describe('listUserLimits', () => {
         "SELECT scope, l1, l2, level, usage, concurrency_limit, rule_pattern, available, num_waiters
           FROM sys_user_limits
           WHERE rule_pattern IS NOT NULL AND (l1 = 'Checkout' AND l2 IS NULL)
-          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
+          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, usage, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
           LIMIT 1001",
       ]
     `);
@@ -314,7 +314,7 @@ describe('listUserLimits', () => {
         "SELECT scope, l1, l2, level, usage, concurrency_limit, rule_pattern, available, num_waiters
           FROM sys_user_limits
           WHERE rule_pattern IS NOT NULL AND CONCAT_WS('/', l1, l2) ILIKE '%out/pri%'
-          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
+          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, usage, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
           LIMIT 1001",
       ]
     `);
@@ -356,7 +356,7 @@ describe('listUserLimits', () => {
         "SELECT scope, l1, l2, level, usage, concurrency_limit, rule_pattern, available, num_waiters
           FROM sys_user_limits
           WHERE rule_pattern IS NOT NULL
-          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
+          ORDER BY COALESCE(num_waiters, 0) DESC, (concurrency_limit IS NULL) ASC, COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, usage, 0) DESC, COALESCE(rule_pattern, '') ASC, scope ASC, COALESCE(l1, '') ASC, COALESCE(l2, '') ASC
           LIMIT 2",
       ]
     `);

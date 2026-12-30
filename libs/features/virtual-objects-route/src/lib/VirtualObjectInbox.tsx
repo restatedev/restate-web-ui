@@ -298,11 +298,7 @@ function InboxEntriesTable({
           })
         }
         emptyPlaceholder={
-          <EmptyState
-            icon={IconName.History}
-            title={emptyTitle}
-            description={emptyDescription}
-          />
+          <EmptyState title={emptyTitle} description={emptyDescription} />
         }
         renderCell={renderInboxCell}
       />

@@ -14,7 +14,6 @@ import {
 } from '@restate/features-invocations-route';
 import { useRestateContext } from '@restate/features-restate-context';
 import { EmptyState } from '@restate/ui-empty-state';
-import { IconName } from '@restate/ui-icons';
 import {
   BatchBannerCell,
   Cell,
@@ -80,13 +79,11 @@ export function InvocationsPanelTable({
   ariaLabel,
   columns,
   invocationsTab,
-  emptyTitle,
   emptyDescription,
 }: {
   ariaLabel: string;
   columns: InvocationsPanelColumn[];
   invocationsTab: ReturnType<typeof useInvocationsTab>;
-  emptyTitle: string;
   emptyDescription: string;
 }) {
   const { baseUrl } = useRestateContext();
@@ -102,6 +99,7 @@ export function InvocationsPanelTable({
     countsDisagree,
     scan,
     isMissingMatches,
+    clearFilters,
   } = invocationsTab;
   const { tableItems, loadMoreState, loadNextPage, rowDataAttributes } =
     useBatchTable({
@@ -173,15 +171,18 @@ export function InvocationsPanelTable({
             <CountsDisagreeEmptyState />
           ) : scan === 'partial' && isMissingMatches ? (
             <EmptyState
-              icon={IconName.Invocation}
               title="No matches in the partial scan"
               description="Choose Complete in the Scan menu to search all invocations."
             />
           ) : (
             <EmptyState
-              icon={IconName.Invocation}
-              title={emptyTitle}
-              description={emptyDescription}
+              title={
+                clearFilters
+                  ? 'No invocations match these filters'
+                  : 'No invocations yet'
+              }
+              description={clearFilters ? undefined : emptyDescription}
+              onClearFilters={clearFilters}
             />
           )
         }

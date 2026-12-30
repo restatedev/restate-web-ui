@@ -11,7 +11,6 @@ import { useRestateContext } from '@restate/features-restate-context';
 import { ServiceType } from '@restate/features-service';
 import { ServiceTarget } from '@restate/features-service-target';
 import { EmptyState } from '@restate/ui-empty-state';
-import { IconName } from '@restate/ui-icons';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
 import { serviceHref } from '@restate/util-panel';
 import { useMemo } from 'react';
@@ -105,7 +104,6 @@ export function DeploymentServicesTable({
       rowClassName="cursor-pointer [content-visibility:auto]"
       emptyPlaceholder={
         <EmptyState
-          icon={IconName.Box}
           title="No services"
           description="This deployment does not expose any service."
         />

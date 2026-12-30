@@ -1,7 +1,9 @@
 import { ErrorBanner } from '@restate/ui-error';
 import { Skeleton } from '@restate/ui-loading';
 import { tv } from '@restate/util-styles';
-import { Cell, Row, type CellProps } from './Row';
+import type { PanelTableColumn } from './PanelTable';
+import { Cell, Row } from './Row';
+import { getStubCssWidth, STUB_HEIGHT, STUB_RADIUS } from './stubShape';
 
 const loadingRowStyles = tv({
   variants: {
@@ -12,9 +14,19 @@ const loadingRowStyles = tv({
   },
 });
 
+const loadingCellStyles = tv({
+  base: 'flex min-h-[42px] items-center px-2',
+  variants: {
+    numeric: { true: 'justify-end' },
+  },
+});
+
 export interface LoadingRowsProps {
   numOfColumns: number;
-  loadingColumns?: readonly Pick<CellProps, 'numeric'>[];
+  loadingColumns?: readonly Pick<
+    PanelTableColumn,
+    'numeric' | 'hideLabel' | 'width'
+  >[];
   numOfRows?: number;
   hasLoadingLeadingCell?: boolean;
   areLoadingRowsHidden?: boolean;
@@ -41,22 +53,24 @@ export function LoadingRows({
           .map((_, i) => (
             <Cell key={i} className="p-0">
               <div
-                className="flex min-h-[42px] p-2"
-                style={{
-                  [loadingColumns?.[i]?.numeric
-                    ? 'paddingLeft'
-                    : 'paddingRight']:
-                    `${hashCode((index + 1) * 11, (i + 1) * 13)}%`,
-                }}
+                className={loadingCellStyles({
+                  numeric: loadingColumns?.[i]?.numeric,
+                })}
               >
-                <Skeleton
-                  shape="block"
-                  className="block min-h-full w-full"
-                  style={{
-                    animationDelay: `-${(index * 160 + i * 90) % 1600}ms`,
-                    animationDuration: '2s',
-                  }}
-                />
+                {!(
+                  loadingColumns?.[i]?.hideLabel && loadingColumns[i].width
+                ) && (
+                  <Skeleton
+                    shape="block"
+                    style={{
+                      width: getStubCssWidth(index, i),
+                      height: STUB_HEIGHT,
+                      borderRadius: STUB_RADIUS,
+                      animationDelay: `-${(index * 160 + i * 90) % 1600}ms`,
+                      animationDuration: '2s',
+                    }}
+                  />
+                )}
               </div>
             </Cell>
           ))}
@@ -70,19 +84,4 @@ export function TableError({ error }: { error: Error }) {
       <ErrorBanner error={error} className="rounded-md" />
     </div>
   );
-}
-
-function hashCode(num1: number, num2: number) {
-  // Convert numbers to 32-bit integers
-  num1 = num1 | 0;
-  num2 = num2 | 0;
-
-  // Simple hash function using bitwise operations
-  let hash = num1;
-  hash = (hash << 5) - hash + num2;
-  hash = hash & hash; // Convert to 32-bit integer
-
-  // Ensure positive hash
-  hash = hash >>> 0;
-  return hash % 60;
 }
