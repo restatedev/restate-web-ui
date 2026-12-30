@@ -71,6 +71,25 @@ describe('getActivityIntervals', () => {
     expect(intervals.map((interval) => interval.start)).toEqual([5 * SECOND]);
   });
 
+  it('ignores a planned retry that is due but has not started yet', () => {
+    const intervals = getActivityIntervals(
+      [
+        [
+          entry({
+            category: 'event',
+            type: 'Event: TransientError',
+            start: at(5),
+          }),
+          entry({ category: 'event', type: 'Retrying', start: at(9) }),
+        ],
+      ],
+      0,
+      10 * SECOND,
+    );
+    expect(endsWithFailedAttempt(intervals)).toBe(true);
+    expect(intervals.map((interval) => interval.start)).toEqual([5 * SECOND]);
+  });
+
   it('marks retry errors', () => {
     const intervals = getActivityIntervals(
       [

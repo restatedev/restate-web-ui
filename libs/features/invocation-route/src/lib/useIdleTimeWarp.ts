@@ -51,6 +51,8 @@ function toTime(value?: string) {
   return Number.isFinite(time) ? time : undefined;
 }
 
+const INACTIVE_TYPES = new Set(['Suspended', 'Event: Suspended', 'Retrying']);
+
 export function getActivityIntervals(
   entryLists: JournalEntryV2[][],
   rangeStart: number,
@@ -75,7 +77,7 @@ export function getActivityIntervals(
       if (start === undefined || start < rangeStart || start > now) {
         continue;
       }
-      if (entry.type === 'Suspended' || entry.type === 'Event: Suspended') {
+      if (INACTIVE_TYPES.has(String(entry.type))) {
         continue;
       }
       const end = toTime(entry.end);
