@@ -120,10 +120,14 @@ describe('showsAllScopes', () => {
     ['/workflows', false],
     ['/virtual-objects', false],
     ['/flow-control/counters', false],
+    ['/flow-control/vqueues/vq_1', false],
+    ['/deployments/dp_1/', false],
     ['/introspection', true],
     ['/query-stats', true],
     ['/features', true],
     ['/flow-control/rules/', true],
+    ['/manage', true],
+    ['/developers/integration', true],
   ])('%s: %s', (page, expected) => {
     expect(showsAllScopes('/scopes/acme', `/scopes/acme${page}`)).toBe(
       expected,
