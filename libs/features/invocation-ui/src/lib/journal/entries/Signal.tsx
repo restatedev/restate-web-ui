@@ -6,21 +6,6 @@ import { LazyJournalEntryPayload } from './LazyJournalEntryPayload';
 import { CompleteSignalAction } from './CompleteSignalAction';
 import { useJournalEntriesContext } from '../JournalContext';
 
-function hasArrivedSinceProgress(
-  signalName: string,
-  entries: JournalEntryV2[] = [],
-) {
-  const lastEntry = entries.findLast(
-    (entry) =>
-      entry.category === 'command' ||
-      entry.type === 'Run' ||
-      ('signalName' in entry &&
-        entry.signalName === signalName &&
-        !entry.isPending),
-  );
-  return lastEntry?.type === 'Signal';
-}
-
 export function SignalNotification({
   entry,
   invocation,
@@ -62,15 +47,8 @@ export function SignalNotification({
         isVersionGte?.('1.8.2') && (
           <CompleteSignalAction
             signalName={entry.signalName}
-            invocationId={invocation.id}
+            invocation={invocation}
             journalSize={awaitedJournalSize}
-            hasArrived={
-              Boolean(invocation.last_awaiting_on_future_json) &&
-              hasArrivedSinceProgress(
-                entry.signalName,
-                invocation.journal?.entries,
-              )
-            }
           />
         )}
     </>

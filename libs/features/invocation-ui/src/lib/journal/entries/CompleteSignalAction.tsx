@@ -1,3 +1,4 @@
+import type { JournalEntryV2 } from '@restate/data-access-admin-api-spec';
 import {
   InvocationMovedOnError,
   useSendInvocationSignal,
@@ -10,12 +11,13 @@ import {
   CompleteForm,
   showCompletedNotification,
 } from './CompleteAction';
+import { getWaitWarning } from './getWaitWarning';
+import type { EntryProps } from './types';
 
 interface CompleteSignalProps {
   signalName: string;
-  invocationId: string;
+  invocation: NonNullable<EntryProps<JournalEntryV2>['invocation']>;
   journalSize?: number;
-  hasArrived?: boolean;
 }
 
 export function CompleteSignalAction(props: CompleteSignalProps) {
@@ -28,20 +30,15 @@ export function CompleteSignalAction(props: CompleteSignalProps) {
 
 function CompleteSignalForm({
   signalName,
-  invocationId,
+  invocation,
   journalSize,
-  hasArrived,
 }: CompleteSignalProps) {
   const { close } = useDialog();
   const { encode } = useCodecRuntime();
   const [sizeWhenOpened] = useState(journalSize);
   const [movedOnWarning, setMovedOnWarning] = useState<string>();
-  const warning =
-    movedOnWarning ??
-    (hasArrived
-      ? 'This signal has already arrived, so another one may complete a later wait for the same name.'
-      : undefined);
-  const mutation = useSendInvocationSignal(invocationId, {
+  const warning = movedOnWarning ?? getWaitWarning(signalName, invocation);
+  const mutation = useSendInvocationSignal(invocation.id, {
     encode,
     onSuccess(_data, variables) {
       close?.();
@@ -58,7 +55,7 @@ function CompleteSignalForm({
     <CompleteForm
       noun="signal"
       target={signalName}
-      formAction={`/invocations/${invocationId}/signals`}
+      formAction={`/invocations/${invocation.id}/signals`}
       withCode
       isPending={mutation.isPending}
       error={

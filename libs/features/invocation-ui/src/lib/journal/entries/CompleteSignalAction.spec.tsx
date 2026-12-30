@@ -97,6 +97,22 @@ const running = {
   last_awaiting_on_future_json: approve,
 } as Partial<Invocation>;
 
+const awaitingFirst = (...others: object[]) =>
+  ({
+    status: 'running',
+    last_awaiting_on_future_json: {
+      FirstCompleted: [
+        { Single: { SignalIndex: 1 } },
+        {
+          FirstCompleted: [
+            approve,
+            ...others.map((other) => ({ Single: other })),
+          ],
+        },
+      ],
+    },
+  }) as Partial<Invocation>;
+
 const rowInvocation = {
   id: 'inv_1',
   journal_size: 1,
@@ -105,8 +121,8 @@ const rowInvocation = {
 
 const command = (type: string) =>
   ({ category: 'command', type }) as JournalEntryV2;
-const notification = (type: string) =>
-  ({ category: 'notification', type }) as JournalEntryV2;
+const notification = (type: string, id = {}) =>
+  ({ category: 'notification', type, ...id }) as JournalEntryV2;
 const signal = (signalName: string, isPending = false) =>
   ({ ...notification('Signal'), signalName, isPending }) as JournalEntryV2;
 
@@ -145,12 +161,13 @@ function openAwaitedForm(
 
 function openRowForm(element = row) {
   renderPage(element);
-  fireEvent.click(screen.getByRole('button', { name: /awaiting 1 entry/ }));
+  fireEvent.click(screen.getByRole('button', { name: /awaiting \d entr/ }));
   openForm();
 }
 
 function openForm() {
-  fireEvent.click(screen.getByRole('button', { name: 'Complete…' }));
+  const [first] = screen.getAllByRole('button', { name: 'Complete…' });
+  fireEvent.click(first as HTMLElement);
   fireEvent.click(screen.getByRole('radio', { name: /Reject/ }));
   type('mine');
 }
@@ -252,7 +269,7 @@ describe('a signal form', () => {
       return (
         <CompleteSignalAction
           signalName="approve"
-          invocationId="inv_1"
+          invocation={rowInvocation}
           journalSize={journalSize}
         />
       );
@@ -279,7 +296,59 @@ describe('a signal form', () => {
   });
 
   it.each([
+    [
+      'another signal',
+      awaitingFirst({ SignalName: 'reject' }),
+      [command('Input'), signal('reject')],
+    ],
+    [
+      'a timer',
+      awaitingFirst({ CompletionId: 1 }),
+      [
+        command('Input'),
+        command('Sleep'),
+        notification('Sleep', { completionId: 1 }),
+      ],
+    ],
+    [
+      'an awakeable',
+      awaitingFirst({ SignalIndex: 17 }),
+      [
+        command('Input'),
+        notification('CompleteAwakeable', { signalIndex: 17 }),
+      ],
+    ],
+    [
+      'a cancellation',
+      awaitingFirst(),
+      [command('Input'), notification('Cancel')],
+    ],
+  ])(
+    'warns that the wait may be over after %s',
+    async (_name, awaited, entries) => {
+      openAwaitedForm(awaited, entries);
+
+      expect(screen.getByText(/may already be over/)).toBeTruthy();
+      submit('Reject anyway');
+
+      await waitFor(() =>
+        expect(sent).toHaveBeenCalledExactlyOnceWith({ message: 'mine' }),
+      );
+    },
+  );
+
+  it.each([
     ['a first wait', running, [command('Input')]],
+    [
+      'a race with a timer that has not fired',
+      awaitingFirst({ CompletionId: 1 }),
+      [command('Input'), command('Sleep')],
+    ],
+    [
+      'the next race after a stored ctx.run',
+      awaitingFirst({ SignalName: 'reject' }),
+      [command('Input'), signal('reject'), command('Run'), notification('Run')],
+    ],
     [
       'a first wait listed in the journal',
       running,
@@ -323,7 +392,7 @@ describe('a signal form', () => {
   ])('sends without a warning on %s', async (_name, awaited, entries) => {
     openAwaitedForm(awaited, entries);
 
-    expect(screen.queryByText(/has already arrived/)).toBeNull();
+    expect(screen.queryByText(/may complete a later wait/)).toBeNull();
     submit('Reject');
 
     await waitFor(() =>
