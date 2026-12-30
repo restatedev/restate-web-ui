@@ -158,8 +158,7 @@ export function selectTickInterval(
 
   if (
     currentSpacingPx * FAR_OFF_SPACING_FACTOR < lowThresholdPx ||
-    (timelineMode !== 'follow-latest' &&
-      currentSpacingPx > HYSTERESIS_HIGH_PX * FAR_OFF_SPACING_FACTOR)
+    currentSpacingPx > HYSTERESIS_HIGH_PX * FAR_OFF_SPACING_FACTOR
   ) {
     return findBestTickInterval(visibleWindowDurationMs, widthPx);
   }
