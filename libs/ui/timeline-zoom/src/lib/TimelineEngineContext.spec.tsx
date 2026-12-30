@@ -39,3 +39,27 @@ describe('now on a timeline that ends in the future', () => {
     expect(renderNow({ areAllCompleted: true })).toBe(20_000);
   });
 });
+
+it('keeps the whole folded timeline in view when an entry is ahead of now', () => {
+  let actualEnd = 12_000;
+  const { result, rerender } = renderHook(() => useTimelineEngineContext(), {
+    wrapper: ({ children }) => (
+      <TimelineEngineProvider
+        actualStart={0}
+        actualEnd={actualEnd}
+        authoritativeNowMs={12_000}
+        areAllCompleted={false}
+        isLiveEnabled
+        isNowPaused
+        containerWidthPx={600}
+      >
+        {children}
+      </TimelineEngineProvider>
+    ),
+  });
+  expect(result.current.viewportStart).toBe(0);
+  actualEnd = 15_000;
+  rerender();
+  expect(result.current.viewportStart).toBe(0);
+  expect(result.current.viewportEnd).toBe(15_000);
+});

@@ -24,20 +24,23 @@ describe('selectTickInterval', () => {
     expect(spacingPx(interval, HOUR_MS)).toBeLessThan(280);
   });
 
-  it('jumps straight to a fitting interval when the current one is far too sparse', () => {
-    const now = Date.now();
-    const interval = selectTickInterval(
-      2_000,
-      WIDTH_PX,
-      HOUR_MS,
-      now,
-      'inspect',
-      now,
-      false,
-    );
+  it.each(['inspect', 'follow-latest'] as const)(
+    'jumps straight to a fitting interval when the current one is far too sparse (%s)',
+    (timelineMode) => {
+      const now = Date.now();
+      const interval = selectTickInterval(
+        2_000,
+        WIDTH_PX,
+        HOUR_MS,
+        now,
+        timelineMode,
+        now,
+        false,
+      );
 
-    expect(spacingPx(interval, 2_000)).toBeLessThan(280);
-  });
+      expect(spacingPx(interval, 2_000)).toBeLessThan(280);
+    },
+  );
 
   it('keeps an interval that already fits', () => {
     const now = Date.now();

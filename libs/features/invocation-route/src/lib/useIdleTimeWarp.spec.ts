@@ -113,13 +113,9 @@ describe('endsWithFailedAttempt', () => {
     expect(endsWithFailure([call], [failed])).toBe(true);
   });
 
-  it('is off once the next attempt starts or while a step runs', () => {
-    const running = entry({
-      category: 'event',
-      type: 'Running',
-      start: at(10.5),
-    });
-    expect(endsWithFailure([failed, running])).toBe(false);
+  it('is off once a new entry follows or while a step runs', () => {
+    const next = entry({ category: 'command', type: 'Call', start: at(10.5) });
+    expect(endsWithFailure([failed, next])).toBe(false);
     const step = entry({
       category: 'command',
       type: 'Run',
