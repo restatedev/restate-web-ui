@@ -49,7 +49,6 @@ import { tv } from '@restate/util-styles';
 import { ListPageHeader } from '@restate/ui-layout';
 import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
-import { NoInvocations } from './NoInvocations';
 import {
   AddFilterTrigger,
   FilterBuilder,
@@ -140,11 +139,7 @@ import { INVOCATION_SUMMARY_STAGES } from '@restate/data-access-admin-api-spec';
 import { hasStatusFilter, renameLegacyStatusFilterParam } from './statusFilter';
 import { showInfoNotification } from '@restate/ui-notification';
 import { groupFilterFields } from './rail/filterGroups';
-import {
-  parseServiceIds,
-  parseStatuses,
-  withoutFiltersHref,
-} from './rail/model';
+import { parseServiceIds, parseStatuses, withoutFilters } from './rail/model';
 import { RailInfoButton, useIsRailVisible } from '@restate/ui-rail';
 import { Link } from '@restate/ui-link';
 import { InvocationsPanel } from './rail/InvocationsPanel';
@@ -897,14 +892,25 @@ function Component() {
                 </Button>
               </EmptyState>
             ) : (
-              <NoInvocations
-                filters={listFilters ?? []}
-                totalInAnyStatus={
-                  summaryIsSettled && !summaryData.stageCountsArePartial
-                    ? byStage.reduce((sum, { count }) => sum + count, 0)
+              <EmptyState
+                title={
+                  hasActiveFilters
+                    ? 'No invocations match these filters'
+                    : 'No invocations yet'
+                }
+                description={
+                  hasActiveFilters
+                    ? undefined
+                    : 'Invocations will appear here as your services handle requests.'
+                }
+                onClearFilters={
+                  hasActiveFilters
+                    ? () =>
+                        setSearchParams(withoutFilters(searchParams), {
+                          preventScrollReset: true,
+                        })
                     : undefined
                 }
-                allInvocationsHref={withoutFiltersHref(baseUrl, searchParams)}
               />
             )
           }

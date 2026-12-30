@@ -195,9 +195,8 @@ function CountersComponent() {
     },
     [ruleOptions],
   );
-  const hasFilters = filters.length > 0;
-  const hasFilteredResults = hasFilters || ruleSelection !== ALL_LIMIT_COUNTERS;
-  const clearFilters = hasFilteredResults
+  const hasFilters = filters.length > 0 || ruleSelection !== ALL_LIMIT_COUNTERS;
+  const clearFilters = hasFilters
     ? () => {
         const next = writeFilterClauses(searchParams, []);
         next.set(LIMIT_COUNTER_RULE_QUERY_PARAM, ALL_LIMIT_COUNTERS);
@@ -205,19 +204,11 @@ function CountersComponent() {
       }
     : undefined;
   const emptyTitle = hasFilters
-    ? 'No matching limit counters'
-    : selectedRule
-      ? 'No active limit counters for this rule'
-      : ruleSelection === ANY_RULE_LIMIT_COUNTERS
-        ? 'No matching limit counters'
-        : 'No active limit counters';
+    ? 'No limit counters match these filters'
+    : 'No active limit counters';
   const emptyDescription = hasFilters
-    ? 'Try adjusting the active filters.'
-    : selectedRule
-      ? 'No active limit counters currently match the selected rule.'
-      : ruleSelection === ANY_RULE_LIMIT_COUNTERS
-        ? 'No active limit counters currently match a configured rule.'
-        : 'Limit counters appear while matching invocations are active.';
+    ? undefined
+    : 'Limit counters appear while matching invocations are active.';
   const isFetching =
     counters.isFetching || counters.isFetchingNextPage || rules.isFetching;
   const hasMoreOptions = Boolean(rules.data?.hasMore);
@@ -323,7 +314,6 @@ function CountersComponent() {
               emptyPlaceholder={
                 <EmptyState
                   onClearFilters={clearFilters}
-                  clearLabel="Show all counters"
                   title={emptyTitle}
                   description={emptyDescription}
                 />

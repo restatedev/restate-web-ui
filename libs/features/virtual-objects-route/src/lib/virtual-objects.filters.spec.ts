@@ -2,6 +2,7 @@ import {
   createStateFilter,
   getFilteredObject,
   getScopeFilters,
+  clearObjectFilters,
   STATUS_QUERY_PARAM,
   writeObjectFilters,
 } from '@restate/features-state-object-route';
@@ -171,7 +172,7 @@ describe('Virtual Object filters', () => {
     });
   });
 
-  it('keeps the status, the service and the sort when filters change', () => {
+  it('keeps the status when filters change and drops it when they are cleared', () => {
     const searchParams = new URLSearchParams({
       service: 'acme.Cart',
       [STATUS_QUERY_PARAM]: 'paused',
@@ -182,6 +183,10 @@ describe('Virtual Object filters', () => {
     expect(Object.fromEntries(writeObjectFilters(searchParams, []))).toEqual({
       service: 'acme.Cart',
       [STATUS_QUERY_PARAM]: 'paused',
+      sort_field: 'inbox',
+    });
+    expect(Object.fromEntries(clearObjectFilters(searchParams))).toEqual({
+      service: 'acme.Cart',
       sort_field: 'inbox',
     });
   });

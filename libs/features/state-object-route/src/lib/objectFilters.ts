@@ -29,6 +29,12 @@ export function writeObjectFilters(
   return next;
 }
 
+export function clearObjectFilters(searchParams: URLSearchParams) {
+  const next = writeObjectFilters(searchParams, []);
+  next.delete(STATUS_QUERY_PARAM);
+  return next;
+}
+
 function getFilterValue(
   filters: IdentityFilter[],
   field: string,

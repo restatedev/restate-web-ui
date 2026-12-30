@@ -15,6 +15,7 @@ import { useRestateContext } from '@restate/features-restate-context';
 import {
   ALL_SERVICES,
   ALL_STATUSES,
+  clearObjectFilters,
   expandedRowIds,
   getFilteredObject,
   getScopeFilters,
@@ -516,17 +517,12 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                           title={`No Workflow service named “${requestedService}”`}
                           description="It may have been renamed, or its deployment was removed."
                         />
-                      ) : status && !hasFilters && !loadMoreState ? (
-                        <EmptyState
-                          title={`No runs with status “${status.label}”`}
-                          description="Pick another status to see other runs."
-                        />
                       ) : isFiltered ? (
                         <EmptyState
                           title={
                             loadMoreState
                               ? 'No matching runs so far'
-                              : 'No runs match this filter'
+                              : 'No runs match these filters'
                           }
                           description={
                             loadMoreState ? (
@@ -539,15 +535,17 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                               >
                                 Open “{filteredRun.key}”
                               </Link>
-                            ) : (
-                              'Try adjusting the active filters.'
-                            )
+                            ) : undefined
                           }
-                          onClearFilters={clearFilters}
+                          onClearFilters={() =>
+                            setSearchParams(clearObjectFilters, {
+                              preventScrollReset: true,
+                            })
+                          }
                         />
                       ) : services.length > 0 ? (
                         <EmptyState
-                          title="No Workflow runs found"
+                          title="No Workflow runs yet"
                           description="Runs appear after a Workflow has been invoked."
                         />
                       ) : (

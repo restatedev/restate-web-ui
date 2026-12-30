@@ -10,7 +10,6 @@ export type EmptyStateIntent = Exclude<Intent, 'pending'>;
 export interface EmptyStateProps {
   title: ReactNode;
   onClearFilters?: VoidFunction;
-  clearLabel?: string;
   description?: ReactNode;
   icon?: IconName;
   iconClassName?: string;
@@ -66,7 +65,6 @@ const styles = tv({
 export function EmptyState({
   title,
   onClearFilters,
-  clearLabel = 'Clear filters',
   description,
   icon,
   iconClassName,
@@ -113,7 +111,7 @@ export function EmptyState({
                   size="sm"
                   onClick={onClearFilters}
                 >
-                  {clearLabel}
+                  Clear filters
                 </Button>
               )}
             </div>

@@ -108,9 +108,11 @@ function VQueuesComponent() {
           preventScrollReset: true,
         })
     : undefined;
-  const emptyTitle = hasFilters ? 'No matching VQueues' : 'No VQueues';
+  const emptyTitle = hasFilters
+    ? 'No VQueues match these filters'
+    : 'No VQueues';
   const emptyDescription = hasFilters
-    ? 'Try adjusting the active filters.'
+    ? undefined
     : 'VQueues appear as invocations enter service queues.';
 
   const applyVQueueId = useCallback(

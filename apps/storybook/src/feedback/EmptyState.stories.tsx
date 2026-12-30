@@ -31,7 +31,6 @@ export const FilteredList: Story = {
   args: {
     icon: IconName.Search,
     title: 'No invocations match these filters',
-    description: 'Try adjusting the active filters.',
     onClearFilters: fn(),
   },
   play: async ({ args, canvasElement }) => {
@@ -39,14 +38,6 @@ export const FilteredList: Story = {
       within(canvasElement).getByRole('button', { name: 'Clear filters' }),
     );
     await expect(args.onClearFilters).toHaveBeenCalledOnce();
-  },
-};
-
-export const FilteredCounters: Story = {
-  args: {
-    ...FilteredList.args,
-    title: 'No limit counters match these filters',
-    clearLabel: 'Show all counters',
   },
 };
 

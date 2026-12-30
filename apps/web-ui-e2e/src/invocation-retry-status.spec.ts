@@ -107,7 +107,7 @@ test('shows a single ID and return link when the invocation is missing', async (
   });
   await page.goto(`/ui/invocations?${search}`);
   await expect(
-    page.getByRole('heading', { name: 'No invocations yet' }),
+    page.getByRole('heading', { name: 'No invocations match these filters' }),
   ).toBeVisible({ timeout: 30_000 });
   const listUrl = page.url();
 
@@ -228,7 +228,7 @@ test('keeps the linked journal command in view when returning to a cached invoca
     .getByRole('link', { name: 'Invocations' })
     .click();
   await expect(
-    page.getByRole('heading', { name: 'No invocations yet' }),
+    page.getByRole('heading', { name: 'No invocations match these filters' }),
   ).toBeVisible({ timeout: 30_000 });
   await page.goBack();
   await expectLinkedRowVisible();

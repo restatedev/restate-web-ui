@@ -11,6 +11,7 @@ import { useRestateContext } from '@restate/features-restate-context';
 import {
   ALL_SERVICES,
   ALL_STATUSES,
+  clearObjectFilters,
   expandedRowIds,
   getFilteredObject,
   getScopeFilters,
@@ -523,14 +524,9 @@ export function VirtualObjectInstances({
                           title={`No Virtual Object service named “${requestedService}”`}
                           description="It may have been renamed, or its deployment was removed."
                         />
-                      ) : status && !hasFilters ? (
-                        <EmptyState
-                          title={`No Virtual Objects with status “${status.label}”`}
-                          description="Pick another status to see other Virtual Objects."
-                        />
                       ) : isFiltered ? (
                         <EmptyState
-                          title="No Virtual Objects match this filter"
+                          title="No Virtual Objects match these filters"
                           description={
                             filteredObject ? (
                               <Link
@@ -540,11 +536,13 @@ export function VirtualObjectInstances({
                               >
                                 Open “{filteredObject.key}”
                               </Link>
-                            ) : (
-                              'Try adjusting the active filters.'
-                            )
+                            ) : undefined
                           }
-                          onClearFilters={clearFilters}
+                          onClearFilters={() =>
+                            setSearchParams(clearObjectFilters, {
+                              preventScrollReset: true,
+                            })
+                          }
                         />
                       ) : services.length > 0 ? (
                         <EmptyState
