@@ -101,14 +101,17 @@ export interface InvocationResultsProps {
 function ServicesFilter({
   services,
   filters,
+  countsKey,
   estimated,
 }: {
   services: Services;
   filters: Filters;
+  countsKey: string;
   estimated?: string;
 }) {
   const s = styles();
   const heldServices = useHeld(services.entries, services.isLoading);
+  const heldCountsKey = useHeld(countsKey, services.isLoading);
   const isServicesRefreshing =
     services.isLoading && heldServices !== services.entries;
   const serviceSearch = useRailSearch(serviceCount(heldServices));
@@ -145,6 +148,7 @@ function ServicesFilter({
         isLoading={services.isLoading && !isServicesRefreshing}
         isRefreshing={isServicesRefreshing}
         search={serviceSearch}
+        countsKey={heldCountsKey}
         onChange={filters.setServices}
       />
     </RailSection>
@@ -190,6 +194,8 @@ export function InvocationResults({
     isSummaryLoading || (isSummaryFetching && statusTotal === 0);
   const heldByStatus = useHeld(byStatus, isStatusPending);
   const heldByStage = useHeld(byStage, isStatusPending);
+  const countsKey = JSON.stringify([summary.queryKeys, summary.statusFilter]);
+  const heldCountsKey = useHeld(countsKey, isStatusPending);
   const isStatusRefreshing = isStatusPending && heldByStatus !== byStatus;
   const splitRef = useRef<HTMLDivElement>(null);
   useResultsScrollReset(
@@ -270,6 +276,7 @@ export function InvocationResults({
         selected={filters.statuses}
         isLoading={isStatusPending && !isStatusRefreshing}
         isRefreshing={isStatusRefreshing}
+        countsKey={heldCountsKey}
         onChange={filters.setStatuses}
       />
     </RailSection>
@@ -286,6 +293,7 @@ export function InvocationResults({
         <ServicesFilter
           services={services}
           filters={filters}
+          countsKey={countsKey}
           estimated={estimated}
         />
       )}

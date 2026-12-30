@@ -21,6 +21,7 @@ import {
   type ServiceIssue,
 } from '@restate/features-system-health';
 import { useRestateContext } from '@restate/features-restate-context';
+import { toScopeFilters } from '@restate/util-scope';
 import {
   getUserBreakdownCountMode,
   setUserBreakdownCountMode,
@@ -50,13 +51,18 @@ export function useOverviewData({
     setUserBreakdownCountMode(mode);
     setBreakdownModeState(mode);
   }, []);
+  const { baseUrl, isNew, scope } = useRestateContext();
+  const filters = toScopeFilters(scope);
   const summaryBody = {
+    ...(scope && { filters }),
     mode:
       breakdownMode === 'estimate'
         ? ({ type: 'sampled', sampleSize: 1_000_000 } as const)
         : ({ type: 'exact' } as const),
   };
-  const isSummaryFromStats = useCanSummarizeInvocationsFromStats({});
+  const isSummaryFromStats = useCanSummarizeInvocationsFromStats({
+    filters,
+  });
   const overviewRefetchIntervalRef = useRef<number>(undefined);
   const overviewRefetchInterval = useCallback(
     () =>
@@ -127,7 +133,6 @@ export function useOverviewData({
   });
   const inboxCount = getInvocationSummaryStageCount(summary.data, 'inbox');
 
-  const { baseUrl } = useRestateContext();
   const problemsQueryOptions = {
     ...OVERVIEW_QUERY_OPTIONS,
     enabled: showsNewOverview,
@@ -259,7 +264,7 @@ export function useOverviewData({
     [serviceStageCounts, servicesMap],
   );
   const { breakdowns: serviceInboxBreakdowns, load: loadInboxBreakdown } =
-    useLazyServiceInboxStatusBreakdownsV2();
+    useLazyServiceInboxStatusBreakdownsV2(scope);
   const loadServiceInboxBreakdown = useCallback(
     (service: string) => {
       if (!getServiceLiveStatusCountsFromSummaryV2(summary.data, service)) {
@@ -268,7 +273,6 @@ export function useOverviewData({
     },
     [loadInboxBreakdown, summary.data],
   );
-  const { isNew } = useRestateContext();
   const serviceIssuesMap = useMemo(() => {
     const map = new Map<string, ServiceIssue[]>();
     const problemIssues = showsNewOverview
@@ -350,7 +354,6 @@ export function useOverviewData({
     deploymentsMap,
     byStage,
     byStatus,
-    appliedFilters: summary.data?.appliedFilters ?? [],
     totalCount: summary.data?.total ?? 0,
     invocationCounts,
     serviceStageCounts,

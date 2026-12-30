@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { useRestateContext } from '@restate/features-restate-context';
+import { splitScopedBaseUrl } from '@restate/util-scope';
 import {
   getInvocationsRecent,
   setInvocationsRecent,
@@ -40,7 +41,7 @@ export function useInvocationsLastQuery(): {
   getLastQuery: () => URLSearchParams | null;
   saveLastQuery: (searchParams: URLSearchParams) => void;
 } {
-  const { baseUrl: scope } = useRestateContext();
+  const { baseUrl: scope } = splitScopedBaseUrl(useRestateContext().baseUrl);
   const getLastQuery = useCallback(
     () => getInvocationsLastQuery(scope),
     [scope],

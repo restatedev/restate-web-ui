@@ -6,6 +6,7 @@ import {
   sharedViewHref,
   suggestSavedViewName,
   toSavedViewSearch,
+  withPinnedScope,
   type SavedInvocationView,
 } from './savedInvocationViews';
 import {
@@ -52,6 +53,23 @@ describe('saved invocation views', () => {
     const params = new URLSearchParams(PAYMENTS);
     params.set('filter_target_service_name', list(['Orders']));
     expect(getSavedViewState(view(PAYMENTS), params).isEdited).toBe(true);
+  });
+
+  it('compares a view that pins a scope with the picked scope', () => {
+    const pinned = new URLSearchParams(PAYMENTS);
+    pinned.set(
+      'filter_scope',
+      JSON.stringify({ operation: 'EQUALS', value: 'acme.eu' }),
+    );
+    const isEdited = (value: URLSearchParams, scope?: string) =>
+      getSavedViewState(
+        view(value),
+        withPinnedScope(view(value), PAYMENTS, scope),
+      ).isEdited;
+    expect(isEdited(pinned, 'acme.eu')).toBe(false);
+    expect(isEdited(pinned, 'globex')).toBe(true);
+    expect(isEdited(pinned)).toBe(true);
+    expect(isEdited(PAYMENTS, 'acme.eu')).toBe(false);
   });
 
   it('narrows a view without a status filter instead of editing it', () => {

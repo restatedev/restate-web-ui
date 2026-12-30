@@ -5,11 +5,11 @@ test('Overview counts live and finished invocations', async ({ page }) => {
   await page.goto('/ui/overview');
   const main = page.getByRole('main');
   await expect(
-    main.getByRole('link', { name: '10 In-flight / scheduled' }),
+    main.getByRole('link', { name: '11 In-flight / scheduled' }),
   ).toBeVisible();
   await expect(main.getByRole('link', { name: 'Inbox 4' })).toBeVisible();
   await expect(main.getByText('of 8 completed')).toBeVisible();
-  for (const status of ['Running 3', 'Suspended 2', 'Paused 1']) {
+  for (const status of ['Running 3', 'Suspended 3', 'Paused 1']) {
     await expect(
       main.getByRole('gridcell', { name: status, exact: true }),
     ).toBeVisible();
@@ -19,7 +19,7 @@ test('Overview counts live and finished invocations', async ({ page }) => {
     'acme.Checkout': 2,
     'acme.Cart': 4,
     Shipping: 2,
-    Signup: 1,
+    Signup: 2,
   })) {
     await expect(
       main.getByRole('gridcell', {
@@ -246,6 +246,48 @@ test('flow control shows the limit of a scope and its use', async ({
       .getByRole('row')
       .filter({ hasText: 'eu' }),
   ).toContainText('10%');
+});
+
+test('every page names its browser tab', async ({ context, seed }) => {
+  const tab = await context.newPage();
+  const { label, scopedHold, bob } = seed.invocations;
+  const { latest } = seed.deployments;
+  const titles = {
+    overview: 'Overview · Restate',
+    invocations: 'Invocations · Restate',
+    [`invocations/${label}`]: `Shipping/label · Invocation ${label} · Restate`,
+    [`invocations/${scopedHold}`]: `acme.Cart/cart.1/hold · Scope eu · Invocation ${scopedHold} · Restate`,
+    workflows: 'Workflows · Restate',
+    'workflows/Signup/bob': 'Signup/bob · Workflow run · Restate',
+    'virtual-objects': 'Virtual Objects · Restate',
+    'virtual-objects/acme.Cart/cart.1?scope=eu':
+      'acme.Cart/cart.1 · Scope eu · Virtual Object · Restate',
+    'services/acme.Checkout': 'acme.Checkout · Service · Restate',
+    [`deployments/${latest}`]: `${new URL(services.latest).host} · Deployment ${latest} · Restate`,
+    'flow-control/rules': 'Rules · Restate',
+    'flow-control/counters': 'Limit counters · Restate',
+    'flow-control/vqueues': 'VQueues · Restate',
+    introspection: 'Introspection · Restate',
+    'query-stats': 'Query inspector · Restate',
+    features: 'Features · Restate',
+    'tenants/eu/invocations': 'Invocations · Scope eu · Restate',
+    [`tenants/eu/invocations/${scopedHold}`]: `acme.Cart/cart.1/hold · Scope eu · Invocation ${scopedHold} · Restate`,
+  };
+  for (const [path, title] of Object.entries(titles)) {
+    await tab.goto(`/ui/${path}`);
+    await expect(tab).toHaveTitle(title);
+  }
+  await tab.goto('/ui/flow-control/vqueues');
+  await tab.getByRole('link', { name: 'Open VQueue' }).first().click();
+  await expect(tab).toHaveTitle(/ · VQueue vq_\w+ · Restate$/);
+  await tab.goto(`/ui/invocations/${bob}`);
+  await expect(tab).toHaveTitle(`Signup/bob/run · Invocation ${bob} · Restate`);
+  await tab
+    .getByRole('navigation')
+    .getByRole('link', { name: 'Workflows' })
+    .first()
+    .click();
+  await expect(tab).toHaveTitle('Workflows · Restate');
 });
 
 test('Introspection runs every example', async ({ page, seed }) => {

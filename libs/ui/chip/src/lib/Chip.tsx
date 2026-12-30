@@ -200,6 +200,7 @@ const segmentStyles = tv({
       raised: { inner: 'bg-raised' },
       subtle: { inner: 'bg-(--raised-subtle)' },
       muted: { inner: 'bg-(--raised-muted)' },
+      scope: { inner: 'bg-(--raised-scope)' },
     },
     isFit: {
       true: { wrap: 'flex-1', inner: 'pr-0 pl-(--chip-pl)' },
@@ -237,7 +238,12 @@ const textStyles = tv({
   defaultVariants: { isFit: false, fade: true },
 });
 
-export type ChipSegmentTone = 'inherit' | 'raised' | 'subtle' | 'muted';
+export type ChipSegmentTone =
+  | 'inherit'
+  | 'raised'
+  | 'subtle'
+  | 'muted'
+  | 'scope';
 
 const SMALL_GROUP = [
   '[&_[data-chip]]:[--chip-height:var(--chip-height-sm,1.25rem)] [&_[data-chip]]:[--chip-slope:4px]',
@@ -265,9 +271,7 @@ const groupStyles = tv({
       ],
       fit: [
         ...SMALL_GROUP,
-        '@container/chips flex w-full [&_[data-chip]]:[--chip-gap:8px]',
-        '@max-[16rem]/chips:[&_[data-chip]]:[--chip-gap:7.5px]',
-        '@max-[11rem]/chips:[&_[data-chip]]:[--chip-gap:7px]',
+        '@container/chips flex w-full [&_[data-chip]]:[--chip-gap:clamp(5px,2.35cqi-1px,8px)]',
       ],
     },
     isLink: {

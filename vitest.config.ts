@@ -14,6 +14,7 @@ const nodeSpecs = [
   'libs/util/invocation-links',
   'libs/util/openapi',
   'libs/util/playwright',
+  'libs/util/scope',
   'libs/util/styles',
 ].map(specs);
 

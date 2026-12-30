@@ -95,6 +95,7 @@ import {
 } from './useProcessedJournal';
 import { useContainerWidth } from './useContainerWidth';
 import { useCollapseIdleTime, useIdleTimeWarp } from './useIdleTimeWarp';
+import { getLastEntryTime, showsPlannedTime } from './lastEntryTime';
 import {
   CollapseIdleTimeToggle,
   IdleGapActionsProvider,
@@ -456,22 +457,6 @@ export function JournalV2({
   const snapshotAt = areAllInvocationsCompleted
     ? dataUpdatedAt
     : latestDataUpdatedAt;
-  const maxEntryTimestamp = useMemo(
-    () =>
-      entriesWithoutInputUnfiltered.reduce(
-        (max, { entry }) =>
-          Math.max(
-            max,
-            entry?.end
-              ? new Date(entry.end).getTime()
-              : entry?.start
-                ? new Date(entry.start).getTime()
-                : -1,
-          ),
-        -Infinity,
-      ),
-    [entriesWithoutInputUnfiltered],
-  );
   const [containerWidthRef, containerWidthPx] = useContainerWidth();
   const [collapseIdleTime, setCollapseIdleTime] = useCollapseIdleTime();
   const rawEntryLists = useMemo(
@@ -479,16 +464,22 @@ export function JournalV2({
       [...shownInvocationIds].map((id) => data?.[id]?.journal?.entries ?? []),
     [shownInvocationIds, data],
   );
-  const { warp, toggleGap, isAnimating, layoutWidthPx, breakCount } =
-    useIdleTimeWarp({
-      rawEntryLists,
-      start,
-      now: latestDataUpdatedAt,
-      openUntil: areAllInvocationsCompleted ? undefined : latestDataUpdatedAt,
-      widthPx: containerWidthPx,
-      isEnabled: Boolean(withTimeline) && collapseIdleTime,
-      isAvailable: Boolean(withTimeline),
-    });
+  const {
+    warp,
+    toggleGap,
+    isAnimating,
+    layoutWidthPx,
+    breakCount,
+    isWaitingToRetry,
+  } = useIdleTimeWarp({
+    rawEntryLists,
+    start,
+    now: latestDataUpdatedAt,
+    openUntil: areAllInvocationsCompleted ? undefined : latestDataUpdatedAt,
+    widthPx: containerWidthPx,
+    isEnabled: Boolean(withTimeline) && collapseIdleTime,
+    isAvailable: Boolean(withTimeline),
+  });
   const reportedIdleTimeFor = useRef<string>(undefined);
   useEffect(() => {
     if (breakCount === 0 || reportedIdleTimeFor.current === invocationId) {
@@ -508,7 +499,11 @@ export function JournalV2({
     onAnalyticsEvent,
   ]);
   const lastGap = warp.gaps.at(-1);
-  const isIdleNow = Boolean(lastGap?.isOpen && !lastGap.isExpanded);
+  const withPlanned =
+    areAllInvocationsCompleted || showsPlannedTime(warp, collapseIdleTime);
+  const isIdleNow =
+    Boolean(lastGap?.isOpen && !lastGap.isExpanded) ||
+    (!withPlanned && isWaitingToRetry);
   const gapLayout =
     warp.gaps.length > 0
       ? `${layoutWidthPx}|${warp.gaps
@@ -518,6 +513,10 @@ export function JournalV2({
   const rangeKey = isAnimating
     ? `${gapLayout}@${warp.toTimeline(latestDataUpdatedAt)}`
     : gapLayout;
+  const maxEntryTimestamp = useMemo(
+    () => getLastEntryTime(entriesWithoutInputUnfiltered, { withPlanned }),
+    [entriesWithoutInputUnfiltered, withPlanned],
+  );
   const timelineMaxEntry = warp.toTimeline(maxEntryTimestamp);
   const completedTimelineEnd = warp.toTime(
     timelineMaxEntry > start

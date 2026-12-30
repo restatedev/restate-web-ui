@@ -2,6 +2,7 @@ import { useTableSort } from '@restate/ui-table';
 import { useListVqueues } from '@restate/data-access-admin-api-hooks';
 import type { components } from '@restate/data-access-admin-api-spec';
 import { useRestateContext } from '@restate/features-restate-context';
+import { omitScopeField, toScopeFilters } from '@restate/util-scope';
 import {
   ContentPanel,
   ContentPanelBody,
@@ -18,7 +19,6 @@ import {
   useFilterBuilder,
   writeFilterClauses,
 } from '@restate/ui-filter-builder';
-import { IconName } from '@restate/ui-icons';
 import { useCallback, useMemo, useRef } from 'react';
 
 import { Form, useSearchParams } from 'react-router';
@@ -51,17 +51,17 @@ const FILTERED_TABLE_SORT = {
 } as const;
 
 function VQueuesComponent() {
-  const { baseUrl } = useRestateContext();
+  const { baseUrl, scope } = useRestateContext();
+  const schema = useMemo(
+    () => omitScopeField(VQUEUE_FILTER_SCHEMA, scope),
+    [scope],
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const tabs = useFlowControlTabs(baseUrl, 'vqueues');
   const searchString = searchParams.toString();
   const committedFilters = useMemo(
-    () =>
-      readFilterClauses(
-        new URLSearchParams(searchString),
-        VQUEUE_FILTER_SCHEMA,
-      ),
-    [searchString],
+    () => readFilterClauses(new URLSearchParams(searchString), schema),
+    [searchString, schema],
   );
   const query = useFilterBuilder(committedFilters);
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -77,13 +77,17 @@ function VQueuesComponent() {
       0,
     );
   }, []);
-  const filters = useMemo(
+  const pickedFilters = useMemo(
     () => toVQueueFilters(committedFilters),
     [committedFilters],
   );
-  const hasFilters = filters.length > 0;
+  const filters = useMemo(
+    () => [...pickedFilters, ...toScopeFilters(scope)],
+    [pickedFilters, scope],
+  );
+  const hasFilters = pickedFilters.length > 0;
   const [sortDescriptor, setSortDescriptor] = useTableSort(
-    hasFilters ? FILTERED_TABLE_SORT : TABLE_SORT,
+    filters.length > 0 ? FILTERED_TABLE_SORT : TABLE_SORT,
   );
   const request = useMemo<ListVQueuesRequestBody>(
     () => ({
@@ -109,9 +113,13 @@ function VQueuesComponent() {
           preventScrollReset: true,
         })
     : undefined;
-  const emptyTitle = hasFilters ? 'No matching VQueues' : 'No VQueues';
+  const emptyTitle = hasFilters
+    ? 'No VQueues match these filters'
+    : scope
+      ? 'No VQueues in this scope'
+      : 'No VQueues';
   const emptyDescription = hasFilters
-    ? 'Try adjusting the active filters.'
+    ? undefined
     : 'VQueues appear as invocations enter service queues.';
 
   const applyVQueueId = useCallback(
@@ -144,7 +152,7 @@ function VQueuesComponent() {
           });
         }}
       >
-        <FilterBuilder query={query} schema={VQUEUE_FILTER_SCHEMA} multiple>
+        <FilterBuilder query={query} schema={schema} multiple>
           <AddFilterTrigger
             variant="toolbar"
             placeholder="Filter VQueues…"
@@ -169,7 +177,7 @@ function VQueuesComponent() {
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <FlowControlHeader />
+      <FlowControlHeader page="VQueues" />
       <ContentPanel tabs={tabs}>
         <ContentPanelToolbar variant="search">
           {pageToolbar}
@@ -186,7 +194,6 @@ function VQueuesComponent() {
                 emptyPlaceholder={
                   <EmptyState
                     onClearFilters={clearFilters}
-                    icon={hasFilters ? IconName.Search : IconName.Layers}
                     title={emptyTitle}
                     description={emptyDescription}
                   />

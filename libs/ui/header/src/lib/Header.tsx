@@ -28,7 +28,7 @@ const headerStyles = tv({
     root: 'pointer-events-none sticky top-0 z-[45] min-w-0 pt-4 pb-2',
     surfaceRow:
       'relative px-5 before:pointer-events-auto before:absolute before:inset-x-0 before:top-0 before:h-1/2 before:bg-canvas max-md:px-4',
-    base: 'pointer-events-auto relative flex min-h-12 min-w-0 items-center gap-3.5 rounded-2xl border bg-surface bg-linear-to-r px-3 py-2 transition-colors [--background-color-raised:var(--raised-on-tint)] [--raised-muted:var(--raised-on-tint-muted)] [--raised-subtle:var(--raised-on-tint-subtle)] max-md:flex-wrap max-md:gap-x-2.5 max-md:gap-y-1 max-md:after:order-1 max-md:after:h-0 max-md:after:basis-full',
+    base: 'pointer-events-auto relative flex min-h-12 min-w-0 items-center gap-3.5 rounded-2xl border bg-surface bg-linear-to-r px-3 py-2 transition-colors [--background-color-raised:var(--raised-on-tint)] [--raised-muted:var(--raised-on-tint-muted)] [--raised-scope:var(--raised-on-tint-scope)] [--raised-subtle:var(--raised-on-tint-subtle)] max-md:flex-wrap max-md:gap-x-2.5 max-md:gap-y-1 max-md:after:order-1 max-md:after:h-0 max-md:after:basis-full',
     icon: '-my-1 -ml-5 inline-flex min-h-9 max-w-full shrink-0 items-center gap-1.5 rounded-[0.6875rem] bg-accent-subtle px-2.5 text-0.5xs leading-5 font-semibold tracking-[-0.01em] text-accent-strong/80 shadow-xs ring-1 ring-accent-muted max-lg:size-9 max-lg:justify-center max-lg:px-0',
     glyph: 'size-4.5 shrink-0 text-accent',
     label: 'hidden min-w-0 wrap-anywhere lg:block',

@@ -27,6 +27,7 @@ import {
   useFilterBuilder,
 } from '@restate/ui-filter-builder';
 import { Icon, IconName } from '@restate/ui-icons';
+import { PageTitle } from '@restate/ui-layout';
 import { Link } from '@restate/ui-link';
 import { SplitButton } from '@restate/ui-split-button';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
@@ -737,8 +738,13 @@ function Component() {
     );
   }, [stats]);
 
+  const clearFilters = filters.items.length
+    ? () => filters.remove(...filters.items.map((item) => item.id))
+    : undefined;
+
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      <PageTitle name="Query inspector" />
       <ContentPanel>
         <ContentPanelToolbar variant="search" isPageHeader>
           <div className="min-w-0 flex-auto">
@@ -750,12 +756,7 @@ function Component() {
                   hasFilterOptions ? 'Filter queries…' : 'No queries to filter'
                 }
                 title="Query filters"
-                onClear={
-                  filters.items.length
-                    ? () =>
-                        filters.remove(...filters.items.map((item) => item.id))
-                    : undefined
-                }
+                onClear={clearFilters}
               />
             </FilterBuilder>
           </div>
@@ -818,17 +819,17 @@ function Component() {
               ]}
               emptyPlaceholder={
                 <EmptyState
-                  icon={IconName.Gauge}
                   title={
-                    stats.length === 0
-                      ? 'No queries recorded yet'
-                      : 'No matching queries'
+                    clearFilters
+                      ? 'No queries match these filters'
+                      : 'No queries recorded yet'
                   }
                   description={
-                    stats.length === 0
-                      ? 'Browse the UI and every SQL query it runs will show up here with duration percentiles.'
-                      : 'No recorded query matches the current filters.'
+                    clearFilters
+                      ? undefined
+                      : 'Browse the UI and every SQL query it runs will show up here with duration percentiles.'
                   }
+                  onClearFilters={clearFilters}
                 />
               }
               renderCell={(stat, column) =>

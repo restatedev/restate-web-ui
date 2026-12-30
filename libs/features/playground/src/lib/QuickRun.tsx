@@ -3,6 +3,7 @@ import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Spinner } from '@restate/ui-loading';
 import { HoverTooltip } from '@restate/ui-tooltip';
+import { useRestateContext } from '@restate/features-restate-context';
 import type {
   ContractHandler,
   RestateServiceType,
@@ -30,6 +31,7 @@ export interface QuickRunProps {
 }
 
 export function QuickRun({ service, handler, onOpenFull }: QuickRunProps) {
+  const { scope } = useRestateContext();
   const [selected, setSelected] = useState(handler);
   const loaded = useServiceHandler(
     service,
@@ -54,7 +56,7 @@ export function QuickRun({ service, handler, onOpenFull }: QuickRunProps) {
   }
   return (
     <QuickRunBody
-      key={current.name}
+      key={`${scope ?? ''}\n${current.name}`}
       contract={contract}
       handler={current}
       handlerKinds={loaded.handlerKinds}
@@ -114,6 +116,7 @@ function QuickRunBody({
           handler={handler}
           handlerKinds={handlerKinds}
           serviceType={serviceType}
+          scope={run.scope}
           serviceKey={run.runner.roleValue('key')}
           onSelect={onSelect}
         />

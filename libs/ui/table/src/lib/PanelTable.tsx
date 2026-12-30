@@ -27,6 +27,7 @@ import type {
   Key,
   SortDescriptor,
 } from 'react-aria-components';
+import { EmptyStateGhostRowsContext } from '@restate/ui-empty-state';
 import { useHeldWhileLoading } from '@restate/ui-loading';
 import {
   SnapshotTimeProvider,
@@ -50,6 +51,8 @@ import { Cell, Row, spacerCellStyles, type RowDataAttributes } from './Row';
 import { Column, TableHeader, TableBody } from './Table';
 import { getNextSortDescriptor } from './sort';
 import { FlatTable } from './window/FlatTable';
+import { getStubRects, STUB_ROWS } from './stubShape';
+import { GhostRows } from './GhostRows';
 import { WindowedTable } from './WindowedTable';
 import { ScrollEdgeButtons, ScrollEdgeFades } from './ScrollEdges';
 import {
@@ -200,7 +203,7 @@ const styles = tv({
         dataTableScroll:
           '[&_:focus]:scroll-mt-[calc(var(--cp-toolbar-top,0px)+var(--cp-toolbar-height,0px)+var(--panel-table-focus-offset)-var(--cp-toolbar-tuck,0px))]',
         dataTableInner:
-          'block [&_[data-panel-table-cell]>[role=gridcell]]:h-full [&_[data-panel-table-cell]>[role=rowheader]]:h-full [&_[data-panel-table-skeleton]]:relative [&_[data-panel-table-skeleton]]:[background-image:linear-gradient(to_top,var(--border-color-default)_1px,transparent_1px)] [&_[data-panel-table-skeleton]]:[background-size:var(--panel-table-skeleton-size)] [&_[data-panel-table-skeleton]]:[background-repeat:repeat-y] [&_[data-panel-table-skeleton]]:before:pointer-events-none [&_[data-panel-table-skeleton]]:before:absolute [&_[data-panel-table-skeleton]]:before:inset-0 [&_[data-panel-table-skeleton]]:before:bg-emphasis/70 [&_[data-panel-table-skeleton]]:before:[mask-image:var(--panel-table-skeleton)] [&_[data-panel-table-skeleton]]:before:[mask-size:var(--panel-table-skeleton-size)] [&_[data-panel-table-skeleton]]:before:[mask-repeat:repeat-y] [&_[data-panel-table-skeleton]]:before:content-[""] [&_[role=columnheader]]:box-border [&_[role=columnheader]]:h-full [&_[role=columnheader]]:w-full [&_[role=gridcell]]:box-border [&_[role=gridcell]]:min-h-[43px] [&_[role=gridcell]]:w-full [&_[role=gridcell]]:border-b! [&_[role=row]]:flex [&_[role=row]]:h-[inherit] [&_[role=row]]:w-[inherit] [&_[role=row]]:[content-visibility:visible] [&_[role=rowgroup]]:relative [&_[role=rowgroup]]:h-[inherit] [&_[role=rowgroup]]:w-[inherit] [&_[role=rowgroup]>[role=presentation]]:bg-subtle [&_[role=rowheader]]:box-border [&_[role=rowheader]]:min-h-[43px] [&_[role=rowheader]]:w-full [&_[role=rowheader]]:border-b!',
+          'block [&_[data-panel-table-cell]>[role=gridcell]]:h-full [&_[data-panel-table-cell]>[role=rowheader]]:h-full [&_[data-panel-table-skeleton]]:relative [&_[data-panel-table-skeleton]]:[background-image:linear-gradient(to_top,var(--border-color-default)_1px,transparent_1px)] [&_[data-panel-table-skeleton]]:[background-size:var(--panel-table-skeleton-row)] [&_[data-panel-table-skeleton]]:[background-repeat:repeat-y] [&_[data-panel-table-skeleton]]:before:pointer-events-none [&_[data-panel-table-skeleton]]:before:absolute [&_[data-panel-table-skeleton]]:before:inset-0 [&_[data-panel-table-skeleton]]:before:bg-emphasis/70 [&_[data-panel-table-skeleton]]:before:[mask-image:var(--panel-table-skeleton)] [&_[data-panel-table-skeleton]]:before:[mask-size:var(--panel-table-skeleton-size)] [&_[data-panel-table-skeleton]]:before:[mask-repeat:repeat-y] [&_[data-panel-table-skeleton]]:before:content-[""] [&_[role=columnheader]]:box-border [&_[role=columnheader]]:h-full [&_[role=columnheader]]:w-full [&_[role=gridcell]]:box-border [&_[role=gridcell]]:min-h-[43px] [&_[role=gridcell]]:w-full [&_[role=gridcell]]:border-b! [&_[role=row]]:flex [&_[role=row]]:h-[inherit] [&_[role=row]]:w-[inherit] [&_[role=row]]:[content-visibility:visible] [&_[role=rowgroup]]:relative [&_[role=rowgroup]]:h-[inherit] [&_[role=rowgroup]]:w-[inherit] [&_[role=rowgroup]>[role=presentation]]:bg-subtle [&_[role=rowheader]]:box-border [&_[role=rowheader]]:min-h-[43px] [&_[role=rowheader]]:w-full [&_[role=rowheader]]:border-b!',
       },
     },
   },
@@ -458,9 +461,10 @@ function PanelTableView<
     [columns, actionWidth],
   );
   const isResizingRef = useRef(false);
+  const hasRows = items.length > 0;
   const [stickyHeaderScrollEl, setStickyHeaderScrollEl] =
     useState<HTMLDivElement | null>(null);
-  const scrollEdgesElement = items.length > 0 ? stickyHeaderScrollEl : null;
+  const scrollEdgesElement = hasRows ? stickyHeaderScrollEl : null;
   const [dataTableScrollEl, setDataTableScrollEl] =
     useState<HTMLDivElement | null>(null);
 
@@ -505,7 +509,7 @@ function PanelTableView<
         });
       const next = measureWidths(stickyHeaderScrollEl);
       if (dataTableScrollEl) syncDataTableColumns(dataTableScrollEl, next);
-      if (isResizingRef.current) return;
+      if (isResizingRef.current && hasRows) return;
       setColumnWidths((prev) => keepIfSame(prev, next));
     };
     const observer = new ResizeObserver(update);
@@ -518,6 +522,7 @@ function PanelTableView<
     widthVersion,
     headerColumns,
     measureWidths,
+    hasRows,
   ]);
 
   const [bodyState, setBodyState] = useState({ listKey, isHeld, key: 0 });
@@ -790,33 +795,32 @@ function PanelTableView<
   }, [dataTableColumnWidths]);
   const skeletonStyle = useMemo(() => {
     if (!isVirtualized) return undefined;
-    const height = estimatedRowHeight;
-    const barHeight = 12;
-    const barY = Math.round((height - barHeight) / 2);
-    const shapes: string[] = [];
-    let x = SPACER_WIDTH;
-    if (dataTableSelectionWidth) {
-      shapes.push(
-        `<rect x='${x + 10}' y='${Math.round((height - 16) / 2)}' width='16' height='16' rx='4'/>`,
-      );
-      x += dataTableSelectionWidth;
-    }
-    for (const col of columns) {
-      const width = columnWidths.get(columnKey(col.id)) ?? col.width ?? 120;
-      const bar = Math.min(width - 24, Math.round(width * 0.6));
-      if (!col.hideLabel && bar >= 12) {
-        const barX = x + (col.numeric ? width - 8 - bar : 8);
-        shapes.push(
-          `<rect x='${barX}' y='${barY}' width='${bar}' height='${barHeight}' rx='6'/>`,
-        );
-      }
-      x += width;
-    }
-    const total = Math.ceil(x + rightSpacerWidth);
-    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${total}' height='${height}'><g fill='black'>${shapes.join('')}</g></svg>`;
+    const stubColumns = columns.map(({ id, width, numeric, hideLabel }) => ({
+      width: columnWidths.get(columnKey(id)) ?? width ?? 120,
+      numeric,
+      hideLabel,
+    }));
+    const total = Math.ceil(
+      stubColumns.reduce(
+        (sum, { width }) => sum + width,
+        SPACER_WIDTH + (dataTableSelectionWidth ?? 0) + rightSpacerWidth,
+      ),
+    );
+    const height = estimatedRowHeight * STUB_ROWS;
+    const rects = getStubRects({
+      columns: stubColumns,
+      offset: SPACER_WIDTH,
+      selectionWidth: dataTableSelectionWidth,
+      rowHeight: estimatedRowHeight,
+    }).map(
+      ({ x, y, width, height, rx }) =>
+        `<rect x='${x}' y='${y}' width='${width}' height='${height}' rx='${rx}'/>`,
+    );
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${total}' height='${height}'><g fill='black'>${rects.join('')}</g></svg>`;
     return {
       '--panel-table-skeleton': `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
       '--panel-table-skeleton-size': `${total}px ${height}px`,
+      '--panel-table-skeleton-row': `${total}px ${estimatedRowHeight}px`,
     } as CSSProperties;
   }, [
     isVirtualized,
@@ -861,7 +865,24 @@ function PanelTableView<
         numOfColumns={dataTableColumns.length}
         loadingColumns={dataTableColumns}
         numOfRows={numOfRows}
-        emptyPlaceholder={emptyPlaceholder}
+        emptyPlaceholder={
+          <EmptyStateGhostRowsContext
+            value={
+              <GhostRows
+                offset={SPACER_WIDTH}
+                selectionWidth={dataTableSelectionWidth}
+                rowHeight={estimatedRowHeight}
+                columns={columns.map(({ id, numeric, hideLabel }) => ({
+                  width: dataTableColumnWidths.get(columnKey(id)) ?? 0,
+                  numeric,
+                  hideLabel,
+                }))}
+              />
+            }
+          >
+            {emptyPlaceholder}
+          </EmptyStateGhostRowsContext>
+        }
         hasLoadingLeadingCell
         areLoadingRowsHidden={areLoadingRowsHidden}
       >

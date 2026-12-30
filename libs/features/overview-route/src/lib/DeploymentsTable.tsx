@@ -243,7 +243,8 @@ function DeploymentServices({
 
 export function useDeploymentStageCounts() {
   const { overviewRefetchInterval } = useOverviewContext();
-  const isEnabled = usesStatsTables({ features: useFeatures() });
+  const { scope } = useRestateContext();
+  const isEnabled = usesStatsTables({ features: useFeatures() }) && !scope;
   const summary = useSummaryInvocationsV2(
     {
       view: 'deployments',
@@ -412,7 +413,6 @@ export function DeploymentsTable() {
         toolbarClassName="mt-0.5 h-9 rounded-xl border border-danger/90 bg-danger-subtle/90 pr-1 pl-3 shadow-none supports-[-moz-appearance:none]:bg-danger-subtle"
         emptyPlaceholder={
           <EmptyState
-            icon={IconName.Search}
             title="No matching deployments"
             description="Try adjusting your search."
           />

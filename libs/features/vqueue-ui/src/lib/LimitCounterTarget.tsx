@@ -5,6 +5,7 @@ import { tv } from '@restate/util-styles';
 import { LimitKey } from './LimitKey';
 import { limitTargetChips, type LimitTargetVariant } from './limitTarget';
 import { Scope } from './Scope';
+import { TargetDetails } from './TargetDetails';
 
 const styles = tv({
   slots: {
@@ -62,7 +63,7 @@ export function LimitCounterTarget({
   const limitKey = [l1, l2].filter(Boolean).join('/');
   const identity = [scope, limitKey].filter(Boolean).join('/');
   const chips = limitTargetChips[variant];
-  const resolvedShowIcon = showIcon ?? variant !== 'header';
+  const resolvedShowIcon = showIcon ?? variant === 'default';
   const atCapacity = usage != null && limit != null && usage >= limit;
   const resolvedShowChevron = showChevron ?? Boolean(href);
   const {
@@ -104,7 +105,15 @@ export function LimitCounterTarget({
 
   return (
     <TruncateWithTooltip
-      tooltipContent={identity}
+      tooltipContent={
+        <TargetDetails
+          items={[
+            { term: 'Scope', description: scope },
+            { term: 'Limit key', description: limitKey },
+          ]}
+        />
+      }
+      alwaysShow
       copyText={identity}
       hideCopy={variant !== 'table'}
       overflowVisible

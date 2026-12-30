@@ -141,9 +141,8 @@ describe('Chip', () => {
     );
     const group = container.querySelector('[data-chip-group]');
     expect(group?.className).toContain('@container/chips');
-    expect(group?.className).toContain('[&_[data-chip]]:[--chip-gap:8px]');
     expect(group?.className).toContain(
-      '@max-[11rem]/chips:[&_[data-chip]]:[--chip-gap:7px]',
+      '[&_[data-chip]]:[--chip-gap:clamp(5px,2.35cqi-1px,8px)]',
     );
     const [first, last] = container.querySelectorAll('[data-chip]');
     expect(first?.className).toContain('[--chip-pl:calc(var(--chip-gap)-2px)]');

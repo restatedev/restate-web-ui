@@ -167,6 +167,7 @@ export function HandlerSwitcher({
   tool,
   handlerKinds,
   serviceType,
+  scope,
   serviceKey,
   withTools = false,
   showMore = false,
@@ -177,6 +178,7 @@ export function HandlerSwitcher({
   tool?: InvocationToolKind;
   handlerKinds: Map<string, RestateHandlerKind | undefined>;
   serviceType?: RestateServiceType;
+  scope?: string;
   serviceKey?: string;
   withTools?: boolean;
   showMore?: boolean;
@@ -187,6 +189,7 @@ export function HandlerSwitcher({
   if (handler && contract.handlers.length + tools.length < 2) {
     return (
       <ServiceTarget
+        scope={scope}
         service={contract.name}
         serviceKey={serviceKey || undefined}
         handler={handler.name}
@@ -203,6 +206,7 @@ export function HandlerSwitcher({
   const others = contract.handlers.length - (handler ? 1 : 0);
   const switcher = (
     <ServiceTarget
+      scope={scope}
       service={contract.name}
       serviceKey={serviceKey || undefined}
       serviceType={serviceType}

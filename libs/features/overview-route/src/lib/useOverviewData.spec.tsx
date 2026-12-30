@@ -10,7 +10,18 @@ import { FeatureFlags } from '@restate/util-feature-flag';
 import { useOverviewData } from './useOverviewData';
 
 const api = vi.hoisted(() => ({
-  request: vi.fn<(path: string) => Promise<unknown>>(),
+  request: vi.fn<(path: string, body?: unknown) => Promise<unknown>>(),
+}));
+const context = vi.hoisted(() => ({
+  baseUrl: '',
+  scope: undefined as string | undefined,
+}));
+
+vi.mock('@restate/features-restate-context', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@restate/features-restate-context')
+  >()),
+  useRestateContext: () => context,
 }));
 
 vi.mock('@restate/data-access-admin-api', async (importOriginal) => ({
@@ -22,7 +33,7 @@ vi.mock('@restate/data-access-admin-api', async (importOriginal) => ({
     options?: { body?: unknown },
   ) => ({
     queryKey: [path, options],
-    queryFn: () => api.request(path),
+    queryFn: () => api.request(path, options?.body),
   }),
 }));
 
@@ -73,6 +84,7 @@ describe('useOverviewData', () => {
   });
 
   afterEach(() => {
+    context.scope = undefined;
     cleanup();
     client.clear();
   });
@@ -126,6 +138,30 @@ describe('useOverviewData', () => {
     expect(result.current.overviewRefetchInterval()).toBe(10_000);
     expect(getRenders()).toBeGreaterThan(before);
   });
+
+  it.each([undefined, 'acme.eu'])(
+    'asks for counts of scope %s',
+    async (scope) => {
+      context.scope = scope;
+      await renderOverviewData();
+      const [, body] =
+        api.request.mock.calls.find(
+          ([path]) => path === '/query/v2/invocations/summary',
+        ) ?? [];
+      expect((body as { filters?: unknown }).filters).toEqual(
+        scope
+          ? [
+              {
+                field: 'scope',
+                type: 'STRING',
+                operation: 'EQUALS',
+                value: scope,
+              },
+            ]
+          : undefined,
+      );
+    },
+  );
 
   it('shows new counts after a refresh', async () => {
     const { result } = await renderOverviewData();

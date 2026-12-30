@@ -552,6 +552,7 @@ function StateObjectIdentityTarget({
   serviceName: string;
   serviceType?: StateServiceType;
 }) {
+  const { scope } = useRestateContext();
   const identityScope = row.scope === undefined ? {} : { scope: row.scope };
 
   if (serviceType === 'workflow') {
@@ -565,6 +566,7 @@ function StateObjectIdentityTarget({
         density="tight"
         identity={identity}
         href={workflowRunHref(baseUrl, identity)}
+        showScope={row.scope !== scope}
         showService={false}
         containerClassName="max-w-full min-w-0"
       />
@@ -582,6 +584,7 @@ function StateObjectIdentityTarget({
         density="tight"
         identity={identity}
         href={virtualObjectInstanceHref(baseUrl, identity)}
+        showScope={row.scope !== scope}
         showService={false}
         containerClassName="max-w-full min-w-0"
       />

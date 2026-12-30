@@ -1,6 +1,7 @@
 export { JournalV2 } from './lib/JournalV2';
 export { Actions } from './lib/actions';
 export { InvocationActions } from './lib/actions';
+export { InvocationTabIcon } from './lib/InvocationTabIcon';
 export { InvocationDeploymentCell } from './lib/InvocationDeployment';
 export {
   InvocationId,

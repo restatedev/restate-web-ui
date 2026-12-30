@@ -534,6 +534,22 @@ function splitIdleDeployments(
   };
 }
 
+export function useListScopes(
+  options?: HookQueryOptions<'/query/scopes', 'get'>,
+) {
+  const enabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+  const queryOptions = adminApi('query', '/query/scopes', 'get', { baseUrl });
+
+  return useQuery({
+    ...queryOptions,
+    staleTime: 30_000,
+    refetchOnMount: true,
+    ...options,
+    enabled: options?.enabled !== false && enabled,
+  });
+}
+
 export function useListDrainedDeployments(
   options?: HookQueryOptions<'/query/deployments/drained', 'get'>,
   checkAllWaitingInvocations = false,
@@ -2800,10 +2816,12 @@ export type CompleteAwakeableVariables = { awakeableId: string } & (
   | { action: 'reject'; message: string }
 );
 
-export type SendInvocationSignalVariables = { signalName: string } & (
-  | ResolveVariables
-  | { action: 'reject'; message: string; code?: number }
-);
+export type SendInvocationSignalVariables = {
+  signalName: string;
+  journalSize?: number;
+} & (ResolveVariables | { action: 'reject'; message: string; code?: number });
+
+export class InvocationMovedOnError extends Error {}
 
 async function encodeResolveValue(value: string, encode?: EncodeValue) {
   return encode
@@ -2918,6 +2936,24 @@ export function useSendInvocationSignal(
       headers: { 'Content-Type': 'application/vnd.restate.error+json' },
     },
   );
+  const assertSameWait = async (journalSize?: number) => {
+    if (journalSize === undefined) {
+      return;
+    }
+    const invocation = await queryClient.fetchQuery({
+      ...adminApi('query', '/query/invocations/{invocationId}', 'get', {
+        baseUrl,
+        parameters: { path: { invocationId } },
+      }),
+      queryKey: [`/invocations/${invocationId}/signals`, 'same-wait'],
+      gcTime: 0,
+    });
+    if (invocation?.completed_at || invocation?.journal_size !== journalSize) {
+      throw new InvocationMovedOnError(
+        'The invocation has moved on in the meantime, so this may complete a later signal with the same name, or none.',
+      );
+    }
+  };
 
   return useMutation({
     mutationKey: [`/invocations/${invocationId}/signals`],
@@ -2942,6 +2978,7 @@ export function useSendInvocationSignal(
             `The failure code must be a whole number between 0 and ${MAX_FAILURE_CODE}.`,
           );
         }
+        await assertSameWait(variables.journalSize);
         await rejectSignal.mutationFn(
           {
             parameters,
@@ -2952,17 +2989,18 @@ export function useSendInvocationSignal(
         return;
       }
 
+      const body = await encodeResolveValue(variables.value, encode);
+      await assertSameWait(variables.journalSize);
       await resolveSignal.mutationFn(
-        {
-          parameters,
-          body: await encodeResolveValue(variables.value, encode),
-        },
+        { parameters, body },
         { client: queryClient, meta: resolveSignal.meta },
       );
     },
     ...options,
     onSettled(data, error, variables, onMutateResult, context) {
-      void refreshAfterInvocationAction(queryClient, { isAccepted: true });
+      if (!(error instanceof InvocationMovedOnError)) {
+        void refreshAfterInvocationAction(queryClient, { isAccepted: true });
+      }
       return options?.onSettled?.(
         data,
         error,

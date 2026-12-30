@@ -106,6 +106,16 @@ describe('blocking counter navigation', () => {
       ['limitKey', 'EQUALS', 'payments/priority'],
     ]);
   });
+
+  it('adds no rule filter for a counter without a rule', () => {
+    const href = limitCountersForIdentityHref('/ui', { scope: 'tenant-a' });
+    const url = new URL(href, 'https://example.com');
+
+    expect(url.searchParams.has('rule')).toBe(false);
+    expect(
+      readFilterClauses(url.searchParams, LIMIT_COUNTER_FILTER_SCHEMA),
+    ).toHaveLength(1);
+  });
 });
 
 function readFilters(identity: { scope: string; l1?: string; l2?: string }) {
@@ -120,3 +130,19 @@ function readVQueueFilters(href: string) {
     (clause) => [clause.id, clause.value.operation, clause.value.value],
   );
 }
+
+describe('links out of the scope of the page', () => {
+  it.each([
+    ['acme', '/ui/scopes/acme'],
+    ['globex', '/ui'],
+  ])('%s: %s', (scope, base) => {
+    const path = (href: string) =>
+      new URL(href, 'https://example.com').pathname;
+    expect(path(vqueuesForLimitCounterHref('/ui/scopes/acme', { scope }))).toBe(
+      `${base}/flow-control/vqueues`,
+    );
+    expect(
+      path(limitCountersForIdentityHref('/ui/scopes/acme', { scope })),
+    ).toBe(`${base}/flow-control/counters`);
+  });
+});

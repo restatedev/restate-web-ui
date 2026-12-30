@@ -5,48 +5,6 @@ import { Icon, IconName } from '@restate/ui-icons';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 
-const countStyles = tv({
-  base: 'min-w-5 shrink-0 rounded border px-1 text-right text-2xs leading-4 font-medium tabular-nums',
-  variants: {
-    tone: {
-      neutral: 'border-transparent text-muted',
-      empty: 'border-transparent font-normal text-subtle',
-      warning: 'border-warning-strong/20 bg-warning-subtle text-warning-strong',
-      danger: 'border-danger-strong/10 bg-danger-subtle text-danger-strong',
-    },
-    isLoading: {
-      true: 'animate-pulse border-transparent bg-emphasis text-transparent',
-    },
-  },
-  defaultVariants: { tone: 'neutral' },
-});
-
-export type RailCountTone = 'neutral' | 'empty' | 'warning' | 'danger';
-
-export interface RailCountProps {
-  value?: string;
-  tone?: RailCountTone;
-  isLoading?: boolean;
-  placeholder?: string;
-}
-
-export function RailCount({
-  value,
-  tone,
-  isLoading,
-  placeholder,
-}: RailCountProps) {
-  if (isLoading) {
-    return (
-      <span aria-hidden className={countStyles({ isLoading })}>
-        {placeholder ?? value ?? '000'}
-      </span>
-    );
-  }
-  if (value === undefined) return null;
-  return <span className={countStyles({ tone })}>{value}</span>;
-}
-
 export interface RailInfoButtonProps {
   info: string;
   label?: string;
