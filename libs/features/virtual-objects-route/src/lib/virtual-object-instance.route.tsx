@@ -7,7 +7,6 @@ import {
 } from '@restate/data-access-admin-api-hooks';
 import {
   formatVirtualObjectInstanceIdentity,
-  virtualObjectScopeFromSearch,
   type VirtualObjectInstanceIdentity,
 } from '@restate/features-virtual-object-instance';
 import { ServiceTarget } from '@restate/features-service-target';
@@ -21,6 +20,7 @@ import { Header } from '@restate/ui-header';
 import { IconName } from '@restate/ui-icons';
 import { PageTitle } from '@restate/ui-layout';
 import { RestateError } from '@restate/util-errors';
+import { getObjectScope } from '@restate/util-scope';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router';
@@ -48,7 +48,7 @@ function Component() {
   }>();
   const [searchParams] = useSearchParams();
   const { baseUrl, scope: pickedScope } = useRestateContext();
-  const scope = virtualObjectScopeFromSearch(searchParams);
+  const scope = getObjectScope(baseUrl, searchParams);
   const tab = virtualObjectInstanceTabFromSearch(searchParams);
   const identity = useMemo<VirtualObjectInstanceIdentity>(
     () => ({

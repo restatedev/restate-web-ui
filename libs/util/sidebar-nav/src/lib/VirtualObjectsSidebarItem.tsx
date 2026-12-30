@@ -9,9 +9,9 @@ import { HoverTooltip, TruncateMiddle } from '@restate/ui-tooltip';
 import {
   formatVirtualObjectInstanceIdentity,
   virtualObjectInstanceHref,
-  virtualObjectScopeFromSearch,
   type VirtualObjectInstanceIdentity,
 } from '@restate/features-virtual-object-instance';
+import { getObjectScope } from '@restate/util-scope';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router';
 
@@ -51,17 +51,17 @@ export function useRecentVirtualObjectInstance(baseUrl = '') {
 }
 
 function currentVirtualObjectInstance(
-  path: string,
+  baseUrl: string,
   pathname: string,
   search: string | URLSearchParams,
 ): VirtualObjectInstanceIdentity | undefined {
-  const prefix = `${path}/`;
+  const prefix = `${baseUrl}/virtual-objects/`;
   if (!pathname.startsWith(prefix)) return undefined;
 
   const segments = pathname.slice(prefix.length).split('/');
   if (segments.length !== 2 || !segments[0] || !segments[1]) return undefined;
 
-  const scope = virtualObjectScopeFromSearch(search);
+  const scope = getObjectScope(baseUrl, search);
 
   return {
     service: decodeURIComponent(segments[0]),
@@ -107,8 +107,8 @@ export function VirtualObjectsSidebarItem({
   const location = useLocation();
   const current = useMemo(
     () =>
-      currentVirtualObjectInstance(path, location.pathname, location.search),
-    [location.pathname, location.search, path],
+      currentVirtualObjectInstance(baseUrl, location.pathname, location.search),
+    [baseUrl, location.pathname, location.search],
   );
   const recent = useRecentVirtualObjectInstance(baseUrl);
 
@@ -126,7 +126,7 @@ export function VirtualObjectsSidebarItem({
           ),
           match: ((sidebarLocation: SidebarLocation) => {
             const candidate = currentVirtualObjectInstance(
-              path,
+              baseUrl,
               sidebarLocation.pathname,
               sidebarLocation.searchParams,
             );

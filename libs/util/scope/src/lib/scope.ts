@@ -6,6 +6,7 @@ const LISTS_WITH_DETAILS = [
   '/workflows',
   '/flow-control/vqueues',
 ];
+const PAGE_OF_ONE_KEY = /^\/(virtual-objects|workflows)\//;
 const PAGES_OF_A_SCOPE = [
   ...LISTS_WITH_DETAILS,
   '/overview',
@@ -31,6 +32,16 @@ export function splitScopedBaseUrl(baseUrl: string): {
   return match?.[2]
     ? { baseUrl: match[1] ?? '', scope: decodeURIComponent(match[2]) }
     : { baseUrl };
+}
+
+export function getObjectScope(
+  baseUrl: string,
+  search: string | URLSearchParams,
+) {
+  return (
+    new URLSearchParams(search).get('scope') ??
+    splitScopedBaseUrl(baseUrl).scope
+  );
 }
 
 export function toScopeFilters(scope?: string) {
@@ -93,6 +104,10 @@ export function getScopeLocation({
   const list = keepsPage ? undefined : getListOfPage(baseUrl, pathname);
   const params = new URLSearchParams(list ? undefined : search);
   params.delete('filter_scope');
+  const objectScope = getObjectScope(baseUrl, params);
+  if (!list && objectScope !== undefined && PAGE_OF_ONE_KEY.test(page)) {
+    params.set('scope', objectScope);
+  }
   return {
     pathname: `${scopedBaseUrl(splitScopedBaseUrl(baseUrl).baseUrl, scope)}${list ?? page}`,
     search: params.toString(),

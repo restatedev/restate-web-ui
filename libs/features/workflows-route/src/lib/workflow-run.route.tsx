@@ -8,7 +8,6 @@ import { ServiceTarget } from '@restate/features-service-target';
 import { StateStatsCard } from '@restate/features-state-object-route';
 import {
   formatWorkflowRunIdentity,
-  workflowScopeFromSearch,
   type WorkflowRunIdentity,
 } from '@restate/features-workflow-run';
 import { Actions, InvocationTabIcon } from '@restate/features-invocation-route';
@@ -19,6 +18,7 @@ import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner, QueryErrorNotice } from '@restate/ui-error';
 import { IconName } from '@restate/ui-icons';
 import { PageTitle } from '@restate/ui-layout';
+import { getObjectScope } from '@restate/util-scope';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router';
@@ -35,8 +35,8 @@ function Component() {
     workflowId: string;
   }>();
   const [searchParams] = useSearchParams();
-  const scope = workflowScopeFromSearch(searchParams);
-  const { scope: pickedScope } = useRestateContext();
+  const { baseUrl, scope: pickedScope } = useRestateContext();
+  const scope = getObjectScope(baseUrl, searchParams);
   const tab = workflowRunTabFromSearch(searchParams);
   const identity = useMemo<WorkflowRunIdentity>(
     () => ({

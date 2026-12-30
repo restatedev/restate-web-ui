@@ -1,4 +1,5 @@
 export {
+  getObjectScope,
   getScopeLocation,
   isPageOfOneScope,
   isScopeName,

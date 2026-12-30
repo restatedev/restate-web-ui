@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getObjectScope,
   getScopeLocation,
   isScopeName,
   leaveOtherScope,
@@ -38,6 +39,20 @@ describe('leaveOtherScope', () => {
     [`${CLOUD}/scopes/acme.eu`, undefined, CLOUD],
   ])('%j for %j: %j', (baseUrl, scope, expected) => {
     expect(leaveOtherScope(baseUrl, scope)).toBe(expected);
+  });
+});
+
+describe('getObjectScope', () => {
+  it.each([
+    [`${CLOUD}/scopes/acme.eu`, '', 'acme.eu'],
+    ['/scopes/acme.eu', '?tab=state', 'acme.eu'],
+    ['/scopes/acme.eu', '?scope=globex', 'globex'],
+    ['/scopes/acme.eu', '?scope=', ''],
+    ['', '?scope=acme.eu', 'acme.eu'],
+    ['', '?tab=state', undefined],
+  ])('%j with %j: %j', (baseUrl, search, expected) => {
+    expect(getObjectScope(baseUrl, search)).toBe(expected);
+    expect(getObjectScope(baseUrl, new URLSearchParams(search))).toBe(expected);
   });
 });
 
@@ -109,6 +124,20 @@ describe('getScopeLocation', () => {
         ...target,
       }),
     ).toEqual({ pathname: `${expected}${page}`, search: 'scope=acme.eu' });
+  });
+
+  it.each([
+    ['/virtual-objects/acme.Cart/cart.1', 'tab=state&scope=acme.eu'],
+    ['/workflows/acme.Signup/run.1', 'tab=state&scope=acme.eu'],
+    ['/invocations/inv_1', 'tab=state'],
+  ])('keeps the scope of a path-only address: %s', (pathname, search) => {
+    expect(
+      getScopeLocation({
+        baseUrl: '/scopes/acme.eu',
+        pathname: `/scopes/acme.eu${pathname}`,
+        search: '?tab=state',
+      }),
+    ).toEqual({ pathname, search });
   });
 });
 

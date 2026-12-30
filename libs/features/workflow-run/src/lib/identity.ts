@@ -20,18 +20,6 @@ export function workflowRunHref(
   return `${pathname}?${searchParams}`;
 }
 
-export function workflowScopeFromSearch(
-  search: string | URLSearchParams,
-): string | undefined {
-  const searchParams =
-    typeof search === 'string'
-      ? new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
-      : search;
-  return searchParams.has(WORKFLOW_SCOPE_QUERY_PARAM)
-    ? String(searchParams.get(WORKFLOW_SCOPE_QUERY_PARAM))
-    : undefined;
-}
-
 export function formatWorkflowRunIdentity({
   service,
   id,
