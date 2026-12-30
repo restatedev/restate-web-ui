@@ -217,6 +217,27 @@ describe('PanelTable', () => {
     ]);
   });
 
+  it('draws loading bars in columns without a label, but not under a button', () => {
+    render(
+      <PanelTable
+        aria-label="Result"
+        columns={[
+          { id: 'value', name: 'Loading', hideLabel: true, isRowHeader: true },
+          { id: 'actions', name: 'Actions', hideLabel: true, width: 40 },
+        ]}
+        items={[]}
+        isLoading
+        numOfRows={1}
+        renderCell={() => <Cell />}
+      />,
+    );
+
+    const table = screen.getByRole('grid', { name: 'Result' });
+    expect(table.querySelectorAll('tbody [style*="animation"]')).toHaveLength(
+      1,
+    );
+  });
+
   it('searches row headers returned by a cell component', () => {
     function NameCell({ label }: { label: string }) {
       return <Cell>{label}</Cell>;

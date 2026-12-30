@@ -23,7 +23,10 @@ const loadingCellStyles = tv({
 
 export interface LoadingRowsProps {
   numOfColumns: number;
-  loadingColumns?: readonly Pick<PanelTableColumn, 'numeric' | 'hideLabel'>[];
+  loadingColumns?: readonly Pick<
+    PanelTableColumn,
+    'numeric' | 'hideLabel' | 'width'
+  >[];
   numOfRows?: number;
   hasLoadingLeadingCell?: boolean;
   areLoadingRowsHidden?: boolean;
@@ -53,7 +56,9 @@ export function LoadingRows({
                   numeric: loadingColumns?.[i]?.numeric,
                 })}
               >
-                {!loadingColumns?.[i]?.hideLabel && (
+                {!(
+                  loadingColumns?.[i]?.hideLabel && loadingColumns[i].width
+                ) && (
                   <Skeleton
                     shape="block"
                     style={{
