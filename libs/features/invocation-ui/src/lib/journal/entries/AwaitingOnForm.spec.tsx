@@ -5,10 +5,10 @@ import type {
 } from '@restate/data-access-admin-api-spec';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { useState, type PropsWithChildren } from 'react';
+import { useState, type PropsWithChildren, type ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { Status } from '../../Status';
-import { AwaitingOnEntries } from './AwaitingOn';
+import { AwaitingOn, AwaitingOnEntries } from './AwaitingOn';
 
 const sent = vi.hoisted(() => vi.fn());
 
@@ -78,28 +78,34 @@ const invocation = {
   },
 } as NonNullable<Parameters<typeof AwaitingOnEntries>[0]['invocation']>;
 
-function renderEntries(initialFuture: unknown) {
-  let setFuture: (future: unknown) => void = () => undefined;
-  function Entries() {
-    const [future, set] = useState(initialFuture);
-    setFuture = set;
-    return (
-      <AwaitingOnEntries
-        future={future as InvocationFuture}
-        invocation={invocation}
-        isPending
-      />
-    );
+function renderWithUpdates(
+  initialValue: unknown,
+  children: (value: unknown) => ReactNode,
+) {
+  let setValue: (value: unknown) => void = () => undefined;
+  function Content() {
+    const [value, set] = useState(initialValue);
+    setValue = set;
+    return children(value);
   }
   render(
     <QueryClientProvider client={new QueryClient()}>
       <RouterProvider
-        router={createMemoryRouter([{ path: '/', element: <Entries /> }])}
+        router={createMemoryRouter([{ path: '/', element: <Content /> }])}
       />
     </QueryClientProvider>,
   );
-  return (future: unknown) => act(() => setFuture(future));
+  return (value: unknown) => act(() => setValue(value));
 }
+
+const renderEntries = (initialFuture: unknown) =>
+  renderWithUpdates(initialFuture, (future) => (
+    <AwaitingOnEntries
+      future={future as InvocationFuture}
+      invocation={invocation}
+      isPending
+    />
+  ));
 
 function openForm(row: number, message: string) {
   const button = screen.getAllByRole('button', { name: 'Complete…' })[row];
@@ -252,23 +258,11 @@ describe('a form opened from the status', () => {
   });
 
   function renderStatus(initialInvocation: unknown) {
-    let setInvocation: (invocation: unknown) => void = () => undefined;
-    function InvocationStatus() {
-      const [value, set] = useState(initialInvocation);
-      setInvocation = set;
-      return <Status invocation={value as Invocation} timeline={false} />;
-    }
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <RouterProvider
-          router={createMemoryRouter([
-            { path: '/', element: <InvocationStatus /> },
-          ])}
-        />
-      </QueryClientProvider>,
-    );
+    const update = renderWithUpdates(initialInvocation, (value) => (
+      <Status invocation={value as Invocation} timeline={false} />
+    ));
     fireEvent.click(screen.getByRole('button', { name: /awaiting 1 entry/ }));
-    return (value: unknown) => act(() => setInvocation(value));
+    return update;
   }
 
   it('keeps its text when the invocation suspends', () => {
@@ -288,4 +282,21 @@ describe('a form opened from the status', () => {
 
     expect(screen.queryByDisplayValue('mine')).toBeNull();
   });
+});
+
+it('closes a form opened from the Lifecycle when the page shows another invocation', () => {
+  const update = renderWithUpdates('inv_1', (id) => (
+    <AwaitingOn
+      future={all(awakeable(17)) as InvocationFuture}
+      invocationId={String(id)}
+      invocation={{ ...invocation, id: String(id) }}
+      isPending
+    />
+  ));
+  fireEvent.click(screen.getByRole('button', { name: /awaiting 1 entry/ }));
+  openForm(0, 'mine');
+
+  update('inv_2');
+
+  expect(screen.queryByDisplayValue('mine')).toBeNull();
 });

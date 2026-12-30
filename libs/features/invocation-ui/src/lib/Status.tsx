@@ -397,7 +397,6 @@ export function Status({
             )}
             {(status === 'running' || status === 'suspended') && (
               <AwaitingOn
-                key={invocation.id}
                 future={awaitedFuture}
                 invocationId={invocation.id}
                 state={status}

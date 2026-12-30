@@ -452,7 +452,7 @@ export function AwaitingOn({
   const isShort = (isCompact || isFit) && isPending;
   const fit = statusFitStyles();
   return (
-    <Popover>
+    <Popover key={invocationId}>
       <PopoverTrigger>
         <Button
           variant="secondary"
