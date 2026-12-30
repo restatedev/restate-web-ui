@@ -379,10 +379,9 @@ function Component() {
     enabled: Boolean(vqueueId),
   });
   const data = snapshot.data;
-  const isOutsidePickedScope =
-    pickedScope !== undefined &&
-    data !== undefined &&
-    data.identity.scope !== pickedScope;
+  const isOutsidePickedScope = Boolean(
+    pickedScope && data && data.identity.scope !== pickedScope,
+  );
   const selectedStageCount = displayedVqueueStageCount(
     data?.counts[stage],
     entries.data?.stage === stage ? entries.data.rows.length : undefined,

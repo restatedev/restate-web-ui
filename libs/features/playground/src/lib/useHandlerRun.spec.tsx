@@ -11,12 +11,10 @@ vi.mock('./usePlaygroundFetcher', () => ({
   usePlaygroundFetcher: () => fetch,
 }));
 
-const contract = parseServiceContract({
-  openapi: '3.1.0',
-  info: { title: 'acme.Greeter', version: '1' },
-  paths: {
-    '/restate/send/acme.Greeter/greet': { post: { responses: {} } },
-    '/restate/scope/{scope}/send/acme.Greeter/greet': {
+function handlerPaths(handler: string) {
+  return {
+    [`/restate/send/acme.Greeter/${handler}`]: { post: { responses: {} } },
+    [`/restate/scope/{scope}/send/acme.Greeter/${handler}`]: {
       parameters: [
         {
           name: 'scope',
@@ -32,14 +30,22 @@ const contract = parseServiceContract({
       ],
       post: { responses: {} },
     },
-  },
+  };
+}
+
+const contract = parseServiceContract({
+  openapi: '3.1.0',
+  info: { title: 'acme.Greeter', version: '1' },
+  paths: { ...handlerPaths('greet'), ...handlerPaths('wave') },
 });
 
-function openForm(ingressUrl: string, scope?: string) {
+function openForm(ingressUrl: string, scope?: string, name = 'greet') {
   context.scope = scope;
-  const handler = contract.handlers[0];
+  const handler = contract.handlers.find(
+    (candidate) => candidate.name === name,
+  );
   if (!handler) {
-    throw new Error('The contract has no handlers');
+    throw new Error(`The contract has no handler ${name}`);
   }
   const { result } = renderHook(() =>
     useHandlerRun({
@@ -97,6 +103,14 @@ describe('useHandlerRun', () => {
       SCOPED('acme.asia'),
     );
     expect(openForm('http://third').path()).toBe(UNSCOPED);
+  });
+
+  it('keeps the picked scope for the other handlers of the service', () => {
+    openForm('http://fifth', 'acme.eu').fill('scope', 'acme.us');
+
+    const other = openForm('http://fifth', 'acme.eu', 'wave');
+    expect(other.path()).toBe('/restate/scope/acme.eu/send/acme.Greeter/wave');
+    expect(other.result.current.changedOptions).toBe(0);
   });
 
   it('counts a remembered limit key as a change', () => {

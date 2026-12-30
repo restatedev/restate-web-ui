@@ -25,14 +25,14 @@ export function initialParameterValue(
   parameter: ContractParameter,
   pickedScope?: string,
 ) {
+  if (parameter.role === 'scope' && pickedScope) {
+    return pickedScope;
+  }
   const shared = parameter.role
     ? sharedRoleValue(memoryKey, parameter.role)
     : undefined;
   if (shared) {
     return shared;
-  }
-  if (parameter.role === 'scope' && pickedScope) {
-    return pickedScope;
   }
   if (parameter.required && parameter.example !== undefined) {
     return String(parameter.example);
