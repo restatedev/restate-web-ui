@@ -40,6 +40,7 @@ import { EmptyState } from '@restate/ui-empty-state';
 import { QueryErrorNotice } from '@restate/ui-error';
 import { Header } from '@restate/ui-header';
 import { Icon, IconName } from '@restate/ui-icons';
+import { PageTitle } from '@restate/ui-layout';
 import { Spinner, Skeleton } from '@restate/ui-loading';
 import type {
   QueryClauseSchema,
@@ -439,6 +440,14 @@ function Component() {
             replace
           />
         )}
+        <PageTitle
+          name={[data?.identity.service, data?.identity.objectKey]
+            .filter(Boolean)
+            .join('/')}
+          scope={data?.identity.scope}
+          kind="VQueue"
+          id={vqueueId}
+        />
         <h1 className="sr-only">VQueue {vqueueId}</h1>
         <VQueueHeader data={data} trail={<Breadcrumbs />} />
         <QueryErrorNotice

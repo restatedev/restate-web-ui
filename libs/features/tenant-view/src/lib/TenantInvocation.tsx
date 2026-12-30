@@ -16,10 +16,12 @@ import {
 import { ContentPanel, ContentPanelBody } from '@restate/ui-content-panel';
 import { ErrorBanner } from '@restate/ui-error';
 import { CardGrid } from '@restate/ui-card';
+import { PageTitle } from '@restate/ui-layout';
 import {
   InvocationLifecycleCard,
   Actions,
   InvocationActions,
+  InvocationTabIcon,
   JournalV2,
 } from '@restate/features-invocation-route';
 import {
@@ -43,6 +45,7 @@ export function TenantInvocation({
       <BreadcrumbsProvider patternPrefix={baseUrl.replace(/\/$/, '')}>
         <TenantInvocationContent
           key={`${scope}:${invocationId}`}
+          scope={scope}
           invocationId={invocationId}
         />
         <InvocationActions />
@@ -51,7 +54,10 @@ export function TenantInvocation({
   );
 }
 
-function TenantInvocationContent({ invocationId }: { invocationId: string }) {
+function TenantInvocationContent({
+  scope,
+  invocationId,
+}: TenantInvocationProps) {
   const { data, isPending, error, dataUpdatedAt } =
     useGetInvocationJournalWithInvocationV2(
       invocationId,
@@ -68,6 +74,13 @@ function TenantInvocationContent({ invocationId }: { invocationId: string }) {
   return (
     <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        <PageTitle
+          name={data?.target}
+          scope={scope}
+          kind="Invocation"
+          id={invocationId}
+        />
+        <InvocationTabIcon invocation={data} dataUpdatedAt={dataUpdatedAt} />
         <h1 className="sr-only">Invocation {invocationId}</h1>
         <InvocationStatusHeader
           mobileSticky="trail"

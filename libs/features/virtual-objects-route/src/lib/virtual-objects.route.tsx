@@ -1,13 +1,14 @@
 import { StateMovedNotice } from '@restate/features-state-object-route';
 import { ContentPanel } from '@restate/ui-content-panel';
 import { IconName } from '@restate/ui-icons';
-import { ListPageHeader } from '@restate/ui-layout';
+import { ListPageHeader, PageTitle } from '@restate/ui-layout';
 import { Link } from '@restate/ui-link';
 import { VirtualObjectInstances } from './VirtualObjectInstances';
 
 function Component() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      <PageTitle name="Virtual Objects" />
       <ListPageHeader icon={IconName.VirtualObject} title="Virtual Objects">
         Stateful entities, one per key, updated by one invocation at a time.{' '}
         <Link

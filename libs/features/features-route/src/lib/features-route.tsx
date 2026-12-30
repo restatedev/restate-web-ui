@@ -14,6 +14,7 @@ import {
 } from '@restate/util-feature-flag';
 import { Switch } from '@restate/ui-form-field';
 import { Icon, IconName } from '@restate/ui-icons';
+import { PageTitle } from '@restate/ui-layout';
 import { Heading } from '@restate/ui-heading';
 import { SegmentedControl } from '@restate/ui-tabs';
 
@@ -100,6 +101,7 @@ function QueryEngineRow() {
 function Component() {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col px-4 py-2 sm:px-6">
+      <PageTitle name="Features" />
       <div className="mb-5 flex items-center gap-3">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border bg-surface shadow-xs">
           <Icon name={IconName.Sparkles} size="lg" tone="muted" />

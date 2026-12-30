@@ -13,8 +13,10 @@ import { InvocationDeploymentCard } from './InvocationDeploymentCard';
 import { InvocationChainCard } from './InvocationChainCard';
 import { InvocationDetailsCard } from './InvocationDetailsCard';
 import { InvocationFlowControlCard } from './InvocationFlowControlCard';
+import { InvocationTabIcon } from './InvocationTabIcon';
 import { Link } from '@restate/ui-link';
 import { Icon, IconName } from '@restate/ui-icons';
+import { PageTitle } from '@restate/ui-layout';
 import { Section } from '@restate/ui-section';
 import { Actions } from './actions';
 import { hasRemovedJournal } from './JournalRemovedMessage';
@@ -165,12 +167,27 @@ function Component() {
   const { OnboardingGuide, scope: pickedScope } = useRestateContext();
 
   if (loadError) {
-    return <InvocationUnavailable id={id} error={loadError} />;
+    return (
+      <>
+        <PageTitle kind="Invocation" id={id} />
+        <InvocationUnavailable id={id} error={loadError} />
+      </>
+    );
   }
 
   return (
     <SnapshotTimeProvider lastSnapshot={dataUpdatedAt}>
       <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        <PageTitle
+          name={journalAndInvocationData?.target}
+          scope={journalAndInvocationData?.scope}
+          kind="Invocation"
+          id={id}
+        />
+        <InvocationTabIcon
+          invocation={journalAndInvocationData}
+          dataUpdatedAt={dataUpdatedAt}
+        />
         <h1 className="sr-only">Invocation {id}</h1>
         <InvocationStatusHeader
           mobileSticky="trail"

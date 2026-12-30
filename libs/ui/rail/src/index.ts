@@ -7,6 +7,11 @@ export {
   type RailProps,
 } from './lib/Rail';
 export {
+  RailCount,
+  type RailCountProps,
+  type RailCountTone,
+} from './lib/RailCount';
+export {
   RailNav,
   RailNavPicker,
   type RailNavGroup,
@@ -27,12 +32,9 @@ export {
 } from './lib/RailSearch';
 export {
   RailCheckRow,
-  RailCount,
   RailInfoButton,
   RailSection,
   type RailCheckRowProps,
-  type RailCountProps,
-  type RailCountTone,
   type RailInfoButtonProps,
   type RailSectionProps,
 } from './lib/RailSection';

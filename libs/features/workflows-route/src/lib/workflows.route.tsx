@@ -1,13 +1,14 @@
 import { StateMovedNotice } from '@restate/features-state-object-route';
 import { ContentPanel } from '@restate/ui-content-panel';
 import { IconName } from '@restate/ui-icons';
-import { ListPageHeader } from '@restate/ui-layout';
+import { ListPageHeader, PageTitle } from '@restate/ui-layout';
 import { Link } from '@restate/ui-link';
 import { WorkflowRuns } from './WorkflowRuns';
 
 function Component() {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      <PageTitle name="Workflows" />
       <ListPageHeader icon={IconName.Workflow} title="Workflows">
         Multi-step processes that keep their progress, one per workflow ID.{' '}
         <Link

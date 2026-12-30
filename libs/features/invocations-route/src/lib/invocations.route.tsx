@@ -45,7 +45,7 @@ import { useSubmitShortcut } from '@restate/ui-keyboard';
 import { RelativeDate } from '@restate/ui-tooltip';
 import { formatNumber, formatPlurals } from '@restate/util-intl';
 import { tv } from '@restate/util-styles';
-import { ListPageHeader } from '@restate/ui-layout';
+import { ListPageHeader, PageTitle } from '@restate/ui-layout';
 import { EmptyState } from '@restate/ui-empty-state';
 import { ErrorBanner } from '@restate/ui-error';
 import {
@@ -980,6 +980,7 @@ function Component() {
   return (
     <SnapshotTimeProvider lastSnapshot={dataUpdate}>
       <div className="relative flex min-h-0 flex-1 flex-col">
+        <PageTitle name="Invocations" />
         <ListPageHeader icon={IconName.Invocation} title="Invocations">
           Track requests to your handlers and inspect their journals.{' '}
           <Link

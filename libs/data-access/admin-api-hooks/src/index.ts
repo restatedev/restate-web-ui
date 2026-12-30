@@ -4,6 +4,7 @@ export {
   type InvocationStatusCheckData,
   type InvocationStatusCheckFailure,
 } from './lib/invocationStatusCheck';
+export { isInvocationNotFound } from './lib/invocationAncestors';
 export * from './lib/invocationV2Hooks';
 export * from './lib/invocationSummaryBreakdowns';
 export * from './lib/invocationV2Status';
