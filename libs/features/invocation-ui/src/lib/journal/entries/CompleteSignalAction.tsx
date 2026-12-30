@@ -15,6 +15,7 @@ interface CompleteSignalProps {
   signalName: string;
   invocationId: string;
   journalSize?: number;
+  hasArrived?: boolean;
 }
 
 export function CompleteSignalAction(props: CompleteSignalProps) {
@@ -29,11 +30,17 @@ function CompleteSignalForm({
   signalName,
   invocationId,
   journalSize,
+  hasArrived,
 }: CompleteSignalProps) {
   const { close } = useDialog();
   const { encode } = useCodecRuntime();
   const [sizeWhenOpened] = useState(journalSize);
-  const [warning, setWarning] = useState<string>();
+  const [movedOnWarning, setMovedOnWarning] = useState<string>();
+  const warning =
+    movedOnWarning ??
+    (hasArrived
+      ? 'This signal has already arrived, so another one may complete a later wait for the same name.'
+      : undefined);
   const mutation = useSendInvocationSignal(invocationId, {
     encode,
     onSuccess(_data, variables) {
@@ -42,7 +49,7 @@ function CompleteSignalForm({
     },
     onError(error) {
       if (error instanceof InvocationMovedOnError) {
-        setWarning(error.message);
+        setMovedOnWarning(error.message);
       }
     },
   });

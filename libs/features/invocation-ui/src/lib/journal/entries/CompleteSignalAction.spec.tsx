@@ -1,6 +1,7 @@
 import type {
   Invocation,
   InvocationFuture,
+  JournalEntryV2,
 } from '@restate/data-access-admin-api-spec';
 import { AdminBaseURLProvider } from '@restate/data-access-admin-api';
 import { setQueryClient } from '@restate/util-react-query';
@@ -19,7 +20,12 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { Status } from '../../Status';
 import { CompleteSignalAction } from './CompleteSignalAction';
 
-const server = { journalSize: 1, completedAt: undefined as string | undefined };
+const server = {
+  journalSize: 1,
+  completedAt: undefined as string | undefined,
+  entries: [] as JournalEntryV2[],
+  awaited: {} as Partial<Invocation>,
+};
 
 vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   ...(await importOriginal<
@@ -27,7 +33,12 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   >()),
   useWarmInvocationStatusDetails: vi.fn(),
   useGetCachedInvocationJournalWithInvocationV2: (id: string) => ({
-    data: { id, journal_size: server.journalSize, journal: { entries: [] } },
+    data: {
+      id,
+      journal_size: server.journalSize,
+      ...server.awaited,
+      journal: { entries: server.entries },
+    },
   }),
 }));
 
@@ -76,14 +87,28 @@ async function answer(request: Request) {
   });
 }
 
+const approve = { Single: { SignalName: 'approve' } } as InvocationFuture;
+const suspended = {
+  status: 'suspended',
+  suspended_waiting_future_json: approve,
+} as Partial<Invocation>;
+const running = {
+  status: 'running',
+  last_awaiting_on_future_json: approve,
+} as Partial<Invocation>;
+
 const rowInvocation = {
   id: 'inv_1',
-  status: 'suspended',
   journal_size: 1,
-  suspended_waiting_future_json: {
-    Single: { SignalName: 'approve' },
-  } as InvocationFuture,
+  ...suspended,
 } as Invocation;
+
+const command = (type: string) =>
+  ({ category: 'command', type }) as JournalEntryV2;
+const notification = (type: string) =>
+  ({ category: 'notification', type }) as JournalEntryV2;
+const signal = (signalName: string, isPending = false) =>
+  ({ ...notification('Signal'), signalName, isPending }) as JournalEntryV2;
 
 const row = <Status invocation={rowInvocation} timeline={false} />;
 
@@ -99,8 +124,27 @@ function renderPage(element: ReactElement) {
   );
 }
 
-function openRowForm() {
-  renderPage(row);
+function openAwaitedForm(
+  awaited: Partial<Invocation>,
+  entries: JournalEntryV2[],
+) {
+  Object.assign(server, { journalSize: entries.length, entries, awaited });
+  openRowForm(
+    <Status
+      invocation={
+        {
+          id: 'inv_1',
+          journal_size: entries.length,
+          ...awaited,
+        } as Invocation
+      }
+      timeline={false}
+    />,
+  );
+}
+
+function openRowForm(element = row) {
+  renderPage(element);
   fireEvent.click(screen.getByRole('button', { name: /awaiting 1 entry/ }));
   openForm();
 }
@@ -125,7 +169,12 @@ function submit(name: string) {
 describe('a signal form', () => {
   beforeEach(() => {
     sent.mockClear();
-    Object.assign(server, { journalSize: 1, completedAt: undefined });
+    Object.assign(server, {
+      journalSize: 1,
+      completedAt: undefined,
+      entries: [],
+      awaited: {},
+    });
     vi.stubGlobal('fetch', vi.fn(answer));
   });
 
@@ -216,5 +265,69 @@ describe('a signal form', () => {
 
     expect(await screen.findByText(/has moved on/)).toBeTruthy();
     expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('warns that the signal has already arrived while the server still lists it', async () => {
+    openAwaitedForm(running, [command('Input'), signal('approve')]);
+
+    expect(screen.getByText(/has already arrived/)).toBeTruthy();
+    submit('Reject anyway');
+
+    await waitFor(() =>
+      expect(sent).toHaveBeenCalledExactlyOnceWith({ message: 'mine' }),
+    );
+  });
+
+  it.each([
+    ['a first wait', running, [command('Input')]],
+    [
+      'a first wait listed in the journal',
+      running,
+      [command('Input'), signal('approve', true)],
+    ],
+    [
+      'a first wait after another signal',
+      running,
+      [command('Input'), signal('reject')],
+    ],
+    [
+      'a suspended second wait',
+      suspended,
+      [command('Input'), signal('approve')],
+    ],
+    [
+      'a second wait after a stored ctx.run',
+      running,
+      [
+        command('Input'),
+        signal('approve'),
+        command('Run'),
+        notification('Run'),
+      ],
+    ],
+    [
+      'a second wait after a stored one-way call',
+      running,
+      [command('Input'), signal('approve'), command('OneWayCall')],
+    ],
+    [
+      'a second wait after an earlier ctx.run has finished',
+      running,
+      [
+        command('Input'),
+        command('Run'),
+        signal('approve'),
+        notification('Run'),
+      ],
+    ],
+  ])('sends without a warning on %s', async (_name, awaited, entries) => {
+    openAwaitedForm(awaited, entries);
+
+    expect(screen.queryByText(/has already arrived/)).toBeNull();
+    submit('Reject');
+
+    await waitFor(() =>
+      expect(sent).toHaveBeenCalledExactlyOnceWith({ message: 'mine' }),
+    );
   });
 });
