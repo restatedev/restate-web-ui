@@ -15,12 +15,19 @@ function renderRail(side?: RailProps['side']) {
     </RailLayout>,
   );
   const separator = screen.getByRole('separator', { name: 'Resize filters' });
-  const frame = separator.parentElement!;
+  const frame = screen.getByRole('complementary', {
+    name: 'Filters',
+  }).parentElement!;
   const expectWidth = (width: number) => {
     expect(frame.style.getPropertyValue('--rail-width')).toBe(`${width}px`);
     expect(separator.getAttribute('aria-valuenow')).toBe(String(width));
   };
-  return { ...result, separator, column: frame.parentElement!, expectWidth };
+  return {
+    ...result,
+    separator,
+    column: separator.parentElement!,
+    expectWidth,
+  };
 }
 
 afterEach(() => {

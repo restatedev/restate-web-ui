@@ -20,7 +20,7 @@ export const FLOW_CONTROL_RULE_LEVEL_META: Record<
     pattern: 'scope',
     summary: 'One concurrency budget for matching invocations in each scope.',
     description:
-      'Limits all invocations sharing one concrete scope. Invocations with deeper limit keys also consume this budget.',
+      'Limits all invocations in one scope, including those with a limit key.',
   },
   level1: {
     label: 'Level 1',
@@ -28,8 +28,7 @@ export const FLOW_CONTROL_RULE_LEVEL_META: Record<
     pattern: 'scope/l1',
     summary:
       'One concurrency budget for each matching Level 1 value within its scope.',
-    description:
-      'Limits one first-level subgroup inside a scope. L2 invocations beneath it also consume this budget.',
+    description: 'Limits one group inside a scope, including its L2 groups.',
   },
   level2: {
     label: 'Level 2',
@@ -38,7 +37,7 @@ export const FLOW_CONTROL_RULE_LEVEL_META: Record<
     summary:
       'One concurrency budget for each matching Level 2 value within its Level 1 parent.',
     description:
-      'Limits one second-level subgroup inside L1. It does not create either parent limit.',
+      'Limits one group inside an L1 group. It sets no limit for the levels above.',
   },
 };
 
@@ -71,7 +70,7 @@ export function FlowControlRuleLevelExplainer({
       description={
         <div className="w-80">
           <p className="text-xs leading-4 text-subtle">
-            Pattern depth chooses the limit counter this rule limits.
+            The depth of the pattern sets the level that the rule limits.
           </p>
           <div className="mt-2 overflow-hidden rounded-lg border border-neutral-strong/70">
             {RULE_LEVELS.map((level) => {
@@ -97,12 +96,11 @@ export function FlowControlRuleLevelExplainer({
             })}
           </div>
           <p className="mt-2.5 text-xs leading-4 text-faint">
-            A rule defines only its own level. An invocation must have capacity
-            at every configured matching level it touches; at L2, that can mean
-            Scope, L1, and L2 simultaneously.
+            An invocation starts only when every level with a limit has
+            capacity. For an L2 key, that can be Scope, L1 and L2.
           </p>
           <p className="mt-2 text-xs leading-4 text-subtle">
-            At the same level, the most specific matching pattern wins.
+            If several rules match at one level, the most specific one applies.
           </p>
         </div>
       }

@@ -259,7 +259,7 @@ for (const { name, filters, count } of [
     await page.getByRole('button', { name: /^Actions \d/ }).click();
     await page.getByRole('menuitem', { name: 'Kill…' }).click();
     await expect(
-      page.getByRole('dialog', { name: 'Kill Invocations' }),
+      page.getByRole('dialog', { name: 'Kill invocations' }),
     ).toContainText(new RegExp(`want to kill ${count}\\+? invocation`));
   });
 }

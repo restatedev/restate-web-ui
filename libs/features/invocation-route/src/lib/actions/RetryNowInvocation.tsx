@@ -38,7 +38,7 @@ export const RetryNowInvocation = withConfirmation({
     const id = String(formData.get('invocation-id'));
     return (
       <>
-        Failed to retry <InvocationActionId value={id} />
+        Couldn’t retry <InvocationActionId value={id} />
       </>
     );
   },
@@ -59,12 +59,12 @@ export const RetryNowInvocation = withConfirmation({
     });
   },
 
-  title: 'Retry Invocation now',
+  title: 'Retry invocation now',
   icon: IconName.RetryNow,
   description: (
     <p className="mt-2 text-sm text-muted">
-      This invocation is currently backing off after failed retries. Do you want
-      to trigger a retry immediately?
+      This invocation is waiting for its next retry. Do you want to retry it
+      now?
     </p>
   ),
   submitText: 'Retry',

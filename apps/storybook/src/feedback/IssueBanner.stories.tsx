@@ -88,8 +88,7 @@ export const PillWithDetails: Story = {
         )
       }
     >
-      Cannot retrieve invocation data — some dashboard features may not work as
-      expected
+      Couldn’t load invocation data. Some pages may not work.
     </IssueBannerPill>
   ),
   play: openBadge,

@@ -78,6 +78,14 @@ predicates. A `sys_vqueues` sample keeps only the requested stages, so finished
 entries don't fill the sample of a live status. The service branch samples `sys_vqueues` and keeps the bounded
 metadata semi-join.
 
+A key with a scope, or with no scope, names one object, so nothing is sampled
+for it (`resolveInvocationModeV2`): a sample can miss the object, while the exact
+read of `sys_invocation_status` opens one partition. On 1.8.2 with 200k
+invocations it read the object's 40 rows in 1 ms, and the 1M sample all 200k in
+37 ms. A key alone can be in any scope and is still sampled. So is an object
+filtered by Backoffs or stage: only the entries have those, and finding one
+object there reads all of them.
+
 Restate 1.8.1 stalls every query on the server, until the client disconnects,
 while a `LIMIT` sample of `sys_vqueues` feeds an `IN` semi-join. Exact
 semi-joins, a `LIMIT` inside the `IN` and an outer `LIMIT` are fine, and 1.8.2
@@ -154,7 +162,7 @@ subquery instead:
 `FROM (SELECT id, … FROM sys_invocation_status LIMIT S) ss`
 (`invocationStatusSampleSize`). A scope, or a key with no scope, narrows
 `sys_invocation_status` to one partition, so there nothing is sampled
-(`invocationStatusSemiJoinMode`): a sample of all partitions can miss the object. On labs with 216k and 274k invocations, the list, count and summary took
+(`invocationStatusSemiJoinMode`). On labs with 216k and 274k invocations, the list, count and summary took
 46–80 ms at the median, and counts matched a join wherever the result wasn't
 partial.
 
@@ -212,9 +220,10 @@ and the UI drops repeated IDs. `created_at` never changes, so pages neither
 repeat nor skip rows. An entry that transitions after it was shown moves to the
 top of a `DESC` list (it shows up after a refresh) or comes again at the end of
 an `ASC` one. Without a sort (no stable order) or for a sampled request (the
-sample moves, and `after` needs exact mode even when the page was read
-exactly) there is no next page, and rows without a sort value (`NULLS LAST`)
-appear only on the first.
+sample moves, and `after` needs exact mode even when the page was read exactly)
+there is no next page. A sampled request for one object counts as exact and has
+one, unless it needs the entries (see above). Rows without a sort value
+(`NULLS LAST`) appear only on the first.
 
 ### Servers with stage columns (1.8.2)
 

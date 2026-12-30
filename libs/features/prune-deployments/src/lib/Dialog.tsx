@@ -285,7 +285,7 @@ function DeleteDeploymentsDialogContent({
       const deletedCount = availableDeploymentIds.length;
 
       showSuccessNotification(
-        `Successfully deleted ${formatNumber(deletedCount)} ${isSelectedMode ? 'selected' : 'drained'} ${formatPlurals(
+        `Deleted ${formatNumber(deletedCount)} ${isSelectedMode ? 'selected' : 'drained'} ${formatPlurals(
           deletedCount,
           {
             one: 'deployment',

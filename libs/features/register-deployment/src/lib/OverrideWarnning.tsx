@@ -22,16 +22,14 @@ export function OverrideWarning() {
             className="fill-warning text-on-warning"
             name={IconName.TriangleAlert}
           />
-          Deployment already exists!
+          A deployment with this {isLambda ? 'ARN' : 'URL'} already exists
         </div>
 
         <span
           slot="description"
           className="mt-2 block pl-7 text-0.5xs leading-5 text-warning"
         >
-          An existing deployment with the same {isLambda ? 'ARN' : 'URL'}{' '}
-          already exists. Would you like to override it? Please note that this
-          may cause{' '}
+          Overriding it can cause{' '}
           <strong className="font-semibold">unrecoverable errors</strong> in
           active invocations.
         </span>

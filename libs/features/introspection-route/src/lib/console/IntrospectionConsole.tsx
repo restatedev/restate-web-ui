@@ -127,6 +127,8 @@ function Console({
   const {
     run,
     editorRef,
+    onEditorReady,
+    whenEditorReady,
     start,
     applyFix,
     queryTable,
@@ -247,36 +249,40 @@ function Console({
     (table: string) => {
       records.clear();
       showQuery();
-      queryTable(table);
-      setIsEdited(false);
+      whenEditorReady(() => {
+        queryTable(table);
+        setIsEdited(false);
+      });
     },
-    [queryTable, records, showQuery],
+    [queryTable, records, showQuery, whenEditorReady],
   );
   const onQuery = useCallback(
     (sql: string) => {
       records.clear();
       showQuery();
-      load(sql);
-      start('run');
-      setIsEdited(false);
+      whenEditorReady(() => {
+        load(sql);
+        start('run');
+        setIsEdited(false);
+      });
     },
-    [load, records, showQuery, start],
+    [load, records, showQuery, start, whenEditorReady],
   );
   const onLoad = useCallback(
     (sql: string) => {
       records.clear();
       showQuery();
-      load(sql);
+      whenEditorReady(() => load(sql));
       focusEditor();
     },
-    [load, records, showQuery, focusEditor],
+    [load, records, showQuery, focusEditor, whenEditorReady],
   );
   const onInsert = useCallback(
     (text: string) => {
       showQuery();
-      requestAnimationFrame(() => insert(text));
+      requestAnimationFrame(() => whenEditorReady(() => insert(text)));
     },
-    [insert, showQuery],
+    [insert, showQuery, whenEditorReady],
   );
   const getQuery = useCallback(
     () => editorRef.current?.getValue() ?? initialValue,
@@ -425,6 +431,7 @@ function Console({
                   <ConsoleEditor
                     defaultValue={initialValue}
                     handleRef={editorRef}
+                    onReady={onEditorReady}
                     schema={schema.tables}
                     mark={session.mark}
                     onChange={onChange}

@@ -45,7 +45,7 @@ function getDeploymentFallbackError(
     serviceName ? ` for service "${serviceName}"` : '',
     `. Using the latest deployment`,
     fallbackDeploymentId ? ` "${fallbackDeploymentId}"` : '',
-    ` instead. Decoded or encoded values may not match the original format if the serde changed between deployments.`,
+    ` instead. Values may not match the original format if the serde changed between deployments.`,
   ];
 
   return new RestateError(parts.join(''), UI_ERROR_CODES.deploymentFallback);

@@ -224,6 +224,7 @@ const initialState: (args: {
   deployments?: adminApi.Deployment[];
   mode: 'update' | 'register';
   assumeRoleArn?: string;
+  useHttp11?: boolean;
   isTunnelEnabled?: boolean;
 }) => DeploymentRegistrationContextInterface = (args) => {
   const parsedTunnel = parseTunnelEndpoint(args?.endpoint);
@@ -269,6 +270,7 @@ const initialState: (args: {
       tunnelMode: tunnelEndpoint?.tunnelMode ?? 'standalone',
     }),
     assumeRoleArn: args?.assumeRoleArn,
+    useHttp11: args?.useHttp11,
   };
 };
 const DeploymentRegistrationContext =
@@ -300,9 +302,11 @@ export function DeploymentRegistrationState({
   mode,
   additionalHeaders: initialAdditionalHeaders,
   initialAssumeRoleArn,
+  initialUseHttp11,
 }: PropsWithChildren<{
   initialEndpoint?: string;
   initialAssumeRoleArn?: string;
+  initialUseHttp11?: boolean;
   mode: 'update' | 'register';
   additionalHeaders?: Record<string, string>;
 }>) {
@@ -322,6 +326,7 @@ export function DeploymentRegistrationState({
       endpoint: initialEndpoint,
       mode,
       assumeRoleArn: initialAssumeRoleArn,
+      useHttp11: initialUseHttp11,
       isTunnelEnabled: tunnel?.isEnabled,
     },
     initialState,
@@ -437,7 +442,7 @@ export function DeploymentRegistrationState({
             <code className="wrap-anywhere">
               {data?.version_id ?? data?.id}
             </code>{' '}
-            has been successfully registered.
+            was registered.
             {isStaged ? " It's staged." : ''}
           </>,
         );
@@ -462,7 +467,7 @@ export function DeploymentRegistrationState({
           close?.();
           showSuccessNotification(
             <>
-              <code>{data?.id}</code> has been successfully updated.
+              <code>{data?.id}</code> was updated.
             </>,
           );
         } else {

@@ -26,15 +26,14 @@ export function OverrideBreaking() {
             className="fill-warning text-on-warning"
             name={IconName.TriangleAlert}
           />
-          Breaking change detected!
+          Breaking change
         </div>
 
         <span
           slot="description"
           className="mt-2 block pl-7 text-0.5xs leading-5 text-warning"
         >
-          The new service revision conflicts with an existing revision and
-          cannot be registered automatically:
+          The new revision of a service conflicts with the registered one:
           <code className="mt-2 block rounded-lg border bg-emphasis/30 p-2 text-xs mix-blend-tint shadow-[inset_0_0.5px_0.5px_0px_--theme(--box-shadow-color-default/8%)]">
             {error?.message?.split('[META0006]').at(-1)?.trim()}
           </code>

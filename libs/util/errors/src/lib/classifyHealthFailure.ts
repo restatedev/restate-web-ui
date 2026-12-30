@@ -32,13 +32,13 @@ export function classifyHealthFailure(error: unknown): HealthFailure {
 export function getHealthFailureMessage(failure: HealthFailure): string {
   switch (failure.kind) {
     case 'server-error':
-      return 'Your Restate server is currently experiencing issues.';
+      return 'Your Restate server returned an error.';
     case 'unauthorized':
       return 'Authentication with your Restate server failed.';
     case 'unreachable':
       return failure.offline
         ? 'You appear to be offline. Reconnect to access your Restate server.'
-        : 'Cannot reach your Restate server. This could be a network issue. Check your connection or browser.';
+        : 'Couldn’t reach your Restate server. Check your network connection.';
   }
 }
 

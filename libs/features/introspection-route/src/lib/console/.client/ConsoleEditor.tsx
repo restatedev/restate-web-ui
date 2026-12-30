@@ -204,6 +204,7 @@ export interface ConsoleEditorProps {
   onTargetChange?: (target: RunTarget | undefined) => void;
   onFocus?: () => void;
   handleRef?: RefObject<ConsoleEditorHandle | null>;
+  onReady?: () => void;
   schema: SchemaTable[];
   mark?: EditorMark;
   minHeight: number;
@@ -224,6 +225,7 @@ export function ConsoleEditor({
   onTargetChange,
   onFocus,
   handleRef,
+  onReady,
   schema,
   mark,
   minHeight,
@@ -511,6 +513,7 @@ export function ConsoleEditor({
       editor.setPosition(end);
       editor.focus();
     }
+    onReady?.();
 
     return () => {
       listeners.forEach((listener) => listener.dispose());

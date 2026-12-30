@@ -359,8 +359,8 @@ export function BatchOperationDialog({
         description={
           countFailed ? (
             <p>
-              Could not verify which invocations match. Close this dialog and
-              try again.
+              Couldn’t check which invocations match. Close this dialog and try
+              again.
             </p>
           ) : (
             <BatchOperationContent

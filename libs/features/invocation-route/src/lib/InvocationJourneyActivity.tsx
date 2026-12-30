@@ -163,10 +163,8 @@ function ActivityHistoryButton({
   const emptyMessage =
     details?.emptyMessage ??
     (kind === 'errorBackoffs'
-      ? 'No retained transient-error details are available.'
-      : kind === 'suspensions'
-        ? 'Waiting-entry details are available for protocol v7 invocations.'
-        : `No retained ${plural} are available.`);
+      ? 'The journal has no details about these errors.'
+      : `The journal has no details about these ${plural}.`);
 
   if (kind === 'yields') {
     const countElement = (

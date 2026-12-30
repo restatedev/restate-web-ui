@@ -65,6 +65,7 @@ export interface ConsoleEditorProps {
   onTargetChange?: (target: RunTarget | undefined) => void;
   onFocus?: () => void;
   handleRef?: RefObject<ConsoleEditorHandle | null>;
+  onReady?: () => void;
   schema: SchemaTable[];
   mark?: EditorMark;
   placeholder?: string;

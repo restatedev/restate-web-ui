@@ -24,6 +24,7 @@ import { useSearchParams } from 'react-router';
 import { useListDeployments } from '@restate/data-access-admin-api-hooks';
 import {
   getEndpoint,
+  isHttpDeployment,
   isLambdaDeployment,
 } from '@restate/data-access-admin-api-spec';
 
@@ -212,6 +213,7 @@ export function UpdateDeploymentDialog() {
     <QueryDialog query={UPDATE_DEPLOYMENT_QUERY}>
       <DialogContent className="max-w-3xl">
         <DeploymentRegistrationState
+          key={deployment?.id}
           initialEndpoint={endpoint}
           mode="update"
           additionalHeaders={deployment?.additional_headers}
@@ -219,6 +221,11 @@ export function UpdateDeploymentDialog() {
             deployment && isLambdaDeployment(deployment)
               ? deployment.assume_role_arn || undefined
               : undefined
+          }
+          initialUseHttp11={
+            deployment &&
+            isHttpDeployment(deployment) &&
+            deployment.http_version === 'HTTP/1.1'
           }
         >
           <UpdateForm />

@@ -46,7 +46,7 @@ function RestartWorkflowContent() {
         required
         validate={(value) => {
           if (value === journalQuery.data?.target_service_key) {
-            return 'Please provide an id different from the original.';
+            return 'Enter an ID different from the original.';
           }
         }}
       />
@@ -82,7 +82,7 @@ export const RestartWorkflow = withConfirmation({
     const id = String(formData.get('invocation-id'));
     return (
       <>
-        Failed to restart{' '}
+        Couldn’t restart{' '}
         <code className="font-semibold">
           {id.substring(0, 8)}…{id.slice(-5)}
         </code>
@@ -129,7 +129,7 @@ export const RestartWorkflow = withConfirmation({
     });
   },
 
-  title: 'Restart as new Workflow',
+  title: 'Restart as new workflow',
   icon: IconName.Restart,
   description: (
     <p>Are you sure you want to restart this workflow as a new invocation?</p>
@@ -177,7 +177,7 @@ export const RestartWorkflow = withConfirmation({
           <code className="font-semibold">
             {newInvocationId.substring(0, 8)}…{newInvocationId.slice(-5)}
           </code>{' '}
-          was created as the new invocation after restarting{' '}
+          is the new invocation, restarted from{' '}
           <code>
             {invocationId?.substring(0, 8)}…{invocationId?.slice(-5)}
           </code>

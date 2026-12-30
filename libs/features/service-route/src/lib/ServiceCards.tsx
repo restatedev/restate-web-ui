@@ -154,12 +154,11 @@ export function DeploymentSdkRow({
           title="Unsupported SDK version"
           messages={[
             <>
-              This deployment uses an obsolete SDK version that speaks service
-              protocol{' '}
+              The SDK supports service protocol{' '}
               <code className="font-mono font-semibold">
                 v{deployment.max_protocol_version}
               </code>{' '}
-              at most, but this Restate version requires{' '}
+              at most, but this Restate server needs{' '}
               <code className="font-mono font-semibold">
                 v{MIN_SUPPORTED_SERVICE_PROTOCOL_VERSION}
               </code>{' '}
@@ -696,8 +695,7 @@ export function ConfigurationCard({
     ? [
         <>
           The latest deployment uses Request/Response, so the inactivity timeout
-          does not apply: Restate cannot ask the handler to suspend mid-request.
-          It is only available with{' '}
+          has no effect. It works only with{' '}
           <code className="font-mono">Bidirectional</code> deployments.
         </>,
       ]

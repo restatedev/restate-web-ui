@@ -1,24 +1,12 @@
 import type { ComboBoxOptionSection } from '@restate/ui-form-field';
-import { Link } from '@restate/ui-link';
 
 function durationOptions(examples: readonly string[]): ComboBoxOptionSection[] {
   return [
     {
       id: 'examples',
       title: 'Examples',
-      description: (
-        <>
-          Choose from the example options above, or enter a custom value in the{' '}
-          <Link
-            href="https://docs.rs/jiff/latest/jiff/fmt/friendly/index.html"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            jiff friendly
-          </Link>{' '}
-          format.
-        </>
-      ),
+      description:
+        'Pick an example, or enter your own, such as 45m or 2days 6h.',
       items: examples.map((id) => ({ id })),
     },
   ];
