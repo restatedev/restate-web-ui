@@ -1,6 +1,7 @@
 export { LayoutOutlet } from './lib/LayoutOutlet';
 export { ListPageHeader, type ListPageHeaderProps } from './lib/ListPageHeader';
 export { LayoutProvider } from './lib/Layout';
+export { PageTitle, PageTitleProvider } from './lib/PageTitle';
 export { LayoutZone } from './lib/LayoutZone';
 export {
   ComplementaryWithSearchParam,

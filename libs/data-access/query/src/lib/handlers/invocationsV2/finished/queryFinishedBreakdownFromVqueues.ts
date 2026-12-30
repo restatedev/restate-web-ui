@@ -1,5 +1,8 @@
 import type { QueryContext } from '../../shared.js';
 import { vqueueEntriesTable } from '../../vqueue.js';
+import { usesVqueueTargetColumns } from '../../../uiFeatures.js';
+import { semiJoinReadMode } from '../list/semiJoinReadMode.js';
+import { scopeEntriesClause } from '../scopeEntriesClause.js';
 import { sqlString } from '../shared.js';
 import {
   buildOutcomes,
@@ -11,17 +14,24 @@ import {
 export async function queryFinishedBreakdownFromVqueues(
   context: QueryContext,
   {
-    mode,
+    mode: requestedMode,
     startTime,
     endTime,
+    scope,
   }: {
     mode: ResolvedFinishedMode;
     startTime?: string;
     endTime?: string;
+    scope?: string;
   },
 ): Promise<Response> {
-  const { table } = vqueueEntriesTable(context.features);
-  const timeClauses = [
+  const entries = vqueueEntriesTable(context.features);
+  const { table } = entries;
+  const mode = semiJoinReadMode(context, requestedMode, scope);
+  const clauses = [
+    scope
+      ? scopeEntriesClause(context, scope, entries, 'num_finished')
+      : undefined,
     startTime ? `transitioned_at >= ${sqlString(startTime)}` : undefined,
     endTime ? `transitioned_at < ${sqlString(endTime)}` : undefined,
   ].filter((clause): clause is string => clause !== undefined);
@@ -34,7 +44,7 @@ export async function queryFinishedBreakdownFromVqueues(
       FROM (
         SELECT status
         FROM ${table}
-        WHERE stage = 'finished'${timeClauses
+        WHERE stage = 'finished'${clauses
           .map((clause) => `\n          AND ${clause}`)
           .join('')}
         LIMIT ${mode.sampleSize}
@@ -47,7 +57,7 @@ export async function queryFinishedBreakdownFromVqueues(
         status,
         COUNT(1) AS count
       FROM ${table}
-      WHERE stage = 'finished'${timeClauses
+      WHERE stage = 'finished'${clauses
         .map((clause) => `\n        AND ${clause}`)
         .join('')}
       GROUP BY status
@@ -62,7 +72,10 @@ export async function queryFinishedBreakdownFromVqueues(
 
   return Response.json({
     mode: mode.type,
-    isPartial: mode.type === 'sampled' && scannedCount >= mode.sampleSize,
+    isPartial:
+      mode.type === 'sampled'
+        ? scannedCount >= mode.sampleSize
+        : Boolean(scope) && !usesVqueueTargetColumns(context),
     scannedCount,
     outcomes: buildOutcomes(rows),
   });

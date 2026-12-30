@@ -398,6 +398,7 @@ export function Status({
             {(status === 'running' || status === 'suspended') && (
               <AwaitingOn
                 future={awaitedFuture}
+                journalSize={invocation.journal_size}
                 invocationId={invocation.id}
                 state={status}
                 isPending

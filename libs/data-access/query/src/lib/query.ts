@@ -41,6 +41,7 @@ import {
   getInvocationsStatus,
   getStateStorageSize,
   listLimitRules,
+  listScopes,
   listUserLimits,
   listVqueues,
   getPausedError,
@@ -83,6 +84,7 @@ type BoundHandlers = {
   listLimitRules: (
     args: components['schemas']['ListLimitRulesRequestBody'],
   ) => Promise<Response>;
+  listScopes: () => Promise<Response>;
   listUserLimits: (
     args: components['schemas']['ListLimitCountersRequestBody'],
   ) => Promise<Response>;
@@ -198,6 +200,7 @@ function bindHandlers(context: QueryContext): BoundHandlers {
     getInvocationsStatus: getInvocationsStatus.bind(context),
     getStateStorageSize: getStateStorageSize.bind(context),
     listLimitRules: listLimitRules.bind(context),
+    listScopes: listScopes.bind(context),
     listUserLimits: listUserLimits.bind(context),
     listVqueues: listVqueues.bind(context),
     getInvocation: getInvocation.bind(context),
@@ -358,6 +361,9 @@ export const routes = createRoutes('/query', {
   },
   state: {
     storageSize: { method: 'GET', pattern: '/state/storage-size' },
+  },
+  scopes: {
+    list: { method: 'GET', pattern: '/scopes' },
   },
   limits: {
     rules: {
@@ -648,6 +654,15 @@ router.map(routes.state, {
     async storageSize(ctx) {
       const { getStateStorageSize } = ctx.get(handlersKey);
       return getStateStorageSize();
+    },
+  },
+});
+
+router.map(routes.scopes, {
+  actions: {
+    async list(ctx) {
+      const { listScopes } = ctx.get(handlersKey);
+      return listScopes();
     },
   },
 });

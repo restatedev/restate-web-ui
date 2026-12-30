@@ -18,7 +18,6 @@ export {
   type LimitRuleTargetVariant,
 } from './lib/LimitRuleTarget';
 export {
-  ALL_LIMIT_COUNTERS,
   ANY_RULE_LIMIT_COUNTERS,
   blockedLimitCounterIdentity,
   LIMIT_COUNTER_RULE_QUERY_PARAM,
@@ -26,7 +25,6 @@ export {
   limitCounterRuleSelection,
   limitCountersForIdentityHref,
   limitCountersForRuleHref,
-  limitCountersHref,
   limitRulesForPatternHref,
   parseLimitCounterRuleSelection,
   selectedLimitCounterRule,
@@ -35,12 +33,19 @@ export {
 } from './lib/limitCounterNavigation';
 export {
   Scope,
-  type ScopeLabelVariant,
-  type ScopePresentation,
   type ScopeProps,
   type ScopeRelationship,
   type ScopeVariant,
 } from './lib/Scope';
+export { ScopeLink, type ScopeLinkProps } from './lib/ScopeLink';
+export { ScopeLinkChip, type ScopeLinkChipProps } from './lib/ScopeLinkChip';
+export {
+  ScopedChipGroup,
+  type ScopedChipGroupProps,
+} from './lib/ScopedChipGroup';
+export { ScopeMark, type ScopeMarkProps } from './lib/ScopeMark';
+export type { ScopeLinkFrom } from './lib/useScopeLink';
+export { TargetDetails, type TargetDetailsProps } from './lib/TargetDetails';
 export { VQueueId, type VQueueIdProps } from './lib/VQueueId';
 export {
   VQueueIdDisplay,

@@ -24,6 +24,7 @@ import { useInvocationSelection } from '@restate/features-batch-operations';
 import { useRestateContext } from '@restate/features-restate-context';
 import { toFilterParams } from '@restate/util-invocation-links';
 import { formatNumber } from '@restate/util-intl';
+import { toScopeFilters } from '@restate/util-scope';
 import { SCAN_QUERY_PARAM } from '@restate/util-sidebar-nav';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
@@ -78,15 +79,27 @@ export function useInvocationsTab(
   baseFilters: FilterItem[],
   { enabled, isActive }: { enabled: boolean; isActive: boolean },
 ) {
-  const { baseUrl, invocationsListOptions } = useRestateContext();
+  const { baseUrl, scope, invocationsListOptions } = useRestateContext();
   const [searchParams, setSearchParams] = useSearchParams();
   const statusFilter = parseStatusFilter(
     searchParams.get(STATUS_FILTER_QUERY_PARAM),
   );
-  const filters: FilterItem[] = [
+  const clearFilters = statusFilter
+    ? () =>
+        setSearchParams(
+          (prev) => {
+            const params = new URLSearchParams(prev);
+            params.delete(STATUS_FILTER_QUERY_PARAM);
+            return params;
+          },
+          { preventScrollReset: true },
+        )
+    : undefined;
+  const pageFilters: FilterItem[] = [
     ...baseFilters,
     ...(statusFilter ? [statusFilter as FilterItem] : []),
   ];
+  const filters: FilterItem[] = [...pageFilters, ...toScopeFilters(scope)];
   const transitionSort = useInvocationTransitionSort();
   const filterFields = filters.map(({ field }) => field);
   const canSortByTransition = transitionSortSupportsFilters(
@@ -216,7 +229,7 @@ export function useInvocationsTab(
     summary.isLoading ||
     (!hasCompletedStage && summary.isBreakdownLoading('finished'));
 
-  const invocationsPageHref = `${baseUrl}/invocations?${getInvocationsPageParams(filters, sort, scan).toString()}`;
+  const invocationsPageHref = `${baseUrl}/invocations?${getInvocationsPageParams(pageFilters, sort, scan).toString()}`;
 
   return {
     list,
@@ -226,7 +239,7 @@ export function useInvocationsTab(
       ...(list.pages ?? []).map((page) => page?.fetchedAt ?? 0),
     ),
     summary,
-    statusFilter,
+    clearFilters,
     sort,
     setSortParams,
     scan,

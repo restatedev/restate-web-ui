@@ -43,6 +43,7 @@ import {
   panelHref,
   serviceHref,
 } from '@restate/util-panel';
+import { toScopeFilters } from '@restate/util-scope';
 import {
   type InvocationPresetDefinition,
   listInvocationPresets,
@@ -226,7 +227,7 @@ export function useCommandSections(
   stepId: string | undefined,
   extension: CommandPaletteExtension,
 ): CommandSectionsResult {
-  const { baseUrl, tunnel } = useRestateContext();
+  const { baseUrl, scope, tunnel } = useRestateContext();
   const [searchParams] = useSearchParams();
   const { data: services } = useListServices();
   const { data: deploymentsData } = useListDeployments();
@@ -731,6 +732,7 @@ export function useCommandSections(
             virtualObjectInstanceHref(baseUrl, {
               service: service.name,
               key: rest,
+              scope,
             }),
           ),
         });
@@ -743,7 +745,11 @@ export function useCommandSections(
           hint: 'Go to',
           icon: IconName.Workflow,
           href: toPage(
-            workflowRunHref(baseUrl, { service: service.name, id: rest }),
+            workflowRunHref(baseUrl, {
+              service: service.name,
+              id: rest,
+              scope,
+            }),
           ),
         });
       }
@@ -834,8 +840,8 @@ export function useCommandSections(
               kill: batch.batchKill,
               purge: batch.batchPurge,
             }[actionId];
-            const scopes = [undefined, ...mentionedServices];
-            return scopes.map<Command>((service) => ({
+            const targets = [undefined, ...mentionedServices];
+            return targets.map<Command>((service) => ({
               id: `action:batch:${actionId}:${preset.id}:${service?.name ?? ''}`,
               label: `${action.verb} all ${preset.label} invocations${service ? ` of ${service.name}` : ''}`,
               description: 'Asks for confirmation first',
@@ -847,6 +853,7 @@ export function useCommandSections(
                   {
                     filters: [
                       ...presetFilters(preset),
+                      ...toScopeFilters(scope),
                       ...(service
                         ? [
                             {
@@ -921,6 +928,7 @@ export function useCommandSections(
     services,
     deployments,
     baseUrl,
+    scope,
     toPage,
     toHere,
     batch,

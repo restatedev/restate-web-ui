@@ -6,7 +6,9 @@ import {
   TableBody,
   TableHeader,
 } from 'react-aria-components';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
+import { RestateContextProvider } from '@restate/features-restate-context';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import {
   INVOCATION_TABLE_COLUMN_CONFIG,
@@ -46,6 +48,40 @@ describe('InvocationTableCell', () => {
     expect(
       screen.getAllByRole('gridcell').map((cell) => cell.textContent),
     ).toEqual(['3s ago', '9s']);
+  });
+
+  it('names the scope of a target only outside the picked scope', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <RestateContextProvider scope="acme.eu">
+            <Table aria-label="Invocations">
+              <TableHeader>
+                <Column isRowHeader>Target</Column>
+              </TableHeader>
+              <TableBody>
+                {['acme.eu', 'acme.us'].map((scope) => (
+                  <Row key={scope}>
+                    <InvocationTableCell
+                      column="target"
+                      row={{
+                        id: `inv-${scope}`,
+                        scope,
+                        target_service_name: 'acme.Cart',
+                        target_handler_name: 'add',
+                        target_service_ty: 'service',
+                      }}
+                    />
+                  </Row>
+                ))}
+              </TableBody>
+            </Table>
+          </RestateContextProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByText('acme.eu')).toBeNull();
+    expect(screen.getByText('acme.us')).toBeTruthy();
   });
 
   it.each([

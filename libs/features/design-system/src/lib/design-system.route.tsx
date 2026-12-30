@@ -9,7 +9,7 @@ import {
   Switch,
 } from '@restate/ui-form-field';
 import { Icon, IconName } from '@restate/ui-icons';
-import { ListPageHeader } from '@restate/ui-layout';
+import { ListPageHeader, PageTitle } from '@restate/ui-layout';
 import { Link } from '@restate/ui-link';
 import { RadioCard, RadioCards, RadioGroup } from '@restate/ui-radio-group';
 import { Section, SectionContent, SectionTitle } from '@restate/ui-section';
@@ -984,6 +984,7 @@ function AllTokens() {
 function Component() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-12 px-4 pb-16 sm:px-6">
+      <PageTitle name="Design system" />
       <style>{SCOPE_CSS}</style>
       <div className="flex flex-col gap-3">
         <ListPageHeader

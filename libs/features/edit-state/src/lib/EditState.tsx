@@ -37,9 +37,9 @@ import {
 import { showSuccessNotification } from '@restate/ui-notification';
 import { Icon, IconName } from '@restate/ui-icons';
 import { Callout } from '@restate/ui-callout';
+import { ServiceTarget } from '@restate/features-service-target';
 import { tv } from '@restate/util-styles';
 import { useQueryClient } from '@tanstack/react-query';
-import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import { Badge } from '@restate/ui-badge';
 import { minifyJson } from '@restate/util-openapi';
 import { useEditState, type EditStateValue } from './useEditState';
@@ -328,54 +328,15 @@ function EditStateInner({
           )
         }
         subtitle={
-          <>
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span className="text-muted">in</span>
-              <Badge
-                size="sm"
-                mono
-                className="max-w-[20ch] min-w-0 align-middle"
-              >
-                <TruncateWithTooltip copyText={service}>
-                  {service}
-                </TruncateWithTooltip>
-              </Badge>
-            </span>
-            <span aria-hidden className="text-subtle">
-              ·
-            </span>
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span className="text-muted">key</span>
-              <Badge
-                size="sm"
-                mono
-                className="max-w-[20ch] min-w-0 align-middle"
-              >
-                <TruncateWithTooltip copyText={objectKey}>
-                  {objectKey}
-                </TruncateWithTooltip>
-              </Badge>
-            </span>
-            {scope !== undefined && (
-              <>
-                <span aria-hidden className="text-subtle">
-                  ·
-                </span>
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="text-muted">scope</span>
-                  <Badge
-                    size="sm"
-                    mono
-                    className="max-w-[20ch] min-w-0 align-middle"
-                  >
-                    <TruncateWithTooltip copyText={scope}>
-                      {scope}
-                    </TruncateWithTooltip>
-                  </Badge>
-                </span>
-              </>
-            )}
-          </>
+          service && (
+            <ServiceTarget
+              scope={scope}
+              service={service}
+              serviceKey={objectKey}
+              links={false}
+              density="tight"
+            />
+          )
         }
       >
         {isDeleting && (

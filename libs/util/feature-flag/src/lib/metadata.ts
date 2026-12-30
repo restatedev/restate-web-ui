@@ -27,4 +27,9 @@ export const FEATURE_FLAG_METADATA: Record<FeatureFlag, FeatureFlagMetadata> = {
     description:
       'Show problems, completions and wait times on Overview. Needs Restate 1.8.2 or newer with query engine V2 as the default and indexes enabled.',
   },
+  FEATURE_SCOPE_SWITCHER: {
+    title: 'Scope switcher',
+    description:
+      'Pick a scope in the sidebar to see only its invocations, Workflow runs, Virtual Objects, VQueues and limit counters.',
+  },
 };

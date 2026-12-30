@@ -235,7 +235,7 @@ function RestartedFromCell({ invocation }: CellProps) {
 }
 
 function ScopeCell({ invocation }: CellProps) {
-  return <Scope value={invocation.scope} variant="table" />;
+  return <Scope value={invocation.scope} variant="table" linkFrom="list" />;
 }
 
 const lastEntryIconStyles = tv({

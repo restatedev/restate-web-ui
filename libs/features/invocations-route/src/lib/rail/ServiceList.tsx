@@ -45,6 +45,7 @@ const loadingStyles = tv({
 });
 
 const LOADING_ROWS = ['long', 'short', 'medium'] as const;
+const MAX_ROLLING_ROWS = 30;
 
 function selectedFirst(
   services: ServiceListEntry[],
@@ -106,6 +107,7 @@ export const ServiceList = memo(function ServiceList({
   isRefreshing,
   search,
   className,
+  countsKey,
   onChange,
 }: {
   entries: ServiceListEntry[];
@@ -114,6 +116,7 @@ export const ServiceList = memo(function ServiceList({
   isRefreshing?: boolean;
   search?: RailSearch;
   className?: string;
+  countsKey?: string;
   onChange: (ids: string[] | undefined) => void;
 }) {
   const query = search?.query ?? '';
@@ -131,20 +134,21 @@ export const ServiceList = memo(function ServiceList({
     () => ordered.filter(({ name }) => matchesRailSearch(name, query)),
     [query, ordered],
   );
-  const count = (entry: ServiceListEntry) => (
+  const count = (entry: ServiceListEntry, index: number) => (
     <RailCount
       value={entry.badge?.count}
       tone={entry.badge?.count === '0' ? 'empty' : 'neutral'}
       isLoading={isLoading}
       placeholder={entry.previousCount?.split(' / ')[0]}
+      rollKey={index < MAX_ROLLING_ROWS ? countsKey : undefined}
     />
   );
-  const serviceRow = (entry: ServiceListEntry) => (
+  const serviceRow = (entry: ServiceListEntry, index: number) => (
     <RailCheckRow
       key={entry.id}
       label={entry.name}
       title={entry.name}
-      count={count(entry)}
+      count={count(entry, index)}
       isSelected={Boolean(selectedIds?.has(entry.id))}
       isEmpty={!isLoading && Boolean(entry.isEmpty)}
       onChange={(isSelected) =>

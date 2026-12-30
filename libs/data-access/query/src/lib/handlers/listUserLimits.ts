@@ -23,8 +23,8 @@ const COUNTER_SORT_FIELDS = new Set<LimitCounterSort['field']>([
 const stringColumn = (column: string) => `COALESCE(${column}, '')`;
 const numberColumn = (column: string) => `COALESCE(${column}, 0)`;
 const unlimitedExpression = '(concurrency_limit IS NULL)';
-const utilizationExpression =
-  'COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, 0)';
+const usageExpression =
+  'COALESCE(CAST(usage AS DOUBLE) / concurrency_limit, usage, 0)';
 const limitKeyExpression = "CONCAT_WS('/', l1, l2)";
 
 const STRING_OPERATIONS: Record<string, ReadonlySet<string>> = {
@@ -73,7 +73,7 @@ function counterOrderBy(sort?: LimitCounterSort) {
     sortDirection: 'ASC' | 'DESC',
   ) => {
     if (sortField === 'usage') {
-      return `${unlimitedExpression} ASC, ${utilizationExpression} ${sortDirection}`;
+      return `${unlimitedExpression} ASC, ${usageExpression} ${sortDirection}`;
     }
     if (sortField === 'pattern') {
       return `${stringColumn('rule_pattern')} ${sortDirection}`;

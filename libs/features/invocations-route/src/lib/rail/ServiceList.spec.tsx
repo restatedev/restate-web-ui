@@ -42,4 +42,26 @@ describe('ServiceList', () => {
     fireEvent.blur(gamma, { relatedTarget: document.body });
     expect(order()).toEqual(['Gamma', 'Alpha', 'Beta']);
   });
+
+  it('rolls the counts of the first 30 services only', () => {
+    const list = (count: string) => (
+      <ServiceList
+        entries={Array.from({ length: 40 }, (_, index) => ({
+          id: `Service${index}`,
+          name: `Service${index}`,
+          badge: { count },
+        }))}
+        isLoading={false}
+        countsKey="all"
+        onChange={vi.fn()}
+      />
+    );
+    const animate = vi.fn(() => ({ cancel: vi.fn() }) as unknown as Animation);
+    HTMLElement.prototype.animate = animate;
+    const { rerender } = render(list('12'));
+    rerender(list('13'));
+    Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+    expect(animate).toHaveBeenCalledTimes(30);
+    expect(order()).toHaveLength(40);
+  });
 });

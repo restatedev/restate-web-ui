@@ -1,7 +1,11 @@
 import type { QueryContext } from '../../shared.js';
 import { vqueueEntriesTable } from '../../vqueue.js';
 import { usesVqueueTargetColumns } from '../../../uiFeatures.js';
-import { sqlStringList, VQUEUE_SERVICE_QUEUE_LIMIT } from '../shared.js';
+import {
+  sqlString,
+  sqlStringList,
+  VQUEUE_SERVICE_QUEUE_LIMIT,
+} from '../shared.js';
 
 type StatusRow = {
   service_name?: string;
@@ -19,20 +23,24 @@ export async function queryInboxStatusBreakdownForServicesFromVqueues(
   context: QueryContext,
   {
     serviceNames,
+    scope,
   }: {
     serviceNames: string[];
+    scope?: string;
   },
 ) {
   const services = sqlStringList(serviceNames);
+  const scopeClause = (alias: string) =>
+    scope === undefined ? '' : ` AND ${alias}.scope = ${sqlString(scope)}`;
   const entries = vqueueEntriesTable(context.features);
   const filtersByEntryService = usesVqueueTargetColumns(context);
   const where = filtersByEntryService
     ? `WHERE v.stage = 'inbox'
-        AND v.target_service_name IN (${services})`
+        AND v.target_service_name IN (${services})${scopeClause('v')}`
     : `WHERE v.${entries.queueId} IN (
         SELECT vm.id
         FROM sys_vqueue_meta vm
-        WHERE vm.service_name IN (${services})
+        WHERE vm.service_name IN (${services})${scopeClause('vm')}
           AND vm.num_inbox > 0
         LIMIT ${VQUEUE_SERVICE_QUEUE_LIMIT}
       )

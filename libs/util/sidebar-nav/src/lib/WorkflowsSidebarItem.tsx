@@ -1,6 +1,6 @@
 import type { SidebarLocation, SidebarSubItem } from '@restate/ui-layout';
 import { SidebarNavItem } from '@restate/ui-layout';
-import { Scope } from '@restate/features-vqueue-ui';
+import { ScopeMark } from '@restate/features-vqueue-ui';
 import { IconName } from '@restate/ui-icons';
 import { HoverTooltip, TruncateMiddle } from '@restate/ui-tooltip';
 import {
@@ -68,15 +68,7 @@ function WorkflowRunSidebarLabel({
       className="min-w-0 flex-auto"
     >
       <span className="flex min-w-0 flex-auto items-center gap-1">
-        {identity.scope !== undefined && (
-          <Scope
-            value={identity.scope}
-            className="max-w-16"
-            presentation="inline"
-            relationship="target"
-            labelVariant="compact"
-          />
-        )}
+        {identity.scope !== undefined && <ScopeMark value={identity.scope} />}
         <span className="min-w-0 flex-1 truncate">{identity.service}</span>
         <span className="shrink-0 text-subtle">/</span>
         <span className="flex max-w-24 shrink-0 font-mono">

@@ -10,7 +10,9 @@ function recorded(context: QueryContext): QueryContext {
   const recording: QueryContext = {
     ...context,
     query(sql, id) {
-      const needed = [...recording.features];
+      const needed = [...recording.features].filter(
+        (name) => !name.startsWith('ui:'),
+      );
       if (needed.every((name) => serverFeatures.has(name))) statements.add(sql);
       return context.query(sql, id);
     },
