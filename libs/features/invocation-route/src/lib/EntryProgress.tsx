@@ -208,7 +208,7 @@ const lineStyles = tv({
 });
 
 const failurePeriodStyles = tv({
-  base: 'absolute top-px bottom-px max-w-full rounded-full bg-[linear-gradient(to_right,--theme(--background-color-warning-strong/0)_0px,--theme(--background-color-warning-strong/1)_20px,--theme(--background-color-warning-strong/1)_calc(100%-20px),--theme(--background-color-warning-strong/0)_100%)] transition-all duration-300',
+  base: 'absolute top-px bottom-px max-w-full rounded-full bg-[linear-gradient(to_right,--theme(--background-color-warning-strong/0)_0px,--theme(--background-color-warning-strong/1)_20px,--theme(--background-color-warning-strong/1)_calc(100%-20px),--theme(--background-color-warning-strong/0)_100%)] transition-all duration-[var(--timeline-glide,300ms)]',
   variants: { isWorking: { true: 'opacity-30', false: '' } },
 });
 
@@ -1070,7 +1070,8 @@ function SendTrail({
   now: number;
 }) {
   const position = useTimelinePosition();
-  const now = position.isLive ? position.nowMs : statusesNow;
+  const { dataUpdatedAt } = useJournalTimelineContext();
+  const now = position.isLive ? dataUpdatedAt : statusesNow;
   const sendAt = toTime(entry.start) ?? position.start;
   const summary = getSendChildSummary(
     child,
@@ -1086,7 +1087,7 @@ function SendTrail({
           sendAt,
           summary,
           rangeEnd: position.end,
-          nowMs: now,
+          nowMs: position.isLive ? position.nowMs : now,
           viewportStart: position.viewportStart,
           viewportEnd: position.viewportEnd,
         })

@@ -31,7 +31,7 @@ describe('now on a timeline that ends in the future', () => {
   });
 
   it('stays there while an idle time is folded or live is off', () => {
-    expect(renderNow({ isNowPaused: true })).toBe(12_000);
+    expect(renderNow({ isFolded: true })).toBe(12_000);
     expect(renderNow({ isLiveEnabled: false })).toBe(12_000);
   });
 
@@ -50,7 +50,7 @@ it('keeps the whole folded timeline in view when an entry is ahead of now', () =
         authoritativeNowMs={12_000}
         areAllCompleted={false}
         isLiveEnabled
-        isNowPaused
+        isFolded
         containerWidthPx={600}
       >
         {children}
@@ -76,7 +76,7 @@ describe('the live edge between two refreshes', () => {
     vi.useRealTimers();
   });
 
-  function renderEngine(actualEnd: number) {
+  function renderEngine(actualEnd: number, isFolded = false) {
     return renderHook(() => useTimelineEngineContext(), {
       wrapper: ({ children }) => (
         <TimelineEngineProvider
@@ -85,6 +85,7 @@ describe('the live edge between two refreshes', () => {
           authoritativeNowMs={40_000}
           areAllCompleted={false}
           isLiveEnabled
+          isFolded={isFolded}
           containerWidthPx={600}
         >
           {children}
@@ -99,6 +100,14 @@ describe('the live edge between two refreshes', () => {
     expect(result.current.nowMs).toBeGreaterThan(41_000);
     expect(result.current.viewportEnd).toBe(result.current.nowMs);
     expect(result.current.coordinateEnd).toBe(result.current.nowMs);
+  });
+
+  it('moves only at a refresh while a wait is folded', () => {
+    const result = renderEngine(40_000, true);
+    act(() => vi.advanceTimersByTime(1_500));
+    expect(result.current.isNowAdvancing).toBe(false);
+    expect(result.current.nowMs).toBe(40_000);
+    expect(result.current.viewportEnd).toBe(40_000);
   });
 
   it('moves now towards a planned time without moving that time', () => {

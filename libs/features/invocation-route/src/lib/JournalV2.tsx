@@ -492,10 +492,8 @@ export function JournalV2({
     areAllInvocationsCompleted,
     onAnalyticsEvent,
   ]);
-  const lastGap = warp.gaps.at(-1);
   const withPlanned =
     areAllInvocationsCompleted || showsPlannedTime(warp, collapseIdleTime);
-  const isIdleNow = Boolean(lastGap?.isOpen && !lastGap.isExpanded);
   const gapLayout =
     warp.gaps.length > 0
       ? `${layoutWidthPx}|${warp.gaps
@@ -940,7 +938,6 @@ export function JournalV2({
         actualEnd={warp.toTimeline(end)}
         authoritativeNowMs={warp.toTimeline(latestDataUpdatedAt)}
         areAllCompleted={areAllInvocationsCompleted}
-        isNowPaused={isIdleNow}
         isFolded={warp.gaps.length > 0}
         rangeKey={rangeKey}
         isLiveEnabled={isLive}

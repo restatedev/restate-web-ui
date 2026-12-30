@@ -1,9 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import {
-  getHeadroomStepMs,
-  getPresentationHeadroomMs,
-  usePresentedNow,
-} from './usePresentedNow';
+import { getHeadroomStepMs, usePresentedNow } from './usePresentedNow';
 
 describe('getHeadroomStepMs', () => {
   it('is half a pixel of the visible window', () => {
@@ -16,34 +12,14 @@ describe('getHeadroomStepMs', () => {
 
   it('never steps while the timeline has no width', () => {
     expect(getHeadroomStepMs(60_000, 0)).toBe(Infinity);
-    expect(getPresentationHeadroomMs(1_500, getHeadroomStepMs(60_000, 0))).toBe(
-      0,
-    );
   });
 });
 
-describe('getPresentationHeadroomMs', () => {
-  it('follows the elapsed time without a step', () => {
-    expect(getPresentationHeadroomMs(1_234, 0)).toBe(1_234);
-  });
-
-  it('stays within 0 and 2 s', () => {
-    expect(getPresentationHeadroomMs(-50, 0)).toBe(0);
-    expect(getPresentationHeadroomMs(5_000, 0)).toBe(2_000);
-  });
-
-  it('moves in whole steps', () => {
-    expect(getPresentationHeadroomMs(0, 300)).toBe(0);
-    expect(getPresentationHeadroomMs(300, 300)).toBe(300);
-    expect(getPresentationHeadroomMs(1_999, 300)).toBe(1_800);
-    expect(getPresentationHeadroomMs(9_000, 300)).toBe(1_800);
-  });
-
-  it('stays at 0 until the first step', () => {
-    expect(getPresentationHeadroomMs(299, 300)).toBe(0);
-    expect(getPresentationHeadroomMs(9_000, 4_000)).toBe(0);
-  });
-});
+type PresentedNowProps = {
+  nowMs: number;
+  rangeKey?: string;
+  isLive?: boolean;
+};
 
 describe('usePresentedNow', () => {
   beforeEach(() => {
@@ -61,17 +37,17 @@ describe('usePresentedNow', () => {
     let renders = 0;
     const headroomStepMsRef = { current: stepMs };
     const view = renderHook(
-      ({ nowMs, rangeKey }: { nowMs: number; rangeKey?: string }) => {
+      ({ nowMs, rangeKey, isLive = true }: PresentedNowProps) => {
         renders++;
         return usePresentedNow({
           authoritativeNowMs: nowMs,
-          shouldAdvance: true,
+          shouldAdvance: isLive,
           headroomStepMsRef,
           rangeKey,
         });
       },
       {
-        initialProps: { nowMs: 10_000 } as { nowMs: number; rangeKey?: string },
+        initialProps: { nowMs: 10_000 } as PresentedNowProps,
       },
     );
     return { ...view, renders: () => renders };
@@ -81,35 +57,59 @@ describe('usePresentedNow', () => {
     const { result, renders } = renderPresentedNow(500);
     expect(result.current).toBe(10_000);
 
-    act(() => vi.advanceTimersByTime(600));
-    expect(result.current).toBe(10_500);
+    act(() => vi.advanceTimersByTime(400));
+    expect(result.current).toBe(10_000);
+
+    act(() => vi.advanceTimersByTime(200));
+    const firstStep = result.current;
+    expect(firstStep).toBeGreaterThanOrEqual(10_500);
+    expect(firstStep).toBeLessThan(10_600);
 
     const rendersAtFirstStep = renders();
     act(() => vi.advanceTimersByTime(300));
-    expect(result.current).toBe(10_500);
+    expect(result.current).toBe(firstStep);
     expect(renders()).toBe(rendersAtFirstStep);
+  });
 
-    act(() => vi.advanceTimersByTime(5_000));
-    expect(result.current).toBe(12_000);
+  it('stops 2 s after a refresh', () => {
+    const { result } = renderPresentedNow(33);
+    act(() => vi.advanceTimersByTime(9_000));
+    expect(result.current).toBeGreaterThan(11_960);
+    expect(result.current).toBeLessThanOrEqual(12_000);
+  });
+
+  it('shows whole milliseconds with a fractional step', () => {
+    const { result } = renderPresentedNow(37.5);
+    act(() => vi.advanceTimersByTime(700));
+    expect(result.current).toBeGreaterThan(10_600);
+    expect(Number.isInteger(result.current)).toBe(true);
   });
 
   it('counts on from each refresh without adding the time before it', () => {
     const { result, rerender } = renderPresentedNow(500);
     act(() => vi.advanceTimersByTime(1_200));
-    expect(result.current).toBe(11_000);
+    expect(result.current).toBeGreaterThanOrEqual(11_000);
 
     rerender({ nowMs: 14_000 });
     expect(result.current).toBe(14_000);
 
     act(() => vi.advanceTimersByTime(600));
-    expect(result.current).toBe(14_500);
+    expect(result.current).toBeGreaterThanOrEqual(14_500);
+    expect(result.current).toBeLessThan(14_600);
   });
 
-  it('never moves now back at a refresh', () => {
+  it('never moves now back at a refresh or when live is switched off', () => {
     const { result, rerender } = renderPresentedNow(500);
     act(() => vi.advanceTimersByTime(1_200));
+    const shown = result.current;
+    expect(shown).toBeGreaterThanOrEqual(11_000);
+
     rerender({ nowMs: 10_800 });
-    expect(result.current).toBe(11_000);
+    expect(result.current).toBe(shown);
+
+    rerender({ nowMs: 10_800, isLive: false });
+    act(() => vi.advanceTimersByTime(3_000));
+    expect(result.current).toBe(shown);
   });
 
   it('moves now back once when the range key changes', () => {

@@ -57,7 +57,6 @@ export function TimelineEngineProvider({
   actualEnd,
   authoritativeNowMs,
   areAllCompleted,
-  isNowPaused = false,
   isFolded = false,
   isLiveEnabled,
   containerWidthPx,
@@ -68,13 +67,12 @@ export function TimelineEngineProvider({
   actualEnd: number;
   authoritativeNowMs: number;
   areAllCompleted: boolean;
-  isNowPaused?: boolean;
   isFolded?: boolean;
   isLiveEnabled: boolean;
   containerWidthPx: number;
   rangeKey?: string;
 }>) {
-  const shouldAdvanceNow = isLiveEnabled && !areAllCompleted && !isNowPaused;
+  const shouldAdvanceNow = isLiveEnabled && !areAllCompleted && !isFolded;
   const headroomStepMsRef = useRef(0);
   const presentedNowMs = usePresentedNow({
     authoritativeNowMs,
@@ -82,7 +80,8 @@ export function TimelineEngineProvider({
     headroomStepMsRef,
     rangeKey,
   });
-  const effectiveNowMs = areAllCompleted ? actualEnd : presentedNowMs;
+  const liveNowMs = isFolded ? authoritativeNowMs : presentedNowMs;
+  const effectiveNowMs = areAllCompleted ? actualEnd : liveNowMs;
 
   const zoom = useTimelineZoom({
     rangeStartMs: actualStart,
