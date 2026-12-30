@@ -89,6 +89,94 @@ describe('invocationJournalQuery', () => {
     );
   });
 
+  describe('named signals', () => {
+    const received = (index: number, name: string) => ({
+      id: 'inv-a',
+      index,
+      appended_at: `2026-01-01T00:00:0${index}.000Z`,
+      entry_type: 'Notification: Signal',
+      version: 2,
+      entry_lite_json: JSON.stringify({
+        Notification: {
+          ty: 'Signal',
+          id: { SignalName: name },
+          result: 'Success',
+        },
+      }),
+    });
+
+    async function readSignals(
+      names: string[],
+      awaited: string[],
+      { status, column }: { status: string; column: string },
+    ) {
+      setResponder((statement) => {
+        if (statement.includes('FROM sys_invocation WHERE')) {
+          return [
+            rawInvocation('inv-a', {
+              status,
+              [column]: JSON.stringify({
+                FirstCompleted: [
+                  { Single: { SignalIndex: 1 } },
+                  {
+                    AllSucceededOrFirstFailed: awaited.map((name) => ({
+                      Single: { SignalName: name },
+                    })),
+                  },
+                ],
+              }),
+            }),
+          ];
+        }
+        if (statement.includes('FROM sys_journal WHERE')) {
+          return names.map((name, index) => received(index + 1, name));
+        }
+        return [];
+      });
+      const body = await readJournal('inv-a');
+      return body.journal?.entries.flatMap((entry) =>
+        'signalName' in entry
+          ? [
+              `${entry.signalName}: ${entry.isPending ? 'pending' : 'received'}${entry.isAwaitingOn ? ', awaited' : ''}`,
+            ]
+          : [],
+      );
+    }
+
+    const states = [
+      { status: 'suspended', column: 'suspended_waiting_future_json' },
+      { status: 'running', column: 'last_awaiting_on_future_json' },
+    ];
+
+    it.each(states)(
+      'shows a $status signal that is awaited again after one of the same name arrived',
+      async (state) => {
+        expect(await readSignals(['approve'], ['approve'], state)).toEqual([
+          'approve: received',
+          'approve: pending, awaited',
+        ]);
+      },
+    );
+
+    it.each(states)(
+      'shows every $status signal of the same name that is still awaited',
+      async (state) => {
+        expect(
+          await readSignals(
+            ['approve'],
+            ['approve', 'approve', 'other'],
+            state,
+          ),
+        ).toEqual([
+          'approve: received',
+          'approve: pending, awaited',
+          'approve: pending, awaited',
+          'other: pending, awaited',
+        ]);
+      },
+    );
+  });
+
   describe('VQueue', () => {
     it('includes the focused VQueue snapshot in the polled journal response', async () => {
       setResponder((statement) => {

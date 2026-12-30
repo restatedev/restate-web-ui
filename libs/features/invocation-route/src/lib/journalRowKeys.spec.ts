@@ -38,14 +38,100 @@ describe('getRowKeys', () => {
   });
 
   it('gives rows that share an entry index their own keys', () => {
-    const retry = row('inv_parent', {
-      category: 'event',
-      type: 'Event: TransientError',
-    });
-    const keys = getRowKeys([call, retry, retry, sleep, retry]);
+    const retry = () =>
+      row('inv_parent', {
+        category: 'event',
+        type: 'Event: TransientError',
+      });
+    const keys = getRowKeys([call, retry(), retry(), sleep, retry()]);
 
     expect(new Set(keys).size).toBe(5);
-    expect(getRowKeys([call, retry, retry])).toEqual(keys.slice(0, 3));
+    expect(getRowKeys([call, retry(), retry()])).toEqual(keys.slice(0, 3));
+  });
+});
+
+describe('getRowKeys of awaited awakeables', () => {
+  const awakeable = (index: number, id: string, isPending = true) =>
+    row('inv_parent', {
+      category: 'notification',
+      type: 'CompleteAwakeable',
+      index,
+      id,
+      isPending,
+    });
+
+  it('keeps the key of each awakeable when one completes', () => {
+    const [first, second, third] = getRowKeys([
+      awakeable(5, 'awakeable_17'),
+      awakeable(6, 'awakeable_18'),
+      awakeable(7, 'awakeable_19'),
+    ]);
+
+    expect(
+      getRowKeys([
+        awakeable(5, 'awakeable_18', false),
+        awakeable(6, 'awakeable_17'),
+        awakeable(7, 'awakeable_19'),
+      ]),
+    ).toEqual([second, first, third]);
+  });
+
+  it('keeps the key of each awakeable when the rest change places', () => {
+    const [first, second, third] = getRowKeys([
+      awakeable(5, 'awakeable_17'),
+      awakeable(6, 'awakeable_18'),
+      awakeable(7, 'awakeable_19'),
+    ]);
+
+    expect(
+      getRowKeys([
+        awakeable(5, 'awakeable_17', false),
+        awakeable(6, 'awakeable_19'),
+        awakeable(7, 'awakeable_18'),
+      ]),
+    ).toEqual([first, third, second]);
+  });
+});
+
+describe('getRowKeys of awaited signals', () => {
+  const signal = (index: number, signalName: string, isPending = true) =>
+    row('inv_parent', {
+      category: 'notification',
+      type: 'Signal',
+      index,
+      signalName,
+      isPending,
+    });
+  it('keeps the key when another signal arrives', () => {
+    const [, approve] = getRowKeys([signal(1, 'other'), signal(2, 'approve')]);
+
+    expect(
+      getRowKeys([signal(1, 'other', false), signal(2, 'approve')])[1],
+    ).toBe(approve);
+  });
+
+  it('keeps the key when the journal grows', () => {
+    const [approve] = getRowKeys([signal(1, 'approve')]);
+
+    expect(getRowKeys([signal(3, 'approve')])).toEqual([approve]);
+  });
+
+  it('does not give the key of a waiting signal to an arrived one', () => {
+    const [approve] = getRowKeys([signal(1, 'approve')]);
+
+    expect(
+      getRowKeys([signal(1, 'approve', false), signal(2, 'approve')]),
+    ).toEqual([expect.not.stringMatching(`^${approve}$`), approve]);
+  });
+
+  it('keeps waits for the same signal apart', () => {
+    const keys = getRowKeys([
+      signal(1, 'approve'),
+      signal(2, 'approve'),
+      signal(3, 'approve#1'),
+    ]);
+
+    expect(new Set(keys).size).toBe(3);
   });
 });
 

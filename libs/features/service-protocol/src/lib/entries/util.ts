@@ -349,5 +349,4 @@ export type JournalEntryConversionContext = {
   };
   completionEntryById: Map<number, JournalEntryV2>;
   signalEntryByIndex: Map<number, JournalEntryV2>;
-  signalEntriesByName: Map<string, JournalEntryV2[]>;
 };
