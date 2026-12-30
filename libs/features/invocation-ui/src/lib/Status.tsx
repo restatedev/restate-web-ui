@@ -395,15 +395,13 @@ export function Status({
                 )}
               />
             )}
-            {(status === 'running' || status === 'suspended') && (
-              <AwaitingOn
-                future={awaitedFuture}
-                journalSize={invocation.journal_size}
-                invocationId={invocation.id}
-                state={status}
-                isPending
-              />
-            )}
+            <AwaitingOn
+              future={awaitedFuture}
+              journalSize={invocation.journal_size}
+              invocationId={invocation.id}
+              state={status === 'suspended' ? 'suspended' : 'running'}
+              isPending
+            />
           </StatusSecondary>
         </InvocationStatusBadge>
         {timeline && (

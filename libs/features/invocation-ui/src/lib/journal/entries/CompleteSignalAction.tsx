@@ -6,7 +6,8 @@ import { useCodecRuntime } from '@restate/features-codec';
 import { useDialog } from '@restate/ui-dialog';
 import { useState } from 'react';
 import {
-  CompleteActionDialog,
+  CompleteActionButton,
+  type CompleteActionTarget,
   CompleteForm,
   showCompletedNotification,
 } from './CompleteAction';
@@ -17,11 +18,19 @@ interface CompleteSignalProps {
   journalSize?: number;
 }
 
-export function CompleteSignalAction(props: CompleteSignalProps) {
+export function CompleteSignalAction({
+  entry,
+  invocation,
+  ...props
+}: CompleteSignalProps & CompleteActionTarget) {
   return (
-    <CompleteActionDialog surface="complete-signal">
+    <CompleteActionButton
+      surface="complete-signal"
+      entry={entry}
+      invocation={invocation}
+    >
       <CompleteSignalForm {...props} />
-    </CompleteActionDialog>
+    </CompleteActionButton>
   );
 }
 

@@ -2862,6 +2862,26 @@ export function useCompleteAwakeable(
 ) {
   const { ingressUrl } = useRestateContext();
   const queryClient = useQueryClient();
+  const { refetch: refetchJournal } =
+    useGetCachedInvocationJournalWithInvocationV2(invocationId, {
+      enabled: false,
+    });
+  const assertPending = async (awakeableId: string) => {
+    const { data: invocation } = await refetchJournal();
+    const isCompleted = invocation?.journal?.entries?.some(
+      (entry) =>
+        entry.category === 'notification' &&
+        entry.type === 'CompleteAwakeable' &&
+        'id' in entry &&
+        entry.id === awakeableId &&
+        !entry.isPending,
+    );
+    if (isCompleted || invocation?.completed_at) {
+      throw new InvocationMovedOnError(
+        'Nothing was sent: the invocation no longer waits on this awakeable.',
+      );
+    }
+  };
 
   return useMutation({
     mutationKey: [`/invocations/${invocationId}/awakeables`],
@@ -2877,6 +2897,7 @@ export function useCompleteAwakeable(
         variables.action === 'reject'
           ? variables.message
           : await encodeResolveValue(variables.value, encode);
+      await assertPending(variables.awakeableId);
 
       const response = await fetch(url, {
         credentials: 'include',

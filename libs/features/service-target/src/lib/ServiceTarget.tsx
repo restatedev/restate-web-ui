@@ -109,7 +109,10 @@ const fitStyles = tv({
     },
     isShortKey: {
       true: { keyChip: 'flex-none' },
-      false: { keyChip: 'min-w-[min(4.75rem,50%)] flex-[0_10_auto]' },
+      false: {
+        keyChip:
+          'min-w-[min(4.75rem,50%)] flex-[0_10_auto] [&>[data-chip-root]]:flex-1',
+      },
     },
     isShortHandler: {
       true: { handlerChip: '@min-[16rem]/chips:flex-none' },
@@ -132,9 +135,7 @@ const fitStyles = tv({
     {
       isShortKey: false,
       withIcons: true,
-      class: {
-        keyChip: 'min-w-[min(5.75rem,55%)] [&>[data-chip-root]]:flex-1',
-      },
+      class: { keyChip: 'min-w-[min(5.75rem,55%)]' },
     },
     {
       isShortKey: false,
