@@ -47,9 +47,15 @@ import type {
 } from '@restate/ui-query-builder';
 import { formatNumber } from '@restate/util-intl';
 import { serviceHref } from '@restate/util-panel';
+import { getScopeLocation } from '@restate/util-scope';
 import { SnapshotTimeProvider } from '@restate/util-snapshot-time';
 import { useMemo, type ReactNode } from 'react';
-import { useParams, useSearchParams } from 'react-router';
+import {
+  Navigate,
+  useLocation,
+  useParams,
+  useSearchParams,
+} from 'react-router';
 import { VQueueActivityCard, VQueueDurationsCard } from './VQueueCards';
 import {
   hasBlockedVqueueHeadInRows,
@@ -360,6 +366,8 @@ function VQueueHeader({
 }
 
 function Component() {
+  const { baseUrl, scope: pickedScope } = useRestateContext();
+  const { pathname, search } = useLocation();
   const { vqueueId = '' } = useParams<{ vqueueId: string }>();
   const [searchParams] = useSearchParams();
   const stage = vqueueStageFromSearch(searchParams);
@@ -370,6 +378,10 @@ function Component() {
     enabled: Boolean(vqueueId),
   });
   const data = snapshot.data;
+  const isOutsidePickedScope =
+    pickedScope !== undefined &&
+    data !== undefined &&
+    data.identity.scope !== pickedScope;
   const selectedStageCount = displayedVqueueStageCount(
     data?.counts[stage],
     entries.data?.stage === stage ? entries.data.rows.length : undefined,
@@ -421,6 +433,12 @@ function Component() {
   return (
     <SnapshotTimeProvider lastSnapshot={lastSnapshot}>
       <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
+        {isOutsidePickedScope && (
+          <Navigate
+            to={getScopeLocation({ baseUrl, pathname, search })}
+            replace
+          />
+        )}
         <h1 className="sr-only">VQueue {vqueueId}</h1>
         <VQueueHeader data={data} trail={<Breadcrumbs />} />
         <QueryErrorNotice

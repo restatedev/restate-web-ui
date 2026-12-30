@@ -227,6 +227,32 @@ test.describe('with the flag on', () => {
     ).toBeVisible();
   });
 
+  test('a queue outside the scope opens outside it', async ({ page, seed }) => {
+    const openQueue = () =>
+      page
+        .getByRole('main')
+        .getByRole('link', { name: /^Open VQueue vq_/ })
+        .click();
+    const inbox = page.getByRole('grid', {
+      name: 'Inbox VQueue entries',
+      exact: true,
+    });
+
+    await page.goto(`/ui/scopes/eu/invocations/${seed.invocations.scopedHold}`);
+    await openQueue();
+    await expect(inbox).toContainText(seed.invocations.scopedPear);
+    await expect(page).toHaveURL(
+      /\/ui\/scopes\/eu\/flow-control\/vqueues\/vq_/,
+    );
+
+    await page.goto(`/ui/scopes/eu/invocations/${seed.invocations.hold}`);
+    await openQueue();
+    await expect(page).toHaveURL(/\/ui\/flow-control\/vqueues\/vq_/);
+    await expect(
+      page.getByRole('button', { name: 'All scopes' }),
+    ).toBeVisible();
+  });
+
   test('Quick run follows the picked scope', async ({ page }) => {
     const isSend = (url: URL) => url.pathname.includes('/send/acme.Cart/');
     await page.route(isSend, (route) => route.abort());

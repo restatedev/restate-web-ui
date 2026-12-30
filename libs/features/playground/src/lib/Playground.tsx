@@ -530,6 +530,7 @@ function ToolWorkspace({
   layout: Layout;
   headerActions?: ReactNode;
 }) {
+  const { scope } = useRestateContext();
   const lookups = (['byId', 'byTarget'] as const).filter(
     (lookup) => tool[lookup],
   );
@@ -596,7 +597,7 @@ function ToolWorkspace({
       >
         {operation && (
           <ToolRunner
-            key={lookup}
+            key={[scope ?? '', lookup].join('\n')}
             contract={contract}
             tool={tool}
             lookup={lookup}
