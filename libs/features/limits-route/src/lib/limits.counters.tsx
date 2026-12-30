@@ -42,7 +42,6 @@ import {
   limitRulePopoverClassName,
 } from './LimitRuleFilterValue';
 import {
-  ALL_LIMIT_COUNTERS,
   ANY_RULE_LIMIT_COUNTERS,
   LIMIT_COUNTER_RULE_QUERY_PARAM,
   limitCounterRuleSelection,
@@ -88,11 +87,6 @@ function CountersComponent() {
             label: 'any',
             description: 'Counters governed by any configured rule.',
           },
-          {
-            value: ALL_LIMIT_COUNTERS,
-            label: 'any or none',
-            description: 'Include counters without a configured rule.',
-          },
           ...ruleOptions.map((rule) => ({
             value: limitCounterRuleSelection(rule.pattern),
             label: rule.pattern,
@@ -116,10 +110,14 @@ function CountersComponent() {
   const committedFilters = useMemo(
     () => [
       ...committedCounterFilters,
-      new QueryClause(ruleFilterSchema, {
-        operation: 'EQUALS',
-        value: ruleSelection,
-      }),
+      ...(ruleSelection
+        ? [
+            new QueryClause(ruleFilterSchema, {
+              operation: 'EQUALS',
+              value: ruleSelection,
+            }),
+          ]
+        : []),
     ],
     [committedCounterFilters, ruleFilterSchema, ruleSelection],
   );
@@ -158,22 +156,19 @@ function CountersComponent() {
   const counterRequest = useMemo(
     () => ({
       ...commonRequest,
-      includeUnlimited: ruleSelection === ALL_LIMIT_COUNTERS,
+      includeUnlimited: !ruleSelection,
       ...(selectedRule ? { rulePattern: selectedRule } : {}),
     }),
     [commonRequest, ruleSelection, selectedRule],
   );
   const counters = useListUserLimits(counterRequest, { paginated: true });
   const renderRuleValue = useCallback((item: QueryClause<QueryClauseType>) => {
-    const value =
-      typeof item.value.value === 'string'
-        ? parseLimitCounterRuleSelection(item.value.value)
-        : ANY_RULE_LIMIT_COUNTERS;
-    const pattern = selectedLimitCounterRule(value);
+    const selection = parseLimitCounterRuleSelection(String(item.value.value));
+    const pattern = selectedLimitCounterRule(selection);
     if (pattern) {
       return <LimitRuleFilterValue pattern={pattern} />;
     }
-    return value === ANY_RULE_LIMIT_COUNTERS ? 'any' : 'any or none';
+    return selection ?? '?';
   }, []);
   const renderRuleOption = useCallback(
     (option: QueryClauseOption) => {
@@ -195,11 +190,11 @@ function CountersComponent() {
     },
     [ruleOptions],
   );
-  const hasFilters = filters.length > 0 || ruleSelection !== ALL_LIMIT_COUNTERS;
+  const hasFilters = committedFilters.length > 0;
   const clearFilters = hasFilters
     ? () => {
         const next = writeFilterClauses(searchParams, []);
-        next.set(LIMIT_COUNTER_RULE_QUERY_PARAM, ALL_LIMIT_COUNTERS);
+        next.delete(LIMIT_COUNTER_RULE_QUERY_PARAM);
         setSearchParams(next, { preventScrollReset: true });
       }
     : undefined;
@@ -237,23 +232,15 @@ function CountersComponent() {
               (item) => item.id !== LIMIT_COUNTER_RULE_QUERY_PARAM,
             ),
           );
-          next.set(
-            LIMIT_COUNTER_RULE_QUERY_PARAM,
-            parseLimitCounterRuleSelection(
-              typeof ruleFilter?.value.value === 'string'
-                ? ruleFilter.value.value
-                : ANY_RULE_LIMIT_COUNTERS,
-            ),
+          const rule = parseLimitCounterRuleSelection(
+            String(ruleFilter?.value.value),
           );
+          if (rule) next.set(LIMIT_COUNTER_RULE_QUERY_PARAM, rule);
+          else next.delete(LIMIT_COUNTER_RULE_QUERY_PARAM);
           setSearchParams(next, { preventScrollReset: true });
         }}
       >
-        <FilterBuilder
-          query={query}
-          schema={filterSchema}
-          multiple
-          canRemoveItem={(key) => key !== LIMIT_COUNTER_RULE_QUERY_PARAM}
-        >
+        <FilterBuilder query={query} schema={filterSchema} multiple>
           <AddFilterTrigger
             variant="toolbar"
             placeholder="Filter limit counters…"
@@ -262,7 +249,6 @@ function CountersComponent() {
             inputSubmitLabel={() => 'Match pattern'}
             onItemRemove={scheduleSubmit}
             onClear={clearFilters}
-            clearLabel="Clear filters and include counters without rules"
           >
             {(props) => {
               const isRule = props.item.id === LIMIT_COUNTER_RULE_QUERY_PARAM;
