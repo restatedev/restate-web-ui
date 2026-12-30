@@ -246,6 +246,9 @@ test.describe('with the flag on', () => {
 
     await page.goto('/ui/scopes/eu/overview');
     expect(await send()).toBe('/restate/scope/eu/send/acme.Cart/cart.1/add');
+    await expect(
+      page.getByRole('button', { name: 'Back', exact: true }),
+    ).toBeFocused();
     await page.keyboard.press('Escape');
     await page.getByRole('link', { name: 'Show all scopes' }).click();
     await expect(
