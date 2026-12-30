@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
-import {
-  getInvocationStatusLabel,
-  type Invocation,
-  type InvocationStatus,
-} from '@restate/data-access-admin-api-spec';
-import { isCompletedInvocationStatus } from '@restate/data-access-admin-api-hooks';
+import type { InvocationStatus } from '@restate/data-access-admin-api-spec';
 import { drawBadgedIcon, type TabBadge } from './tabIcon';
-import { useInvocationWhileHidden } from './useInvocationWhileHidden';
+import {
+  useInvocationWhileHidden,
+  type TabInvocation,
+} from './useInvocationWhileHidden';
 
 const STATUS_BADGES: Record<InvocationStatus, TabBadge> = {
   scheduled: 'waiting',
@@ -31,7 +29,7 @@ function showAppIcon() {
     .forEach((link) => link.replaceWith(link));
 }
 
-function useBadgedIcon(badge: TabBadge | undefined) {
+function useBadgedIcon(badge: TabBadge) {
   const [icon, setIcon] = useState<string>();
 
   useEffect(() => showAppIcon, []);
@@ -39,7 +37,7 @@ function useBadgedIcon(badge: TabBadge | undefined) {
   useEffect(() => {
     const appIcon =
       document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href;
-    if (!badge || !appIcon) {
+    if (!appIcon) {
       return;
     }
     const image = new Image();
@@ -53,38 +51,43 @@ function useBadgedIcon(badge: TabBadge | undefined) {
   return icon;
 }
 
-function StatusTab({ status, target }: Pick<Invocation, 'status' | 'target'>) {
-  const isLive = !isCompletedInvocationStatus(status);
-  const [wasLive, setWasLive] = useState(isLive);
-  if (isLive && !wasLive) {
-    setWasLive(true);
-  }
-  const icon = useBadgedIcon(wasLive ? STATUS_BADGES[status] : undefined);
-
+function TabIcon({ badge }: { badge: TabBadge }) {
+  const icon = useBadgedIcon(badge);
   return (
-    <>
-      <title>{`${getInvocationStatusLabel(status) ?? status} · ${target}`}</title>
-      {icon &&
-        ICON_SIZES.map((sizes) => (
-          <link
-            key={sizes}
-            rel="icon"
-            type="image/png"
-            sizes={sizes}
-            href={icon}
-          />
-        ))}
-    </>
+    icon &&
+    ICON_SIZES.map((sizes) => (
+      <link key={sizes} rel="icon" type="image/png" sizes={sizes} href={icon} />
+    ))
   );
 }
 
-export function InvocationTab({
+function LatestTabIcon({
   invocation,
   dataUpdatedAt,
 }: {
-  invocation: Pick<Invocation, 'id' | 'status' | 'target'>;
+  invocation: TabInvocation;
   dataUpdatedAt: number;
 }) {
   const latest = useInvocationWhileHidden(invocation, dataUpdatedAt);
-  return latest && <StatusTab status={latest.status} target={latest.target} />;
+  return (
+    latest && (
+      <TabIcon
+        badge={latest.isRetrying ? 'retrying' : STATUS_BADGES[latest.status]}
+      />
+    )
+  );
+}
+
+export function InvocationTabIcon({
+  invocation,
+  dataUpdatedAt,
+}: {
+  invocation?: TabInvocation;
+  dataUpdatedAt: number;
+}) {
+  return (
+    invocation && (
+      <LatestTabIcon invocation={invocation} dataUpdatedAt={dataUpdatedAt} />
+    )
+  );
 }

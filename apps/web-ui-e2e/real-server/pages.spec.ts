@@ -248,6 +248,48 @@ test('flow control shows the limit of a scope and its use', async ({
   ).toContainText('10%');
 });
 
+test('every page names its browser tab', async ({ page, seed }) => {
+  const { label, scopedHold, bob } = seed.invocations;
+  const { latest } = seed.deployments;
+  const titles = {
+    overview: 'Overview · Restate',
+    invocations: 'Invocations · Restate',
+    [`invocations/${label}`]: `Shipping/label · Invocation ${label} · Restate`,
+    workflows: 'Workflows · Restate',
+    'workflows/Signup/bob': 'Signup/bob · Workflow run · Restate',
+    'virtual-objects': 'Virtual Objects · Restate',
+    'virtual-objects/acme.Cart/cart.1?scope=eu':
+      'acme.Cart/cart.1 · Scope eu · Virtual Object · Restate',
+    'services/acme.Checkout': 'acme.Checkout · Service · Restate',
+    [`deployments/${latest}`]: `${new URL(services.latest).host} · Deployment ${latest} · Restate`,
+    'flow-control/rules': 'Rules · Restate',
+    'flow-control/counters': 'Limit counters · Restate',
+    'flow-control/vqueues': 'VQueues · Restate',
+    introspection: 'Introspection · Restate',
+    'query-stats': 'Query inspector · Restate',
+    features: 'Features · Restate',
+    'tenants/eu/invocations': 'Invocations · Scope eu · Restate',
+    [`tenants/eu/invocations/${scopedHold}`]: `acme.Cart/cart.1/hold · Scope eu · Invocation ${scopedHold} · Restate`,
+  };
+  for (const [path, title] of Object.entries(titles)) {
+    await page.goto(`/ui/${path}`);
+    await expect(page).toHaveTitle(title);
+  }
+  await page.goto('/ui/flow-control/vqueues');
+  await page.getByRole('link', { name: 'Open VQueue' }).first().click();
+  await expect(page).toHaveTitle(/ · VQueue vq_\w+ · Restate$/);
+  await page.goto(`/ui/invocations/${bob}`);
+  await expect(page).toHaveTitle(
+    `Signup/bob/run · Invocation ${bob} · Restate`,
+  );
+  await page
+    .getByRole('navigation')
+    .getByRole('link', { name: 'Workflows' })
+    .first()
+    .click();
+  await expect(page).toHaveTitle('Workflows · Restate');
+});
+
 test('Introspection runs every example', async ({ page, seed }) => {
   const examples = page
     .getByRole('region', { name: 'Examples' })

@@ -6,9 +6,8 @@ import {
 } from '@tanstack/react-query';
 import type { PropsWithChildren, ReactNode } from 'react';
 import type { InvocationStatus } from '@restate/data-access-admin-api-spec';
-import { useWorktreeTitle } from '@restate/features-local-dev';
 import { RestateError } from '@restate/util-errors';
-import { InvocationTab } from './InvocationTab';
+import { InvocationTabIcon } from './InvocationTabIcon';
 
 const { fetchInvocation } = vi.hoisted(() => ({ fetchInvocation: vi.fn() }));
 
@@ -32,7 +31,6 @@ vi.mock('./tabIcon', () => ({
     `${appIcon.src}#${badge}`,
 }));
 
-const TARGET = 'acme.Orders/checkout';
 const APP_ICONS = ['http://localhost/32.png', 'http://localhost/16.png'];
 
 class LoadedImage {
@@ -61,12 +59,11 @@ function getBadgedIcons(badge: string) {
 
 function tab(
   status: InvocationStatus,
-  { id = 'inv_1', target = TARGET, dataUpdatedAt = Date.now() } = {},
+  { id = 'inv_1', isRetrying = false, dataUpdatedAt = Date.now() } = {},
 ) {
   return (
-    <InvocationTab
-      key={id}
-      invocation={{ id, status, target }}
+    <InvocationTabIcon
+      invocation={{ id, status, isRetrying }}
       dataUpdatedAt={dataUpdatedAt}
     />
   );
@@ -81,35 +78,39 @@ function render(ui: ReactNode) {
   });
 }
 
-describe('InvocationTab', () => {
+describe('InvocationTabIcon', () => {
   beforeEach(() => {
     vi.stubGlobal('Image', LoadedImage);
-    document.head.innerHTML = [
-      '<title>Restate - Invocation - inv_1</title>',
-      ...APP_ICONS.map((href) => `<link rel="icon" href="${href}">`),
-    ].join('');
+    document.head.innerHTML = APP_ICONS.map(
+      (href) => `<link rel="icon" href="${href}">`,
+    ).join('');
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it('shows the status before the target and follows it', () => {
-    const { rerender } = render(tab('backing-off'));
-    expect(document.title).toBe('Backing off · acme.Orders/checkout');
-    rerender(tab('succeeded'));
-    expect(document.title).toBe('Succeeded · acme.Orders/checkout');
-  });
-
-  it('gives the title and the icon back when the page closes', async () => {
+  it('follows the status and gives the icon back when the page closes', async () => {
     const { rerender, unmount } = render(tab('running'));
     await waitFor(() => expect(getIcons()).toEqual(getBadgedIcons('running')));
     rerender(tab('paused'));
     await waitFor(() => expect(getIcons()).toEqual(getBadgedIcons('paused')));
 
     unmount();
-    expect(document.title).toBe('Restate - Invocation - inv_1');
     expect(getIcons()).toEqual(APP_ICONS);
+  });
+
+  it('marks a retry the same way while it runs and while it waits', async () => {
+    const { rerender } = render(tab('running', { isRetrying: true }));
+    await waitFor(() => expect(getIcons()).toEqual(getBadgedIcons('retrying')));
+    rerender(tab('backing-off', { isRetrying: true }));
+    await act(() => Promise.resolve());
+    expect(getIcons()).toEqual(getBadgedIcons('retrying'));
+  });
+
+  it('shows how an invocation ended, also when it ended long ago', async () => {
+    render(tab('failed'));
+    await waitFor(() => expect(getIcons()).toEqual(getBadgedIcons('failed')));
   });
 
   it('puts the app icons back in place, so browsers drop the badge', async () => {
@@ -127,41 +128,6 @@ describe('InvocationTab', () => {
     observer.disconnect();
   });
 
-  it('keeps the badge of an invocation that ended while the page was open', async () => {
-    const { rerender } = render(tab('running'));
-    rerender(tab('failed'));
-    await waitFor(() => expect(getIcons()).toEqual(getBadgedIcons('failed')));
-  });
-
-  it('shows no badge for an invocation that had already ended', async () => {
-    const { rerender } = render(tab('running'));
-    await waitFor(() => expect(getIcons()).toEqual(getBadgedIcons('running')));
-
-    rerender(tab('succeeded', { id: 'inv_2', target: 'Cards/k1/capture' }));
-    await act(() => Promise.resolve());
-    expect(document.title).toBe('Succeeded · Cards/k1/capture');
-    expect(getIcons()).toEqual(APP_ICONS);
-  });
-
-  it('keeps the branch name that a worktree puts first', async () => {
-    function Page({ status }: { status?: InvocationStatus }) {
-      useWorktreeTitle('feature');
-      return status ? tab(status) : null;
-    }
-    const { rerender } = render(<Page status="running" />);
-    await waitFor(() =>
-      expect(document.title).toBe('feature · Running · acme.Orders/checkout'),
-    );
-    rerender(<Page status="paused" />);
-    await waitFor(() =>
-      expect(document.title).toBe('feature · Paused · acme.Orders/checkout'),
-    );
-    rerender(<Page />);
-    await waitFor(() =>
-      expect(document.title).toBe('feature · Restate - Invocation - inv_1'),
-    );
-  });
-
   describe('in a hidden browser tab', () => {
     const SECOND = 1_000;
     const MINUTE = 60 * SECOND;
@@ -169,11 +135,7 @@ describe('InvocationTab', () => {
     const setVisible = (isVisible: boolean) =>
       act(() => focusManager.setFocused(isVisible));
     const answer = (status: InvocationStatus) =>
-      fetchInvocation.mockResolvedValue({
-        id: 'inv_1',
-        status,
-        target: TARGET,
-      });
+      fetchInvocation.mockResolvedValue({ id: 'inv_1', status });
 
     beforeEach(() => {
       vi.useFakeTimers();
@@ -194,11 +156,10 @@ describe('InvocationTab', () => {
       setVisible(false);
       await wait(31 * SECOND);
       expect(fetchInvocation).toHaveBeenCalledTimes(3);
-      expect(document.title).toBe(`Running · ${TARGET}`);
+      expect(getIcons()).toEqual(getBadgedIcons('running'));
 
       answer('succeeded');
       await wait(15 * SECOND);
-      expect(document.title).toBe(`Succeeded · ${TARGET}`);
       expect(getIcons()).toEqual(getBadgedIcons('succeeded'));
 
       await wait(10 * MINUTE);
@@ -222,12 +183,11 @@ describe('InvocationTab', () => {
       setVisible(true);
       rerender(tab('running', { dataUpdatedAt }));
       await wait(SECOND);
-      expect(document.title).toBe(`Paused · ${TARGET}`);
       expect(getIcons()).toEqual(getBadgedIcons('paused'));
 
       rerender(tab('running'));
-      expect(document.title).toBe(`Running · ${TARGET}`);
       await wait(MINUTE);
+      expect(getIcons()).toEqual(getBadgedIcons('running'));
       expect(fetchInvocation).toHaveBeenCalledTimes(2);
     });
 
@@ -241,9 +201,9 @@ describe('InvocationTab', () => {
       rerender(tab('succeeded'));
 
       await wait(SECOND);
-      resolve({ id: 'inv_1', status: 'running', target: TARGET });
+      resolve({ id: 'inv_1', status: 'running' });
       await wait(SECOND);
-      expect(document.title).toBe(`Succeeded · ${TARGET}`);
+      expect(getIcons()).toEqual(getBadgedIcons('succeeded'));
     });
 
     it('stops and drops the status when the invocation is gone', async () => {
@@ -254,24 +214,31 @@ describe('InvocationTab', () => {
       setVisible(false);
       await wait(10 * MINUTE);
       expect(fetchInvocation).toHaveBeenCalledTimes(1);
-      expect(document.title).toBe('Restate - Invocation - inv_1');
       expect(getIcons()).toEqual(APP_ICONS);
     });
 
-    it('asks once a minute after an error and after 10 minutes', async () => {
+    it('waits a minute after an error', async () => {
       render(tab('running'));
       fetchInvocation.mockRejectedValueOnce(new Error('No connection'));
       setVisible(false);
       await wait(59 * SECOND);
       expect(fetchInvocation).toHaveBeenCalledTimes(1);
-      expect(document.title).toBe(`Running · ${TARGET}`);
+      expect(getIcons()).toEqual(getBadgedIcons('running'));
       await wait(17 * SECOND);
       expect(fetchInvocation).toHaveBeenCalledTimes(3);
+    });
 
-      await wait(10 * MINUTE);
-      fetchInvocation.mockClear();
-      await wait(5 * MINUTE);
-      expect(fetchInvocation).toHaveBeenCalledTimes(5);
+    it('asks less often the longer the tab stays hidden', async () => {
+      render(tab('running'));
+      setVisible(false);
+      const requestsIn = async (minutes: number) => {
+        fetchInvocation.mockClear();
+        await wait(minutes * MINUTE);
+        return fetchInvocation.mock.calls.length;
+      };
+      expect(await requestsIn(2)).toBe(8);
+      await wait(58 * MINUTE);
+      expect(await requestsIn(60)).toBe(12);
     });
   });
 });

@@ -5,7 +5,3 @@ export default function TenantViewRoute() {
   const { scope = '', id } = useParams<{ scope: string; id: string }>();
   return <TenantView scope={scope} invocationId={id} />;
 }
-
-export function meta() {
-  return [{ title: 'Restate - Tenant invocations' }];
-}

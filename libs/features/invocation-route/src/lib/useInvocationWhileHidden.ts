@@ -7,12 +7,14 @@ import {
 } from '@restate/data-access-admin-api-hooks';
 import type { Invocation } from '@restate/data-access-admin-api-spec';
 
-const POLL_MS = 15_000;
-const SLOW_POLL_MS = 60_000;
-const SLOW_DOWN_AFTER_MS = 10 * 60_000;
+const MIN_POLL_MS = 15_000;
+const MIN_POLL_AFTER_ERROR_MS = 60_000;
+const MAX_POLL_MS = 5 * 60_000;
+
+export type TabInvocation = Pick<Invocation, 'id' | 'status' | 'isRetrying'>;
 
 export function useInvocationWhileHidden(
-  invocation: Pick<Invocation, 'id' | 'status' | 'target'>,
+  invocation: TabInvocation,
   pageUpdatedAt: number,
 ) {
   const isVisible = useSyncExternalStore(focusManager.subscribe, () =>
@@ -31,9 +33,13 @@ export function useInvocationWhileHidden(
       ) {
         return false;
       }
-      return state.error || Date.now() - pageUpdatedAt > SLOW_DOWN_AFTER_MS
-        ? SLOW_POLL_MS
-        : POLL_MS;
+      return Math.min(
+        Math.max(
+          (Date.now() - pageUpdatedAt) / 10,
+          state.error ? MIN_POLL_AFTER_ERROR_MS : MIN_POLL_MS,
+        ),
+        MAX_POLL_MS,
+      );
     },
   });
 
