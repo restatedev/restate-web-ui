@@ -1,9 +1,11 @@
 import type { JournalEntryV2 } from '@restate/data-access-admin-api-spec';
 import type { CombinedJournalEntry } from './useProcessedJournal';
 
-function getEntryId(entry?: JournalEntryV2) {
+function getEntryId(entry?: JournalEntryV2, journalSize?: number) {
   if (entry?.category === 'group' || entry?.category === 'notification') {
-    if ('signalName' in entry) return entry.signalName;
+    if ('signalName' in entry && entry.isPending) {
+      return `${journalSize}-${entry.signalName}`;
+    }
     if ('id' in entry) return entry.id ?? entry.index;
   }
   return entry?.index;
@@ -11,23 +13,16 @@ function getEntryId(entry?: JournalEntryV2) {
 
 export function getRowKeys(
   rows: CombinedJournalEntry[],
-  shownRows: CombinedJournalEntry[],
+  invocations?: Record<string, { journal_size?: number } | undefined>,
 ) {
   const seen = new Map<string, number>();
-  const keys = new Map<CombinedJournalEntry, string>();
-  const arrivedFirst = new Set([
-    ...rows.filter(({ entry }) => !entry?.isPending),
-    ...rows,
-    ...shownRows,
-  ]);
-  for (const row of arrivedFirst) {
-    const { invocationId, entry } = row;
-    const key = `${invocationId}-${entry?.category}-${entry?.type}-${getEntryId(entry)}`;
+  return rows.map(({ invocationId, entry }) => {
+    const id = getEntryId(entry, invocations?.[invocationId]?.journal_size);
+    const key = `${invocationId}-${entry?.category}-${entry?.type}-${id}`;
     const repeats = seen.get(key) ?? 0;
     seen.set(key, repeats + 1);
-    keys.set(row, `${key}#${repeats}`);
-  }
-  return shownRows.map((row) => keys.get(row));
+    return `${key}#${repeats}`;
+  });
 }
 
 export function getRowGroup(row?: CombinedJournalEntry) {

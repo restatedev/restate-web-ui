@@ -1,6 +1,6 @@
 import type { JournalEntryV2 } from '@restate/data-access-admin-api-spec';
 import { describe, expect, it } from 'vitest';
-import { getRowGroup, getRowKeys as getShownRowKeys } from './journalRowKeys';
+import { getRowGroup, getRowKeys } from './journalRowKeys';
 import type { CombinedJournalEntry } from './useProcessedJournal';
 
 function row(
@@ -10,9 +10,6 @@ function row(
 ): CombinedJournalEntry {
   return { invocationId, entry: entry as JournalEntryV2, depth };
 }
-
-const getRowKeys = (rows: CombinedJournalEntry[]) =>
-  getShownRowKeys(rows, rows);
 
 describe('getRowKeys', () => {
   const call = row('inv_parent', {
@@ -51,38 +48,15 @@ describe('getRowKeys', () => {
     expect(new Set(keys).size).toBe(5);
     expect(getRowKeys([call, retry(), retry()])).toEqual(keys.slice(0, 3));
   });
-
-  it('keeps the keys of expanded retry rows when a row is added above them', () => {
-    const retry = (index: number) =>
-      row('inv_parent', {
-        category: 'event',
-        type: 'Event: TransientError',
-        index,
-      });
-    const keys = getShownRowKeys([call], [call, retry(1), retry(2)]);
-
-    expect(new Set(keys).size).toBe(3);
-    expect(
-      getShownRowKeys([call, childRun], [call, childRun, retry(1), retry(2)]),
-    ).toEqual([keys[0], expect.any(String), keys[1], keys[2]]);
-  });
 });
 
-describe('getRowKeys of awaited awakeables and signals', () => {
+describe('getRowKeys of awaited awakeables', () => {
   const awakeable = (index: number, id: string, isPending = true) =>
     row('inv_parent', {
       category: 'notification',
       type: 'CompleteAwakeable',
       index,
       id,
-      isPending,
-    });
-  const signal = (index: number, signalName: string, isPending = true) =>
-    row('inv_parent', {
-      category: 'notification',
-      type: 'Signal',
-      index,
-      signalName,
       isPending,
     });
 
@@ -117,69 +91,56 @@ describe('getRowKeys of awaited awakeables and signals', () => {
       ]),
     ).toEqual([first, third, second]);
   });
+});
 
-  it('keeps signals with the same name apart when another signal arrives', () => {
-    const [first, second] = getRowKeys([
-      signal(5, 'approve'),
-      signal(6, 'approve'),
-      signal(7, 'cancel'),
-    ]);
+describe('getRowKeys of awaited signals', () => {
+  const signal = (index: number, signalName: string, isPending = true) =>
+    row('inv_parent', {
+      category: 'notification',
+      type: 'Signal',
+      index,
+      signalName,
+      isPending,
+    });
+  const getKeys = (journal_size: number, ...rows: CombinedJournalEntry[]) => {
+    const keys = getRowKeys(rows, { inv_parent: { journal_size } });
+    expect(new Set(keys).size).toBe(rows.length);
+    return keys;
+  };
 
-    const arrived = getRowKeys([
-      signal(5, 'cancel', false),
-      signal(6, 'approve'),
-      signal(7, 'approve'),
-    ]);
+  it('keeps the key while the journal has nothing new', () => {
+    const keys = getKeys(1, signal(1, 'approve'), signal(2, 'reject'));
 
-    expect(first).not.toBe(second);
-    expect(arrived.slice(1)).toEqual([first, second]);
+    expect(getKeys(1, signal(3, 'approve'), signal(4, 'reject'))).toEqual(keys);
   });
 
-  it('keeps the key of each signal when one of the same name arrives', () => {
-    const waiting = getRowKeys([
-      signal(5, 'approve'),
-      signal(6, 'approve'),
-      signal(7, 'approve'),
-    ]);
+  it('gives another signal its own key when one arrives', () => {
+    const keys = getKeys(1, signal(1, 'approve'), signal(2, 'reject'));
 
-    expect(new Set(waiting).size).toBe(3);
+    expect(keys).not.toContain(
+      getKeys(2, signal(1, 'approve', false), signal(2, 'reject'))[1],
+    );
+  });
+
+  it('gives the next wait for the same signal its own key', () => {
+    const [first] = getKeys(1, signal(1, 'approve'), signal(2, 'reject'));
+
     expect(
-      getRowKeys([
-        signal(5, 'approve', false),
-        signal(6, 'approve'),
-        signal(7, 'approve'),
-      ]),
-    ).toEqual(waiting);
+      getKeys(
+        2,
+        signal(1, 'reject', false),
+        signal(2, 'approve'),
+        signal(3, 'reject'),
+      ),
+    ).not.toContain(first);
   });
 
-  it('keeps a signal name that looks like a repeated one apart', () => {
-    const keys = getRowKeys([
-      signal(5, 'approve'),
-      signal(6, 'approve'),
-      signal(7, 'approve#1'),
-    ]);
-
-    expect(new Set(keys).size).toBe(3);
-  });
-
-  it('gives the next signal of the same name its own key when it is listed above the arrived one', () => {
-    const [waiting] = getRowKeys([signal(5, 'approve')]);
-    const [next, arrived] = getRowKeys([
-      signal(6, 'approve'),
-      signal(5, 'approve', false),
-    ]);
-
-    expect(arrived).toBe(waiting);
-    expect(next).not.toBe(waiting);
-  });
-
-  it('gives the next signal of the same name its own key when the arrived one is hidden', () => {
-    const waiting = signal(5, 'approve');
-    const arrived = signal(5, 'approve', false);
-    const next = signal(6, 'approve');
-
-    expect(getShownRowKeys([arrived, next], [next])).not.toEqual(
-      getShownRowKeys([waiting], [waiting]),
+  it('keeps waits for the same signal apart', () => {
+    getKeys(
+      1,
+      signal(1, 'approve'),
+      signal(2, 'approve'),
+      signal(3, 'approve#1'),
     );
   });
 });
