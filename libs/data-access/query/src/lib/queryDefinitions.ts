@@ -258,8 +258,8 @@ export const QUERY_DEFINITIONS = {
     description:
       'Break down finished invocation outcomes from VQueue entries for the Completed facet.',
     shape:
-      "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'finished' [AND transitioned_at >= ? AND < ?] GROUP BY status [sampled: FROM (… LIMIT 1000000)]",
-    tables: ['sys_vqueues', 'sys_vqueue_entry_status'],
+      "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'finished' [AND (scope = ? | id IN (SELECT id FROM sys_vqueue_meta WHERE scope = ? AND num_finished > 0 LIMIT 100000), without target columns)] [AND transitioned_at >= ? AND < ?] GROUP BY status [sampled: FROM (… LIMIT 1000000)]",
+    tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'invocations-v2/completed-timeline-from-vqueues': {
     description:
@@ -437,7 +437,7 @@ export const QUERY_DEFINITIONS = {
     description:
       'Break down inbox entry statuses for selected services from VQueue entries.',
     shape:
-      "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'inbox' AND (target_service_name IN (…) | id IN (SELECT id FROM sys_vqueue_meta WHERE service_name IN (…) AND num_inbox > 0 LIMIT 100000), without target columns) GROUP BY status",
+      "SELECT status, COUNT(1) FROM <sys_vqueue_entry_status (V2) | sys_vqueues (V1)> WHERE stage = 'inbox' AND (target_service_name IN (…) [AND scope = ?] | id IN (SELECT id FROM sys_vqueue_meta WHERE service_name IN (…) [AND scope = ?] AND num_inbox > 0 LIMIT 100000), without target columns) GROUP BY status",
     tables: ['sys_vqueues', 'sys_vqueue_entry_status', 'sys_vqueue_meta'],
   },
   'invocations-v2/inbox-status-from-vqueues': {
@@ -565,6 +565,27 @@ export const QUERY_DEFINITIONS = {
       'SELECT deployment_id, service_name, stage, status, num_entries FROM sys_deployment_stats WHERE deployment_id IN (…) [AND <service filters>]',
     tables: ['sys_deployment_stats'],
   },
+  'stats/scope-inbox': {
+    description:
+      'Add up the invocations of selected services in one scope per stage and status from the scope stats table, for the issues on a scoped Overview.',
+    shape:
+      "SELECT stage, status, SUM(num_entries) FROM sys_scope_stats WHERE scope = ? AND service_name IN (…) AND kind = 'invocation' GROUP BY stage, status",
+    tables: ['sys_scope_stats'],
+  },
+  'stats/scope-services': {
+    description:
+      'Add up invocations per service, handler, stage, and status from the scope stats table, for a filter on one scope.',
+    shape:
+      "SELECT service_name, handler, stage, status, SUM(num_entries) FROM sys_scope_stats WHERE scope = ? [AND <service/handler filters>] AND kind = 'invocation' GROUP BY service_name, handler, stage, status",
+    tables: ['sys_scope_stats'],
+  },
+  'stats/scopes': {
+    description:
+      'List the scopes with their number of not completed invocations from the scope stats table, for the scope switcher.',
+    shape:
+      "SELECT scope, SUM(CASE WHEN stage IN (…) THEN num_entries ELSE 0 END) FROM sys_scope_stats WHERE kind = 'invocation' GROUP BY scope ORDER BY 2 DESC, scope LIMIT 1001",
+    tables: ['sys_scope_stats'],
+  },
   'stats/services': {
     description:
       'Read entry counts per service, handler, stage, and status from the service stats table.',
@@ -578,6 +599,13 @@ export const QUERY_DEFINITIONS = {
     shape:
       'SELECT service_name, handler, kind, stage, status, SUM(num_entries) FROM sys_virtual_object_stats [WHERE <service/scope/key/handler filters>] GROUP BY service_name, handler, kind, stage, status',
     tables: ['sys_virtual_object_stats'],
+  },
+  'vqueues/scopes': {
+    description:
+      'List the scopes with their number of not completed invocations from VQueue metadata, for the scope switcher. Reads every VQueue, so it runs only when the switcher opens. Used without the scope stats table.',
+    shape:
+      'SELECT scope, SUM(<num_* of live stages>) FROM sys_vqueue_meta WHERE scope IS NOT NULL GROUP BY scope ORDER BY 2 DESC, scope LIMIT 1001',
+    tables: ['sys_vqueue_meta'],
   },
   'virtual-objects/queues': {
     description:

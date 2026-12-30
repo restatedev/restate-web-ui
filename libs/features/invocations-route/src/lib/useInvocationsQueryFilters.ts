@@ -13,6 +13,8 @@ import { useInvocationSearchParams } from './useInvocationSearchParams';
 import { useSchema } from './useSchema';
 import { COLUMN_QUERY_PREFIX, ColumnKey } from './columns';
 import { setUserLastSort } from './userPreferences';
+import { useRestateContext } from '@restate/features-restate-context';
+import { toScopeFilters } from '@restate/util-scope';
 import { useInvocationsLastQuery } from '@restate/util-sidebar-nav';
 import { useInvocationTransitionSort } from '@restate/data-access-admin-api-hooks';
 import {
@@ -131,6 +133,7 @@ export function deriveSortFromUrl(
  */
 export function useListInvocationsParameters() {
   const [searchParams] = useInvocationSearchParams();
+  const { scope } = useRestateContext();
   const { schema, subscriptions, isLoading } = useSchema();
   const transitionSort = useInvocationTransitionSort();
   const searchString = searchParams.toString();
@@ -160,8 +163,8 @@ export function useListInvocationsParameters() {
       selection.field === SORT_NONE
         ? undefined
         : (selection as InvocationV2Sort);
-    return { filters, sort };
-  }, [searchString, schema, isLoading, transitionSort]);
+    return { filters: [...filters, ...toScopeFilters(scope)], sort };
+  }, [searchString, schema, isLoading, transitionSort, scope]);
 
   return { schema, subscriptions, isLoading, listInvocationsParameters };
 }

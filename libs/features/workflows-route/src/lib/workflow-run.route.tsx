@@ -3,6 +3,7 @@ import {
   useGetWorkflowRunStats,
   useServiceDetails,
 } from '@restate/data-access-admin-api-hooks';
+import { useRestateContext } from '@restate/features-restate-context';
 import { ServiceTarget } from '@restate/features-service-target';
 import { StateStatsCard } from '@restate/features-state-object-route';
 import {
@@ -35,6 +36,7 @@ function Component() {
   }>();
   const [searchParams] = useSearchParams();
   const scope = workflowScopeFromSearch(searchParams);
+  const { scope: pickedScope } = useRestateContext();
   const tab = workflowRunTabFromSearch(searchParams);
   const identity = useMemo<WorkflowRunIdentity>(
     () => ({
@@ -113,6 +115,7 @@ function Component() {
         >
           <ServiceTarget
             scope={scope}
+            showScope={scope !== pickedScope}
             service={service}
             serviceKey={workflowId}
             serviceType="Workflow"

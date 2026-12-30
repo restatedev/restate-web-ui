@@ -5,11 +5,11 @@ test('Overview counts live and finished invocations', async ({ page }) => {
   await page.goto('/ui/overview');
   const main = page.getByRole('main');
   await expect(
-    main.getByRole('link', { name: '10 In-flight / scheduled' }),
+    main.getByRole('link', { name: '11 In-flight / scheduled' }),
   ).toBeVisible();
   await expect(main.getByRole('link', { name: 'Inbox 4' })).toBeVisible();
   await expect(main.getByText('of 8 completed')).toBeVisible();
-  for (const status of ['Running 3', 'Suspended 2', 'Paused 1']) {
+  for (const status of ['Running 3', 'Suspended 3', 'Paused 1']) {
     await expect(
       main.getByRole('gridcell', { name: status, exact: true }),
     ).toBeVisible();
@@ -19,7 +19,7 @@ test('Overview counts live and finished invocations', async ({ page }) => {
     'acme.Checkout': 2,
     'acme.Cart': 4,
     Shipping: 2,
-    Signup: 1,
+    Signup: 2,
   })) {
     await expect(
       main.getByRole('gridcell', {

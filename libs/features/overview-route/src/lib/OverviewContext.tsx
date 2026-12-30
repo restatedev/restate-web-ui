@@ -21,7 +21,6 @@ import {
   HANDLER_QUERY_PARAM,
   SERVICE_PLAYGROUND_QUERY_PARAM,
 } from '@restate/features-service';
-import { toFilterParams } from '@restate/util-invocation-links';
 import {
   PANEL_QUERY_PARAM,
   PLAYGROUND_HANDLER_QUERY_PARAM,
@@ -129,18 +128,14 @@ export function OverviewProvider({ children }: { children: ReactNode }) {
     [setSearchParams],
   );
 
-  const appliedFilters = overviewData.appliedFilters;
   const linkParams = useMemo(() => {
     const next = new URLSearchParams();
     for (const key of PRESERVE_PARAMS) {
       const value = searchParams.get(key);
       if (value != null) next.set(key, value);
     }
-    for (const [key, value] of toFilterParams(appliedFilters)) {
-      next.set(key, value);
-    }
     return next;
-  }, [appliedFilters, searchParams]);
+  }, [searchParams]);
 
   const resolvedServiceSortDescriptor = serviceSortDescriptor ?? DEFAULT_SORT;
   const resolvedDeploymentSortDescriptor =

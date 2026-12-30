@@ -150,6 +150,12 @@ import {
   SCAN_QUERY_PARAM,
   SHARED_VIEW_NAME_PARAM,
 } from '@restate/util-sidebar-nav';
+import { omitScopeField, splitScopedBaseUrl } from '@restate/util-scope';
+import {
+  getScopeFilterAction,
+  isScopeFilterParam,
+  removeScopeFilter,
+} from './scopeFilterParam';
 
 const COLUMN_WIDTH: Partial<Record<ColumnKey, number>> = {
   id: INVOCATION_TABLE_COLUMN_CONFIG.id.defaultWidth,
@@ -327,6 +333,7 @@ function Component() {
   const {
     OnboardingGuide,
     baseUrl,
+    scope,
     observabilityDashboardUrl,
     invocationsListOptions,
     healthError,
@@ -986,7 +993,7 @@ function Component() {
     </>
   );
   const formProps = {
-    schema,
+    schema: omitScopeField(schema, scope),
     isLoading,
     selectedColumns,
     isFetching,
@@ -1395,8 +1402,10 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   const path = url.pathname.startsWith(basename)
     ? url.pathname.slice(basename.length)
     : url.pathname;
-  const scope = path.replace(/\/invocations$/, '');
-  const knownTransitionSort = getInvocationsTransitionSort(scope);
+  const { baseUrl, scope } = splitScopedBaseUrl(
+    path.replace(/\/invocations$/, ''),
+  );
+  const knownTransitionSort = getInvocationsTransitionSort(baseUrl);
   const transitionSort = knownTransitionSort
     ? knownTransitionSort.transitionSort
     : isFeatureEnabled('FEATURE_INDEXES_V1')
@@ -1406,6 +1415,13 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   const originalParams = new URLSearchParams(url.searchParams);
   originalParams.sort();
   const originalSearch = originalParams.toString();
+  const scopeFilterAction = getScopeFilterAction(params, scope);
+  if (scopeFilterAction === 'leave-scope') {
+    return redirect(`${baseUrl}/invocations?${params.toString()}`);
+  }
+  if (scopeFilterAction === 'remove') {
+    removeScopeFilter(params);
+  }
   // remove: why removing here
   for (const field of [
     'scheduled_at',
@@ -1422,7 +1438,7 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   // both carry params, so only a truly empty URL reaches here — this avoids
   // trapping a user who explicitly cleared their filters back to the All view.
   if (originalSearch === '') {
-    const defaultView = getDefaultInvocationView(scope);
+    const defaultView = getDefaultInvocationView(baseUrl);
     if (defaultView) {
       return redirect(savedViewHref('', defaultView));
     }
@@ -1443,7 +1459,7 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
   // URL with the restored filter_*/sort_*/column keys.
   if (params.get('restore') === '1') {
     params.delete('restore');
-    const lastQuery = getInvocationsLastQuery(scope);
+    const lastQuery = getInvocationsLastQuery(baseUrl);
     if (lastQuery) {
       Array.from(lastQuery.keys()).forEach((k) => {
         // Only restore keys the caller hasn't already set — explicit
@@ -1454,7 +1470,7 @@ export const clientLoader = ({ request }: ClientLoaderFunctionArgs) => {
         // preset-specific columns (idempotency_key, scheduled_start_at, …).
         // The `column` key repeats per value, but the guard makes the first
         // occurrence append all of them and the rest no-op.
-        if (!params.has(k)) {
+        if (!params.has(k) && !(scope && isScopeFilterParam(k))) {
           lastQuery.getAll(k).forEach((v) => params.append(k, v));
         }
       });

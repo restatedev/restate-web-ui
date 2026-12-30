@@ -243,7 +243,8 @@ function DeploymentServices({
 
 export function useDeploymentStageCounts() {
   const { overviewRefetchInterval } = useOverviewContext();
-  const isEnabled = usesStatsTables({ features: useFeatures() });
+  const { scope } = useRestateContext();
+  const isEnabled = usesStatsTables({ features: useFeatures() }) && !scope;
   const summary = useSummaryInvocationsV2(
     {
       view: 'deployments',

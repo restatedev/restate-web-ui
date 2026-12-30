@@ -1,4 +1,5 @@
 import { writeFilterClauses } from '@restate/ui-filter-builder';
+import { leaveOtherScope } from '@restate/util-scope';
 import type { LimitCounterIdentity } from '@restate/features-vqueue-ui';
 import type { VirtualObjectInstanceIdentity } from '@restate/features-virtual-object-instance';
 import {
@@ -24,7 +25,10 @@ export function vqueuesForLimitCounterHref(
   baseUrl: string,
   identity: LimitCounterIdentity,
 ) {
-  return filteredVqueuesHref(baseUrl, createVQueueFiltersForCounter(identity));
+  return filteredVqueuesHref(
+    leaveOtherScope(baseUrl, identity.scope),
+    createVQueueFiltersForCounter(identity),
+  );
 }
 
 export function vqueuesForVirtualObjectInstanceHref(
@@ -32,7 +36,7 @@ export function vqueuesForVirtualObjectInstanceHref(
   identity: VirtualObjectInstanceIdentity,
 ) {
   return filteredVqueuesHref(
-    baseUrl,
+    leaveOtherScope(baseUrl, identity.scope),
     createVQueueFiltersForVirtualObjectInstance(identity),
   );
 }

@@ -1,4 +1,6 @@
+import { leaveOtherScope } from '@restate/util-scope';
 import type { components } from '@restate/data-access-admin-api-spec';
+import { splitPattern } from './limitRulePattern';
 
 type VqueueBlockedResource = components['schemas']['VqueueBlockedResource'];
 
@@ -45,10 +47,11 @@ export function selectedLimitCounterRule(
 }
 
 export function limitCountersForRuleHref(baseUrl: string, pattern: string) {
+  const { scope } = splitPattern(pattern);
   const search = new URLSearchParams({
     [LIMIT_COUNTER_RULE_QUERY_PARAM]: limitCounterRuleSelection(pattern),
   });
-  return `${baseUrl}/flow-control/counters?${search}`;
+  return `${scope === '*' ? baseUrl : leaveOtherScope(baseUrl, scope)}/flow-control/counters?${search}`;
 }
 
 function setExactFilter(search: URLSearchParams, field: string, value: string) {
@@ -79,7 +82,7 @@ export function limitCountersForIdentityHref(
   } else if (identity.l1) {
     setExactFilter(search, 'l1', identity.l1);
   }
-  return `${baseUrl}/flow-control/counters?${search}`;
+  return `${leaveOtherScope(baseUrl, identity.scope)}/flow-control/counters?${search}`;
 }
 
 export function blockedLimitCounterIdentity(

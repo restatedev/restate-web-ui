@@ -8,6 +8,7 @@ import {
   type SortMenuItem,
 } from '@restate/features-invocations-route';
 import { useRestateContext } from '@restate/features-restate-context';
+import { omitScopeField, toScopeFilters } from '@restate/util-scope';
 import {
   ALL_SERVICES,
   ALL_STATUSES,
@@ -194,7 +195,7 @@ export function VirtualObjectInstances({
 }: VirtualObjectInstancesProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { baseUrl } = useRestateContext();
+  const { baseUrl, scope } = useRestateContext();
   const isRailVisible = useIsRailVisible();
   const {
     data: serviceData,
@@ -232,8 +233,12 @@ export function VirtualObjectInstances({
 
   const searchString = searchParams.toString();
   const committedFilters = useMemo(
-    () => readVirtualObjectFilters(new URLSearchParams(searchString)),
-    [searchString],
+    () =>
+      omitScopeField(
+        readVirtualObjectFilters(new URLSearchParams(searchString)),
+        scope,
+      ),
+    [searchString, scope],
   );
   const filterQuery = useFilterBuilder(committedFilters);
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -256,10 +261,10 @@ export function VirtualObjectInstances({
       }),
     [setSearchParams],
   );
-  const { filters, stateFilters } = useMemo(
-    () => toVirtualObjectFilters(committedFilters),
-    [committedFilters],
-  );
+  const { filters, stateFilters } = useMemo(() => {
+    const { filters, stateFilters } = toVirtualObjectFilters(committedFilters);
+    return { filters: [...filters, ...toScopeFilters(scope)], stateFilters };
+  }, [committedFilters, scope]);
   const hasFilters = committedFilters.length > 0;
   const tracksStatus = useTracksObjectStatus();
   const status = tracksStatus
@@ -420,7 +425,7 @@ export function VirtualObjectInstances({
         >
           <FilterBuilder
             query={filterQuery}
-            schema={VIRTUAL_OBJECT_FILTER_SCHEMA}
+            schema={omitScopeField(VIRTUAL_OBJECT_FILTER_SCHEMA, scope)}
             multiple
           >
             <AddFilterTrigger
@@ -546,7 +551,11 @@ export function VirtualObjectInstances({
                         />
                       ) : services.length > 0 ? (
                         <EmptyState
-                          title="No Virtual Objects yet"
+                          title={
+                            scope
+                              ? 'No Virtual Objects in this scope'
+                              : 'No Virtual Objects yet'
+                          }
                           description="A Virtual Object appears here after its first exclusive invocation."
                         />
                       ) : (
@@ -642,6 +651,7 @@ export function VirtualObjectInstances({
                                 <VirtualObjectInstanceTarget
                                   identity={row}
                                   href={rowHref(row)}
+                                  showScope={row.scope !== scope}
                                   showService={showsService}
                                   density="tight"
                                   containerClassName="max-w-full min-w-0"

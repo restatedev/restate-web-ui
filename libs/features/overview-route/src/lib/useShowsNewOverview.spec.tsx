@@ -7,6 +7,12 @@ const { useReadsInvocationEntryIndexesMock } = vi.hoisted(() => ({
   useReadsInvocationEntryIndexesMock: vi.fn(),
 }));
 
+const context = vi.hoisted(() => ({ scope: undefined as string | undefined }));
+
+vi.mock('@restate/features-restate-context', () => ({
+  useRestateContext: () => context,
+}));
+
 vi.mock('@restate/data-access-admin-api-hooks', () => ({
   useReadsInvocationEntryIndexes: useReadsInvocationEntryIndexesMock,
 }));
@@ -17,6 +23,7 @@ function Probe() {
 
 describe('useShowsNewOverview', () => {
   afterEach(() => {
+    context.scope = undefined;
     localStorage.clear();
   });
 
@@ -41,4 +48,19 @@ describe('useShowsNewOverview', () => {
       expect(screen.getByText(overview)).toBeTruthy();
     },
   );
+
+  it('stays off inside a scope', async () => {
+    context.scope = 'acme.eu';
+    useReadsInvocationEntryIndexesMock.mockReturnValue(true);
+    localStorage.setItem('FEATURE_NEW_OVERVIEW', 'true');
+
+    render(
+      <FeatureFlags>
+        <Probe />
+      </FeatureFlags>,
+    );
+    await act(() => Promise.resolve());
+
+    expect(screen.getByText('main')).toBeTruthy();
+  });
 });

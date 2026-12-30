@@ -534,6 +534,22 @@ function splitIdleDeployments(
   };
 }
 
+export function useListScopes(
+  options?: HookQueryOptions<'/query/scopes', 'get'>,
+) {
+  const enabled = useAPIStatus();
+  const baseUrl = useAdminBaseUrl();
+  const queryOptions = adminApi('query', '/query/scopes', 'get', { baseUrl });
+
+  return useQuery({
+    ...queryOptions,
+    staleTime: 30_000,
+    refetchOnMount: true,
+    ...options,
+    enabled: options?.enabled !== false && enabled,
+  });
+}
+
 export function useListDrainedDeployments(
   options?: HookQueryOptions<'/query/deployments/drained', 'get'>,
   checkAllWaitingInvocations = false,

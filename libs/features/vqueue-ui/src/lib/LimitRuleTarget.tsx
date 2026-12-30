@@ -1,10 +1,10 @@
 import { ChipGroup, type ChipGroupDensity } from '@restate/ui-chip';
-import { IconName } from '@restate/ui-icons';
 import { TruncateWithTooltip } from '@restate/ui-tooltip';
 import { tv } from '@restate/util-styles';
 import { LimitKey } from './LimitKey';
 import { limitTargetChips, type LimitTargetVariant } from './limitTarget';
 import { Scope } from './Scope';
+import { TargetDetails } from './TargetDetails';
 
 export type LimitRuleLevel = 'scope' | 'level1' | 'level2';
 export type LimitRuleTargetVariant = LimitTargetVariant;
@@ -13,7 +13,6 @@ const styles = tv({
   slots: {
     root: 'inline-flex max-w-full min-w-0 items-center align-middle',
     identity: 'min-w-0',
-    identityIcon: 'h-3.5 w-3.5 shrink-0 text-subtle',
   },
   variants: {
     variant: {
@@ -36,7 +35,6 @@ export interface LimitRuleTargetProps {
   className?: string;
   variant?: LimitRuleTargetVariant;
   density?: ChipGroupDensity;
-  showIcon?: boolean;
   showChevron?: boolean;
   showTooltip?: boolean;
 }
@@ -54,7 +52,6 @@ export function LimitRuleTarget({
   className,
   variant = 'default',
   density,
-  showIcon,
   showChevron,
   showTooltip = true,
 }: LimitRuleTargetProps) {
@@ -64,10 +61,9 @@ export function LimitRuleTarget({
   const limitKey = [level1, level2].filter(Boolean).join('/');
   const level = getLimitRuleLevel(pattern);
   const chips = limitTargetChips[variant];
-  const resolvedShowIcon = showIcon ?? variant !== 'header';
   const resolvedShowChevron =
     showChevron ?? (variant === 'table' && Boolean(href));
-  const { root, identity, identityIcon } = styles({ variant });
+  const { root, identity } = styles({ variant });
 
   const target = (
     <span
@@ -84,8 +80,6 @@ export function LimitRuleTarget({
       >
         <Scope
           value={scope}
-          icon={resolvedShowIcon ? IconName.Filters : undefined}
-          iconClassName={identityIcon()}
           relationship={limitKey ? 'rule' : undefined}
           showChevron={resolvedShowChevron && !limitKey}
         />
@@ -106,7 +100,15 @@ export function LimitRuleTarget({
 
   return (
     <TruncateWithTooltip
-      tooltipContent={pattern}
+      tooltipContent={
+        <TargetDetails
+          items={[
+            { term: 'Scope', description: scope },
+            { term: 'Limit key', description: limitKey },
+          ]}
+        />
+      }
+      alwaysShow
       copyText={pattern}
       hideCopy={variant !== 'table'}
       overflowVisible

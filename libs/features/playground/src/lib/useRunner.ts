@@ -37,15 +37,12 @@ export const API_KEY_PLACEHOLDER = '<API_KEY>';
 
 const drafts = new Map<string, Draft>();
 
-function draftKey(ingressUrl: string, service: string, draftName: string) {
-  return `${ingressUrl}::${service}::${draftName}`;
-}
-
 export function useRunner({
   service,
   contract,
   operation,
   ingressUrl,
+  pickedScope,
   fetcher,
   draftName,
   apiKey,
@@ -55,6 +52,7 @@ export function useRunner({
   contract: ServiceContract;
   operation: ContractOperation;
   ingressUrl: string;
+  pickedScope?: string;
   fetcher: typeof fetch;
   draftName: string;
   apiKey?: string;
@@ -62,7 +60,8 @@ export function useRunner({
 }) {
   const document = contract.document;
   const body = operation.body;
-  const key = draftKey(ingressUrl, service, draftName);
+  const memoryKey = `${ingressUrl}::${pickedScope ?? ''}::${service}`;
+  const key = `${memoryKey}::${draftName}`;
 
   const exampleBody = useMemo(
     () => (body ? exampleBodyText(operation, document) : ''),
@@ -72,7 +71,6 @@ export function useRunner({
   const parameters = operation.parameters.filter(({ in: location }) =>
     ['path', 'query', 'header'].includes(location),
   );
-  const scope = `${ingressUrl}::${service}`;
 
   const [draft, setDraftState] = useState<Draft>(
     () =>
@@ -116,7 +114,7 @@ export function useRunner({
     parameter.role === 'deploymentVersion'
       ? (deploymentVersion ?? '')
       : (draft.parameters[parameterField(parameter)] ??
-        initialParameterValue(scope, parameter));
+        initialParameterValue(memoryKey, parameter, pickedScope));
 
   const roleValue = (role: ParameterRole) => {
     const parameter = parameters.find((candidate) => candidate.role === role);
@@ -124,7 +122,7 @@ export function useRunner({
   };
 
   const setParameter = (parameter: ContractParameter, value: string) => {
-    rememberRoleValue(scope, parameter.role, value);
+    rememberRoleValue(memoryKey, parameter.role, value);
     setIssues((current) =>
       current.filter(({ field }) => field !== parameterField(parameter)),
     );

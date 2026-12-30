@@ -1,3 +1,5 @@
+import { leaveOtherScope } from '@restate/util-scope';
+
 export const VIRTUAL_OBJECTS_PATH = '/virtual-objects';
 export const VIRTUAL_OBJECT_SCOPE_QUERY_PARAM = 'scope';
 
@@ -26,7 +28,7 @@ export function virtualObjectInstanceHref(
   baseUrl: string,
   { service, key, scope }: VirtualObjectInstanceIdentity,
 ): string {
-  const pathname = `${baseUrl}${VIRTUAL_OBJECTS_PATH}/${encodeURIComponent(service)}/${encodeURIComponent(key)}`;
+  const pathname = `${leaveOtherScope(baseUrl, scope)}${VIRTUAL_OBJECTS_PATH}/${encodeURIComponent(service)}/${encodeURIComponent(key)}`;
   if (scope === undefined) {
     return pathname;
   }

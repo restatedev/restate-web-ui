@@ -38,11 +38,13 @@ const statuses: Record<Call, string> = {
   scopedPear: 'New',
   bob: 'Suspended',
   ann: 'Succeeded',
+  scopedEve: 'Suspended',
   charge: 'Succeeded',
 };
 const all = Object.keys(statuses) as Call[];
-const inScope: Call[] = ['scopedPlum', 'scopedHold', 'scopedPear'];
-const inCarts: Call[] = ['apple', 'hold', 'pear', ...inScope];
+const scopedCarts: Call[] = ['scopedPlum', 'scopedHold', 'scopedPear'];
+const inScope: Call[] = [...scopedCarts, 'scopedEve'];
+const inCarts: Call[] = ['apple', 'hold', 'pear', ...scopedCarts];
 
 async function expectStatusCounts(page: Page, calls: Call[]) {
   const finished = ['Succeeded', 'Failed', 'Cancelled', 'Killed'];
@@ -83,7 +85,7 @@ test('lists every invocation with its status and counts', async ({
     'acme.Checkout 7',
     'acme.Cart 6',
     'Shipping 2',
-    'Signup 2',
+    'Signup 3',
     'Reports 1',
   ]) {
     await expect(

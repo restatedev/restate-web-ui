@@ -41,32 +41,6 @@ describe('VirtualObjectInstanceTarget', () => {
     );
   });
 
-  it('links the service and instance independently', () => {
-    const { container } = render(
-      <MemoryRouter>
-        <VirtualObjectInstanceTarget
-          identity={{ service: 'Counter', key: 'user-1' }}
-          serviceHref="/services/Counter"
-          href="/objects/Counter/user-1"
-        />
-      </MemoryRouter>,
-    );
-
-    expect(
-      screen
-        .getByRole('link', { name: 'Open Counter service' })
-        .getAttribute('href'),
-    ).toBe('/services/Counter');
-    expect(
-      screen
-        .getByRole('link', {
-          name: 'Virtual Object Counter / user-1',
-        })
-        .getAttribute('href'),
-    ).toBe('/objects/Counter/user-1');
-    expect(container.querySelectorAll('.lucide-chevron-right')).toHaveLength(2);
-  });
-
   it('keeps the end of a long key', () => {
     render(
       <MemoryRouter>

@@ -21,6 +21,31 @@ describe('ServiceTarget', () => {
     serviceCatalog.clear();
   });
 
+  it.each(['fit', 'tight'] as const)(
+    'hides the scope of a %s target but keeps it in the link',
+    (density) => {
+      renderTarget(
+        <ServiceTarget
+          scope="acme.eu"
+          service="acme.Cart"
+          serviceKey="cart.1"
+          serviceType="VirtualObject"
+          density={density}
+          showScope={false}
+        />,
+      );
+
+      expect(screen.queryByText('acme.eu')).toBeNull();
+      expect(
+        screen
+          .getByRole('link', {
+            name: 'Open Virtual Object acme.Cart / cart.1',
+          })
+          .getAttribute('href'),
+      ).toContain('scope=acme.eu');
+    },
+  );
+
   it('separates a scoped Virtual Object identity from its handler link', () => {
     const { container } = renderTarget(
       <ServiceTarget
@@ -33,7 +58,7 @@ describe('ServiceTarget', () => {
       />,
     );
 
-    expect(screen.getByText('SCOPE')).toBeTruthy();
+    expect(screen.getByText('Scope')).toBeTruthy();
     expect(screen.getByText('tenant-a')).toBeTruthy();
     expect(screen.queryByText('/')).toBeNull();
     expect(
@@ -206,7 +231,6 @@ describe('ServiceTarget', () => {
         handler="add"
         serviceType="VirtualObject"
         links={{
-          scope: { href: '/scopes/tenant-a', ariaLabel: 'Open target scope' },
           service: { href: '/services/Counter' },
           serviceKey: { href: '/objects/Counter/user-1' },
           handler: { href: '/handlers/Counter/add' },
@@ -214,11 +238,6 @@ describe('ServiceTarget', () => {
       />,
     );
 
-    expect(
-      screen
-        .getByRole('link', { name: 'Open target scope' })
-        .getAttribute('href'),
-    ).toBe('/scopes/tenant-a');
     expect(
       screen
         .getByRole('link', { name: 'Open service Counter' })
@@ -363,12 +382,9 @@ describe('ServiceTarget', () => {
     const group = container.querySelector('[data-chip-group]');
     expect(group?.getAttribute('class')).toContain('@container/chips');
     expect(screen.queryByText('SCOPE')).toBeNull();
-    expect(screen.getByText('tenant-a').getAttribute('class')).toContain(
-      '@max-[16rem]/chips:sr-only',
-    );
     const chips = container.querySelectorAll('[data-chip]');
     expect(chips).toHaveLength(4);
-    expect(chips[0]?.getAttribute('class')).toContain('flex-[0_40_auto]');
+    expect(chips[0]?.getAttribute('class')).toContain('flex-[0_9999_auto]');
     expect(chips[1]?.getAttribute('class')).toContain('flex-[0_3_auto]');
     expect(chips[2]?.getAttribute('class')).toContain(
       '@max-[12rem]/chips:hidden',

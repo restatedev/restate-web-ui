@@ -21,7 +21,11 @@ import { tv } from '@restate/util-styles';
 import { serviceHref } from '@restate/util-panel';
 import { useRestateContext } from '@restate/features-restate-context';
 import { LimitKey, VQueueId } from '@restate/features-vqueue-ui';
-import { ServiceTarget, Target } from '@restate/features-service-target';
+import {
+  ServiceTarget,
+  Target,
+  type ServiceTargetProps,
+} from '@restate/features-service-target';
 import { InvocationId } from './InvocationId';
 import { InvocationDuration } from './InvocationDuration';
 import { InvocationStatusBadge, Status } from './Status';
@@ -205,7 +209,10 @@ export function InvocationTableDate({
   );
 }
 
-const TableTarget = memo(ServiceTarget);
+const TableTarget = memo(function TableTarget(props: ServiceTargetProps) {
+  const { scope } = useRestateContext();
+  return <ServiceTarget {...props} showScope={props.scope !== scope} />;
+});
 
 function visibleCellContent(
   column: InvocationTableColumnKey,

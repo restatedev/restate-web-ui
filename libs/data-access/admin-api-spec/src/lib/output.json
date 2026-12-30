@@ -5045,6 +5045,26 @@
         }
       }
     },
+    "/query/scopes": {
+      "get": {
+        "tags": ["query-invocations"],
+        "summary": "List scopes",
+        "description": "Scopes with their number of not completed invocations, busiest first. Returns at most 1,000 scopes.",
+        "operationId": "list_scopes",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListScopesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/query/limits/user-limits": {
       "post": {
         "tags": ["query-limits"],
@@ -7470,6 +7490,30 @@
           }
         }
       },
+      "ListScopesResponse": {
+        "type": "object",
+        "required": ["scopes", "hasMore"],
+        "properties": {
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["scope", "notCompleted"],
+              "properties": {
+                "scope": {
+                  "type": "string"
+                },
+                "notCompleted": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
       "ListUserLimitsResponse": {
         "type": "object",
         "description": "Effective limit rows and usage from the sys_user_limits table.",
@@ -8941,6 +8985,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "scope": {
+            "type": "string",
+            "description": "Count only the invocations of this scope. Needs groupBy status and serviceNames."
           }
         }
       },
@@ -9053,6 +9101,10 @@
             "type": "string",
             "format": "date-time",
             "description": "Exclusive completion-time upper bound on transitioned_at."
+          },
+          "scope": {
+            "type": "string",
+            "description": "Count only the invocations of this scope."
           }
         }
       },

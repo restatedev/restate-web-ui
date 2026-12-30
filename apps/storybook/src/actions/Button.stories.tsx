@@ -17,6 +17,7 @@ const meta = {
         'icon',
         'ghost',
         'floating',
+        'frosted',
       ],
     },
     size: { control: 'inline-radio', options: ['2xs', 'xs', 'sm', 'md', 'lg'] },
@@ -72,6 +73,19 @@ export const Floating: Story = {
       </Button>
       <Button {...args} variant="floating" size="xs">
         <Icon name={IconName.Retry} size="sm" />3 new invocations
+      </Button>
+    </div>
+  ),
+};
+
+export const Frosted: Story = {
+  render: (args) => (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Button {...args} variant="frosted">
+        All scopes
+      </Button>
+      <Button {...args} variant="frosted" aria-label="Search">
+        <Icon name={IconName.Search} size="md" />
       </Button>
     </div>
   ),
