@@ -39,8 +39,11 @@ function CompleteSignalForm({
   const [warningWhenOpened] = useState(() =>
     getWaitWarning(signalName, invocation),
   );
+  const { journal_size: loadedSize = journalSize } = invocation;
   const [sizeWhenOpened] = useState(
-    warningWhenOpened ? invocation.journal_size : journalSize,
+    warningWhenOpened || journalSize === undefined || loadedSize === undefined
+      ? loadedSize
+      : Math.min(journalSize, loadedSize),
   );
   const mutation = useSendInvocationSignal(invocation.id, {
     encode,

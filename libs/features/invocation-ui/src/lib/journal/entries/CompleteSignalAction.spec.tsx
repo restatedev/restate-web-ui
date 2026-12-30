@@ -22,6 +22,7 @@ import { CompleteSignalAction } from './CompleteSignalAction';
 
 const server = {
   journalSize: 1,
+  cachedJournalSize: undefined as number | undefined,
   completedAt: undefined as string | undefined,
   entries: [] as JournalEntryV2[],
   awaited: {} as Partial<Invocation>,
@@ -35,7 +36,7 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   useGetCachedInvocationJournalWithInvocationV2: (id: string) => ({
     data: {
       id,
-      journal_size: server.journalSize,
+      journal_size: server.cachedJournalSize ?? server.journalSize,
       ...server.awaited,
       journal: { entries: server.entries },
     },
@@ -193,6 +194,7 @@ describe('a signal form', () => {
     sent.mockClear();
     Object.assign(server, {
       journalSize: 1,
+      cachedJournalSize: undefined,
       completedAt: undefined,
       entries: [],
       awaited: {},
@@ -364,6 +366,28 @@ describe('a signal form', () => {
     await waitFor(() =>
       expect(sent).toHaveBeenCalledExactlyOnceWith({ message: 'mine' }),
     );
+  });
+
+  it('asks first when a refreshed row opens the form from an older cached journal', async () => {
+    Object.assign(server, {
+      journalSize: 2,
+      cachedJournalSize: 1,
+      entries: [command('Input')],
+      awaited: running,
+    });
+    openRowForm(
+      <Status
+        invocation={
+          { ...rowInvocation, ...running, journal_size: 2 } as Invocation
+        }
+        timeline={false}
+      />,
+    );
+    submit('Reject');
+
+    expect(await screen.findByText(/has moved on/)).toBeTruthy();
+    expect(screen.getByDisplayValue('mine')).toBeTruthy();
+    expect(sent).not.toHaveBeenCalled();
   });
 
   it('asks again when the invocation moves on after the form opened with a warning', async () => {
