@@ -116,7 +116,7 @@ export function Units({
     mergeTransition,
     segments,
     leadingSpacerPercent,
-    shouldAnimateSlotWidth,
+    shouldAnimateSlotWidth: canAnimateSlotWidth,
   } = useTimelineIntervalSlots({
     durationMs: duration,
     viewportStartOffsetMs: relViewportLeft,
@@ -125,6 +125,8 @@ export function Units({
     mode: engine.mode,
     transitionDurationMs,
   });
+  const shouldAnimateSlotWidth =
+    canAnimateSlotWidth && (mergeTransition !== null || !engine.isNowAdvancing);
 
   const visibleFolds = warp.gaps.filter(
     (gap) => !gap.isExpanded && gap.timelineEnd >= engine.viewportStart,
@@ -157,7 +159,8 @@ export function Units({
   const nowPercent = pinNowToRightEdge ? 100 : rawNowPercent;
   const shouldShowNow =
     renderNowMarker && engine.mode !== 'static' && clampedNowMs <= end;
-  const shouldAnimateNowPosition = shouldShowNow && !pinNowToRightEdge;
+  const shouldAnimateNowPosition =
+    shouldShowNow && !pinNowToRightEdge && !engine.isNowAdvancing;
   const nowLabelSide =
     clampedNowMs > (engine.viewportStart + engine.viewportEnd) / 2
       ? 'left'

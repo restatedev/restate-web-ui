@@ -2,12 +2,16 @@ import { act, renderHook } from '@testing-library/react';
 import {
   getHeadroomStepMs,
   getPresentationHeadroomMs,
-  usePresentedRangeEnd,
-} from './usePresentedRangeEnd';
+  usePresentedNow,
+} from './usePresentedNow';
 
 describe('getHeadroomStepMs', () => {
   it('is half a pixel of the visible window', () => {
     expect(getHeadroomStepMs(60_000, 600)).toBe(50);
+  });
+
+  it('steps at most about 30 times a second', () => {
+    expect(getHeadroomStepMs(6_000, 1_000)).toBe(33);
   });
 
   it('never steps while the timeline has no width', () => {
@@ -35,20 +39,13 @@ describe('getPresentationHeadroomMs', () => {
     expect(getPresentationHeadroomMs(9_000, 300)).toBe(1_800);
   });
 
-  it('stays at 0 while now is close enough to pin to the edge', () => {
-    expect(getPresentationHeadroomMs(80, 300)).toBe(0);
-    expect(getPresentationHeadroomMs(80, 4_000)).toBe(0);
-  });
-
-  it('leaves the now pin as soon as the elapsed time would', () => {
-    expect(getPresentationHeadroomMs(81, 300)).toBe(81);
-    expect(getPresentationHeadroomMs(299, 300)).toBe(81);
-    expect(getPresentationHeadroomMs(1_999, 4_000)).toBe(81);
-    expect(getPresentationHeadroomMs(9_000, 4_000)).toBe(81);
+  it('stays at 0 until the first step', () => {
+    expect(getPresentationHeadroomMs(299, 300)).toBe(0);
+    expect(getPresentationHeadroomMs(9_000, 4_000)).toBe(0);
   });
 });
 
-describe('usePresentedRangeEnd', () => {
+describe('usePresentedNow', () => {
   beforeEach(() => {
     vi.useFakeTimers({
       toFake: ['Date', 'requestAnimationFrame', 'cancelAnimationFrame'],
@@ -60,16 +57,16 @@ describe('usePresentedRangeEnd', () => {
     vi.useRealTimers();
   });
 
-  function renderRangeEnd(stepMs: number) {
+  function renderPresentedNow(stepMs: number) {
     let renders = 0;
+    const headroomStepMsRef = { current: stepMs };
     const view = renderHook(
       ({ nowMs, rangeKey }: { nowMs: number; rangeKey?: string }) => {
         renders++;
-        return usePresentedRangeEnd({
-          actualEndMs: nowMs,
+        return usePresentedNow({
           authoritativeNowMs: nowMs,
           shouldAdvance: true,
-          headroomStepMsRef: { current: stepMs },
+          headroomStepMsRef,
           rangeKey,
         });
       },
@@ -80,8 +77,8 @@ describe('usePresentedRangeEnd', () => {
     return { ...view, renders: () => renders };
   }
 
-  it('moves the end in steps and renders only when a step is reached', () => {
-    const { result, renders } = renderRangeEnd(500);
+  it('moves now in steps and renders only when a step is reached', () => {
+    const { result, renders } = renderPresentedNow(500);
     expect(result.current).toBe(10_000);
 
     act(() => vi.advanceTimersByTime(600));
@@ -96,23 +93,27 @@ describe('usePresentedRangeEnd', () => {
     expect(result.current).toBe(12_000);
   });
 
-  it('restarts the headroom at each poll without moving the end back', () => {
-    const { result, rerender } = renderRangeEnd(500);
+  it('counts on from each refresh without adding the time before it', () => {
+    const { result, rerender } = renderPresentedNow(500);
     act(() => vi.advanceTimersByTime(1_200));
     expect(result.current).toBe(11_000);
 
     rerender({ nowMs: 14_000 });
-    expect(result.current).toBe(15_000);
+    expect(result.current).toBe(14_000);
 
     act(() => vi.advanceTimersByTime(600));
-    expect(result.current).toBe(15_000);
-
-    act(() => vi.advanceTimersByTime(1_000));
-    expect(result.current).toBe(15_500);
+    expect(result.current).toBe(14_500);
   });
 
-  it('moves the end back once when the range key changes', () => {
-    const { result, rerender } = renderRangeEnd(500);
+  it('never moves now back at a refresh', () => {
+    const { result, rerender } = renderPresentedNow(500);
+    act(() => vi.advanceTimersByTime(1_200));
+    rerender({ nowMs: 10_800 });
+    expect(result.current).toBe(11_000);
+  });
+
+  it('moves now back once when the range key changes', () => {
+    const { result, rerender } = renderPresentedNow(500);
     rerender({ nowMs: 60_000 });
     expect(result.current).toBe(60_000);
 

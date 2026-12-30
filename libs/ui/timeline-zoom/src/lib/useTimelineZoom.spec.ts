@@ -80,6 +80,24 @@ describe('useTimelineZoom', () => {
     expect(result.current.observedRangeDurationMs).toBe(1_400);
   });
 
+  it('fits a short timeline once a wait in it is folded', () => {
+    const { result } = renderHook(() =>
+      useTimelineZoom({
+        rangeStartMs: START,
+        rangeEndMs: START + 1_400,
+        nowMs: START + 1_400,
+        isComplete: false,
+        isStreaming: true,
+        containerWidthPx: 1_000,
+        isFolded: true,
+      }),
+    );
+    expect(result.current.visibleWindowEndMs).toBe(START + 1_400);
+    expect(renderZoom(false).result.current.visibleWindowEndMs).toBe(
+      START + 3_000,
+    );
+  });
+
   it('moves a zoom window without pinning it to the live edge', () => {
     const { rerender, result } = renderZoom(false);
 

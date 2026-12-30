@@ -48,6 +48,16 @@ const unitsContainerStyles = tv({
   },
 });
 
+const nowOverlayStyles = tv({
+  base: 'pointer-events-none absolute inset-y-0 right-0 overflow-hidden',
+  variants: {
+    animate: {
+      true: 'transition-[left] duration-300 ease-linear',
+      false: '',
+    },
+  },
+});
+
 function TimelineShading({
   start,
   end,
@@ -70,7 +80,6 @@ function TimelineShading({
     0,
     Math.min(100, ((clampedNowMs - start) / duration) * 100),
   );
-  const transitionDurationMs = LIVE_TRANSITION_DURATION_MS;
 
   return (
     <div className="pointer-events-none absolute inset-0 z-0">
@@ -94,12 +103,9 @@ function TimelineShading({
         )}
         {renderNowOverlay && nowPercent < 100 && (
           <div
-            className="linear pointer-events-none absolute inset-y-0 right-0 overflow-hidden transition-[left] duration-300"
+            className={nowOverlayStyles({ animate })}
             style={{
               left: `calc(${nowPercent}% - 0.5rem)`,
-              transitionDuration: animate
-                ? `${transitionDurationMs}ms`
-                : undefined,
             }}
           >
             <div className="pointer-events-none absolute inset-0 mix-blend-screen [background:repeating-linear-gradient(-45deg,--theme(--background-color-surface/60%),--theme(--background-color-surface/60%)_2px,transparent_2px,transparent_4px)]" />
@@ -124,7 +130,7 @@ export function ScrollableTimeline({
   const scrollRef = useRef<HTMLDivElement>(null);
   const engine = useTimelineEngineContext();
 
-  const { mode, setViewport, resetViewport } = engine;
+  const { mode, isNowAdvancing, setViewport, resetViewport } = engine;
 
   const {
     frame: renderFrame,
@@ -140,8 +146,8 @@ export function ScrollableTimeline({
   const shouldPinNowMarker = nowMarker.pinToRightEdge;
   const transitionDurationMs = LIVE_TRANSITION_DURATION_MS;
 
-  const animateSelector = mode !== 'static';
-  const animateTimeline = mode === 'live-follow';
+  const animateTimeline = mode === 'live-follow' && !isNowAdvancing;
+  const animateSelector = animateTimeline || mode === 'inspect';
 
   return (
     <div
@@ -199,7 +205,7 @@ export function ScrollableTimeline({
           />
         </div>
         {shouldPinNowMarker && (
-          <div className="pointer-events-none absolute top-[calc(var(--timeline-units-header-offset,3rem)+2px)] right-0 bottom-0 z-20 w-0 border-l-2 border-neutral font-sans text-2xs text-muted">
+          <div className="pointer-events-none absolute top-[calc(var(--timeline-units-header-offset,3rem)+2px)] right-2 bottom-0 z-20 w-0 border-l-2 border-neutral font-sans text-2xs text-muted">
             <div className="pointer-events-none absolute left-px z-4 mt-0.5 -translate-x-full rounded-sm border border-surface bg-neutral-strong px-1 text-2xs text-inverse">
               Now
             </div>

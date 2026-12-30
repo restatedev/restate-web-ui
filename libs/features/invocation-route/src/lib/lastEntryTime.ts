@@ -18,7 +18,5 @@ export function getLastEntryTime(
 
 export function showsPlannedTime({ gaps }: TimelineWarp, isFolding: boolean) {
   const lastGap = gaps.at(-1);
-  return (
-    !isFolding || !lastGap || Boolean(lastGap.isOpen && lastGap.isExpanded)
-  );
+  return !isFolding || Boolean(lastGap?.isOpen && lastGap.isExpanded);
 }

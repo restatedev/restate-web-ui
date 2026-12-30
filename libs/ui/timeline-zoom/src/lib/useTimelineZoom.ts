@@ -29,7 +29,7 @@ export function useTimelineZoom({
   isStreaming,
   containerWidthPx,
   rangeKey,
-  isNowPaused,
+  isFolded,
 }: {
   rangeStartMs: number;
   rangeEndMs: number;
@@ -38,7 +38,7 @@ export function useTimelineZoom({
   isStreaming: boolean;
   containerWidthPx: number;
   rangeKey?: string;
-  isNowPaused?: boolean;
+  isFolded?: boolean;
 }): TimelineZoomOutput {
   const currentInputs: TimelineInputs = {
     rangeStartMs,
@@ -48,7 +48,7 @@ export function useTimelineZoom({
     isStreaming,
     containerWidthPx,
     rangeKey,
-    isNowPaused,
+    isFolded,
   };
 
   const [state, dispatch] = useReducer(
@@ -70,7 +70,7 @@ export function useTimelineZoom({
     isStreaming,
     containerWidthPx,
     rangeKey,
-    isNowPaused,
+    isFolded,
   ]);
 
   const derivedFrame = deriveTimelineFrame(state, currentInputs);

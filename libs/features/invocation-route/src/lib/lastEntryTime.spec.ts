@@ -49,14 +49,14 @@ describe('showsPlannedTime', () => {
       },
     ]);
 
-  it('is off while a wait is folded, also right after a new attempt failed', () => {
+  it('is off unless the current wait is unfolded', () => {
+    expect(showsPlannedTime(LINEAR_WARP, true)).toBe(false);
     expect(showsPlannedTime(gap({ isOpen: true }), true)).toBe(false);
     expect(showsPlannedTime(gap({ isOpen: false }), true)).toBe(false);
   });
 
-  it('is on without folds or once the current wait is unfolded', () => {
-    expect(showsPlannedTime(LINEAR_WARP, true)).toBe(true);
-    expect(showsPlannedTime(gap({ isOpen: true }), false)).toBe(true);
+  it('is on once the current wait is unfolded or folding is off', () => {
+    expect(showsPlannedTime(LINEAR_WARP, false)).toBe(true);
     expect(
       showsPlannedTime(gap({ isOpen: true, isExpanded: true }), true),
     ).toBe(true);

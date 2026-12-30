@@ -464,22 +464,16 @@ export function JournalV2({
       [...shownInvocationIds].map((id) => data?.[id]?.journal?.entries ?? []),
     [shownInvocationIds, data],
   );
-  const {
-    warp,
-    toggleGap,
-    isAnimating,
-    layoutWidthPx,
-    breakCount,
-    isWaitingToRetry,
-  } = useIdleTimeWarp({
-    rawEntryLists,
-    start,
-    now: latestDataUpdatedAt,
-    openUntil: areAllInvocationsCompleted ? undefined : latestDataUpdatedAt,
-    widthPx: containerWidthPx,
-    isEnabled: Boolean(withTimeline) && collapseIdleTime,
-    isAvailable: Boolean(withTimeline),
-  });
+  const { warp, toggleGap, isAnimating, layoutWidthPx, breakCount } =
+    useIdleTimeWarp({
+      rawEntryLists,
+      start,
+      now: latestDataUpdatedAt,
+      openUntil: areAllInvocationsCompleted ? undefined : latestDataUpdatedAt,
+      widthPx: containerWidthPx,
+      isEnabled: Boolean(withTimeline) && collapseIdleTime,
+      isAvailable: Boolean(withTimeline),
+    });
   const reportedIdleTimeFor = useRef<string>(undefined);
   useEffect(() => {
     if (breakCount === 0 || reportedIdleTimeFor.current === invocationId) {
@@ -501,9 +495,7 @@ export function JournalV2({
   const lastGap = warp.gaps.at(-1);
   const withPlanned =
     areAllInvocationsCompleted || showsPlannedTime(warp, collapseIdleTime);
-  const isIdleNow =
-    Boolean(lastGap?.isOpen && !lastGap.isExpanded) ||
-    (!withPlanned && isWaitingToRetry);
+  const isIdleNow = Boolean(lastGap?.isOpen && !lastGap.isExpanded);
   const gapLayout =
     warp.gaps.length > 0
       ? `${layoutWidthPx}|${warp.gaps
@@ -949,6 +941,7 @@ export function JournalV2({
         authoritativeNowMs={warp.toTimeline(latestDataUpdatedAt)}
         areAllCompleted={areAllInvocationsCompleted}
         isNowPaused={isIdleNow}
+        isFolded={warp.gaps.length > 0}
         rangeKey={rangeKey}
         isLiveEnabled={isLive}
         containerWidthPx={containerWidthPx}

@@ -30,6 +30,7 @@ import {
   type SendTone,
 } from './sendChild';
 import {
+  getSpanUntilNow,
   scaleTimelinePercent,
   scaleTimelinePercentFromEnd,
   TIMELINE_ENTRY_DRAW_WINDOW_MARGINS,
@@ -261,7 +262,7 @@ function Line({
 }
 
 const progressStyles = tv({
-  base: 'relative flex h-full min-w-[4px] -translate-x-px flex-col items-start justify-center gap-0.5 transition-all duration-300',
+  base: 'relative flex h-full min-w-[4px] -translate-x-px flex-col items-start justify-center gap-0.5 transition-all duration-[var(--timeline-glide,300ms)]',
   slots: {
     segmentContainer:
       'flex h-2 w-full items-center transition-all duration-300 *:w-full',
@@ -738,15 +739,24 @@ function InnerEntryProgress({
 }
 
 function getFoldsInSpan(
-  span: { relativeStart?: number; relativeEnd?: number },
+  {
+    relativeStart = 0,
+    relativeEnd = 0,
+    isOpen,
+  }: ReturnType<typeof getEntrySpan>,
   warp: TimelineWarp,
   toFraction: (time: number) => number,
 ): SpanFold[] {
-  const { relativeStart = 0, relativeEnd = 0 } = span;
   const width = relativeEnd - relativeStart;
   if (!(width > 0)) {
     return [];
   }
+  const toPercent = (fraction: number) => {
+    const offset = (fraction - relativeStart) * 100;
+    return isOpen
+      ? `${offset} / ${getSpanUntilNow(relativeStart, relativeEnd)}`
+      : offset / width;
+  };
   return warp.gaps.flatMap((gap) => {
     const from = Math.max(toFraction(gap.start), relativeStart);
     const to = Math.min(toFraction(gap.end), relativeEnd);
@@ -754,8 +764,8 @@ function getFoldsInSpan(
       ? []
       : [
           {
-            from: ((from - relativeStart) / width) * 100,
-            to: ((to - relativeStart) / width) * 100,
+            from: toPercent(from),
+            to: toPercent(to),
             reveal: gap.reveal ?? 1,
           },
         ];
@@ -809,13 +819,14 @@ function getEntrySpan(
   const isPoint =
     isCopiedFromRestart || Boolean(!entryEnd && !entry?.isPending);
 
+  const isOpen = !isPoint && !entryEnd;
   const relativeStart = entryStart ? toFraction(entryStart) : entryStart;
   const relativeEnd = entryEnd
     ? toFraction(entryEnd)
-    : entry?.isPending
+    : isOpen
       ? toFraction(dataUpdatedAt)
       : undefined;
-  return { isPoint, relativeStart, relativeEnd };
+  return { isPoint, isOpen, relativeStart, relativeEnd };
 }
 
 export function hasEntryProgress(
@@ -864,12 +875,15 @@ export function EntryProgressContainer({
     return null;
   }
 
-  const { isPoint, relativeStart, relativeEnd } = getEntrySpan(
+  const { isPoint, isOpen, relativeStart, relativeEnd } = getEntrySpan(
     entry,
     invocation,
     timeline,
     isCopiedFromRestart,
   );
+  const span = isOpen
+    ? getSpanUntilNow(relativeStart || 0, relativeEnd || 0)
+    : (relativeEnd || 0) - (relativeStart || 0);
 
   return (
     <div
@@ -877,16 +891,11 @@ export function EntryProgressContainer({
         ...(relativeStart !== undefined && {
           left: scaleTimelinePercent(relativeStart),
         }),
-        width: isPoint
-          ? '2px'
-          : scaleTimelinePercent((relativeEnd || 0) - (relativeStart || 0)),
+        width: isPoint ? '2px' : scaleTimelinePercent(span),
         zIndex: isPoint ? 2 : 0,
         ...(hasDashedLine &&
           !isPoint &&
-          timelineEntrySpanStyle(
-            relativeStart || 0,
-            (relativeEnd || 0) - (relativeStart || 0),
-          )),
+          timelineEntrySpanStyle(relativeStart || 0, span)),
         ...style,
       }}
       className={className}

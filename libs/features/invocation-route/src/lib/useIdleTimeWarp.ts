@@ -108,16 +108,6 @@ export function getActivityIntervals(
 
 const KIND_TOLERANCE_MS = 250;
 
-export function endsWithFailedAttempt(activity: ActivityInterval[]) {
-  const lastEnd = activity.reduce(
-    (last, { end }) => Math.max(last, end),
-    -Infinity,
-  );
-  return activity.some(
-    ({ start, isRetry }) => isRetry && start >= lastEnd - KIND_TOLERANCE_MS,
-  );
-}
-
 const CALL_TYPES = new Set(['Call', 'AttachInvocation', 'GetInvocationOutput']);
 const WAIT_TYPES = new Set([
   'Awakeable',
@@ -325,10 +315,6 @@ export function useIdleTimeWarp({
     () => (isAvailable ? getActivityIntervals(rawEntryLists, start, now) : []),
     [isAvailable, rawEntryLists, start, now],
   );
-  const isWaitingToRetry = useMemo(
-    () => endsWithFailedAttempt(activity),
-    [activity],
-  );
   const roundedWidth = Math.round(widthPx / 50) * 50;
   const builtWarp = useMemo(
     () =>
@@ -431,6 +417,5 @@ export function useIdleTimeWarp({
     isAnimating: !isSettled,
     layoutWidthPx: roundedWidth,
     breakCount: fullWarp.gaps.length,
-    isWaitingToRetry,
   };
 }
