@@ -6,9 +6,9 @@ import { HoverTooltip, TruncateMiddle } from '@restate/ui-tooltip';
 import {
   formatWorkflowRunIdentity,
   workflowRunHref,
-  workflowScopeFromSearch,
   type WorkflowRunIdentity,
 } from '@restate/features-workflow-run';
+import { getObjectScope } from '@restate/util-scope';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router';
 
@@ -36,15 +36,15 @@ function setRecent(path: string, identity: WorkflowRunIdentity): void {
 }
 
 function currentWorkflowRun(
-  path: string,
+  baseUrl: string,
   pathname: string,
   search: string | URLSearchParams,
 ): WorkflowRunIdentity | undefined {
-  const prefix = `${path}/`;
+  const prefix = `${baseUrl}/workflows/`;
   if (!pathname.startsWith(prefix)) return undefined;
   const segments = pathname.slice(prefix.length).split('/');
   if (segments.length !== 2 || !segments[0] || !segments[1]) return undefined;
-  const scope = workflowScopeFromSearch(search);
+  const scope = getObjectScope(baseUrl, search);
   return {
     service: decodeURIComponent(segments[0]),
     id: decodeURIComponent(segments[1]),
@@ -87,8 +87,8 @@ export function WorkflowsSidebarItem({
   const path = `${baseUrl}/workflows`;
   const location = useLocation();
   const current = useMemo(
-    () => currentWorkflowRun(path, location.pathname, location.search),
-    [location.pathname, location.search, path],
+    () => currentWorkflowRun(baseUrl, location.pathname, location.search),
+    [baseUrl, location.pathname, location.search],
   );
   const recent = useSyncExternalStore(
     subscribeToRecent,
@@ -108,7 +108,7 @@ export function WorkflowsSidebarItem({
           label: <WorkflowRunSidebarLabel identity={visibleRun} />,
           match: ((sidebarLocation: SidebarLocation) => {
             const candidate = currentWorkflowRun(
-              path,
+              baseUrl,
               sidebarLocation.pathname,
               sidebarLocation.searchParams,
             );

@@ -6,14 +6,9 @@ import type {
 import { TruncateMiddle } from '@restate/ui-tooltip';
 import { Copy } from '@restate/ui-copy';
 import { Icon, IconName } from '@restate/ui-icons';
-import {
-  formatVirtualObjectInstanceIdentity,
-  virtualObjectScopeFromSearch,
-} from '@restate/features-virtual-object-instance';
-import {
-  formatWorkflowRunIdentity,
-  workflowScopeFromSearch,
-} from '@restate/features-workflow-run';
+import { formatVirtualObjectInstanceIdentity } from '@restate/features-virtual-object-instance';
+import { formatWorkflowRunIdentity } from '@restate/features-workflow-run';
+import { getObjectScope } from '@restate/util-scope';
 
 export type CrumbFragment = Omit<PageDefinition, 'pattern'>;
 
@@ -88,11 +83,11 @@ export const virtualObjectsCrumb: CrumbFragment = {
   icon: IconName.VirtualObject,
 };
 
-export const virtualObjectInstanceCrumb: CrumbFragment = {
+export const virtualObjectInstanceCrumb = (baseUrl: string): CrumbFragment => ({
   kind: 'detail',
   resource: 'virtual-objects',
   label: (params, search) => {
-    const scope = virtualObjectScopeFromSearch(search);
+    const scope = getObjectScope(baseUrl, search);
     return formatVirtualObjectInstanceIdentity({
       service: params['service'] ?? '',
       key: params['key'] ?? '',
@@ -101,7 +96,7 @@ export const virtualObjectInstanceCrumb: CrumbFragment = {
   },
   icon: IconName.VirtualObject,
   Content: IdentifierCrumbContent,
-};
+});
 
 export const workflowsCrumb: CrumbFragment = {
   kind: 'list',
@@ -110,11 +105,11 @@ export const workflowsCrumb: CrumbFragment = {
   icon: IconName.Workflow,
 };
 
-export const workflowRunCrumb: CrumbFragment = {
+export const workflowRunCrumb = (baseUrl: string): CrumbFragment => ({
   kind: 'detail',
   resource: 'workflows',
   label: (params, search) => {
-    const scope = workflowScopeFromSearch(search);
+    const scope = getObjectScope(baseUrl, search);
     return formatWorkflowRunIdentity({
       service: params['service'] ?? '',
       id: params['workflowId'] ?? '',
@@ -123,7 +118,7 @@ export const workflowRunCrumb: CrumbFragment = {
   },
   icon: IconName.Workflow,
   Content: IdentifierCrumbContent,
-};
+});
 
 export const stateCrumb: CrumbFragment = {
   kind: 'list',
@@ -215,12 +210,12 @@ export function createBreadcrumbPages(options?: {
     { pattern: `${prefix}/virtual-objects`, ...virtualObjectsCrumb },
     {
       pattern: `${prefix}/virtual-objects/:service/:key`,
-      ...virtualObjectInstanceCrumb,
+      ...virtualObjectInstanceCrumb(prefix),
     },
     { pattern: `${prefix}/workflows`, ...workflowsCrumb },
     {
       pattern: `${prefix}/workflows/:service/:workflowId`,
-      ...workflowRunCrumb,
+      ...workflowRunCrumb(prefix),
     },
     { pattern: `${prefix}/services`, ...servicesCrumb },
     { pattern: `${prefix}/services/:service`, ...serviceCrumb },

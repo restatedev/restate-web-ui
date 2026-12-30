@@ -67,6 +67,22 @@ describe('breadcrumb pages', () => {
     },
   );
 
+  it.each(['virtual-objects', 'workflows'])(
+    'names the scope of a path-only %s address',
+    (resource) => {
+      const label = (prefix: string, search = '') =>
+        labels(`${prefix}/${resource}/acme.Cart/cart.1`, prefix, search).at(-1)
+          ?.label;
+      expect(label('/scopes/acme.eu')).toBe(
+        'Scope acme.eu · acme.Cart / cart.1',
+      );
+      expect(label('/scopes/acme.eu', '?scope=globex')).toBe(
+        'Scope globex · acme.Cart / cart.1',
+      );
+      expect(label('')).toBe('acme.Cart / cart.1');
+    },
+  );
+
   it('keeps the VQueue list above a VQueue details page', () => {
     expect(labels('/flow-control/vqueues/vq_orders')).toEqual([
       { label: 'VQueues', href: '/flow-control/vqueues' },

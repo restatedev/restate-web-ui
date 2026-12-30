@@ -37,18 +37,6 @@ export function virtualObjectInstanceHref(
   return `${pathname}?${searchParams}`;
 }
 
-export function virtualObjectScopeFromSearch(
-  search: string | URLSearchParams,
-): string | undefined {
-  const searchParams =
-    typeof search === 'string'
-      ? new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
-      : search;
-  return searchParams.has(VIRTUAL_OBJECT_SCOPE_QUERY_PARAM)
-    ? String(searchParams.get(VIRTUAL_OBJECT_SCOPE_QUERY_PARAM))
-    : undefined;
-}
-
 export function formatVirtualObjectInstanceIdentity({
   service,
   key,
