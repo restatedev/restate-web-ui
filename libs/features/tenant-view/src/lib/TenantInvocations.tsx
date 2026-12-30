@@ -147,6 +147,10 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
   const status: string[] = INVOCATION_STATUSES.filter((value) =>
     searchParams.get('status')?.split(',').includes(value),
   );
+  const clearFilters =
+    service || status.length > 0
+      ? () => setSearchParams({}, { preventScrollReset: true })
+      : undefined;
   const completedStatuses = new Set<string>(TERMINAL_INVOCATION_STATUSES);
   const focus: VQueueSummaryFocus =
     status.length === 0
@@ -348,8 +352,17 @@ function TenantInvocationsContent({ scope }: { scope: string }) {
                     />
                   ) : (
                     <EmptyState
-                      title="No invocations found"
-                      description="Invocations matching this tenant and your filters will appear here."
+                      title={
+                        clearFilters
+                          ? 'No invocations match these filters'
+                          : 'No invocations yet'
+                      }
+                      description={
+                        clearFilters
+                          ? undefined
+                          : 'Invocations of this tenant will appear here.'
+                      }
+                      onClearFilters={clearFilters}
                     />
                   )
                 }

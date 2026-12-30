@@ -79,13 +79,11 @@ export function InvocationsPanelTable({
   ariaLabel,
   columns,
   invocationsTab,
-  emptyTitle,
   emptyDescription,
 }: {
   ariaLabel: string;
   columns: InvocationsPanelColumn[];
   invocationsTab: ReturnType<typeof useInvocationsTab>;
-  emptyTitle: string;
   emptyDescription: string;
 }) {
   const { baseUrl } = useRestateContext();
@@ -101,6 +99,7 @@ export function InvocationsPanelTable({
     countsDisagree,
     scan,
     isMissingMatches,
+    clearFilters,
   } = invocationsTab;
   const { tableItems, loadMoreState, loadNextPage, rowDataAttributes } =
     useBatchTable({
@@ -176,7 +175,15 @@ export function InvocationsPanelTable({
               description="Choose Complete in the Scan menu to search all invocations."
             />
           ) : (
-            <EmptyState title={emptyTitle} description={emptyDescription} />
+            <EmptyState
+              title={
+                clearFilters
+                  ? 'No invocations match these filters'
+                  : 'No invocations yet'
+              }
+              description={clearFilters ? undefined : emptyDescription}
+              onClearFilters={clearFilters}
+            />
           )
         }
         renderCell={(invocation, column) =>
