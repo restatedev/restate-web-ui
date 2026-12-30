@@ -5,6 +5,16 @@ import { InvocationResults } from './InvocationResults';
 
 type Summary = ComponentProps<typeof InvocationResults>['summary'];
 
+const animate = vi.fn(() => ({ cancel: vi.fn() }) as unknown as Animation);
+
+beforeEach(() => {
+  HTMLElement.prototype.animate = animate;
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+});
+
 function summaryOf({
   running,
   filter = 'all',
@@ -44,33 +54,32 @@ function renderResults(first: Summary) {
       />
     </MemoryRouter>
   );
-  const { container, rerender } = render(results(first));
-  return {
-    show: (summary: Summary) => rerender(results(summary)),
-    rollingCounts: () =>
-      container.querySelectorAll('.animate-rollDigit').length,
+  const { rerender } = render(results(first));
+  return (summary: Summary) => {
+    animate.mockClear();
+    rerender(results(summary));
   };
 }
 
 describe('InvocationResults', () => {
   it('rolls the counts that a refresh changed', () => {
-    const { show, rollingCounts } = renderResults(summaryOf({ running: 12 }));
+    const show = renderResults(summaryOf({ running: 12 }));
     show(summaryOf({ running: 13 }));
-    expect(rollingCounts()).toBe(3);
+    expect(animate).toHaveBeenCalledTimes(3);
   });
 
   it('switches the counts at once when the filters change', () => {
-    const { show, rollingCounts } = renderResults(summaryOf({ running: 12 }));
+    const show = renderResults(summaryOf({ running: 12 }));
     show(summaryOf({ running: 13, filter: 'Cart' }));
-    expect(rollingCounts()).toBe(0);
+    expect(animate).toHaveBeenCalledTimes(0);
   });
 
   it('switches the counts at once when the new filters had to load', () => {
-    const { show, rollingCounts } = renderResults(summaryOf({ running: 12 }));
+    const show = renderResults(summaryOf({ running: 12 }));
     show(summaryOf({ running: 0, filter: 'Cart', isLoading: true }));
     show(summaryOf({ running: 13, filter: 'Cart' }));
-    expect(rollingCounts()).toBe(0);
+    expect(animate).toHaveBeenCalledTimes(0);
     show(summaryOf({ running: 14, filter: 'Cart' }));
-    expect(rollingCounts()).toBe(3);
+    expect(animate).toHaveBeenCalledTimes(3);
   });
 });

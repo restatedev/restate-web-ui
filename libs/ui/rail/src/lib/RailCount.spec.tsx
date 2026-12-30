@@ -1,6 +1,25 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { RailCount, type RailCountProps } from './RailCount';
 import { RailCheckRow } from './RailSection';
+
+let rolled: string[] = [];
+let animations: Animation[] = [];
+
+beforeEach(() => {
+  rolled = [];
+  animations = [];
+  HTMLElement.prototype.animate = function (this: HTMLElement) {
+    rolled.push(`${this.dataset.previous}→${this.textContent}`);
+    const animation = { cancel: vi.fn() } as unknown as Animation;
+    animations.push(animation);
+    return animation;
+  };
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+  vi.unstubAllGlobals();
+});
 
 function renderCount(props: RailCountProps) {
   const row = (count: RailCountProps) => (
@@ -13,43 +32,64 @@ function renderCount(props: RailCountProps) {
   );
   const { container, rerender } = render(row(props));
   return {
-    show: (next: RailCountProps) => rerender(row(next)),
-    rolling: () =>
-      Array.from(container.querySelectorAll('.animate-rollDigit'), (digit) => {
-        const previous = digit.firstElementChild?.textContent ?? '';
-        return `${previous}→${digit.textContent?.slice(previous.length)}`;
-      }),
+    oldDigits: () => container.querySelectorAll('[data-previous]').length,
+    show: (next: RailCountProps) => {
+      rolled = [];
+      rerender(row(next));
+    },
   };
 }
 
 describe('RailCount', () => {
   it('rolls only the digits that changed', () => {
-    const { show, rolling } = renderCount({ value: '1.28K' });
-    expect(rolling()).toEqual([]);
+    const { show } = renderCount({ value: '1.28K' });
+    expect(rolled).toEqual([]);
     show({ value: '1.31K' });
-    expect(rolling()).toEqual(['2→3', '8→1']);
+    expect(rolled).toEqual(['28→31']);
     show({ value: '1.32K' });
-    expect(rolling()).toEqual(['1→2']);
+    expect(rolled).toEqual(['1→2']);
+    show({ value: '1.32K' });
+    expect(rolled).toEqual([]);
   });
 
-  it('is named by the new number alone while it rolls', () => {
-    const { show, rolling } = renderCount({ value: '123' });
+  it('rolls everything between two changed digits', () => {
+    const { show } = renderCount({ value: '1.9K' });
+    show({ value: '2.0K' });
+    expect(rolled).toEqual(['1.9→2.0']);
+  });
+
+  it('has the new number alone as its text and name', () => {
+    const { show } = renderCount({ value: '123' });
     show({ value: '124' });
-    expect(rolling()).toEqual(['3→4']);
+    const row = screen.getByRole('checkbox', { name: 'Running124' });
+    expect(row.closest('label')?.textContent).toBe('Running124');
+  });
+
+  it('drops the old digits when the roll ends', () => {
+    const { show, oldDigits } = renderCount({ value: '123' });
+    show({ value: '124' });
+    expect(oldDigits()).toBe(1);
+    animations[0]?.onfinish?.({} as AnimationPlaybackEvent);
+    expect(oldDigits()).toBe(0);
+  });
+
+  it('stops a roll that the next change interrupts', () => {
+    const { show, oldDigits } = renderCount({ value: '123' });
+    show({ value: '124' });
+    show({ value: '567' });
+    expect(animations[0]?.cancel).toHaveBeenCalled();
+    expect(rolled).toEqual([]);
+    expect(oldDigits()).toBe(0);
+  });
+
+  it('just switches with reduced motion', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(prefers-reduced-motion: reduce)',
+    }));
+    const { show } = renderCount({ value: '123' });
+    show({ value: '124' });
+    expect(rolled).toEqual([]);
     expect(screen.getByRole('checkbox', { name: 'Running124' })).toBeTruthy();
-  });
-
-  it('keeps the same text and leaves nothing else behind', () => {
-    const { show, rolling } = renderCount({ value: '123' });
-    const count = screen.getByText('123');
-    const text = count.firstChild;
-    show({ value: '124' });
-    const digit = count.querySelector('.animate-rollDigit');
-    if (!digit) throw new Error('Nothing rolls');
-    fireEvent(digit, new Event('webkitAnimationEnd', { bubbles: true }));
-    expect(rolling()).toEqual([]);
-    expect(Array.from(count.childNodes)).toEqual([text]);
-    expect(count.textContent).toBe('124');
   });
 
   it.each([
@@ -70,8 +110,8 @@ describe('RailCount', () => {
       { value: '13', rollKey: undefined },
     ],
   ])('just switches when %s', (_, before, after) => {
-    const { show, rolling } = renderCount(before);
+    const { show } = renderCount(before);
     show(after);
-    expect(rolling()).toEqual([]);
+    expect(rolled).toEqual([]);
   });
 });

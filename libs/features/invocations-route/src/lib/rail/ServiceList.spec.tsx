@@ -56,9 +56,12 @@ describe('ServiceList', () => {
         onChange={vi.fn()}
       />
     );
-    const { container, rerender } = render(list('12'));
+    const animate = vi.fn(() => ({ cancel: vi.fn() }) as unknown as Animation);
+    HTMLElement.prototype.animate = animate;
+    const { rerender } = render(list('12'));
     rerender(list('13'));
-    expect(container.querySelectorAll('.animate-rollDigit')).toHaveLength(30);
+    Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+    expect(animate).toHaveBeenCalledTimes(30);
     expect(order()).toHaveLength(40);
   });
 });
