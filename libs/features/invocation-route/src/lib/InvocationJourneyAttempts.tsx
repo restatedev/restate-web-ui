@@ -20,6 +20,16 @@ import type {
 } from './InvocationJourneyModel';
 import { JourneyNodeTime } from './InvocationJourneyTime';
 
+const attemptConnectorStyles = tv({
+  base: 'absolute left-1.5 border-l border-default',
+  variants: {
+    connector: {
+      above: 'top-0 bottom-[calc(50%+0.375rem)]',
+      below: 'top-[calc(50%+0.375rem)] bottom-0',
+    },
+  },
+});
+
 export function JourneyAttemptEndpoint({
   number,
   label,
@@ -30,6 +40,7 @@ export function JourneyAttemptEndpoint({
   blockedTime,
   activitySummary,
   timing,
+  connector,
 }: {
   number: number;
   label?: string;
@@ -40,9 +51,16 @@ export function JourneyAttemptEndpoint({
   blockedTime?: JourneyBlockedTime;
   activitySummary?: ReactNode;
   timing?: JourneyNodeTiming;
+  connector?: 'above' | 'below';
 }) {
   return (
     <div className="relative z-10 flex min-h-8 min-w-0 items-center gap-2">
+      {connector && (
+        <span
+          aria-hidden="true"
+          className={attemptConnectorStyles({ connector })}
+        />
+      )}
       <span
         aria-hidden="true"
         className="h-3 w-3 shrink-0 rounded-full border border-strong bg-surface shadow-xs"
@@ -76,7 +94,7 @@ export function JourneyAttemptEndpoint({
 }
 
 const attemptGroupStyles = tv({
-  base: '-ml-2.5 min-w-0 overflow-hidden rounded-xl border border-default/80 bg-surface shadow-[0_1px_3px_--theme(--box-shadow-color-default/4%)]',
+  base: '-ml-[calc(--spacing(2.5)+1px)] min-w-0 overflow-hidden rounded-xl border border-default/80 bg-surface shadow-[0_1px_3px_--theme(--box-shadow-color-default/4%)]',
 });
 
 const attemptGroupHeaderStyles = tv({
@@ -185,19 +203,20 @@ function AttemptGroupContent({
             : undefined
         }
         timing={scenario.firstAttemptTiming}
+        connector={scenario.attempts > 1 ? 'below' : undefined}
       />
       {scenario.attempts > 1 && (
         <>
-          <div className="relative ml-1.5 h-4 border-l border-default">
-            {scenario.attempts > 2 && (
-              <span
-                aria-hidden="true"
-                className="absolute top-1/2 -left-[0.2rem] z-10 -translate-y-1/2 bg-surface px-0.5 text-2xs leading-none text-faint"
-              >
-                ⋮
-              </span>
-            )}
-          </div>
+          {scenario.attempts > 2 ? (
+            <div
+              aria-hidden="true"
+              className="ml-1.5 flex h-4 w-px items-center justify-center text-2xs leading-none text-faint"
+            >
+              ⋮
+            </div>
+          ) : (
+            <div className="ml-1.5 h-4 border-l border-default" />
+          )}
           <JourneyAttemptEndpoint
             number={scenario.attempts}
             status={latestAttemptStatus}
@@ -208,6 +227,7 @@ function AttemptGroupContent({
             durationLabel={latestAttemptStatus ? 'Running for' : undefined}
             blockedTime={scenario.latestAttemptBlockedTime}
             timing={scenario.latestAttemptTiming}
+            connector="above"
           />
         </>
       )}
