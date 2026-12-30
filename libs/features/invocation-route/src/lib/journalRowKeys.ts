@@ -1,15 +1,28 @@
+import type { JournalEntryV2 } from '@restate/data-access-admin-api-spec';
 import type { CombinedJournalEntry } from './useProcessedJournal';
 
-export function getRowKeys(rows: CombinedJournalEntry[]) {
+function getEntryId(entry?: JournalEntryV2) {
+  if (entry?.category === 'group' || entry?.category === 'notification') {
+    if ('signalName' in entry) return entry.signalName;
+    if ('id' in entry) return entry.id ?? entry.index;
+  }
+  return entry?.index;
+}
+
+export function getRowKeys(
+  rows: CombinedJournalEntry[],
+  shownRows: CombinedJournalEntry[],
+) {
   const seen = new Map<string, number>();
-  return rows.map(({ invocationId, entry }) => {
-    const id =
-      entry?.category === 'group' && 'id' in entry ? entry.id : entry?.index;
-    const key = `${invocationId}-${entry?.category}-${entry?.type}-${id}`;
+  const keys = new Map<CombinedJournalEntry, string>();
+  for (const row of rows) {
+    const { invocationId, entry } = row;
+    const key = `${invocationId}-${entry?.category}-${entry?.type}-${getEntryId(entry)}`;
     const repeats = seen.get(key) ?? 0;
     seen.set(key, repeats + 1);
-    return repeats === 0 ? key : `${key}#${repeats}`;
-  });
+    keys.set(row, `${key}#${repeats}`);
+  }
+  return shownRows.map((row) => keys.get(row));
 }
 
 export function getRowGroup(row?: CombinedJournalEntry) {

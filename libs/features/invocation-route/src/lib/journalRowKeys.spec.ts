@@ -1,6 +1,6 @@
 import type { JournalEntryV2 } from '@restate/data-access-admin-api-spec';
 import { describe, expect, it } from 'vitest';
-import { getRowGroup, getRowKeys } from './journalRowKeys';
+import { getRowGroup, getRowKeys as getShownRowKeys } from './journalRowKeys';
 import type { CombinedJournalEntry } from './useProcessedJournal';
 
 function row(
@@ -10,6 +10,9 @@ function row(
 ): CombinedJournalEntry {
   return { invocationId, entry: entry as JournalEntryV2, depth };
 }
+
+const getRowKeys = (rows: CombinedJournalEntry[]) =>
+  getShownRowKeys(rows, rows);
 
 describe('getRowKeys', () => {
   const call = row('inv_parent', {
@@ -38,14 +41,120 @@ describe('getRowKeys', () => {
   });
 
   it('gives rows that share an entry index their own keys', () => {
-    const retry = row('inv_parent', {
-      category: 'event',
-      type: 'Event: TransientError',
-    });
-    const keys = getRowKeys([call, retry, retry, sleep, retry]);
+    const retry = () =>
+      row('inv_parent', {
+        category: 'event',
+        type: 'Event: TransientError',
+      });
+    const keys = getRowKeys([call, retry(), retry(), sleep, retry()]);
 
     expect(new Set(keys).size).toBe(5);
-    expect(getRowKeys([call, retry, retry])).toEqual(keys.slice(0, 3));
+    expect(getRowKeys([call, retry(), retry()])).toEqual(keys.slice(0, 3));
+  });
+});
+
+describe('getRowKeys of awaited awakeables and signals', () => {
+  const awakeable = (index: number, id: string, isPending = true) =>
+    row('inv_parent', {
+      category: 'notification',
+      type: 'CompleteAwakeable',
+      index,
+      id,
+      isPending,
+    });
+  const signal = (index: number, signalName: string, isPending = true) =>
+    row('inv_parent', {
+      category: 'notification',
+      type: 'Signal',
+      index,
+      signalName,
+      isPending,
+    });
+
+  it('keeps the key of each awakeable when one completes', () => {
+    const [first, second, third] = getRowKeys([
+      awakeable(5, 'awakeable_17'),
+      awakeable(6, 'awakeable_18'),
+      awakeable(7, 'awakeable_19'),
+    ]);
+
+    expect(
+      getRowKeys([
+        awakeable(5, 'awakeable_18', false),
+        awakeable(6, 'awakeable_17'),
+        awakeable(7, 'awakeable_19'),
+      ]),
+    ).toEqual([second, first, third]);
+  });
+
+  it('keeps the key of each awakeable when the rest change places', () => {
+    const [first, second, third] = getRowKeys([
+      awakeable(5, 'awakeable_17'),
+      awakeable(6, 'awakeable_18'),
+      awakeable(7, 'awakeable_19'),
+    ]);
+
+    expect(
+      getRowKeys([
+        awakeable(5, 'awakeable_17', false),
+        awakeable(6, 'awakeable_19'),
+        awakeable(7, 'awakeable_18'),
+      ]),
+    ).toEqual([first, third, second]);
+  });
+
+  it('keeps signals with the same name apart when another signal arrives', () => {
+    const [first, second] = getRowKeys([
+      signal(5, 'approve'),
+      signal(6, 'approve'),
+      signal(7, 'cancel'),
+    ]);
+
+    const arrived = getRowKeys([
+      signal(5, 'cancel', false),
+      signal(6, 'approve'),
+      signal(7, 'approve'),
+    ]);
+
+    expect(first).not.toBe(second);
+    expect(arrived.slice(1)).toEqual([first, second]);
+  });
+
+  it('keeps the key of each signal when one of the same name arrives', () => {
+    const waiting = getRowKeys([
+      signal(5, 'approve'),
+      signal(6, 'approve'),
+      signal(7, 'approve'),
+    ]);
+
+    expect(new Set(waiting).size).toBe(3);
+    expect(
+      getRowKeys([
+        signal(5, 'approve', false),
+        signal(6, 'approve'),
+        signal(7, 'approve'),
+      ]),
+    ).toEqual(waiting);
+  });
+
+  it('keeps a signal name that looks like a repeated one apart', () => {
+    const keys = getRowKeys([
+      signal(5, 'approve'),
+      signal(6, 'approve'),
+      signal(7, 'approve#1'),
+    ]);
+
+    expect(new Set(keys).size).toBe(3);
+  });
+
+  it('gives the next signal of the same name its own key when the arrived one is hidden', () => {
+    const waiting = signal(5, 'approve');
+    const arrived = signal(5, 'approve', false);
+    const next = signal(6, 'approve');
+
+    expect(getShownRowKeys([arrived, next], [next])).not.toEqual(
+      getShownRowKeys([waiting], [waiting]),
+    );
   });
 });
 
