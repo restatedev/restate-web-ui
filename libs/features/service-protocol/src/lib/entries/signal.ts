@@ -97,13 +97,6 @@ export function signal(
       { type?: 'Signal'; category?: 'notification' }
     >;
 
-    const signalEntries = context?.signalEntriesByName.get(signalName);
-    if (signalEntries) {
-      signalEntries.unshift(signalEntry);
-    } else {
-      context?.signalEntriesByName.set(signalName, [signalEntry]);
-    }
-
     return signalEntry;
   }
 
