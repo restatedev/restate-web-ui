@@ -208,12 +208,13 @@ describe('PanelTable', () => {
     );
 
     const table = screen.getByRole('grid', { name: 'Orders' });
-    const [id, amount] = Array.from(
-      table.querySelectorAll<HTMLElement>('tbody [style*="padding-"]'),
+    const bars = Array.from(
+      table.querySelectorAll<HTMLElement>('tbody [style*="animation"]'),
     );
-    expect(id?.style.paddingRight).toMatch(/%$/);
-    expect(amount?.style.paddingLeft).toMatch(/%$/);
-    expect(amount?.style.paddingRight).toBe('');
+    expect(bars.map((bar) => bar.closest('.justify-end') !== null)).toEqual([
+      false,
+      true,
+    ]);
   });
 
   it('searches row headers returned by a cell component', () => {
@@ -2437,7 +2438,7 @@ describe('PanelTable column windowing', () => {
     const firstColumn = 8 + 36;
     const rightEdge = firstColumn + 100 + 150;
     expect(svg).toContain(`<rect x='${firstColumn + 8}'`);
-    expect(svg).toContain(`<rect x='${rightEdge - 8 - 90}'`);
+    expect(svg).toContain(`<rect x='${rightEdge - 8 - 67}'`);
   });
 
   it('searches offscreen headers without rendering every cell', () => {
