@@ -82,44 +82,44 @@ describe('usePresentedRangeEnd', () => {
 
   it('moves the end in steps and renders only when a step is reached', () => {
     const { result, renders } = renderRangeEnd(500);
-    expect(result.current.rangeEndMs).toBe(10_000);
+    expect(result.current).toBe(10_000);
 
     act(() => vi.advanceTimersByTime(600));
-    expect(result.current.rangeEndMs).toBe(10_500);
+    expect(result.current).toBe(10_500);
 
     const rendersAtFirstStep = renders();
     act(() => vi.advanceTimersByTime(300));
-    expect(result.current.rangeEndMs).toBe(10_500);
+    expect(result.current).toBe(10_500);
     expect(renders()).toBe(rendersAtFirstStep);
 
     act(() => vi.advanceTimersByTime(5_000));
-    expect(result.current.rangeEndMs).toBe(12_000);
+    expect(result.current).toBe(12_000);
   });
 
   it('restarts the headroom at each poll without moving the end back', () => {
     const { result, rerender } = renderRangeEnd(500);
     act(() => vi.advanceTimersByTime(1_200));
-    expect(result.current.rangeEndMs).toBe(11_000);
+    expect(result.current).toBe(11_000);
 
     rerender({ nowMs: 14_000 });
-    expect(result.current).toEqual({ rangeEndMs: 15_000, nowMs: 14_000 });
+    expect(result.current).toBe(15_000);
 
     act(() => vi.advanceTimersByTime(600));
-    expect(result.current.rangeEndMs).toBe(15_000);
+    expect(result.current).toBe(15_000);
 
     act(() => vi.advanceTimersByTime(1_000));
-    expect(result.current.rangeEndMs).toBe(15_500);
+    expect(result.current).toBe(15_500);
   });
 
   it('moves the end back once when the range key changes', () => {
     const { result, rerender } = renderRangeEnd(500);
     rerender({ nowMs: 60_000 });
-    expect(result.current.rangeEndMs).toBe(60_000);
+    expect(result.current).toBe(60_000);
 
     rerender({ nowMs: 12_000, rangeKey: 'collapsed' });
-    expect(result.current.rangeEndMs).toBe(12_000);
+    expect(result.current).toBe(12_000);
 
     rerender({ nowMs: 11_000, rangeKey: 'collapsed' });
-    expect(result.current.rangeEndMs).toBe(12_000);
+    expect(result.current).toBe(12_000);
   });
 });

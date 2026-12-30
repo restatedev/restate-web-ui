@@ -76,14 +76,14 @@ export function TimelineEngineProvider({
 }>) {
   const shouldAdvanceNow = isLiveEnabled && !areAllCompleted && !isNowPaused;
   const headroomStepMsRef = useRef(0);
-  const { rangeEndMs: effectiveRangeEndMs, nowMs: effectiveNowMs } =
-    usePresentedRangeEnd({
-      actualEndMs: actualEnd,
-      authoritativeNowMs,
-      shouldAdvance: shouldAdvanceNow,
-      headroomStepMsRef,
-      rangeKey,
-    });
+  const effectiveRangeEndMs = usePresentedRangeEnd({
+    actualEndMs: actualEnd,
+    authoritativeNowMs,
+    shouldAdvance: shouldAdvanceNow,
+    headroomStepMsRef,
+    rangeKey,
+  });
+  const effectiveNowMs = areAllCompleted ? actualEnd : authoritativeNowMs;
 
   const zoom = useTimelineZoom({
     rangeStartMs: actualStart,

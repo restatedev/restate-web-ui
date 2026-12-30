@@ -48,10 +48,7 @@ export function usePresentedRangeEnd({
   shouldAdvance: boolean;
   headroomStepMsRef: RefObject<number>;
   rangeKey?: string;
-}): {
-  rangeEndMs: number;
-  nowMs: number;
-} {
+}) {
   const [presentationHeadroomMs, setPresentationHeadroomMs] = useState(0);
   const presentationHeadroomMsRef = useRef(0);
   const lastAuthoritativeNowMsRef = useRef(authoritativeNowMs);
@@ -132,10 +129,5 @@ export function usePresentedRangeEnd({
     : candidateRangeEndMs;
   presentedRangeEndMsRef.current = rangeEndMs;
 
-  const nowMs = shouldAdvance ? authoritativeNowMs : actualEndMs;
-
-  return {
-    rangeEndMs,
-    nowMs,
-  };
+  return rangeEndMs;
 }
