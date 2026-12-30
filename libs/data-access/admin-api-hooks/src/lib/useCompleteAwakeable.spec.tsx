@@ -68,6 +68,7 @@ describe('useCompleteAwakeable', () => {
   afterEach(() => {
     cleanup();
     client.clear();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -242,6 +243,21 @@ describe('useCompleteAwakeable', () => {
       action: 'reject',
       message: 'x',
     });
+  });
+
+  it('sends when the journal takes too long to read', async () => {
+    vi.useFakeTimers();
+    readJournal.mockReturnValue(new Promise(() => undefined));
+
+    const completed = complete({
+      awakeableId: AWAKEABLE_ID,
+      action: 'reject',
+      message: 'x',
+    });
+    await vi.advanceTimersByTimeAsync(2_900);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    await completed;
   });
 
   it('throws the ingress error message with the response status', async () => {

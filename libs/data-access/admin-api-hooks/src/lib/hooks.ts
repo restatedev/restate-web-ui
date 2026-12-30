@@ -2846,6 +2846,8 @@ async function getIngressError(response: Response) {
   );
 }
 
+const PENDING_CHECK_LIMIT_MS = 3_000;
+
 export function useCompleteAwakeable(
   invocationId: string,
   {
@@ -2867,7 +2869,13 @@ export function useCompleteAwakeable(
       enabled: false,
     });
   const assertPending = async (awakeableId: string) => {
-    const { data: invocation } = await refetchJournal();
+    const checked = await Promise.race([
+      refetchJournal(),
+      new Promise<undefined>((resolve) =>
+        setTimeout(resolve, PENDING_CHECK_LIMIT_MS),
+      ),
+    ]);
+    const invocation = checked?.data;
     const isCompleted = invocation?.journal?.entries?.some(
       (entry) =>
         entry.category === 'notification' &&
