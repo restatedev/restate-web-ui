@@ -1,7 +1,6 @@
 import type {
   Invocation,
   InvocationFuture,
-  JournalEntryV2,
 } from '@restate/data-access-admin-api-spec';
 import { AdminBaseURLProvider } from '@restate/data-access-admin-api';
 import { setQueryClient } from '@restate/util-react-query';
@@ -22,10 +21,7 @@ import { CompleteSignalAction } from './CompleteSignalAction';
 
 const server = {
   journalSize: 1,
-  cachedJournalSize: undefined as number | undefined,
   completedAt: undefined as string | undefined,
-  entries: [] as JournalEntryV2[],
-  awaited: {} as Partial<Invocation>,
 };
 
 vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
@@ -36,9 +32,8 @@ vi.mock('@restate/data-access-admin-api-hooks', async (importOriginal) => ({
   useGetCachedInvocationJournalWithInvocationV2: (id: string) => ({
     data: {
       id,
-      journal_size: server.cachedJournalSize ?? server.journalSize,
-      ...server.awaited,
-      journal: { entries: server.entries },
+      journal_size: server.journalSize,
+      journal: { entries: [] },
     },
   }),
 }));
@@ -98,34 +93,11 @@ const running = {
   last_awaiting_on_future_json: approve,
 } as Partial<Invocation>;
 
-const awaitingFirst = (...others: object[]) =>
-  ({
-    status: 'running',
-    last_awaiting_on_future_json: {
-      FirstCompleted: [
-        { Single: { SignalIndex: 1 } },
-        {
-          FirstCompleted: [
-            approve,
-            ...others.map((other) => ({ Single: other })),
-          ],
-        },
-      ],
-    },
-  }) as Partial<Invocation>;
-
 const rowInvocation = {
   id: 'inv_1',
   journal_size: 1,
   ...suspended,
 } as Invocation;
-
-const command = (type: string) =>
-  ({ category: 'command', type }) as JournalEntryV2;
-const notification = (type: string, id = {}) =>
-  ({ category: 'notification', type, ...id }) as JournalEntryV2;
-const signal = (signalName: string, isPending = false) =>
-  ({ ...notification('Signal'), signalName, isPending }) as JournalEntryV2;
 
 const row = <Status invocation={rowInvocation} timeline={false} />;
 
@@ -138,25 +110,6 @@ function renderPage(element: ReactElement) {
         <RouterProvider router={createMemoryRouter([{ path: '/', element }])} />
       </QueryClientProvider>
     </AdminBaseURLProvider>,
-  );
-}
-
-function openAwaitedForm(
-  awaited: Partial<Invocation>,
-  entries: JournalEntryV2[],
-) {
-  Object.assign(server, { journalSize: entries.length, entries, awaited });
-  openRowForm(
-    <Status
-      invocation={
-        {
-          id: 'inv_1',
-          journal_size: entries.length,
-          ...awaited,
-        } as Invocation
-      }
-      timeline={false}
-    />,
   );
 }
 
@@ -194,10 +147,7 @@ describe('a signal form', () => {
     sent.mockClear();
     Object.assign(server, {
       journalSize: 1,
-      cachedJournalSize: undefined,
       completedAt: undefined,
-      entries: [],
-      awaited: {},
     });
     vi.stubGlobal('fetch', vi.fn(answer));
   });
@@ -276,7 +226,7 @@ describe('a signal form', () => {
       return (
         <CompleteSignalAction
           signalName="approve"
-          invocation={rowInvocation}
+          invocationId="inv_1"
           journalSize={journalSize}
         />
       );
@@ -291,214 +241,32 @@ describe('a signal form', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['the signal', running, signal('approve')],
-    [
-      'another signal',
-      awaitingFirst({ SignalName: 'reject' }),
-      signal('reject'),
-    ],
-  ])(
-    'asks first when %s arrives on a live page while the form is open',
-    async (_name, awaited, arrival) => {
-      let refresh: VoidFunction = () => undefined;
-      function LivePage() {
-        const [journalSize, setJournalSize] = useState(1);
-        refresh = () => setJournalSize(server.journalSize);
-        return (
-          <Status
-            invocation={
-              {
-                id: 'inv_1',
-                journal_size: journalSize,
-                ...awaited,
-              } as Invocation
-            }
-            timeline={false}
-          />
-        );
-      }
-      Object.assign(server, { entries: [command('Input')], awaited });
-      openRowForm(<LivePage />);
-      Object.assign(server, {
-        journalSize: 2,
-        entries: [command('Input'), arrival],
-      });
-      act(() => refresh());
-      pressEnter();
-
-      expect(await screen.findByText(/has moved on/)).toBeTruthy();
-      expect(screen.getByDisplayValue('mine')).toBeTruthy();
-      expect(sent).not.toHaveBeenCalled();
-
-      submit('Reject anyway');
-      await waitFor(() =>
-        expect(sent).toHaveBeenCalledExactlyOnceWith({ message: 'mine' }),
+  it('asks first when the signal arrives on a live page while the form is open', async () => {
+    let refresh: VoidFunction = () => undefined;
+    function LivePage() {
+      const [journalSize, setJournalSize] = useState(1);
+      refresh = () => setJournalSize(server.journalSize);
+      return (
+        <Status
+          invocation={{
+            ...rowInvocation,
+            ...running,
+            journal_size: journalSize,
+          }}
+          timeline={false}
+        />
       );
-    },
-  );
-
-  it('warns that the signal has already arrived while the server still lists it', async () => {
-    openAwaitedForm(running, [command('Input'), signal('approve')]);
-
-    expect(screen.getByText(/has already arrived/)).toBeTruthy();
-    submit('Reject anyway');
-
-    await waitFor(() =>
-      expect(sent).toHaveBeenCalledExactlyOnceWith({ message: 'mine' }),
-    );
-  });
-
-  it('asks only once when an old row opens the form with a warning', async () => {
-    Object.assign(server, {
-      journalSize: 2,
-      entries: [command('Input'), signal('approve')],
-      awaited: running,
-    });
-    openRowForm(
-      <Status
-        invocation={{ ...rowInvocation, ...running } as Invocation}
-        timeline={false}
-      />,
-    );
-    submit('Reject anyway');
-
-    await waitFor(() =>
-      expect(sent).toHaveBeenCalledExactlyOnceWith({ message: 'mine' }),
-    );
-  });
-
-  it('asks first when a refreshed row opens the form from an older cached journal', async () => {
-    Object.assign(server, {
-      journalSize: 2,
-      cachedJournalSize: 1,
-      entries: [command('Input')],
-      awaited: running,
-    });
-    openRowForm(
-      <Status
-        invocation={
-          { ...rowInvocation, ...running, journal_size: 2 } as Invocation
-        }
-        timeline={false}
-      />,
-    );
-    submit('Reject');
+    }
+    openRowForm(<LivePage />);
+    server.journalSize = 2;
+    act(() => refresh());
+    pressEnter();
 
     expect(await screen.findByText(/has moved on/)).toBeTruthy();
     expect(screen.getByDisplayValue('mine')).toBeTruthy();
     expect(sent).not.toHaveBeenCalled();
-  });
 
-  it('asks again when the invocation moves on after the form opened with a warning', async () => {
-    openAwaitedForm(running, [command('Input'), signal('approve')]);
-    server.journalSize = 3;
     submit('Reject anyway');
-
-    expect(await screen.findByText(/has moved on/)).toBeTruthy();
-    expect(sent).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    [
-      'another signal',
-      awaitingFirst({ SignalName: 'reject' }),
-      [command('Input'), signal('reject')],
-    ],
-    [
-      'a timer',
-      awaitingFirst({ CompletionId: 1 }),
-      [
-        command('Input'),
-        command('Sleep'),
-        notification('Sleep', { completionId: 1 }),
-      ],
-    ],
-    [
-      'an awakeable',
-      awaitingFirst({ SignalIndex: 17 }),
-      [
-        command('Input'),
-        notification('CompleteAwakeable', { signalIndex: 17 }),
-      ],
-    ],
-    [
-      'a cancellation',
-      awaitingFirst(),
-      [command('Input'), notification('Cancel')],
-    ],
-  ])(
-    'warns that the wait may be over after %s',
-    async (_name, awaited, entries) => {
-      openAwaitedForm(awaited, entries);
-
-      expect(screen.getByText(/may already be over/)).toBeTruthy();
-      submit('Reject anyway');
-
-      await waitFor(() =>
-        expect(sent).toHaveBeenCalledExactlyOnceWith({ message: 'mine' }),
-      );
-    },
-  );
-
-  it.each([
-    ['a first wait', running, [command('Input')]],
-    [
-      'a race with a timer that has not fired',
-      awaitingFirst({ CompletionId: 1 }),
-      [command('Input'), command('Sleep')],
-    ],
-    [
-      'the next race after a stored ctx.run',
-      awaitingFirst({ SignalName: 'reject' }),
-      [command('Input'), signal('reject'), command('Run'), notification('Run')],
-    ],
-    [
-      'a first wait listed in the journal',
-      running,
-      [command('Input'), signal('approve', true)],
-    ],
-    [
-      'a first wait after another signal',
-      running,
-      [command('Input'), signal('reject')],
-    ],
-    [
-      'a suspended second wait',
-      suspended,
-      [command('Input'), signal('approve')],
-    ],
-    [
-      'a second wait after a stored ctx.run',
-      running,
-      [
-        command('Input'),
-        signal('approve'),
-        command('Run'),
-        notification('Run'),
-      ],
-    ],
-    [
-      'a second wait after a stored one-way call',
-      running,
-      [command('Input'), signal('approve'), command('OneWayCall')],
-    ],
-    [
-      'a second wait after an earlier ctx.run has finished',
-      running,
-      [
-        command('Input'),
-        command('Run'),
-        signal('approve'),
-        notification('Run'),
-      ],
-    ],
-  ])('sends without a warning on %s', async (_name, awaited, entries) => {
-    openAwaitedForm(awaited, entries);
-
-    expect(screen.queryByText(/may complete a later wait/)).toBeNull();
-    submit('Reject');
-
     await waitFor(() =>
       expect(sent).toHaveBeenCalledExactlyOnceWith({ message: 'mine' }),
     );

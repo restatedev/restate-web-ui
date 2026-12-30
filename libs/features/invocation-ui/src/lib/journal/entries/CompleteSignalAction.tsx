@@ -1,4 +1,3 @@
-import type { JournalEntryV2 } from '@restate/data-access-admin-api-spec';
 import {
   InvocationMovedOnError,
   useSendInvocationSignal,
@@ -11,12 +10,10 @@ import {
   CompleteForm,
   showCompletedNotification,
 } from './CompleteAction';
-import { getWaitWarning } from './getWaitWarning';
-import type { EntryProps } from './types';
 
 interface CompleteSignalProps {
   signalName: string;
-  invocation: NonNullable<EntryProps<JournalEntryV2>['invocation']>;
+  invocationId: string;
   journalSize?: number;
 }
 
@@ -30,22 +27,14 @@ export function CompleteSignalAction(props: CompleteSignalProps) {
 
 function CompleteSignalForm({
   signalName,
-  invocation,
+  invocationId,
   journalSize,
 }: CompleteSignalProps) {
   const { close } = useDialog();
   const { encode } = useCodecRuntime();
   const [movedOnWarning, setMovedOnWarning] = useState<string>();
-  const [warningWhenOpened] = useState(() =>
-    getWaitWarning(signalName, invocation),
-  );
-  const { journal_size: loadedSize = journalSize } = invocation;
-  const [sizeWhenOpened] = useState(
-    warningWhenOpened || journalSize === undefined || loadedSize === undefined
-      ? loadedSize
-      : Math.min(journalSize, loadedSize),
-  );
-  const mutation = useSendInvocationSignal(invocation.id, {
+  const [sizeWhenOpened] = useState(journalSize);
+  const mutation = useSendInvocationSignal(invocationId, {
     encode,
     onSuccess(_data, variables) {
       close?.();
@@ -62,13 +51,13 @@ function CompleteSignalForm({
     <CompleteForm
       noun="signal"
       target={signalName}
-      formAction={`/invocations/${invocation.id}/signals`}
+      formAction={`/invocations/${invocationId}/signals`}
       withCode
       isPending={mutation.isPending}
       error={
         mutation.error instanceof InvocationMovedOnError ? null : mutation.error
       }
-      warning={movedOnWarning ?? warningWhenOpened}
+      warning={movedOnWarning}
       onReset={mutation.reset}
       onComplete={(values) =>
         mutation.mutate({
