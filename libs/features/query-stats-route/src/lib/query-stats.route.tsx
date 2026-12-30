@@ -737,6 +737,10 @@ function Component() {
     );
   }, [stats]);
 
+  const clearFilters = filters.items.length
+    ? () => filters.remove(...filters.items.map((item) => item.id))
+    : undefined;
+
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <ContentPanel>
@@ -750,12 +754,7 @@ function Component() {
                   hasFilterOptions ? 'Filter queries…' : 'No queries to filter'
                 }
                 title="Query filters"
-                onClear={
-                  filters.items.length
-                    ? () =>
-                        filters.remove(...filters.items.map((item) => item.id))
-                    : undefined
-                }
+                onClear={clearFilters}
               />
             </FilterBuilder>
           </div>
@@ -819,15 +818,16 @@ function Component() {
               emptyPlaceholder={
                 <EmptyState
                   title={
-                    stats.length === 0
-                      ? 'No queries recorded yet'
-                      : 'No matching queries'
+                    clearFilters
+                      ? 'No queries match these filters'
+                      : 'No queries recorded yet'
                   }
                   description={
-                    stats.length === 0
-                      ? 'Browse the UI and every SQL query it runs will show up here with duration percentiles.'
-                      : 'No recorded query matches the current filters.'
+                    clearFilters
+                      ? undefined
+                      : 'Browse the UI and every SQL query it runs will show up here with duration percentiles.'
                   }
+                  onClearFilters={clearFilters}
                 />
               }
               renderCell={(stat, column) =>
