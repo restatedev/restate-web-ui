@@ -74,6 +74,7 @@ function TimelineShading({
   renderNowOverlay: boolean;
 }) {
   const { warp } = useJournalTimelineContext();
+  const { isNowAdvancing } = useTimelineEngineContext();
   const duration = Math.max(1, end - start);
   const clampedNowMs = Math.max(start, Math.min(nowMs, end));
   const nowPercent = Math.max(
@@ -85,10 +86,11 @@ function TimelineShading({
     <div className="pointer-events-none absolute inset-0 z-0">
       <div className="pointer-events-none sticky top-[var(--cp-content-top,0px)] h-full max-h-[calc(100vh-var(--cp-content-top,0px))] w-full">
         {cancelEvent && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 bottom-0 overflow-hidden px-2 transition-all duration-300">
+          <div className="pointer-events-none absolute inset-x-0 top-0 bottom-0 overflow-hidden px-2">
             <div
               className="pointer-events-none h-full w-full border-l-2 border-tint mix-blend-tint transition-all duration-300 [background:repeating-linear-gradient(-45deg,var(--background-color-tint),var(--background-color-tint)_2px,transparent_2px,transparent_4px)]"
               style={{
+                transitionDuration: isNowAdvancing ? '0ms' : undefined,
                 marginLeft: `calc(${
                   ((warp.toTimeline(
                     new Date(String(cancelEvent.start)).getTime(),
