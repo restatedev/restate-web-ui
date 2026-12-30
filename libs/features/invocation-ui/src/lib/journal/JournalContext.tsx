@@ -17,6 +17,7 @@ const JournalEntriesContext = createContext<{
   disableAwaitingHighlight?: boolean;
   isFit?: boolean;
   referenceInvocationId?: string;
+  awaitedJournalSize?: number;
 }>({
   detail: COMPACT_DETAIL,
 });

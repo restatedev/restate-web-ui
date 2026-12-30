@@ -74,6 +74,7 @@ export function CompleteForm({
   withCode = false,
   isPending,
   error,
+  warning,
   onReset,
   onComplete,
 }: {
@@ -83,12 +84,14 @@ export function CompleteForm({
   withCode?: boolean;
   isPending: boolean;
   error: Error | null;
+  warning?: string;
   onReset: VoidFunction;
   onComplete: (values: CompleteValues) => void;
 }) {
   const [action, setAction] = useState<CompleteActionType>('resolve');
   const [value, setValue] = useState('');
   const isResolve = action === 'resolve';
+  const verb = isResolve ? 'Resolve' : 'Reject';
   const onValueInput = useCallback(
     (input: string) => {
       setValue(input);
@@ -115,7 +118,7 @@ export function CompleteForm({
 
   return (
     <ConfirmationDialogBody
-      title={`${isResolve ? 'Resolve' : 'Reject'} ${noun}`}
+      title={`${verb} ${noun}`}
       icon={isResolve ? IconName.Check : IconName.CircleX}
       iconClassName={isResolve ? undefined : 'text-danger-subtle'}
       description={
@@ -128,7 +131,7 @@ export function CompleteForm({
           </Badge>
         </span>
       }
-      submitText={isResolve ? 'Resolve' : 'Reject'}
+      submitText={warning ? `${verb} anyway` : verb}
       closeText="Cancel"
       autoFocusClose={false}
       submitVariant={isResolve ? 'primary' : 'destructive'}
@@ -137,6 +140,7 @@ export function CompleteForm({
       onSubmit={submitHandler}
       isPending={isPending}
       error={error}
+      footer={warning && <Callout intent="warning">{warning}</Callout>}
     >
       <div className="mt-4 flex flex-col gap-4">
         <RadioGroup

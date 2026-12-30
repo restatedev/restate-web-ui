@@ -1,22 +1,26 @@
-import { useSendInvocationSignal } from '@restate/data-access-admin-api-hooks';
+import {
+  InvocationMovedOnError,
+  useSendInvocationSignal,
+} from '@restate/data-access-admin-api-hooks';
 import { useCodecRuntime } from '@restate/features-codec';
 import { useDialog } from '@restate/ui-dialog';
+import { useState } from 'react';
 import {
   CompleteActionDialog,
   CompleteForm,
   showCompletedNotification,
 } from './CompleteAction';
 
-export function CompleteSignalAction({
-  signalName,
-  invocationId,
-}: {
+interface CompleteSignalProps {
   signalName: string;
   invocationId: string;
-}) {
+  journalSize?: number;
+}
+
+export function CompleteSignalAction(props: CompleteSignalProps) {
   return (
     <CompleteActionDialog surface="complete-signal">
-      <CompleteSignalForm signalName={signalName} invocationId={invocationId} />
+      <CompleteSignalForm {...props} />
     </CompleteActionDialog>
   );
 }
@@ -24,17 +28,22 @@ export function CompleteSignalAction({
 function CompleteSignalForm({
   signalName,
   invocationId,
-}: {
-  signalName: string;
-  invocationId: string;
-}) {
+  journalSize,
+}: CompleteSignalProps) {
   const { close } = useDialog();
   const { encode } = useCodecRuntime();
+  const [sizeWhenOpened] = useState(journalSize);
+  const [warning, setWarning] = useState<string>();
   const mutation = useSendInvocationSignal(invocationId, {
     encode,
     onSuccess(_data, variables) {
       close?.();
       showCompletedNotification(variables.signalName, variables.action);
+    },
+    onError(error) {
+      if (error instanceof InvocationMovedOnError) {
+        setWarning(error.message);
+      }
     },
   });
 
@@ -45,9 +54,18 @@ function CompleteSignalForm({
       formAction={`/invocations/${invocationId}/signals`}
       withCode
       isPending={mutation.isPending}
-      error={mutation.error}
+      error={
+        mutation.error instanceof InvocationMovedOnError ? null : mutation.error
+      }
+      warning={warning}
       onReset={mutation.reset}
-      onComplete={(values) => mutation.mutate({ signalName, ...values })}
+      onComplete={(values) =>
+        mutation.mutate({
+          signalName,
+          journalSize: warning ? undefined : sizeWhenOpened,
+          ...values,
+        })
+      }
     />
   );
 }
