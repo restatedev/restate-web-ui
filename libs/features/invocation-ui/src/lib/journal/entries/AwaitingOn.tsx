@@ -125,10 +125,6 @@ function countFutureLeaves(future: InvocationFuture): number {
   return getSingleRef(future) ? 1 : 0;
 }
 
-function getFutureLeaves(future: InvocationFuture): InvocationFuture[] {
-  return getFutureGroup(future)?.children.flatMap(getFutureLeaves) ?? [future];
-}
-
 // The runtime wraps the user's awaitable in an implicit FirstCompleted with a
 // cancellation signal (SignalIndex 1) so cancellation can preempt it. Before
 // protocol v7 the same set arrives as a flat Unknown group, which the runtime
@@ -176,7 +172,7 @@ function findEntryForRef(
   // SignalName refs are NOT looked up in the journal — the wire protocol gives
   // us only the name, so we can't disambiguate when multiple signals share it
   // (positional matching depends on the runtime's consumption pointer, which
-  // we don't see). Synthesized inline in FutureNode instead.
+  // we don't see). Synthesized inline in FutureEntry instead.
   return undefined;
 }
 
@@ -199,23 +195,54 @@ function synthesizeSignalEntry(
   } as JournalEntryV2;
 }
 
-function fallbackLabel(ref: SingleRef): string {
-  if (ref.CompletionId !== undefined) return `completion #${ref.CompletionId}`;
-  if (ref.SignalIndex === 1) return 'cancel';
-  if (ref.SignalIndex !== undefined) return `signal #${ref.SignalIndex}`;
-  if (ref.SignalName !== undefined) return `signal "${ref.SignalName}"`;
+function getFutureLabel(future: InvocationFuture): string {
+  const group = getFutureGroup(future);
+  if (group) return GROUP_LABELS[group.type];
+  const ref = getSingleRef(future);
+  if (ref?.CompletionId !== undefined) return `completion #${ref.CompletionId}`;
+  if (ref?.SignalIndex === 1) return 'cancel';
+  if (ref?.SignalIndex !== undefined) return `signal #${ref.SignalIndex}`;
+  if (ref?.SignalName !== undefined) return `signal "${ref.SignalName}"`;
   return '';
 }
 
+function flattenFuture(
+  future: InvocationFuture,
+  depth = 0,
+): { future: InvocationFuture; depth: number }[] {
+  const children = getFutureGroup(future)?.children ?? [];
+  return [
+    { future, depth },
+    ...children.flatMap((child) => flattenFuture(child, depth + 1)),
+  ];
+}
+
+function getAwaitedRows(roots: InvocationFuture[]) {
+  const seen = new Map<string, number>();
+  return roots
+    .flatMap((root) => flattenFuture(root))
+    .map((row) => {
+      const label = getFutureLabel(row.future);
+      const repeats = seen.get(label) ?? 0;
+      seen.set(label, repeats + 1);
+      return { ...row, key: `${label}:${repeats}` };
+    });
+}
+
+const DEPTH_INDENT_PX = 13;
+const DEPTH_LINES =
+  'repeating-linear-gradient(90deg, transparent 0 8px, var(--border-color-default) 8px 9px, transparent 9px 13px)';
+
 const FIRST_ROWS = 40;
-const ROW_HEIGHT_PX = 36;
+const ROW_HEIGHT_PX = 38;
 const observeNearby = createVisibilityObserver({ scrollMargin: '600px' });
 
-function LazyRow({
+function AwaitedRow({
+  depth,
   isLazy,
   isFirst,
   children,
-}: PropsWithChildren<{ isLazy: boolean; isFirst: boolean }>) {
+}: PropsWithChildren<{ depth: number; isLazy: boolean; isFirst: boolean }>) {
   const ref = useRef<HTMLDivElement>(null);
   const [emptySize, setEmptySize] = useState<CSSProperties | undefined>(
     isLazy && !isFirst ? { height: ROW_HEIGHT_PX } : undefined,
@@ -231,63 +258,29 @@ function LazyRow({
     return observeNearby(row, (isNearby) => {
       if (isNearby) {
         setEmptySize(undefined);
-      } else if (!row.contains(document.activeElement)) {
+      } else if (
+        !row.contains(document.activeElement) &&
+        !row.querySelector('[aria-expanded="true"]')
+      ) {
         const size = { height: row.offsetHeight, minWidth: row.offsetWidth };
         setEmptySize((current) => current ?? size);
       }
     });
   }, [isLazy]);
+  const indent = depth * DEPTH_INDENT_PX;
   return (
-    <div ref={ref} style={emptySize}>
+    <div
+      ref={ref}
+      className="bg-no-repeat pt-0.5"
+      style={{
+        paddingLeft: indent,
+        backgroundImage: DEPTH_LINES,
+        backgroundSize: `${indent}px 100%`,
+        ...emptySize,
+      }}
+    >
       {!emptySize && children}
     </div>
-  );
-}
-
-function FutureNode({
-  future,
-  firstRows,
-  invocation,
-  isPending,
-}: {
-  future: InvocationFuture;
-  firstRows?: Set<InvocationFuture>;
-  invocation: Invocation;
-  isPending: boolean;
-}) {
-  const group = getFutureGroup(future);
-  if (group) {
-    return (
-      <>
-        <div className="pl-2 font-mono text-xs font-medium text-subtle">
-          {GROUP_LABELS[group.type]}
-        </div>
-        <div className="ml-2 flex flex-col gap-0.5 border-l border-default pl-1">
-          {group.children.map((child, i) => (
-            <FutureNode
-              key={i}
-              future={child}
-              firstRows={firstRows}
-              invocation={invocation}
-              isPending={isPending}
-            />
-          ))}
-        </div>
-      </>
-    );
-  }
-
-  return (
-    <LazyRow
-      isLazy={firstRows !== undefined}
-      isFirst={firstRows?.has(future) ?? false}
-    >
-      <FutureEntry
-        future={future}
-        invocation={invocation}
-        isPending={isPending}
-      />
-    </LazyRow>
   );
 }
 
@@ -310,7 +303,7 @@ function FutureEntry({
   if (!entry) {
     return (
       <div className="font-mono text-2xs text-muted">
-        {single && fallbackLabel(single)}
+        {getFutureLabel(future)}
       </div>
     );
   }
@@ -388,10 +381,7 @@ export function AwaitingOnEntries({
   invocation: NonNullable<Invocation>;
   isPending: boolean;
 }) {
-  const roots = unwrapCancelWrapper(future);
-  const rows = roots.flatMap(getFutureLeaves);
-  const firstRows =
-    rows.length > FIRST_ROWS ? new Set(rows.slice(0, FIRST_ROWS)) : undefined;
+  const rows = getAwaitedRows(unwrapCancelWrapper(future));
   const awaitedInvocationIds = useMemo(
     () => getAwaitedInvocationIds(future, invocation.journal?.entries),
     [future, invocation],
@@ -416,15 +406,26 @@ export function AwaitingOnEntries({
 
   return (
     <JournalEntriesContext.Provider value={readOnlyContext}>
-      <div className="flex flex-col gap-0.5 p-2">
-        {roots.map((root, i) => (
-          <FutureNode
-            key={i}
-            future={root}
-            firstRows={firstRows}
-            invocation={invocation}
-            isPending={isPending}
-          />
+      <div className="flex flex-col px-2 pt-1.5 pb-2">
+        {rows.map(({ key, future, depth }, index) => (
+          <AwaitedRow
+            key={key}
+            depth={depth}
+            isLazy={rows.length > FIRST_ROWS}
+            isFirst={index < FIRST_ROWS}
+          >
+            {getFutureGroup(future) ? (
+              <div className="pl-2 font-mono text-xs font-medium text-subtle">
+                {getFutureLabel(future)}
+              </div>
+            ) : (
+              <FutureEntry
+                future={future}
+                invocation={invocation}
+                isPending={isPending}
+              />
+            )}
+          </AwaitedRow>
         ))}
       </div>
     </JournalEntriesContext.Provider>
@@ -459,7 +460,7 @@ export function AwaitingOn({
   const isShort = (isCompact || isFit) && isPending;
   const fit = statusFitStyles();
   return (
-    <Popover>
+    <Popover key={invocationId}>
       <PopoverTrigger>
         <Button
           variant="secondary"
