@@ -162,6 +162,17 @@ describe('getRowKeys of awaited awakeables and signals', () => {
     expect(new Set(keys).size).toBe(3);
   });
 
+  it('gives the next signal of the same name its own key when it is listed above the arrived one', () => {
+    const [waiting] = getRowKeys([signal(5, 'approve')]);
+    const [next, arrived] = getRowKeys([
+      signal(6, 'approve'),
+      signal(5, 'approve', false),
+    ]);
+
+    expect(arrived).toBe(waiting);
+    expect(next).not.toBe(waiting);
+  });
+
   it('gives the next signal of the same name its own key when the arrived one is hidden', () => {
     const waiting = signal(5, 'approve');
     const arrived = signal(5, 'approve', false);
