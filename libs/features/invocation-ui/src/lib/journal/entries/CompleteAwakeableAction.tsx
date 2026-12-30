@@ -2,35 +2,37 @@ import { useCompleteAwakeable } from '@restate/data-access-admin-api-hooks';
 import { useCodecRuntime } from '@restate/features-codec';
 import { useDialog } from '@restate/ui-dialog';
 import {
-  CompleteActionDialog,
+  CompleteActionButton,
+  type CompleteActionTarget,
   CompleteForm,
   showCompletedNotification,
 } from './CompleteAction';
 
-export function CompleteAwakeableAction({
-  awakeableId,
-  invocationId,
-}: {
+interface CompleteAwakeableProps {
   awakeableId: string;
   invocationId: string;
-}) {
+}
+
+export function CompleteAwakeableAction({
+  entry,
+  invocation,
+  ...props
+}: CompleteAwakeableProps & CompleteActionTarget) {
   return (
-    <CompleteActionDialog surface="complete-awakeable">
-      <CompleteAwakeableForm
-        awakeableId={awakeableId}
-        invocationId={invocationId}
-      />
-    </CompleteActionDialog>
+    <CompleteActionButton
+      surface="complete-awakeable"
+      entry={entry}
+      invocation={invocation}
+    >
+      <CompleteAwakeableForm {...props} />
+    </CompleteActionButton>
   );
 }
 
 function CompleteAwakeableForm({
   awakeableId,
   invocationId,
-}: {
-  awakeableId: string;
-  invocationId: string;
-}) {
+}: CompleteAwakeableProps) {
   const { close } = useDialog();
   const { encode } = useCodecRuntime();
   const mutation = useCompleteAwakeable(invocationId, {

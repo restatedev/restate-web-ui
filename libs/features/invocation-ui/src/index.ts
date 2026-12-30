@@ -36,6 +36,7 @@ export * from './lib/journal/entries/Input';
 export * from './lib/journal/entries/isEntryCompletionAmbiguous';
 export * from './lib/journal/entries/types';
 export * from './lib/journal/entries/AwaitingOn';
+export { CompleteFormHost } from './lib/journal/entries/CompleteFormHost';
 export {
   isTargetInvocationEntry,
   JournalInvocationProvider,

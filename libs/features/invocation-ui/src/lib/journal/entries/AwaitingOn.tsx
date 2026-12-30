@@ -13,6 +13,7 @@ import {
   useGetInvocationJournalWithInvocationV2,
   useWarmInvocationStatusDetails,
 } from '@restate/data-access-admin-api-hooks';
+import { CompleteFormHost } from './CompleteFormHost';
 import { isTargetInvocationEntry } from './EntryCodecProvider';
 import { createVisibilityObserver } from './createVisibilityObserver';
 import { tv } from '@restate/util-styles';
@@ -432,15 +433,7 @@ export function AwaitingOnEntries({
   );
 }
 
-export function AwaitingOn({
-  future,
-  journalSize,
-  invocationId,
-  invocation,
-  state = 'running',
-  isPending,
-  className,
-}: {
+interface AwaitingOnProps {
   future?: InvocationFuture;
   journalSize?: number;
   invocationId: string;
@@ -448,7 +441,25 @@ export function AwaitingOn({
   state?: AwaitingOnState;
   isPending: boolean;
   className?: string;
-}) {
+}
+
+export function AwaitingOn(props: AwaitingOnProps) {
+  return (
+    <CompleteFormHost key={props.invocationId}>
+      <AwaitingOnPopover {...props} />
+    </CompleteFormHost>
+  );
+}
+
+function AwaitingOnPopover({
+  future,
+  journalSize,
+  invocationId,
+  invocation,
+  state = 'running',
+  isPending,
+  className,
+}: AwaitingOnProps) {
   const isCompact = useInvocationTableLook() === 'compact';
   const isFit = useStatusFit();
   const count = countAwaitedEntries(future);
@@ -460,7 +471,7 @@ export function AwaitingOn({
   const isShort = (isCompact || isFit) && isPending;
   const fit = statusFitStyles();
   return (
-    <Popover key={invocationId}>
+    <Popover>
       <PopoverTrigger>
         <Button
           variant="secondary"

@@ -2,10 +2,15 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PropsWithChildren } from 'react';
 import { RestateError } from '@restate/util-errors';
-import { useCompleteAwakeable, type CompleteAwakeableVariables } from './hooks';
+import {
+  InvocationMovedOnError,
+  useCompleteAwakeable,
+  type CompleteAwakeableVariables,
+} from './hooks';
 
-const { getAuthToken } = vi.hoisted(() => ({
+const { getAuthToken, readJournal } = vi.hoisted(() => ({
   getAuthToken: vi.fn<() => string | undefined>(),
+  readJournal: vi.fn<() => unknown>(),
 }));
 
 vi.mock('@restate/util-api-config', () => ({ getAuthToken }));
@@ -17,13 +22,32 @@ vi.mock('@restate/features-restate-context', () => ({
   }),
 }));
 
-vi.mock('@restate/data-access-admin-api', () => ({
-  useAPIStatus: () => true,
-  useAdminBaseUrl: () => 'http://localhost:9070',
-  adminApi: (_type: string, path: string) => ({ queryKey: [path] }),
-}));
+vi.mock('@restate/data-access-admin-api', async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import('@restate/data-access-admin-api')>();
+  return {
+    ...original,
+    useAPIStatus: () => true,
+    useAdminBaseUrl: () => 'http://localhost:9070',
+    adminApi: (_type: string, path: string) => ({ queryKey: [path] }),
+    uiQueryOptions: (...args: Parameters<typeof original.uiQueryOptions>) => ({
+      ...original.uiQueryOptions(...args),
+      queryFn: async () => readJournal(),
+      retry: false,
+    }),
+  };
+});
 
 const AWAKEABLE_ID = 'sign_16dyu5ojHAOSzL-FqewvryjsHZH-fLyCMAAAAEQ';
+
+const journalWith = (awakeable: { isPending: boolean }, id = AWAKEABLE_ID) => ({
+  id: 'inv_1',
+  journal: {
+    entries: [
+      { category: 'notification', type: 'CompleteAwakeable', id, ...awakeable },
+    ],
+  },
+});
 
 describe('useCompleteAwakeable', () => {
   let client: QueryClient;
@@ -37,11 +61,14 @@ describe('useCompleteAwakeable', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
     getAuthToken.mockReset();
+    readJournal.mockReset();
+    readJournal.mockReturnValue(journalWith({ isPending: true }));
   });
 
   afterEach(() => {
     cleanup();
     client.clear();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -169,6 +196,68 @@ describe('useCompleteAwakeable', () => {
     });
 
     expect(headers.has('authorization')).toBe(false);
+  });
+
+  it.each([
+    ['its awakeable completed', journalWith({ isPending: false })],
+    [
+      'its invocation completed',
+      { ...journalWith({ isPending: true }), completed_at: '2026-12-30' },
+    ],
+  ])('sends nothing when %s in the meantime', async (_name, journal) => {
+    readJournal.mockReturnValue(journal);
+    const { result } = renderHook(() => useCompleteAwakeable('inv_1'), {
+      wrapper,
+    });
+
+    const error = await act(() =>
+      result.current
+        .mutateAsync({
+          awakeableId: AWAKEABLE_ID,
+          action: 'reject',
+          message: 'x',
+        })
+        .catch((error: unknown) => error),
+    );
+
+    expect(error).toBeInstanceOf(InvocationMovedOnError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'only another awakeable completed',
+      () => journalWith({ isPending: false }, 'sign_other'),
+    ],
+    [
+      'the journal cannot be read',
+      () => {
+        throw new Error('offline');
+      },
+    ],
+  ])('still sends when %s', async (_name, read) => {
+    readJournal.mockImplementation(read);
+
+    await complete({
+      awakeableId: AWAKEABLE_ID,
+      action: 'reject',
+      message: 'x',
+    });
+  });
+
+  it('sends when the journal takes too long to read', async () => {
+    vi.useFakeTimers();
+    readJournal.mockReturnValue(new Promise(() => undefined));
+
+    const completed = complete({
+      awakeableId: AWAKEABLE_ID,
+      action: 'reject',
+      message: 'x',
+    });
+    await vi.advanceTimersByTimeAsync(2_900);
+    expect(fetchMock).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(200);
+    await completed;
   });
 
   it('throws the ingress error message with the response status', async () => {

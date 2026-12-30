@@ -1,12 +1,8 @@
+import type { JournalEntryV2 } from '@restate/data-access-admin-api-spec';
 import { Badge } from '@restate/ui-badge';
 import { Button } from '@restate/ui-button';
 import { Callout } from '@restate/ui-callout';
-import {
-  ConfirmationDialogBody,
-  Dialog,
-  DialogContent,
-  DialogTrigger,
-} from '@restate/ui-dialog';
+import { ConfirmationDialogBody, DialogContent } from '@restate/ui-dialog';
 import {
   FormFieldCode,
   FormFieldInput,
@@ -25,6 +21,9 @@ import {
   useCallback,
   useState,
 } from 'react';
+import { EntryCodecProvider } from './EntryCodecProvider';
+import type { EntryProps } from './types';
+import { useOpenCompleteForm } from './CompleteFormHost';
 
 type CompleteActionType = 'resolve' | 'reject';
 
@@ -36,22 +35,35 @@ const triggerStyles = tv({
   base: 'flex h-5 shrink-0 items-center gap-1 self-center rounded-md px-1.5 py-0 font-sans text-2xs font-normal text-secondary',
 });
 
-export function CompleteActionDialog({
+export type CompleteActionTarget = Pick<
+  EntryProps<JournalEntryV2>,
+  'entry' | 'invocation'
+>;
+
+export function CompleteActionButton({
   surface,
+  entry,
+  invocation,
   children,
-}: PropsWithChildren<{ surface: string }>) {
+}: PropsWithChildren<{ surface: string } & CompleteActionTarget>) {
+  const openForm = useOpenCompleteForm();
   return (
-    <Dialog>
-      <DialogTrigger>
-        <Button variant="secondary" className={triggerStyles()}>
-          <Icon name={IconName.Return} size="xs" />
-          Complete…
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-w-lg" surface={surface}>
-        {children}
-      </DialogContent>
-    </Dialog>
+    <Button
+      variant="secondary"
+      className={triggerStyles()}
+      onClick={() =>
+        openForm(
+          <DialogContent className="max-w-lg" surface={surface}>
+            <EntryCodecProvider entry={entry} invocation={invocation}>
+              {children}
+            </EntryCodecProvider>
+          </DialogContent>,
+        )
+      }
+    >
+      <Icon name={IconName.Return} size="xs" />
+      Complete…
+    </Button>
   );
 }
 

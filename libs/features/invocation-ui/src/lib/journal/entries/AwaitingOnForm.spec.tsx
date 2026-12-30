@@ -8,7 +8,11 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState, type PropsWithChildren, type ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { Status } from '../../Status';
+import { Entry } from '../Entry';
+import { JournalContextProvider } from '../JournalContext';
+import { COMPACT_DETAIL } from '../useJournalDetail';
 import { AwaitingOn, AwaitingOnEntries } from './AwaitingOn';
+import { CompleteFormHost } from './CompleteFormHost';
 
 const sent = vi.hoisted(() => vi.fn());
 
@@ -78,6 +82,8 @@ const invocation = {
   },
 } as NonNullable<Parameters<typeof AwaitingOnEntries>[0]['invocation']>;
 
+const [pendingAwakeable] = invocation.journal?.entries ?? [];
+
 function renderWithUpdates(
   initialValue: unknown,
   children: (value: unknown) => ReactNode,
@@ -100,11 +106,13 @@ function renderWithUpdates(
 
 const renderEntries = (initialFuture: unknown) =>
   renderWithUpdates(initialFuture, (future) => (
-    <AwaitingOnEntries
-      future={future as InvocationFuture}
-      invocation={invocation}
-      isPending
-    />
+    <CompleteFormHost>
+      <AwaitingOnEntries
+        future={future as InvocationFuture}
+        invocation={invocation}
+        isPending
+      />
+    </CompleteFormHost>
   ));
 
 function openForm(row: number, message: string) {
@@ -156,15 +164,34 @@ beforeEach(() => {
 });
 
 describe('a form opened from the awaited entries', () => {
-  it('closes when its awakeable completes elsewhere', () => {
+  it('keeps its target and text when its awakeable leaves the list', () => {
     const update = renderEntries(
       all(awakeable(17), awakeable(18), awakeable(19)),
     );
     openForm(1, 'for 18');
 
     update(all(awakeable(17), awakeable(19)));
+    submitForm();
 
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sent).toHaveBeenCalledExactlyOnceWith({
+      awakeableId: 'awakeable_18',
+      action: 'reject',
+      message: 'for 18',
+    });
+  });
+
+  it('starts empty after another form was closed', () => {
+    renderEntries(all(awakeable(17), awakeable(18)));
+    openForm(0, 'for 17');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    openForm(1, '');
+    submitForm();
+
+    expect(screen.queryByDisplayValue('for 17')).toBeNull();
+    expect(
+      within(screen.getByRole('dialog')).getByText('awakeable_18'),
+    ).toBeTruthy();
   });
 
   it('keeps its target and text when an earlier awakeable completes', () => {
@@ -203,17 +230,6 @@ describe('a form opened from the awaited entries', () => {
     });
   });
 
-  it('closes when its whole group completes', () => {
-    const update = renderEntries(
-      all(race(awakeable(17), sleep(1)), race(awakeable(18), sleep(2))),
-    );
-    openForm(0, 'for 17');
-
-    update(all(race(awakeable(18), sleep(2))));
-
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
   it('keeps its signal and text when another signal arrives', () => {
     const update = renderEntries(
       all(signal('other'), signal('approve'), sleep(1)),
@@ -238,7 +254,7 @@ describe('a form opened from the awaited entries', () => {
 
     act(() => hideRows());
 
-    expect(screen.getAllByText(/^awakeable_/)).toHaveLength(2);
+    expect(screen.getAllByText(/^awakeable_/)).toHaveLength(1);
     submitForm();
     expect(sent).toHaveBeenCalledExactlyOnceWith({
       awakeableId: 'awakeable_19',
@@ -274,6 +290,20 @@ describe('a form opened from the status', () => {
     expect(screen.getByDisplayValue('mine')).toBeTruthy();
   });
 
+  it.each([
+    ['runs a step between two waits', { status: 'running' }],
+    ['resumes', { status: 'ready' }],
+    ['completes', { status: 'succeeded' }],
+  ])('keeps its text when the invocation %s', (_name, between) => {
+    const update = renderStatus(waiting('inv_1', 'suspended'));
+    openForm(0, 'mine');
+
+    update({ id: 'inv_1', ...between });
+
+    expect(screen.queryByRole('button', { name: /awaiting/ })).toBeNull();
+    expect(screen.getByDisplayValue('mine')).toBeTruthy();
+  });
+
   it('closes when the page shows another invocation', () => {
     const update = renderStatus(waiting('inv_1', 'suspended'));
     openForm(0, 'mine');
@@ -299,4 +329,27 @@ it('closes a form opened from the Lifecycle when the page shows another invocati
   update('inv_2');
 
   expect(screen.queryByDisplayValue('mine')).toBeNull();
+});
+
+it('keeps a form opened from a journal row when the row goes away', () => {
+  const update = renderWithUpdates(true, (hasRow) => (
+    <JournalContextProvider
+      invocationIds={['inv_1']}
+      start={0}
+      end={1}
+      dataUpdatedAt={1}
+      isLive
+      detail={COMPACT_DETAIL}
+    >
+      {Boolean(hasRow) && (
+        <Entry entry={pendingAwakeable} invocation={invocation} depth={0} />
+      )}
+    </JournalContextProvider>
+  ));
+  openForm(0, 'mine');
+
+  update(false);
+
+  expect(screen.queryByRole('button', { name: 'Complete…' })).toBeNull();
+  expect(screen.getByDisplayValue('mine')).toBeTruthy();
 });

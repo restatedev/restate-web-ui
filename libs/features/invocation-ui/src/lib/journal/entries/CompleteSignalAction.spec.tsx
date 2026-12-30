@@ -17,6 +17,7 @@ import {
 import { useState, type PropsWithChildren, type ReactElement } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { Status } from '../../Status';
+import { CompleteFormHost } from './CompleteFormHost';
 import { CompleteSignalAction } from './CompleteSignalAction';
 
 const server = {
@@ -224,11 +225,15 @@ describe('a signal form', () => {
       const [journalSize, setJournalSize] = useState(1);
       showNextWait = () => setJournalSize(2);
       return (
-        <CompleteSignalAction
-          signalName="approve"
-          invocationId="inv_1"
-          journalSize={journalSize}
-        />
+        <CompleteFormHost>
+          <CompleteSignalAction
+            entry={{ category: 'notification', type: 'Signal' }}
+            invocation={undefined}
+            signalName="approve"
+            invocationId="inv_1"
+            journalSize={journalSize}
+          />
+        </CompleteFormHost>
       );
     }
     renderPage(<LiveRow />);

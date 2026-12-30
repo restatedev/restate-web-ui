@@ -46,6 +46,8 @@ export function SignalNotification({
         !invocation.completed_at &&
         isVersionGte?.('1.8.2') && (
           <CompleteSignalAction
+            entry={entry}
+            invocation={invocation}
             signalName={entry.signalName}
             invocationId={invocation.id}
             journalSize={awaitedJournalSize}

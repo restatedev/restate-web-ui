@@ -82,6 +82,8 @@ export function CompleteAwakeableNotification({
         invocation?.id &&
         !invocation.completed_at && (
           <CompleteAwakeableAction
+            entry={entry}
+            invocation={invocation}
             awakeableId={entry.id}
             invocationId={invocation.id}
           />

@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { COMPACT_DETAIL, type JournalDetail } from './useJournalDetail';
 import { LINEAR_WARP, type TimelineWarp } from './timelineWarp';
+import { CompleteFormHost } from './entries/CompleteFormHost';
 
 const JournalEntriesContext = createContext<{
   addInvocationId?: (id: string) => void;
@@ -118,7 +119,7 @@ export function JournalContextProvider({
     <JournalEntriesContext.Provider value={entriesValue}>
       <JournalExpansionContext.Provider value={expansionValue}>
         <JournalTimelineContext.Provider value={timelineValue}>
-          {children}
+          <CompleteFormHost>{children}</CompleteFormHost>
         </JournalTimelineContext.Provider>
       </JournalExpansionContext.Provider>
     </JournalEntriesContext.Provider>

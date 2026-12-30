@@ -2,6 +2,7 @@ import type {
   JournalEntryV2,
   VqueueSnapshot,
 } from '@restate/data-access-admin-api-spec';
+import { CompleteFormHost } from '@restate/features-invocation-ui';
 import { InvocationJourneyCard } from './InvocationJourneyCard';
 import {
   type InvocationJourneySource,
@@ -20,7 +21,11 @@ export function InvocationFlowControlCard({
   ...props
 }: InvocationFlowControlCardProps) {
   const model = useInvocationJourneyModel(props);
-  return model ? (
-    <InvocationJourneyCard model={model} linkService={linkService} />
-  ) : null;
+  return (
+    <CompleteFormHost key={props.invocation.id}>
+      {model && (
+        <InvocationJourneyCard model={model} linkService={linkService} />
+      )}
+    </CompleteFormHost>
+  );
 }
