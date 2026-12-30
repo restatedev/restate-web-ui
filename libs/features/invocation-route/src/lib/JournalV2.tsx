@@ -552,8 +552,8 @@ export function JournalV2({
   const isJournalRemoved = hasRemovedJournal(journalAndInvocationData);
 
   const rowKeys = useMemo(
-    () => getRowKeys(entriesWithoutInput, data),
-    [entriesWithoutInput, data],
+    () => getRowKeys(entriesWithoutInput),
+    [entriesWithoutInput],
   );
   const getItemKey = useCallback(
     (index: number) => rowKeys[index] ?? index,

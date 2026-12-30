@@ -1,24 +1,20 @@
 import type { JournalEntryV2 } from '@restate/data-access-admin-api-spec';
 import type { CombinedJournalEntry } from './useProcessedJournal';
 
-function getEntryId(entry?: JournalEntryV2, journalSize?: number) {
+function getEntryId(entry?: JournalEntryV2) {
   if (entry?.category === 'group' || entry?.category === 'notification') {
     if ('signalName' in entry && entry.isPending) {
-      return `${journalSize}-${entry.signalName}`;
+      return `waiting-${entry.signalName}`;
     }
     if ('id' in entry) return entry.id ?? entry.index;
   }
   return entry?.index;
 }
 
-export function getRowKeys(
-  rows: CombinedJournalEntry[],
-  invocations?: Record<string, { journal_size?: number } | undefined>,
-) {
+export function getRowKeys(rows: CombinedJournalEntry[]) {
   const seen = new Map<string, number>();
   return rows.map(({ invocationId, entry }) => {
-    const id = getEntryId(entry, invocations?.[invocationId]?.journal_size);
-    const key = `${invocationId}-${entry?.category}-${entry?.type}-${id}`;
+    const key = `${invocationId}-${entry?.category}-${entry?.type}-${getEntryId(entry)}`;
     const repeats = seen.get(key) ?? 0;
     seen.set(key, repeats + 1);
     return `${key}#${repeats}`;

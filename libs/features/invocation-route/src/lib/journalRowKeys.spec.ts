@@ -102,46 +102,36 @@ describe('getRowKeys of awaited signals', () => {
       signalName,
       isPending,
     });
-  const getKeys = (journal_size: number, ...rows: CombinedJournalEntry[]) => {
-    const keys = getRowKeys(rows, { inv_parent: { journal_size } });
-    expect(new Set(keys).size).toBe(rows.length);
-    return keys;
-  };
-
-  it('keeps the key while the journal has nothing new', () => {
-    const keys = getKeys(1, signal(1, 'approve'), signal(2, 'reject'));
-
-    expect(getKeys(1, signal(3, 'approve'), signal(4, 'reject'))).toEqual(keys);
-  });
-
-  it('gives another signal its own key when one arrives', () => {
-    const keys = getKeys(1, signal(1, 'approve'), signal(2, 'reject'));
-
-    expect(keys).not.toContain(
-      getKeys(2, signal(1, 'approve', false), signal(2, 'reject'))[1],
-    );
-  });
-
-  it('gives the next wait for the same signal its own key', () => {
-    const [first] = getKeys(1, signal(1, 'approve'), signal(2, 'reject'));
+  it('keeps the key when another signal arrives', () => {
+    const [, approve] = getRowKeys([signal(1, 'other'), signal(2, 'approve')]);
 
     expect(
-      getKeys(
-        2,
-        signal(1, 'reject', false),
-        signal(2, 'approve'),
-        signal(3, 'reject'),
-      ),
-    ).not.toContain(first);
+      getRowKeys([signal(1, 'other', false), signal(2, 'approve')])[1],
+    ).toBe(approve);
+  });
+
+  it('keeps the key when the journal grows', () => {
+    const [approve] = getRowKeys([signal(1, 'approve')]);
+
+    expect(getRowKeys([signal(3, 'approve')])).toEqual([approve]);
+  });
+
+  it('does not give the key of a waiting signal to an arrived one', () => {
+    const [approve] = getRowKeys([signal(1, 'approve')]);
+
+    expect(
+      getRowKeys([signal(1, 'approve', false), signal(2, 'approve')]),
+    ).toEqual([expect.not.stringMatching(`^${approve}$`), approve]);
   });
 
   it('keeps waits for the same signal apart', () => {
-    getKeys(
-      1,
+    const keys = getRowKeys([
       signal(1, 'approve'),
       signal(2, 'approve'),
       signal(3, 'approve#1'),
-    );
+    ]);
+
+    expect(new Set(keys).size).toBe(3);
   });
 });
 
