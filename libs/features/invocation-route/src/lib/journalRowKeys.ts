@@ -15,7 +15,7 @@ export function getRowKeys(
 ) {
   const seen = new Map<string, number>();
   const keys = new Map<CombinedJournalEntry, string>();
-  for (const row of rows) {
+  for (const row of new Set([...rows, ...shownRows])) {
     const { invocationId, entry } = row;
     const key = `${invocationId}-${entry?.category}-${entry?.type}-${getEntryId(entry)}`;
     const repeats = seen.get(key) ?? 0;

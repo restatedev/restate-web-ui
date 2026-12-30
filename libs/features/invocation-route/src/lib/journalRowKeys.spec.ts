@@ -51,6 +51,21 @@ describe('getRowKeys', () => {
     expect(new Set(keys).size).toBe(5);
     expect(getRowKeys([call, retry(), retry()])).toEqual(keys.slice(0, 3));
   });
+
+  it('keeps the keys of expanded retry rows when a row is added above them', () => {
+    const retry = (index: number) =>
+      row('inv_parent', {
+        category: 'event',
+        type: 'Event: TransientError',
+        index,
+      });
+    const keys = getShownRowKeys([call], [call, retry(1), retry(2)]);
+
+    expect(new Set(keys).size).toBe(3);
+    expect(
+      getShownRowKeys([call, childRun], [call, childRun, retry(1), retry(2)]),
+    ).toEqual([keys[0], expect.any(String), keys[1], keys[2]]);
+  });
 });
 
 describe('getRowKeys of awaited awakeables and signals', () => {
