@@ -46,7 +46,7 @@ test('an old State link opens Virtual Objects, which keeps its columns without r
   await page.goto(`/ui/state/counter?${filter}`);
   const header = page.getByRole('columnheader', { name: 'Key' });
   await expect(
-    page.getByText('No Virtual Objects match this filter', { exact: true }),
+    page.getByText('No Virtual Objects match these filters', { exact: true }),
   ).toBeVisible({ timeout: 15000 });
   await expect(page).toHaveURL(/\/virtual-objects\?/);
   await expect(page).toHaveURL(/service=counter/);
@@ -133,14 +133,21 @@ test('Workflows says when no run has the picked status', async ({ page }) => {
   );
   await page.goto('/ui/workflows');
   await expect(
-    page.getByText('No Workflow runs found', { exact: true }),
+    page.getByText('No Workflow runs yet', { exact: true }),
   ).toBeVisible({ timeout: 15000 });
   const statuses = page.getByRole('navigation', { name: 'Status' });
   await statuses.getByRole('button', { name: 'Expand Not completed' }).click();
   await statuses.getByRole('link', { name: 'Running' }).click();
   await expect(page).toHaveURL(/filter_status=running/);
   await expect(
-    page.getByText('No runs with status “Running”', { exact: true }),
+    page.getByText('No runs match these filters', { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole('button', { name: 'Clear filters', exact: true })
+    .click();
+  await expect(page).not.toHaveURL(/filter_status/);
+  await expect(
+    page.getByText('No Workflow runs yet', { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Load more' })).toHaveCount(0);
 });

@@ -16,6 +16,7 @@ import { omitScopeField, toScopeFilters } from '@restate/util-scope';
 import {
   ALL_SERVICES,
   ALL_STATUSES,
+  clearObjectFilters,
   expandedRowIds,
   getFilteredObject,
   getScopeFilters,
@@ -97,8 +98,7 @@ const tableStyles = tv({
     row: 'bg-transparent [content-visibility:auto]',
     error: 'w-full',
     refreshError: 'mx-4 mt-[calc(1.25rem+var(--cp-toolbar-tuck,0px))]',
-    openRun: 'max-w-full',
-    openRunLabel: 'block max-w-full truncate',
+    openRun: 'inline-block max-w-full truncate align-bottom',
     footer:
       'flex items-center justify-end gap-3 px-4 pt-3 pb-2 text-xs text-subtle',
     footerCount: 'font-medium text-tertiary',
@@ -519,56 +519,46 @@ export function WorkflowRuns({ service: fixedService }: WorkflowRunsProps) {
                         </EmptyState>
                       ) : isUnknownService ? (
                         <EmptyState
-                          icon={IconName.Workflow}
                           title={`No Workflow service named “${requestedService}”`}
                           description="It may have been renamed, or its deployment was removed."
                         />
-                      ) : status && !hasFilters && !loadMoreState ? (
-                        <EmptyState
-                          icon={IconName.Workflow}
-                          title={`No runs with status “${status.label}”`}
-                          description="Pick another status to see other runs."
-                        />
                       ) : isFiltered ? (
                         <EmptyState
-                          icon={IconName.Search}
                           title={
                             loadMoreState
                               ? 'No matching runs so far'
-                              : 'No runs match this filter'
+                              : 'No runs match these filters'
                           }
                           description={
-                            loadMoreState
-                              ? 'Only part of the runs was checked. Load more to continue.'
-                              : 'Try adjusting the active filters.'
-                          }
-                          onClearFilters={clearFilters}
-                        >
-                          {!loadMoreState && filteredRun && (
-                            <Link
-                              variant="secondary-button"
-                              href={rowHref(filteredRun)}
-                              className={s.openRun()}
-                            >
-                              <span className={s.openRunLabel()}>
+                            loadMoreState ? (
+                              'Only part of the runs was checked. Load more to continue.'
+                            ) : filteredRun ? (
+                              <Link
+                                variant="secondary"
+                                href={rowHref(filteredRun)}
+                                className={s.openRun()}
+                              >
                                 Open “{filteredRun.key}”
-                              </span>
-                            </Link>
-                          )}
-                        </EmptyState>
+                              </Link>
+                            ) : undefined
+                          }
+                          onClearFilters={() =>
+                            setSearchParams(clearObjectFilters, {
+                              preventScrollReset: true,
+                            })
+                          }
+                        />
                       ) : services.length > 0 ? (
                         <EmptyState
-                          icon={IconName.Workflow}
                           title={
                             scope
                               ? 'No Workflow runs in this scope'
-                              : 'No Workflow runs found'
+                              : 'No Workflow runs yet'
                           }
                           description="Runs appear after a Workflow has been invoked."
                         />
                       ) : (
                         <EmptyState
-                          icon={IconName.Workflow}
                           title="No Workflows registered"
                           description="Registered Workflow services will appear here."
                         />

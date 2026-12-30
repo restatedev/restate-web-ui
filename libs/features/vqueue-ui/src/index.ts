@@ -18,7 +18,6 @@ export {
   type LimitRuleTargetVariant,
 } from './lib/LimitRuleTarget';
 export {
-  ALL_LIMIT_COUNTERS,
   ANY_RULE_LIMIT_COUNTERS,
   blockedLimitCounterIdentity,
   LIMIT_COUNTER_RULE_QUERY_PARAM,
@@ -26,7 +25,6 @@ export {
   limitCounterRuleSelection,
   limitCountersForIdentityHref,
   limitCountersForRuleHref,
-  limitCountersHref,
   limitRulesForPatternHref,
   parseLimitCounterRuleSelection,
   selectedLimitCounterRule,

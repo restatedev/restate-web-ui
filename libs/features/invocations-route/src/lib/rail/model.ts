@@ -84,12 +84,12 @@ export function withStatuses(
   return withList(current, 'filter_status', statuses);
 }
 
-export function withoutFiltersHref(baseUrl: string, current: URLSearchParams) {
+export function withoutFilters(current: URLSearchParams) {
   const params = new URLSearchParams(current);
   for (const key of Array.from(params.keys())) {
     if (key.startsWith('filter_')) params.delete(key);
   }
-  return `${baseUrl}/invocations?${params.toString()}`;
+  return params;
 }
 
 export function withServices(

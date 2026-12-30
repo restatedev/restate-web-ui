@@ -270,7 +270,7 @@ function CapacityCell({
       {!showLimit && (
         <span className={value()} aria-hidden>
           {ratio == null
-            ? '—'
+            ? formatNumber(usage)
             : Number.isFinite(ratio)
               ? formatPercentageWithoutFraction(ratio)
               : '>100%'}

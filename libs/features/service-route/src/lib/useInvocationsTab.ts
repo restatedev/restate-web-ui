@@ -84,6 +84,17 @@ export function useInvocationsTab(
   const statusFilter = parseStatusFilter(
     searchParams.get(STATUS_FILTER_QUERY_PARAM),
   );
+  const clearFilters = statusFilter
+    ? () =>
+        setSearchParams(
+          (prev) => {
+            const params = new URLSearchParams(prev);
+            params.delete(STATUS_FILTER_QUERY_PARAM);
+            return params;
+          },
+          { preventScrollReset: true },
+        )
+    : undefined;
   const pageFilters: FilterItem[] = [
     ...baseFilters,
     ...(statusFilter ? [statusFilter as FilterItem] : []),
@@ -228,7 +239,7 @@ export function useInvocationsTab(
       ...(list.pages ?? []).map((page) => page?.fetchedAt ?? 0),
     ),
     summary,
-    statusFilter,
+    clearFilters,
     sort,
     setSortParams,
     scan,

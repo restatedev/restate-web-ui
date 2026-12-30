@@ -195,7 +195,7 @@ test.describe('with the flag on', () => {
     ).toContainText('10');
     await page.goto('/ui/scopes/us/flow-control/counters');
     await expect(
-      page.getByText('No active limit counters currently match'),
+      page.getByText('No active limit counters', { exact: true }),
     ).toBeVisible();
     await expect(counters).toHaveCount(0);
     await page.getByRole('tab', { name: 'Rules' }).click();

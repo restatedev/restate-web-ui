@@ -6,7 +6,6 @@ import {
 } from '@restate/features-invocation-ui';
 import { useRestateContext } from '@restate/features-restate-context';
 import { EmptyState } from '@restate/ui-empty-state';
-import { IconName } from '@restate/ui-icons';
 import {
   Cell,
   PanelTable,
@@ -72,11 +71,7 @@ export function WorkflowInvocationsTable({
         }
         rowClassName="cursor-pointer [content-visibility:auto]"
         emptyPlaceholder={
-          <EmptyState
-            icon={IconName.History}
-            title={emptyTitle}
-            description={emptyDescription}
-          />
+          <EmptyState title={emptyTitle} description={emptyDescription} />
         }
         renderCell={(invocation, column) =>
           column.id in INVOCATION_TABLE_COLUMN_CONFIG ? (

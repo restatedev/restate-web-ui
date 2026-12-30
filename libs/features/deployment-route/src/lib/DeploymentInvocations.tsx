@@ -41,12 +41,7 @@ export function DeploymentInvocations({
       ariaLabel={`Invocations on deployment ${deploymentId}`}
       columns={DEPLOYMENT_INVOCATION_COLUMNS}
       invocationsTab={invocationsTab}
-      emptyTitle="No invocations"
-      emptyDescription={
-        invocationsTab.statusFilter
-          ? 'No invocations match the selected status.'
-          : 'Invocations that run on this deployment will appear here.'
-      }
+      emptyDescription="Invocations that run on this deployment will appear here."
     />
   );
 }

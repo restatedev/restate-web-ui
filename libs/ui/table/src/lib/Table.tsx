@@ -273,7 +273,7 @@ export function TableBody<T extends object>({
         return (
           <div
             data-table-empty="true"
-            className="sticky left-0 w-(--panel-table-viewport-width,100%)"
+            className="*:sticky *:left-0 *:w-(--panel-table-viewport-width,100%)"
           >
             {error ? <TableError error={error} /> : emptyPlaceholder}
           </div>

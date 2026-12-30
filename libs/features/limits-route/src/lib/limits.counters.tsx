@@ -27,7 +27,6 @@ import {
   useFilterBuilder,
   writeFilterClauses,
 } from '@restate/ui-filter-builder';
-import { IconName } from '@restate/ui-icons';
 import { useCallback, useMemo, useRef } from 'react';
 
 import { Form, useSearchParams } from 'react-router';
@@ -44,7 +43,6 @@ import {
   limitRulePopoverClassName,
 } from './LimitRuleFilterValue';
 import {
-  ALL_LIMIT_COUNTERS,
   ANY_RULE_LIMIT_COUNTERS,
   LIMIT_COUNTER_RULE_QUERY_PARAM,
   limitCounterRuleSelection,
@@ -94,11 +92,6 @@ function CountersComponent() {
             label: 'any',
             description: 'Counters governed by any configured rule.',
           },
-          {
-            value: ALL_LIMIT_COUNTERS,
-            label: 'any or none',
-            description: 'Include counters without a configured rule.',
-          },
           ...ruleOptions.map((rule) => ({
             value: limitCounterRuleSelection(rule.pattern),
             label: rule.pattern,
@@ -118,10 +111,14 @@ function CountersComponent() {
   const committedFilters = useMemo(
     () => [
       ...committedCounterFilters,
-      new QueryClause(ruleFilterSchema, {
-        operation: 'EQUALS',
-        value: ruleSelection,
-      }),
+      ...(ruleSelection
+        ? [
+            new QueryClause(ruleFilterSchema, {
+              operation: 'EQUALS',
+              value: ruleSelection,
+            }),
+          ]
+        : []),
     ],
     [committedCounterFilters, ruleFilterSchema, ruleSelection],
   );
@@ -164,22 +161,19 @@ function CountersComponent() {
   const counterRequest = useMemo(
     () => ({
       ...commonRequest,
-      includeUnlimited: ruleSelection === ALL_LIMIT_COUNTERS,
+      includeUnlimited: !ruleSelection,
       ...(selectedRule ? { rulePattern: selectedRule } : {}),
     }),
     [commonRequest, ruleSelection, selectedRule],
   );
   const counters = useListUserLimits(counterRequest, { paginated: true });
   const renderRuleValue = useCallback((item: QueryClause<QueryClauseType>) => {
-    const value =
-      typeof item.value.value === 'string'
-        ? parseLimitCounterRuleSelection(item.value.value)
-        : ANY_RULE_LIMIT_COUNTERS;
-    const pattern = selectedLimitCounterRule(value);
+    const selection = parseLimitCounterRuleSelection(String(item.value.value));
+    const pattern = selectedLimitCounterRule(selection);
     if (pattern) {
       return <LimitRuleFilterValue pattern={pattern} />;
     }
-    return value === ANY_RULE_LIMIT_COUNTERS ? 'any' : 'any or none';
+    return selection ?? '?';
   }, []);
   const renderRuleOption = useCallback(
     (option: QueryClauseOption) => {
@@ -201,29 +195,20 @@ function CountersComponent() {
     },
     [ruleOptions],
   );
-  const hasFilters = pickedFilters.length > 0;
-  const hasFilteredResults = hasFilters || ruleSelection !== ALL_LIMIT_COUNTERS;
-  const clearFilters = hasFilteredResults
+  const hasFilters = committedFilters.length > 0;
+  const clearFilters = hasFilters
     ? () => {
         const next = writeFilterClauses(searchParams, []);
-        next.set(LIMIT_COUNTER_RULE_QUERY_PARAM, ALL_LIMIT_COUNTERS);
+        next.delete(LIMIT_COUNTER_RULE_QUERY_PARAM);
         setSearchParams(next, { preventScrollReset: true });
       }
     : undefined;
   const emptyTitle = hasFilters
-    ? 'No matching limit counters'
-    : selectedRule
-      ? 'No active limit counters for this rule'
-      : ruleSelection === ANY_RULE_LIMIT_COUNTERS
-        ? 'No matching limit counters'
-        : 'No active limit counters';
+    ? 'No limit counters match these filters'
+    : 'No active limit counters';
   const emptyDescription = hasFilters
-    ? 'Try adjusting the active filters.'
-    : selectedRule
-      ? 'No active limit counters currently match the selected rule.'
-      : ruleSelection === ANY_RULE_LIMIT_COUNTERS
-        ? 'No active limit counters currently match a configured rule.'
-        : 'Limit counters appear while matching invocations are active.';
+    ? undefined
+    : 'Limit counters appear while matching invocations are active.';
   const isFetching =
     counters.isFetching || counters.isFetchingNextPage || rules.isFetching;
   const hasMoreOptions = Boolean(rules.data?.hasMore);
@@ -252,23 +237,15 @@ function CountersComponent() {
               (item) => item.id !== LIMIT_COUNTER_RULE_QUERY_PARAM,
             ),
           );
-          next.set(
-            LIMIT_COUNTER_RULE_QUERY_PARAM,
-            parseLimitCounterRuleSelection(
-              typeof ruleFilter?.value.value === 'string'
-                ? ruleFilter.value.value
-                : ANY_RULE_LIMIT_COUNTERS,
-            ),
+          const rule = parseLimitCounterRuleSelection(
+            String(ruleFilter?.value.value),
           );
+          if (rule) next.set(LIMIT_COUNTER_RULE_QUERY_PARAM, rule);
+          else next.delete(LIMIT_COUNTER_RULE_QUERY_PARAM);
           setSearchParams(next, { preventScrollReset: true });
         }}
       >
-        <FilterBuilder
-          query={query}
-          schema={filterSchema}
-          multiple
-          canRemoveItem={(key) => key !== LIMIT_COUNTER_RULE_QUERY_PARAM}
-        >
+        <FilterBuilder query={query} schema={filterSchema} multiple>
           <AddFilterTrigger
             variant="toolbar"
             placeholder="Filter limit counters…"
@@ -277,7 +254,6 @@ function CountersComponent() {
             inputSubmitLabel={() => 'Match pattern'}
             onItemRemove={scheduleSubmit}
             onClear={clearFilters}
-            clearLabel="Clear filters and include counters without rules"
           >
             {(props) => {
               const isRule = props.item.id === LIMIT_COUNTER_RULE_QUERY_PARAM;
@@ -329,8 +305,6 @@ function CountersComponent() {
               emptyPlaceholder={
                 <EmptyState
                   onClearFilters={clearFilters}
-                  clearLabel="Show all counters"
-                  icon={hasFilters ? IconName.Search : IconName.Gauge}
                   title={emptyTitle}
                   description={emptyDescription}
                 />

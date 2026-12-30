@@ -131,17 +131,16 @@ function Table({ deployment }: { deployment: boolean }) {
         (column) => column.id === 'id' || column.id === 'created_at',
       )}
       invocationsTab={tab}
-      emptyTitle="No invocations"
       emptyDescription="No matches."
     />
   );
 }
 
-function panel(deployment = false) {
+function panel(deployment = false, search = '') {
   const client = new QueryClient();
   const view = () => (
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[`/${search}`]}>
         <Table deployment={deployment} />
       </MemoryRouter>
     </QueryClientProvider>
@@ -345,4 +344,20 @@ it('drops the partial notice once the sample holds every match and hides Scan wi
   server.hasEntryIndexes = true;
   rerender();
   expect(screen.queryByRole('button', { name: /Scan/ })).toBeNull();
+});
+
+it('drops the picked status when the empty list clears its filters', () => {
+  const emptyPage = { rows: [], limit: 1, fetchedAt: 100 };
+  list.mockReturnValue({
+    ...ready,
+    data: emptyPage,
+    pages: [emptyPage],
+    hasNextPage: false,
+  });
+  const status = JSON.stringify({ operation: 'IN', value: ['paused'] });
+  panel(false, `?filter_status=${encodeURIComponent(status)}`);
+  expect(screen.getByText('No invocations match these filters')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(screen.getByText('No invocations yet')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
 });

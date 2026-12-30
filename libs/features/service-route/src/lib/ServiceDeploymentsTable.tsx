@@ -11,7 +11,6 @@ import {
 } from '@restate/features-deployment';
 import { useRestateContext } from '@restate/features-restate-context';
 import { EmptyState } from '@restate/ui-empty-state';
-import { IconName } from '@restate/ui-icons';
 import { Cell, PanelTable, type PanelTableColumn } from '@restate/ui-table';
 import { TableDate } from '@restate/ui-tooltip';
 import { deploymentHref } from '@restate/util-panel';
@@ -85,7 +84,6 @@ export function ServiceDeploymentsTable({ service }: { service: string }) {
       rowClassName="group cursor-pointer [content-visibility:auto]"
       emptyPlaceholder={
         <EmptyState
-          icon={IconName.Http}
           title="No deployments"
           description="No deployment serves this service."
         />

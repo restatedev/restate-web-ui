@@ -500,11 +500,14 @@ function Component() {
                       ) : (
                         <EmptyState
                           onClearFilters={clearFilters}
-                          icon={IconName.Database}
-                          title="No state found"
+                          title={
+                            hasActiveFilters
+                              ? 'No state matches these filters'
+                              : 'No state found'
+                          }
                           description={
                             hasActiveFilters
-                              ? 'No state matches the current filters. Try adjusting or clearing them.'
+                              ? undefined
                               : isWorkflow
                                 ? 'State stored by this Workflow will appear here.'
                                 : serviceType === 'virtual_object'

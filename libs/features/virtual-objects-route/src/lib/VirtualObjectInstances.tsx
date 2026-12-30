@@ -12,6 +12,7 @@ import { omitScopeField, toScopeFilters } from '@restate/util-scope';
 import {
   ALL_SERVICES,
   ALL_STATUSES,
+  clearObjectFilters,
   expandedRowIds,
   getFilteredObject,
   getScopeFilters,
@@ -170,8 +171,7 @@ const tableStyles = tv({
     inbox: 'text-xs font-medium tabular-nums',
     error: 'w-full',
     refreshError: 'mx-4 mt-[calc(1.25rem+var(--cp-toolbar-tuck,0px))]',
-    openObject: 'max-w-full',
-    openObjectLabel: 'block max-w-full truncate',
+    openObject: 'inline-block max-w-full truncate align-bottom',
     footer:
       'flex items-center justify-end gap-3 px-4 pt-3 pb-2 text-xs text-subtle',
     loadError: 'flex items-center gap-2',
@@ -526,38 +526,31 @@ export function VirtualObjectInstances({
                         </EmptyState>
                       ) : isUnknownService ? (
                         <EmptyState
-                          icon={IconName.VirtualObject}
                           title={`No Virtual Object service named “${requestedService}”`}
                           description="It may have been renamed, or its deployment was removed."
                         />
-                      ) : status && !hasFilters ? (
-                        <EmptyState
-                          icon={IconName.VirtualObject}
-                          title={`No Virtual Objects with status “${status.label}”`}
-                          description="Pick another status to see other Virtual Objects."
-                        />
                       ) : isFiltered ? (
                         <EmptyState
-                          icon={IconName.Search}
-                          title="No Virtual Objects match this filter"
-                          description="Try adjusting the active filters."
-                          onClearFilters={clearFilters}
-                        >
-                          {filteredObject && (
-                            <Link
-                              variant="secondary-button"
-                              href={rowHref(filteredObject)}
-                              className={s.openObject()}
-                            >
-                              <span className={s.openObjectLabel()}>
+                          title="No Virtual Objects match these filters"
+                          description={
+                            filteredObject ? (
+                              <Link
+                                variant="secondary"
+                                href={rowHref(filteredObject)}
+                                className={s.openObject()}
+                              >
                                 Open “{filteredObject.key}”
-                              </span>
-                            </Link>
-                          )}
-                        </EmptyState>
+                              </Link>
+                            ) : undefined
+                          }
+                          onClearFilters={() =>
+                            setSearchParams(clearObjectFilters, {
+                              preventScrollReset: true,
+                            })
+                          }
+                        />
                       ) : services.length > 0 ? (
                         <EmptyState
-                          icon={IconName.VirtualObject}
                           title={
                             scope
                               ? 'No Virtual Objects in this scope'
@@ -567,7 +560,6 @@ export function VirtualObjectInstances({
                         />
                       ) : (
                         <EmptyState
-                          icon={IconName.VirtualObject}
                           title="No Virtual Objects registered"
                           description="Registered Virtual Object services will appear here."
                         />
