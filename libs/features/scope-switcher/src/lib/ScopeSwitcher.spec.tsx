@@ -89,6 +89,14 @@ describe('ScopeSwitcher', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('does not send the listed names to a server that finds routes lazily', async () => {
+    const user = userEvent.setup();
+    renderAt('/overview');
+    await user.click(await screen.findByRole('button', { name: /All scopes/ }));
+    const link = await screen.findByRole('link', { name: 'acme.eu' });
+    expect(link.dataset['discover']).toBeUndefined();
+  });
+
   it('opens the first match with Enter', async () => {
     const user = userEvent.setup();
     renderAt('/overview');

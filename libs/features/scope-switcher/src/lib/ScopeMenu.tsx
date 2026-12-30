@@ -48,6 +48,7 @@ const ScopeOption = memo(function ScopeOption({
   return (
     <Link
       to={href}
+      discover="none"
       aria-current={isCurrent}
       onClick={onOpen}
       className={s.item()}

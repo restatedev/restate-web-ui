@@ -6,11 +6,13 @@ const LISTS_WITH_DETAILS = [
   '/workflows',
   '/flow-control/vqueues',
 ];
-const PAGES_WITH_ALL_SCOPES = [
-  '/features',
-  '/flow-control/rules',
-  '/introspection',
-  '/query-stats',
+const PAGES_OF_A_SCOPE = [
+  ...LISTS_WITH_DETAILS,
+  '/overview',
+  '/state',
+  '/services',
+  '/deployments',
+  '/flow-control/counters',
 ];
 
 export function isScopeName(value: string) {
@@ -61,7 +63,8 @@ function getPage(baseUrl: string, pathname: string) {
 }
 
 export function showsAllScopes(baseUrl: string, pathname: string) {
-  return PAGES_WITH_ALL_SCOPES.includes(getPage(baseUrl, pathname));
+  const page = `${getPage(baseUrl, pathname)}/`;
+  return !PAGES_OF_A_SCOPE.some((path) => page.startsWith(`${path}/`));
 }
 
 function getListOfPage(baseUrl: string, pathname: string) {
