@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useRestateContext } from '@restate/features-restate-context';
 import { isOptionalUntypedBody } from '@restate/util-openapi';
 import type {
   ContractHandler,
@@ -50,6 +51,7 @@ export function useOperationRun({
   handlerName?: string;
   deployment?: PickedDeployment;
 }) {
+  const { scope: pickedScope } = useRestateContext();
   const fetcher = usePlaygroundFetcher(service, handlerName, deployment?.id);
   const [apiKeyState, setApiKeyState] = useApiKey(ingressUrl);
   const apiKey = apiKeyState.isVisible ? apiKeyState.value : '';
@@ -58,6 +60,7 @@ export function useOperationRun({
     contract,
     operation,
     ingressUrl,
+    pickedScope,
     fetcher,
     draftName,
     apiKey,
@@ -128,14 +131,20 @@ export function useHandlerRun({
   const availableModes = (['send', 'call', 'attach', 'output'] as const).filter(
     (mode) => handler.modes[mode],
   );
-  const settingsKey = ['run', ingressUrl, service, handler.name].join('\n');
+  const { scope: pickedScope } = useRestateContext();
+  const settingsKey = [
+    'run',
+    ingressUrl,
+    pickedScope ?? '',
+    service,
+    handler.name,
+  ].join('\n');
   const [rememberedBase, setBase] = useRemembered<BaseMode>(
     `${settingsKey}\nbase`,
     () => availableModes[0] ?? 'call',
   );
-  const [isScoped, setIsScoped] = useRemembered(
-    `${settingsKey}\nscoped`,
-    () => false,
+  const [isScoped, setIsScoped] = useRemembered(`${settingsKey}\nscoped`, () =>
+    Boolean(pickedScope),
   );
   const base = availableModes.includes(rememberedBase)
     ? rememberedBase
@@ -162,6 +171,8 @@ export function useHandlerRun({
     handlerName: handler.name,
     deployment,
   });
+  const scope =
+    isScoped && canScope ? run.runner.roleValue('scope') : undefined;
 
   return {
     ...run,
@@ -172,7 +183,9 @@ export function useHandlerRun({
     isScoped: isScoped && canScope,
     setIsScoped,
     canScope,
-    changedOptions: run.filledOptions + (isScoped && canScope ? 1 : 0),
+    scope,
+    changedOptions:
+      run.filledOptions + (canScope && scope !== pickedScope ? 1 : 0),
   };
 }
 

@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@restate/ui-button';
 import { Icon, IconName } from '@restate/ui-icons';
+import { useRestateContext } from '@restate/features-restate-context';
 import { ServiceTarget } from '@restate/features-service-target';
 import { tv } from '@restate/util-styles';
 import type {
@@ -56,6 +57,7 @@ export interface PlaygroundProps {
 }
 
 export function Playground(props: PlaygroundProps) {
+  const { scope } = useRestateContext();
   const loaded = useServiceHandler(
     props.service,
     props.handler,
@@ -129,7 +131,12 @@ export function Playground(props: PlaygroundProps) {
         />
       ) : handler ? (
         <Workspace
-          key={`${props.service}\n${handler.name}\n${loaded.deployment?.id ?? ''}`}
+          key={[
+            scope ?? '',
+            props.service,
+            handler.name,
+            loaded.deployment?.id ?? '',
+          ].join('\n')}
           contract={contract}
           handler={handler}
           handlerKinds={loaded.handlerKinds}
@@ -347,6 +354,7 @@ function Workspace({
                   handler={handler}
                   handlerKinds={handlerKinds}
                   serviceType={serviceType}
+                  scope={run.scope}
                   serviceKey={serviceKey}
                   withTools
                   onSelect={onSelect}
@@ -355,6 +363,7 @@ function Workspace({
               {!isEmbedded && (
                 <div className="hidden min-w-0 md:flex">
                   <ServiceTarget
+                    scope={run.scope}
                     service={contract.name}
                     serviceKey={serviceKey || undefined}
                     handler={handler.name}
@@ -374,6 +383,7 @@ function Workspace({
                 handler={handler}
                 handlerKinds={handlerKinds}
                 serviceType={serviceType}
+                scope={run.scope}
                 serviceKey={serviceKey}
                 withTools
                 onSelect={onSelect}

@@ -209,6 +209,49 @@ test.describe('with the flag on', () => {
     await expect(counters).toContainText('10%');
   });
 
+  test('an object outside the scope opens outside it', async ({
+    page,
+    seed,
+  }) => {
+    await page.goto(`/ui/scopes/eu/invocations/${seed.invocations.hold}`);
+    await page
+      .getByRole('main')
+      .getByRole('link', { name: 'Open Virtual Object acme.Cart / cart.1' })
+      .first()
+      .click();
+    await expect(page).toHaveURL(
+      /\/ui\/virtual-objects\/acme\.Cart\/cart\.1(?!.*scope=)/,
+    );
+    await expect(
+      page.getByRole('button', { name: 'All scopes' }),
+    ).toBeVisible();
+  });
+
+  test('Quick run follows the picked scope', async ({ page }) => {
+    const isSend = (url: URL) => url.pathname.includes('/send/acme.Cart/');
+    await page.route(isSend, (route) => route.abort());
+    const send = async () => {
+      await page
+        .getByRole('button', { name: 'Quick run acme.Cart', exact: true })
+        .click();
+      const form = page.getByRole('form', { name: 'Run' });
+      await form.getByRole('textbox', { name: /Object key/ }).fill('cart.1');
+      const request = page.waitForRequest(
+        (candidate) =>
+          candidate.method() === 'POST' && isSend(new URL(candidate.url())),
+      );
+      await form.getByRole('button', { name: 'Send', exact: true }).click();
+      return new URL((await request).url()).pathname;
+    };
+
+    await page.goto('/ui/scopes/eu/overview');
+    expect(await send()).toBe('/restate/scope/eu/send/acme.Cart/cart.1/add');
+    await page.keyboard.press('Escape');
+    await page.getByRole('link', { name: 'Show all scopes' }).click();
+    await expect(page).toHaveURL(/\/ui\/overview/);
+    expect(await send()).toBe('/restate/send/acme.Cart/cart.1/add');
+  });
+
   test('the command palette stays inside the scope', async ({ page }) => {
     await page.goto('/ui/scopes/eu/overview');
     const search = page.getByRole('searchbox', { name: 'Search commands' });

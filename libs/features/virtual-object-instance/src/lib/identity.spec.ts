@@ -30,6 +30,23 @@ describe('virtualObjectInstanceHref', () => {
       }),
     ).toBe('/virtual-objects/Cart/customer-123?scope=');
   });
+
+  it.each([
+    [undefined, '/ui/virtual-objects/acme.Cart/cart.1'],
+    ['acme.us', '/ui/virtual-objects/acme.Cart/cart.1?scope=acme.us'],
+    [
+      'acme.eu',
+      '/ui/scopes/acme.eu/virtual-objects/acme.Cart/cart.1?scope=acme.eu',
+    ],
+  ])('opens an object of scope %s outside any other scope', (scope, href) => {
+    expect(
+      virtualObjectInstanceHref('/ui/scopes/acme.eu', {
+        service: 'acme.Cart',
+        key: 'cart.1',
+        scope,
+      }),
+    ).toBe(href);
+  });
 });
 
 describe('formatVirtualObjectInstanceIdentity', () => {

@@ -21,14 +21,18 @@ export function isTextContentType(contentType: string) {
 }
 
 export function initialParameterValue(
-  scope: string,
+  memoryKey: string,
   parameter: ContractParameter,
+  pickedScope?: string,
 ) {
   const shared = parameter.role
-    ? sharedRoleValue(scope, parameter.role)
+    ? sharedRoleValue(memoryKey, parameter.role)
     : undefined;
   if (shared) {
     return shared;
+  }
+  if (parameter.role === 'scope' && pickedScope) {
+    return pickedScope;
   }
   if (parameter.required && parameter.example !== undefined) {
     return String(parameter.example);
