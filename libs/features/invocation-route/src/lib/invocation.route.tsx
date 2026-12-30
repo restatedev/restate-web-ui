@@ -180,6 +180,7 @@ function Component() {
       <div className="flex min-h-0 flex-1 flex-col [--cp-toolbar-top:var(--header-height,6.75rem)] [--cp-toolbar-tuck:var(--cp-toolbar-top)] [&_:focus]:scroll-mt-[var(--cp-toolbar-top)]">
         <PageTitle
           name={journalAndInvocationData?.target}
+          scope={journalAndInvocationData?.scope}
           kind="Invocation"
           id={id}
         />

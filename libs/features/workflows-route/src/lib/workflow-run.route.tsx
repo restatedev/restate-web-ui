@@ -71,6 +71,7 @@ function Component() {
     {
       enabled:
         Boolean(service) && Boolean(workflowId) && Boolean(runInvocation?.id),
+      refetchOnWindowFocus: true,
     },
   );
   const { data: statsData, dataUpdatedAt: statsDataUpdatedAt } = stats;

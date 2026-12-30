@@ -256,6 +256,7 @@ test('every page names its browser tab', async ({ context, seed }) => {
     overview: 'Overview · Restate',
     invocations: 'Invocations · Restate',
     [`invocations/${label}`]: `Shipping/label · Invocation ${label} · Restate`,
+    [`invocations/${scopedHold}`]: `acme.Cart/cart.1/hold · Scope eu · Invocation ${scopedHold} · Restate`,
     workflows: 'Workflows · Restate',
     'workflows/Signup/bob': 'Signup/bob · Workflow run · Restate',
     'virtual-objects': 'Virtual Objects · Restate',
