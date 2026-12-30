@@ -248,7 +248,8 @@ test('flow control shows the limit of a scope and its use', async ({
   ).toContainText('10%');
 });
 
-test('every page names its browser tab', async ({ page, seed }) => {
+test('every page names its browser tab', async ({ context, seed }) => {
+  const tab = await context.newPage();
   const { label, scopedHold, bob } = seed.invocations;
   const { latest } = seed.deployments;
   const titles = {
@@ -272,22 +273,20 @@ test('every page names its browser tab', async ({ page, seed }) => {
     [`tenants/eu/invocations/${scopedHold}`]: `acme.Cart/cart.1/hold · Scope eu · Invocation ${scopedHold} · Restate`,
   };
   for (const [path, title] of Object.entries(titles)) {
-    await page.goto(`/ui/${path}`);
-    await expect(page).toHaveTitle(title);
+    await tab.goto(`/ui/${path}`);
+    await expect(tab).toHaveTitle(title);
   }
-  await page.goto('/ui/flow-control/vqueues');
-  await page.getByRole('link', { name: 'Open VQueue' }).first().click();
-  await expect(page).toHaveTitle(/ · VQueue vq_\w+ · Restate$/);
-  await page.goto(`/ui/invocations/${bob}`);
-  await expect(page).toHaveTitle(
-    `Signup/bob/run · Invocation ${bob} · Restate`,
-  );
-  await page
+  await tab.goto('/ui/flow-control/vqueues');
+  await tab.getByRole('link', { name: 'Open VQueue' }).first().click();
+  await expect(tab).toHaveTitle(/ · VQueue vq_\w+ · Restate$/);
+  await tab.goto(`/ui/invocations/${bob}`);
+  await expect(tab).toHaveTitle(`Signup/bob/run · Invocation ${bob} · Restate`);
+  await tab
     .getByRole('navigation')
     .getByRole('link', { name: 'Workflows' })
     .first()
     .click();
-  await expect(page).toHaveTitle('Workflows · Restate');
+  await expect(tab).toHaveTitle('Workflows · Restate');
 });
 
 test('Introspection runs every example', async ({ page, seed }) => {
