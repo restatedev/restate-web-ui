@@ -112,6 +112,15 @@ describe('usePresentedNow', () => {
     expect(result.current).toBe(shown);
   });
 
+  it('is never more than 2 s after the last refresh', () => {
+    const { result, rerender } = renderPresentedNow(500);
+    rerender({ nowMs: 40_000, isLive: false });
+    expect(result.current).toBe(40_000);
+
+    rerender({ nowMs: 10_000, isLive: false });
+    expect(result.current).toBe(12_000);
+  });
+
   it('moves now back once when the range key changes', () => {
     const { result, rerender } = renderPresentedNow(500);
     rerender({ nowMs: 60_000 });

@@ -86,7 +86,7 @@ export function TimelineEngineProvider({
   const zoom = useTimelineZoom({
     rangeStartMs: actualStart,
     rangeEndMs: Math.max(actualEnd, effectiveNowMs),
-    nowMs: areAllCompleted ? actualEnd : authoritativeNowMs,
+    nowMs: effectiveNowMs,
     isComplete: areAllCompleted,
     isStreaming: isLiveEnabled,
     containerWidthPx,

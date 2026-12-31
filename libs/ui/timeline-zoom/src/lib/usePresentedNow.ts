@@ -69,7 +69,10 @@ export function usePresentedNow({
     headroom.fromMs === authoritativeNowMs
       ? authoritativeNowMs + headroom.lengthMs
       : authoritativeNowMs,
-    presentedNowMsRef.current,
+    Math.min(
+      presentedNowMsRef.current,
+      authoritativeNowMs + MAX_PRESENTATION_HEADROOM_MS,
+    ),
   );
   return presentedNowMsRef.current;
 }

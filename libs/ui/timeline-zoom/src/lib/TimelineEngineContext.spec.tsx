@@ -102,6 +102,16 @@ describe('the live edge between two refreshes', () => {
     expect(result.current.coordinateEnd).toBe(result.current.nowMs);
   });
 
+  it('keeps now at the same place when a planned time is far ahead', () => {
+    const result = renderEngine(100_000);
+    const getOffset = () => result.current.nowMs - result.current.viewportStart;
+    const offset = getOffset();
+    act(() => vi.advanceTimersByTime(1_500));
+    expect(result.current.isNowAdvancing).toBe(true);
+    expect(result.current.nowMs).toBeGreaterThan(41_000);
+    expect(getOffset()).toBe(offset);
+  });
+
   it('moves only at a refresh while a wait is folded', () => {
     const result = renderEngine(40_000, true);
     act(() => vi.advanceTimersByTime(1_500));
