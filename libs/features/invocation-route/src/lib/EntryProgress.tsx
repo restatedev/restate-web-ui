@@ -1087,7 +1087,7 @@ function SendTrail({
           sendAt,
           summary,
           rangeEnd: position.end,
-          nowMs: position.isLive ? position.nowMs : now,
+          nowMs: position.nowMs,
           viewportStart: position.viewportStart,
           viewportEnd: position.viewportEnd,
         })
