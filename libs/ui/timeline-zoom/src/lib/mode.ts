@@ -74,7 +74,7 @@ export function resolveDomainWindows({
   viewportController,
   isComplete,
   isStreaming,
-  isNowPaused = false,
+  isFolded = false,
   currentCoordinateWindowMs,
 }: {
   timelineMode: TimelineZoomMode;
@@ -84,7 +84,7 @@ export function resolveDomainWindows({
   viewportController: ViewportControllerState;
   isComplete: boolean;
   isStreaming: boolean;
-  isNowPaused?: boolean;
+  isFolded?: boolean;
   currentCoordinateWindowMs: number;
 }): DomainWindows {
   if (timelineMode === 'follow-latest') {
@@ -103,7 +103,7 @@ export function resolveDomainWindows({
         renderDomainStartMs +
         Math.max(
           observedRangeDurationMs,
-          isNowPaused ? MIN_VISIBLE_WINDOW_DURATION : FLOOR_FOLLOW_LATEST_END,
+          isFolded ? MIN_VISIBLE_WINDOW_DURATION : FLOOR_FOLLOW_LATEST_END,
         );
     } else {
       visibleWindowEndMs = renderDomainStartMs + observedRangeDurationMs;

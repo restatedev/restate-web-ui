@@ -8,10 +8,7 @@ import {
 } from 'react';
 import { useTimelineZoom } from './useTimelineZoom';
 import type { TimelineZoomMode } from './types';
-import {
-  getHeadroomStepMs,
-  usePresentedRangeEnd,
-} from './usePresentedRangeEnd';
+import { getHeadroomStepMs, usePresentedNow } from './usePresentedNow';
 
 export type TimelineMode = 'live-follow' | 'inspect' | 'static';
 
@@ -30,6 +27,7 @@ export interface TimelineEngineOutput {
   isFullTrace: boolean;
   canReturnToLive: boolean;
   isStickyToLatestEdge: boolean;
+  isNowAdvancing: boolean;
   overviewStart: number;
   overviewEnd: number;
   setViewport: (start: number, end: number) => void;
@@ -59,7 +57,7 @@ export function TimelineEngineProvider({
   actualEnd,
   authoritativeNowMs,
   areAllCompleted,
-  isNowPaused = false,
+  isFolded = false,
   isLiveEnabled,
   containerWidthPx,
   rangeKey,
@@ -69,31 +67,31 @@ export function TimelineEngineProvider({
   actualEnd: number;
   authoritativeNowMs: number;
   areAllCompleted: boolean;
-  isNowPaused?: boolean;
+  isFolded?: boolean;
   isLiveEnabled: boolean;
   containerWidthPx: number;
   rangeKey?: string;
 }>) {
-  const shouldAdvanceNow = isLiveEnabled && !areAllCompleted && !isNowPaused;
+  const shouldAdvanceNow = isLiveEnabled && !areAllCompleted && !isFolded;
   const headroomStepMsRef = useRef(0);
-  const effectiveRangeEndMs = usePresentedRangeEnd({
-    actualEndMs: actualEnd,
+  const presentedNowMs = usePresentedNow({
     authoritativeNowMs,
     shouldAdvance: shouldAdvanceNow,
     headroomStepMsRef,
     rangeKey,
   });
-  const effectiveNowMs = areAllCompleted ? actualEnd : authoritativeNowMs;
+  const liveNowMs = isFolded ? authoritativeNowMs : presentedNowMs;
+  const effectiveNowMs = areAllCompleted ? actualEnd : liveNowMs;
 
   const zoom = useTimelineZoom({
     rangeStartMs: actualStart,
-    rangeEndMs: effectiveRangeEndMs,
+    rangeEndMs: Math.max(actualEnd, effectiveNowMs),
     nowMs: effectiveNowMs,
     isComplete: areAllCompleted,
     isStreaming: isLiveEnabled,
     containerWidthPx,
     rangeKey,
-    isNowPaused,
+    isFolded,
   });
 
   useEffect(() => {
@@ -141,6 +139,7 @@ export function TimelineEngineProvider({
       isFullTrace: isViewingFullRange,
       canReturnToLive: canFollowLatest,
       isStickyToLatestEdge,
+      isNowAdvancing: shouldAdvanceNow,
       overviewStart: selectorDomainStartMs,
       overviewEnd: selectorDomainEndMs,
       setViewport: setVisibleWindow,
@@ -164,6 +163,7 @@ export function TimelineEngineProvider({
       isViewingFullRange,
       canFollowLatest,
       isStickyToLatestEdge,
+      shouldAdvanceNow,
       selectorDomainStartMs,
       selectorDomainEndMs,
       setVisibleWindow,

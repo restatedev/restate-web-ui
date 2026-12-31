@@ -4,6 +4,8 @@ import { useTimelineEngineContext } from '@restate/ui-timeline-zoom';
 import { getFoldMask } from './foldCut';
 
 const TIMELINE_SCALE_VAR = '--timeline-scale';
+const TIMELINE_NOW_VAR = '--timeline-now';
+const TIMELINE_GLIDE_VAR = '--timeline-glide';
 const DRAW_START_VAR = '--timeline-draw-start';
 const DRAW_END_VAR = '--timeline-draw-end';
 const ENTRY_START_VAR = '--timeline-entry-start';
@@ -27,8 +29,12 @@ export function getTimelineScale({
     : 1;
 }
 
-export function scaleTimelinePercent(fraction: number) {
-  return `calc(${fraction * 100}% * var(${TIMELINE_SCALE_VAR}, 1))`;
+export function scaleTimelinePercent(fraction: number | string) {
+  return `calc(${fraction} * 100% * var(${TIMELINE_SCALE_VAR}, 1))`;
+}
+
+export function getSpanUntilNow(start: number, fallbackEnd: number) {
+  return `max(var(${TIMELINE_NOW_VAR}, ${fallbackEnd}) - ${start}, ${Number.EPSILON})`;
 }
 
 export function scaleTimelinePercentFromEnd(fraction: number) {
@@ -75,10 +81,11 @@ export const TIMELINE_DRAW_WINDOW_INSET: CSSProperties = {
   right: `max(0%, calc((1 - ${drawEnd}) * 100%))`,
 };
 
-export function timelineEntrySpanStyle(start: number, span: number) {
+export function timelineEntrySpanStyle(start: number, span: number | string) {
   return {
     [ENTRY_START_VAR]: start,
-    [ENTRY_SPAN_VAR]: Math.max(span, Number.EPSILON),
+    [ENTRY_SPAN_VAR]:
+      typeof span === 'number' ? Math.max(span, Number.EPSILON) : span,
   } as CSSProperties;
 }
 
@@ -95,10 +102,11 @@ export function TimelineScale({
   children,
 }: PropsWithChildren<{ className?: string }>) {
   const { start, end, warp } = useJournalTimelineContext();
-  const { coordinateEnd } = useTimelineEngineContext();
+  const { coordinateEnd, nowMs, isNowAdvancing } = useTimelineEngineContext();
+  const rowsEnd = warp.toTimeline(end);
   const scale = getTimelineScale({
     start,
-    end: warp.toTimeline(end),
+    end: rowsEnd,
     presentedEnd: coordinateEnd,
   });
 
@@ -117,6 +125,8 @@ export function TimelineScale({
       style={
         {
           [TIMELINE_SCALE_VAR]: scale,
+          [TIMELINE_NOW_VAR]: (nowMs - start) / Math.max(1, rowsEnd - start),
+          ...(isNowAdvancing && { [TIMELINE_GLIDE_VAR]: '0ms' }),
           ...(folds.length > 0 && {
             '--fold-cut': getFoldMask(folds),
             '--fold-hide': getFoldMask(folds, { inside: 0 }),

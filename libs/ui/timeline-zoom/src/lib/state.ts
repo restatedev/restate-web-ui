@@ -56,7 +56,7 @@ function areTimelineInputsEqual(a: TimelineInputs, b: TimelineInputs): boolean {
     a.isStreaming === b.isStreaming &&
     a.containerWidthPx === b.containerWidthPx &&
     a.rangeKey === b.rangeKey &&
-    a.isNowPaused === b.isNowPaused
+    a.isFolded === b.isFolded
   );
 }
 
@@ -95,45 +95,13 @@ export function deriveTimelineFrame(
     viewportController: state.viewportController,
     isComplete: inputs.isComplete,
     isStreaming: inputs.isStreaming,
-    isNowPaused: inputs.isNowPaused,
+    isFolded: inputs.isFolded,
     currentCoordinateWindowMs: state.coordinateWindowMs,
   });
-  const shouldLockFollowWindowDurationBetweenPolls =
-    timelineMode === 'follow-latest' &&
-    !inputs.isNowPaused &&
-    !modeChanged &&
-    state.latestInputs.nowMs === inputs.nowMs &&
-    state.previousVisibleWindowDurationMs > 0;
-  const lockedDomainWindows = shouldLockFollowWindowDurationBetweenPolls
-    ? (() => {
-        const maxAvailableDurationMs = Math.max(
-          MIN_VISIBLE_WINDOW_DURATION,
-          domainWindows.visibleWindowEndMs - domainWindows.renderDomainStartMs,
-        );
-        const lockedDurationMs = Math.max(
-          MIN_VISIBLE_WINDOW_DURATION,
-          Math.min(
-            state.previousVisibleWindowDurationMs,
-            maxAvailableDurationMs,
-          ),
-        );
-        const visibleWindowEndMs = domainWindows.visibleWindowEndMs;
-        const visibleWindowStartMs = Math.max(
-          domainWindows.renderDomainStartMs,
-          visibleWindowEndMs - lockedDurationMs,
-        );
-        return {
-          ...domainWindows,
-          visibleWindowStartMs,
-          visibleWindowEndMs,
-        };
-      })()
-    : domainWindows;
 
   const visibleWindowDurationMs = Math.max(
     MIN_VISIBLE_WINDOW_DURATION,
-    lockedDomainWindows.visibleWindowEndMs -
-      lockedDomainWindows.visibleWindowStartMs,
+    domainWindows.visibleWindowEndMs - domainWindows.visibleWindowStartMs,
   );
   const hasMaterialFollowWindowChange =
     timelineMode === 'follow-latest' &&
@@ -146,8 +114,7 @@ export function deriveTimelineFrame(
       );
 
   const renderDomainDurationMs =
-    lockedDomainWindows.renderDomainEndMs -
-    lockedDomainWindows.renderDomainStartMs;
+    domainWindows.renderDomainEndMs - domainWindows.renderDomainStartMs;
 
   const zoomFactor =
     renderDomainDurationMs > 0
@@ -156,8 +123,8 @@ export function deriveTimelineFrame(
 
   const offsetWithinRenderDomainPercent =
     renderDomainDurationMs > 0
-      ? ((lockedDomainWindows.visibleWindowStartMs -
-          lockedDomainWindows.renderDomainStartMs) /
+      ? ((domainWindows.visibleWindowStartMs -
+          domainWindows.renderDomainStartMs) /
           renderDomainDurationMs) *
         100
       : 0;
@@ -172,8 +139,7 @@ export function deriveTimelineFrame(
   const isInspectAtLatestEdge =
     timelineMode === 'inspect' &&
     inputs.isStreaming &&
-    lockedDomainWindows.visibleWindowEndMs >=
-      lockedDomainWindows.renderDomainEndMs;
+    domainWindows.visibleWindowEndMs >= domainWindows.renderDomainEndMs;
 
   const intervalSelectionMode = isInspectAtLatestEdge
     ? 'follow-latest'
@@ -207,7 +173,7 @@ export function deriveTimelineFrame(
   return {
     timelineMode,
     observedRangeDurationMs,
-    domainWindows: lockedDomainWindows,
+    domainWindows,
     visibleWindowDurationMs,
     zoomFactor,
     offsetWithinRenderDomainPercent,
@@ -310,7 +276,7 @@ export function createInitialTimelineZoomState(
     viewportController: INITIAL_VIEWPORT_CONTROLLER_STATE,
     isComplete: inputs.isComplete,
     isStreaming: inputs.isStreaming,
-    isNowPaused: inputs.isNowPaused,
+    isFolded: inputs.isFolded,
     currentCoordinateWindowMs: FLOOR_COORDINATE_WINDOW,
   });
   const initialVisibleWindowDurationMs = Math.max(

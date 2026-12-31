@@ -1,4 +1,5 @@
 import {
+  getSpanUntilNow,
   getTimelineDrawWindow,
   getTimelineScale,
   scaleTimelinePercent,
@@ -41,13 +42,19 @@ describe('getTimelineScale', () => {
 describe('scaleTimelinePercent', () => {
   it('multiplies the percentage by the timeline scale', () => {
     expect(scaleTimelinePercent(0.25)).toBe(
-      'calc(25% * var(--timeline-scale, 1))',
+      'calc(0.25 * 100% * var(--timeline-scale, 1))',
     );
   });
 
   it('measures from the end of the timeline', () => {
     expect(scaleTimelinePercentFromEnd(0.25)).toBe(
-      'calc(100% - calc(25% * var(--timeline-scale, 1)))',
+      'calc(100% - calc(0.25 * 100% * var(--timeline-scale, 1)))',
+    );
+  });
+
+  it('ends a running entry at now, or at the last refresh outside a timeline', () => {
+    expect(scaleTimelinePercent(getSpanUntilNow(0.25, 0.75))).toBe(
+      `calc(max(var(--timeline-now, 0.75) - 0.25, ${Number.EPSILON}) * 100% * var(--timeline-scale, 1))`,
     );
   });
 });
